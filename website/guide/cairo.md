@@ -8,7 +8,7 @@ description: "Use GTKX Cairo values in drawing callbacks and render images offsc
 `@gtkx/cairo` provides the drawing objects used by GTKX's native bindings. Projects created with `create-gtkx` already depend on it; otherwise, install it:
 
 ```bash
-npm install @gtkx/cairo@beta
+npm install @gtkx/cairo
 ```
 
 This guide covers the GTKX integration. For drawing techniques, use the [Cairo manual](https://www.cairographics.org/manual/); for available methods and types, see the [GTKX Cairo reference](/reference/@gtkx/cairo/).

@@ -12,7 +12,7 @@ description: "Browse native GTKX component stories, edit arguments, record actio
 In an existing GTKX project:
 
 ```sh
-npm install -D @gtkx/storybook@beta
+npm install -D @gtkx/storybook
 ```
 
 Start the explorer with `npx gtkx storybook`; add [`--headless --size 1280x900`](/guide/cli#gtkx-storybook) when you need a private display. It finds story files such as `src/button.stories.tsx` under `src` without configuration. To choose other files, create `.storybook/main.ts`:

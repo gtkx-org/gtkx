@@ -9,7 +9,7 @@ A workspace holds several GTKX apps and the packages of components they share. T
 
 ## Monorepos
 
-GTKX apps and shared packages of components work in pnpm and npm workspaces with the package manager's default `node_modules` layout, and in Yarn workspaces whose root `.yarnrc.yml` sets `nodeLinker: node-modules`. Scaffolding into a directory the workspace lists, as in `pnpm create gtkx@beta apps/my-app`, adds the app to the workspace and prints the settings the root needs; see [Scaffold Options](/guide/scaffold-options#workspaces).
+GTKX apps and shared packages of components work in pnpm and npm workspaces with the package manager's default `node_modules` layout, and in Yarn workspaces whose root `.yarnrc.yml` sets `nodeLinker: node-modules`. Scaffolding into a directory the workspace lists, as in `pnpm create gtkx@latest apps/my-app`, adds the app to the workspace and prints the settings the root needs; see [Scaffold Options](/guide/scaffold-options#workspaces).
 
 ### Shared bindings
 

@@ -13,7 +13,7 @@ The preview shows whatever the open note holds, so checking a nested list or a h
 Install the explorer as a development dependency:
 
 ```sh
-npm install -D @gtkx/storybook@beta
+npm install -D @gtkx/storybook
 ```
 
 Add a script that starts it to `package.json`:

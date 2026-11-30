@@ -8,4 +8,4 @@ Complete the [workspace setup](../../CONTRIBUTING.md#set-up-the-workspace), then
 pnpm --filter navigation dev
 ```
 
-See the [navigation guide](https://gtkx.dev/v2/guide/navigation) for GTKX integration and [React Navigation](https://reactnavigation.org/docs/getting-started) for shared concepts.
+See the [navigation guide](https://gtkx.dev/guide/navigation) for GTKX integration and [React Navigation](https://reactnavigation.org/docs/getting-started) for shared concepts.

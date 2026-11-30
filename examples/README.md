@@ -18,8 +18,8 @@ Complete the [workspace setup](../CONTRIBUTING.md#set-up-the-workspace), then ru
 pnpm nx run hello-world:dev
 ```
 
-Replace `hello-world` with the example's directory name; Storybook uses `storybook-example`. For a private display and live inspection, follow the [MCP guide](https://gtkx.dev/v2/guide/mcp).
+Replace `hello-world` with the example's directory name; Storybook uses `storybook-example`. For a private display and live inspection, follow the [MCP guide](https://gtkx.dev/guide/mcp).
 
 The browser additionally needs WebKitGTK 6.0 development files. GTK Demo needs GtkSourceView 5 and GTK 4.22 or later. Adwaita Demo needs libadwaita 1.9 or later. Each example's README covers its requirements and behavior.
 
-To build your own standalone application, use [Getting Started](https://gtkx.dev/v2/guide/getting-started). The [Tasks app](../tutorial/) installs published packages separately from this workspace.
+To build your own standalone application, use [Getting Started](https://gtkx.dev/guide/getting-started). The [Tasks app](../tutorial/) installs published packages separately from this workspace.

@@ -2,13 +2,13 @@
 title: "GTKX 2.0 is out"
 description: "GTKX 2.0 is the stable release of the 2.x line, with Adwaita bound by default, smaller production builds, GJS-shaped GObject APIs, Storybook, and an upgrade command."
 label: "GTKX 2.0"
-date: 2026-12-01
+date: 2026-11-30
 image: /og.png
 ---
 
 # GTKX 2.0
 
-<p class="post-date">December 1, 2026</p>
+<p class="post-date">November 30, 2026</p>
 
 GTKX 2.0 is out.
 

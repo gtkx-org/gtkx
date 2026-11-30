@@ -7,11 +7,11 @@ Render with `GtkGLArea` using bindings generated from the Khronos registry. Call
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/gl@beta
+npm install @gtkx/gl
 ```
 
-[Guide](https://gtkx.dev/v2/guide/opengl) · [API reference](https://gtkx.dev/v2/reference/@gtkx/gl/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/opengl) · [API reference](https://gtkx.dev/reference/@gtkx/gl/) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

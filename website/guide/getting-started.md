@@ -5,7 +5,7 @@ description: "Install the prerequisites, create a GTKX app, and run the developm
 
 # Getting Started
 
-Create a Linux desktop app with React and TypeScript, then edit it while its window stays open. This guide uses the [GTKX 2.0 beta](/releases#prereleases).
+Create a Linux desktop app with React and TypeScript, then edit it while its window stays open.
 
 ## What you need
 
@@ -58,15 +58,15 @@ Run the app from a graphical desktop session. In a development container, the co
 ::: code-group
 
 ```bash [pnpm]
-pnpm create gtkx@beta
+pnpm create gtkx@latest
 ```
 
 ```bash [npm]
-npm create gtkx@beta
+npm create gtkx@latest
 ```
 
 ```bash [yarn]
-yarn create gtkx@beta
+yarn create gtkx@latest
 ```
 
 :::
@@ -75,7 +75,7 @@ The scaffolder asks for a project directory, a display name, an application ID s
 
 The directory can be a path, such as `~/Projects/my-app`, and any name works. `Unit Converter` gets the display name Unit Converter; because it is not a valid package name, the scaffolder also asks for one and suggests `unit-converter`.
 
-The `yarn` command needs Yarn 2 or later. Yarn 1 cannot run the prerelease scaffolder; with Yarn 1, start the project with npm or pnpm and choose Yarn as the package manager. Yarn projects get `nodeLinker: node-modules` in `.yarnrc.yml`, because GTKX generates its bindings into `node_modules` and does not support Plug'n'Play.
+The `yarn` command needs Yarn 2 or later. With Yarn 1, start the project with npm or pnpm and choose Yarn as the package manager. Yarn projects get `nodeLinker: node-modules` in `.yarnrc.yml`, because GTKX generates its bindings into `node_modules` and does not support Plug'n'Play.
 
 Start the app:
 
@@ -99,8 +99,6 @@ The starter uses an Adwaita application window with a counter. Click the button 
 :::
 
 For noninteractive creation and existing directories, see [Scaffold Options](/guide/scaffold-options).
-
-The [tutorial](/tutorial/) follows development on `main` and may use APIs added after the published beta. Check its version prerequisites before continuing beyond this starter.
 
 ## The dev loop
 

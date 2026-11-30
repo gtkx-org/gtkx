@@ -21,7 +21,7 @@ pnpm nx run adwaita-demo:build
 pnpm --filter adwaita-demo start
 ```
 
-For live inspection on an isolated display, start the [GTKX MCP server](https://gtkx.dev/v2/guide/mcp), then run:
+For live inspection on an isolated display, start the [GTKX MCP server](https://gtkx.dev/guide/mcp), then run:
 
 ```bash
 pnpm --filter adwaita-demo exec gtkx dev --headless --size 1280x900

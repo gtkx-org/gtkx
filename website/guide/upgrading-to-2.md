@@ -14,28 +14,28 @@ The 2.0 packages require React 19.3 or newer, and `@gtkx/testing` requires Vites
 ::: code-group
 
 ```bash [npm]
-npx @gtkx/cli@beta upgrade
+npx @gtkx/cli@latest upgrade
 ```
 
 ```bash [pnpm]
-pnpm dlx @gtkx/cli@beta upgrade
+pnpm dlx @gtkx/cli@latest upgrade
 ```
 
 :::
 
-The 1.x CLI has no `upgrade` command, so this runs the 2.0 CLI without installing it first. It moves every GTKX package in the project or its workspace to the newest 2.0 beta and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`.
+The 1.x CLI has no `upgrade` command, so this runs the 2.0 CLI without installing it first. It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`.
 
-On the day of a release, the package manager's [release-age gate](/guide/scaffold-options#release-age-gates) also applies to downloading the CLI, and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest stable release: during the 2.0 beta, that is the 1.x CLI, which has no `upgrade` command. Exempt GTKX for that one command:
+On the day of a release, the package manager's [release-age gate](/guide/scaffold-options#release-age-gates) also applies to downloading the CLI, and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest release older than the gate, which can be the 1.x CLI without an `upgrade` command. Exempt GTKX for that one command:
 
 ::: code-group
 
 ```bash [npm]
-npx --min-release-age=0 @gtkx/cli@beta upgrade
+npx --min-release-age=0 @gtkx/cli@latest upgrade
 ```
 
 ```bash [pnpm]
 pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
-    pnpm dlx @gtkx/cli@beta upgrade
+    pnpm dlx @gtkx/cli@latest upgrade
 ```
 
 :::

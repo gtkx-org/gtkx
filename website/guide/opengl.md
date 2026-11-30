@@ -8,7 +8,7 @@ description: "Use GTKX's OpenGL bindings inside a GtkGLArea."
 `@gtkx/gl` provides OpenGL bindings for drawing inside a `GtkGLArea`. `create-gtkx` projects don't include it; install it:
 
 ```bash
-npm install @gtkx/gl@beta
+npm install @gtkx/gl
 ```
 
 This guide covers GTKX integration. Use the [Khronos OpenGL reference](https://registry.khronos.org/OpenGL-Refpages/gl4/) for the rendering API and the [GTKX GL reference](/reference/@gtkx/gl/) for how its names and types map to the bindings.

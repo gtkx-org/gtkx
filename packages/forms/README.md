@@ -7,11 +7,11 @@ Connect Adwaita entry, password, spin, switch, and combo rows to React Hook Form
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/forms@beta
+npm install @gtkx/forms
 ```
 
-[Guide](https://gtkx.dev/v2/guide/forms) · [API reference](https://gtkx.dev/v2/reference/@gtkx/forms/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/forms) · [API reference](https://gtkx.dev/reference/@gtkx/forms/) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

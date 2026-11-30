@@ -37,7 +37,7 @@ The list, and later the editor and search, need the same notes. A context provid
 Install `@gtkx/components`, which renders GTK's list widgets from data:
 
 ```bash
-npm install @gtkx/components@beta
+npm install @gtkx/components
 ```
 
 The notes screen shows a spinner while the folder loads, the empty state from [Create a Window](/tutorial/your-first-window) when it has no notes, and otherwise a list of every note, newest first:

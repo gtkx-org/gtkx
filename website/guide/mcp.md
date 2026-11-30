@@ -14,15 +14,15 @@ Install the server and the testing package its widget tools use. Scaffolded proj
 ::: code-group
 
 ```bash [npm]
-npm install -D @gtkx/mcp@beta @gtkx/testing@beta
+npm install -D @gtkx/mcp @gtkx/testing
 ```
 
 ```bash [pnpm]
-pnpm add -D @gtkx/mcp@beta @gtkx/testing@beta
+pnpm add -D @gtkx/mcp @gtkx/testing
 ```
 
 ```bash [yarn]
-yarn add -D @gtkx/mcp@beta @gtkx/testing@beta
+yarn add -D @gtkx/mcp @gtkx/testing
 ```
 
 :::

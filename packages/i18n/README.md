@@ -7,11 +7,11 @@ Translate React content with `useTranslation` and `Trans`. Codegen, `gtkx dev` a
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/i18n@beta
+npm install @gtkx/i18n
 ```
 
-[Guide](https://gtkx.dev/v2/guide/internationalization) · [API reference](https://gtkx.dev/v2/reference/@gtkx/i18n/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/internationalization) · [API reference](https://gtkx.dev/reference/@gtkx/i18n/) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

@@ -8,4 +8,4 @@ Complete the [workspace setup](../../CONTRIBUTING.md#set-up-the-workspace), then
 pnpm --filter hello-world dev
 ```
 
-To create a standalone app, follow [Getting Started](https://gtkx.dev/v2/guide/getting-started).
+To create a standalone app, follow [Getting Started](https://gtkx.dev/guide/getting-started).

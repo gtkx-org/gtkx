@@ -35,7 +35,7 @@ This adds `@gtkx/gi/gtksource`, with GtkSourceView's classes and functions, and 
 Install `@gtkx/navigation`, which renders [React Navigation](https://reactnavigation.org) navigators with Adwaita widgets, and `@react-navigation/core`, whose types the app extends:
 
 ```bash
-npm install @gtkx/navigation@beta @react-navigation/core@^7
+npm install @gtkx/navigation @react-navigation/core@^7
 ```
 
 A split view navigator keeps its first screen in the sidebar and shows the others in the content pane. `src/navigation.ts` declares the screens:

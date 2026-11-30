@@ -12,9 +12,9 @@ import HeroStage from "./HeroStage.vue";
         <div class="hero__inner">
             <div class="hero__head">
                 <div class="hero__main">
-                    <a class="hero__news" href="/blog/gtkx-2-0-beta-1">
+                    <a class="hero__news" href="/blog/gtkx-2-0">
                         <span class="hero__news-tag">NEW</span>
-                        <span class="hero__news-txt">GTKX 2.0 beta is available</span>
+                        <span class="hero__news-txt">GTKX 2.0 is out</span>
                         <span class="hero__news-arrow" aria-hidden="true">→</span>
                     </a>
                     <h1 class="hero__title">The React framework for <span class="gtkx-gradient-text">Linux</span></h1>

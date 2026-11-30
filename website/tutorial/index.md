@@ -11,7 +11,7 @@ Build **Notes**, a Markdown notes app that keeps each note as a plain file in a 
 
 The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). It focuses on using GTKX with libadwaita and GTK 4. You need Linux, the native development libraries, and Node.js 26.7 or later; [Getting Started](/guide/getting-started) covers installation. Notes also needs GtkSourceView 5 with its GObject introspection data, and the gettext tools.
 
-This tutorial uses the GTKX 2.0 beta. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For the stable release, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
+This tutorial uses GTKX 2.0. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For GTKX 1.x, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
 
 ## Check your setup
 
@@ -26,11 +26,11 @@ Scaffold the project:
 ::: code-group
 
 ```bash [npm]
-npm create gtkx@beta
+npm create gtkx@latest
 ```
 
 ```bash [pnpm]
-pnpm create gtkx@beta
+pnpm create gtkx@latest
 ```
 
 :::

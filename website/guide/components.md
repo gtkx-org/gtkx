@@ -10,7 +10,7 @@ description: "Render lists, tables, dropdowns, grid cells, stack pages, tabs, me
 `@gtkx/components` is a separate install:
 
 ```bash
-npm install @gtkx/components@beta
+npm install @gtkx/components
 ```
 
 See the [component reference](/reference/@gtkx/components/) for props. Hooks that connect GObject state to React come from [`@gtkx/react`](/reference/@gtkx/react/).

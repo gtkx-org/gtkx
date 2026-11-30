@@ -27,7 +27,7 @@ rm tests/app.test.tsx
 Install `@gtkx/i18n`:
 
 ```bash
-npm install @gtkx/i18n@beta
+npm install @gtkx/i18n
 ```
 
 `useTranslation()` from `@gtkx/i18n` returns `t`, which looks up the translation of its source string and falls back to the string itself. Until [Translate the App](/tutorial/internationalization) adds catalogs, every `t("…")` shows its source text. Pass `t` a string literal, as every chapter does, so that GTKX can extract the message; [Keep messages extractable](/guide/internationalization#keep-messages-extractable) lists the forms it reads.

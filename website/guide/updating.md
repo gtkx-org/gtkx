@@ -5,7 +5,7 @@ description: "Move a GTKX project or workspace to a newer release with gtkx upgr
 
 # Updating GTKX
 
-GTKX packages are released together under one version. To move a project to the newest release on the dist-tag it follows, such as `beta`, run this from the project directory:
+GTKX packages are released together under one version. To move a project to the newest release on the dist-tag it follows, such as `latest`, run this from the project directory:
 
 ```bash
 npx gtkx upgrade
@@ -29,4 +29,4 @@ Before installing, the command exempts GTKX's own packages from the package mana
 
 ## Projects on 2.0.0-beta.12 or earlier
 
-The CLI of 2.0.0-beta.12 and earlier releases has no `upgrade` command. Run the newer one once with `npx @gtkx/cli@beta upgrade`; on a release day, [Upgrading to 2.0](/guide/upgrading-to-2) shows how to run it past a release-age gate.
+The CLI of 2.0.0-beta.12 and earlier releases has no `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`; on a release day, [Upgrading to 2.0](/guide/upgrading-to-2) shows how to run it past a release-age gate.
