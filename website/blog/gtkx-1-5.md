@@ -10,7 +10,7 @@ image: /tasks-forms.png
 
 <p class="post-date">August 27, 2026</p>
 
-GTKX 1.5 adds [`@gtkx/forms`](/guide/forms), which connects React Hook Form to Adwaita controls, and [`@gtkx/i18n`](/guide/internationalization), which connects React translation APIs to GNU gettext. Form controls are typed against the application's values. Translations use PO catalogs, with CLI support for extraction, types, compilation, desktop metadata, and packaging. Read the [changelog](https://github.com/gtkx-org/gtkx/releases/tag/v1.5.0) for the full list of changes.
+GTKX 1.5 adds [`@gtkx/forms`](/v1/guide/forms), which connects React Hook Form to Adwaita controls, and [`@gtkx/i18n`](/v1/guide/internationalization), which connects React translation APIs to GNU gettext. Form controls are typed against the application's values. Translations use PO catalogs, with CLI support for extraction, types, compilation, desktop metadata, and packaging. Read the [changelog](https://github.com/gtkx-org/gtkx/releases/tag/v1.5.0) for the full list of changes.
 
 <picture>
   <source srcset="/tasks-forms.webp" type="image/webp" />
@@ -61,7 +61,7 @@ const TaskForm = () => {
 
 Validation is native too. An invalid row gains Adwaita's error style, exposes GTK's accessible invalid state, and can show the rule message as its tooltip. React Hook Form's `setFocus`, focus-on-first-error, `reset`, `resetField`, and `setValue` reach the GTK widget. Native event handlers still run after the form receives a real user edit, so an application can persist a switch immediately or submit an entry from its Apply button without taking ownership of the controlled value.
 
-The [forms guide](/guide/forms) covers validation, disabled fields, custom controls, selection, and programmatic updates. The [tutorial task editor](/tutorial/the-task-editor) puts the adapter in a complete application with navigation and persisted state.
+The [forms guide](/v1/guide/forms) covers validation, disabled fields, custom controls, selection, and programmatic updates. The [tutorial task editor](/v1/tutorial/the-task-editor) puts the adapter in a complete application with navigation and persisted state.
 
 ## react-i18next with gettext storage {#the-real-react-i18next-api-with-gettext-storage}
 
@@ -105,7 +105,7 @@ Extraction is equally automatic. The project chooses locales in `po/LINGUAS` and
 
 The generated launcher finds that tree relative to the installed application. Deb and RPM packages use `/usr/share/locale`, Flatpak uses `/app/share/locale`, and AppImage uses the image's runtime mount point. Source-mode Flatpak builds carry the same inputs. There is no format-specific locale path in application code and no second set of metadata translations.
 
-The [internationalization tutorial](/tutorial/internationalization) adds translation calls and a French catalog to Tasks, checks a translated message in an integration test, and packages the catalogs with the app. It starts with `LINGUAS` and uses the CLI to generate and update catalog files.
+The [internationalization tutorial](/v1/tutorial/internationalization) adds translation calls and a French catalog to Tasks, checks a translated message in an integration test, and packages the catalogs with the app. It starts with `LINGUAS` and uses the CLI to generate and update catalog files.
 
 ## Also in 1.5
 

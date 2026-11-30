@@ -68,7 +68,7 @@ What you do have to install yourself is `desktop-file-validate`, `appstreamcli`,
 
 ## Upgrading
 
-There are no breaking changes in 1.1. Add a `deploy` block and check the generated packages before removing old packaging scripts. The [1.1 deployment guide](https://github.com/gtkx-org/gtkx/blob/v1.1.0/website/guide/deploying.md) records the release's configuration. The maintained [Deploying guide](/guide/deploying) and tutorial chapters on [packaging](/tutorial/packaging) and [Flatpak](/tutorial/flatpak) include later 1.x updates.
+There are no breaking changes in 1.1. Add a `deploy` block and check the generated packages before removing old packaging scripts. The [1.1 deployment guide](https://github.com/gtkx-org/gtkx/blob/v1.1.0/website/guide/deploying.md) records the release's configuration. The maintained [Deploying guide](/v1/guide/deploying) and tutorial chapters on [packaging](/v1/tutorial/packaging) and [Flatpak](/v1/tutorial/flatpak) include later 1.x updates.
 
 ## What's next
 

@@ -10,7 +10,7 @@ image: /animations-demo.png
 
 <p class="post-date">August 21, 2026</p>
 
-GTKX 1.3 adds [`@gtkx/animated`](/guide/animations) for React Spring animations, a per-widget [`style`](/guide/css) prop, a [`@gtkx/cairo`](/guide/cairo) package, and additional [`registerClass`](/guide/subclassing) options. Read the [changelog](https://github.com/gtkx-org/gtkx/releases/tag/v1.3.0) for the full list of changes.
+GTKX 1.3 adds [`@gtkx/animated`](/v1/guide/animations) for React Spring animations, a per-widget [`style`](/v1/guide/css) prop, a [`@gtkx/cairo`](/v1/guide/cairo) package, and additional [`registerClass`](/v1/guide/subclassing) options. Read the [changelog](https://github.com/gtkx-org/gtkx/releases/tag/v1.3.0) for the full list of changes.
 
 <video src="/animations-demo.webm" poster="/animations-demo.webp" width="1120" height="480" autoplay loop muted playsinline controls preload="metadata" aria-label="GTKX animation demos showing fades, slides, progress, list transitions, transforms, and animated colors. Sidebar pages demonstrate springs, trails, chains, and imperative controls."></video>
 
@@ -85,7 +85,7 @@ That is the `Transforms` page in the video. Elsewhere, animate the margins, the 
 
 GTK exposes text color, background, and border radius through CSS rather than GObject properties.
 
-1.3 adds a [`style`](/guide/css) prop to every widget:
+1.3 adds a [`style`](/v1/guide/css) prop to every widget:
 
 ```tsx
 <GtkBox style={{ background: "var(--card-bg-color)", borderRadius: 12, padding: 18 }} />;
@@ -154,15 +154,15 @@ const styles = useSpring({
 
 `useReducedMotion()` reports `true` in either case, `false` otherwise, and `null` before a display is open, and it re-renders when the settings change. It replaces React Spring's own hook, which reads a media query that does not exist here.
 
-In tests, [`render`](/guide/testing) from `@gtkx/testing` disables animations unless it is given `areAnimationsEnabled: true`, so a spring lands on its final value on the first frame and `findBy*` and `waitFor` resolve right away instead of after the animation's duration.
+In tests, [`render`](/v1/guide/testing) from `@gtkx/testing` disables animations unless it is given `areAnimationsEnabled: true`, so a spring lands on its final value on the first frame and `findBy*` and `waitFor` resolve right away instead of after the animation's duration.
 
 ## Also in 1.3
 
-Cairo has moved out of the generated binding store into its own package, [`@gtkx/cairo`](/guide/cairo). Contexts, surfaces, patterns, regions, matrices and fonts are real classes now, so `surface instanceof ImageSurface` and `ctx.getSource() instanceof LinearPattern` narrow the way you would expect, and constructors throw on a cairo error instead of handing back an object you had to `status()`-check. `@gtkx/gi/cairo` is deprecated but keeps working for all of 1.x as a re-export, so existing imports carry on and adding the dependency is the whole migration.
+Cairo has moved out of the generated binding store into its own package, [`@gtkx/cairo`](/v1/guide/cairo). Contexts, surfaces, patterns, regions, matrices and fonts are real classes now, so `surface instanceof ImageSurface` and `ctx.getSource() instanceof LinearPattern` narrow the way you would expect, and constructors throw on a cairo error instead of handing back an object you had to `status()`-check. `@gtkx/gi/cairo` is deprecated but keeps working for all of 1.x as a re-export, so existing imports carry on and adding the dependency is the whole migration.
 
-[`registerClass`](/guide/subclassing) grew most of what was missing: `signals` with parameter types, return types, flags and accumulators; a `classInit` hook that hands you the new type's class struct, so `Gtk.WidgetClass.installAction` and `setLayoutManagerType` are reachable; `abstract: true`; and `paramSpecOverride` for redeclaring a property a parent or an interface already carries. Every `GObject.ParamSpec` now exposes its `name`, `nick`, `blurb`, `flags`, `valueType` and `ownerType`.
+[`registerClass`](/v1/guide/subclassing) grew most of what was missing: `signals` with parameter types, return types, flags and accumulators; a `classInit` hook that hands you the new type's class struct, so `Gtk.WidgetClass.installAction` and `setLayoutManagerType` are reachable; `abstract: true`; and `paramSpecOverride` for redeclaring a property a parent or an interface already carries. Every `GObject.ParamSpec` now exposes its `name`, `nick`, `blurb`, `flags`, `valueType` and `ownerType`.
 
-Two things got easier to pass. A GType parameter accepts the registered class alongside the numeric GType, so `Gio.ListStore.new(Gtk.Label)` works, and a `const GValue *` parameter accepts a plain JavaScript value with the GType inferred, the way GJS does it. Both are documented in [Configuration and codegen](/guide/configuration-and-codegen).
+Two things got easier to pass. A GType parameter accepts the registered class alongside the numeric GType, so `Gio.ListStore.new(Gtk.Label)` works, and a `const GValue *` parameter accepts a plain JavaScript value with the GType inferred, the way GJS does it. Both are documented in [Configuration and codegen](/v1/guide/configuration-and-codegen).
 
 The rest is correctness: required arguments and flag values are validated instead of marshalled as garbage, UCS-4 arrays and caller-allocated fixed arrays bind, fundamental identity survives a round trip through C, an error thrown out of a vfunc reaches the C caller as a real `GError`, and fixes address ownership-transfer leaks and double-frees in structs, boxed types, and fundamentals.
 
@@ -178,7 +178,7 @@ Calls now throw for missing required arguments, invalid flag values, Cairo const
 
 The convenience APIs `Gdk.RGBA.create`, the `Graphene.Point`, `Rect` and `Size` `create` helpers, and the `@gtkx/gi/cairo` subpath remain available in 1.x but are deprecated for removal in 2.0.
 
-One change is quieter. `@media (prefers-color-scheme: dark)`, `prefers-contrast` and `prefers-reduced-motion` blocks inside a [`css`](/guide/css) template used to be inert. They apply now, so rules that were silently dead take effect on the next run.
+One change is quieter. `@media (prefers-color-scheme: dark)`, `prefers-contrast` and `prefers-reduced-motion` blocks inside a [`css`](/v1/guide/css) template used to be inert. They apply now, so rules that were silently dead take effect on the next run.
 
 ## What's next
 

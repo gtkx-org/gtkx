@@ -10,7 +10,7 @@ image: /tasks-screenshot.png
 
 <p class="post-date">August 25, 2026</p>
 
-GTKX 1.4 adds [`@gtkx/navigation`](/guide/navigation), which connects React Navigation to libadwaita stack, tab, drawer, and adaptive split view widgets. It also adds opt-in resource and icon imports, controlled list-box selection, explicit minimum library versions for packages, and native binding fixes. Read the [changelog](https://github.com/gtkx-org/gtkx/releases/tag/v1.4.0) for the full list of changes.
+GTKX 1.4 adds [`@gtkx/navigation`](/v1/guide/navigation), which connects React Navigation to libadwaita stack, tab, drawer, and adaptive split view widgets. It also adds opt-in resource and icon imports, controlled list-box selection, explicit minimum library versions for packages, and native binding fixes. Read the [changelog](https://github.com/gtkx-org/gtkx/releases/tag/v1.4.0) for the full list of changes.
 
 <picture>
   <source srcset="/tasks-screenshot.webp" type="image/webp" />
@@ -112,17 +112,17 @@ Navigators nest as single widgets. A drawer or tab screen can host a stack, and 
 
 An `AdwBreakpoint` drives the navigator's `collapsed` prop. Side by side, the sidebar and focused content route occupy separate panes. Folded, Adwaita combines them into one navigation view, and Back returns from the first content page to the sidebar in one native transition. The route state stays the same model in either layout; the window changing width does not require a second navigation system.
 
-That is now how the [GTKX tutorial](/tutorial/) builds Tasks. Its selected smart view or user list is a content route with params, an open task is the next page, and the sidebar's highlight is derived from navigation state. The same tree works wide, narrow, under keyboard shortcuts, and in tests.
+That is now how the [GTKX tutorial](/v1/tutorial/) builds Tasks. Its selected smart view or user list is a content route with params, an open task is the next page, and the sidebar's highlight is derived from navigation state. The same tree works wide, narrow, under keyboard shortcuts, and in tests.
 
 ## Test what the user can reach
 
-Use [`@gtkx/testing`](/guide/testing) to click header buttons, rows, and tabs, type into a screen, or send Escape to the window. Test rendering disables animations by default. Assert which page appears and which page is no longer mapped after the interaction.
+Use [`@gtkx/testing`](/v1/guide/testing) to click header buttons, rows, and tabs, type into a screen, or send Escape to the window. Test rendering disables animations by default. Assert which page appears and which page is no longer mapped after the interaction.
 
 The [`navigation`](https://github.com/gtkx-org/gtkx/tree/v1.4.0/examples/navigation) example is a small mail-style app that nests a drawer, a stack, and tabs. Its tests open a message, start a reply, attempt to leave it, answer the discard dialog, switch drawer sections and tabs, and toggle Adwaita's color scheme through the same controls a user sees.
 
 ## Also in 1.4
 
-The new `future.v2ResourceImports` flag moves application data into the module graph. A relative `?resource` import bundles a file and returns its GResource path, `?icon` bundles an SVG, PNG, or XPM into the application's private icon theme and returns its icon name, and `?url` is for an API that needs a real file. Settings schemas remain query-free relative imports. Development refreshes the registered resource bundle as those files change, while a production build emits and registers `gtkx.gresource` beside the app. New projects start with the flag on; the [configuration guide](/guide/configuration-and-codegen) covers the migration from `#data/*`.
+The new `future.v2ResourceImports` flag moves application data into the module graph. A relative `?resource` import bundles a file and returns its GResource path, `?icon` bundles an SVG, PNG, or XPM into the application's private icon theme and returns its icon name, and `?url` is for an API that needs a real file. Settings schemas remain query-free relative imports. Development refreshes the registered resource bundle as those files change, while a production build emits and registers `gtkx.gresource` beside the app. New projects start with the flag on; the [configuration guide](/v1/guide/configuration-and-codegen) covers the migration from `#data/*`.
 
 Application icons move to the top-level `applicationIcon` config, shared by development, builds, and every deployment target. It accepts one image or a full icon-theme tree, preserving symbolic and size variants through packaging. When the option is absent, GTKX uses an application-ID-named SVG, PNG, or XPM from the project root only when exactly one matches.
 

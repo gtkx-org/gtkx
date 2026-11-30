@@ -119,7 +119,7 @@ The `bindings` target runs the compiled generator with `gtkx.config.base.ts`. It
 
 Each application example has its own configuration and codegen target. Its build and development targets refresh project declarations and reuse the workspace bindings. Generated bindings live in the root `node_modules/.gtkx`, with package links under `node_modules/@gtkx`; generated widget reference pages live in the root `.gtkx/reference`.
 
-Change the generator, configuration, or source metadata when correcting generated behavior, then regenerate. Editing a generated output alone will be lost on the next run. For widget work, read `.gtkx/reference/index.md` to find the available element props, signals, and methods. [Configuration and Codegen](/v2/guide/configuration-and-codegen) covers the application's view of these outputs.
+Change the generator, configuration, or source metadata when correcting generated behavior, then regenerate. Editing a generated output alone will be lost on the next run. For widget work, read `.gtkx/reference/index.md` to find the available element props, signals, and methods. [Configuration and Codegen](/guide/configuration-and-codegen) covers the application's view of these outputs.
 
 ## Run an example
 
@@ -145,7 +145,7 @@ After the initial dependency build, the example's local CLI can also start a hea
 pnpm --filter hello-world exec gtkx dev --headless --size 1280x720
 ```
 
-Use Ctrl+C to stop the development session and release its headless resources. Use the live widget tree, interactions, and screenshots to verify visible changes. The [MCP guide](/v2/guide/mcp) explains how to connect, and the [Storybook guide](/v2/guide/storybook) covers controls and reusable stories.
+Use Ctrl+C to stop the development session and release its headless resources. Use the live widget tree, interactions, and screenshots to verify visible changes. The [MCP guide](/guide/mcp) explains how to connect, and the [Storybook guide](/guide/storybook) covers controls and reusable stories.
 
 ## Change native code
 

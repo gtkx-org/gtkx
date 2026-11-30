@@ -1,0 +1,105 @@
+---
+title: "Modals and Portals"
+description: "Render windows, Adwaita dialogs, and objects outside their surrounding container."
+---
+
+# Modals and Portals
+
+GTKX windows and Adwaita dialogs handle their own native placement. Use `createPortal` for other objects that belong outside their surrounding widget container.
+
+## createPortal
+
+`createPortal` from `@gtkx/react` renders into a compatible native object. Capture that target with a state callback ref so the portal renders once the widget exists:
+
+```tsx
+import type * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+import { createPortal } from "@gtkx/react";
+import { useState } from "react";
+
+const StatusArea = () => {
+    const [tray, setTray] = useState<Gtk.Box | null>(null);
+    return (
+        <>
+            <GtkBox ref={setTray} />
+            {tray && createPortal(<GtkLabel>Synced</GtkLabel>, tray)}
+        </>
+    );
+};
+```
+
+Pass `rootElement` from `@gtkx/react` when an object needs React ownership without a native parent. See the [`createPortal` reference](/v1/reference/@gtkx/react/index/variables/createPortal) for its arguments and React's [portal documentation](https://react.dev/reference/react-dom/createPortal) for component lifetime.
+
+## Windows
+
+Windows portal themselves. A window element mounts at the top level wherever it sits in the JSX, so opening one is a conditional render:
+
+```tsx
+import { AdwApplicationWindow, AdwHeaderBar, AdwToolbarView } from "@gtkx/jsx/adw";
+
+const MirrorWindow = ({ open }: { open: boolean }) =>
+    open ? (
+        <AdwApplicationWindow title="Mirror" defaultWidth={400} defaultHeight={300}>
+            <AdwToolbarView topBar={<AdwHeaderBar />} />
+        </AdwApplicationWindow>
+    ) : null;
+```
+
+A window element presents itself on mount and destroys the window on unmount. `AdwApplicationWindow` registers with the application ancestor it finds in the React tree, normally `AdwApplication`, and throws when there is none. `AdwToolbarView` and `AdwHeaderBar` give the secondary window a header and toolbar layout. Relationships between top-level windows are expressed with `transientFor`, which the underlying `GtkWindow` defaults to the nearest window ancestor in the React tree; pass it explicitly to point at another window, or pass `null` for a fully independent one.
+
+Handle `onCloseRequest` by clearing the state that rendered the secondary window.
+
+## Dialogs
+
+Mounting an `AdwDialog`, or any element derived from it, presents the dialog; unmounting it closes the dialog. These elements come from `@gtkx/jsx/adw`, which exists once `Adw-1` is bound — a scaffolded project binds it from the start.
+
+```tsx
+import { AdwDialog } from "@gtkx/jsx/adw";
+import { GtkLabel } from "@gtkx/jsx/gtk";
+
+const Notice = ({ onClose }: { onClose: () => void }) => (
+    <AdwDialog onClosed={onClose} title="Notice">
+        <GtkLabel>Nothing to report.</GtkLabel>
+    </AdwDialog>
+);
+```
+
+Use `AdwDialog` for custom content, `AdwAlertDialog` for a message and response buttons, or `AdwPreferencesDialog` for preferences. Each follows the same lifecycle. Place content in its supported JSX slots; for example, `AdwPreferencesDialog` takes `AdwPreferencesPage` children.
+
+Set `canClose={false}` when the dialog must stay open, and handle `onCloseAttempt` to respond to a close request. Unmounting still closes the dialog unconditionally.
+
+`AdwAlertDialog` is the message-and-buttons modal. Its `heading` and `body` props are plain strings, it takes a declarative `responses` array, and the chosen button's `id` arrives on `onResponse`:
+
+```tsx
+import * as Adw from "@gtkx/gi/adw";
+import { AdwAlertDialog } from "@gtkx/jsx/adw";
+import { GtkEntry } from "@gtkx/jsx/gtk";
+
+const RenameDialog = ({ onResponse }: { onResponse: (id: string) => void }) => (
+    <AdwAlertDialog
+        heading="Rename"
+        body="Pick a new name for this list."
+        defaultResponse="rename"
+        closeResponse="cancel"
+        responses={[
+            { id: "cancel", label: "Cancel" },
+            { id: "rename", label: "Rename", appearance: Adw.ResponseAppearance.SUGGESTED },
+        ]}
+        onResponse={onResponse}
+    >
+        <GtkEntry placeholderText="List name" activatesDefault />
+    </AdwAlertDialog>
+);
+```
+
+Children fill the dialog's extra slot, below the heading and body and above the response buttons. `extraChild` is not part of the element's prop surface, so children are the only way to fill it.
+
+## Finding the parent window
+
+`useParentWindow()` from `@gtkx/react` returns the `Gtk.Window` provided by the nearest window ancestor, or `null` when there is none. It resolves through the React tree, so a dialog portaled out of a window's subtree still finds that window.
+
+The tutorial builds these surfaces in [Mounting dialogs](/v1/tutorial/actions-menus-shortcuts#mounting-dialogs), [Confirming a permanent delete](/v1/tutorial/trash-and-toasts#model-the-confirmation), and [A dialog that is a form](/v1/tutorial/trash-and-toasts#add-the-new-list-dialog). The exported API is in the [@gtkx/react reference](/v1/reference/@gtkx/react/).
+
+## Next
+
+Continue with [Navigation](/v1/guide/navigation) to move between screens with stack, tab, drawer, and split view navigators drawn by libadwaita.
