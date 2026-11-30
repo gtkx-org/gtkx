@@ -1,3 +1,7 @@
+# 2.0.0 (2026-11-30)
+
+GTKX 2.0 is stable. The [announcement](https://gtkx.dev/blog/gtkx-2-0) covers what changed since 1.6, the beta entries below list each change, and the [upgrade guide](https://gtkx.dev/guide/upgrading-to-2) shows how to migrate from 1.x.
+
 ## 2.0.0-beta.16 (2026-11-28)
 
 ### 🩹 Fixes

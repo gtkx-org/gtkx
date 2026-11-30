@@ -7,11 +7,11 @@ Render components, query widgets by accessible role or name, drive pointer and k
 Apps created with `npm create gtkx` already depend on this package. Otherwise:
 
 ```sh
-npm install -D @gtkx/testing@beta
+npm install -D @gtkx/testing
 ```
 
-[Guide](https://gtkx.dev/v2/guide/testing) · [API reference](https://gtkx.dev/v2/reference/@gtkx/testing/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/testing) · [API reference](https://gtkx.dev/reference/@gtkx/testing/) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

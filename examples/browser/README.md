@@ -8,4 +8,4 @@ Complete the [workspace setup](../../CONTRIBUTING.md#set-up-the-workspace), incl
 pnpm --filter browser dev
 ```
 
-See [Configuration and Codegen](https://gtkx.dev/v2/guide/configuration-and-codegen) for native library selection and [CSS](https://gtkx.dev/v2/guide/css) for styling.
+See [Configuration and Codegen](https://gtkx.dev/guide/configuration-and-codegen) for native library selection and [CSS](https://gtkx.dev/guide/css) for styling.

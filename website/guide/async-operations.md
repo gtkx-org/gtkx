@@ -1,17 +1,19 @@
 ---
 title: "Async Operations"
-description: "Awaiting promisified GIO calls, canceling them, and keeping long work off the main thread."
+description: "Await native operations, handle failures, and cancel work with Gio.Cancellable."
 ---
 
 # Async Operations
 
-GTKX turns compatible GIO async/finish pairs into promises. By default in GTKX 1.6, `loadContentsAsync` resolves to the native success flag, a numeric byte array, and the optional etag. A failed call rejects, so callers can skip the success flag when destructuring. A call whose C return is void and that has a single out-parameter resolves to that value directly instead of a tuple.
+GTKX turns compatible GIR async/finish pairs into promise-returning methods. Await the method and handle failures with `try`/`catch`.
 
-The [`v2FinishResults` future flag](/guide/configuration-and-codegen#future-flags) removes only the redundant success flag. The separate `v2ByteArrays` flag changes the contents to a `Uint8Array`. With both enabled, `loadContentsAsync` resolves to the contents and optional etag, while `replaceContentsAsync` resolves to its etag directly. Boolean-only results and explicit finish methods keep their native return shape.
+The promise resolves to what the finish function returns: one value directly, several as a tuple. When a finish function that can fail returns a success boolean along with output values, the promise drops the boolean, because failure rejects instead. For example, `loadContentsAsync` resolves to `[contents, etag]` and `replaceContentsAsync` to the new etag. A finish function that returns only a boolean still resolves to it, and calling a finish method such as `loadContentsFinish` yourself returns its full native tuple.
+
+Check the generated signature for the libraries your project binds. Not every method ending in `Async` returns a promise. Some GIO operations, including the closure-based `copyAsync` and `moveAsync`, retain their callback form. GIR types their progress and ready handlers only as `GObject.Closure`, so annotate the parameters with the types the C documentation gives them; 64-bit integers such as the `goffset` byte counts of a progress handler arrive as `bigint`.
 
 ## Awaiting async operations
 
-GTK4 reports a dismissed dialog as an error rather than as a return value, so a `catch` matching `Gtk.DialogError.DISMISSED` returns quietly:
+Create the file dialog through JSX and keep its instance in a callback ref. The portal gives the non-widget object React ownership without placing it inside the button:
 
 ```tsx
 import type * as Gio from "@gtkx/gi/gio";
@@ -29,11 +31,16 @@ type OpenButtonProps = {
 const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
     const parentWindow = useParentWindow();
     const [dialog, setDialog] = useState<Gtk.FileDialog | null>(null);
-    const [cancellable, setCancellable] = useState<Gio.Cancellable | null>(null);
+    const [cancellable, setCancellable] = useState<Gio.Cancellable | null>(
+        null,
+    );
     const [cancellableGeneration, setCancellableGeneration] = useState(0);
     const [isOpening, setIsOpening] = useState(false);
 
-    const open = async (fileDialog: Gtk.FileDialog, current: Gio.Cancellable) => {
+    const open = async (
+        fileDialog: Gtk.FileDialog,
+        current: Gio.Cancellable,
+    ) => {
         setIsOpening(true);
 
         try {
@@ -41,7 +48,8 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
         } catch (error) {
             if (
                 error instanceof Gtk.DialogError &&
-                (error.code === Gtk.DialogError.DISMISSED || error.code === Gtk.DialogError.CANCELLED)
+                (error.code === Gtk.DialogError.DISMISSED ||
+                    error.code === Gtk.DialogError.CANCELLED)
             ) {
                 return;
             }
@@ -57,14 +65,19 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
         <>
             {createPortal(<GtkFileDialog ref={setDialog} />, rootElement)}
             {createPortal(
-                <GCancellable key={cancellableGeneration} ref={setCancellable} />,
+                <GCancellable
+                    key={cancellableGeneration}
+                    ref={setCancellable}
+                />,
                 rootElement,
             )}
             <GtkButton
                 iconName="document-open-symbolic"
-                sensitive={dialog !== null && cancellable !== null && !isOpening}
+                sensitive={
+                    dialog !== null && cancellable !== null && !isOpening
+                }
                 onClicked={() => {
-                    if (dialog !== null && cancellable !== null) void open(dialog, cancellable);
+                    if (dialog && cancellable) void open(dialog, cancellable);
                 }}
             />
             <GtkButton
@@ -77,33 +90,30 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
 };
 ```
 
-Outside production, the rejection's `cause` carries the stack captured where the operation started.
+Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. Match the generated domain and code for expected outcomes, and pass other failures to the application's error handling. Outside production, the rejection's `cause` holds the stack of the call that started the operation, unless the error already has a cause.
 
 ## Cancellation with Gio.Cancellable
 
-When a native async function takes a `Gio.Cancellable`, its promisified form accepts one as the last argument. The example renders `GCancellable` from `@gtkx/jsx/gio` in the root portal, captures it with a state callback ref, and passes that instance into `open`.
+Promisified methods retain their `Gio.Cancellable` argument. The example renders `GCancellable` from `@gtkx/jsx/gio` in the root portal, captures it with a state callback ref, and passes that instance into `open`.
 
-Canceling rejects the pending promise. GIO operations report `Gio.IOErrorEnum.CANCELLED`; GTK4 dialogs use `Gtk.DialogError.CANCELLED`.
+Cancellation rejects the promise. GIO operations report `Gio.IOErrorEnum.CANCELLED`; GTK dialogs use `Gtk.DialogError.CANCELLED`.
 
-A cancelled instance stays cancelled. Before starting another operation, replace its JSX element, for example by changing its key, and wait for the callback ref to receive the fresh instance. The same rule applies after unmount cleanup or React effect replay cancels an operation.
+A cancelled instance stays cancelled. Before starting another operation, replace its JSX element, for example by changing its key, and wait for the callback ref to receive the fresh instance. This also applies to an instance that an effect cleanup cancelled.
+
+## Callback-only methods and external finish owners
+
+GTKX pairs an async method with a finish method on its own class. When GIR names a finish function on another class, codegen looks for a matching sibling or an unambiguous generic finish method on the declaring class. For example, PackageKit sack operations use the sack's `mergeGenericFinish`.
+
+If no suitable method exists, the generated method stays callback-based and its declaration identifies the annotated finish owner. Follow that library's async contract and finish the result on its actual owning instance. See [Gio.AsyncResult](https://docs.gtk.org/gio/iface.AsyncResult.html) for the native completion model.
+
+## D-Bus {#calling-d-bus-directly}
+
+<span id="consuming-a-service"></span><span id="exporting-an-object"></span><span id="gjs-d-bus-wrappers"></span>[D-Bus](/guide/dbus) covers calling services, exporting objects, and packing GVariant values.
+
+## Application lifecycle {#ending-work-on-unmount}
+
+<span id="handling-termination-signals"></span><span id="command-line-apps"></span><span id="keeping-a-helper-process-alive"></span>[Application Lifecycle](/guide/application-lifecycle) covers [ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount), [termination signals](/guide/application-lifecycle#handling-termination-signals), [command-line apps](/guide/application-lifecycle#command-line-apps), and [helper processes](/guide/application-lifecycle#keeping-a-helper-process-alive).
 
 ## Moving work to a worker
 
-CPU-bound JavaScript on the main thread freezes the window, so it belongs in a [Node worker thread](https://nodejs.org/api/worker_threads.html):
-
-```ts
-import { Worker } from "node:worker_threads";
-
-const worker = new Worker(new URL("./indexer.ts", import.meta.url));
-worker.on("message", (rows) => setRows(rows));
-```
-
-Use a relative path naming the worker source file, and put `new URL(...)` directly inside `new Worker(...)`. `gtkx build` rejects other forms.
-
-During `gtkx dev` and Vitest, Node loads the worker and its imports directly rather than from a bundle. Relative imports in that graph must therefore name their `.ts` source files and use syntax supported by Node's type stripping; enums and parameter properties are not available. The 1.6 scaffold uses `NodeNext` with `noEmit`, so add `"allowImportingTsExtensions": true` to `compilerOptions` before importing those source files. `gtkx build` bundles the graph and can accept code that native dev or test loading cannot, so exercise each worker in Vitest as well as building it.
-
-A worker runs no GTK code: it computes and posts results back for the main thread to render.
-
-## Next
-
-Continue with [Error Handling](/guide/error-handling) for matching GLib error domains and codes.
+Move CPU-bound computation to a Node worker and send results to the UI thread. [Workers and Helper Processes](/guide/workers) covers bundling, direct source loading in development, and native thread ownership.

@@ -6,8 +6,8 @@ This internal Rust addon performs the calls that `@gtkx/runtime` and the generat
 
 [Native Runtime](https://gtkx.dev/contributing/native-runtime) describes its architecture and ownership contracts.
 
-[Guide](https://gtkx.dev/v2/guide/getting-started) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/getting-started) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

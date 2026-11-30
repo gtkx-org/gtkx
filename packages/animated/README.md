@@ -7,11 +7,11 @@ Animate widget properties with `animated`, `useSpring`, and `useTransition`. GTK
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/animated@beta
+npm install @gtkx/animated
 ```
 
-[Guide](https://gtkx.dev/v2/guide/animations) · [API reference](https://gtkx.dev/v2/reference/@gtkx/animated/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/animations) · [API reference](https://gtkx.dev/reference/@gtkx/animated/) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

@@ -8,4 +8,4 @@ Follow the [workspace setup](../../CONTRIBUTING.md#set-up-the-workspace). This d
 pnpm --filter gtk-demo dev
 ```
 
-See the [GTKX guides](https://gtkx.dev/v2/guide/components) and the demos under `src/demos`.
+See the [GTKX guides](https://gtkx.dev/guide/components) and the demos under `src/demos`.

@@ -70,7 +70,7 @@
                     ]
                 }
             ],
-            "outputs": ["{projectRoot}/v2/reference"],
+            "outputs": ["{projectRoot}/reference"],
             "command": "pnpm run reference-current",
             "options": {
                 "cwd": "{projectRoot}"
@@ -84,7 +84,7 @@
                     "runtime": "node website/scripts/references.mjs pins"
                 }
             ],
-            "outputs": ["{projectRoot}/reference"],
+            "outputs": ["{projectRoot}/v1/reference"],
             "command": "pnpm run reference-stable",
             "options": {
                 "cwd": "{projectRoot}"

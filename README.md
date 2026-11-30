@@ -11,31 +11,31 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/create-gtkx"><img src="https://img.shields.io/npm/v/create-gtkx/beta?color=cb3837&logo=npm&label=create-gtkx" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/create-gtkx"><img src="https://img.shields.io/npm/v/create-gtkx?color=cb3837&logo=npm&label=create-gtkx" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/create-gtkx"><img src="https://img.shields.io/npm/dm/create-gtkx?color=cb3837&logo=npm&label=downloads" alt="npm downloads" /></a>
-  <img src="https://img.shields.io/node/v/create-gtkx/beta?color=339933&logo=node.js&logoColor=white&label=node" alt="Node.js version" />
+  <img src="https://img.shields.io/node/v/create-gtkx?color=339933&logo=node.js&logoColor=white&label=node" alt="Node.js version" />
   <a href="https://github.com/gtkx-org/gtkx/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MPL--2.0-blue.svg" alt="License: MPL-2.0" /></a>
   <a href="https://github.com/gtkx-org/gtkx/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/gtkx-org/gtkx/ci.yml?branch=main&logo=github&label=CI" alt="CI status" /></a>
 </p>
 
 <p align="center">
   <a href="https://gtkx.dev">Homepage</a> &middot;
-  <a href="https://gtkx.dev/v2/guide/getting-started">Documentation</a> &middot;
+  <a href="https://gtkx.dev/guide/getting-started">Documentation</a> &middot;
   <a href="https://github.com/gtkx-org/gtkx/tree/main/examples">Examples</a> &middot;
   <a href="https://gtkx.dev/contributing/">Contributing</a> &middot;
   <a href="https://opencollective.com/gtkx">Sponsor</a>
 </p>
 
-GTKX brings the workflow of modern web development to native GTK and Adwaita apps: declarative UI with React, a dev server with Fast Refresh, native UI tests in Vitest, and Flatpak, Debian, RPM, and AppImage packaging. [Why GTKX](https://gtkx.dev/v2/guide/why-gtkx) explains the approach, and [Comparisons](https://gtkx.dev/v2/guide/comparisons) sets it against GJS, node-gtk, React Native, gtk4-rs and Relm4, and Electron and Tauri.
+GTKX brings the workflow of modern web development to native GTK and Adwaita apps: declarative UI with React, a dev server with Fast Refresh, native UI tests in Vitest, and Flatpak, Debian, RPM, and AppImage packaging. [Why GTKX](https://gtkx.dev/guide/why-gtkx) explains the approach, and [Comparisons](https://gtkx.dev/guide/comparisons) sets it against GJS, node-gtk, React Native, gtk4-rs and Relm4, and Electron and Tauri.
 
 ## Start an app
 
-This branch develops **GTKX 2.0**, currently in beta. The stable release is scheduled for **1 December 2026**. For the current stable release, use the [1.x documentation](https://gtkx.dev/guide/getting-started).
+GTKX 2.0 is the current stable release. To move a 1.x project, follow [Upgrading to 2.0](https://gtkx.dev/guide/upgrading-to-2); the [1.x documentation](https://gtkx.dev/v1/guide/getting-started) stays online.
 
-GTKX 2.0 requires Linux, Node.js 26.7 or later, GTK 4.20 or later, libadwaita 1.8 or later, and native development libraries. Follow [Getting Started](https://gtkx.dev/v2/guide/getting-started) to install and check them before scaffolding:
+GTKX 2.0 requires Linux, Node.js 26.7 or later, GTK 4.20 or later, libadwaita 1.8 or later, and native development libraries. Follow [Getting Started](https://gtkx.dev/guide/getting-started) to install and check them before scaffolding:
 
 ```sh
-npm create gtkx@beta my-app
+npm create gtkx@latest my-app
 cd my-app
 npm run dev
 ```
@@ -78,12 +78,12 @@ The CLI generates `@gtkx/jsx` elements and `@gtkx/gi` bindings from your configu
 </p>
 
 <p align="center">
-  <em>The Notes app you build in the <a href="https://gtkx.dev/v2/tutorial/">tutorial</a>.</em>
+  <em>The Notes app you build in the <a href="https://gtkx.dev/tutorial/">tutorial</a>.</em>
 </p>
 
-- [Tutorial](https://gtkx.dev/v2/tutorial/): build the Notes app, test it, and package it for distribution.
-- [Guides](https://gtkx.dev/v2/guide/why-gtkx): forms, navigation, animation, styling, testing, and deployment.
-- [API reference](https://gtkx.dev/v2/reference/): GTKX package exports. Widget props are documented in the generated `.gtkx/reference/` in your app.
+- [Tutorial](https://gtkx.dev/tutorial/): build the Notes app, test it, and package it for distribution.
+- [Guides](https://gtkx.dev/guide/why-gtkx): forms, navigation, animation, styling, testing, and deployment.
+- [API reference](https://gtkx.dev/reference/): GTKX package exports. Widget props are documented in the generated `.gtkx/reference/` in your app.
 - [Examples](https://github.com/gtkx-org/gtkx/tree/main/examples): a counter, a WebKitGTK browser, ports of the GTK and libadwaita demos, spring animations, navigation, and Storybook stories.
 
 ## Packages
@@ -127,7 +127,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and checks, the [Code of Conduc
 
 ## Credits
 
-[Why GTKX](https://gtkx.dev/v2/guide/why-gtkx#credits) credits the projects GTKX builds on.
+[Why GTKX](https://gtkx.dev/guide/why-gtkx#credits) credits the projects GTKX builds on.
 
 ## License
 

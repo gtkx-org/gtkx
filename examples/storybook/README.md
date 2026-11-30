@@ -24,4 +24,4 @@ The same stories run as native integration fixtures. The tests demonstrate share
 pnpm nx test storybook-example
 ```
 
-See the [Storybook guide](https://gtkx.dev/v2/guide/storybook) for configuration, lifecycle, testing, and compatibility details.
+See the [Storybook guide](https://gtkx.dev/guide/storybook) for configuration, lifecycle, testing, and compatibility details.

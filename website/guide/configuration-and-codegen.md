@@ -5,7 +5,7 @@ description: "Configure a GTKX project and generate its bindings."
 
 # Configuration and Codegen
 
-`gtkx.config.ts` identifies your application and selects the libraries GTKX generates bindings for. This page covers GTKX 1.6; the [2.0 guide](/v2/guide/configuration-and-codegen) describes the new defaults.
+`gtkx.config.ts` identifies your application and selects the libraries GTKX generates bindings for. GTKX 2 includes Adwaita and GTK by default. For resource imports, see [Assets](/guide/assets); for native type wrappers, see [Native Values](/guide/native-values).
 
 ## The config file
 
@@ -16,21 +16,78 @@ import { defineConfig } from "@gtkx/config";
 
 export default defineConfig({
     applicationId: "com.example.Tasks",
-    future: { v2DefaultLibraries: true },
 });
 ```
 
-GTKX 1.x includes `Gtk-4.0` by default. Enabling `v2DefaultLibraries` also includes `Adw-1`, providing the Adwaita widgets used throughout these guides. List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`.
+List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Codegen starts from `Adw-1` and follows its GIR dependencies, including `Gtk-4.0`. Omit these two entries from `libraries`; listing them explicitly is an error.
 
-`defineConfig` provides editor completion. The CLI validates the configuration when it loads it. The application ID is required and uses a reverse-DNS name such as `com.example.Tasks`.
+`defineConfig` provides editor completion. The CLI validates the configuration when it loads it. An application's ID uses a reverse-DNS name such as `com.example.Tasks`; `gtkx dev`, `gtkx build` and `gtkx deploy` stop when it is missing. Only a package that is not an application, such as a [component library](/guide/workspaces#component-libraries), leaves it out.
 
-Install the corresponding GIR files before generating bindings. Use `girPath` when they live outside the standard search directories. Supplying a newer GIR file changes the declarations, not the library that runs your app.
+Configuration modules and their local imports use ESM. Use `.ts`, `.mts`, `.js`, or `.mjs` files with `import` and `export`; TypeScript configuration runs through Node's native type stripping and must use erasable syntax. JSON, JSONC, JSON5, YAML, and TOML configuration files are also supported.
+
+`gtkx dev` watches the config and the local dependencies it loads, including shared config layers and imported data, and the GIR files the bindings were generated from, such as a library built alongside the app into a `girPath` directory. Changes regenerate bindings and restart the app. If a reload fails, the current app keeps running until the configuration is fixed; creating a missing imported file also triggers another attempt.
+
+Install the corresponding GIR files before generating bindings. Use `girPath` when they live outside the standard search directories; relative paths start at the project root. Supplying a newer GIR file changes the declarations, not the library that runs your app.
+
+At run time the dynamic linker loads each library by the `shared-library` name its GIR file records, so a library built alongside the app has to be installed or on the linker's search path. Point `LD_LIBRARY_PATH` at its build directory for `gtkx dev`, `gtkx build` output and Vitest, as `meson devenv` does; a library the linker cannot find fails with the linker's reason, such as `cannot open shared object file`.
 
 ### Other settings {#every-option}
 
 Use the [configuration reference](/reference/@gtkx/config/index/type-aliases/Config) for available settings. The React Compiler is enabled by default; `reactCompiler: false` disables it. Application icons and package metadata are covered in [Deploying](/guide/deploying), and agent tool settings in [MCP](/guide/mcp).
 
-For shared configuration, `mergeConfig(base, override)` applies the override over the base; arrays concatenate with override entries first. `$development` and `$production` blocks provide mode-specific overrides.
+`$development` and `$production` blocks override settings in one mode. `gtkx dev` runs in development mode; `gtkx build` and `gtkx deploy` run in production mode:
+
+```ts
+export default defineConfig({
+    applicationId: "com.example.Tasks",
+    $development: { applicationId: "com.example.Tasks.Devel" },
+});
+```
+
+The app reads the resolved application ID from `virtual:gtkx-config`, a module GTKX generates from the config file. Under `gtkx dev` it holds the `$development` value. The scaffold's `src/gtkx-env.d.ts` types the module:
+
+```ts
+import { applicationId } from "virtual:gtkx-config";
+```
+
+For shared configuration, `mergeConfig(base, override)` applies the override over the base; arrays concatenate with override entries first.
+
+### Selecting another configuration
+
+`gtkx dev`, `gtkx codegen`, `gtkx build`, `gtkx deploy` and `gtkx storybook` accept [`--config`](/guide/cli#gtkx-dev):
+
+```bash
+gtkx dev --config gtkx.enterprise.config.ts
+gtkx build --config gtkx.enterprise.config.ts
+```
+
+The path is relative to the project root selected by [`--cwd`](/guide/cli#gtkx-dev) and must stay inside it. For tests, pass the same path as `gtkx({ configFile: "gtkx.enterprise.config.ts" })` in `vitest.config.ts`.
+
+Builds use the selected configuration throughout generation and bundling. `gtkx deploy --skip-build --config ...` rejects a bundle created with another config file or different production settings.
+
+### Environment files
+
+`gtkx dev`, `gtkx build` and Vitest read [Vite's environment files](https://vite.dev/guide/env-and-mode#env-files) from the project directory: `.env`, `.env.local`, `.env.[mode]` and `.env.[mode].local`, where the mode is `development` for `gtkx dev`, `production` for `gtkx build` and `test` for Vitest. Variables whose names start with `VITE_` appear on `import.meta.env`; the others stay out of the app.
+
+```ini [.env]
+VITE_REPORT_URL=https://reports.example.com/submit
+```
+
+```ts
+const endpoint = import.meta.env.VITE_REPORT_URL;
+```
+
+The scaffold's `src/gtkx-env.d.ts` types `import.meta.env`, including `MODE`, `DEV` and `PROD`. Declare your own variables there:
+
+```ts [src/gtkx-env.d.ts]
+interface ImportMetaEnv {
+    readonly VITE_REPORT_URL: string;
+}
+```
+
+Only the project directory is read. A `.env` at the root of a workspace does not apply to the apps in it, and no setting moves the directory; keep each app's files next to its `gtkx.config.ts`. Editing them restarts the app under `gtkx dev`.
+
+`gtkx build` writes each value into `dist/bundle.mjs` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
 
 ## What codegen emits
 
@@ -40,7 +97,9 @@ Run generation after installing dependencies or changing the configured librarie
 gtkx codegen
 ```
 
-GTKX generates modules under `node_modules/.gtkx` and links them as `@gtkx/gi` and `@gtkx/jsx`. They belong to the project and are not separate npm dependencies. Development and production builds also check whether generation is needed.
+GTKX generates modules under `node_modules/.gtkx` and links them as `@gtkx/gi` and `@gtkx/jsx`. They belong to the project and are not separate npm dependencies. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date.
+
+Both packages always describe the same libraries. A project without `@gtkx/react` gets only `@gtkx/gi`, and its `@gtkx/jsx` comes back once `@gtkx/react` is installed again. Projects that resolve the same dependency directory share their generated bindings, as described in [Shared bindings](/guide/workspaces#shared-bindings).
 
 Import classes, enums, and functions from GI modules, and elements from JSX modules:
 
@@ -50,99 +109,85 @@ import { AdwHeaderBar } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
 ```
 
-GTKX 1.6 also supports importing elements from the bare `@gtkx/jsx` entry point. Prefer namespace imports when preparing for 2.0, which removes that entry point. Use [`@gtkx/cairo`](/guide/cairo) for Cairo; the 1.6 `@gtkx/gi/cairo` compatibility export is also removed in 2.0.
+Both packages use namespace subpaths; neither has a bare root import. Use [`@gtkx/cairo`](/guide/cairo) for Cairo.
 
-`codegen: false` reuses an installed binding store. Leave generation enabled for an ordinary application so its bindings stay aligned with its configuration.
+Leave generation enabled for an ordinary application. `codegen: false` is for projects that reuse an installed binding store. If a generated store needs rebuilding, run [`gtkx codegen --force`](/guide/cli#gtkx-codegen) in the project that generates it.
+
+Concurrent generation waits up to ten minutes for each binding-store lock. Use [`gtkx codegen --lock-timeout 900000`](/guide/cli#gtkx-codegen) to change that wait in milliseconds, or pass `lockTimeoutMs` to the `@gtkx/codegen` `runCodegen` API.
+
+### Library initialization
+
+Importing a namespace initializes its library. When its GIR declares a top-level `init` function that can be called without arguments, such as `Gtk.init()`, `Adw.init()`, `GtkSource.init()` or `Gst.init()`, the namespace calls it as it loads, before any namespace that depends on it. GStreamer apps can therefore import `@gtkx/gi/gst` and plugin namespaces such as `@gtkx/gi/gstpbutils` in any order without calling `Gst.init()` first. A later `Gst.init(argv)` call does nothing, so pass GStreamer options through environment variables such as `GST_DEBUG`. Library teardown functions such as `GtkSource.finalize()` are never called; the process releases the libraries when it exits.
+
+### Production bindings
+
+Production builds remove unused generated classes. Import a class as a runtime value when the app needs its type registration, including when using `GObject.typeFromName`. A side-effect-only namespace import initializes the namespace but does not retain every class. Development and tests do not bundle.
+
+An object that first reaches JavaScript through a callback GIR types only as a `GObject.Closure` loses its class in a production build unless the app references that class as a value. A type annotation is erased, so the object arrives as its nearest retained ancestor, often a plain `GObject.Object`. For example, the `invocation` that `Gio.DBusConnection.registerObjectWithClosures2` passes to a method-call handler lacks `returnValue`, and the first D-Bus call fails, although the same code works in `gtkx dev` and tests. The handlers given to `Gio.busOwnName` and other closure-typed functions behave the same way. Check the class in the handler to keep it in the bundle:
+
+```ts
+if (!(invocation instanceof Gio.DBusMethodInvocation)) {
+    throw new TypeError("Expected a D-Bus method invocation");
+}
+```
+
+`Gtk.ClosureExpression` callbacks follow the same rule. An `AdwComboRow` whose `expression` names the items of an `AdwEnumListModel` receives `Adw.EnumListItem` objects; without a value reference to that class, the bundle passes plain objects and `item.getValue()` throws when the row first renders:
+
+```ts
+const easingName = Gtk.ClosureExpression.new(
+    GObject.TYPE_STRING,
+    (item: unknown) => {
+        if (!(item instanceof Adw.EnumListItem)) {
+            throw new TypeError("Expected an enum list item");
+        }
+        return item.getName();
+    },
+    null,
+);
+```
+
+When a production build receives such an object through a closure and has dropped its class, it prints a warning once for that class, naming the class to reference and the module to import it from:
+
+```text
+[gtkx:runtime] warn AdwEnumListItem objects reach JavaScript as GObject
+because the production build dropped Adw.EnumListItem, ...
+```
+
+The object is still wrapped as its nearest retained ancestor, so the warning usually comes right before the error it explains. Objects returned from typed functions, methods and properties keep at least their declared class and never trigger it, nor do private library classes that have no generated class. Development and tests load every class and never print it.
+
+A type assertion is erased too, so it does not keep a more derived class than the declared one. `Gst.parseLaunch` declares a `Gst.Element`, so `(pipeline as Gst.Bin).getByName("sink")` throws `getByName is not a function` in a production build unless the app references `Gst.Bin` as a value. No warning precedes these errors. Narrow with `instanceof` instead of a cast:
+
+```ts
+const pipeline = Gst.parseLaunch(
+    "videotestsrc ! videoconvert ! appsink name=sink",
+);
+if (!(pipeline instanceof Gst.Bin)) throw new TypeError("Expected a bin");
+const sink = pipeline.getByName("sink");
+```
+
+## Monorepos
+
+Running several apps and shared packages in one pnpm, npm or Yarn workspace, and how they share bindings, is described in [Workspaces](/guide/workspaces#monorepos).
+
+## Component libraries
+
+Building, testing and publishing a package of components that apps install is described in [Workspaces](/guide/workspaces#component-libraries).
 
 ## The JSX prop model
 
-Generated elements follow the native API with GTKX naming conventions:
+How element props, signals, notifications, child slots and refs map to the native API is described in [JSX Elements](/guide/jsx-elements#the-jsx-prop-model).
 
-- Properties use camelCase, such as `showTitleButtons`.
-- Signals use handler props, such as `onClicked`. GTKX passes the emitting object after the signal arguments.
-- Property notifications use `onNotifyX`, receiving the new value and the emitting object.
-- Object properties that accept elements can be expressed as JSX, with GTKX managing their lifetime.
-- Refs expose the corresponding GI instance for imperative APIs.
+### Member names
 
-Prefer JSX for object creation and child placement. The [generated element reference](#generating-element-reference-docs) shows the exact props, slots, and signals for each configured library.
+How native method names that overlap GTKX helpers are kept is described in [JSX Elements](/guide/jsx-elements#member-names).
 
 ## Passing a GType
 
-GTKX accepts a registered class wherever a binding takes a GType:
-
-```ts
-import * as GObject from "@gtkx/gi/gobject";
-import * as Gtk from "@gtkx/gi/gtk";
-
-const isWidget = GObject.typeIsA(Gtk.Label, Gtk.Widget);
-```
-
-Generated classes and interfaces, and subclasses registered with `registerClass`, can be passed this way. A plain JavaScript subclass has no registration of its own. GTypes returned by bindings or passed to signal handlers remain `bigint` values.
+Pass a registered GI class wherever a method takes a GType. See [Native Values](/guide/native-values#passing-a-gtype) for registration and returned type IDs.
 
 ## Passing a GValue
 
-When a binding reads a `GObject.Value`, GTKX usually accepts the JavaScript payload directly. For example, a `GtkDragSource` can use this `onPrepare` handler:
-
-```ts
-import * as Gdk from "@gtkx/gi/gdk";
-
-const prepareDrag = () => Gdk.ContentProvider.newForValue("Copied text");
-```
-
-`onPrepare` must return its provider synchronously, so this native callback creates it directly. Create persistent GObjects through JSX.
-
-Use an explicitly initialized `GObject.Value` when the operation requires a particular native type, including an interface type for clipboard or drag-and-drop matching. A binding that fills a value instead takes a new, uninitialized `GObject.Value`; its generated signature identifies this case. Signal handlers continue to receive the value object.
-
-For nullable value parameters, `null` means no value object. To represent a typed null payload, create a value with the required type and set its payload to null.
-
-## Future flags
-
-GTKX 1.6 lets you adopt the 2.0 behavior one change at a time. Enable a flag, regenerate, typecheck, and run the app and its tests before moving to the next one. Typechecking catches many changes, but cannot identify every behavioral difference, such as how a typed array is serialized.
-
-| Flag                 | Change to prepare for                                                                                                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `v2ByteArrays`       | Returned byte sequences become `Uint8Array`. Inputs continue to accept `number[]` too. Update array mutation and serialization code.                                   |
-| `v2ValueReturns`     | Returned `GObject.Value` objects become their payloads, typed as `unknown`. Handle the payload type at the call site.                                                  |
-| `v2FinishResults`    | Promisified operations drop a redundant leading success boolean from multi-value results. Update tuple destructuring; see [Async Operations](/guide/async-operations). |
-| `v2InoutReturns`     | Inout records and boxed values are updated in place without being repeated in the return value. Primitive inout results remain.                                        |
-| `v2ResourceImports`  | Asset imports use relative paths and explicit queries. See the example below.                                                                                          |
-| `v2DefaultLibraries` | Adwaita becomes a default dependency. Install its GIR data and run the app to check its appearance.                                                                    |
-| `v2TreeShaking`      | Production builds drop unused generated classes. Import any class whose registration the app needs at runtime.                                                         |
-
-### Migrating resource imports
-
-With `v2ResourceImports` enabled, remove the `#data/*` mapping from `package.json` and replace its imports with relative paths:
-
-```ts
-import logoPath from "../data/logo.png?resource";
-import saveIcon from "../data/icons/scalable/actions/save.svg?icon=example-save-symbolic";
-import templatePath from "../data/template.txt?url";
-import settings from "../data/com.example.Tasks.gschema.xml";
-```
-
-`?resource` returns a bundled GResource path; `?resource=/org/example/exact.png` selects an exact path. Convert it to a `resource://` URI only when an API requires one. `?url` provides a real file path, while settings schema imports remain query-free and receive generated types.
-
-`?icon` returns an icon name and registers the bundled icon with the app's private theme path. Keep icons under `icons/<size>/<context>/` or `icons/hicolor/<size>/<context>/` to preserve theme layout; other locations become unthemed fallbacks. Choose package-specific names for icons supplied by libraries.
-
-GTKX derives resource paths from the configured application ID: `com.example.Tasks` becomes `/com/example/Tasks`. Overriding an application's `applicationId` prop alone does not move bundled resources; supply a matching `resourceBasePath` when using another resource tree.
-
-Production builds load their `gtkx.gresource` file automatically.
-
-### Checking the remaining migration work
-
-The CLI reports flags that have not been enabled. A warning can be silenced by its deprecation ID while you work through the migration:
-
-```ts
-export default defineConfig({
-    applicationId: "com.example.Tasks",
-    future: { v2DefaultLibraries: true },
-    deprecations: { silence: ["gtkx-v2-byte-arrays"] },
-});
-```
-
-Silencing a warning leaves the behavior unchanged. Remove deprecated APIs as well as adopting the flags: replace `libraries: "*"` with the libraries the app uses, split bare JSX imports by namespace, and use `animated(Component)` instead of properties on `animated`.
-
-In 2.0, remove the graduated flags and explicit `Adw-1` or `Gtk-4.0` entries. A leftover flag set to `true` warns; `false` is rejected. Follow [Upgrading to 2.0](/guide/upgrading-to-2) for the migration checklist.
+For most `GValue` inputs, pass a JavaScript value directly. See [Native Values](/guide/native-values#passing-a-gvalue) for typed nulls, output values, and explicit wrappers, and [generated return values](/guide/native-values#generated-return-values) for byte arrays, unpacked values, and async result shapes.
 
 ## Generating element reference docs
 
@@ -152,13 +197,15 @@ In 2.0, remove the graduated flags and explicit `Adw-1` or `Gtk-4.0` entries. A 
 gtkx docs
 ```
 
-Use `gtkx docs --help` to choose an output directory or link root. These pages describe the actual libraries configured for the project.
+[`--out`](/guide/cli#gtkx-docs) chooses another directory and [`--base-path`](/guide/cli#gtkx-docs) the URL root of the links between pages. The pages describe the project's configured libraries and element props, including props imported through `elements.config`. Rerun the command after changing those inputs. The [MCP](/guide/mcp) reference tools read the current configuration and need no rerun.
 
 ## What agents are given
 
-Codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. Text outside that section is preserved. It creates a `CLAUDE.md` import only when that file does not already exist.
+In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. Text outside that section is preserved, and so is a section that a Markdown formatter has only rewrapped or realigned. It creates a `CLAUDE.md` import only when that file does not already exist.
 
-Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output.
+Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output. Disabling the rules removes the GTKX section from `AGENTS.md`, and deletes that file and the `CLAUDE.md` import when nothing else remains in them. Disabling the reference also removes `.gtkx/reference` and its mention from the rules.
+
+The reference covers the project's bindings. To give an agent the GTKX guide as well, see [Point the agent to the guide](/guide/mcp#point-the-agent-to-the-guide).
 
 ## Advanced: Customizing elements
 
@@ -167,13 +214,37 @@ Use element behaviors when a native API needs custom prop handling or child plac
 ```ts
 export default defineConfig({
     applicationId: "com.example.Tasks",
-    future: { v2DefaultLibraries: true },
     elements: { behaviors: "./src/elements.ts" },
 });
 ```
 
-Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class as the type argument. Behaviors apply to descendants and run before built-in behaviors. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks.
+Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class as the type argument. A behavior on a type also covers its subclasses, and it runs before the built-in behaviors. A behavior's `update` returns the names of the props it handles; any other prop must be a native property of the element. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks.
 
-Declare additional props by augmenting the namespace module that owns them, with a top-level import of that module. Keep application effects and higher-level behavior in React components.
+To add a prop, declare it on the props interface of the namespace module that owns the type. This module adds `cursorName` to every widget:
 
-Continue with [Async Operations](/guide/async-operations).
+```ts [src/elements.ts]
+import type * as Gtk from "@gtkx/gi/gtk";
+import { defineBehavior, defineElements } from "@gtkx/react/config";
+
+declare module "@gtkx/jsx/gtk" {
+    interface GtkWidgetProps {
+        cursorName?: string;
+    }
+}
+
+const cursor = defineBehavior<Gtk.Widget>({
+    update: (widget, prev, next) => {
+        const name = next.cursorName;
+        if (name !== prev.cursorName) {
+            widget.setCursorFromName(typeof name === "string" ? name : null);
+        }
+        return ["cursorName"];
+    },
+});
+
+export default defineElements({
+    GtkWidget: { behaviors: [cursor] },
+});
+```
+
+Any element of a `GtkWidget` subclass then accepts it, as in `<GtkButton label="Open" cursorName="pointer" />`. The `declare module` block must sit in a file with a top-level `import` or `export`; without one, it replaces `@gtkx/jsx/gtk` instead of extending it. Keep application effects and higher-level behavior in React components.

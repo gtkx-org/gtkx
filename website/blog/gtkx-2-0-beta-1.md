@@ -10,7 +10,7 @@ image: /og.png
 
 <p class="post-date">September 2, 2026</p>
 
-GTKX 2.0 beta makes the behaviors previewed in 1.6 unconditional and removes deprecated compatibility APIs. It also updates the Node.js and ESM requirements, adopts the i18next extraction toolchain, and expands native binding integration tests. Read the [beta 1 changelog](https://github.com/gtkx-org/gtkx/releases/tag/v2.0.0-beta.1) and the [upgrade guide](/v2/guide/upgrading-to-2) before moving an existing application.
+GTKX 2.0 beta makes the behaviors previewed in 1.6 unconditional and removes deprecated compatibility APIs. It also updates the Node.js and ESM requirements, adopts the i18next extraction toolchain, and expands native binding integration tests. Read the [beta 1 changelog](https://github.com/gtkx-org/gtkx/releases/tag/v2.0.0-beta.1) and the [upgrade guide](/guide/upgrading-to-2) before moving an existing application.
 
 This starts a three-month beta period. The final GTKX 2.0 release is scheduled for December 1, 2026. Until then, the focus is migration feedback, correctness, and release hardening; feature work remains scheduled for 2.1.
 
@@ -85,6 +85,6 @@ For an existing project, update every installed GTKX package together:
 npm install @gtkx/cli@beta @gtkx/react@beta
 ```
 
-Add the other `@gtkx/*` packages your application uses to that command. Then remove obsolete future flags, run `gtkx codegen --force`, run `tsc --noEmit` and `gtkx build`, and inspect the running application. The [upgrade guide](/v2/guide/upgrading-to-2) covers the return shapes, resource imports, internationalization changes, and removed names.
+Add the other `@gtkx/*` packages your application uses to that command. Then remove obsolete future flags, run `gtkx codegen --force`, run `tsc --noEmit` and `gtkx build`, and inspect the running application. The [upgrade guide](/guide/upgrading-to-2) covers the return shapes, resource imports, internationalization changes, and removed names.
 
 Report migration failures and native behavior that differs from 1.6 with its future flags enabled through the [issue tracker](https://github.com/gtkx-org/gtkx/issues).

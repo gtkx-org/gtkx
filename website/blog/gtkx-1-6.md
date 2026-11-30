@@ -44,13 +44,13 @@ The command supports Claude, Cursor, VS Code, and OpenCode project files while p
 
 Once `gtkx dev` is running, an agent can inspect the widget tree, query roles, names, labels, and text, click and type, fire a signal, and take a screenshot. These tools allow changes to be checked in the running app. The reference tools can search the generated API without a running window.
 
-A project can keep that surface small. `mcp.tools` accepts additive and subtractive glob patterns, and `mcp.readOnly` removes the tools that drive the application. Command-line flags override both for an editor that needs a narrower server. Tools also carry MCP read-only and destructive annotations, and screenshots can be written to disk without placing the image in the conversation until the client needs to inspect it. The [MCP guide](/guide/mcp) covers every client and tool.
+A project can keep that surface small. `mcp.tools` accepts additive and subtractive glob patterns, and `mcp.readOnly` removes the tools that drive the application. Command-line flags override both for an editor that needs a narrower server. Tools also carry MCP read-only and destructive annotations, and screenshots can be written to disk without placing the image in the conversation until the client needs to inspect it. The [MCP guide](/v1/guide/mcp) covers every client and tool.
 
 ## Previewing 2.0 behavior {#_1-6-tells-you-exactly-what-2-0-will-change}
 
-The 1.6 migration plan makes the previewed behaviors unconditional in 2.0 and removes deprecated paths. Applications can adopt each flag independently and verify it on 1.6. The later beta also introduces changes outside those flags; the [current upgrade guide](/v2/guide/upgrading-to-2) includes them.
+The 1.6 migration plan makes the previewed behaviors unconditional in 2.0 and removes deprecated paths. Applications can adopt each flag independently and verify it on 1.6. The later beta also introduces changes outside those flags; the [current upgrade guide](/guide/upgrading-to-2) includes them.
 
-Every command that loads `gtkx.config.ts` now prints one grouped warning on stderr when future flags remain unset. The block names each flag, explains the behavior it changes, gives it a stable deprecation ID, and links to the new [Upgrading to 2.0](/guide/upgrading-to-2) guide. It prints once for a given set of pending flags, so a dev server does not repeat it through every process it starts.
+Every command that loads `gtkx.config.ts` now prints one grouped warning on stderr when future flags remain unset. The block names each flag, explains the behavior it changes, gives it a stable deprecation ID, and links to the new [Upgrading to 2.0](/v1/guide/upgrading-to-2) guide. It prints once for a given set of pending flags, so a dev server does not repeat it through every process it starts.
 
 Set one flag, run `tsc`, and fix the call sites its new type exposes. Resource imports are checked by the build instead, and the default-library flag asks for a manual application check because neither the typechecker nor the build can decide whether loading Adwaita was intended. A warning can be acknowledged temporarily through `deprecations.silence`, but it still counts as unset and still changes under 2.0.
 
@@ -102,7 +102,7 @@ GTKX 1.6 has no application-facing runtime break by default. Upgrade every insta
 npm install @gtkx/cli@^1.6.0 @gtkx/react@^1.6.0
 ```
 
-Update the other `@gtkx/*` packages the application uses in the same command. The first CLI run may add the managed agent block and will report any future flags the project has not adopted. Work through those flags one at a time using the typechecker, build, or live application check named by the warning. Replace symbols tagged `Removed in v2` as well. This completes the changes previewed by 1.6. Before upgrading to 2.0, also check its [Node.js, ESM, and internationalization requirements](/v2/guide/upgrading-to-2).
+Update the other `@gtkx/*` packages the application uses in the same command. The first CLI run may add the managed agent block and will report any future flags the project has not adopted. Work through those flags one at a time using the typechecker, build, or live application check named by the warning. Replace symbols tagged `Removed in v2` as well. This completes the changes previewed by 1.6. Before upgrading to 2.0, also check its [Node.js, ESM, and internationalization requirements](/guide/upgrading-to-2).
 
 ## What's next
 

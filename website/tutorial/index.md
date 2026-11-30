@@ -1,23 +1,21 @@
 ---
-description: "Build a Linux task manager with React and Adwaita, then test, translate, and package it."
+description: "Build a Markdown notes app for Linux with React and Adwaita, then test, translate, and package it."
 ---
 
-# Build a Tasks App with GTKX
+# Build a Notes App with GTKX
 
-<picture>
-  <source srcset="/tasks-screenshot.webp" type="image/webp" />
-  <img src="/tasks-screenshot.png" width="900" height="600" loading="lazy" alt="The Tasks app: an adaptive Adwaita window with a sidebar of smart views and colored user lists on the left, and a boxed task list on the right." />
-</picture>
+<img class="result-light" src="/figures/landing-notes-preview-light.png" width="720" height="480" loading="lazy" alt="The Notes app: an Adwaita window with a list of notes on the left and a note rendered as Markdown on the right." />
+<img class="result-dark" src="/figures/landing-notes-preview-dark.png" width="720" height="480" loading="lazy" alt="The Notes app: an Adwaita window with a list of notes on the left and a note rendered as Markdown on the right." />
 
-Build **Tasks**, a Linux task manager, from an empty directory, then test, translate, and package it as a Flatpak, deb, rpm, and AppImage. You will add adaptive layouts, settings, keyboard shortcuts, dialogs, notifications, and translations, then prepare the app for Flathub.
+Build **Notes**, a Markdown notes app that keeps each note as a plain file in a folder, from an empty directory, then test, translate, and package it as a Flatpak, deb, rpm, and AppImage. You will use npm packages, Node's file APIs and a worker thread, GtkSourceView (a library outside the default bindings), a GObject interface written in TypeScript, and Fast Refresh, Storybook and MCP, then prepare the app for Flathub.
 
-Each chapter keeps the app runnable and includes checks for the feature you added.
+The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). It focuses on using GTKX with libadwaita and GTK 4. You need Linux, the native development libraries, and Node.js 26.7 or later; [Getting Started](/guide/getting-started) covers installation. Notes also needs GtkSourceView 5 with its GObject introspection data, and the gettext tools.
 
-The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). It focuses on using GTKX with libadwaita and GTK4. You need Linux, the native development libraries, and Node.js 24 or later; [Getting Started](/guide/getting-started) covers installation.
+This tutorial uses GTKX 2.0. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For GTKX 1.x, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
 
 ## Check your setup
 
-Confirm that Node.js is version 24 or later:
+Confirm that Node.js is version 26.7 or later:
 
 ```bash
 node --version
@@ -28,51 +26,42 @@ Scaffold the project:
 ::: code-group
 
 ```bash [npm]
-npm create gtkx@1.6.0
+npm create gtkx@latest
 ```
 
 ```bash [pnpm]
-pnpm create gtkx@1.6.0
-```
-
-```bash [yarn]
-yarn create gtkx@1.6.0
+pnpm create gtkx@latest
 ```
 
 :::
 
-Choose `tasks` as the project directory and `com.gtkx.tutorial` as the application ID. Enable TypeScript and the testing setup, then choose your package manager. The scaffolder installs dependencies and initializes a Git repository.
+Choose `notes` as the project directory, keep the suggested package name, and enter **Notes** as the display name and `dev.gtkx.Notes` as the application ID. Choose your package manager, and enable TypeScript and the testing setup. The scaffolder installs the dependencies and makes a first Git commit.
 
 The commands below use npm; use the equivalent commands for your package manager. If you choose another application ID, substitute it consistently throughout the tutorial.
 
 Start the app:
 
 ```bash
-cd tasks
+cd notes
 npm run dev
 ```
 
-This opens the GTKX 1.6 counter example. The next chapter enables Adwaita and replaces the counter with the Tasks application shell.
+This opens an Adwaita window with a counter. The next chapter replaces it with the Notes window.
 
-Leave `npm run dev` running as you work. Fast Refresh applies component edits to the open window; changes that need a restart relaunch the app. Saving `gtkx.config.ts` regenerates bindings and relaunches it too.
+Leave `npm run dev` running as you work. It applies saved edits to the open window and relaunches the app when an edit needs a restart; saving `gtkx.config.ts` also regenerates the bindings. [Develop with Fast Refresh](/tutorial/fast-refresh) shows which edits keep the app's state.
 
 ## How this tutorial works
 
-Follow the chapters in order. Use each chapter's checks to confirm the result in the running app.
+Follow the chapters in order. Each one leaves the app runnable and ends with **Run it** checks to try in the running app.
 
-| Stage                  | Chapters                                                                                                   | What you build                                               |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Foundation             | [Create a Window](/tutorial/your-first-window) through [Save Tasks](/tutorial/saving-to-disk)              | A task list with controls and persistent storage             |
-| Navigation and editing | [Add Lists and a Sidebar](/tutorial/lists-and-the-sidebar) through [Edit Tasks](/tutorial/the-task-editor) | An adaptive layout, search, and task editor                  |
-| Desktop features       | [Add Menus and Shortcuts](/tutorial/actions-menus-shortcuts) through [Send Reminders](/tutorial/reminders) | Actions, dialogs, preferences, reordering, and notifications |
-| Test and distribute    | [Test the App](/tutorial/testing) through [Prepare for Flathub](/tutorial/flatpak)                         | Integration tests, translations, and installable packages    |
+| Stage                   | Chapters                                                                                                   | What you build                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Foundation              | [Create a Window](/tutorial/your-first-window) through [Develop with Fast Refresh](/tutorial/fast-refresh) | A Markdown editor and preview over a folder of plain files                     |
+| Desktop features        | [Adapt the Layout](/tutorial/an-adaptive-layout) through [Complete Note Links](/tutorial/note-links)       | An adaptive layout, search, tags, menus, dialogs, preferences, link completion |
+| Develop, test, and ship | [Develop the Preview in Storybook](/tutorial/storybook) through [Prepare for Flathub](/tutorial/flatpak)   | Stories, integration tests, MCP, translations, and installable packages        |
 
-Examples name the file to edit. A complete-file example replaces that file. A `diff` block shows removed lines with `-` and added lines with `+`; apply its changes to the existing file. A JSON `merge` block updates the named fields. Keep the surrounding code unless instructed otherwise. Run `npm run typecheck` after each chapter and `npm test` once Add Tasks introduces the suite.
+Examples you apply are titled with their file. Most show the whole file: create it or replace yours with it, and the highlighted lines are the ones the chapter adds or changes. A short block, such as a few `package.json` fields or one `gtkx.config.ts` option, shows only what to add; keep the rest of the file. Run `npm run typecheck` after each chapter and `npm test` once [Test the App](/tutorial/testing) adds the suite.
 
 After the **Run it** checks pass, save a commit in your project so you can review the next chapter's changes with `git diff` or return to a working state. Keep the lockfile with that commit.
 
-The [completed 1.6 source](https://github.com/gtkx-org/gtkx/tree/v1.6.0/examples/tutorial) provides a reference for the finished app. It includes later features, so copy only the change a chapter describes when following along.
-
-## Next
-
-Continue to [Create a Window](/tutorial/your-first-window).
+The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.0.0/tutorial) is a reference for the complete app. It includes later features, so copy only the change a chapter describes when following along.

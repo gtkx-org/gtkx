@@ -1,330 +1,96 @@
 ---
-description: "Store preferences in GSettings, add a preferences dialog, sort the list, and follow the system theme."
+description: "Store the notes folder, color scheme, preview state and window size in GSettings and edit them in a preferences dialog."
 ---
 
 # Add Preferences
 
-[Add Undo and Delete Confirmation](/tutorial/trash-and-toasts) finished the app's dialog flow. This chapter keeps user choices in GSettings while task and list data stays in the JSON store from [Save Tasks](/tutorial/saving-to-disk).
+Keep the notes folder, color scheme, preview state and window size in GSettings so they survive a restart, and edit the folder and color scheme in a preferences dialog.
 
-## Add the settings schema
+## A settings schema
 
-GTKX imports, compiles, and generates types for the GSettings schemas used by the application. Create `data/com.gtkx.tutorial.gschema.xml`:
+GSettings stores each preference under a key, and a schema declares each key's type and default. A new file, `data/dev.gtkx.Notes.gschema.xml`, declares the app's keys:
 
-```xml [data/com.gtkx.tutorial.gschema.xml]
-<?xml version="1.0" encoding="UTF-8"?>
-<schemalist>
-  <enum id="com.gtkx.tutorial.SortOrder">
-    <value nick="manual" value="0"/>
-    <value nick="due-date" value="1"/>
-    <value nick="title" value="2"/>
-    <value nick="created" value="3"/>
-  </enum>
-  <schema id="com.gtkx.tutorial" path="/com/gtkx/tutorial/">
-    <key name="sort-order" enum="com.gtkx.tutorial.SortOrder">
-      <default>'manual'</default>
-      <summary>Sort order</summary>
-      <description>How tasks are ordered in the list</description>
-    </key>
-    <key name="color-scheme" type="s">
-      <choices>
-        <choice value="default"/>
-        <choice value="light"/>
-        <choice value="dark"/>
-      </choices>
-      <default>'default'</default>
-      <summary>Color scheme</summary>
-      <description>Follow the system theme or force light or dark</description>
-    </key>
-    <key name="reminder-minutes" type="i">
-      <range min="0" max="1440"/>
-      <default>30</default>
-      <summary>Reminder lead time</summary>
-      <description>Minutes before a due time to show a reminder</description>
-    </key>
-    <key name="window-width" type="i">
-      <default>900</default>
-      <summary>Window width</summary>
-      <description>Last saved window width in pixels</description>
-    </key>
-    <key name="window-height" type="i">
-      <default>600</default>
-      <summary>Window height</summary>
-      <description>Last saved window height in pixels</description>
-    </key>
-  </schema>
-</schemalist>
-```
+<<< @/figures/tutorial/preferences-and-theming/data/dev.gtkx.Notes.gschema.xml [data/dev.gtkx.Notes.gschema.xml]
 
-The schema uses the application ID established in [Create a Window](/tutorial/your-first-window). Its enum, choices, ranges, and defaults are the native settings contract; the [GSettings schema reference](https://docs.gtk.org/gio/class.Settings.html) covers the XML format and storage model.
+- The schema ID is the application ID, and `path` is the same ID written as a path. See [Your app's schema](/guide/native-state#your-app-s-schema).
+- An empty `folder` means `Notes` in the Documents folder, the default from [List the Notes](/tutorial/the-notes-folder).
+- `color-scheme` is a string limited to its `<choices>`. `default` follows the system style.
+- `gettext-domain` names the catalog that translates the summaries and descriptions. See [Translate settings schemas](/guide/internationalization#translate-settings-schemas).
 
-Import the file wherever GTKX needs a schema:
+A module that imports the schema is enough for GTKX to compile it and type its keys. `src/settings.tsx` imports it and describes the color scheme's choices:
 
-```ts
-import schema from "../../data/com.gtkx.tutorial.gschema.xml";
-```
+<<< @/figures/tutorial/preferences-and-theming/src/settings.tsx [src/settings.tsx]
 
-The import returns a generated schema module. `useSetting` and `useBindSetting` use it to check key names and value types.
+- `schema.values["color-scheme"]` lists the key's choices, so `ColorScheme` is `"default" | "light" | "dark"`.
+- `COLOR_SCHEMES` gives each choice a label and its [`Adw.ColorScheme`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/enum.ColorScheme.html). As a `Record<ColorScheme, …>`, it fails to typecheck if the schema gains a choice without an entry. Each label is a function, so `t` translates it when the dialog renders.
+- `colorSchemeItems` builds the items of the dialog's Style row, and `toColorScheme` turns the row's selected ID back into a choice, or `undefined` for any other string.
+- The module exports `schema`, which the rest of the app passes to the settings provider and hooks.
 
-## Bind the window size
+`SettingsProvider` from `@gtkx/react` wraps the window in `src/app.tsx`. It owns the schema's `Gio.Settings` instance and renders its children once the instance exists. See [The settings instance](/guide/native-state#the-settings-instance). Ctrl+, runs the `win.preferences` action from [The preferences dialog](#the-preferences-dialog), the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html)'s shortcut for Preferences:
 
-In `src/components/window.tsx`, keep an application-window ref and bind its default size:
+<<< @/figures/tutorial/preferences-and-theming/src/app.tsx{3,5,17-20,29-31} [src/app.tsx]
 
-```diff [src/components/window.tsx]
-@@ -0,0 +1,4 @@
-+import * as Adw from "@gtkx/gi/adw";
-+import { quit, useBindSetting, useSetting } from "@gtkx/react";
-+import { useEffect, useRef } from "react";
-+import schema from "../../data/com.gtkx.tutorial.gschema.xml";
-@@ -2 +5,0 @@
--import { useRef } from "react";
-@@ -13 +15,0 @@
--import * as Adw from "@gtkx/gi/adw";
-@@ -16 +17,0 @@
--import { quit } from "@gtkx/react";
-@@ -31,0 +33,7 @@
-+    const [colorScheme] = useSetting(schema, "color-scheme");
-+    const [reminderMinutes] = useSetting(schema, "reminder-minutes");
-+    const windowRef = useRef<Adw.ApplicationWindow | null>(null);
-+
-+    useBindSetting({ schema, key: "window-width", object: windowRef, property: "defaultWidth" });
-+    useBindSetting({ schema, key: "window-height", object: windowRef, property: "defaultHeight" });
-+
-@@ -40,0 +49 @@
-+                ref={windowRef}
-```
+## Read and bind settings
 
-Keep `ref={windowRef}` on `AdwApplicationWindow`. The bindings restore the values when the widget mounts and write changes back without a separate save path.
+The window reads the folder and color scheme, and saves its size:
 
-## Keep application choices together
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11-12,16,66,76,88-89,92-104,108,114,118,124,131-132,134-146,150} [src/components/window.tsx]
 
-The native schema owns storage. A small application module owns the labels and conversions used by the UI, sorter, and theme manager. Create `src/settings.ts`:
+- `Window` reads `folder` and `color-scheme` with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
+- The first effect applies the color scheme with [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html). Every Adwaita widget follows it, and so do media queries in the app's own styles. See [Follow appearance preferences](/guide/css#follow-appearance-preferences).
+- The second effect closes the open note when the folder changes, because the note belongs to the old folder.
+- The `useBindSetting` calls keep `window-width` and `window-height` in step with the window's `defaultWidth` and `defaultHeight`, which GTK updates as the window is resized. They replace the fixed 720 by 480 from [Two screens in a split view](/tutorial/the-note-editor#two-screens-in-a-split-view): the window opens at the size it had when it closed, and at 960 by 640 the first time. GNOME's [Saving and Loading Window State](https://developer.gnome.org/documentation/tutorials/save-state.html) describes the same bind. See [Binding a key to a property](/guide/native-state#binding-a-key-to-a-property).
+- The `ref` stores the window in state, so the binds wait until it exists.
+- `Dialogs` receives `showError` from `useNoteCommands`, for the folder errors in [The preferences dialog](#the-preferences-dialog).
 
-```ts [src/settings.ts]
-import * as Adw from "@gtkx/gi/adw";
+`NotesProvider` now receives a folder that can change. It switches to the new folder in place, so the window and the Preferences dialog stay open:
 
-const COLOR_SCHEMES = {
-    default: { label: "Follow system", value: Adw.ColorScheme.DEFAULT },
-    light: { label: "Light", value: Adw.ColorScheme.FORCE_LIGHT },
-    dark: { label: "Dark", value: Adw.ColorScheme.FORCE_DARK },
-} as const;
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-provider.tsx{53-68} [src/notes/notes-provider.tsx]
 
-const SORT_ORDERS = {
-    manual: "Manual",
-    "due-date": "Due date",
-    title: "Title",
-    created: "Date created",
-} as const;
+- The saver writes to the folder it was created with, so `NotesProvider` keeps the folder of its current saver. When the `folder` prop differs, it creates a saver for the new folder and clears the list during the render, as React's [Adjusting some state when a prop changes](https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes) shows.
+- The effect depends on `folder` and `saver`, so its cleanup stops watching the old folder and writes the old saver's pending edits to the old folder. The effect then reads and watches the new folder.
 
-export type ColorScheme = keyof typeof COLOR_SCHEMES;
-export type SortOrder = keyof typeof SORT_ORDERS;
+The preview state moves from the window to the `preview` key, so a note opens the way the last one was shown, even after a restart. `NoteScreen` and the `preview` action read the key with `useSetting`:
 
-const sortOrderIds = Object.keys(SORT_ORDERS) as SortOrder[];
+<<< @/figures/tutorial/preferences-and-theming/src/components/note-screen.tsx{6,12,14,16,19} [src/components/note-screen.tsx]
 
-export const colorSchemeItems = (): { id: string; value: string }[] =>
-    Object.entries(COLOR_SCHEMES).map(([id, choice]) => ({ id, value: choice.label }));
+<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,50,59,62,94,98-101} [src/components/window-actions.tsx]
 
-export const sortOrderItems = (): { id: string; value: string }[] =>
-    sortOrderIds.map((id) => ({ id, value: SORT_ORDERS[id] }));
+- `onChangeState` writes the key instead of the window's state, and the toggle button follows the action as before.
+- With no state left to pass down, `NoteScreen` becomes the screen's `component` instead of a render callback, which keeps the optimizations that React Navigation [drops for render callbacks](https://reactnavigation.org/docs/hello-react-navigation/#passing-additional-data).
+- `useNoteCommands` returns `showError` along with the commands.
 
-export const colorSchemeValue = (id: string): Adw.ColorScheme => COLOR_SCHEMES[id as ColorScheme].value;
+## The preferences dialog
 
-export const sortOrderFromSetting = (value: number): SortOrder => sortOrderIds[value];
+The `win.preferences` action shows the preferences dialog. The main menu and the shortcuts dialog list it:
 
-export const sortOrderToSetting = (order: SortOrder): number => sortOrderIds.indexOf(order);
-```
+<<< @/figures/tutorial/preferences-and-theming/src/components/main-menu.tsx{20-23} [src/components/main-menu.tsx]
 
-All TypeScript consumers now derive their choice names from these tables. Only this module translates the schema's integer sort value to the readable ID used by the app.
+<<< @/figures/tutorial/preferences-and-theming/src/components/shortcuts.tsx{12-15} [src/components/shortcuts.tsx]
 
-Create `src/hooks/use-sort-order.ts`:
+The `Dialog` union gains a `preferences` kind, and `Dialogs` passes the window's `onError` to the dialog:
 
-```ts [src/hooks/use-sort-order.ts]
-import { useSetting } from "@gtkx/react";
-import schema from "../../data/com.gtkx.tutorial.gschema.xml";
-import { sortOrderFromSetting, sortOrderToSetting, type SortOrder } from "../settings.js";
+<<< @/figures/tutorial/preferences-and-theming/src/components/dialogs.tsx{2,10,17,20,28-30} [src/components/dialogs.tsx]
 
-export const useSortOrder = (): [SortOrder, (order: SortOrder) => void] => {
-    const [value, setValue] = useSetting(schema, "sort-order");
-    return [sortOrderFromSetting(value), (order) => setValue(sortOrderToSetting(order))];
-};
-```
+`src/components/preferences.tsx` holds the dialog:
 
-## Sort visible tasks
+<<< @/figures/tutorial/preferences-and-theming/src/components/preferences.tsx [src/components/preferences.tsx]
 
-Import `SortOrder` from `settings.ts` in `src/store/selectors.ts`, then add the comparator:
+- [`AdwPreferencesDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.PreferencesDialog.html) holds pages of grouped rows. Notes has one page, with an Appearance group and a Storage group. `onClosed` clears the dialog state, as for the other dialogs. See [Dialogs](/guide/modals-and-portals#dialogs).
+- `ComboRow` from `@gtkx/components` renders the Style row. `selectedId` shows the key's value, and `onSelectionChanged` writes the chosen one, which the window's effect then applies. The ID arrives as `string | null`, and `toColorScheme` checks it against the schema's choices without a cast. See [DropDown](/guide/components#dropdown).
+- `FolderRow` keeps a `GtkFileDialog` in state through a portal and awaits its `selectFolder`, as [Awaiting async operations](/guide/async-operations#awaiting-async-operations) shows. `useParentWindow` returns the Notes window, so the file dialog opens over it. See [Finding the parent window](/guide/modals-and-portals#finding-the-parent-window).
+- Closing the file dialog rejects with `Gtk.DialogError.DISMISSED`, which `isDismissal` ignores. Other failures reach the window's error toast through `onError`. A folder without a local path, for which `getPath` returns `null`, is ignored.
+- Once a folder is chosen, a second button sets the key back to empty, which returns to the default folder.
+- The row's subtitle shows the folder in use. `displayFolder`, a new function in `src/notes/files.ts`, writes the home folder as `~`:
 
-```diff [src/store/selectors.ts]
-@@ -0,0 +1 @@
-+import type { SortOrder } from "../settings.js";
-@@ -48 +49,20 @@
--export type VisibleOptions = { query: string; filter: Filter };
-+const byOrder =
-+    (order: SortOrder) =>
-+        (a: Task, b: Task): number => {
-+            switch (order) {
-+                case "due-date": {
-+                    if (a.due === b.due) return a.position - b.position;
-+                    if (!a.due) return 1;
-+                    if (!b.due) return -1;
-+                    return a.due < b.due ? -1 : 1;
-+                }
-+                case "title":
-+                    return a.title.localeCompare(b.title);
-+                case "created":
-+                    return a.createdAt.localeCompare(b.createdAt);
-+                default:
-+                    return a.position - b.position;
-+            }
-+        };
-+
-+export type VisibleOptions = { query: string; filter: Filter; sortOrder: SortOrder };
-@@ -58 +78 @@
--        .sort((a, b) => a.position - b.position);
-+        .sort(byOrder(options.sortOrder));
-```
-
-The existing filter returns a fresh array before `sort` changes its order, so the store array remains untouched. In `src/components/task-list.tsx`, read the setting and pass it to the selector:
-
-```diff [src/components/task-list.tsx]
-@@ -0,0 +1 @@
-+import { useSortOrder } from "../hooks/use-sort-order.js";
-@@ -10,0 +12 @@
-+    const [sortOrder] = useSortOrder();
-@@ -20 +22 @@
--    const visible = visibleTasks(tasks, selection, { query: searchQuery, filter });
-+    const visible = visibleTasks(tasks, selection, { query: searchQuery, filter, sortOrder });
-```
-
-## Open Preferences
-
-Add `"preferences"` to `DialogKind` in `src/types.ts`. Then connect the existing dialog state to a window action in `src/components/window-actions.tsx`:
-
-```diff [src/components/window-actions.tsx]
-@@ -18,0 +19 @@
-+            <GSimpleAction name="preferences" onActivate={() => showDialog("preferences")} />
-```
-
-Register the accelerator in `src/app.tsx`:
-
-```diff [src/app.tsx]
-@@ -8,0 +9 @@
-+                { detailedActionName: "win.preferences", accels: ["<Control>comma"] },
-```
-
-Add `{ label: "Preferences", action: "win.preferences" }` beside Keyboard Shortcuts in `src/components/main-menu.tsx`, and document the same accelerator in `src/components/shortcuts.tsx`:
-
-```diff [src/components/shortcuts.tsx]
-@@ -5,0 +6 @@
-+            <AdwShortcutsItem title="Preferences" accelerator="<Control>comma" />
-```
-
-Create `src/components/preferences.tsx`:
-
-```tsx [src/components/preferences.tsx]
-import { ComboRow } from "@gtkx/components/adw";
-import { AdwPreferencesDialog, AdwPreferencesGroup, AdwPreferencesPage, AdwSpinRow } from "@gtkx/jsx/adw";
-import { GtkAdjustment } from "@gtkx/jsx/gtk";
-import { useSetting } from "@gtkx/react";
-import schema from "../../data/com.gtkx.tutorial.gschema.xml";
-import { useSortOrder } from "../hooks/use-sort-order.js";
-import { colorSchemeItems, sortOrderItems, type SortOrder } from "../settings.js";
-
-export const Preferences = ({ onClose }: { onClose: () => void }) => {
-    const [scheme, setScheme] = useSetting(schema, "color-scheme");
-    const [sortOrder, setSortOrder] = useSortOrder();
-    const [reminderMinutes, setReminderMinutes] = useSetting(schema, "reminder-minutes");
-
-    return (
-        <AdwPreferencesDialog onClosed={onClose} title="Preferences">
-            <AdwPreferencesPage title="General" iconName="preferences-system-symbolic">
-                <AdwPreferencesGroup title="Appearance">
-                    <ComboRow
-                        title="Theme"
-                        items={colorSchemeItems()}
-                        selectedId={scheme}
-                        onSelectionChanged={(id) => setScheme(id as string)}
-                    />
-                </AdwPreferencesGroup>
-                <AdwPreferencesGroup title="Tasks">
-                    <ComboRow
-                        title="Sort order"
-                        items={sortOrderItems()}
-                        selectedId={sortOrder}
-                        onSelectionChanged={(id) => setSortOrder(id as SortOrder)}
-                    />
-                    <AdwSpinRow
-                        title="Reminder lead time"
-                        subtitle="Minutes before a task is due"
-                        adjustment={<GtkAdjustment value={reminderMinutes} lower={0} upper={1440} stepIncrement={5} />}
-                        onNotifyValue={(value) => setReminderMinutes(value as number)}
-                    />
-                </AdwPreferencesGroup>
-            </AdwPreferencesPage>
-        </AdwPreferencesDialog>
-    );
-};
-```
-
-`ComboRow` is the GTKX collection component for an Adwaita preferences row. The tables from `settings.ts` feed both rows, and the adjustment gives the native spin row its current reminder value and range.
-
-Mount the new dialog from `src/components/dialogs.tsx`:
-
-```diff [src/components/dialogs.tsx]
-@@ -0,0 +1 @@
-+import { Preferences } from "./preferences.js";
-@@ -35,0 +37,2 @@
-+        case "preferences":
-+            return <Preferences onClose={close} />;
-```
-
-## Apply the color scheme
-
-Create `src/theme.ts`:
-
-```ts [src/theme.ts]
-import * as Adw from "@gtkx/gi/adw";
-import { colorSchemeValue } from "./settings.js";
-
-export const applyColorScheme = (value: string): void => {
-    const manager = Adw.StyleManager.getDefault();
-    manager.setColorScheme(colorSchemeValue(value));
-};
-```
-
-Apply it when the setting changes in `src/components/window.tsx`:
-
-```diff [src/components/window.tsx]
-@@ -0,0 +1 @@
-+import { applyColorScheme } from "../theme.js";
-@@ -44,0 +46,4 @@
-+
-+    useEffect(() => {
-+        applyColorScheme(colorScheme);
-+    }, [colorScheme]);
-```
-
-The `default` choice follows the desktop theme; `light` and `dark` override it for the app.
-
-Include Preferences in the dialog type:
-
-```diff [src/types.ts]
-@@ -27 +27 @@
--export type DialogKind = "none" | "about" | "shortcuts" | "new-list";
-+export type DialogKind = "none" | "about" | "shortcuts" | "new-list" | "preferences";
-```
-
-Add the menu entry:
-
-```diff [src/components/main-menu.tsx]
-@@ -12,0 +13 @@
-+                    { section: [{ label: "Preferences", action: "win.preferences" }] },
-```
+<<< @/figures/tutorial/preferences-and-theming/src/notes/files.ts{24-29,148} [src/notes/files.ts]
 
 ## Run it
 
-Press <kbd>Ctrl</kbd>+<kbd>,</kbd>. Change the theme and sort order, then close the dialog. Both changes take effect immediately. Resize the window, quit the process, and start it again. The window size and each preference return from GSettings.
+Open Preferences with Ctrl+, and choose Dark: the window turns dark at once. Choose another notes folder: the list shows that folder's notes, and Preferences stays open. Toggle the preview, resize the window and quit. The app opens again with the same style, folder, preview state and size.
 
-Set Reminder lead time to zero and leave it there. [Send Reminders](/tutorial/reminders) will make that mean “notify when due.”
-
-## Next
-
-[Reorder Tasks](/tutorial/drag-to-reorder) adds pointer and keyboard reordering when Manual is selected.
+<figure class="result">
+    <img class="result-light" src="/figures/tutorial-preferences-and-theming-light.png" width="720" height="480" loading="lazy" alt="The Notes window with the Preferences dialog open: an Appearance group with a Style row set to Light, and a Storage group with a Notes Folder row showing ~/Notes and a folder button." />
+    <img class="result-dark" src="/figures/tutorial-preferences-and-theming-dark.png" width="720" height="480" loading="lazy" alt="The Notes window with the Preferences dialog open: an Appearance group with a Style row set to Dark, and a Storage group with a Notes Folder row showing ~/Notes and a folder button." />
+    <figcaption>Captured from <a href="#the-preferences-dialog"><code>src/components/preferences.tsx</code></a> above, opened from the main menu.</figcaption>
+</figure>

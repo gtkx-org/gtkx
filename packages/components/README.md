@@ -7,11 +7,11 @@ Use `ListView`, `GridView`, and `ColumnView` with React data and render function
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/components@beta
+npm install @gtkx/components
 ```
 
-[Guide](https://gtkx.dev/v2/guide/components) · [API reference](https://gtkx.dev/v2/reference/@gtkx/components/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/components) · [API reference](https://gtkx.dev/reference/@gtkx/components/) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

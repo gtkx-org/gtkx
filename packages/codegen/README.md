@@ -6,8 +6,8 @@ Reads GObject Introspection Repository (GIR) files and generates the `@gtkx/gi` 
 
 Contributors add library overrides in `overrides/<namespace>/overrides/`. [Code Generation](https://gtkx.dev/contributing/code-generation) describes the pipeline and the override conventions.
 
-[Guide](https://gtkx.dev/v2/guide/configuration-and-codegen) · [API reference](https://gtkx.dev/v2/reference/@gtkx/codegen/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/configuration-and-codegen) · [API reference](https://gtkx.dev/reference/@gtkx/codegen/) · [GTKX](https://gtkx.dev)
 
-GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/v2/guide/getting-started#what-you-need).
+GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 
 [MPL-2.0](https://github.com/gtkx-org/gtkx/blob/main/LICENSE).

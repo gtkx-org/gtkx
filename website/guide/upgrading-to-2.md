@@ -1,44 +1,56 @@
 ---
 title: "Upgrading to 2.0"
-description: "Prepare a GTKX 1.6 application, then move it to GTKX 2.0."
+description: "Migrate a GTKX 1.x application to GTKX 2, including configuration, imports, and native API changes."
 ---
 
 # Upgrading to 2.0
 
-GTKX 1.6 can enable most 2.0 behavior before the package upgrade. Adopt those changes one at a time, then upgrade your installed `@gtkx/*` packages together. The [2.0 migration checklist](/v2/guide/upgrading-to-2) covers all current changes, including application lifecycle and Variant APIs. `@gtkx/gi` and `@gtkx/jsx` remain generated packages, not installation targets.
+GTKX 2.0 makes the behaviors previewed in 1.6 unconditional and removes their compatibility APIs. [Prepare on 1.6](/v1/guide/upgrading-to-2#prepare-on-1-6), then move every `@gtkx/*` package to the same 2.0 version and work through this checklist. The [changelog](https://github.com/gtkx-org/gtkx/releases) lists each 2.0 prerelease's changes. Do not install `@gtkx/gi` or `@gtkx/jsx`; codegen creates them for the project. Security updates for 1.x end on 1 December 2026, as the [security policy](https://github.com/gtkx-org/gtkx/security/policy) states.
 
-## Prepare on 1.6
+Upgrade to Node.js 26.7 or newer and set `"type": "module"` in `package.json`; GTKX packages are ESM-only and explicitly reject `require()`. Localized projects also need GNU gettext 0.23 or newer; see [Internationalization](/guide/internationalization).
 
-Run `gtkx build`, `gtkx dev`, or `gtkx codegen` and read the future-flag warning. Set one reported flag in `gtkx.config.ts`, run `tsc --noEmit`, and fix the affected call sites before enabling the next:
+The 2.0 packages require React 19.3 or newer, and `@gtkx/testing` requires Vitest 5. Upgrade `react`, `@types/react`, and `vitest` first, then run the 2.0 upgrade command from the project directory:
 
-```ts
-export default defineConfig({
-    applicationId: "com.example.Tasks",
-    future: { v2ByteArrays: true },
-});
+::: code-group
+
+```bash [npm]
+npx @gtkx/cli@latest upgrade
 ```
 
-Work through all seven flags:
+```bash [pnpm]
+pnpm dlx @gtkx/cli@latest upgrade
+```
 
-- `v2ByteArrays` returns GIR byte sequences as `Uint8Array`. Check array mutation, `Array.isArray`, and JSON serialization.
-- `v2ValueReturns` unwraps returned `GObject.Value` instances and types their contents as `unknown`; narrow the value where it is used.
-- `v2FinishResults` removes a leading success boolean from multi-value promisified finish results when failure already rejects.
-- `v2InoutReturns` stops repeating an inout record or boxed value in the return tuple. The object passed in is still mutated.
-- `v2ResourceImports` replaces `#data/` imports with relative `?resource`, `?icon`, `?font`, or `?url` imports. Settings schemas use query-free relative imports. Remove the `#data/*` mapping from `package.json`, then run `gtkx build` to find stale specifiers; while the mapping remains, the build still resolves them.
-- `v2DefaultLibraries` binds Adwaita and GTK by default. Remove `Adw-1` and `Gtk-4.0` from `libraries`, then run the application and check its appearance.
-- `v2TreeShaking` retains only generated classes reached by the production bundle. Import a class as a value when `GObject.typeFromName` must find it, and replace side-effect-only generated-module imports.
+:::
 
-Silencing a warning only hides it. The behavior still changes in 2.0. The [future-flags guide](/guide/configuration-and-codegen#future-flags) explains the less common resource and tree-shaking cases.
+The 1.x CLI has no `upgrade` command, so this runs the 2.0 CLI without installing it first. It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`.
 
-Replace `libraries: "*"` with the additional GIR roots the project uses. An explicit list controls which namespaces are bound; generated APIs still depend on the installed GIR versions.
+On the day of a release, the package manager's [release-age gate](/guide/scaffold-options#release-age-gates) also applies to downloading the CLI, and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest release older than the gate, which can be the 1.x CLI without an `upgrade` command. Exempt GTKX for that one command:
 
-## Update the runtime and configuration
+::: code-group
 
-GTKX 2.0 requires Node.js 26.7 or newer and ESM. Set `"type": "module"` in `package.json` and stop loading GTKX packages through `require()`. Projects with translation catalogs also need GNU gettext 0.25 or newer.
+```bash [npm]
+npx --min-release-age=0 @gtkx/cli@latest upgrade
+```
 
-After upgrading the packages, delete the `future` block and the corresponding `gtkx-v2-*` entries from `deprecations.silence`. A graduated flag left at `true` is accepted temporarily with a warning; `false` is rejected because the old behavior no longer exists.
+```bash [pnpm]
+pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
+    pnpm dlx @gtkx/cli@latest upgrade
+```
 
-Adwaita is the sole default GIR root in 2.0, and its GIR include supplies GTK transitively. Do not name either `Adw-1` or `Gtk-4.0` in `libraries`; list only additional roots:
+:::
+
+Yarn's gate does not apply to `npx`.
+
+Use ESM `import` and `export` in application code, configuration files, and their local helpers. Convert `.cjs` and `.cts` files to ESM. Configuration runs through Node's native loader, so TypeScript configuration must use erasable syntax. Storybook main configuration uses `.ts`, `.mts`, `.js`, or `.mjs`; keep JSX in previews and stories. External CommonJS dependencies remain supported through ESM imports.
+
+Stop running apps and dev sessions before the first [`gtkx codegen --force`](/guide/cli#gtkx-codegen) after upgrading. Codegen replaces older generated-store layouts with a new snapshot. GI-only generation removes obsolete JSX bindings owned by the project; installing React again regenerates them.
+
+## Clean up the configuration
+
+Delete the `future` block and any retired ids under `deprecations.silence`. A graduated flag left at `true` is temporarily accepted with a warning; `false` is rejected because the old behavior no longer exists.
+
+`Adw-1` is the sole default GIR root, and its GIR include generates `Gtk-4.0` transitively. Both namespaces are always present, but neither identifier belongs in `libraries`. List only additional roots:
 
 ```ts
 import { defineConfig } from "@gtkx/config";
@@ -49,66 +61,232 @@ export default defineConfig({
 });
 ```
 
-The `"*"` wildcard is removed.
+The `"*"` wildcard is gone, and explicitly listing `Adw-1` or `Gtk-4.0` is rejected. Explicit additional roots keep generated bindings stable across machines.
 
-## Update imports
+## Check the behavior changes
 
-The bare `@gtkx/jsx` entry point is removed. Import elements from the namespace that declares them:
+Work through the changes that apply to the project, then run `tsc --noEmit`. The typechecker catches the value and tuple changes; `gtkx build` catches stale resource imports.
+
+### Byte sequences are `Uint8Array`
+
+GIR byte sequences are `Uint8Array`. Check code using array mutation, `Array.isArray`, or JSON serialization.
+
+### A returned `GObject.Value` is unwrapped
+
+A returned `GObject.Value` is unwrapped and typed `unknown`; narrow it at the call site.
+
+### Async results drop the success boolean
+
+Promisified methods omit a leading success boolean from multi-value finish results when failure already rejects. `loadContentsAsync` resolves to `[Uint8Array, string | null]`.
+
+### Inout records are updated in place
+
+Inout records and boxed values mutate the object passed in instead of repeating it in the return value.
+
+### Assets use query imports
+
+Assets use relative `?resource`, `?icon`, `?font`, or `?url` imports. Settings schemas use query-free relative imports, typed by files [generated beside each schema](#type-settings-schema-imports).
+
+### Import changes restart the app
+
+Development apps restart and reset their state when a module starts or stops importing or re-exporting a module, or when an imported resource or icon changes. Adding a name to an existing import, editing type-only imports and editing component bodies still use Fast Refresh; [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists every cause.
+
+### Builds keep only reached classes
+
+Generated classes register with their own definitions, so production builds retain only reached bindings. Import a class if `GObject.typeFromName` must find it.
+
+### An app without a window quits
+
+An application ends when its first render shows no window and nothing holds it. An app that rendered `null` until saved data loaded, as React Navigation's state persistence example does, now quits at once and `gtkx dev` prints `Application quit`. Render the window first and show a placeholder inside it; see [When the app ends](/guide/application-lifecycle#when-the-app-ends).
+
+### Unknown construct properties throw
+
+Constructing an object with a key that is not one of its properties throws a `TypeError`, as in GJS, instead of skipping the key: `new Gio.Notification({ title: "Done" })` fails with "No property title on GNotification". Pass such values to the type's constructor function or setters, as in `Gio.Notification.new("Done")`.
+
+### GLib criticals are logged
+
+GLib criticals are logged by GLib, as in C and GJS applications, instead of becoming uncaught exceptions. They no longer end the application or fail tests; see [Error Handling](/guide/error-handling#glib-criticals-and-warnings).
+
+### Unanswered closes are undone
+
+A close the app does not answer no longer leaves React and the toolkit out of step. Adwaita dialogs without `onClosed` or `onCloseAttempt`, and JSX tab pages whose view has no `onClosePage`, stay open when the user closes them; `showSidebar`, `showContent`, `searchModeEnabled` and the `open` of bottom sheets and tab overviews are restored when the app passes them without taking the user's change. Development builds warn with the handler to add; see [Closing](/guide/modals-and-portals#closing).
+
+### Binding transforms take the GJS shape
+
+`bindPropertyFull` and `BindingGroup.bindFull` take transforms shaped as in GJS: `(binding, value) => [success, value]` receives the value read from one property and returns the value to write to the other, and `null` selects the default conversion. Rewrite functions taking GLib's closure arguments, `(binding, fromValue, toValue) => boolean`, to return the converted value instead of filling `toValue`. A `GObject.Closure` still receives the closure arguments. See [Binding properties](/guide/subclassing#binding-properties).
+
+### `gtkx` rejects unknown options
+
+`gtkx` commands stop with an error on an option they do not define instead of ignoring it, naming the option and listing the ones the command takes. Remove options GTKX never read from package scripts and CI, and put options meant for the application after `--`, as in `gtkx dev -- --verbose`.
+
+### `userEvent.type` parses key names
+
+`userEvent.type` presses keys named in braces, so `type(entry, "Ada{Enter}")` activates the entry. Text with a literal `{`, such as JSON, fails with "Unclosed key descriptor"; write it as <span v-pre>`{{`</span>. See [Testing](/guide/testing).
+
+## Split JSX imports by namespace
+
+The bare `@gtkx/jsx` entry point is removed. Import each element from the subpath for the namespace that declares it:
 
 ```tsx
 import { AdwHeaderBar } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
 ```
 
-Adwaita components now come from the main components package. Import `ComboRow`, `ToastProvider`, and `useToast` from `@gtkx/components` instead of `@gtkx/components/adw`. The internal `@gtkx/react/adw` subpath is also removed; `@gtkx/react` registers Adwaita elements itself.
+Namespace subpaths are the public JSX surface and keep unrelated generated libraries out of the module graph.
+
+## Drop the Adwaita subpaths
+
+Adwaita is part of the core packages. `ComboRow`, `ToastProvider`, and `useToast` moved from `@gtkx/components/adw` to `@gtkx/components`, and the internal `@gtkx/react/adw` entry point is gone:
+
+```tsx
+import { ComboRow, ToastProvider, useToast } from "@gtkx/components";
+```
+
+`DropDown` and `ComboRow` now call `onSelectionChanged` with `null` when their items become empty. Check for `null` before storing the ID. `selectedId` no longer accepts `null`; pass `undefined` when no item is chosen.
 
 Use `useToast().dismissAll()` in place of `useToastOverlay().dismissAll()`. `show()` returns the native `Adw.Toast`; call its `dismiss()` method to dismiss that toast. The forwarding `useToast().dismiss(toast)` method and `ToastOverlayController` type are removed.
 
+## Update runtime imports
+
 Import `createElementComponent` from `@gtkx/react` instead of `@gtkx/react/config`. The config subpath remains for renderer behavior and element registration APIs.
+
+Direct native calls using `bigint64` or `biguint64` descriptors now require bigint values. Runtime bindings still accept exactly representable integer Number inputs within ±2⁵³ and normalize them before crossing the native boundary.
 
 The generated wrapper-retention helper `retainWrapperClasses` now belongs to `@gtkx/runtime/internal`. Regenerate bindings with `gtkx codegen --force` after upgrading so their bootstrap imports match the runtime.
 
+Use generated APIs instead of the removed runtime backing exports: `GObject.getProperty` and `GObject.setProperty`, ParamSpec accessors such as `spec.flags`, a `GObject.Value` instance's `getBoxed()` and `setBoxed()` methods, `GLib.Regex` matching methods, and generated class-structure methods. Replace `GObject.paramSpecOverride(name, source)` with `GObject.ParamSpec.override(name, source)`.
+
+## Update application lifecycle code
+
+React applications should keep rendering `AdwApplication` and `AdwApplicationWindow` through JSX; [When the app ends](/guide/application-lifecycle#when-the-app-ends) describes how they end. The replacements below apply to code that manages an application lifecycle directly.
+
+Replace `createApplication(ApplicationClass, props)` and `ApplicationClass.create(props)` with `new ApplicationClass(props)`. This works for Gio, Gtk, Adw, and custom application subclasses. Replace `getApplicationInstance(application)` and `application.getRegistrationState()` with `application.getIsRegistered()` and, once registered, `application.getIsRemote()`. Use the `activate` signal to build the primary instance's UI and the `runAsync(argv)` promise to observe completion.
+
+The `ApplicationInstance`, `ApplicationRegistrationState`, `ApplicationClass`, and `ApplicationConstructor` helper types are removed. Use generated application classes and their constructor props directly. Use `Gio.Application` in place of the removed `CommandLineApplication` interface. Runtime shutdown remains `quit()` from `@gtkx/runtime`.
+
+Replace `runApplication(application, argv)` with `application.runAsync(argv): Promise<number>` and `quitApplication(application)` with `application.quit()`. Pass an array beginning with the program name, or `null` or `[]` for no arguments; omitting the argument is an error. `RunApplicationResult` is removed. [Running without React](/guide/application-lifecycle#running-without-react) describes when a run ends, how holds keep it running, and what `quit()` does.
+
+## Update Variant values
+
+Import `Variant` from `@gtkx/gi/glib`; its `ByteArray` type is now `VariantByteArray` in that namespace.
+
+The `toVariant` and `fromVariant` helpers are removed. Replace `toVariant(signature, value)` with `new GLib.Variant(signature, value)`, `fromVariant(value)` with `value.deepUnpack()`, and recursive `fromVariant` calls with `value.recursiveUnpack()`. For native replies, `fromVariant("(s)", reply)` becomes `reply.deepUnpack<"(s)">()`. `FromVariantOptions` and `RecursiveFromVariantOptions` are removed too.
+
+Variant dictionaries now use objects for every key type; replace `Map` inputs and reads with object properties. GTKX continues to use exact `bigint` values for 64-bit integers. See [GVariant packing and unpacking](/guide/dbus#gvariant-packing-and-unpacking) for the unpacking modes and GJS compatibility aliases.
+
 ## Move GObject ownership into JSX
 
-The settings hooks no longer create a `Gio.Settings` instance. Wrap the components that call them in `<SettingsProvider schema={schema}>` from `@gtkx/react`, which owns the instance and renders its children once it exists. `useSetting(schema, key)` and `useBindSetting({ schema, key, object, property })` keep their arguments and take the instance from the provider. [The settings instance](/v2/guide/native-state#the-settings-instance) shows the provider.
+The settings hooks no longer create a `Gio.Settings` instance. Wrap the components that call them in `<SettingsProvider schema={schema}>` from `@gtkx/react`, which owns the instance and renders its children once it exists. `useSetting(schema, key)` and `useBindSetting({ schema, key, object, property })` keep their arguments and take the instance from the provider. [The settings instance](/guide/native-state#the-settings-instance) shows the provider.
 
-`useProperty`, `useSignal`, and `useBindSetting` now take a mounted instance rather than a mutable ref object. Store callback-ref values in state and pass the value to the hook so subscriptions follow replacement and unmounting. Remove imports of the deleted `RefProp` type. See [Properties and the hooks](/v2/guide/subclassing#properties-and-the-hooks) for the pattern.
+`useProperty`, `useSignal`, and `useBindSetting` now take a mounted instance rather than a mutable ref object. Store callback-ref values in state and pass the value to the hook so subscriptions follow replacement and unmounting. Remove imports of the deleted `RefProp` type. See [Objects that JSX creates](/guide/native-state#objects-that-jsx-creates) for the pattern.
 
 ## Give form choices explicit values
 
-A form `ComboRow` now controls a non-nullable string field. Replace `null` or `undefined` defaults with an item ID that exists in the choices. GTKX preserves that ID while an asynchronous source is empty, so reloading choices does not alter the form value or dirty state. See [Choose a row](/v2/guide/forms#choose-a-row).
+A form `ComboRow` now controls a non-nullable string field. Replace `null` or `undefined` defaults with an item ID that exists in the choices. GTKX preserves that ID while an asynchronous source is empty, so reloading choices does not alter the form value or dirty state. See [Choose a row](/guide/forms#choose-a-row).
 
 ## Update internationalization
 
-GTKX 2 delegates extraction and resource typing to `i18next-cli`. Keep translation calls in ESM files and use the exact names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`. Replace aliases, `i18n.t(...)` calls, dynamic keys, CommonJS declarations, and ICU components with those static forms. A `t` received through `withTranslation`, the `Translation` render prop or a function parameter is no longer extracted; import `t` from `@gtkx/i18n` or call `useTranslation()` there instead.
+GTKX now delegates extraction and resource typing to `i18next-cli`. Keep catalog declarations in ESM files and use the exact names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`; replace imported aliases, `i18n.t` member calls, dynamic keys, and CommonJS declarations with those static forms. Extraction also no longer follows a `t` received through `withTranslation`, the `Translation` render prop or a function parameter, as 1.6 did: codegen leaves those messages out without an error and keeps their translations as obsolete PO entries, and `tsc` then rejects their keys. Import `t` from `@gtkx/i18n` or call `useTranslation()` in those modules; the next codegen run restores the obsolete translations.
 
-Replace the removed positional plural overload with `count`, `defaultValue_one`, and `defaultValue_other` options. Run codegen after migrating. Generated declarations now use i18next's `CustomTypeOptions`, so remove uses of GTKX's `TranslationRegistry` and import shared types from `i18next` or `react-i18next`.
+Replace the removed positional plural overload:
+
+```ts
+t("{{count}} file", {
+    count,
+    defaultValue_one: "{{count}} file",
+    defaultValue_other: "{{count}} files",
+});
+```
+
+Run codegen after migrating. The generated declaration now uses i18next's standard `CustomTypeOptions` resources instead of GTKX's strict translation registry, so remove imports of GTKX-specific registry types and use types exported by `i18next` or `react-i18next`.
+
+GTKX no longer reads `GTKX_LOCALE_DIR`. A Vitest configuration that tests compiled catalogs passes their directory to the plugin instead:
+
+```ts
+plugins: [gtkx({ localeDir: resolve(import.meta.dirname, "dist/locale") })],
+```
+
+See [Test translations](/guide/internationalization#test-translations).
+
+## Type settings schema imports
+
+Codegen, `gtkx dev` and `gtkx build` write the types of each GSettings schema beside it, as `<name>.gschema.d.xml.ts`, instead of declaring schemas in `node_modules/.gtkx/env.d.ts`. TypeScript reads these files only with [`allowArbitraryExtensions`](https://www.typescriptlang.org/tsconfig/#allowArbitraryExtensions), so enable it and keep the generated files out of version control:
+
+```json [tsconfig.json]
+{
+    "compilerOptions": {
+        "allowArbitraryExtensions": true
+    }
+}
+```
+
+```text [.gitignore]
+*.d.xml.ts
+```
+
+A schema import with a wrong path now fails `tsc`, and schemas with the same file name in different directories get their own types. Codegen warns while a project with schemas lacks the option.
 
 ## Replace removed APIs
 
-Your editor marks the 1.6 compatibility APIs as deprecated. Replace each GTKX deprecation whose annotation ends in `Removed in v2`:
+| Replace                                     | With                                                           |
+| ------------------------------------------- | -------------------------------------------------------------- |
+| `object.addEventListener(name, handler)`    | `object.on(name, handler)`                                     |
+| `object.removeEventListener(name, handler)` | `object.off(name, handler)`                                    |
+| `Gdk.RGBA.create(css)`                      | `new Gdk.RGBA()` followed by a checked `parse(css)`            |
+| `Graphene.Point.create(x, y)`               | `new Graphene.Point({ x, y })`                                 |
+| `Graphene.Rect.create(x, y, width, height)` | `new Graphene.Rect().init(x, y, width, height)`                |
+| `Graphene.Size.create(width, height)`       | `new Graphene.Size({ width, height })`                         |
+| `GObject.buildValue(...)`                   | Pass the JavaScript value, or initialize `new GObject.Value()` |
+| `getObjectProperty(...)`                    | `getProperty(...)`                                             |
+| `setObjectProperty(...)`                    | `setProperty(...)`                                             |
+| `@gtkx/gi/cairo`                            | `@gtkx/cairo`                                                  |
+| `@gtkx/components/adw`                      | `@gtkx/components`                                             |
+| `animated.GtkLabel`                         | `animated(GtkLabel)`                                           |
+| `AnimatedElements`                          | `AnimatedElementMap`                                           |
 
-| Replace                                     | With                                                       |
-| ------------------------------------------- | ---------------------------------------------------------- |
-| `object.addEventListener(name, handler)`    | `object.on(name, handler)`                                 |
-| `object.removeEventListener(name, handler)` | `object.off(name, handler)`                                |
-| `Gdk.RGBA.create(css)`                      | Construct an `RGBA`, then check `parse(css)`               |
-| `Graphene.Point.create(x, y)`               | `new Graphene.Point({ x, y })`                             |
-| `Graphene.Rect.create(x, y, width, height)` | `new Graphene.Rect().init(x, y, width, height)`            |
-| `Graphene.Size.create(width, height)`       | `new Graphene.Size({ width, height })`                     |
-| `GObject.buildValue(...)`                   | Pass the JavaScript value, or initialize a `GObject.Value` |
-| `getObjectProperty(...)`                    | `getProperty(...)`                                         |
-| `setObjectProperty(...)`                    | `setProperty(...)`                                         |
-| `@gtkx/gi/cairo`                            | `@gtkx/cairo`                                              |
-| `@gtkx/components/adw`                      | `@gtkx/components`                                         |
-| `animated.GtkLabel`                         | `animated(GtkLabel)`                                       |
-| `AnimatedElements`                          | `AnimatedElementMap`                                       |
+The cairo stub-constructor `*ConstructorProps` aliases have no replacement because their constructors no longer exist.
 
-The cairo stub-constructor `*ConstructorProps` aliases have no replacement because those constructors are removed. Upstream GTK and Adwaita deprecations are separate and remain available when the upstream library still provides them.
+### Record constructors
 
-Generated methods that expose unmanaged native addresses are also omitted. Replace `GLib.Bytes.getRegion` with `getData` or `newFromBytes`, use `GLib.Variant.getDataAsBytes` instead of `getData`, and close a `Gio.MemoryOutputStream` before calling `stealAsBytes` instead of `getData` or `stealData`.
+_Only affects code that constructs records with `new` or names their `*ConstructorProps` types._
+
+Record constructors now take a props object only when the record has public writable value fields, a supported native default constructor, or the zero-initialization contract of `GObject.Value`. For other records, `new` calls the record's native `new` constructor with the given arguments, as in GJS: `new GLib.String(text)` calls `GLib.String.new(text)`, and `new GLib.VariantType("s")` calls `GLib.VariantType.new("s")`. Records without a `new` constructor, or whose first zero-argument constructor has another name, come only from their native factories: use `GLib.Error.newLiteral(domain, code, message)` or `Graphene.Matrix.alloc().initIdentity()`. The synthetic `*ConstructorProps` types of all these records are removed. `GLib.String` exposes `str`, `len`, and `allocatedLen` as readonly; use methods such as `assign`, `append`, and `truncate` to update its buffer.
+
+### Methods that return native addresses
+
+_Only affects code that reads raw native memory, such as the contents of `GLib.Bytes`, `GLib.Variant` or `Gio.MemoryOutputStream`._
+
+Generated methods that expose unmanaged native addresses are omitted. Replace `GLib.Bytes.getRegion` with `getData` or `newFromBytes`, use `GLib.Variant.getDataAsBytes` instead of `getData`, and close a `Gio.MemoryOutputStream` before calling `stealAsBytes` instead of `getData` or `stealData`.
+
+### `sink()` on closures and param specs
+
+_Only affects code that creates a `GObject.Closure` or `GObject.ParamSpec` and sinks it itself._
+
+Remove calls to `GObject.Closure.sink()` and `GObject.ParamSpec.sink()`. These generated methods are removed as part of the GTKX 2 ownership model: native handles manage reference sinking and release automatically, so no replacement call is needed.
+
+### `@gtkx/gl` debug output and sync waits
+
+_Only affects apps that use `@gtkx/gl`._
 
 `@gtkx/gl` no longer exposes `getDebugMessageLog` or `debugMessageCallback`, whose native contracts require caller-owned memory or callback lifetime management. Remove those calls; the shader, program, and pipeline info-log helpers remain available. Replace `clientWaitSyncLoop` with the generated `clientWaitSync`, which accepts the full timeout as a `bigint`.
+
+### Test compositor
+
+_Only affects test setups that chose a compositor other than the default, Sway._
+
+Headless displays always run Sway, so the Vitest plugin no longer accepts a `compositor` option and `@gtkx/vitest` no longer exports `CompositorId`. Delete the option and any `CompositorId` imports; tests need Sway, as described in the [testing setup](/guide/testing#setup).
+
+## Rename slot props
+
+Child slots now use their GtkBuilder child type names. Rename `topBar` and `bottomBar` on `AdwToolbarView` to `top` and `bottom`, and `overlays` on `GtkOverlay` to `overlay`. `AdwExpanderRow` takes its nested rows as children instead of the `rows` prop:
+
+```tsx
+<AdwExpanderRow title="Advanced">
+    <AdwSwitchRow title="Sync" />
+</AdwExpanderRow>
+```
+
+The old names are no longer accepted.
 
 ## Verify the upgrade
 
@@ -118,6 +296,6 @@ tsc --noEmit
 gtkx build
 ```
 
-Run the application and inspect every main flow. GTKX 2 initializes Adwaita for every application, and production builds now retain only the generated bindings they reach.
+Finally run the application and inspect it. `@gtkx/react` now registers the Adwaita elements itself, so every application initializes the Adwaita stylesheet and the build depends on the Adwaita introspection and runtime libraries even when it renders no Adwaita widget.
 
-For 2.0 behavior after the migration, see [Configuration and Codegen](/v2/guide/configuration-and-codegen) and the [2.0 API reference](/v2/reference/).
+For current configuration and binding behavior, see [Configuration and Codegen](/guide/configuration-and-codegen) and the [API reference](/reference/).
