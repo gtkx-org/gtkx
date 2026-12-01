@@ -87,9 +87,17 @@ const prefixSuffix = [
     methodSlot<PrefixSuffixRow, Gtk.Widget>("suffix", Gtk.Widget, "addSuffix", "remove"),
 ];
 
+const suffixChildren = methodSlot<Adw.ActionRow | Adw.EntryRow, Gtk.Widget>(
+    "children",
+    Gtk.Widget,
+    "addSuffix",
+    "remove",
+);
+
 const barPacking = [
     methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
     methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
+    methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("children", Gtk.Widget, "packStart", "remove"),
 ];
 
 const notebookActionWidget = (slotName: string, packType: Gtk.PackType): ElementBehavior =>
@@ -1114,10 +1122,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwActionRow: {
-        behaviors: prefixSuffix,
+        behaviors: [...prefixSuffix, suffixChildren],
     },
     AdwEntryRow: {
-        behaviors: prefixSuffix,
+        behaviors: [...prefixSuffix, suffixChildren],
     },
     AdwExpanderRow: {
         behaviors: [

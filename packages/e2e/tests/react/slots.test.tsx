@@ -93,6 +93,58 @@ const headerBarWithPack = (
     slots: { start?: ReactNode; end?: ReactNode },
 ): ReactNode => <GtkHeaderBar ref={ref} start={slots.start} end={slots.end} />;
 
+type UntypedChildHost = {
+    name: string;
+    typedSlot: string;
+    render: (typed: ReactNode, children: ReactNode) => ReactNode;
+};
+
+const UNTYPED_CHILD_HOSTS: UntypedChildHost[] = [
+    {
+        name: "GtkHeaderBar",
+        typedSlot: "start",
+        render: (typed, children) => <GtkHeaderBar start={typed}>{children}</GtkHeaderBar>,
+    },
+    {
+        name: "GtkActionBar",
+        typedSlot: "start",
+        render: (typed, children) => <GtkActionBar start={typed}>{children}</GtkActionBar>,
+    },
+    {
+        name: "AdwActionRow",
+        typedSlot: "suffix",
+        render: (typed, children) => (
+            <GtkListBox>
+                <AdwActionRow title="Row" suffix={typed}>
+                    {children}
+                </AdwActionRow>
+            </GtkListBox>
+        ),
+    },
+    {
+        name: "AdwSwitchRow",
+        typedSlot: "suffix",
+        render: (typed, children) => (
+            <GtkListBox>
+                <AdwSwitchRow title="Row" suffix={typed}>
+                    {children}
+                </AdwSwitchRow>
+            </GtkListBox>
+        ),
+    },
+    {
+        name: "AdwEntryRow",
+        typedSlot: "suffix",
+        render: (typed, children) => (
+            <GtkListBox>
+                <AdwEntryRow title="Row" suffix={typed}>
+                    {children}
+                </AdwEntryRow>
+            </GtkListBox>
+        ),
+    },
+];
+
 const toolbarWithBar = (
     ref: RefObject<Adw.ToolbarView | null>,
     bar: { top?: ReactNode; bottom?: ReactNode },
@@ -616,18 +668,13 @@ describe("render - ContainerProp", () => {
             expect(labelRefs[2]?.current).toBeNull();
         });
 
-        it.each([
-            ["AdwActionRow", AdwActionRow],
-            ["AdwSwitchRow", AdwSwitchRow],
-            ["AdwEntryRow", AdwEntryRow],
-            ["AdwButtonRow", AdwButtonRow],
-        ])("rejects a default child of %s instead of replacing the row's own content", async (_name, Row) => {
+        it("rejects a default child of AdwButtonRow instead of replacing the row's own content", async () => {
             await expect(
                 render(
                     <GtkListBox>
-                        <Row title="Autosave">
+                        <AdwButtonRow title="Autosave">
                             <GtkButton label="Reset" />
-                        </Row>
+                        </AdwButtonRow>
                     </GtkListBox>,
                 ),
             ).rejects.toThrow();
@@ -1051,6 +1098,56 @@ describe("render - ContainerProp", () => {
             await rerender(<App center={null} />);
             expect(bar.getCenterWidget()).toBeNull();
             expect(second.getParent()).toBeNull();
+        });
+    });
+
+    describe("untyped GtkBuilder children", () => {
+        it.each(UNTYPED_CHILD_HOSTS)(
+            "places the children of $name beside the widgets of its $typedSlot slot",
+            async ({ render: renderHost }) => {
+                const siblingRef = createRef<Gtk.Label>();
+                const childRef = createRef<Gtk.Button>();
+                await render(
+                    renderHost(
+                        <GtkLabel ref={siblingRef}>Sibling</GtkLabel>,
+                        <GtkButton ref={childRef} label="Child" />,
+                    ),
+                );
+                const child = mountedRef(childRef);
+                expect(child).toBeRooted();
+                expect(child.getParent()).toBe(mountedRef(siblingRef).getParent());
+            },
+        );
+
+        it.each(UNTYPED_CHILD_HOSTS)(
+            "keeps the children of $name in React order as they are inserted, reordered and removed",
+            async ({ render: renderHost }) => {
+                const buttons = (labels: string[]): ReactNode =>
+                    labels.map((label) => <GtkButton key={label} label={label} />);
+                const { rerender } = await render(renderHost(null, buttons(["A", "C"])));
+                await rerender(renderHost(null, buttons(["A", "B", "C"])));
+                expect(screen.getByText("A")).toAppearBefore(screen.getByText("B"));
+                expect(screen.getByText("B")).toAppearBefore(screen.getByText("C"));
+                await rerender(renderHost(null, buttons(["C", "B", "A"])));
+                expect(screen.getByText("C")).toAppearBefore(screen.getByText("B"));
+                expect(screen.getByText("B")).toAppearBefore(screen.getByText("A"));
+                const removed = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "B" });
+                await rerender(renderHost(null, buttons(["C", "A"])));
+                expect(removed.getParent()).toBeNull();
+                expect(screen.queryByText("B")).toBeNull();
+                expect(screen.getByText("C")).toAppearBefore(screen.getByText("A"));
+            },
+        );
+
+        it("parents a popover child of a header bar to the bar instead of packing it", async () => {
+            const headerBarRef = createRef<Gtk.HeaderBar>();
+            const popoverRef = createRef<Gtk.Popover>();
+            await render(
+                <GtkHeaderBar ref={headerBarRef}>
+                    <GtkPopover ref={popoverRef} />
+                </GtkHeaderBar>,
+            );
+            expect(mountedRef(popoverRef).getParent()).toBe(mountedRef(headerBarRef));
         });
     });
 
