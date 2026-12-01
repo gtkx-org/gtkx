@@ -25,6 +25,8 @@ import { markTextDirty } from "./text.js";
 type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number; sibling: GObject.Object | null };
 
 const pendingAdoptions: Set<LazyNode> = new Set();
+const pendingParentOwned: WeakMap<LazyNode, PlacedChild> = new WeakMap();
+const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
 const log: Logger = createLogger("react");
@@ -457,7 +459,26 @@ const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: str
 
     const entry: PlacedChild = { node, object, typeName: node.typeName, adopted: object, slot, behavior: null };
     entries.push(entry);
-    applyLazyProps(entry);
+
+    if (mountedParentOwned.has(node)) {
+        applyLazyProps(entry);
+    } else {
+        pendingParentOwned.set(node, entry);
+    }
+};
+
+/**
+ * Applies the props and handlers of a parent-owned node to the object it adopted once React commits the node, so
+ * a render React abandons leaves the parent's object untouched.
+ */
+const mountParentOwned = (node: LazyNode): void => {
+    mountedParentOwned.add(node);
+    const entry = pendingParentOwned.get(node);
+
+    if (entry !== undefined) {
+        pendingParentOwned.delete(node);
+        applyLazyProps(entry);
+    }
 };
 
 const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, before: PlaceableNode | null): void => {
@@ -536,4 +557,12 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
     }
 };
 
-export { flushAdoptions, flushSlotChecks, placeChild, recordConstructedSlots, teardownPlacements, unplaceChild };
+export {
+    flushAdoptions,
+    flushSlotChecks,
+    mountParentOwned,
+    placeChild,
+    recordConstructedSlots,
+    teardownPlacements,
+    unplaceChild,
+};

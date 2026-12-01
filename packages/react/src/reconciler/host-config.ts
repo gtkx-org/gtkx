@@ -35,7 +35,13 @@ import {
     TEXT_KIND,
     type TextNode,
 } from "./node.js";
-import { flushAdoptions, flushSlotChecks, recordConstructedSlots, teardownPlacements } from "./placement.js";
+import {
+    flushAdoptions,
+    flushSlotChecks,
+    mountParentOwned,
+    recordConstructedSlots,
+    teardownPlacements,
+} from "./placement.js";
 import { isRootElement, type RootElement } from "./root-element.js";
 import { disconnectAllHandlers, scheduleQueuedNotifies } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
@@ -94,7 +100,12 @@ const hostConfig = {
             validateContentMix(instance, props);
         }
 
-        return false;
+        return instance.kind === LAZY_KIND && instance.isParentOwned;
+    },
+    commitMount: (instance: Instance): void => {
+        if (instance.kind === LAZY_KIND) {
+            mountParentOwned(instance);
+        }
     },
     shouldSetTextContent: (): boolean => false,
     getRootHostContext: (): HostContext => HOST_CONTEXT,

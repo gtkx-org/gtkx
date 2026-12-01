@@ -1,13 +1,44 @@
+import type { ReactElement, Ref } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
+import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
 import type * as GtkSource from "@gtkx/gi/gtksource";
 import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx/adw";
+import { GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
 import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/jsx/gtksource";
-import { rootElement } from "@gtkx/react";
+import { createElementComponent, rootElement } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { act, render } from "@gtkx/testing";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+class SelectionHolderBase extends Gtk.Widget {
+    readonly #selection = new Gtk.SingleSelection();
+
+    get selection(): Gtk.SingleSelection {
+        return this.#selection;
+    }
+}
+
+const SelectionHolder = registerClass(SelectionHolderBase, {
+    typeName: "GtkxSelectionHolder",
+    properties: {
+        selection: paramSpecObject("selection", null, null, Gtk.SingleSelection, ParamFlags.READABLE),
+    },
+});
+
+type SelectionHolder = InstanceType<typeof SelectionHolder>;
+
+const SelectionHolderElement = createElementComponent<{
+    ref?: Ref<SelectionHolder | null>;
+    selection?: ReactElement;
+}>("GtkxSelectionHolder", SelectionHolder);
+
+const AbandonedRender = (): ReactElement => {
+    throw new Error("The render was abandoned");
+};
 
 describe("parent-owned objects", () => {
     it("configures the object its parent owns instead of creating one", async () => {
@@ -97,6 +128,26 @@ describe("parent-owned objects", () => {
         expect(owned?.getPageSize()).toBe(9);
     });
 
+    it("removes the objects JSX created for an element's props and keeps its values", async () => {
+        const holder = createRef<SelectionHolder>();
+        const list = createRef<Gtk.StringList>();
+        const { rerender } = await render(
+            <SelectionHolderElement
+                ref={holder}
+                selection={
+                    <GtkSingleSelection autoselect={false} model={<GtkStringList ref={list} strings={["One"]} />} />
+                }
+            />,
+        );
+        const owned = holder.current?.selection;
+        expect(owned?.getModel()).toBe(list.current);
+        expect(owned?.getAutoselect()).toBe(false);
+        await rerender(<SelectionHolderElement ref={holder} />);
+        expect(holder.current?.selection).toBe(owned);
+        expect(owned?.getModel()).toBeNull();
+        expect(owned?.getAutoselect()).toBe(false);
+    });
+
     it("rejects an element of a class the parent does not hold there", async () => {
         await expect(render(<GtkSourceView completion={<GtkSourceSpaceDrawer />} />)).rejects.toThrow();
     });
@@ -122,6 +173,31 @@ describe("parent-owned objects", () => {
             await rerender(app(Adw.ColorScheme.FORCE_LIGHT));
             expect(styleManager.current?.getColorScheme()).toBe(Adw.ColorScheme.FORCE_LIGHT);
             expect(styleManager.current?.getDark()).toBe(false);
+        });
+
+        it("leaves the style manager untouched when React abandons the render", async () => {
+            const onNotifyColorScheme = vi.fn();
+            await expect(
+                render(
+                    <>
+                        <AdwApplication
+                            flags={Gio.ApplicationFlags.NON_UNIQUE}
+                            styleManager={
+                                <AdwStyleManager
+                                    colorScheme={Adw.ColorScheme.FORCE_DARK}
+                                    onNotifyColorScheme={onNotifyColorScheme}
+                                />
+                            }
+                        />
+                        <AbandonedRender />
+                    </>,
+                    { container: rootElement },
+                ),
+            ).rejects.toThrow();
+            const styleManager = Adw.StyleManager.getDefault();
+            expect(styleManager.getColorScheme()).toBe(Adw.ColorScheme.DEFAULT);
+            styleManager.setColorScheme(Adw.ColorScheme.PREFER_DARK);
+            expect(onNotifyColorScheme).not.toHaveBeenCalled();
         });
 
         it("rejects a construct-only prop, which the existing object can no longer take", async () => {
