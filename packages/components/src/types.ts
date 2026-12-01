@@ -1,7 +1,9 @@
 import type * as Adw from "@gtkx/gi/adw";
+import type { VariantInput, VariantValue } from "@gtkx/gi/glib";
 import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
 import type { AdwComboRowProps, AdwToastProps } from "@gtkx/jsx/adw";
+import type { GSimpleActionProps } from "@gtkx/jsx/gio";
 import type {
     GtkColumnViewColumnProps,
     GtkColumnViewProps,
@@ -335,6 +337,37 @@ type ToastProviderProps = {
     children?: ReactNode | undefined;
 };
 
+/** The `Gio.SimpleAction` props {@link StatefulAction} keeps, with the name it requires. */
+type StatefulActionBaseProps = Omit<
+    GSimpleActionProps,
+    "name" | "state" | "parameterType" | "onActivate" | "onChangeState"
+> & {
+    /** Name the action is added under; menus and buttons refer to it as `app.<name>` or `win.<name>`. */
+    name: string;
+};
+
+/**
+ * Props of a {@link StatefulAction} whose state is a boolean or a string, with the GVariant type inferred from
+ * the value. `T` narrows a string state to the application's own union of choices.
+ */
+type StatefulActionProps<T extends boolean | string = boolean | string> = StatefulActionBaseProps & {
+    /** State the action reports: a boolean for a toggle, a string for a choice among item targets. */
+    state: T;
+    /** Called with the state a menu item, a button or an activation requests; render it as `state` to accept it. */
+    onStateChange?: ((state: T) => void) | null | undefined;
+    stateType?: undefined;
+};
+
+/** Props of a {@link StatefulAction} whose state has the GVariant type `stateType`. */
+type TypedStatefulActionProps<S extends string> = StatefulActionBaseProps & {
+    /** GVariant type string of the state, such as `"i"` or `"as"`; it cannot change while the action is rendered. */
+    stateType: S;
+    /** State the action reports, in the JavaScript shape of `stateType`. */
+    state: VariantInput<S>;
+    /** Called with the state a menu item, a button or an activation requests; render it as `state` to accept it. */
+    onStateChange?: ((state: VariantValue<S>) => void) | null | undefined;
+};
+
 export {
     type SelectionProps,
     type ExpanderDescriptions,
@@ -359,4 +392,6 @@ export {
     type ToastOptions,
     type ToastController,
     type ToastProviderProps,
+    type StatefulActionProps,
+    type TypedStatefulActionProps,
 };
