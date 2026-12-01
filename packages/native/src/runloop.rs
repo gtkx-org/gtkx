@@ -433,8 +433,9 @@ fn clear_context_owner() {
     }
 }
 
-/// The host's libuv, or `None` when the host has none to integrate with: Deno does not export the
-/// symbols, and Bun exports them but aborts the process when `uv_poll_init` is called.
+/// The host's libuv, or `None` when the host has none to integrate with. Deno does not export the
+/// symbols. Bun exports all of them, so they resolve, but its `uv_poll_*` functions are stubs that
+/// abort the process, so Bun is recognized by its global instead.
 fn host_libuv(env: Env) -> napi::Result<Option<UvApi>> {
     if env.get_global()?.has_named_property("Bun")? {
         return Ok(None);

@@ -168,10 +168,6 @@ On Node.js, GTKX runs GLib's main loop inside Node's libuv event loop. Bun and D
 so a helper thread waits for GLib's file descriptors and timeouts and wakes the main thread. The main thread still
 dispatches every GLib source and runs all GTK code.
 
-As of Deno 2.9, a GTKX application aborts with a V8 fatal error when the process exits on its own, for example after
-its last window closes, because Deno runs Node-API cleanup hooks after V8 has shut down. The application has already
-quit by then; a signal such as `SIGTERM` ends it normally.
-
 ### Standalone executables with Bun
 
 `bun compile`, available in Bun's canary builds, compiles the bundle and GTKX's native addon into one executable:
