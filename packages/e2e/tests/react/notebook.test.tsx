@@ -5,7 +5,7 @@ import { GtkBox, GtkButton, GtkLabel, GtkListBox, GtkListBoxRow, GtkNotebook, Gt
 import { getWidgetText, render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildLabelNotebook, buildPlainNotebook } from "../helpers/notebook-render.js";
 
 type NotebookPageMetadata = Pick<GtkNotebookPageElementProps, "tabLabel" | "tabExpand" | "tabFill">;
@@ -351,6 +351,32 @@ describe("render - NotebookPage tab", () => {
         await rerender(<App label="Second" />);
         expect(notebook.getTabLabel(content)).toBe(tab);
         expect(notebook.getPage(content)).toHaveObjectProperty("tabLabel", "Second");
+    });
+
+    it("shows the page's tabLabel text again once its tab widget is removed", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const onNotifyTabLabel = vi.fn();
+
+        function App({ hasWidget }: { hasWidget: boolean }) {
+            return (
+                <GtkNotebook ref={notebookRef}>
+                    <GtkNotebookPage
+                        tabLabel="Notes"
+                        onNotifyTabLabel={onNotifyTabLabel}
+                        tab={hasWidget ? <GtkLabel>Widget</GtkLabel> : null}
+                    >
+                        <GtkLabel>Content</GtkLabel>
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            );
+        }
+
+        const { rerender } = await render(<App hasWidget={true} />);
+        const notebook = requireNotebook(notebookRef.current);
+        expect(getPageLabels(notebook)).toEqual(["Widget"]);
+        await rerender(<App hasWidget={false} />);
+        expect(getPageLabels(notebook)).toEqual(["Notes"]);
+        expect(onNotifyTabLabel).not.toHaveBeenCalled();
     });
 
     it("replaces and removes the tab widget", async () => {

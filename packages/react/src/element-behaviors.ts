@@ -118,8 +118,17 @@ const notebookActionWidget = (slotName: string, packType: Gtk.PackType): Element
 const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     const notebook = page.getChild().getParent()?.getAncestor(Gtk.Notebook);
 
-    if (notebook instanceof Gtk.Notebook) {
-        notebook.setTabLabel(page.getChild(), tab);
+    if (!(notebook instanceof Gtk.Notebook)) {
+        return;
+    }
+
+    notebook.setTabLabel(page.getChild(), tab);
+    const text = page.tabLabel;
+
+    if (tab === null && text !== null) {
+        applyWrite("tabLabel", () => {
+            page.tabLabel = text;
+        });
     }
 };
 
