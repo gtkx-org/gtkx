@@ -38,7 +38,7 @@ const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
 /**
  * Runs `write`, which sets `property` of `object`, so the user-event signals it causes stay away from application
  * handlers. Notifications of `property` are dropped from every object, and under `future.v3ControlledRestore` so is
- * every notification `object` emits while the write runs.
+ * every other notification `object` emits while the write runs, unless the write places a child or an object prop.
  */
 const applyWrite = <T>(object: object, property: string, write: () => T): T => {
     writtenObjects.push(object);
@@ -180,7 +180,7 @@ const handleNotify = (
         return undefined;
     }
 
-    if (pendingWrites.includes(notified) || (future.v3ControlledRestore && writtenObjects.includes(record.object))) {
+    if (pendingWrites.includes(notified)) {
         dropQueuedNotify(record, notified);
 
         return undefined;
@@ -192,6 +192,12 @@ const handleNotify = (
 
     if (pendingWrites.includes(CHILD_PLACEMENT)) {
         queuePlacementNotify(record, notified, deliver);
+
+        return undefined;
+    }
+
+    if (future.v3ControlledRestore && writtenObjects.includes(record.object)) {
+        dropQueuedNotify(record, notified);
 
         return undefined;
     }

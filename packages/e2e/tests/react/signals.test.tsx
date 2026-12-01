@@ -81,12 +81,14 @@ type SpinProbeProps = {
 };
 
 type ToggleProbeProps = {
+    groupRef?: Ref<Adw.ToggleGroup>;
     activeName: string;
     onNotifyActive?: ComponentProps<typeof AdwToggleGroup>["onNotifyActive"];
     onNotifyActiveName?: ComponentProps<typeof AdwToggleGroup>["onNotifyActiveName"];
 };
 
 type BufferProbeProps = {
+    ref?: Ref<Gtk.TextBuffer>;
     text: string;
     onNotify?: ComponentProps<typeof GtkTextBuffer>["onNotify"];
     onNotifyText?: ComponentProps<typeof GtkTextBuffer>["onNotifyText"];
@@ -281,8 +283,13 @@ const StackProbe = ({ names, visibleChildName, onNotifyVisibleChildName }: Stack
 const pageTitles = (calls: [Adw.TabPage | null, Adw.TabView][]): (string | null)[] =>
     calls.map(([page]) => page?.getTitle() ?? null);
 
-const ToggleProbe = ({ activeName, onNotifyActive, onNotifyActiveName }: ToggleProbeProps) => (
-    <AdwToggleGroup activeName={activeName} onNotifyActive={onNotifyActive} onNotifyActiveName={onNotifyActiveName}>
+const ToggleProbe = ({ groupRef, activeName, onNotifyActive, onNotifyActiveName }: ToggleProbeProps) => (
+    <AdwToggleGroup
+        ref={groupRef}
+        activeName={activeName}
+        onNotifyActive={onNotifyActive}
+        onNotifyActiveName={onNotifyActiveName}
+    >
         <AdwToggle name="one" label="one" />
         <AdwToggle name="two" label="two" />
     </AdwToggleGroup>
@@ -600,27 +607,51 @@ const flushDeferredNotifies = (): PromiseLike<void> =>
             }),
     );
 
-type DependentNotifyCase = { name: string; element: (isSecond: boolean, onNotify: () => void) => ReactNode };
+type DependentNotifyCase = {
+    name: string;
+    element: (isSecond: boolean, onNotify: () => void) => ReactNode;
+    readDependent: () => unknown;
+    written: unknown;
+};
+
+const dependentSwitchRef = createRef<Gtk.Switch>();
+const dependentDropDownRef = createRef<Gtk.DropDown>();
+const dependentStackRef = createRef<Gtk.Stack>();
 
 const DEPENDENT_NOTIFY_CASES: DependentNotifyCase[] = [
     {
         name: "onNotifyState of a GtkSwitch whose active the commit writes",
-        element: (isSecond, onNotify) => <GtkSwitch active={isSecond} onNotifyState={onNotify} />,
+        element: (isSecond, onNotify) => (
+            <GtkSwitch ref={dependentSwitchRef} active={isSecond} onNotifyState={onNotify} />
+        ),
+        readDependent: () => dependentSwitchRef.current?.getState(),
+        written: true,
     },
     {
         name: "onNotifySelectedItem of a GtkDropDown whose selected the commit writes",
         element: (isSecond, onNotify) => (
             <GtkDropDown
+                ref={dependentDropDownRef}
                 model={<GtkStringList strings={["one", "two", "three"]} />}
                 selected={isSecond ? 2 : 0}
                 onNotifySelectedItem={onNotify}
             />
         ),
+        readDependent: () => {
+            const item = dependentDropDownRef.current?.getSelectedItem();
+
+            return item instanceof Gtk.StringObject ? item.getString() : null;
+        },
+        written: "three",
     },
     {
         name: "onNotifyVisibleChild of a GtkStack whose visibleChildName the commit writes",
         element: (isSecond, onNotify) => (
-            <GtkStack visibleChildName={isSecond ? "two" : "one"} onNotifyVisibleChild={onNotify}>
+            <GtkStack
+                ref={dependentStackRef}
+                visibleChildName={isSecond ? "two" : "one"}
+                onNotifyVisibleChild={onNotify}
+            >
                 <GtkStackPage name="one">
                     <GtkLabel>one</GtkLabel>
                 </GtkStackPage>
@@ -629,10 +660,12 @@ const DEPENDENT_NOTIFY_CASES: DependentNotifyCase[] = [
                 </GtkStackPage>
             </GtkStack>
         ),
+        readDependent: () => dependentStackRef.current?.getVisibleChildName(),
+        written: "two",
     },
 ];
 
-describe.each(DEPENDENT_NOTIFY_CASES)("$name", ({ element }) => {
+describe.each(DEPENDENT_NOTIFY_CASES)("$name", ({ element, readDependent, written }) => {
     const renderWrite = async (): Promise<unknown[][]> => {
         const handleNotify = recordCalls();
         const { rerender } = await render(element(false, handleNotify));
@@ -653,6 +686,7 @@ describe.each(DEPENDENT_NOTIFY_CASES)("$name", ({ element }) => {
     it.runIf(future.v3ControlledRestore)("is dropped", async () => {
         const calls = await renderWrite();
         await flushDeferredNotifies();
+        expect(readDependent()).toEqual(written);
         expect(calls).toEqual([]);
     });
 });
@@ -739,11 +773,13 @@ describe("user event signals", () => {
                 onNotifyText: recordCalls(),
                 onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
             };
-            const { rerender } = await render(<BufferProbe text="first" {...handlers} />);
+            const bufferRef = createRef<Gtk.TextBuffer>();
+            const { rerender } = await render(<BufferProbe ref={bufferRef} text="first" {...handlers} />);
             handlers.onNotifyText.calls.length = 0;
             handlers.onNotifyCursorPosition.calls.length = 0;
-            await rerender(<BufferProbe text="a longer second line" {...handlers} />);
+            await rerender(<BufferProbe ref={bufferRef} text="a longer second line" {...handlers} />);
             await flushDeferredNotifies();
+            expect(bufferRef.current?.cursorPosition).toBe(20);
             expect(handlers.onNotifyCursorPosition.calls).toEqual([]);
             expect(handlers.onNotifyText.calls).toEqual([]);
         },
@@ -774,11 +810,13 @@ describe("user event signals", () => {
             onNotifyActive: recordCalls<[number | null, Adw.ToggleGroup]>(),
             onNotifyActiveName: recordCalls(),
         };
-        const { rerender } = await render(<ToggleProbe activeName="one" {...handlers} />);
+        const groupRef = createRef<Adw.ToggleGroup>();
+        const { rerender } = await render(<ToggleProbe groupRef={groupRef} activeName="one" {...handlers} />);
         handlers.onNotifyActive.calls.length = 0;
         handlers.onNotifyActiveName.calls.length = 0;
-        await rerender(<ToggleProbe activeName="two" {...handlers} />);
+        await rerender(<ToggleProbe groupRef={groupRef} activeName="two" {...handlers} />);
         await flushDeferredNotifies();
+        expect(groupRef.current?.getActive()).toBe(1);
         expect(handlers.onNotifyActive.calls).toEqual([]);
         expect(handlers.onNotifyActiveName.calls).toEqual([]);
     });
@@ -820,10 +858,12 @@ describe("user event signals", () => {
         "tells a bare onNotify about neither the written nor the reacting property",
         async () => {
             const handleNotify = recordCalls<[GObject.ParamSpec, Gtk.TextBuffer]>();
-            const { rerender } = await render(<BufferProbe text="first" onNotify={handleNotify} />);
+            const bufferRef = createRef<Gtk.TextBuffer>();
+            const { rerender } = await render(<BufferProbe ref={bufferRef} text="first" onNotify={handleNotify} />);
             handleNotify.calls.length = 0;
-            await rerender(<BufferProbe text="second" onNotify={handleNotify} />);
+            await rerender(<BufferProbe ref={bufferRef} text="second" onNotify={handleNotify} />);
             await flushDeferredNotifies();
+            expect(bufferRef.current?.cursorPosition).toBe(6);
             const notified = handleNotify.calls.map(([pspec]) => pspec.getName());
             expect(notified).not.toContain("cursor-position");
             expect(notified).not.toContain("text");
@@ -851,29 +891,15 @@ describe("user event signals", () => {
         expect(handleValue.calls).toEqual([]);
     });
 
-    it.skipIf(future.v3ControlledRestore)(
-        "delivers the notify of a property a commit changes by detaching a child",
-        async () => {
-            const handleValue = recordCalls<[number | null, Gtk.SpinButton]>();
-            const { rerender } = await render(<SpinProbe value={30} onNotifyValue={handleValue} />);
-            await rerender(<SpinProbe value={30} hasAdjustment={false} onNotifyValue={handleValue} />);
+    it("delivers the notify of a property a commit changes by detaching a child", async () => {
+        const handleValue = recordCalls<[number | null, Gtk.SpinButton]>();
+        const { rerender } = await render(<SpinProbe value={30} onNotifyValue={handleValue} />);
+        await rerender(<SpinProbe value={30} hasAdjustment={false} onNotifyValue={handleValue} />);
 
-            await waitFor(() => {
-                expect(handleValue.calls).toEqual([[0, expect.any(Gtk.SpinButton)]]);
-            });
-        },
-    );
-
-    it.runIf(future.v3ControlledRestore)(
-        "drops the notify of a property a commit changes by replacing an object prop",
-        async () => {
-            const handleValue = recordCalls<[number | null, Gtk.SpinButton]>();
-            const { rerender } = await render(<SpinProbe value={30} onNotifyValue={handleValue} />);
-            await rerender(<SpinProbe value={30} hasAdjustment={false} onNotifyValue={handleValue} />);
-            await flushDeferredNotifies();
-            expect(handleValue.calls).toEqual([]);
-        },
-    );
+        await waitFor(() => {
+            expect(handleValue.calls).toEqual([[0, expect.any(Gtk.SpinButton)]]);
+        });
+    });
 
     it("does not report a property a child attach notifies without changing it", async () => {
         const handleValue = recordCalls();
