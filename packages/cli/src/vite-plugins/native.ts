@@ -47,11 +47,7 @@ function rewriteLoader(code: string, bindingReferenceId: string): string {
 
     return [
         'import { createRequire as __gtkxCreateRequire } from "node:module";',
-        'import { fileURLToPath as __gtkxFileURLToPath } from "node:url";',
-        `const __gtkxNativeLocation = import.meta.ROLLUP_FILE_URL_${bindingReferenceId};`,
-        'const __gtkxNativePath = __gtkxNativeLocation.startsWith("file:") ' +
-            "? __gtkxFileURLToPath(__gtkxNativeLocation) : __gtkxNativeLocation;",
-        "const __gtkxNative = __gtkxCreateRequire(import.meta.url)(__gtkxNativePath);",
+        `const __gtkxNative = __gtkxCreateRequire(import.meta.url)(import.meta.ROLLUP_FILE_URL_${bindingReferenceId});`,
         `const { ${bindings} } = __gtkxNative;`,
         `export { ${bindings} };`,
     ].join("\n");
@@ -147,6 +143,14 @@ function gtkxNative(root: string): Plugin {
 
         transform(code, id) {
             return transformLoader(code, id, loaderPath(), bindingReferenceId);
+        },
+
+        resolveFileUrl({ referenceId, relativePath }) {
+            if (referenceId !== bindingReferenceId) {
+                return null;
+            }
+
+            return JSON.stringify(relativePath.startsWith("../") ? relativePath : `./${relativePath}`);
         },
     };
 }
