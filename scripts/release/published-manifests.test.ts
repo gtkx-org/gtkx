@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempDisposableSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inc, prerelease, satisfies, type ReleaseType } from "semver";
@@ -14,37 +14,28 @@ type Manifest = {
     peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 };
 
-const PACKAGES = join(import.meta.dirname, "../../packages");
+const ROOT = join(import.meta.dirname, "../..");
 
-const readManifest = (path: string): Manifest => JSON.parse(readFileSync(path, "utf8")) as Manifest;
-
-const pack = (directory: string, destination: string): Manifest => {
-    const { filename } = JSON.parse(
-        execFileSync("pnpm", ["pack", "--json", "--pack-destination", destination], {
-            cwd: directory,
-            encoding: "utf8",
-        }),
-    ) as { filename: string };
-
-    return JSON.parse(
-        execFileSync("tar", ["-xzOf", filename, "package/package.json"], { encoding: "utf8" }),
-    ) as Manifest;
-};
+const readPackedManifest = (filename: string): Manifest =>
+    JSON.parse(execFileSync("tar", ["-xzOf", filename, "package/package.json"], { encoding: "utf8" })) as Manifest;
 
 let published = new Map<string, Manifest>();
 
 beforeAll(() => {
     using destination = mkdtempDisposableSync(join(tmpdir(), "gtkx-published-manifests-"));
-    const directories = readdirSync(PACKAGES)
-        .map((entry) => join(PACKAGES, entry))
-        .filter((directory) => existsSync(join(directory, "package.json")))
-        .filter((directory) => readManifest(join(directory, "package.json")).private !== true);
+    const packed = JSON.parse(
+        execFileSync(
+            "pnpm",
+            ["--recursive", "--filter", "./packages/*", "pack", "--json", "--pack-destination", destination.path],
+            { cwd: ROOT, encoding: "utf8" },
+        ),
+    ) as { filename: string }[];
 
     published = new Map(
-        directories.map((directory) => {
-            const manifest = pack(directory, destination.path);
-            return [manifest.name, manifest];
-        }),
+        packed
+            .map(({ filename }) => readPackedManifest(filename))
+            .filter((manifest) => manifest.private !== true)
+            .map((manifest) => [manifest.name, manifest]),
     );
 });
 
