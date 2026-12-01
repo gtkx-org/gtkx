@@ -89,6 +89,25 @@ Only the project directory is read. A `.env` at the root of a workspace does not
 
 `gtkx build` writes each value into `dist/bundle.mjs` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
 
+### Future flags
+
+The `future` block opts into behavior that becomes the default in the next major version, so you can move to it one change at a time. Every flag is off by default.
+
+```ts
+export default defineConfig({
+    applicationId: "com.example.Tasks",
+    future: { v3ControlledRestore: true },
+});
+```
+
+- **`v3ControlledRestore`**: keeps props that hold state the user edits at the value the app renders, as React DOM does for a controlled input. When the user, or GTK itself, changes one of these values, GTKX restores the rendered value before the next frame, unless a handler renders the new value or another one, such as uppercased text. Rendering the element again also resets a widget that holds another value. Leaving the prop out, or passing `undefined`, leaves the value to the widget; removing the prop keeps the value the widget holds.
+
+  The flag covers `text` on editable widgets such as `GtkEntry` and `AdwEntryRow`, `active` on `GtkCheckButton`, `GtkToggleButton` and `GtkSwitch`, `value` on `GtkSpinButton` and `GtkAdjustment`, `selected` on `GtkDropDown`, `expanded` on `GtkExpander`, and `page` on `GtkNotebook`. A `value` on the adjustment of a scrolled window therefore fixes its scroll position. Without the flag, these props are written only when their rendered value changes, so a change the handler ignores stays, and leaving a prop out resets some of them to their default.
+
+  Render the new value while the handler runs. An update made later, after an `await`, inside `startTransition`, or from a signal GTK delays, comes after the restore, so the widget shows the old value until it commits. On a `GtkSearchEntry`, update `text` from `onChanged`: `onSearchChanged` runs after GTK's search delay, so every keystroke is restored before it arrives.
+
+  Nothing reports what this flag changes. Look for elements that pass one of these props without updating it from a handler, such as a starting value: the user can no longer change them. Update the value from the handler, or leave the prop out.
+
 ## What codegen emits
 
 Run generation after installing dependencies or changing the configured libraries:
