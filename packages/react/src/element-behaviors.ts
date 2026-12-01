@@ -1089,7 +1089,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     GtkEditable: {
-        behaviors: [controlledText("text")],
+        behaviors: [controlledText],
     },
     AdwApplication: {
         behaviors: [applicationCreator(Adw.Application)],

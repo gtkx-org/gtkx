@@ -35,7 +35,15 @@ import {
     settleQueuedNotifies,
 } from "./signals.js";
 import { updateStyle } from "./style.js";
-import { bufferText, hasSameText, isContentPaintableProp, markTextDirty, TEXT_PROP } from "./text.js";
+import {
+    bufferText,
+    hasSameText,
+    isContentPaintableProp,
+    keepingBufferSelection,
+    markTextDirty,
+    TEXT_PROP,
+    writeEditableText,
+} from "./text.js";
 
 type PropDelta = { name: string; value: unknown; prevValue: unknown };
 type BehaviorUpdateContext = { target: SignalTarget; prev: Props; next: Props; consumed: Set<string> };
@@ -148,7 +156,11 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
     }
 
     applyWrite(name, () => {
-        Reflect.set(object, name, coerceObjectProperty(object, name, value));
+        if (name === TEXT_PROP && object instanceof Gtk.Editable && typeof value === "string") {
+            writeEditableText(object, value);
+        } else {
+            Reflect.set(object, name, coerceObjectProperty(object, name, value));
+        }
     });
 };
 
@@ -186,9 +198,23 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     }
 
     applyWrite(TEXT_PROP, () => {
-        buffer.beginIrreversibleAction();
-        buffer.setText(text, -1);
-        buffer.endIrreversibleAction();
+        keepingBufferSelection(buffer, () => {
+            buffer.beginIrreversibleAction();
+            buffer.setText(text, -1);
+            buffer.endIrreversibleAction();
+        });
+    });
+};
+
+/** Writes `text` to `buffer` as one user action, which its undo history records instead of clearing. */
+const restoreBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
+    applyWrite(TEXT_PROP, () => {
+        keepingBufferSelection(buffer, () => {
+            buffer.beginUserAction();
+            buffer.delete(buffer.getStartIter(), buffer.getEndIter());
+            buffer.insert(buffer.getStartIter(), text, -1);
+            buffer.endUserAction();
+        });
     });
 };
 
@@ -523,6 +549,9 @@ const settleControlledProps = (node: ElementNode): void => {
     for (const [name, value] of controlledValues(node)) {
         if (Object.is(Reflect.get(node.object, name), value)) {
             settleQueuedNotifies(node.object, name);
+        } else if (isBufferText(node, name)) {
+            const write = changedControlled.has(node) ? restoreBufferText : applyBufferText;
+            write(node.object, propText(value));
         } else {
             writeValue(node.object, name, value);
         }
@@ -561,7 +590,8 @@ const hasControlledChanges = (): boolean => changedControlled.size > 0;
  * updates the change caused, so a handler that renders the new value keeps it.
  */
 const restoreControlledProps = (): void => {
-    settleControlledNodes(changedControlled);
+    drain(changedControlled, settleControlledProps);
+    drain(committedControlled, settleControlledProps);
 };
 
 export {

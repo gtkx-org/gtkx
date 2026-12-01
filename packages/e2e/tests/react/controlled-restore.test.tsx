@@ -15,9 +15,11 @@ import {
     GtkSpinButton,
     GtkStringList,
     GtkSwitch,
+    GtkTextBuffer,
+    GtkTextView,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { act, render, screen, type TypeOptions, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
@@ -36,9 +38,13 @@ type ControlledCase<V> = {
 const accept = <V,>(proposed: V): V => proposed;
 const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => current;
 const ignoreChange = (): void => undefined;
+const upperCase = (proposed: unknown): string => String(proposed).toUpperCase();
+const digitsOnly = (proposed: unknown): string => String(proposed).replaceAll(/\D/g, "");
 
 const STRINGS = ["Red", "Green", "Blue"];
 const TABS = ["First", "Second", "Third"];
+const UNDO = "{Control>}z{/Control}";
+const REDO = "{Control>}y{/Control}";
 const entryRef = createRef<Gtk.Entry>();
 const checkRef = createRef<Gtk.CheckButton>();
 const toggleRef = createRef<Gtk.ToggleButton>();
@@ -48,6 +54,7 @@ const scaleRef = createRef<Gtk.Scale>();
 const dropDownRef = createRef<Gtk.DropDown>();
 const expanderRef = createRef<Gtk.Expander>();
 const notebookRef = createRef<Gtk.Notebook>();
+const textViewRef = createRef<Gtk.TextView>();
 
 const mounted = <T,>(ref: { current: T | null }): T => {
     if (ref.current === null) {
@@ -56,6 +63,9 @@ const mounted = <T,>(ref: { current: T | null }): T => {
 
     return ref.current;
 };
+
+const viewText = (): string => mounted(textViewRef).getBuffer().text;
+const viewCursor = (): number => mounted(textViewRef).getBuffer().cursorPosition;
 
 const ENTRY_TEXT: ControlledCase<boolean | number | string> = {
     name: "GtkEntry text",
@@ -68,8 +78,23 @@ const ENTRY_TEXT: ControlledCase<boolean | number | string> = {
     read: () => mounted(entryRef).getText(),
 };
 
+const BUFFER_TEXT: ControlledCase<boolean | number | string> = {
+    name: "GtkTextBuffer text",
+    initial: "ab",
+    changed: "abx",
+    field: ({ value, onUserChange }) => (
+        <GtkTextView
+            ref={textViewRef}
+            buffer={<GtkTextBuffer text={value as string} onChanged={(buffer) => onUserChange(buffer.text)} />}
+        />
+    ),
+    change: () => userEvent.type(mounted(textViewRef), "x"),
+    read: viewText,
+};
+
 const CASES: ControlledCase<boolean | number | string>[] = [
     ENTRY_TEXT,
+    BUFFER_TEXT,
     {
         name: "GtkCheckButton active",
         initial: false,
@@ -218,6 +243,18 @@ const changeField = async <V,>(testCase: ControlledCase<V>, initial: V | undefin
     return testCase.read();
 };
 
+const typeIntoEntry = async (
+    initial: string,
+    answer: Answer<boolean | number | string> | null,
+    text: string,
+    options?: TypeOptions,
+): Promise<Gtk.Entry> => {
+    await renderField(ENTRY_TEXT, initial, answer);
+    await userEvent.type(mounted(entryRef), text, options);
+
+    return mounted(entryRef);
+};
+
 const Toggle = ({ active }: { active?: boolean }): ReactNode => (
     <GtkCheckButton ref={checkRef} label="Check" active={active} />
 );
@@ -246,6 +283,27 @@ const renderBufferedEntry = async (): Promise<{ changes: string[]; writeBuffer: 
         writeBuffer: async (text) => {
             await act(() => writes.at(-1)?.(text));
         },
+    };
+};
+
+const renderEditor = async (): Promise<(text: string) => Promise<void>> => {
+    const writes: ((text: string) => void)[] = [];
+    const Editor = (): ReactNode => {
+        const [text, setText] = useState("");
+        writes.push(setText);
+
+        return (
+            <GtkTextView
+                ref={textViewRef}
+                buffer={<GtkTextBuffer text={text} onChanged={(buffer) => setText(buffer.text)} />}
+            />
+        );
+    };
+
+    await render(<Editor />);
+
+    return async (text) => {
+        await act(() => writes.at(-1)?.(text));
     };
 };
 
@@ -283,6 +341,73 @@ describe("controlled props", () => {
             expect(testCase.read()).not.toBe(before);
         });
     });
+
+    describe("GtkEntry cursor", () => {
+        it("stays after the text a handler transforms", async () => {
+            const entry = await typeIntoEntry("ab", upperCase, "xy");
+            expect(entry.getText()).toBe("ABXY");
+            expect(entry.getPosition()).toBe(4);
+        });
+
+        it("stays within the text a handler filters", async () => {
+            const entry = await typeIntoEntry("", digitsOnly, "1a2");
+            expect(entry.getText()).toBe("12");
+            expect(entry.getPosition()).toBe(2);
+        });
+
+        it("stays where the user typed when the handler renders the typed text", async () => {
+            const entry = await typeIntoEntry("ac", accept, "b", { initialSelectionStart: 1 });
+            expect(entry.getText()).toBe("abc");
+            expect(entry.getPosition()).toBe(2);
+        });
+
+        it("keeps a selection and its direction when the app renders new text", async () => {
+            const { rerender } = await render(<GtkEntry ref={entryRef} text="hello world" />);
+            mounted(entryRef).selectRegion(5, 0);
+            await rerender(<GtkEntry ref={entryRef} text="HELLO WORLD" />);
+            expect(mounted(entryRef).cursorPosition).toBe(0);
+            expect(mounted(entryRef).selectionBound).toBe(5);
+        });
+    });
+
+    describe("GtkTextBuffer cursor", () => {
+        it("stays after the text a handler transforms", async () => {
+            await renderField(BUFFER_TEXT, "AB", upperCase);
+            await userEvent.type(mounted(textViewRef), "xy", { initialSelectionStart: 1 });
+            expect(viewText()).toBe("AXYB");
+            expect(viewCursor()).toBe(3);
+        });
+
+        it("keeps a selection and its direction when the app renders new text", async () => {
+            const { rerender } = await render(
+                <GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text="hello world" />} />,
+            );
+            const buffer = mounted(textViewRef).getBuffer();
+            buffer.selectRange(buffer.getIterAtOffset(0), buffer.getIterAtOffset(5));
+            await rerender(<GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text="HELLO WORLD" />} />);
+            expect(viewCursor()).toBe(0);
+            expect(buffer.getIterAtMark(buffer.getSelectionBound()).getOffset()).toBe(5);
+        });
+    });
+
+    describe("GtkTextBuffer undo history", () => {
+        it("undoes and redoes the words typed into a buffer whose handler renders them", async () => {
+            await renderField(BUFFER_TEXT, "", accept);
+            await userEvent.type(mounted(textViewRef), "one two");
+            await userEvent.keyboard(mounted(textViewRef), UNDO);
+            expect(viewText()).toBe("one");
+            await userEvent.keyboard(mounted(textViewRef), REDO);
+            expect(viewText()).toBe("one two");
+        });
+
+        it("starts over when the app renders other text", async () => {
+            const renderText = await renderEditor();
+            await userEvent.type(mounted(textViewRef), "draft");
+            await renderText("loaded");
+            await userEvent.keyboard(mounted(textViewRef), UNDO);
+            expect(viewText()).toBe("loaded");
+        });
+    });
 });
 
 describe.runIf(future.v3ControlledRestore)("controlled props with future.v3ControlledRestore", () => {
@@ -311,7 +436,51 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
     });
 
     it("shows the text a handler transforms the change into", async () => {
-        expect(await changeField(ENTRY_TEXT, "ab", (proposed) => String(proposed).toUpperCase())).toBe("ABX");
+        expect(await changeField(ENTRY_TEXT, "ab", upperCase)).toBe("ABX");
+    });
+
+    it("keeps the cursor where the user left it when the handler ignores the change", async () => {
+        const entry = await typeIntoEntry("ab", null, "x");
+        expect(entry.getText()).toBe("ab");
+        expect(entry.getPosition()).toBe(2);
+    });
+
+    it("keeps a text view's cursor where the user left it when the handler ignores the change", async () => {
+        await renderField(BUFFER_TEXT, "abc", null);
+        await userEvent.type(mounted(textViewRef), "x", { initialSelectionStart: 1 });
+        expect(viewText()).toBe("abc");
+        expect(viewCursor()).toBe(2);
+    });
+
+    it("keeps a text buffer's undo history across a restore", async () => {
+        await renderField(BUFFER_TEXT, "", digitsOnly);
+        await userEvent.type(mounted(textViewRef), "12a");
+        expect(viewText()).toBe("12");
+        expect(mounted(textViewRef).getBuffer().getCanUndo()).toBe(true);
+        await userEvent.type(mounted(textViewRef), "3");
+        await userEvent.keyboard(mounted(textViewRef), UNDO);
+        expect(viewText()).toBe("12");
+    });
+
+    it("reports a restored text buffer edit to its handlers once", async () => {
+        const changes: string[] = [];
+        const userActions: string[] = [];
+        await render(
+            <GtkTextView
+                ref={textViewRef}
+                buffer={
+                    <GtkTextBuffer
+                        text="ab"
+                        onChanged={(buffer) => changes.push(buffer.text)}
+                        onEndUserAction={(buffer) => userActions.push(buffer.text)}
+                    />
+                }
+            />,
+        );
+        await userEvent.type(mounted(textViewRef), "x");
+        expect(changes).toEqual(["abx"]);
+        expect(userActions).toEqual(["abx"]);
+        expect(viewText()).toBe("ab");
     });
 
     it("restores a slider whose handler rounds the change back to the rendered value", async () => {
