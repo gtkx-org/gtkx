@@ -1,10 +1,10 @@
-import { type ToastController, ToastProvider, useToast } from "@gtkx/components";
+import { type ToastController, ToastOverlay, ToastProvider, useToast } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwToastOverlay } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
-import { render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, type ReactNode, useLayoutEffect } from "react";
+import { render, renderHook, screen, userEvent, waitFor, within } from "@gtkx/testing";
+import { createRef, type ReactNode, type RefObject, useLayoutEffect } from "react";
 import { describe, expect, it } from "vitest";
 
 const Probe = ({ onController }: { onController: (controller: ToastController) => void }): ReactNode => {
@@ -17,19 +17,26 @@ const Probe = ({ onController }: { onController: (controller: ToastController) =
     return <GtkLabel>probe</GtkLabel>;
 };
 
+const mounted = (overlayRef: RefObject<Adw.ToastOverlay | null>): Adw.ToastOverlay => {
+    if (overlayRef.current === null) {
+        throw new Error("Expected a mounted toast overlay");
+    }
+
+    return overlayRef.current;
+};
+
 const renderToastHost = async (): Promise<ToastController> => {
-    const overlayRef = createRef<Adw.ToastOverlay>();
     const captured: { controller: ToastController | null } = { controller: null };
 
     await render(
-        <ToastProvider overlayRef={overlayRef}>
-            <AdwToastOverlay ref={overlayRef}>
+        <ToastProvider>
+            <ToastOverlay>
                 <Probe
                     onController={(controller) => {
                         captured.controller = controller;
                     }}
                 />
-            </AdwToastOverlay>
+            </ToastOverlay>
         </ToastProvider>,
     );
 
@@ -106,10 +113,82 @@ describe("render - toast", () => {
         });
     });
 
-    it("returns an unattached toast and permits dismissal without a mounted overlay", async () => {
+    it("shows toasts from a component outside the overlay", async () => {
+        const captured: { controller: ToastController | null } = { controller: null };
+
+        await render(
+            <ToastProvider>
+                <Probe
+                    onController={(controller) => {
+                        captured.controller = controller;
+                    }}
+                />
+                <ToastOverlay>
+                    <GtkLabel>content</GtkLabel>
+                </ToastOverlay>
+            </ToastProvider>,
+        );
+
+        captured.controller?.show({ title: "From outside" });
+        expect(await screen.findByText("From outside")).toBeVisible();
+    });
+
+    it("targets the overlay mounted last and falls back when it unmounts", async () => {
+        const first = createRef<Adw.ToastOverlay>();
+        const second = createRef<Adw.ToastOverlay>();
+        const captured: { controller: ToastController | null } = { controller: null };
+        const draw = (hasSecond: boolean): ReactNode => (
+            <ToastProvider>
+                <Probe
+                    onController={(controller) => {
+                        captured.controller = controller;
+                    }}
+                />
+                <ToastOverlay ref={first}>
+                    <GtkLabel>first</GtkLabel>
+                </ToastOverlay>
+                {hasSecond && (
+                    <ToastOverlay ref={second}>
+                        <GtkLabel>second</GtkLabel>
+                    </ToastOverlay>
+                )}
+            </ToastProvider>
+        );
+        const { rerender } = await render(draw(true));
+        captured.controller?.show({ title: "On second" });
+        expect(await within(mounted(second)).findByText("On second")).toBeVisible();
+        await rerender(draw(false));
+        captured.controller?.show({ title: "On first" });
+        expect(await within(mounted(first)).findByText("On first")).toBeVisible();
+    });
+
+    it("still shows toasts on the overlay a deprecated overlayRef names", async () => {
         const overlayRef = createRef<Adw.ToastOverlay>();
+        const captured: { controller: ToastController | null } = { controller: null };
+
+        await render(
+            <ToastProvider overlayRef={overlayRef}>
+                <AdwToastOverlay ref={overlayRef}>
+                    <Probe
+                        onController={(controller) => {
+                            captured.controller = controller;
+                        }}
+                    />
+                </AdwToastOverlay>
+            </ToastProvider>,
+        );
+
+        captured.controller?.show({ title: "Through the ref" });
+        expect(await screen.findByText("Through the ref")).toBeVisible();
+    });
+
+    it("throws when ToastOverlay is rendered outside a ToastProvider", async () => {
+        await expect(render(<ToastOverlay />)).rejects.toThrow();
+    });
+
+    it("returns an unattached toast and permits dismissal without a mounted overlay", async () => {
         const { result } = await renderHook(() => useToast(), {
-            wrapper: ({ children }) => <ToastProvider overlayRef={overlayRef}>{children}</ToastProvider>,
+            wrapper: ({ children }) => <ToastProvider>{children}</ToastProvider>,
         });
 
         const toast = result.current.show({ title: "Unattached" });

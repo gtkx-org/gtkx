@@ -2,7 +2,7 @@
 
 GTK collection views, selection controls, and toasts for React.
 
-Use `ListView`, `GridView`, and `ColumnView` with React data and render functions, or `DropDown` and `ComboRow` for selection controls. `ToastProvider` and `useToast` manage notifications.
+Use `ListView`, `GridView`, and `ColumnView` with React data and render functions, or `DropDown` and `ComboRow` for selection controls. `ToastProvider`, `ToastOverlay` and `useToast` manage notifications.
 
 In an existing GTKX app:
 

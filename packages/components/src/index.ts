@@ -5,7 +5,7 @@ export { GridView } from "./grid-view.js";
 export { ListItemFactory } from "./list-item-factory.js";
 export { ListView } from "./list-view.js";
 export { StatefulAction } from "./stateful-action.js";
-export { ToastProvider, useToast } from "./toast.js";
+export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
 export type {
     ColumnViewColumn,
     ColumnViewProps,

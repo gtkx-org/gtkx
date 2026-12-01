@@ -229,7 +229,7 @@ The widget stays in its item when the model or its items change. An ID with no m
 
 ## Toasts
 
-Wrap the window's content in `AdwToastOverlay`, then share its ref through `ToastProvider`. Descendants can call `useToast()` to show a notification:
+Render a `ToastProvider`, and wrap the window's content in `ToastOverlay` inside it. Any descendant of the provider can call `useToast()` to show a notification, including components outside the overlay, such as window actions:
 
 <<< @/figures/guide/components-toasts.tsx [src/notifications.tsx]
 
@@ -243,4 +243,4 @@ Render `Notifications` inside an application window. Clicking the button shows a
 
 `show()` returns the native `Adw.Toast`. Pass `buttonLabel` and `onButtonClicked` to add an action, and `onDismissed` when cleanup depends on its dismissal. Call `dismiss()` on the returned toast to close it, or the controller's `dismissAll()` to clear the overlay.
 
-`useToast()` requires a provider. Show toasts from events or effects after the overlay mounts; calling `show()` while its ref is empty creates a toast without displaying it. [Rename, Trash, and Undo](/tutorial/trash-and-toasts#undo-from-a-toast) adds an Undo button to a trash operation.
+`ToastOverlay` takes the props of `AdwToastOverlay`. `useToast()` and `ToastOverlay` require a provider. Show toasts from events or effects after the overlay mounts; calling `show()` before then creates a toast without displaying it. With more than one overlay under a provider, toasts go to the one mounted last. [Rename, Trash, and Undo](/tutorial/trash-and-toasts#undo-from-a-toast) adds an Undo button to a trash operation.
