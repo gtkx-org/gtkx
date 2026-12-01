@@ -106,4 +106,5 @@ export type {
     TabViewTarget,
 } from "./tab-view/types.js";
 export { DarkTheme, DefaultTheme, type Theme } from "./theme.js";
+export { useRootNavigationState } from "./use-root-navigation-state.js";
 export * from "@react-navigation/core";

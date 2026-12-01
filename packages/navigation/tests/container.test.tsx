@@ -2,6 +2,7 @@ import type {
     EventListenerCallback,
     NavigationAction,
     NavigationContainerEventMap,
+    NavigationContainerRefWithCurrent,
     NavigationState,
 } from "@gtkx/navigation";
 import type { ReactNode } from "react";
@@ -15,9 +16,10 @@ import {
     useNavigation,
     useNavigationContainerRef,
     useNavigationState,
+    useRootNavigationState,
 } from "@gtkx/navigation";
 import { act, render, screen, userEvent } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
     Details,
     Home,
@@ -39,6 +41,38 @@ const nestedInitialState = {
         { name: "Second" },
     ],
 };
+
+type FocusedRouteProps = { navigationRef: NavigationContainerRefWithCurrent<RootParams> };
+
+const FocusedRoute = ({ navigationRef }: FocusedRouteProps): ReactNode => {
+    const name = useRootNavigationState(navigationRef, (state) => state.routes[state.index]?.name);
+
+    return <GtkLabel label={`Focused: ${name ?? "none"}`} />;
+};
+
+const OpenDetails = ({ navigationRef }: FocusedRouteProps): ReactNode => {
+    const id = useRootNavigationState(navigationRef, (state) => {
+        const route = state.routes[state.index];
+
+        return route?.name === "Details" ? route.params?.id : undefined;
+    });
+    expectTypeOf(id).toEqualTypeOf<string | undefined>();
+
+    return <GtkLabel label={`Open: ${id ?? "none"}`} />;
+};
+
+type KeyedContainerProps = FocusedRouteProps & { containerKey: string | null };
+
+const KeyedContainer = ({ navigationRef, containerKey }: KeyedContainerProps): ReactNode => (
+    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+        <FocusedRoute navigationRef={navigationRef} />
+        {containerKey !== null && (
+            <NavigationContainer key={containerKey} ref={navigationRef}>
+                <RootStack />
+            </NavigationContainer>
+        )}
+    </GtkBox>
+);
 
 const ImperativeApp = (): ReactNode => {
     const ref = useNavigationContainerRef<RootParams>();
@@ -191,6 +225,122 @@ describe("container - ref", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Jump to details" }));
         await screen.findByText("Details 9");
         expect(screen.queryByText("Home Content")).toBeNull();
+    });
+
+    it("reads the root state outside the navigators and follows navigation", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <FocusedRoute navigationRef={ref} />
+                <NavigationContainer ref={ref}>
+                    <RootStack />
+                </NavigationContainer>
+            </GtkBox>,
+        );
+
+        expect(await screen.findByText("Focused: Home")).toBeVisible();
+
+        await act(() => {
+            ref.navigate("Details", { id: "3" });
+        });
+
+        expect(await screen.findByText("Focused: Details")).toBeVisible();
+    });
+
+    it("reads no root state before a container takes the ref", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+        await render(<FocusedRoute navigationRef={ref} />);
+        expect(screen.getByText("Focused: none")).toBeVisible();
+    });
+
+    it("types the root state by the ref's param list", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <OpenDetails navigationRef={ref} />
+                <NavigationContainer ref={ref}>
+                    <RootStack />
+                </NavigationContainer>
+            </GtkBox>,
+        );
+
+        await act(() => {
+            ref.navigate("Details", { id: "3" });
+        });
+
+        expect(await screen.findByText("Open: 3")).toBeVisible();
+    });
+
+    it("follows a container that replaces the one holding the ref", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+        const { rerender } = await render(<KeyedContainer navigationRef={ref} containerKey="first" />);
+
+        await act(() => {
+            ref.navigate("Details", { id: "3" });
+        });
+
+        expect(await screen.findByText("Focused: Details")).toBeVisible();
+        await rerender(<KeyedContainer navigationRef={ref} containerKey="second" />);
+        expect(await screen.findByText("Focused: Home")).toBeVisible();
+
+        await act(() => {
+            ref.navigate("Details", { id: "4" });
+        });
+
+        expect(await screen.findByText("Focused: Details")).toBeVisible();
+    });
+
+    it("follows a ref the container receives after it is ready", async () => {
+        const first = createNavigationContainerRef<RootParams>();
+        const second = createNavigationContainerRef<RootParams>();
+        const draw = (ref: NavigationContainerRefWithCurrent<RootParams>): ReactNode => (
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <FocusedRoute navigationRef={second} />
+                <NavigationContainer ref={ref}>
+                    <RootStack />
+                </NavigationContainer>
+            </GtkBox>
+        );
+        const { rerender } = await render(draw(first));
+        expect(await screen.findByText("Home Content")).toBeVisible();
+        expect(screen.getByText("Focused: none")).toBeVisible();
+        await rerender(draw(second));
+        expect(await screen.findByText("Focused: Home")).toBeVisible();
+    });
+
+    it("reads no root state once the container is removed", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+        const { rerender } = await render(<KeyedContainer navigationRef={ref} containerKey="first" />);
+        expect(await screen.findByText("Focused: Home")).toBeVisible();
+        await rerender(<KeyedContainer navigationRef={ref} containerKey={null} />);
+        expect(await screen.findByText("Focused: none")).toBeVisible();
+    });
+
+    it("reads a root state restored with a nested state in a tab that is not loaded", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+        const restored = {
+            index: 1,
+            routes: [
+                {
+                    name: "First",
+                    state: { index: 1, routes: [{ name: "Home" }, { name: "Details", params: { id: "7" } }] },
+                },
+                { name: "Second" },
+            ],
+        };
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <FocusedRoute navigationRef={ref} />
+                <NavigationContainer ref={ref} initialState={restored}>
+                    <TabsWithStack />
+                </NavigationContainer>
+            </GtkBox>,
+        );
+
+        expect(await screen.findByText("Focused: Second")).toBeVisible();
     });
 
     it("notifies state listeners until they unsubscribe", async () => {
