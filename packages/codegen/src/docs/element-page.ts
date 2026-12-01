@@ -23,7 +23,7 @@ import {
     signalHandlerName,
 } from "../store/jsx/intrinsic-elements.js";
 import { isOmittedProp, omittedPropKeysFor, omittedPropNamesFor } from "../store/jsx/omitted-props.js";
-import { isReactElementProp } from "../store/jsx/props.js";
+import { isParentOwnedProp, isReactElementProp } from "../store/jsx/props.js";
 import {
     annotationNotes,
     classMethodEntries,
@@ -144,11 +144,13 @@ const memberOwners = (entry: GlibNamedClass, context: ElementPageContext): Membe
 const propertyEntry = (options: PropertyEntryOptions): MetaDocEntry => {
     const { context, owner, property, jsName, hiddenAccessor } = options;
     const isElement = isReactElementProp(context.library, property);
-    const baseType = renderDocsType(context.library, property.type, false);
+    const isParentOwned = isParentOwnedProp(context.library, owner.klass, property);
+    const baseType = isParentOwned ? "ReactElement" : renderDocsType(context.library, property.type, false);
     const type = isElement ? `${baseType} | ReactElement` : baseType;
 
     const accessNotes = [
         ...(isConstructableProperty(property) ? [] : [`read-only, observe with \`onNotify${upperFirst(jsName)}\``]),
+        ...(isParentOwned ? ["an element configures the instance the parent owns"] : []),
         ...(hasDescriptorFreeGetter(hiddenAccessor) ? ["instance read with `GObject.getProperty`"] : []),
         ...(hasDescriptorFreeSetter(hiddenAccessor) ? ["instance write with `GObject.setProperty`"] : []),
     ];

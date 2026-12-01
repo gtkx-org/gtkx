@@ -1,6 +1,7 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getClassType } from "@gtkx/runtime";
+import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runtime";
+import { getObjectProperty } from "@gtkx/runtime/internal";
 import { createLogger, drain, indexBeforeOrEnd, type Logger } from "@gtkx/utils";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import { applyAdoptedProps, discardAccessible, placeDependingProps, propChangeError } from "./apply-props.js";
@@ -24,6 +25,8 @@ import { markTextDirty } from "./text.js";
 type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number; sibling: GObject.Object | null };
 
 const pendingAdoptions: Set<LazyNode> = new Set();
+const pendingParentOwned: WeakMap<LazyNode, PlacedChild> = new WeakMap();
+const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
 const log: Logger = createLogger("react");
@@ -332,6 +335,10 @@ const detachInfo = (
 const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): void => {
     const behavior = entry.behavior;
 
+    if (entry.node.kind === LAZY_KIND && entry.node.isParentOwned) {
+        return;
+    }
+
     if (behavior === null && isConstructOnlySlot(parent, entry.slot)) {
         if (!info.isParentRemoved) {
             throw propChangeError(parent.typeName, entry.slot);
@@ -422,9 +429,70 @@ const resolveEntry = (
     return createEntry(slot, node);
 };
 
+const parentOwnedClassError = (parent: ElementNode, slot: string, node: LazyNode): Error =>
+    new Error(
+        `<${node.typeName}> cannot be passed as ${slot}: <${parent.typeName}> creates the object ${slot} ` +
+            `configures, and it is not a ${node.typeName}. Pass an element of that object's class.`,
+    );
+
+const parentOwnedConstructOnlyError = (parent: ElementNode, slot: string, node: LazyNode, name: string): Error =>
+    new Error(
+        `Cannot set the construct-only prop '${name}' of <${node.typeName}> passed as ${slot}: ` +
+            `<${parent.typeName}> has already created that object.`,
+    );
+
+const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: string, node: LazyNode): void => {
+    const object = getObjectProperty(parent.object, slot);
+
+    if (!(object instanceof GObject.Object) || !typeIsA(getInstanceType(object), typeFromName(node.typeName))) {
+        throw parentOwnedClassError(parent, slot, node);
+    }
+
+    const { constructOnly, declaredConstructOnly } = typeInfoFor(node.typeName);
+    const constructOnlyProp = Object.keys(node.props).find(
+        (name) => (constructOnly.has(name) || declaredConstructOnly.has(name)) && node.props[name] !== undefined,
+    );
+
+    if (constructOnlyProp !== undefined) {
+        throw parentOwnedConstructOnlyError(parent, slot, node, constructOnlyProp);
+    }
+
+    const entry: PlacedChild = { node, object, typeName: node.typeName, adopted: object, slot, behavior: null };
+    entries.push(entry);
+
+    if (mountedParentOwned.has(node)) {
+        applyLazyProps(entry);
+    } else {
+        pendingParentOwned.set(node, entry);
+    }
+};
+
+/**
+ * Applies the props and handlers of a parent-owned node to the object it adopted once React commits the node, so
+ * a render React abandons leaves the parent's object untouched.
+ */
+const mountParentOwned = (node: LazyNode): void => {
+    mountedParentOwned.add(node);
+    const entry = pendingParentOwned.get(node);
+
+    if (entry !== undefined) {
+        pendingParentOwned.delete(node);
+        applyLazyProps(entry);
+    }
+};
+
 const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, before: PlaceableNode | null): void => {
     const entries = parent.placements.getOrInsertComputed(slot, () => []);
     const existing = entries.findIndex((entry) => entry.node === node);
+
+    if (node.kind === LAZY_KIND && node.isParentOwned) {
+        if (existing === -1) {
+            adoptParentOwned(parent, entries, slot, node);
+        }
+
+        return;
+    }
+
     const entry = resolveEntry(entries, existing, slot, node);
 
     if (entry === null) {
@@ -489,4 +557,12 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
     }
 };
 
-export { flushAdoptions, flushSlotChecks, placeChild, recordConstructedSlots, teardownPlacements, unplaceChild };
+export {
+    flushAdoptions,
+    flushSlotChecks,
+    mountParentOwned,
+    placeChild,
+    recordConstructedSlots,
+    teardownPlacements,
+    unplaceChild,
+};

@@ -224,6 +224,9 @@ const isKnownProp = (info: TypeInfo, object: object, name: string): boolean =>
 const isReadableProperty = (info: TypeInfo, accessor: string): boolean =>
     ((info.properties[accessor]?.[FLAGS] ?? 0) & READABLE) !== 0;
 
+const isReadOnlyProperty = (info: TypeInfo, accessor: string): boolean =>
+    ((info.properties[accessor]?.[FLAGS] ?? 0) & (READABLE | WRITABLE)) === READABLE;
+
 const propertyNameFor = (info: TypeInfo, accessor: string): string | undefined => info.properties[accessor]?.[NAME];
 
 const getPropertyName = (object: object, accessor: string): string | undefined => {
@@ -257,6 +260,7 @@ export {
     hasProperty,
     isKnownProp,
     isReadableProperty,
+    isReadOnlyProperty,
     propertiesAccepting,
     typeInfoFor,
     type TypeInfo,

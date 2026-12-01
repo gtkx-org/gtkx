@@ -32,7 +32,7 @@ import {
     type ResolvedQualifiedInterface,
 } from "./intrinsic-elements.js";
 import { omittedPropKeysFor } from "./omitted-props.js";
-import { buildElementPropsEntries, buildInterfacePropsEntries } from "./props.js";
+import { buildElementPropsEntries, buildInterfacePropsEntries, shadowedParentOwnedProps } from "./props.js";
 
 type GenerateJsxOptions = {
     excludeNames: Set<string>;
@@ -283,9 +283,7 @@ const renderPropsDeclaration = (name: string, parents: string[], body: string, i
     return renderBlock(`export interface ${name}${bases}`, body);
 };
 
-const omitInheritedProps = (parents: string[], glibName: string, imports: ImportsBuilder): string[] => {
-    const omitted = omittedPropKeysFor(glibName);
-
+const omitInheritedProps = (parents: string[], omitted: string[], imports: ImportsBuilder): string[] => {
     if (omitted.length === 0 || parents.length === 0) {
         return parents;
     }
@@ -318,7 +316,11 @@ const renderInterfacePropsBlock = (
     }
 
     const ownerLines = dedupePropLines(propLines);
-    const prerequisiteExtends = omitInheritedProps(interfacePrerequisiteExtends(iface, context), glib, imports);
+    const prerequisiteExtends = omitInheritedProps(
+        interfacePrerequisiteExtends(iface, context),
+        omittedPropKeysFor(glib),
+        imports,
+    );
     const declared = elementBasePropTypeFor(glib);
 
     if (declared !== undefined) {
@@ -435,7 +437,11 @@ const resolveElementExtends = (library: Library, entry: GlibNamedClass, context:
         }
     }
 
-    const inherited = omitInheritedProps(extendsList, entry.glibName, context.imports);
+    const inherited = omitInheritedProps(
+        extendsList,
+        [...omittedPropKeysFor(entry.glibName), ...shadowedParentOwnedProps(library, entry.klass, entry.namespace)],
+        context.imports,
+    );
     const declared = elementBasePropTypeFor(entry.glibName);
 
     if (declared !== undefined) {

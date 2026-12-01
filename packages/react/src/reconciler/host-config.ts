@@ -7,7 +7,7 @@ import ReactReconciler from "react-reconciler";
 import { DefaultEventPriority, DiscreteEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import type { Props } from "./registry.js";
 import packageManifest from "../../package.json" with { type: "json" };
-import { Prop, routedPropElements } from "../components/element.js";
+import { ParentOwnedProp, Prop, routedPropElements } from "../components/element.js";
 import {
     applyAdoptedProps,
     applyElementProps,
@@ -35,7 +35,13 @@ import {
     TEXT_KIND,
     type TextNode,
 } from "./node.js";
-import { flushAdoptions, flushSlotChecks, recordConstructedSlots, teardownPlacements } from "./placement.js";
+import {
+    flushAdoptions,
+    flushSlotChecks,
+    mountParentOwned,
+    recordConstructedSlots,
+    teardownPlacements,
+} from "./placement.js";
 import { isRootElement, type RootElement } from "./root-element.js";
 import { disconnectAllHandlers, scheduleQueuedNotifies } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
@@ -51,6 +57,8 @@ import {
 /** What a tree is rendered into: any GObject, or the {@link RootElement} marker to render at the top level. */
 type Container = RootElement | GObject.Object;
 
+type HostContext = { isParentOwned: boolean };
+
 type PriorityTracker = {
     get: () => number;
     set: (priority: number) => void;
@@ -58,7 +66,8 @@ type PriorityTracker = {
 };
 
 const RENDERER_VERSION = packageManifest.version;
-const HOST_CONTEXT: Record<string, never> = {};
+const HOST_CONTEXT: HostContext = { isParentOwned: false };
+const PARENT_OWNED_CONTEXT: HostContext = { isParentOwned: true };
 const containerNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
@@ -80,7 +89,8 @@ const hostConfig = {
     cancelTimeout: (id: ReturnType<typeof setTimeout>): void => {
         clearTimeout(id);
     },
-    createInstance: (type: string, props: Props): Instance => createNode(type, props),
+    createInstance: (type: string, props: Props, _container: Container, context: HostContext): Instance =>
+        createNode(type, props, context.isParentOwned),
     createTextInstance: (text: string): TextNode => createTextNode(text),
     appendInitialChild: (parent: Instance, child: AnyNode): void => {
         attachChild(parent, child, null);
@@ -90,12 +100,18 @@ const hostConfig = {
             validateContentMix(instance, props);
         }
 
-        return false;
+        return instance.kind === LAZY_KIND && instance.isParentOwned;
+    },
+    commitMount: (instance: Instance): void => {
+        if (instance.kind === LAZY_KIND) {
+            mountParentOwned(instance);
+        }
     },
     shouldSetTextContent: (): boolean => false,
-    getRootHostContext: (): Record<string, never> => HOST_CONTEXT,
-    getChildHostContext: (parent: Record<string, never>): Record<string, never> => parent,
-    getPublicInstance: (instance: Instance): object => getPublicInstance(instance),
+    getRootHostContext: (): HostContext => HOST_CONTEXT,
+    getChildHostContext: (_parent: HostContext, type: string): HostContext =>
+        type === ParentOwnedProp ? PARENT_OWNED_CONTEXT : HOST_CONTEXT,
+    getPublicInstance: (instance: Instance): object | null => getPublicInstance(instance),
     prepareForCommit: (): null => null,
     resetAfterCommit: (): void => {
         flushDependentProps();
@@ -179,7 +195,7 @@ const hostConfig = {
     HostTransitionContext: createContext(null),
 };
 
-const reconciler: ReactReconciler.Reconciler<Container, Instance, TextNode, unknown, unknown, object> =
+const reconciler: ReactReconciler.Reconciler<Container, Instance, TextNode, unknown, unknown, object | null> =
     ReactReconciler(hostConfig);
 
 function createPriorityTracker(): PriorityTracker {
@@ -298,9 +314,13 @@ const detachFromContainer = (container: Container, child: AnyNode): void => {
     }
 };
 
-const getPublicInstance = (instance: Instance): object => {
+const getPublicInstance = (instance: Instance): object | null => {
     if (instance.kind === ELEMENT_KIND) {
         return instance.object;
+    }
+
+    if (instance.kind === LAZY_KIND && instance.isParentOwned) {
+        return instance.adopted;
     }
 
     return instance;
@@ -347,8 +367,8 @@ const constructOnlyRoutedObjects = (type: string, props: Props): Props => {
     return objects;
 };
 
-const createNode = (type: string, props: Props): Instance => {
-    if (type === Prop) {
+const createNode = (type: string, props: Props, isParentOwned: boolean): Instance => {
+    if (type === Prop || type === ParentOwnedProp) {
         const propNode = createPropNode(props.propName as string);
         propNodes.set(props, propNode);
 
@@ -356,7 +376,7 @@ const createNode = (type: string, props: Props): Instance => {
     }
 
     const routedObjects = constructOnlyRoutedObjects(type, props);
-    const node = resolveElementNode(type, props, priority.withDiscrete, routedObjects);
+    const node = resolveElementNode(type, props, priority.withDiscrete, routedObjects, isParentOwned);
 
     if (node.kind === ELEMENT_KIND) {
         containerNodes.set(node.object, node);

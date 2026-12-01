@@ -15,10 +15,12 @@ import type { LazyNode } from "../reconciler/node.js";
 import type { Props } from "../reconciler/registry.js";
 import { useAccessibleMap } from "../hooks/use-accessible-map.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
 import { ELEMENTS } from "../reconciler/registry.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 
 const Prop = "gtkx:prop";
+const ParentOwnedProp = "gtkx:parent-owned-prop";
 const NO_PROP_CHILDREN: ReactNode[] = [];
 
 type RoutedPropProps = { propName: string; children: ReactNode };
@@ -28,7 +30,10 @@ const hasElement = (value: unknown): boolean =>
 
 const isRoutedProp = (key: string, value: unknown): boolean => key !== "children" && key !== "ref" && hasElement(value);
 
-const collectPropChildren = (record: Props): ReactNode[] | null => {
+const routedPropType = (typeName: string, key: string): string =>
+    isReadOnlyProperty(typeInfoFor(typeName), key) ? ParentOwnedProp : Prop;
+
+const collectPropChildren = (typeName: string, record: Props): ReactNode[] | null => {
     let propChildren: ReactNode[] | null = null;
 
     for (const key in record) {
@@ -38,7 +43,13 @@ const collectPropChildren = (record: Props): ReactNode[] | null => {
 
         propChildren ??= [];
 
-        propChildren.push(createElement(Prop, { propName: key, key: `${Prop}:${key}` }, record[key] as ReactNode));
+        propChildren.push(
+            createElement(
+                routedPropType(typeName, key),
+                { propName: key, key: `${Prop}:${key}` },
+                record[key] as ReactNode,
+            ),
+        );
     }
 
     return propChildren;
@@ -72,7 +83,7 @@ const hostPropsWithout = (record: Props): Props => {
 
 const buildElement = (typeName: string, record: Props): ReactElement => {
     const Host = typeName as ElementType;
-    const propChildren = collectPropChildren(record);
+    const propChildren = collectPropChildren(typeName, record);
 
     if (propChildren === null) {
         return (
@@ -178,4 +189,4 @@ const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => 
     (props): ReactNode =>
         renderElement(typeName, props);
 
-export { Prop, createElementComponent, routedPropElements };
+export { ParentOwnedProp, Prop, createElementComponent, routedPropElements };

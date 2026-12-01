@@ -1,0 +1,215 @@
+import type { ReactElement, Ref } from "react";
+import * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as Gio from "@gtkx/gi/gio";
+import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import type * as GtkSource from "@gtkx/gi/gtksource";
+import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx/adw";
+import { GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
+import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/jsx/gtksource";
+import { createElementComponent, rootElement } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
+import { act, render } from "@gtkx/testing";
+import { createRef } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+class SelectionHolderBase extends Gtk.Widget {
+    readonly #selection = new Gtk.SingleSelection();
+
+    get selection(): Gtk.SingleSelection {
+        return this.#selection;
+    }
+}
+
+const SelectionHolder = registerClass(SelectionHolderBase, {
+    typeName: "GtkxSelectionHolder",
+    properties: {
+        selection: paramSpecObject("selection", null, null, Gtk.SingleSelection, ParamFlags.READABLE),
+    },
+});
+
+type SelectionHolder = InstanceType<typeof SelectionHolder>;
+
+const SelectionHolderElement = createElementComponent<{
+    ref?: Ref<SelectionHolder | null>;
+    selection?: ReactElement;
+}>("GtkxSelectionHolder", SelectionHolder);
+
+const AbandonedRender = (): ReactElement => {
+    throw new Error("The render was abandoned");
+};
+
+describe("parent-owned objects", () => {
+    it("configures the object its parent owns instead of creating one", async () => {
+        const view = createRef<GtkSource.View>();
+        const completion = createRef<GtkSource.Completion>();
+        const app = (pageSize: number) => (
+            <GtkSourceView
+                ref={view}
+                completion={<GtkSourceCompletion ref={completion} pageSize={pageSize} showIcons={false} />}
+            />
+        );
+        const { rerender } = await render(app(3));
+        const owned = view.current?.getCompletion();
+        expect(completion.current).toBe(owned);
+        expect(owned?.getPageSize()).toBe(3);
+        expect(owned).toHaveObjectProperty("showIcons", false);
+        await rerender(app(8));
+        expect(view.current?.getCompletion()).toBe(owned);
+        expect(owned?.getPageSize()).toBe(8);
+    });
+
+    it("restores the default of a prop the element stops passing", async () => {
+        const view = createRef<GtkSource.View>();
+        const { rerender } = await render(
+            <GtkSourceView ref={view} completion={<GtkSourceCompletion pageSize={3} />} />,
+        );
+        await rerender(<GtkSourceView ref={view} completion={<GtkSourceCompletion />} />);
+        expect(view.current?.getCompletion().getPageSize()).toBe(5);
+    });
+
+    it("replaces handlers on rerender and disconnects them when the element is removed", async () => {
+        const view = createRef<GtkSource.View>();
+        const completion = createRef<GtkSource.Completion>();
+        const first = vi.fn();
+        const second = vi.fn();
+        const app = (onNotifyPageSize: (pageSize: number) => void) => (
+            <GtkSourceView
+                ref={view}
+                completion={<GtkSourceCompletion ref={completion} pageSize={3} onNotifyPageSize={onNotifyPageSize} />}
+            />
+        );
+        const { rerender } = await render(app(first));
+        const owned = view.current?.getCompletion();
+        await act(() => owned?.setPageSize(4));
+        expect(first).toHaveBeenLastCalledWith(4, owned);
+        await rerender(app(second));
+        await act(() => owned?.setPageSize(6));
+        expect(second).toHaveBeenLastCalledWith(6, owned);
+        expect(first).toHaveBeenCalledOnce();
+        await rerender(<GtkSourceView ref={view} />);
+        expect(completion.current).toBeNull();
+        expect(view.current?.getCompletion()).toBe(owned);
+        expect(owned?.getPageSize()).toBe(6);
+        await act(() => owned?.setPageSize(7));
+        expect(second).toHaveBeenCalledOnce();
+    });
+
+    it("disconnects handlers without touching the object when the parent unmounts", async () => {
+        const view = createRef<GtkSource.View>();
+        const onNotifyPageSize = vi.fn();
+        const { unmount } = await render(
+            <GtkSourceView
+                ref={view}
+                completion={<GtkSourceCompletion pageSize={3} onNotifyPageSize={onNotifyPageSize} />}
+            />,
+        );
+        const owned = view.current?.getCompletion();
+        await unmount();
+        expect(owned?.getPageSize()).toBe(3);
+        owned?.setPageSize(4);
+        expect(onNotifyPageSize).not.toHaveBeenCalled();
+    });
+
+    it("adopts the same object again when the element's key changes", async () => {
+        const view = createRef<GtkSource.View>();
+        const completion = createRef<GtkSource.Completion>();
+        const app = (key: string, pageSize: number) => (
+            <GtkSourceView
+                ref={view}
+                completion={<GtkSourceCompletion key={key} ref={completion} pageSize={pageSize} />}
+            />
+        );
+        const { rerender } = await render(app("first", 3));
+        const owned = view.current?.getCompletion();
+        await rerender(app("second", 9));
+        expect(completion.current).toBe(owned);
+        expect(owned?.getPageSize()).toBe(9);
+    });
+
+    it("removes the objects JSX created for an element's props and keeps its values", async () => {
+        const holder = createRef<SelectionHolder>();
+        const list = createRef<Gtk.StringList>();
+        const { rerender } = await render(
+            <SelectionHolderElement
+                ref={holder}
+                selection={
+                    <GtkSingleSelection autoselect={false} model={<GtkStringList ref={list} strings={["One"]} />} />
+                }
+            />,
+        );
+        const owned = holder.current?.selection;
+        expect(owned?.getModel()).toBe(list.current);
+        expect(owned?.getAutoselect()).toBe(false);
+        await rerender(<SelectionHolderElement ref={holder} />);
+        expect(holder.current?.selection).toBe(owned);
+        expect(owned?.getModel()).toBeNull();
+        expect(owned?.getAutoselect()).toBe(false);
+    });
+
+    it("rejects an element of a class the parent does not hold there", async () => {
+        await expect(render(<GtkSourceView completion={<GtkSourceSpaceDrawer />} />)).rejects.toThrow();
+    });
+
+    describe("AdwApplication styleManager", () => {
+        afterEach(() => {
+            Adw.StyleManager.getDefault().setColorScheme(Adw.ColorScheme.DEFAULT);
+        });
+
+        it("sets the color scheme through the application's style manager", async () => {
+            const styleManager = createRef<Adw.StyleManager>();
+            const app = (colorScheme: Adw.ColorScheme) => (
+                <AdwApplication
+                    flags={Gio.ApplicationFlags.NON_UNIQUE}
+                    styleManager={<AdwStyleManager ref={styleManager} colorScheme={colorScheme} />}
+                >
+                    <AdwApplicationWindow />
+                </AdwApplication>
+            );
+            const { rerender } = await render(app(Adw.ColorScheme.FORCE_DARK), { container: rootElement });
+            expect(styleManager.current).toBe(Adw.StyleManager.getDefault());
+            expect(styleManager.current?.getDark()).toBe(true);
+            await rerender(app(Adw.ColorScheme.FORCE_LIGHT));
+            expect(styleManager.current?.getColorScheme()).toBe(Adw.ColorScheme.FORCE_LIGHT);
+            expect(styleManager.current?.getDark()).toBe(false);
+        });
+
+        it("leaves the style manager untouched when React abandons the render", async () => {
+            const onNotifyColorScheme = vi.fn();
+            await expect(
+                render(
+                    <>
+                        <AdwApplication
+                            flags={Gio.ApplicationFlags.NON_UNIQUE}
+                            styleManager={
+                                <AdwStyleManager
+                                    colorScheme={Adw.ColorScheme.FORCE_DARK}
+                                    onNotifyColorScheme={onNotifyColorScheme}
+                                />
+                            }
+                        />
+                        <AbandonedRender />
+                    </>,
+                    { container: rootElement },
+                ),
+            ).rejects.toThrow();
+            const styleManager = Adw.StyleManager.getDefault();
+            expect(styleManager.getColorScheme()).toBe(Adw.ColorScheme.DEFAULT);
+            styleManager.setColorScheme(Adw.ColorScheme.PREFER_DARK);
+            expect(onNotifyColorScheme).not.toHaveBeenCalled();
+        });
+
+        it("rejects a construct-only prop, which the existing object can no longer take", async () => {
+            await expect(
+                render(
+                    <AdwApplication
+                        flags={Gio.ApplicationFlags.NON_UNIQUE}
+                        styleManager={<AdwStyleManager display={Gdk.Display.getDefault()} />}
+                    />,
+                    { container: rootElement },
+                ),
+            ).rejects.toThrow();
+        });
+    });
+});

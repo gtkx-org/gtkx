@@ -1051,6 +1051,55 @@ describe("generated bindings", () => {
         );
     });
 
+    it("types read-only properties holding a parent-owned object as elements of its class", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const imports =
+            'import { createElement } from "react"; import * as Adw from "@gtkx/gi/adw"; ' +
+            'import { AdwApplication, AdwStyleManager } from "@gtkx/jsx/adw"; import { GtkBox } from "@gtkx/jsx/gtk";';
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const app = createElement(AdwApplication, {
+                    styleManager: createElement(AdwStyleManager, { colorScheme: Adw.ColorScheme.FORCE_DARK }),
+                });`,
+            ),
+        ).toEqual([]);
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const app = createElement(AdwApplication, {
+                    styleManager: Adw.StyleManager.getDefault(),
+                });`,
+            ),
+        ).not.toEqual([]);
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const box = createElement(GtkBox, { parent: createElement(GtkBox) });`,
+            ),
+        ).not.toEqual([]);
+    });
+
+    it("documents parent-owned props as elements that configure the parent's instance", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+        writeDocs({
+            ...(await readBuiltinElementsForDocs()),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+        const block = readFileSync(join(outDir, "adw", "application.md"), "utf8")
+            .split("### `styleManager`")[1]
+            ?.split("### ")[0];
+        expect(block).toContain("`ReactElement`");
+        expect(block).toContain("configures the instance the parent owns");
+    });
+
     it("types configured element props from a module relative to the project root", async () => {
         using directory = createProject();
         mkdirSync(join(directory.path, "src"));
