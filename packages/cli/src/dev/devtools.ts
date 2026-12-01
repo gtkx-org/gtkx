@@ -1,0 +1,62 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { compileFunction } from "node:vm";
+
+type DevToolsBackend = {
+    initialize: () => void;
+    connectToDevTools: (options: {
+        websocket: WebSocket;
+        retryConnectionDelay: number;
+        isReloadAndProfileSupported: boolean;
+    }) => void;
+};
+
+const DEFAULT_PORT = 8097;
+const RECONNECT_DELAY_MS = 2000;
+
+let socket: WebSocket | null = null;
+let reconnectTimer: NodeJS.Timeout | undefined;
+
+// The backend bundle reads the browser globals `self` and `window`, which Node lacks
+// (https://github.com/react/react/issues/33103). Binding them as parameters instead of globals
+// keeps the application from seeing a `window` and taking browser code paths.
+const loadBackend = (): DevToolsBackend => {
+    const filename = fileURLToPath(import.meta.resolve("react-devtools-core"));
+    const backendModule = { exports: {} };
+    const evaluate = compileFunction(readFileSync(filename, "utf8"), ["module", "exports", "self", "window"], {
+        filename,
+    });
+    evaluate.call(undefined, backendModule, backendModule.exports, globalThis, globalThis);
+
+    return backendModule.exports as DevToolsBackend;
+};
+
+const connect = (backend: DevToolsBackend, url: string): void => {
+    const current = new WebSocket(url);
+    socket = current;
+    current.addEventListener("close", () => {
+        if (socket === current) {
+            reconnectTimer = setTimeout(() => {
+                connect(backend, url);
+            }, RECONNECT_DELAY_MS);
+        }
+    });
+    // connectToDevTools retries on the socket it was given, which cannot reopen. A zero delay ends that retry at once
+    // instead of keeping the process alive for its default two seconds; connect() opens a new socket instead.
+    backend.connectToDevTools({ websocket: current, retryConnectionDelay: 0, isReloadAndProfileSupported: false });
+};
+
+const connectDevTools = (): void => {
+    const backend = loadBackend();
+    backend.initialize();
+    connect(backend, `ws://localhost:${Number(process.env.REACT_DEVTOOLS_PORT) || DEFAULT_PORT}`);
+};
+
+const disconnectDevTools = (): void => {
+    clearTimeout(reconnectTimer);
+    const current = socket;
+    socket = null;
+    current?.close();
+};
+
+export { connectDevTools, disconnectDevTools };

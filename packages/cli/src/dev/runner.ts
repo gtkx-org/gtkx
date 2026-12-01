@@ -39,6 +39,7 @@ type DevRunnerDeps = {
         reportUncaughtError: (cause: unknown) => void,
     ): Promise<unknown>;
     stopMcpClient(): void;
+    disconnectDevTools(): void;
     reportApplicationError(cause: unknown): void;
     watchApplicationRegistration(): void;
     watchApplicationShutdown(onShutdown: () => void): void;
@@ -571,6 +572,7 @@ const createShutdownController = (
             logger.silenceErrors();
             await requestQuit();
             deps.stopMcpClient();
+            deps.disconnectDevTools();
             await server.close();
         },
     };

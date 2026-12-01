@@ -26,6 +26,10 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                 type: "string",
                 description: "Headless display size as WIDTHxHEIGHT",
             },
+            devtools: {
+                type: "boolean",
+                description: "Connect the application to the standalone React DevTools",
+            },
         },
         async run({ args, rawArgs }) {
             reapStaleHeadlessDisplaysAtStartup();
@@ -57,6 +61,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                     configFile,
                     args: applicationArgs,
                     mcpSocketPath: headless?.mcpSocketPath,
+                    devtools: args.devtools,
                     watch,
                     ...(options.signal === undefined ? {} : { signal: options.signal }),
                 });

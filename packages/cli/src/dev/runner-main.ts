@@ -5,6 +5,7 @@ import { createProjectStaging } from "../internal/project-staging.js";
 import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js";
 import { storybookApplicationId } from "../storybook/entry.js";
 import { receiveDevRunnerBootstrap } from "./bootstrap.js";
+import { connectDevTools } from "./devtools.js";
 import { prepareDevFontDir } from "./font-dir.js";
 import { prepareDevIconDir } from "./icon-dir.js";
 import { prepareDevLocaleDir } from "./locale-dir.js";
@@ -19,7 +20,18 @@ const main = async (): Promise<void> => {
     }
 
     const cwd = process.cwd();
-    const { entryPath: entryArg, configFile, storybookConfig, mcpSocketPath } = await receiveDevRunnerBootstrap();
+    const {
+        entryPath: entryArg,
+        configFile,
+        storybookConfig,
+        mcpSocketPath,
+        devtools,
+    } = await receiveDevRunnerBootstrap();
+
+    if (devtools) {
+        connectDevTools();
+    }
+
     const loadConfig = createConfigLoader({
         mode: "development",
         configFile,

@@ -13,6 +13,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -20,8 +21,30 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
+import { WebSocketServer } from "ws";
 import { createPnpmWorkspace, createProject } from "./project.js";
 import { invoke, withSession, withMcpClient, queryWidgets } from "./invoke.js";
+
+const startDevToolsFrontend = async () => {
+    const server = new WebSocketServer({ host: "localhost", port: 0 });
+    await once(server, "listening");
+    const connections: { operations: string }[] = [];
+    server.on("connection", (socket) => {
+        const connection = { operations: "" };
+        connections.push(connection);
+        socket.on("message", (data: Buffer) => {
+            const message = JSON.parse(data.toString()) as { event: string; payload: number[] };
+            if (message.event === "operations") {
+                connection.operations += String.fromCharCode(...message.payload);
+            }
+        });
+    });
+    return {
+        port: (server.address() as AddressInfo).port,
+        connections,
+        [Symbol.asyncDispose]: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    };
+};
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -919,5 +942,66 @@ describe("gtkx dev", () => {
             await expect.poll(() => observation().sheet, { timeout: 30_000 }).toBeLessThan(237);
             expect(observation()).toMatchObject({ pid, token, version: 3 });
         });
+    });
+
+    it("connects React DevTools only under gtkx dev --devtools and keeps its tree current through refreshes and restarts", async () => {
+        using project = createProject({ codegen: true });
+        await using frontend = await startDevToolsFrontend();
+        vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
+        const readyPath = join(project.root, "ready.txt");
+        const probe = (name: string) => `
+            import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { writeFileSync } from "node:fs";
+            import { useEffect } from "react";
+            function ${name}() {
+                return <GtkLabel label="${name}" />;
+            }
+            export function Probe() {
+                useEffect(() => {
+                    writeFileSync(${JSON.stringify(readyPath)}, "${name}");
+                    if (process.env.NODE_ENV === "production") process.exit(0);
+                }, []);
+                return <${name} />;
+            }`;
+        project.write("src/probe.tsx", probe("Greeting"));
+        project.write(
+            "src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            import { Probe } from "./probe.tsx";
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow><Probe /></AdwApplicationWindow>
+                </AdwApplication>
+            );`,
+        );
+        await withSession("dev", project.root, readyPath, async () => {});
+        expect(frontend.connections).toHaveLength(0);
+        rmSync(readyPath);
+        await withSession(
+            "dev",
+            project.root,
+            readyPath,
+            async () => {
+                await expect.poll(() => frontend.connections[0]?.operations, { timeout: 30_000 }).toContain("Greeting");
+                project.write("src/probe.tsx", probe("Farewell"));
+                await expect.poll(() => frontend.connections[0]?.operations, { timeout: 30_000 }).toContain("Farewell");
+                expect(frontend.connections).toHaveLength(1);
+                const configPath = join(project.root, "gtkx.config.ts");
+                project.write("gtkx.config.ts", `${readFileSync(configPath, "utf8")}\n`);
+                await expect.poll(() => frontend.connections[1]?.operations, { timeout: 30_000 }).toContain("Farewell");
+            },
+            ["--devtools"],
+        );
+        rmSync(readyPath);
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+            expect(readFileSync(readyPath, "utf8")).toBe("Farewell");
+            expect(frontend.connections).toHaveLength(2);
+        } finally {
+            stopDisplay();
+        }
     });
 });
