@@ -1104,6 +1104,7 @@ describe("gtkx dev", () => {
         const statusPath = join(project.root, "status.json");
         const pressPath = join(project.root, "press");
         const unmountPath = join(project.root, "unmount");
+        const openPath = join(project.root, "open");
         const highlightClass = "gtkx-devtools-highlight";
         project.write(
             "src/probe.tsx",
@@ -1111,11 +1112,11 @@ describe("gtkx dev", () => {
             import * as Graphene from "@gtkx/gi/graphene";
             import * as Gsk from "@gtkx/gi/gsk";
             import * as Gtk from "@gtkx/gi/gtk";
-            import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
+            import { GtkBox, GtkButton, GtkMenuButton, GtkPopover } from "@gtkx/jsx/gtk";
             import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
             import { useEffect, useState } from "react";
             const buttons = new Map();
-            const clicks = { First: 0, Second: 0, Limited: 0 };
+            const clicks = { First: 0, Second: 0, Limited: 0, Popped: 0 };
             const captureGestures = (widget) => {
                 const controllers = widget.observeControllers();
                 const gestures = [];
@@ -1177,8 +1178,16 @@ describe("gtkx dev", () => {
             function Limited() {
                 return <GtkBox limitEvents><GtkButton {...buttonProps("Limited")} /></GtkBox>;
             }
+            function Popped({ isOpen }) {
+                return (
+                    <GtkMenuButton label="Menu" active={isOpen}>
+                        <GtkPopover autohide={false}><GtkButton {...buttonProps("Popped")} /></GtkPopover>
+                    </GtkMenuButton>
+                );
+            }
             export function Probe() {
                 const [hasSecond, setHasSecond] = useState(true);
+                const [isPopoverOpen, setPopoverOpen] = useState(false);
                 useEffect(() => {
                     const timer = setInterval(() => {
                         if (existsSync(${JSON.stringify(pressPath)})) {
@@ -1186,17 +1195,19 @@ describe("gtkx dev", () => {
                             rmSync(${JSON.stringify(pressPath)});
                         }
                         if (existsSync(${JSON.stringify(unmountPath)})) setHasSecond(false);
+                        if (existsSync(${JSON.stringify(openPath)})) setPopoverOpen(true);
                         writeFileSync(${JSON.stringify(statusPath)} + ".tmp", JSON.stringify({
                             captures: captureGestures(buttons.get("First").getRoot()).length,
                             clicks,
                             classes: Object.fromEntries([...buttons].map(([label, button]) => [label, button.getCssClasses()])),
                             edge: buttons.get("Second").getMapped() ? topEdgePixel(buttons.get("Second")) : null,
+                            isPopoverOpen: buttons.get("Popped").getMapped(),
                         }));
                         renameSync(${JSON.stringify(statusPath)} + ".tmp", ${JSON.stringify(statusPath)});
                     }, 50);
                     return () => clearInterval(timer);
                 }, []);
-                return <GtkBox><First />{hasSecond ? <Second /> : null}<Limited /></GtkBox>;
+                return <GtkBox><First />{hasSecond ? <Second /> : null}<Limited /><Popped isOpen={isPopoverOpen} /></GtkBox>;
             }`,
         );
         project.write(
@@ -1216,6 +1227,7 @@ describe("gtkx dev", () => {
                 clicks: Record<string, number>;
                 classes: Record<string, string[]>;
                 edge: number[] | null;
+                isPopoverOpen: boolean;
             };
         const highlight = (id: number) => {
             frontend.send("highlightHostInstance", {
@@ -1232,11 +1244,13 @@ describe("gtkx dev", () => {
             First: expect.not.arrayContaining([highlightClass]),
             Second: expect.arrayContaining([highlightClass]),
             Limited: expect.not.arrayContaining([highlightClass]),
+            Popped: expect.not.arrayContaining([highlightClass]),
         };
         const plain: Record<string, unknown> = {
             First: expect.not.arrayContaining([highlightClass]),
             Second: expect.not.arrayContaining([highlightClass]),
             Limited: expect.not.arrayContaining([highlightClass]),
+            Popped: expect.not.arrayContaining([highlightClass]),
         };
 
         const pick = async (label: string) => {
@@ -1278,11 +1292,21 @@ describe("gtkx dev", () => {
                 expect(owners.map(({ displayName }) => displayName).join(" ")).toContain("Second");
                 expect(owners.map(({ displayName }) => displayName).join(" ")).not.toContain("First");
                 expect(frontend.payloads("stopInspectingHost")).toEqual([true]);
-                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0 });
+                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
 
                 const limited = await pick("Limited");
                 expect(limited.map(({ displayName }) => displayName).join(" ")).toContain("Limited");
-                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0 });
+                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
+
+                project.write("open", "");
+                await expect.poll(() => status().isPopoverOpen, { timeout: 30_000 }).toBe(true);
+                const popped = await pick("Popped");
+                expect(popped.map(({ displayName }) => displayName).join(" ")).toContain("Popped");
+                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
+                project.write("press", "Popped");
+                await expect
+                    .poll(() => status().clicks, { timeout: 30_000 })
+                    .toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
 
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
@@ -1294,7 +1318,7 @@ describe("gtkx dev", () => {
                 project.write("press", "Second");
                 await expect
                     .poll(() => status().clicks, { timeout: 30_000 })
-                    .toEqual({ First: 0, Second: 1, Limited: 0 });
+                    .toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
 
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
