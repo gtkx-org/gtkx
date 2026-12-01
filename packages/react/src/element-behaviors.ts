@@ -68,6 +68,7 @@ type AdwChildSetter =
 type AdwContentSetter = Adw.ApplicationWindow | Adw.BottomSheet | Adw.OverlaySplitView | Adw.Window;
 type BreakpointHost = Adw.ApplicationWindow | Adw.Window | Adw.Dialog;
 type PrefixSuffixRow = Adw.ActionRow | Adw.EntryRow | Adw.ExpanderRow;
+type PackingBar = Gtk.HeaderBar | Gtk.ActionBar | Adw.HeaderBar;
 
 const ROW_LAYOUTS = [
     childMatcher(Adw.ActionRow),
@@ -86,6 +87,50 @@ const prefixSuffix = [
     methodSlot<PrefixSuffixRow, Gtk.Widget>("prefix", Gtk.Widget, "addPrefix", "remove"),
     methodSlot<PrefixSuffixRow, Gtk.Widget>("suffix", Gtk.Widget, "addSuffix", "remove"),
 ];
+
+const suffixChildren = methodSlot<Adw.ActionRow | Adw.EntryRow, Gtk.Widget>(
+    "children",
+    Gtk.Widget,
+    "addSuffix",
+    "remove",
+);
+
+const barPacking = [
+    methodSlot<PackingBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
+    methodSlot<PackingBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
+    methodSlot<PackingBar, Gtk.Widget>("children", Gtk.Widget, "packStart", "remove"),
+];
+
+const notebookActionWidget = (slotName: string, packType: Gtk.PackType): ElementBehavior =>
+    holdingOneChild(
+        slot<Gtk.Notebook, Gtk.Widget>(slotName, Gtk.Widget, {
+            attach: (notebook, widget) => {
+                notebook.setActionWidget(widget, packType);
+            },
+            detach: (notebook, widget, info) => {
+                if (notebook.getActionWidget(packType) === widget) {
+                    notebook.setActionWidget(info.remaining.at(-1) ?? null, packType);
+                }
+            },
+        }),
+    );
+
+const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
+    const notebook = page.getChild().getParent()?.getAncestor(Gtk.Notebook);
+
+    if (!(notebook instanceof Gtk.Notebook)) {
+        return;
+    }
+
+    notebook.setTabLabel(page.getChild(), tab);
+    const text = page.tabLabel;
+
+    if (tab === null && text !== null) {
+        applyWrite("tabLabel", () => {
+            page.tabLabel = text;
+        });
+    }
+};
 
 const preferencesDialogChildren = methodSlot<Adw.PreferencesDialog, Adw.PreferencesPage>(
     "children",
@@ -604,12 +649,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkListBoxRow: {
         behaviors: [childSetterSlot<Gtk.ListBoxRow>(isPlainRow)],
     },
-    ...forTypes(["GtkHeaderBar", "GtkActionBar"], {
-        behaviors: [
-            methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
-            methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
-        ],
-    }),
+    GtkHeaderBar: {
+        behaviors: barPacking,
+    },
+    GtkActionBar: {
+        behaviors: [...barPacking, setterSlot<Gtk.ActionBar, Gtk.Widget>("center", Gtk.Widget, "setCenterWidget")],
+    },
     GtkWindow: {
         behaviors: [
             childSetterSlot(),
@@ -895,6 +940,22 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 },
                 resolve: (notebook, child) => notebook.getPage(child),
             }),
+            notebookActionWidget("actionStart", Gtk.PackType.START),
+            notebookActionWidget("actionEnd", Gtk.PackType.END),
+        ],
+    },
+    GtkNotebookPage: {
+        behaviors: [
+            holdingOneChild(
+                slot<Gtk.NotebookPage, Gtk.Widget>("tab", Gtk.Widget, {
+                    attach: (page, tab) => {
+                        setPageTab(page, tab);
+                    },
+                    detach: (page, _tab, info) => {
+                        setPageTab(page, info.remaining.at(-1) ?? null);
+                    },
+                }),
+            ),
         ],
     },
     GtkApplication: {
@@ -1071,10 +1132,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwActionRow: {
-        behaviors: prefixSuffix,
+        behaviors: [...prefixSuffix, suffixChildren],
     },
     AdwEntryRow: {
-        behaviors: prefixSuffix,
+        behaviors: [...prefixSuffix, suffixChildren],
     },
     AdwExpanderRow: {
         behaviors: [
@@ -1157,10 +1218,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwHeaderBar: {
-        behaviors: [
-            methodSlot<Adw.HeaderBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
-            methodSlot<Adw.HeaderBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
-        ],
+        behaviors: barPacking,
     },
     AdwShortcutsDialog: {
         behaviors: [methodSlot<Adw.ShortcutsDialog, Adw.ShortcutsSection>("children", Adw.ShortcutsSection, "add")],

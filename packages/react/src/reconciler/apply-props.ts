@@ -267,7 +267,7 @@ const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
         prev.equal(next));
 
 const isConstructOnlyChange = (info: TypeInfo, name: string, change: PropChange): boolean =>
-    info.constructOnly.has(name) && !isSameNativeValue(change.prev[name], change.next[name]);
+    info.constructOnly.has(name) && !isSlotName(info, name) && !isSameNativeValue(change.prev[name], change.next[name]);
 
 const isDeclaredConstructOnlyChange = (info: TypeInfo, name: string, change: PropChange): boolean =>
     info.declaredConstructOnly.has(name) &&

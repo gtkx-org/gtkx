@@ -1,11 +1,11 @@
 import type { GtkNotebookPageElementProps } from "@gtkx/jsx/gtk";
 import type { ReactNode, RefObject } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkLabel, GtkListBox, GtkListBoxRow, GtkNotebook, GtkNotebookPage } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel, GtkListBox, GtkListBoxRow, GtkNotebook, GtkNotebookPage } from "@gtkx/jsx/gtk";
 import { getWidgetText, render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildLabelNotebook, buildPlainNotebook } from "../helpers/notebook-render.js";
 
 type NotebookPageMetadata = Pick<GtkNotebookPageElementProps, "tabLabel" | "tabExpand" | "tabFill">;
@@ -19,6 +19,14 @@ const requireNotebook = (notebook: Gtk.Notebook | null): Gtk.Notebook => {
     }
 
     return notebook;
+};
+
+const requireWidget = <T extends Gtk.Widget>(widget: T | null): T => {
+    if (widget === null) {
+        throw new Error("The widget was not mounted");
+    }
+
+    return widget;
 };
 
 const getPageLabels = (notebook: Gtk.Notebook): string[] =>
@@ -285,6 +293,226 @@ describe("render - NotebookPage", () => {
         const page = await renderPage({ tabLabel: "Meta Tab", tabExpand: true, tabFill: false });
         expect(page).toHaveObjectProperty("tabExpand", true);
         expect(page).toHaveObjectProperty("tabFill", false);
+    });
+});
+
+describe("render - NotebookPage tab", () => {
+    it("shows a tab widget in place of the tab label text", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const contentRef = createRef<Gtk.Label>();
+        const tabRef = createRef<Gtk.Box>();
+
+        await render(
+            <GtkNotebook ref={notebookRef}>
+                <GtkNotebookPage tabLabel="Home">
+                    <GtkLabel>Home content</GtkLabel>
+                </GtkNotebookPage>
+                <GtkNotebookPage
+                    tab={
+                        <GtkBox ref={tabRef}>
+                            <GtkLabel>Notes</GtkLabel>
+                            <GtkButton iconName="window-close-symbolic" />
+                        </GtkBox>
+                    }
+                >
+                    <GtkLabel ref={contentRef}>Notes content</GtkLabel>
+                </GtkNotebookPage>
+            </GtkNotebook>,
+        );
+
+        const notebook = requireNotebook(notebookRef.current);
+        const content = requireWidget(contentRef.current);
+        expect(notebook.getTabLabel(content)).toBe(tabRef.current);
+        expect(notebook.getPage(content)).toHaveObjectProperty("tab", tabRef.current);
+        await userEvent.click(screen.getByText("Notes"));
+        expect(notebook.getCurrentPage()).toBe(1);
+    });
+
+    it("keeps the tab widget while the page's tabLabel text is set and changed", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const contentRef = createRef<Gtk.Label>();
+        const tabRef = createRef<Gtk.Label>();
+
+        function App({ label }: { label: string }) {
+            return (
+                <GtkNotebook ref={notebookRef}>
+                    <GtkNotebookPage tabLabel={label} tab={<GtkLabel ref={tabRef}>Widget</GtkLabel>}>
+                        <GtkLabel ref={contentRef}>Content</GtkLabel>
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            );
+        }
+
+        const { rerender } = await render(<App label="First" />);
+        const notebook = requireNotebook(notebookRef.current);
+        const content = requireWidget(contentRef.current);
+        const tab = requireWidget(tabRef.current);
+        expect(notebook.getTabLabel(content)).toBe(tab);
+        await rerender(<App label="Second" />);
+        expect(notebook.getTabLabel(content)).toBe(tab);
+        expect(notebook.getPage(content)).toHaveObjectProperty("tabLabel", "Second");
+    });
+
+    it("shows the page's tabLabel text again once its tab widget is removed", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const onNotifyTabLabel = vi.fn();
+
+        function App({ hasWidget }: { hasWidget: boolean }) {
+            return (
+                <GtkNotebook ref={notebookRef}>
+                    <GtkNotebookPage
+                        tabLabel="Notes"
+                        onNotifyTabLabel={onNotifyTabLabel}
+                        tab={hasWidget ? <GtkLabel>Widget</GtkLabel> : null}
+                    >
+                        <GtkLabel>Content</GtkLabel>
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            );
+        }
+
+        const { rerender } = await render(<App hasWidget={true} />);
+        const notebook = requireNotebook(notebookRef.current);
+        expect(getPageLabels(notebook)).toEqual(["Widget"]);
+        await rerender(<App hasWidget={false} />);
+        expect(getPageLabels(notebook)).toEqual(["Notes"]);
+        expect(onNotifyTabLabel).not.toHaveBeenCalled();
+    });
+
+    it("replaces and removes the tab widget", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const contentRef = createRef<Gtk.Label>();
+        const tabRef = createRef<Gtk.Label>();
+
+        function App({ tab }: { tab: string | null }) {
+            return (
+                <GtkNotebook ref={notebookRef}>
+                    <GtkNotebookPage
+                        tab={
+                            tab === null ? null : (
+                                <GtkLabel key={tab} ref={tabRef}>
+                                    {tab}
+                                </GtkLabel>
+                            )
+                        }
+                    >
+                        <GtkLabel ref={contentRef}>Content</GtkLabel>
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            );
+        }
+
+        const { rerender } = await render(<App tab="First" />);
+        const notebook = requireNotebook(notebookRef.current);
+        const content = requireWidget(contentRef.current);
+        const first = requireWidget(tabRef.current);
+        await rerender(<App tab="Second" />);
+        const second = requireWidget(tabRef.current);
+        expect(notebook.getTabLabel(content)).toBe(second);
+        expect(first.getParent()).toBeNull();
+        await rerender(<App tab={null} />);
+        expect(second.getParent()).toBeNull();
+        expect(notebook.getTabLabel(content)).not.toBe(second);
+    });
+
+    it("moves the tab widget to the new page when the page's content is replaced", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const boxRef = createRef<Gtk.Box>();
+        const tabRef = createRef<Gtk.Label>();
+
+        function App({ isBoxed }: { isBoxed: boolean }) {
+            return (
+                <GtkNotebook ref={notebookRef}>
+                    <GtkNotebookPage tab={<GtkLabel ref={tabRef}>Tab</GtkLabel>}>
+                        {isBoxed ? <GtkBox ref={boxRef} /> : <GtkLabel>Content</GtkLabel>}
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            );
+        }
+
+        const { rerender } = await render(<App isBoxed={false} />);
+        const tab = requireWidget(tabRef.current);
+        await rerender(<App isBoxed={true} />);
+        const notebook = requireNotebook(notebookRef.current);
+        expect(notebook.getNPages()).toBe(1);
+        expect(notebook.getTabLabel(requireWidget(boxRef.current))).toBe(tab);
+    });
+});
+
+describe("render - Notebook action widgets", () => {
+    it("places widgets before and after the tabs via actionStart and actionEnd", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const startRef = createRef<Gtk.Button>();
+        const endRef = createRef<Gtk.Button>();
+
+        await render(
+            <GtkNotebook
+                ref={notebookRef}
+                actionStart={<GtkButton ref={startRef} label="Back" />}
+                actionEnd={<GtkButton ref={endRef} label="Add" />}
+            >
+                <GtkNotebookPage tabLabel="Tab">
+                    <GtkLabel>Content</GtkLabel>
+                </GtkNotebookPage>
+            </GtkNotebook>,
+        );
+
+        const notebook = requireNotebook(notebookRef.current);
+        expect(notebook.getActionWidget(Gtk.PackType.START)).toBe(startRef.current);
+        expect(notebook.getActionWidget(Gtk.PackType.END)).toBe(endRef.current);
+        expect(screen.getByText("Back")).toAppearBefore(screen.getByText("Tab"));
+        expect(screen.getByText("Tab")).toAppearBefore(screen.getByText("Add"));
+    });
+
+    it("replaces and removes an action widget", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const actionRef = createRef<Gtk.Button>();
+
+        function App({ action }: { action: string | null }) {
+            return (
+                <GtkNotebook
+                    ref={notebookRef}
+                    actionEnd={action === null ? null : <GtkButton key={action} ref={actionRef} label={action} />}
+                />
+            );
+        }
+
+        const { rerender } = await render(<App action="First" />);
+        const notebook = requireNotebook(notebookRef.current);
+        const first = requireWidget(actionRef.current);
+        await rerender(<App action="Second" />);
+        const second = requireWidget(actionRef.current);
+        expect(notebook.getActionWidget(Gtk.PackType.END)).toBe(second);
+        expect(first.getParent()).toBeNull();
+        await rerender(<App action={null} />);
+        expect(notebook.getActionWidget(Gtk.PackType.END)).toBeNull();
+        expect(second.getParent()).toBeNull();
+    });
+
+    it("keeps showing the last of several action widgets while the others are removed", async () => {
+        const notebookRef = createRef<Gtk.Notebook>();
+        const lastRef = createRef<Gtk.Button>();
+
+        function App({ hasFirst }: { hasFirst: boolean }) {
+            return (
+                <GtkNotebook
+                    ref={notebookRef}
+                    actionStart={
+                        <>
+                            {hasFirst && <GtkButton label="First" />}
+                            <GtkButton ref={lastRef} label="Last" />
+                        </>
+                    }
+                />
+            );
+        }
+
+        const { rerender } = await render(<App hasFirst={true} />);
+        const notebook = requireNotebook(notebookRef.current);
+        const last = requireWidget(lastRef.current);
+        await rerender(<App hasFirst={false} />);
+        expect(notebook.getActionWidget(Gtk.PackType.START)).toBe(last);
+        expect(last).toBeRooted();
     });
 });
 

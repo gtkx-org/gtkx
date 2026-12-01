@@ -64,9 +64,12 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         ...SINGLE_CHILD_CONFIG,
         component: internal("createSearchBarComponent"),
     },
-    ...forTypes(["GtkHeaderBar", "GtkActionBar"], {
+    GtkHeaderBar: {
         props: internal("GtkHeaderBarProps"),
-    }),
+    },
+    GtkActionBar: {
+        props: internal("GtkActionBarProps"),
+    },
     GtkMenuButton: {
         props: internal("GtkMenuButtonProps"),
         component: internal("createCustomChildrenComponent"),
@@ -114,6 +117,8 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     GtkNotebookPage: {
         isLazy: true,
+        props: internal("GtkNotebookPageProps"),
+        omittedProps: ["tab"],
     },
     GActionGroup: {
         props: internal("ActionGroupProps"),
@@ -207,7 +212,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         component: internal("createStackComponent"),
     },
     GtkNotebook: {
-        props: internal("ChildrenProps"),
+        props: internal("GtkNotebookProps"),
     },
     GtkApplication: {
         acceptedChildTypes: ["GtkWindow"],

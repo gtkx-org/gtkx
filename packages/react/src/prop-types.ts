@@ -394,12 +394,32 @@ type GtkTextChildAnchorProps = {
     replacement?: string | undefined;
 } & ChildrenProps;
 
-/** Props of a `Gtk.HeaderBar` or `Gtk.ActionBar` element. */
+/** Props of a `Gtk.HeaderBar`, `Adw.HeaderBar` or `Gtk.ActionBar` element. */
 type GtkHeaderBarProps = {
     /** Widgets packed at the start of the bar. */
     start?: ReactNode | null | undefined;
     /** Widgets packed at the end of the bar. */
     end?: ReactNode | null | undefined;
+};
+
+/** Props of a `Gtk.ActionBar` element. */
+type GtkActionBarProps = {
+    /** Widget shown in the middle of the bar. */
+    center?: ReactNode | null | undefined;
+} & GtkHeaderBarProps;
+
+/** Props of a `Gtk.Notebook` element, whose `children` are its pages. */
+type GtkNotebookProps = {
+    /** Widget shown before the tabs. */
+    actionStart?: ReactNode | null | undefined;
+    /** Widget shown after the tabs. */
+    actionEnd?: ReactNode | null | undefined;
+} & ChildrenProps;
+
+/** Props of a `Gtk.NotebookPage` element. */
+type GtkNotebookPageProps = {
+    /** Widget shown as the page's tab in place of its `tabLabel` text. */
+    tab?: ReactNode | null | undefined;
 };
 
 /** Props of a `Gtk.Scale` element. */
@@ -596,6 +616,9 @@ export {
     type GtkTextChildAnchorProps,
     type GtkConstraintLayoutProps,
     type GtkHeaderBarProps,
+    type GtkActionBarProps,
+    type GtkNotebookProps,
+    type GtkNotebookPageProps,
     type GtkScaleProps,
     type GtkListBoxProps,
     type GtkCalendarProps,
