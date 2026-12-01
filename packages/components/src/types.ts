@@ -14,18 +14,19 @@ import type { ReactNode, RefObject } from "react";
 
 /**
  * A single item in a collection model, identified by a stable id and holding an
- * arbitrary value. Nested items form a tree.
+ * arbitrary value. Nested items form a tree. `I` narrows the id to the application's own union of ids, which
+ * the selection and expansion props of the view rendering the items then share.
  */
-type ListItem<T = unknown> = {
+type ListItem<T = unknown, I extends string = string> = {
     /**
      * Stable identifier that names the item in selection and expansion, so keep it unique across the collection.
      * A row keeps its component state while its id stays among the same siblings.
      */
-    id: string;
+    id: I;
     /** Payload handed to the cell renderer as `ListItemRenderArgs.item`. */
     value: T;
     /** Child items in an acyclic tree, read only as rows are drawn. */
-    children?: ListItem<T>[] | undefined;
+    children?: ListItem<T, I>[] | undefined;
     /** Hides the tree expander arrow even when the item has children, through `hide-expander`. */
     shouldHideExpander?: boolean | undefined;
     /** Adds indentation matching the item's depth in the tree, through `indent-for-depth`. */
@@ -35,13 +36,13 @@ type ListItem<T = unknown> = {
 };
 
 /** A group of items rendered under a shared section header. */
-type ListSection<S = unknown, T = unknown> = {
+type ListSection<S = unknown, T = unknown, I extends string = string> = {
     /** Stable identifier, unique among sections, used to track the section across updates. */
     id: string;
     /** Payload handed to the section header renderer as `ListSectionRenderArgs.section`. */
     value: S;
     /** Items belonging to this section. */
-    data: ListItem<T>[];
+    data: ListItem<T, I>[];
 };
 
 /** Arguments passed to a {@link ListItemRenderer} when rendering one cell. */
@@ -122,17 +123,17 @@ type FlatnessProps = {
 };
 
 /** Controlled selection shared by the multi-item collection views. */
-type SelectionProps = {
+type SelectionProps<I extends string = string> = {
     /**
      * Ids of the items to keep selected; omitting it keeps nothing selected, and `onSelectionChanged` is how a
      * user's selection is adopted into it.
      */
-    selectedIds?: string[] | null | undefined;
+    selectedIds?: I[] | null | undefined;
     /**
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
      * `selectedIds` names is not in the collection; a `selectedIds` change is not reported back.
      */
-    onSelectionChanged?: ((ids: string[]) => void) | null | undefined;
+    onSelectionChanged?: ((ids: I[]) => void) | null | undefined;
     /** How much the user may select, one item at a time unless `MULTIPLE` or `NONE` is given. */
     selectionMode?: Gtk.SelectionMode | null | undefined;
 };
@@ -150,17 +151,17 @@ type ExpanderDescriptions = {
 };
 
 /** Controlled expansion for the views that turn nested `ListItem.children` into a tree. */
-type ExpansionProps = {
+type ExpansionProps<I extends string = string> = {
     /**
      * Ids of the items to keep expanded; omitting it keeps every row collapsed, and `onExpandedChange` is how a
      * user's expansion is adopted into it.
      */
-    expandedIds?: string[] | null | undefined;
+    expandedIds?: I[] | null | undefined;
     /**
      * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or
      * when a row `expandedIds` names cannot expand; an `expandedIds` change is not reported back.
      */
-    onExpandedChange?: ((ids: string[]) => void) | null | undefined;
+    onExpandedChange?: ((ids: I[]) => void) | null | undefined;
     /**
      * Wording announced for the expander of every row that can expand, describing what activating it does.
      * Omitting it leaves those expanders described only by the row they carry, and rows that cannot expand or
@@ -180,15 +181,15 @@ type SortProps = {
 };
 
 /** The data a collection view renders, either as a plain item list or grouped into sections. */
-type SourceProps<T, S> =
+type SourceProps<T, S, I extends string = string> =
     | ({
           /** Items to render, nesting through `ListItem.children` for a tree. */
-          items?: ListItem<T>[] | undefined;
+          items?: ListItem<T, I>[] | undefined;
       } & Partial<Record<"sections", undefined>> &
           Partial<Record<"renderHeader", null | undefined>>)
     | ({
           /** Items grouped under section headers. */
-          sections: ListSection<S, T>[];
+          sections: ListSection<S, T, I>[];
           /** Renders the header shown above each section. */
           renderHeader?: ListSectionRenderer<S> | null | undefined;
       } & Partial<Record<"items", undefined>>);
@@ -213,10 +214,10 @@ type ColumnViewColumn<T = unknown> = Omit<GtkColumnViewColumnProps, "factory" | 
 };
 
 /** The declarative collection props {@link ColumnView} adds on top of Gtk.ColumnView's own. */
-type ColumnViewOwnProps<T, S> = SelectionProps &
-    ExpansionProps &
+type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
+    ExpansionProps<I> &
     SortProps &
-    SourceProps<T, S> &
+    SourceProps<T, S, I> &
     FlatnessProps &
     RowPropsProps<T> &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
@@ -227,18 +228,18 @@ type ColumnViewOwnProps<T, S> = SelectionProps &
 /**
  * Native `Gtk.ColumnView` props with declarative columns and collections, controlled selection, expansion, and sorting.
  */
-type ColumnViewProps<T = unknown, S = unknown> = Omit<
+type ColumnViewProps<T = unknown, S = unknown, I extends string = string> = Omit<
     GtkColumnViewProps,
-    "children" | "columns" | "model" | "headerFactory" | "rowFactory" | keyof ColumnViewOwnProps<T, S>
+    "children" | "columns" | "model" | "headerFactory" | "rowFactory" | keyof ColumnViewOwnProps<T, S, I>
 > &
-    ColumnViewOwnProps<T, S>;
+    ColumnViewOwnProps<T, S, I>;
 
 /** The declarative collection props {@link DropDown} and `ComboRow` add on top of their widget's own. */
-type DropDownOwnProps<T, S> = SourceProps<T, S> & {
+type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & {
     /** Id of the currently selected item, making the selection controlled. */
-    selectedId?: string | undefined;
+    selectedId?: I | undefined;
     /** Called with the selected id, or `null` when the model becomes empty. */
-    onSelectionChanged?: ((id: string | null) => void) | null | undefined;
+    onSelectionChanged?: ((id: I | null) => void) | null | undefined;
     /** Renders the collapsed display and, unless overridden, the popup rows. Required for non-primitive values. */
     renderItem?: ListItemRenderer<T> | null | undefined;
     /** Renderer for items in the open popup list, falling back to renderItem when omitted. */
@@ -246,24 +247,29 @@ type DropDownOwnProps<T, S> = SourceProps<T, S> & {
 };
 
 /** A drop-down-shaped widget's props with its model and factories swapped for the declarative collection props. */
-type DropDownWidgetProps<Widget, T, S> = Omit<
+type DropDownWidgetProps<Widget, T, S, I extends string = string> = Omit<
     Widget,
-    "model" | "factory" | "listFactory" | "headerFactory" | keyof DropDownOwnProps<T, S>
+    "model" | "factory" | "listFactory" | "headerFactory" | keyof DropDownOwnProps<T, S, I>
 > &
-    DropDownOwnProps<T, S> &
-    (SourceProps<T & Primitive, S> | Record<"renderItem", ListItemRenderer<T>>);
+    DropDownOwnProps<T, S, I> &
+    (SourceProps<T & Primitive, S, I> | Record<"renderItem", ListItemRenderer<T>>);
 
 /**
  * Native `Gtk.DropDown` props with declarative collections, controlled selection, and display/popup renderers.
  */
-type DropDownProps<T = unknown, S = unknown> = DropDownWidgetProps<GtkDropDownProps, T, S>;
+type DropDownProps<T = unknown, S = unknown, I extends string = string> = DropDownWidgetProps<
+    GtkDropDownProps,
+    T,
+    S,
+    I
+>;
 
 /** The declarative collection props {@link GridView} adds on top of Gtk.GridView's own. */
-type GridViewOwnProps<T> = ItemSizeProps &
-    SelectionProps &
+type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
+    SelectionProps<I> &
     RowPropsProps<T> & {
         /** Items to render as cells; a grid is always flat, so `ListItem.children` is ignored. */
-        items?: ListItem<T>[] | undefined;
+        items?: ListItem<T, I>[] | undefined;
         /** Renders the contents of one cell. */
         renderItem: ListItemRenderer<T>;
     };
@@ -271,14 +277,17 @@ type GridViewOwnProps<T> = ItemSizeProps &
 /**
  * Native `Gtk.GridView` props with declarative cells, controlled selection, and estimated sizing.
  */
-type GridViewProps<T = unknown> = Omit<GtkGridViewProps, "model" | "factory" | keyof GridViewOwnProps<T>> &
-    GridViewOwnProps<T>;
+type GridViewProps<T = unknown, I extends string = string> = Omit<
+    GtkGridViewProps,
+    "model" | "factory" | keyof GridViewOwnProps<T, I>
+> &
+    GridViewOwnProps<T, I>;
 
 /** The declarative collection props {@link ListView} adds on top of Gtk.ListView's own. */
-type ListViewOwnProps<T, S> = ItemSizeProps &
-    SelectionProps &
-    ExpansionProps &
-    SourceProps<T, S> &
+type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
+    SelectionProps<I> &
+    ExpansionProps<I> &
+    SourceProps<T, S, I> &
     FlatnessProps &
     RowPropsProps<T> & {
         /** Renders the contents of one row. */
@@ -289,16 +298,21 @@ type ListViewOwnProps<T, S> = ItemSizeProps &
  * Native `Gtk.ListView` props with declarative rows and sections, controlled selection and expansion,
  * and estimated sizing.
  */
-type ListViewProps<T = unknown, S = unknown> = Omit<
+type ListViewProps<T = unknown, S = unknown, I extends string = string> = Omit<
     GtkListViewProps,
-    "model" | "factory" | "headerFactory" | keyof ListViewOwnProps<T, S>
+    "model" | "factory" | "headerFactory" | keyof ListViewOwnProps<T, S, I>
 > &
-    ListViewOwnProps<T, S>;
+    ListViewOwnProps<T, S, I>;
 
 /**
  * Native `Adw.ComboRow` props with declarative collections, controlled selection, and display/popup renderers.
  */
-type ComboRowProps<T = unknown, S = unknown> = DropDownWidgetProps<AdwComboRowProps, T, S>;
+type ComboRowProps<T = unknown, S = unknown, I extends string = string> = DropDownWidgetProps<
+    AdwComboRowProps,
+    T,
+    S,
+    I
+>;
 /**
  * Describes a toast raised through {@link useToast}: the construct-time properties of an
  * `Adw.Toast` plus its `button-clicked` and `dismissed` handlers.

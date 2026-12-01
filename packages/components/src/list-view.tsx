@@ -26,11 +26,18 @@ const LIST_VIEW_PROPS = [
     "ref",
 ] as const satisfies (keyof ListViewProps)[];
 
+/** Call signature of {@link ListView}, generic in the item value, section value and item id types. */
+type ListViewComponent = <T = unknown, S = unknown, I extends string = string>(
+    props: ListViewProps<T, S, I>,
+) => ReactNode;
+
 /**
  * Renders a Gtk.ListView from declarative items or sections, with per-row rendering,
  * controlled selection, controlled tree expansion, and estimated item sizing.
  */
-function ListView<T = unknown, S = unknown>(props: ListViewProps<T, S>): ReactNode {
+const ListView: ListViewComponent = ListViewImpl as ListViewComponent;
+
+function ListViewImpl(props: ListViewProps): ReactNode {
     const { renderItem, renderHeader, rowProps, expandedIds, expanderDescriptions, ref } = props;
     const { estimatedItemHeight, estimatedItemWidth } = props;
     const rest = omit(props, LIST_VIEW_PROPS);

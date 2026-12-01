@@ -17,6 +17,19 @@ See the [component reference](/reference/@gtkx/components/) for props. Hooks tha
 
 ## List components
 
+Item ids are strings, and the list components can narrow them to your own union. Type the items as `ListItem<T, I>`, where `I` is the union of ids, and `selectedId`, `selectedIds`, `expandedIds` and their handlers use `I` instead of `string`:
+
+```tsx
+type Scheme = "light" | "dark";
+
+const schemes: ListItem<string, Scheme>[] = [
+    { id: "light", value: "Light" },
+    { id: "dark", value: "Dark" },
+];
+
+<DropDown items={schemes} selectedId={scheme} onSelectionChanged={(id) => id && setScheme(id)} />;
+```
+
 ### ListView
 
 `ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection. Like a React input's `onChange`, `onSelectionChanged` reports what the user or the widget changes, not the `selectedIds` you pass in. It also reports the remaining selection when an item named by `selectedIds` is not in the list.

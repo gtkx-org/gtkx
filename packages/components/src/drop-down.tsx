@@ -4,8 +4,10 @@ import type { DropDownBaseProps } from "./internal/drop-down.js";
 import type { DropDownProps } from "./types.js";
 import { DropDownBase } from "./internal/drop-down.js";
 
-/** Call signature of {@link DropDown}, generic in the item and section value types. */
-type DropDownComponent = <T = unknown, S = unknown>(props: DropDownProps<T, S>) => ReactNode;
+/** Call signature of {@link DropDown}, generic in the item value, section value and item id types. */
+type DropDownComponent = <T = unknown, S = unknown, I extends string = string>(
+    props: DropDownProps<T, S, I>,
+) => ReactNode;
 
 /**
  * Renders a `Gtk.DropDown` backed by a collection model, with customizable renderers for the

@@ -1,3 +1,4 @@
+import type { ComboRowProps, DropDownProps, ListItem } from "@gtkx/components";
 import type { ReactNode, RefObject } from "react";
 import { ComboRow, DropDown } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -5,11 +6,18 @@ import { AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { valueItems } from "./helpers/list-fixtures.js";
 import { expectTextPresent } from "./helpers/text-presence.js";
 
 type IdItem = { id: string; value: string };
+
+type Scheme = "light" | "dark";
+
+const SCHEMES: ListItem<string, Scheme>[] = [
+    { id: "light", value: "Light" },
+    { id: "dark", value: "Dark" },
+];
 
 type RemovalCase = {
     selectedId?: string | undefined;
@@ -133,6 +141,36 @@ describe("DropDown", () => {
         await waitFor(() => {
             expect(selectedId).toBe("3");
         });
+    });
+});
+
+describe("DropDown item ids", () => {
+    it("reports the selection in the id type of its items", async () => {
+        const ref = dropDownRef();
+        const selectionChanges: (Scheme | null)[] = [];
+
+        await render(
+            <DropDown
+                ref={ref}
+                items={SCHEMES}
+                selectedId="light"
+                onSelectionChanged={(id) => {
+                    expectTypeOf(id).toEqualTypeOf<Scheme | null>();
+                    selectionChanges.push(id);
+                }}
+            />,
+        );
+
+        await userEvent.selectOptions(ref.current, 1);
+
+        await waitFor(() => {
+            expect(selectionChanges).toEqual(["dark"]);
+        });
+    });
+
+    it("types ids as strings unless the items narrow them", () => {
+        expectTypeOf<DropDownProps<string>["selectedId"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<ComboRowProps<string, unknown, Scheme>["selectedId"]>().toEqualTypeOf<Scheme | undefined>();
     });
 });
 

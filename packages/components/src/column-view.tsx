@@ -198,12 +198,19 @@ const ColumnList = ({ columns, collection, expandedIds, expanderDescriptions, si
     ));
 };
 
+/** Call signature of {@link ColumnView}, generic in the item value, section value and item id types. */
+type ColumnViewComponent = <T = unknown, S = unknown, I extends string = string>(
+    props: ColumnViewProps<T, S, I>,
+) => ReactNode;
+
 /**
  * Renders a Gtk.ColumnView from declarative items or sections and a columns array,
  * with controlled selection, expansion, and sorting, per-column header menus,
  * section header rendering, and per-row props such as a screen-reader label.
  */
-function ColumnView<T = unknown, S = unknown>(props: ColumnViewProps<T, S>): ReactNode {
+const ColumnView: ColumnViewComponent = ColumnViewImpl as ColumnViewComponent;
+
+function ColumnViewImpl(props: ColumnViewProps): ReactNode {
     const { renderHeader, rowProps, columns, expandedIds, expanderDescriptions } = props;
     const { sortColumn, sortOrder, onSortChanged, ref } = props;
     const rest = omit(props, COLUMN_VIEW_PROPS);
