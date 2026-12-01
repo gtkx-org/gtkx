@@ -887,8 +887,8 @@ type DeployOptions = {
      */
     architectures?: ("arm64" | "x64")[] | undefined;
     /**
-     * Deployment directory relative to the project root, with packages in its `out` directory. `gtkx deploy
-     * --out` overrides it.
+     * Deployment directory relative to the project root, with packages in its `out` directory. It must be below
+     * the project root and outside `.gtkx`, which GTKX reserves for generated files. `gtkx deploy --out` overrides it.
      *
      * @defaultValue `"build"`
      */

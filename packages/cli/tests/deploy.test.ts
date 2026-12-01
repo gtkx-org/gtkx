@@ -163,6 +163,33 @@ describe("gtkx deploy", () => {
         await invoke(deploy);
     });
 
+    it("reserves .gtkx, where it stages the previous output, from the deploy output directory", async () => {
+        const deploy = {
+            name: "CLI Example",
+            summary: "Exercises the deployment command",
+            categories: ["Utility"],
+            description: ["An example application used to exercise real deployment output."],
+            developer: { name: "GTKX", email: "hello@gtkx.dev" },
+            license: "MIT",
+            node: { source: "host", shouldStrip: false },
+        };
+        using project = createProject({ applicationIcon: "icon.svg", deploy });
+        using configured = createProject({ applicationIcon: "icon.svg", deploy: { ...deploy, outDir: ".gtkx" } });
+        for (const created of [project, configured]) {
+            created.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+            created.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+            await invoke(["build", "--cwd", created.root]);
+        }
+        const preview = (root: string, ...args: string[]) =>
+            invoke(["deploy", "--cwd", root, "--skip-build", "--print-manifests", "--target", "deb", ...args]);
+
+        await expect(preview(project.root, "--out", ".gtkx")).rejects.toThrow();
+        await expect(preview(project.root, "--out", ".gtkx/packages")).rejects.toThrow();
+        await expect(preview(configured.root)).rejects.toThrow();
+        await preview(project.root, "--out", "packages");
+        await preview(configured.root, "--out", "packages");
+    });
+
     it("requires the shared libraries of configured GIR libraries in system packages", async () => {
         const deploy = {
             name: "CLI Example",

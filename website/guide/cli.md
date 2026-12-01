@@ -40,12 +40,12 @@ Bundles the app for production into `dist/bundle.mjs`. See [Production build out
 gtkx build [entry] [options]
 ```
 
-| Option            | Default                                            | Description                                      |
-| ----------------- | -------------------------------------------------- | ------------------------------------------------ |
-| `[entry]`         | The first of `src/index.tsx`, `.jsx`, `.ts`, `.js` | Application entry module                         |
-| `--cwd <dir>`     | Current directory                                  | Project root                                     |
-| `--config <file>` | `gtkx.config.*`                                    | Configuration file, relative to the project root |
-| `--out <dir>`     | `dist`                                             | Output directory below the project root          |
+| Option            | Default                                            | Description                                              |
+| ----------------- | -------------------------------------------------- | -------------------------------------------------------- |
+| `[entry]`         | The first of `src/index.tsx`, `.jsx`, `.ts`, `.js` | Application entry module                                 |
+| `--cwd <dir>`     | Current directory                                  | Project root                                             |
+| `--config <file>` | `gtkx.config.*`                                    | Configuration file, relative to the project root         |
+| `--out <dir>`     | `dist`                                             | Output directory below the project root, outside `.gtkx` |
 
 ## `gtkx deploy`
 
@@ -62,7 +62,7 @@ gtkx deploy [entry] [options]
 | `--config <file>`   | `gtkx.config.*`                                    | Configuration file, relative to the project root                        |
 | `--target <list>`   | `deploy.targets`, otherwise `flatpak`              | Comma-separated package formats: `appimage`, `deb`, `flatpak`, `rpm`    |
 | `--arch <list>`     | `deploy.architectures`, otherwise the host         | Comma-separated architectures: `arm64`, `x64`                           |
-| `--out <dir>`       | `deploy.outDir`, otherwise `build`                 | Deployment directory below the project root                             |
+| `--out <dir>`       | `deploy.outDir`, otherwise `build`                 | Deployment directory below the project root, outside `.gtkx`            |
 | `--print-manifests` | `false`                                            | Write the generated manifests and metadata, then stop without packaging |
 | `--skip-build`      | `false`                                            | Package the existing `dist/` instead of building                        |
 

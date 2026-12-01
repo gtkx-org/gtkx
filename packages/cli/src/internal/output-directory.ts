@@ -15,6 +15,8 @@ import { dirname, join, relative, sep } from "node:path";
 
 const STAGING_DIR = ".gtkx";
 
+const outputStagingDir = (root: string): string => join(root, STAGING_DIR);
+
 type OutputDirectoryOptions = {
     preservedEntries?: readonly string[];
 };
@@ -140,7 +142,12 @@ const prepareOutputDirectory = (
     path: string,
     options: OutputDirectoryOptions = {},
 ): OutputDirectoryTransaction => {
-    const staging = join(root, STAGING_DIR);
+    const staging = outputStagingDir(root);
+
+    if (hasSymlinkComponent(root, staging)) {
+        throw new Error(`Output staging directory ${relative(root, staging)} passes through a symbolic link`);
+    }
+
     mkdirSync(staging, { recursive: true });
     const temporary = mkdtempDisposableSync(join(staging, "output-"));
     const previous = join(temporary.path, "previous");
@@ -169,4 +176,10 @@ const prepareOutputDirectory = (
     });
 };
 
-export { type OutputDirectoryTransaction, hasSymlinkComponent, prepareOutputDirectory, readRegularFile };
+export {
+    type OutputDirectoryTransaction,
+    hasSymlinkComponent,
+    outputStagingDir,
+    prepareOutputDirectory,
+    readRegularFile,
+};

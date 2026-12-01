@@ -68,6 +68,30 @@ describe("gtkx build", () => {
         expect(readFileSync(join(project.root, "dist/bundle.mjs"), "utf8")).toBe(previous);
     });
 
+    it("refuses to stage the previous output through a symlinked .gtkx", async () => {
+        using project = createProject();
+        using elsewhere = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-elsewhere-"));
+        await invoke(["build", "--cwd", project.root]);
+        const previous = readFileSync(join(project.root, "dist/bundle.mjs"), "utf8");
+        rmSync(join(project.root, ".gtkx"), { recursive: true, force: true });
+        symlinkSync(elsewhere.path, join(project.root, ".gtkx"));
+
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(readdirSync(elsewhere.path)).toEqual([]);
+        expect(readFileSync(join(project.root, "dist/bundle.mjs"), "utf8")).toBe(previous);
+    });
+
+    it("reserves .gtkx, where it stages the previous output, from build output", async () => {
+        using project = createProject();
+
+        await expect(invoke(["build", "--cwd", project.root, "--out", ".gtkx"])).rejects.toThrow();
+        await expect(invoke(["build", "--cwd", project.root, "--out", ".gtkx/app"])).rejects.toThrow();
+        await invoke(["build", "--cwd", project.root, "--out", "app"]);
+
+        expect(existsSync(join(project.root, ".gtkx/app"))).toBe(false);
+        expect(existsSync(join(project.root, "app/bundle.mjs"))).toBe(true);
+    });
+
     it("keeps builds out of the deploy output directory that each deployment replaces", async () => {
         using project = createProject({ deploy: { outDir: "packages" } });
 
