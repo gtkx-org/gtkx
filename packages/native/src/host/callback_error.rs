@@ -24,7 +24,10 @@ pub(crate) struct CallbackErrorScope {
 }
 
 impl CallbackErrorScope {
+    /// Opens the scope of a JavaScript call into native code that can run library code. Such a call
+    /// can also change `GLib` state, so it asks the runloop to look at the main context again.
     pub(crate) fn open(env: Env) -> Self {
+        crate::runloop::request_dispatch();
         Self::arm(env, false)
     }
 

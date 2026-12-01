@@ -14,8 +14,11 @@ use glib::ffi::{
 };
 use libloading::os::unix::Library;
 use napi::Env;
+use napi::bindgen_prelude::JsObjectValue as _;
 
 use crate::host::{error_reporter, panic_handler};
+
+mod node_api;
 
 const UV_POLL: c_int = 8;
 const UV_PREPARE: c_int = 9;
@@ -186,6 +189,83 @@ fn wakeup_for(timeout: c_int, sources_ready: bool, has_unwatchable_fds: bool) ->
     }
 }
 
+/// What the main context waits for once its ready sources are dispatched.
+struct Sources {
+    /// How many entries at the front of the descriptor buffer `GLib` polls.
+    descriptors: usize,
+    /// `GLib`'s poll timeout in milliseconds, negative when no source has a deadline.
+    timeout: c_int,
+    /// Whether a source is already ready to dispatch.
+    ready: bool,
+}
+
+/// Runs the prepare, query and check steps of an iteration without polling, leaving the
+/// descriptors `GLib` polls at the front of `fds`.
+fn query_sources(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>) -> Sources {
+    let mut max_priority: c_int = 0;
+    let prepared_ready = unsafe { g_main_context_prepare(ctx, &raw mut max_priority) } != 0;
+
+    let mut timeout: c_int = -1;
+    let descriptors = loop {
+        let capacity = c_int::try_from(fds.len()).unwrap_or(c_int::MAX);
+        let needed = unsafe {
+            g_main_context_query(
+                ctx,
+                max_priority,
+                &raw mut timeout,
+                fds.as_mut_ptr(),
+                capacity,
+            )
+        };
+        let needed_len = usize::try_from(needed).unwrap_or(0);
+        if needed <= capacity {
+            break needed_len;
+        }
+        fds.resize(
+            needed_len,
+            GPollFD {
+                fd: 0,
+                events: 0,
+                revents: 0,
+            },
+        );
+    };
+
+    for pfd in &mut fds[..descriptors] {
+        pfd.revents = 0;
+    }
+
+    let check_ready = unsafe {
+        g_main_context_check(
+            ctx,
+            max_priority,
+            fds.as_mut_ptr(),
+            c_int::try_from(descriptors).unwrap_or(c_int::MAX),
+        )
+    } != 0;
+
+    Sources {
+        descriptors,
+        timeout,
+        ready: prepared_ready || check_ready,
+    }
+}
+
+/// Dispatches ready sources until none is left, the budget is spent, or a callback tears the
+/// runloop down.
+fn dispatch_ready(ctx: *mut GMainContext, dispatch_budget: Duration, installed: fn() -> bool) {
+    let started = Instant::now();
+    loop {
+        let mut dispatched = false;
+        crate::host::node_env::run_dispatch_scope(|| {
+            dispatched = unsafe { g_main_context_iteration(ctx, GFALSE) } != 0;
+        });
+        if !dispatched || started.elapsed() >= dispatch_budget || !installed() {
+            break;
+        }
+    }
+}
+
 /// The descriptors `GLib` polls live in a private epoll set that libuv watches through one poll
 /// handle. `GLib` closes and reuses descriptors whenever its sources do, so registering them with
 /// libuv directly would leave stale watchers that remove or refuse Node's own handles on reused
@@ -209,54 +289,12 @@ struct RunloopState {
 
 impl RunloopState {
     fn arm_wakeups(&mut self) {
-        let mut max_priority: c_int = 0;
-        let prepared_ready =
-            unsafe { g_main_context_prepare(self.ctx, &raw mut max_priority) } != 0;
-
-        let mut timeout: c_int = -1;
-        loop {
-            let capacity = c_int::try_from(self.fds.len()).unwrap_or(c_int::MAX);
-            let needed = unsafe {
-                g_main_context_query(
-                    self.ctx,
-                    max_priority,
-                    &raw mut timeout,
-                    self.fds.as_mut_ptr(),
-                    capacity,
-                )
-            };
-            let needed_len = usize::try_from(needed).unwrap_or(0);
-            if needed <= capacity {
-                self.n_fds = needed_len;
-                break;
-            }
-            self.fds.resize(
-                needed_len,
-                GPollFD {
-                    fd: 0,
-                    events: 0,
-                    revents: 0,
-                },
-            );
-        }
-
-        for pfd in &mut self.fds[..self.n_fds] {
-            pfd.revents = 0;
-        }
-
-        let check_ready = unsafe {
-            g_main_context_check(
-                self.ctx,
-                max_priority,
-                self.fds.as_mut_ptr(),
-                c_int::try_from(self.n_fds).unwrap_or(c_int::MAX),
-            )
-        } != 0;
-
+        let sources = query_sources(self.ctx, &mut self.fds);
+        self.n_fds = sources.descriptors;
         let has_unwatchable_fds = self.reconcile_watched();
         self.arm_timer(wakeup_for(
-            timeout,
-            prepared_ready || check_ready,
+            sources.timeout,
+            sources.ready,
             has_unwatchable_fds,
         ));
     }
@@ -348,19 +386,9 @@ unsafe extern "C" fn on_prepare(_handle: *mut c_void) {
         return;
     };
 
-    let started = Instant::now();
-    loop {
-        let mut dispatched = false;
-        crate::host::node_env::run_dispatch_scope(|| {
-            dispatched = unsafe { g_main_context_iteration(ctx, GFALSE) } != 0;
-        });
-        if !dispatched
-            || started.elapsed() >= dispatch_budget
-            || RUNLOOP.with_borrow(Option::is_none)
-        {
-            break;
-        }
-    }
+    dispatch_ready(ctx, dispatch_budget, || {
+        RUNLOOP.with_borrow(Option::is_some)
+    });
 
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
@@ -405,22 +433,17 @@ fn clear_context_owner() {
     }
 }
 
-pub fn install(env: &Env, dispatch_budget: Duration) -> napi::Result<()> {
-    if RUNLOOP.with_borrow(Option::is_some) {
-        return Ok(());
+/// The host's libuv, or `None` when the host has none to integrate with. Deno does not export the
+/// symbols. Bun exports all of them, so they resolve, but its `uv_poll_*` functions are stubs that
+/// abort the process, so Bun is recognized by its global instead.
+fn host_libuv(env: Env) -> napi::Result<Option<UvApi>> {
+    if env.get_global()?.has_named_property("Bun")? {
+        return Ok(None);
     }
+    Ok(UvApi::load().ok())
+}
 
-    panic_handler::install();
-
-    let uv = UvApi::load().map_err(|err| {
-        napi::Error::new(
-            napi::Status::GenericFailure,
-            format!("Failed to resolve libuv symbols from the Node process: {err}"),
-        )
-    })?;
-    UV_API.with(|slot| slot.set(Some(uv)));
-
-    let uv_loop = env.get_uv_event_loop()?.cast::<c_void>();
+fn acquire_context() -> napi::Result<*mut GMainContext> {
     let ctx = unsafe { g_main_context_default() };
 
     if unsafe { glib::ffi::g_main_context_acquire(ctx) } == 0 {
@@ -435,6 +458,32 @@ pub fn install(env: &Env, dispatch_budget: Duration) -> napi::Result<()> {
 
     *context_owner() = Some(thread::current().id());
     crate::host::release_queue::install();
+    Ok(ctx)
+}
+
+fn release_context(ctx: *mut GMainContext) {
+    unsafe { g_main_context_release(ctx) };
+    clear_context_owner();
+}
+
+/// Integrates `GLib`'s default main context with the event loop of the current thread: through
+/// libuv where the host provides it, as Node does, and otherwise through Node-API alone.
+pub fn install(env: &Env, dispatch_budget: Duration) -> napi::Result<()> {
+    if RUNLOOP.with_borrow(Option::is_some) || node_api::is_installed() {
+        return Ok(());
+    }
+
+    panic_handler::install();
+
+    let Some(uv) = host_libuv(*env)? else {
+        let ctx = acquire_context()?;
+        node_api::install(env, ctx, dispatch_budget).inspect_err(|_| release_context(ctx))?;
+        return add_teardown_hook(*env);
+    };
+    UV_API.with(|slot| slot.set(Some(uv)));
+
+    let uv_loop = env.get_uv_event_loop()?.cast::<c_void>();
+    let ctx = acquire_context()?;
 
     let epoll = unsafe { libc::epoll_create1(libc::EPOLL_CLOEXEC) };
     if epoll < 0 {
@@ -499,10 +548,14 @@ pub fn install(env: &Env, dispatch_budget: Duration) -> napi::Result<()> {
         });
     });
 
-    // `worker.terminate()` stops the isolate without ever running JavaScript again, so `quit` gets
-    // no chance to tear the loop down. Node still pumps this thread's uv loop while it disposes the
-    // worker, and a prepare handle that is still started would call back into an environment that
-    // is already gone.
+    add_teardown_hook(*env)
+}
+
+/// `worker.terminate()` stops the isolate without ever running JavaScript again, so `quit` gets no
+/// chance to tear the loop down. Node still pumps this thread's uv loop while it disposes the
+/// worker, and a prepare handle that is still started would call back into an environment that is
+/// already gone; the Node-API backend's helper thread would keep polling for it.
+fn add_teardown_hook(env: Env) -> napi::Result<()> {
     env.add_env_cleanup_hook((), |()| {
         crate::host::release_queue::retire();
         teardown();
@@ -524,8 +577,7 @@ fn fail_install(
     if epoll >= 0 {
         unsafe { libc::close(epoll) };
     }
-    unsafe { g_main_context_release(ctx) };
-    clear_context_owner();
+    release_context(ctx);
     napi::Error::new(
         napi::Status::GenericFailure,
         format!("{call} failed while installing the GLib runloop (error {rc})"),
@@ -542,10 +594,15 @@ pub fn teardown() {
         Some(state.ctx)
     });
 
-    let Some(ctx) = ctx else {
-        return;
-    };
+    if let Some(ctx) = ctx.or_else(node_api::teardown) {
+        release_context(ctx);
+    }
+}
 
-    unsafe { g_main_context_release(ctx) };
-    clear_context_owner();
+/// Makes the runloop look at the main context again soon, after native code that JavaScript called
+/// outside a dispatch may have changed it. `GLib` wakes a waiting poll for most changes, but not for
+/// a source attached on the thread that owns the context, such as an idle or a timeout. The libuv
+/// backend looks again before every loop iteration and needs no request.
+pub(crate) fn request_dispatch() {
+    node_api::request_dispatch();
 }

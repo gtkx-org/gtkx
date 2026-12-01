@@ -1,15 +1,26 @@
-/** Runs an isolated lower-bound experiment for copying GLib scheduling policy into JavaScript. */
+/**
+ * Runs an isolated lower-bound experiment for copying GLib scheduling policy into JavaScript, then
+ * measures the runloop backend `@gtkx/native` installs: libuv under Node, or the Node-API backend
+ * when a build of `hide-libuv.c` is preloaded.
+ */
+import { init, quit } from "@gtkx/native";
 import { execFileSync } from "node:child_process";
-import { mkdtempDisposableSync } from "node:fs";
+import { mkdtempDisposableSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 type PollDescriptor = { fd: number; events: number };
 type Snapshot = { fds: PollDescriptor[]; timeout: number; ready: number };
 type Updates = { fds: PollDescriptor[]; delay: number };
+type Wakeups = { medianUs: number; p99Us: number };
 type Benchmark = {
     run: (iterations: number, descriptors: number, busy: boolean, policy?: (snapshot: Snapshot) => Updates) => number;
+    startWakeups: (iterations: number, descriptors: number) => void;
+    finishWakeups: () => Wakeups | null;
+    startBusy: () => number;
+    stopBusy: (source: number) => number;
 };
 
 const policy = ({ fds, timeout, ready }: Snapshot): Updates => {
@@ -78,6 +89,32 @@ for (const { descriptors, busy } of [
     const splitUs = median(split);
     results.push({ descriptors, busy, iterations, nativeUs, splitUs, extraUs: splitUs - nativeUs });
 }
+init(4);
+const backend = readdirSync("/proc/self/task").some(
+    (task) => readFileSync(`/proc/self/task/${task}/comm`, "utf8").trim() === "gtkx-glib-poll",
+)
+    ? "Node-API"
+    : "libuv";
+const wakeups = [];
+for (const descriptors of [0, 8, 64]) {
+    benchmark.startWakeups(1_000, descriptors);
+    let result = benchmark.finishWakeups();
+    while (result === null) {
+        await delay(20);
+        result = benchmark.finishWakeups();
+    }
+    wakeups.push({ descriptors, ...result });
+}
+const source = benchmark.startBusy();
+const busyEnd = performance.now() + 500;
+let turns = 0;
+while (performance.now() < busyEnd) {
+    await new Promise((resolve) => setImmediate(resolve));
+    turns += 1;
+}
+const dispatches = benchmark.stopBusy(source);
+quit();
+const runloop = { backend, wakeups, busy: { dispatchesPerMs: dispatches / 500, immediatesPerMs: turns / 500 } };
 process.stdout.write(
-    `${JSON.stringify({ node: process.version, platform: process.platform, arch: process.arch, results }, null, 2)}\n`,
+    `${JSON.stringify({ node: process.version, platform: process.platform, arch: process.arch, results, runloop }, null, 2)}\n`,
 );

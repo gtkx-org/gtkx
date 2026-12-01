@@ -11,7 +11,7 @@ import {
     unlinkSync,
     writeFileSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
@@ -54,6 +54,30 @@ describe("gtkx build", () => {
         const lines = readFileSync(join(project.root, "dist/bundle.mjs"), "utf8").split("\n");
 
         expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(MAX_BUNDLE_LINE_LENGTH);
+    });
+
+    it("requires the native addon by its path relative to each chunk, so bun compile can embed it", async () => {
+        using project = createProject();
+        project.write(
+            "src/index.ts",
+            'import { quit } from "@gtkx/runtime";\nprocess.stdout.write(typeof quit);\nquit();',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const dist = join(project.root, "dist");
+        const loaders = readdirSync(dist, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
+            .map((entry) => join(entry.parentPath, entry.name))
+            .filter((chunk) => readFileSync(chunk, "utf8").includes("gtkx.node"));
+        const result = await promisify(execFile)(process.execPath, [join(dist, "bundle.mjs")], { timeout: 30_000 });
+
+        expect(loaders).not.toHaveLength(0);
+        for (const chunk of loaders) {
+            const addon = relative(dirname(chunk), join(dist, "gtkx.node"));
+            const specifier = addon.startsWith("../") ? addon : `./${addon}`;
+            expect(readFileSync(chunk, "utf8")).toContain(`(import.meta.url)(${JSON.stringify(specifier)})`);
+        }
+        expect(result.stdout).toBe("function");
     });
 
     it("lists installed packages but not linked workspace packages as bundled third-party code", async () => {
