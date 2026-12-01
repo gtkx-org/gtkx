@@ -1,3 +1,4 @@
+import type { ControlledProp } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -413,23 +414,30 @@ const discardAccessible = (node: ElementNode): void => {
 
 const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
 
+const watchedSignals = (prop: string, { signal, range }: ControlledProp): [string, string][] => [
+    [prop, signal],
+    ...(range ?? []).map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
+];
+
 const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
-    for (const [prop, { signal }] of Object.entries(info.controlledProps)) {
+    for (const [prop, controlled] of Object.entries(info.controlledProps)) {
         consumed.add(prop);
 
-        if (next[prop] === undefined) {
-            disconnectHandler(node, controlledHandlerKey(prop));
-        } else {
-            connectHandler(
-                node,
-                controlledHandlerKey(prop),
-                signal,
-                () => {
-                    (isApplyingWrite() ? committedControlled : changedControlled).add(node);
-                },
-                false,
-            );
-            committedControlled.add(node);
+        for (const [name, signal] of watchedSignals(prop, controlled)) {
+            if (next[prop] === undefined) {
+                disconnectHandler(node, controlledHandlerKey(name));
+            } else {
+                connectHandler(
+                    node,
+                    controlledHandlerKey(name),
+                    signal,
+                    () => {
+                        (isApplyingWrite() ? committedControlled : changedControlled).add(node);
+                    },
+                    false,
+                );
+                committedControlled.add(node);
+            }
         }
     }
 };
@@ -540,10 +548,23 @@ const flushDependentProps = (): void => {
     drain(dependentPropsDirty, restoreDependentProps);
 };
 
+const reachableValue = (object: GObject.Object, value: unknown, { range }: ControlledProp): unknown => {
+    if (range === undefined) {
+        return value;
+    }
+
+    const [min, max] = range;
+
+    return Math.min(Math.max(Number(value), Number(Reflect.get(object, min))), Number(Reflect.get(object, max)));
+};
+
 const controlledValues = (node: ElementNode): [string, unknown][] =>
-    Object.keys(typeInfoFor(node.typeName).controlledProps)
-        .filter((name) => node.props[name] !== undefined)
-        .map((name): [string, unknown] => [name, node.props[name]]);
+    Object.entries(typeInfoFor(node.typeName).controlledProps)
+        .filter(([name]) => node.props[name] !== undefined)
+        .map(([name, controlled]): [string, unknown] => [
+            name,
+            reachableValue(node.object, node.props[name], controlled),
+        ]);
 
 const settleControlledProps = (node: ElementNode): void => {
     for (const [name, value] of controlledValues(node)) {
