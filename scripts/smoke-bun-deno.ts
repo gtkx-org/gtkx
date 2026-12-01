@@ -35,7 +35,7 @@ const start = (runtime: Runtime, script: string): Run => {
     child.stdout.on("data", append);
     child.stderr.on("data", append);
     const exited = new Promise<Exit>((resolveExit) => {
-        child.once("exit", (code, signal) => resolveExit({ code, signal }));
+        child.once("close", (code, signal) => resolveExit({ code, signal }));
     });
     return { child, exited, output: () => output };
 };
@@ -44,6 +44,7 @@ const expectExit = async (run: Run, expected: Exit, what: string): Promise<void>
     const exit = await Promise.race([run.exited, delay(EXIT_TIMEOUT_MS, undefined, { ref: false })]);
     if (exit === undefined) {
         run.child.kill("SIGKILL");
+        await run.exited;
         throw new Error(`${what} did not exit:\n${run.output()}`);
     }
     if (exit.code !== expected.code || exit.signal !== expected.signal) {
@@ -71,6 +72,7 @@ const waitForWindow = async (run: Run, what: string): Promise<number> => {
         await delay(100);
     }
     run.child.kill("SIGKILL");
+    await run.exited;
     throw new Error(`${what} opened no window:\n${run.output()}`);
 };
 
