@@ -203,6 +203,16 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     });
 };
 
+/** Writes `text` to `buffer` as one user action, which its undo history records instead of clearing. */
+const restoreBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
+    applyWrite(TEXT_PROP, () => {
+        buffer.beginUserAction();
+        buffer.delete(buffer.getStartIter(), buffer.getEndIter());
+        buffer.insert(buffer.getStartIter(), text, -1);
+        buffer.endUserAction();
+    });
+};
+
 const isBufferText = (node: ElementNode, name: string): node is ElementNode & { object: Gtk.TextBuffer } =>
     name === TEXT_PROP && node.contentKind === "buffer" && node.object instanceof Gtk.TextBuffer;
 
@@ -534,6 +544,8 @@ const settleControlledProps = (node: ElementNode): void => {
     for (const [name, value] of controlledValues(node)) {
         if (Object.is(Reflect.get(node.object, name), value)) {
             settleQueuedNotifies(node.object, name);
+        } else if (changedControlled.has(node) && isBufferText(node, name)) {
+            restoreBufferText(node.object, propText(value));
         } else {
             writeValue(node.object, name, value);
         }
@@ -572,7 +584,8 @@ const hasControlledChanges = (): boolean => changedControlled.size > 0;
  * updates the change caused, so a handler that renders the new value keeps it.
  */
 const restoreControlledProps = (): void => {
-    settleControlledNodes(changedControlled);
+    drain(changedControlled, settleControlledProps);
+    drain(committedControlled, settleControlledProps);
 };
 
 export {

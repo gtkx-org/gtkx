@@ -18,6 +18,7 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     GtkNotebook: { page: { signal: "notify::page" } },
     GtkSpinButton: { value: { signal: "value-changed" } },
     GtkSwitch: { active: { signal: "notify::active" } },
+    GtkTextBuffer: { text: { signal: "changed" } },
     GtkToggleButton: { active: { signal: "toggled" } },
 };
 

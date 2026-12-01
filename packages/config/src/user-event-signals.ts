@@ -23,8 +23,10 @@ const DEFAULT_USER_EVENT_SIGNALS: Record<string, string[]> = {
     GtkSwitch: ["state-set"],
     GtkTextBuffer: [
         "apply-tag",
+        "begin-user-action",
         "changed",
         "delete-range",
+        "end-user-action",
         "insert-child-anchor",
         "insert-paintable",
         "insert-text",
