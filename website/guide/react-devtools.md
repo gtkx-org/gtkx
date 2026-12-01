@@ -32,10 +32,12 @@ REACT_DEVTOOLS_PORT=8098 npx gtkx dev --devtools
 
 ## Inspect components
 
-The **Components** tab shows the component tree. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
+The **Components** tab shows the component tree. GTKX elements appear under their JSX names, such as `GtkButton`, each above the `Element` component that creates the widget. Select a component to read and edit its props, hooks and state; edits apply to the running app. Components compiled by the [React Compiler](/guide/configuration-and-codegen), which GTKX enables by default, carry a **Memo** badge.
 
 The **Profiler** tab records renders. Start recording, use the app, then stop to see which components rendered in each commit and how long they took.
 
-## Limitations
+## Locate widgets
 
-DevTools does not locate widgets yet: selecting a component does not highlight its widgets in the window, and the button for selecting an element in the page cannot pick a widget.
+Hovering a component in the tree outlines the widgets it renders. The outline does not change the layout, and it disappears when the pointer leaves the tree, when DevTools disconnects or when the widget is removed.
+
+To find the component behind a widget, press the button for selecting an element at the top left of the **Components** tab, then click the widget in the app. DevTools selects the `Element` that created it, below the element and components that rendered it, and the click does not reach the app. Picking ends after that click, or when you press the button again. It covers the windows and popovers that are open when it starts.
