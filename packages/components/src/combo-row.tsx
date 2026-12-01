@@ -5,8 +5,10 @@ import type { DropDownBaseProps } from "./internal/drop-down.js";
 import type { ComboRowProps } from "./types.js";
 import { DropDownBase } from "./internal/drop-down.js";
 
-/** Call signature of {@link ComboRow}, generic in the item and section value types. */
-type ComboRowComponent = <T = unknown, S = unknown>(props: ComboRowProps<T, S>) => ReactNode;
+/** Call signature of {@link ComboRow}, generic in the item value, section value and item id types. */
+type ComboRowComponent = <T = unknown, S = unknown, I extends string = string>(
+    props: ComboRowProps<T, S, I>,
+) => ReactNode;
 
 /**
  * Renders an `Adw.ComboRow` backed by a collection model, presenting the same choice as a

@@ -5,7 +5,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
     asCollectionView,
     expectFiltering,
@@ -171,6 +171,38 @@ describe("ListView rendering", () => {
         });
         await waitFor(() => {
             expect(screen.getByText("Appended")).toBeVisible();
+        });
+    });
+});
+
+describe("ListView item ids", () => {
+    it("reports selection and expansion in the id type of its items", async () => {
+        type Folder = "inbox" | "archive";
+        const folders: ListItem<{ name: string }, Folder>[] = [
+            { id: "inbox", value: { name: "Inbox" } },
+            { id: "archive", value: { name: "Archive" } },
+        ];
+        const reported: Folder[][] = [];
+
+        await render(
+            <ListView
+                items={folders}
+                selectedIds={["inbox"]}
+                onSelectionChanged={(ids) => {
+                    expectTypeOf(ids).toEqualTypeOf<Folder[]>();
+                    reported.push(ids);
+                }}
+                onExpandedChange={(ids) => {
+                    expectTypeOf(ids).toEqualTypeOf<Folder[]>();
+                }}
+                renderItem={({ item }) => <GtkLabel>{item.name}</GtkLabel>}
+            />,
+        );
+
+        await userEvent.click(await screen.findByText("Archive"));
+
+        await waitFor(() => {
+            expect(reported).toContainEqual(["archive"]);
         });
     });
 });

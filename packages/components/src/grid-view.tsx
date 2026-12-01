@@ -16,11 +16,16 @@ const GRID_VIEW_PROPS = [
     "estimatedItemWidth",
 ] as const satisfies (keyof GridViewProps)[];
 
+/** Call signature of {@link GridView}, generic in the item value and item id types. */
+type GridViewComponent = <T = unknown, I extends string = string>(props: GridViewProps<T, I>) => ReactNode;
+
 /**
  * Renders a Gtk.GridView of uniform cells from declarative items, with per-cell
  * rendering, controlled selection, and estimated item sizing.
  */
-function GridView<T = unknown>(props: GridViewProps<T>): ReactNode {
+const GridView: GridViewComponent = GridViewImpl as GridViewComponent;
+
+function GridViewImpl(props: GridViewProps): ReactNode {
     const { renderItem, rowProps, estimatedItemHeight, estimatedItemWidth } = props;
     const rest = omit(props, GRID_VIEW_PROPS);
     const size = { width: estimatedItemWidth ?? -1, height: estimatedItemHeight ?? -1 };

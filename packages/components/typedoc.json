@@ -3,8 +3,11 @@
     "$schema": "https://typedoc.org/schema.json",
     "intentionallyNotExported": [
         "ColumnViewOwnProps",
+        "ColumnViewComponent",
         "ComboRowComponent",
         "DropDownComponent",
+        "GridViewComponent",
+        "ListViewComponent",
         "DropDownWidgetProps",
         "GridViewOwnProps",
         "ItemSizeProps",

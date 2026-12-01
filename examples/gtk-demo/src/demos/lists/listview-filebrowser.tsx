@@ -307,7 +307,7 @@ function ListViewFilebrowserTitlebar() {
                     valign={Gtk.Align.CENTER}
                     selectedIds={[viewMode]}
                     onSelectionChanged={(ids) => {
-                        const id = ids[0] as ViewMode | undefined;
+                        const [id] = ids;
 
                         if (id) {
                             setViewMode(id);
