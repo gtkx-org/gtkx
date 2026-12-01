@@ -1,4 +1,6 @@
 /// <reference types="@gtkx/react/env" />
+import type { ReactNode } from "react";
+import { AdwExpanderRow, AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
@@ -17,12 +19,17 @@ import {
     GtkTextView,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
+import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { render } from "@gtkx/testing";
+import { Suspense, use } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, type MockInstance, onTestFinished, vi } from "vitest";
 
 const STRINGS = ["Red", "Green", "Blue"];
 const ignoreChange = (): void => undefined;
+const pending = new Promise<never>(() => undefined);
+
+const Suspended = (): ReactNode => use(pending);
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
@@ -83,6 +90,12 @@ describe("a controlled prop without a change handler", () => {
         expect(stderr).not.toHaveBeenCalled();
     });
 
+    it("does not warn with a bare notify handler", async () => {
+        const stderr = observeStderr();
+        await render(<GtkSwitch active onNotify={ignoreChange} />);
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
     it("does not warn with a handler for another signal that reports the change", async () => {
         const stderr = observeStderr();
         await render(
@@ -110,6 +123,27 @@ describe("a controlled prop without a change handler", () => {
         expect(stderr).not.toHaveBeenCalled();
     });
 
+    it("does not warn on an expander row without its enable switch", async () => {
+        const stderr = observeStderr();
+        await render(
+            <AdwPreferencesGroup>
+                <AdwExpanderRow title="Details" enableExpansion={false} showEnableSwitch={false} />
+            </AdwPreferencesGroup>,
+        );
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("does not warn about an element React discards", async () => {
+        const stderr = observeStderr();
+        await render(
+            <Suspense fallback={<GtkLabel label="Loading" />}>
+                <GtkCheckButton active />
+                <Suspended />
+            </Suspense>,
+        );
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
     it("does not warn inside an insensitive parent", async () => {
         const stderr = observeStderr();
         await render(
@@ -129,6 +163,16 @@ describe("a controlled prop without a change handler", () => {
     it("warns on a text buffer in a view the user can edit", async () => {
         const stderr = observeStderr();
         await render(<GtkTextView buffer={<GtkTextBuffer text="Draft" />} />);
+        expectWarned(stderr);
+    });
+
+    it("warns on a text buffer given as its view's child", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkSourceView>
+                <GtkSourceBuffer text="Draft" />
+            </GtkSourceView>,
+        );
         expectWarned(stderr);
     });
 

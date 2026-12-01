@@ -7,9 +7,15 @@ type ControlledProp = {
     /**
      * Other signals the widget emits for the same change, such as a notebook's `switch-page`. In development, an
      * element that passes the prop warns unless it has a handler for one of these, for `signal`, or for the prop's
-     * notification.
+     * notification, which a bare `onNotify` also receives.
      */
     reportedBy?: string[];
+    /**
+     * Prop of the widget the user changes the value through, the element itself or the text view showing a buffer,
+     * that keeps the user from changing it while false, such as `editable` for text. In development, an element whose
+     * widget has it set to false does not warn about a missing handler.
+     */
+    enabledBy?: string;
     /**
      * Props holding the lowest and highest value the widget currently accepts. GTKX writes the rendered value clamped
      * to them, and checks it again whenever they change, so a value out of reach settles on the nearest one the widget
@@ -26,7 +32,7 @@ type ControlledProp = {
 const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     AdwComboRow: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item"] } },
     AdwExpanderRow: {
-        enableExpansion: { signal: "notify::enable-expansion" },
+        enableExpansion: { signal: "notify::enable-expansion", enabledBy: "showEnableSwitch" },
         expanded: { signal: "notify::expanded" },
     },
     AdwPreferencesDialog: {
@@ -38,13 +44,13 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     GtkAdjustment: { value: { signal: "value-changed" } },
     GtkCheckButton: { active: { signal: "toggled" } },
     GtkDropDown: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item"] } },
-    GtkEditable: { text: { signal: "changed" } },
+    GtkEditable: { text: { signal: "changed", enabledBy: "editable" } },
     GtkExpander: { expanded: { signal: "notify::expanded" } },
     GtkNotebook: { page: { signal: "notify::page", reportedBy: ["switch-page"] } },
     GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
     GtkSpinButton: { value: { signal: "value-changed", reportedBy: ["changed"] } },
     GtkSwitch: { active: { signal: "notify::active", reportedBy: ["state-set"] } },
-    GtkTextBuffer: { text: { signal: "changed" } },
+    GtkTextBuffer: { text: { signal: "changed", enabledBy: "editable" } },
     GtkToggleButton: { active: { signal: "toggled", reportedBy: ["clicked"] } },
 };
 

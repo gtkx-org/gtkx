@@ -229,7 +229,6 @@ const setObjectSlot = (parent: ElementNode, entry: PlacedChild): void => {
         writeSlot(parent, entry, entry.object);
     }
 
-    wireBufferView(entry.node, parent);
     entry.behavior = null;
 };
 
@@ -316,6 +315,7 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sib
     applyPlacement(parent, () => {
         runAttach(parent, entry, index, sibling);
     });
+    wireBufferView(entry.node, parent);
 };
 
 const detachInfo = (

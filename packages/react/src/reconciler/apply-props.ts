@@ -60,10 +60,8 @@ const HANDLER_NAME = /^on[A-Z]/;
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
-const initialDefaults: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
-const pendingHandlerChecks: Set<ElementNode> = new Set();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -418,10 +416,8 @@ const discardAccessible = (node: ElementNode): void => {
     accessibleDirty.delete(node);
     dependentPropsDirty.delete(node);
     dependentValuesBefore.delete(node);
-    initialDefaults.delete(node);
     committedControlled.delete(node);
     changedControlled.delete(node);
-    pendingHandlerChecks.delete(node);
 };
 
 const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
@@ -482,20 +478,6 @@ const warnControlledSwitches = (node: ElementNode, info: TypeInfo, prev: Props, 
     }
 };
 
-const warnControlledUse = (node: ElementNode, info: TypeInfo, prev: Props, next: Props, isMount: boolean): void => {
-    if (!isMount) {
-        warnControlledSwitches(node, info, prev, next);
-
-        return;
-    }
-
-    warnDefaultConflicts(node, info, next);
-
-    if (Object.keys(info.controlledProps).some((prop) => next[prop] !== undefined)) {
-        pendingHandlerChecks.add(node);
-    }
-};
-
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
     const consumed = runBehaviorUpdates(node, info, prev, next);
@@ -520,8 +502,8 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
         markDependentPropsDirty(node);
     }
 
-    if (process.env.NODE_ENV !== "production") {
-        warnControlledUse(node, info, prev, next, initialized !== undefined);
+    if (process.env.NODE_ENV !== "production" && initialized === undefined) {
+        warnControlledSwitches(node, info, prev, next);
     }
 };
 
@@ -556,26 +538,11 @@ const restorableProps = (node: ElementNode): [string, unknown][] => {
     return Object.entries(node.props).filter(([name, value]) => isRestorableProp(node, info, name, value));
 };
 
-/** The values that the `default*` props in `props` give the controlled props `props` leaves out. */
-const defaultValues = (info: TypeInfo, props: Props): Props => {
-    const values: Props = {};
-
-    for (const [name, prop] of Object.entries(info.defaultProps)) {
-        if (props[name] !== undefined && props[prop] === undefined) {
-            values[prop] = props[name];
-        }
-    }
-
-    return values;
-};
-
 /**
- * Restores every construct prop of a newly built `node` that construction left at another value, and writes the
- * values its `default*` props give once its children and object props are in place.
+ * Restores every construct prop of a newly built `node` that construction left at another value.
  */
 const markDependentPropsDirty = (node: ElementNode): void => {
     dependentValuesBefore.set(node, {});
-    initialDefaults.set(node, defaultValues(typeInfoFor(node.typeName), node.props));
     dependentPropsDirty.add(node);
 };
 
@@ -602,12 +569,10 @@ const isChangedByPlacement = (before: Props, name: string, current: unknown): bo
 
 const restoreDependentProps = (node: ElementNode): void => {
     const before = dependentValuesBefore.get(node) ?? {};
-    const defaults = Object.entries(initialDefaults.get(node) ?? {});
     dependentValuesBefore.delete(node);
-    initialDefaults.delete(node);
 
     applyMutation(() => {
-        for (const [name, value] of [...restorableProps(node), ...defaults]) {
+        for (const [name, value] of restorableProps(node)) {
             const current: unknown = Reflect.get(node.object, name);
 
             if (Object.is(current, value)) {
@@ -684,27 +649,26 @@ const handlerNameFor = (signal: string): string =>
         : `on${upperFirst(toCamelIdentifier(signal))}`;
 
 const changeHandlerNames = (prop: string, { signal, reportedBy = [] }: ControlledProp): string[] => [
-    ...new Set([`${NOTIFY_PREFIX}${upperFirst(prop)}`, ...[signal, ...reportedBy].map(handlerNameFor)]),
+    ...new Set([`${NOTIFY_PREFIX}${upperFirst(prop)}`, ...[signal, ...reportedBy].map(handlerNameFor), NOTIFY_PREFIX]),
 ];
 
 const editingWidget = (node: ElementNode): Gtk.Widget | null =>
     node.object instanceof Gtk.Widget ? node.object : node.bufferView;
 
-const isReadOnlyText = (widget: Gtk.Widget, prop: string): boolean =>
-    prop === TEXT_PROP && (widget instanceof Gtk.Editable || widget instanceof Gtk.TextView) && !widget.editable;
-
-const canUserChange = (node: ElementNode, prop: string): boolean => {
+const canUserChange = (node: ElementNode, { enabledBy }: ControlledProp): boolean => {
     const widget = editingWidget(node);
 
-    return widget !== null && widget.isSensitive() && !isReadOnlyText(widget, prop);
+    return (
+        widget !== null && widget.isSensitive() && (enabledBy === undefined || Reflect.get(widget, enabledBy) !== false)
+    );
 };
 
-const warnUnreportedProps = (node: ElementNode): void => {
-    for (const [prop, controlled] of Object.entries(typeInfoFor(node.typeName).controlledProps)) {
+const warnUnreportedProps = (node: ElementNode, info: TypeInfo): void => {
+    for (const [prop, controlled] of Object.entries(info.controlledProps)) {
         const handlers = changeHandlerNames(prop, controlled);
         const isUnreported = handlers.every((name) => typeof node.props[name] !== "function");
 
-        if (node.props[prop] !== undefined && isUnreported && canUserChange(node, prop)) {
+        if (node.props[prop] !== undefined && isUnreported && canUserChange(node, controlled)) {
             warnDismissal(
                 `${node.typeName}:${prop}:handler`,
                 `${describeElement(node.object, node.props)} is given ${prop} without ${handlers.join(" or ")}, so ` +
@@ -715,14 +679,42 @@ const warnUnreportedProps = (node: ElementNode): void => {
     }
 };
 
+const hasGivenProp = (names: Record<string, unknown>, props: Props): boolean =>
+    Object.keys(names).some((name) => props[name] !== undefined);
+
+/** Whether `node` passes props that {@link mountElementProps} handles once React commits it. */
+const hasMountProps = (node: ElementNode): boolean => {
+    const info = typeInfoFor(node.typeName);
+
+    return (
+        hasGivenProp(info.defaultProps, node.props) ||
+        (process.env.NODE_ENV !== "production" && hasGivenProp(info.controlledProps, node.props))
+    );
+};
+
 /**
- * Warns in development about the controlled props that elements the commit created pass without a handler that
- * reports the user's change, unless the user cannot change them where they are. Objects that no known widget edits,
- * such as an adjustment, are left out: the widget that uses one reports its changes.
+ * Writes the values of the `default*` props of `node` once React commits it, with its children and object props in
+ * place, so a render React abandons leaves its widget alone. Each value is written even when the widget already
+ * reports it, which pins values the widget otherwise picks itself, such as an unset paned position. In development, it
+ * also warns about a prop given with its default, and about controlled props passed without a handler that reports
+ * the user's change, unless the user cannot change them where they are. Objects that no known widget edits, such as
+ * an adjustment, are left out of that check: the widget that uses one reports its changes.
  */
-const flushHandlerChecks = (): void => {
+const mountElementProps = (node: ElementNode): void => {
+    const info = typeInfoFor(node.typeName);
+
+    applyMutation(() => {
+        for (const [name, prop] of Object.entries(info.defaultProps)) {
+            if (node.props[name] !== undefined && node.props[prop] === undefined) {
+                writeValue(node.object, prop, node.props[name]);
+                settleQueuedNotifies(node.object, prop);
+            }
+        }
+    });
+
     if (process.env.NODE_ENV !== "production") {
-        drain(pendingHandlerChecks, warnUnreportedProps);
+        warnDefaultConflicts(node, info, node.props);
+        warnUnreportedProps(node, info);
     }
 };
 
@@ -743,8 +735,9 @@ export {
     flushAccessible,
     flushControlledProps,
     flushDependentProps,
-    flushHandlerChecks,
     hasControlledChanges,
+    hasMountProps,
+    mountElementProps,
     restoreControlledProps,
     placeDependingProps,
     applyElementProps,

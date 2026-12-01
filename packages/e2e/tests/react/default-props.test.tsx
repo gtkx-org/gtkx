@@ -1,7 +1,7 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import type * as Adw from "@gtkx/gi/adw";
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import { AdwComboRow, AdwPreferencesGroup, AdwSwitchRow } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
@@ -12,14 +12,15 @@ import {
     GtkLabel,
     GtkNotebook,
     GtkNotebookPage,
+    GtkPaned,
     GtkSpinButton,
     GtkStringList,
     GtkSwitch,
     GtkTextBuffer,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
-import { render, screen, userEvent } from "@gtkx/testing";
-import { createRef, Fragment } from "react";
+import { act, render, screen, userEvent } from "@gtkx/testing";
+import { createRef, Fragment, Suspense, use } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type DefaultCase<V> = {
@@ -42,6 +43,10 @@ const dropDownRef = createRef<Gtk.DropDown>();
 const notebookRef = createRef<Gtk.Notebook>();
 const switchRowRef = createRef<Adw.SwitchRow>();
 const comboRowRef = createRef<Adw.ComboRow>();
+const panedRef = createRef<Gtk.Paned>();
+const pending = new Promise<never>(() => undefined);
+
+const Suspended = (): ReactNode => use(pending);
 
 const mounted = <T,>(ref: { current: T | null }): T => {
     if (ref.current === null) {
@@ -159,6 +164,27 @@ const CASES: DefaultCase<boolean | number | string>[] = [
     },
 ];
 
+const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
+    await act(
+        () =>
+            new Promise<void>((resolve) => {
+                let remaining = count;
+
+                widget.addTickCallback(() => {
+                    remaining -= 1;
+
+                    if (remaining > 0) {
+                        return true;
+                    }
+
+                    resolve();
+
+                    return false;
+                });
+            }),
+    );
+};
+
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
     onTestFinished(() => {
@@ -204,6 +230,45 @@ describe("a default prop", () => {
         const stderr = observeStderr();
         await render(<GtkSwitch active defaultActive={false} onNotifyActive={() => undefined} />);
         expect(stderr).toHaveBeenCalled();
+    });
+
+    it("pins a value the widget already reports before choosing its own", async () => {
+        await render(
+            <GtkPaned
+                ref={panedRef}
+                defaultPosition={0}
+                startChild={<GtkLabel label="Start" />}
+                endChild={<GtkLabel label="End" />}
+            />,
+        );
+        await frames(mounted(panedRef), 5);
+        expect(mounted(panedRef).getPosition()).toBe(0);
+    });
+
+    it("does not report the value it gives to the notify handler", async () => {
+        const notified: number[] = [];
+        await render(
+            <GtkDropDown
+                model={<GtkStringList strings={STRINGS} />}
+                defaultSelected={0}
+                onNotifySelected={(selected) => {
+                    notified.push(selected);
+                }}
+            />,
+        );
+        await act(() => Promise.resolve());
+        expect(notified).toEqual([]);
+    });
+
+    it("writes nothing for an element React discards", async () => {
+        const buffer = new Gtk.EntryBuffer();
+        await render(
+            <Suspense fallback={<GtkLabel label="Loading" />}>
+                <GtkEntry buffer={buffer} defaultText="Discarded" />
+                <Suspended />
+            </Suspense>,
+        );
+        expect(buffer.getText()).toBe("");
     });
 
     it("rejects a text buffer that also has content children", async () => {
