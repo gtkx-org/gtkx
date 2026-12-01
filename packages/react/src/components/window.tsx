@@ -91,7 +91,7 @@ const createPresentedWindowComponent = (Component: ElementType): ((props: Presen
     });
 
 const withWindowDefaults = (Component: ElementType): ((props: WindowComponentProps) => ReactNode) => {
-    return (props: WindowComponentProps): ReactNode => {
+    const WindowDefaults = (props: WindowComponentProps): ReactNode => {
         const application = use(ApplicationContext);
         const parent = use(ParentWindowContext);
         const hasDefaultApplication = props.application === undefined && application !== null;
@@ -105,6 +105,12 @@ const withWindowDefaults = (Component: ElementType): ((props: WindowComponentPro
             />
         );
     };
+
+    if (process.env.NODE_ENV !== "production") {
+        WindowDefaults.displayName = typeof Component === "string" ? Component : Component.displayName;
+    }
+
+    return WindowDefaults;
 };
 
 const createWindowComponent = (Component: ElementType): ((props: unknown) => ReactNode) =>

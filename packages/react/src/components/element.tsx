@@ -184,9 +184,16 @@ const renderElement = (typeName: string, props: unknown): ReactElement => {
  * uses `typeName` for lookup.
  * @returns A component accepting the specified props.
  */
-const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => (props: P) => ReactNode =
-    (typeName) =>
-    (props): ReactNode =>
-        renderElement(typeName, props);
+const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => (props: P) => ReactNode = (
+    typeName,
+) => {
+    const ElementComponent = (props: unknown): ReactNode => renderElement(typeName, props);
+
+    if (process.env.NODE_ENV !== "production") {
+        ElementComponent.displayName = typeName;
+    }
+
+    return ElementComponent;
+};
 
 export { ParentOwnedProp, Prop, createElementComponent, routedPropElements };

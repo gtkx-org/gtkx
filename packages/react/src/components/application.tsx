@@ -1,6 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
 import { error, pickBy } from "@gtkx/utils";
-import process from "node:process";
 import { type ElementType, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import {
     applicationId as defaultApplicationId,
@@ -207,7 +206,7 @@ const applicationChildren = (application: Gtk.Application | null, children: Reac
 };
 
 const createApplicationElement = (Component: ElementType): ((props: ApplicationComponentProps) => ReactNode) => {
-    return ({
+    const ApplicationElement = ({
         applicationId = defaultApplicationId,
         children,
         ref,
@@ -236,6 +235,12 @@ const createApplicationElement = (Component: ElementType): ((props: ApplicationC
             </Component>
         );
     };
+
+    if (process.env.NODE_ENV !== "production") {
+        ApplicationElement.displayName = typeof Component === "string" ? Component : Component.displayName;
+    }
+
+    return ApplicationElement;
 };
 
 const createApplicationComponent = (Component: ElementType): ((props: unknown) => ReactNode) =>
