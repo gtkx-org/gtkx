@@ -52,6 +52,30 @@
         },
         "lint-oxlint": {
             "dependsOn": ["...", "codegen"]
+        },
+        "smoke-bun-deno": {
+            "cache": true,
+            "dependsOn": ["build", "@gtkx/vitest:build"],
+            "inputs": [
+                "{workspaceRoot}/scripts/smoke-bun-deno.ts",
+                "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
+                "sharedGlobals",
+                {
+                    "runtime": "bun --version"
+                },
+                {
+                    "runtime": "deno --version"
+                },
+                {
+                    "dependentTasksOutputFiles": "**/*.{js,mjs,node,json}",
+                    "transitive": true
+                }
+            ],
+            "outputs": [],
+            "command": "node ../../scripts/smoke-bun-deno.ts",
+            "options": {
+                "cwd": "{projectRoot}"
+            }
         }
     }
 }

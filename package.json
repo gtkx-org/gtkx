@@ -25,6 +25,7 @@
         "@gtkx/react": "workspace:*",
         "@gtkx/runtime": "workspace:*",
         "@gtkx/utils": "workspace:*",
+        "@gtkx/vitest": "workspace:*",
         "@nx/eslint": "^24.1.0",
         "@nx/js": "^24.1.0",
         "@nx/oxlint": "^24.1.0",

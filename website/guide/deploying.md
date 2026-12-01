@@ -170,14 +170,14 @@ dispatches every GLib source and runs all GTK code.
 
 ### Standalone executables with Bun
 
-`bun compile`, available in Bun's canary builds, compiles the bundle and GTKX's native addon into one executable:
+`bun compile`, which Bun's canary builds provide from 1.4.6, compiles the bundle and GTKX's native addon into one executable:
 
 ```bash
 cd dist
 bun compile ./bundle.mjs --outfile my-app
 ```
 
-`bun build --compile` in Bun 1.4.5 leaves the native addon out, so its executable fails to start.
+Stable Bun up to 1.4.5 has no `bun compile`, and its `bun build --compile` leaves the native addon out, so that executable fails to start.
 
 The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported
 assets, the compiled [settings schemas](#settings-schemas), and the application icon. An application that imports
