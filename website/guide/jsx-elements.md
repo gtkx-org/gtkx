@@ -62,6 +62,12 @@ export const SearchPane = () => {
 
 A `text` prop on an editable widget, such as `GtkEntry`, or on a text buffer is written only when it differs from the widget's current text. The editable or the text buffer keeps its cursor and selection across that write, moved back within the new text when it is shorter, so a handler can uppercase or filter what the user types. Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), the props listed there, such as `text` on an editable widget or `active` on a check button, return to their rendered value after each change the user makes unless a handler renders the new value.
 
+Each of those props has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM. GTKX writes it when it creates the element, once its children and object props are in place, and ignores later changes to it; give the element a new `key` to start over with another value. It works with or without the flag. Pass either the prop or its default: when both are given, the prop wins and development builds warn.
+
+```tsx
+<GtkEntry defaultText="Untitled" onActivate={(entry) => rename(entry.getText())} />
+```
+
 Handlers don't report what GTKX writes for you. Writing a prop doesn't call that property's `onNotifyX` handler, and signal handlers such as `onChanged`, `onRowSelected` or `onClosePage` stay quiet while a commit changes props or children.
 
 Properties the widget changes in reaction still notify. When adding or removing children changes a property, such as the selected page after the selected tab is removed, its `onNotifyX` handler runs once the commit and its layout effects have finished, with the value at that point. The handler doesn't run when:

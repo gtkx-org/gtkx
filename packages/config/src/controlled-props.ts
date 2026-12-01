@@ -1,3 +1,5 @@
+import { upperFirst } from "@gtkx/utils";
+
 /** How GTKX keeps one controlled prop at its rendered value. */
 type ControlledProp = {
     /** Signal the widget emits when the user changes the prop. */
@@ -12,8 +14,8 @@ type ControlledProp = {
 
 /**
  * Props that hold state the user edits, keyed by GLib type name. Under `future.v3ControlledRestore`, GTKX restores
- * each one to its rendered value after every change the user makes. Subtypes inherit the entries of their ancestors
- * and interfaces.
+ * each one to its rendered value after every change the user makes. Every element that has one also takes its
+ * `default*` prop, named by {@link defaultPropName}. Subtypes inherit the entries of their ancestors and interfaces.
  */
 const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     AdwComboRow: { selected: { signal: "notify::selected" } },
@@ -38,4 +40,10 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     GtkToggleButton: { active: { signal: "toggled" } },
 };
 
-export { CONTROLLED_PROPS, type ControlledProp };
+/**
+ * The prop that gives the controlled prop `name` its value when the element is created and then leaves it to the
+ * widget, such as `defaultText` for `text`.
+ */
+const defaultPropName = (name: string): string => `default${upperFirst(name)}`;
+
+export { CONTROLLED_PROPS, defaultPropName, type ControlledProp };

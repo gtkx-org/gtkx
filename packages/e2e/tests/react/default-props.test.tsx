@@ -1,0 +1,220 @@
+/// <reference types="@gtkx/react/env" />
+import type { ReactNode } from "react";
+import type * as Adw from "@gtkx/gi/adw";
+import type * as Gtk from "@gtkx/gi/gtk";
+import { AdwComboRow, AdwPreferencesGroup, AdwSwitchRow } from "@gtkx/jsx/adw";
+import {
+    GtkAdjustment,
+    GtkCheckButton,
+    GtkDropDown,
+    GtkEntry,
+    GtkExpander,
+    GtkLabel,
+    GtkNotebook,
+    GtkNotebookPage,
+    GtkSpinButton,
+    GtkStringList,
+    GtkSwitch,
+    GtkTextBuffer,
+    GtkTextView,
+} from "@gtkx/jsx/gtk";
+import { render, screen, userEvent } from "@gtkx/testing";
+import { createRef, Fragment } from "react";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+type DefaultCase<V> = {
+    name: string;
+    initial: V;
+    other: V;
+    changed: V;
+    field: (value: V) => ReactNode;
+    change: () => Promise<void>;
+    read: () => V;
+};
+
+const STRINGS = ["Red", "Green", "Blue"];
+const TABS = ["First", "Second", "Third"];
+const entryRef = createRef<Gtk.Entry>();
+const textViewRef = createRef<Gtk.TextView>();
+const checkRef = createRef<Gtk.CheckButton>();
+const spinRef = createRef<Gtk.SpinButton>();
+const dropDownRef = createRef<Gtk.DropDown>();
+const notebookRef = createRef<Gtk.Notebook>();
+const switchRowRef = createRef<Adw.SwitchRow>();
+const comboRowRef = createRef<Adw.ComboRow>();
+
+const mounted = <T,>(ref: { current: T | null }): T => {
+    if (ref.current === null) {
+        throw new Error("The element was not mounted");
+    }
+
+    return ref.current;
+};
+
+const CASES: DefaultCase<boolean | number | string>[] = [
+    {
+        name: "GtkEntry defaultText",
+        initial: "ab",
+        other: "cd",
+        changed: "abx",
+        field: (value) => <GtkEntry ref={entryRef} defaultText={value as string} />,
+        change: () => userEvent.type(mounted(entryRef), "x"),
+        read: () => mounted(entryRef).getText(),
+    },
+    {
+        name: "GtkTextBuffer defaultText",
+        initial: "ab",
+        other: "cd",
+        changed: "abx",
+        field: (value) => <GtkTextView ref={textViewRef} buffer={<GtkTextBuffer defaultText={value as string} />} />,
+        change: () => userEvent.type(mounted(textViewRef), "x"),
+        read: () => mounted(textViewRef).getBuffer().text,
+    },
+    {
+        name: "GtkCheckButton defaultActive",
+        initial: true,
+        other: false,
+        changed: false,
+        field: (value) => <GtkCheckButton ref={checkRef} label="Check" defaultActive={value as boolean} />,
+        change: () => userEvent.click(mounted(checkRef)),
+        read: () => mounted(checkRef).getActive(),
+    },
+    {
+        name: "GtkSpinButton defaultValue",
+        initial: 5,
+        other: 3,
+        changed: 6,
+        field: (value) => (
+            <GtkSpinButton
+                ref={spinRef}
+                adjustment={<GtkAdjustment lower={0} upper={10} stepIncrement={1} />}
+                defaultValue={value as number}
+            />
+        ),
+        change: () => userEvent.keyboard(mounted(spinRef), "{ArrowUp}"),
+        read: () => mounted(spinRef).getValue(),
+    },
+    {
+        name: "GtkDropDown defaultSelected",
+        initial: 2,
+        other: 1,
+        changed: 0,
+        field: (value) => (
+            <GtkDropDown
+                ref={dropDownRef}
+                model={<GtkStringList strings={STRINGS} />}
+                defaultSelected={value as number}
+            />
+        ),
+        change: () => userEvent.selectOptions(mounted(dropDownRef), 0),
+        read: () => mounted(dropDownRef).getSelected(),
+    },
+    {
+        name: "GtkNotebook defaultPage",
+        initial: 2,
+        other: 1,
+        changed: 0,
+        field: (value) => (
+            <GtkNotebook ref={notebookRef} defaultPage={value as number}>
+                {TABS.map((tab) => (
+                    <GtkNotebookPage key={tab} tabLabel={tab}>
+                        <GtkLabel>{`${tab} page`}</GtkLabel>
+                    </GtkNotebookPage>
+                ))}
+            </GtkNotebook>
+        ),
+        change: () => userEvent.click(screen.getByText("First")),
+        read: () => mounted(notebookRef).getCurrentPage(),
+    },
+    {
+        name: "AdwSwitchRow defaultActive",
+        initial: true,
+        other: false,
+        changed: false,
+        field: (value) => (
+            <AdwPreferencesGroup>
+                <AdwSwitchRow ref={switchRowRef} title="Wi-Fi" defaultActive={value as boolean} />
+            </AdwPreferencesGroup>
+        ),
+        change: () => userEvent.click(mounted(switchRowRef)),
+        read: () => mounted(switchRowRef).getActive(),
+    },
+    {
+        name: "AdwComboRow defaultSelected",
+        initial: 2,
+        other: 1,
+        changed: 0,
+        field: (value) => (
+            <AdwPreferencesGroup>
+                <AdwComboRow
+                    ref={comboRowRef}
+                    title="Color"
+                    model={<GtkStringList strings={STRINGS} />}
+                    defaultSelected={value as number}
+                />
+            </AdwPreferencesGroup>
+        ),
+        change: () => userEvent.selectOptions(mounted(comboRowRef), 0),
+        read: () => mounted(comboRowRef).getSelected(),
+    },
+];
+
+const observeStderr = () => {
+    const write = vi.spyOn(process.stderr, "write");
+    onTestFinished(() => {
+        write.mockRestore();
+    });
+
+    return write;
+};
+
+describe.each(CASES)("$name", (testCase) => {
+    it("starts with the default value", async () => {
+        await render(testCase.field(testCase.initial));
+        expect(testCase.read()).toBe(testCase.initial);
+    });
+
+    it("keeps the user's change when the element renders again", async () => {
+        const { rerender } = await render(testCase.field(testCase.initial));
+        await testCase.change();
+        await rerender(testCase.field(testCase.initial));
+        expect(testCase.read()).toBe(testCase.changed);
+    });
+
+    it("ignores a changed default", async () => {
+        const { rerender } = await render(testCase.field(testCase.initial));
+        await rerender(testCase.field(testCase.other));
+        expect(testCase.read()).toBe(testCase.initial);
+    });
+
+    it("applies the new default when the element is created again", async () => {
+        const { rerender } = await render(<Fragment key="first">{testCase.field(testCase.initial)}</Fragment>);
+        await rerender(<Fragment key="second">{testCase.field(testCase.other)}</Fragment>);
+        expect(testCase.read()).toBe(testCase.other);
+    });
+});
+
+describe("a default prop", () => {
+    it("yields to its controlled prop", async () => {
+        await render(<GtkEntry ref={entryRef} text="given" defaultText="default" onChanged={() => undefined} />);
+        expect(mounted(entryRef).getText()).toBe("given");
+    });
+
+    it("warns when its controlled prop is given too", async () => {
+        const stderr = observeStderr();
+        await render(<GtkSwitch active defaultActive={false} onNotifyActive={() => undefined} />);
+        expect(stderr).toHaveBeenCalled();
+    });
+
+    it("rejects a text buffer that also has content children", async () => {
+        await expect(
+            render(<GtkTextView buffer={<GtkTextBuffer defaultText="default">children</GtkTextBuffer>} />),
+        ).rejects.toThrow();
+    });
+
+    it("does not warn when given alone", async () => {
+        const stderr = observeStderr();
+        await render(<GtkExpander label="More" defaultExpanded />);
+        expect(stderr).not.toHaveBeenCalled();
+    });
+});

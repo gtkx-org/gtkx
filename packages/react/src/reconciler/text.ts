@@ -1,3 +1,4 @@
+import { defaultPropName } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -20,21 +21,23 @@ const tagTables: WeakMap<object, Gtk.TextTagTable> = new WeakMap();
 const TEXT_CONTENT_KINDS: Set<string> = new Set(["label", "buffer", "tag"]);
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
+const BUFFER_TEXT_PROPS = [TEXT_PROP, defaultPropName(TEXT_PROP)];
 
-const CONTENT_MIX_RULES: { kind: ContentKind; prop: string; message: string }[] = [
+const CONTENT_MIX_RULES: { kind: ContentKind; props: string[]; message: string }[] = [
     {
         kind: "label",
-        prop: "label",
+        props: ["label"],
         message: "<GtkLabel> cannot mix a `label` prop with text children; use one or the other",
     },
     {
         kind: "buffer",
-        prop: "text",
-        message: "<GtkTextBuffer> cannot mix a `text` prop with content children; use one or the other",
+        props: BUFFER_TEXT_PROPS,
+        message:
+            "<GtkTextBuffer> cannot mix a `text` or `defaultText` prop with content children; use one or the other",
     },
     {
         kind: "anchor",
-        prop: PAINTABLE_PROP,
+        props: [PAINTABLE_PROP],
         message: "<GtkTextChildAnchor> cannot mix a `paintable` prop with a child widget; use one or the other",
     },
 ];
@@ -211,7 +214,9 @@ const validateContentMix = (node: ElementNode, props: Props): void => {
         return;
     }
 
-    const violated = CONTENT_MIX_RULES.find((rule) => rule.kind === node.contentKind && props[rule.prop] !== undefined);
+    const violated = CONTENT_MIX_RULES.find(
+        (rule) => rule.kind === node.contentKind && rule.props.some((prop) => props[prop] !== undefined),
+    );
 
     if (violated !== undefined) {
         throw new Error(violated.message);
@@ -369,7 +374,7 @@ const placeMark = (buffer: Gtk.TextBuffer, node: ElementNode, offset: number): v
 const rebuildBuffer = (node: ElementNode): void => {
     const buffer = node.object;
 
-    if (node.props.text !== undefined || !(buffer instanceof Gtk.TextBuffer)) {
+    if (BUFFER_TEXT_PROPS.some((prop) => node.props[prop] !== undefined) || !(buffer instanceof Gtk.TextBuffer)) {
         return;
     }
 

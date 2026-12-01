@@ -16,6 +16,7 @@ import {
 import { closestMatch } from "leven";
 import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp } from "../utils/accessible-props.js";
+import { describeElement, warnDismissal } from "../utils/dismissal.js";
 import { slotNameOf } from "./behaviors.js";
 import {
     getPropertyName,
@@ -56,6 +57,7 @@ const HANDLER_NAME = /^on[A-Z]/;
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
+const initialDefaults: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
 
@@ -344,7 +346,11 @@ const runBehaviorUpdates = (target: SignalTarget, info: TypeInfo, prev: Props, n
 
 const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange, consumed: Set<string>): void => {
     eachChangedName(change.prev, change.next, (name) => {
-        if (isSkippedValueName(name, info, consumed) || Object.is(change.prev[name], change.next[name])) {
+        if (
+            isSkippedValueName(name, info, consumed) ||
+            Object.hasOwn(info.defaultProps, name) ||
+            Object.is(change.prev[name], change.next[name])
+        ) {
             return;
         }
 
@@ -408,6 +414,7 @@ const discardAccessible = (node: ElementNode): void => {
     accessibleDirty.delete(node);
     dependentPropsDirty.delete(node);
     dependentValuesBefore.delete(node);
+    initialDefaults.delete(node);
     committedControlled.delete(node);
     changedControlled.delete(node);
 };
@@ -442,6 +449,18 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
     }
 };
 
+const warnDefaultConflicts = (node: ElementNode, info: TypeInfo, props: Props): void => {
+    for (const [name, prop] of Object.entries(info.defaultProps)) {
+        if (props[name] !== undefined && props[prop] !== undefined) {
+            warnDismissal(
+                `${node.typeName}:${name}:conflict`,
+                `${describeElement(node.object, props)} was given both ${prop} and ${name}, so it ignores ${name}. ` +
+                    `Pass ${prop} to control the value, or ${name} to give it a starting value the user can change.`,
+            );
+        }
+    }
+};
+
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
     const consumed = runBehaviorUpdates(node, info, prev, next);
@@ -464,6 +483,10 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     node.props = next;
     if (initialized !== undefined) {
         markDependentPropsDirty(node);
+    }
+
+    if (process.env.NODE_ENV !== "production" && initialized !== undefined) {
+        warnDefaultConflicts(node, info, next);
     }
 };
 
@@ -498,11 +521,26 @@ const restorableProps = (node: ElementNode): [string, unknown][] => {
     return Object.entries(node.props).filter(([name, value]) => isRestorableProp(node, info, name, value));
 };
 
+/** The values that the `default*` props in `props` give the controlled props `props` leaves out. */
+const defaultValues = (info: TypeInfo, props: Props): Props => {
+    const values: Props = {};
+
+    for (const [name, prop] of Object.entries(info.defaultProps)) {
+        if (props[name] !== undefined && props[prop] === undefined) {
+            values[prop] = props[name];
+        }
+    }
+
+    return values;
+};
+
 /**
- * Restores every construct prop of a newly built `node` that construction left at another value.
+ * Restores every construct prop of a newly built `node` that construction left at another value, and writes the
+ * values its `default*` props give once its children and object props are in place.
  */
 const markDependentPropsDirty = (node: ElementNode): void => {
     dependentValuesBefore.set(node, {});
+    initialDefaults.set(node, defaultValues(typeInfoFor(node.typeName), node.props));
     dependentPropsDirty.add(node);
 };
 
@@ -529,10 +567,12 @@ const isChangedByPlacement = (before: Props, name: string, current: unknown): bo
 
 const restoreDependentProps = (node: ElementNode): void => {
     const before = dependentValuesBefore.get(node) ?? {};
+    const defaults = Object.entries(initialDefaults.get(node) ?? {});
     dependentValuesBefore.delete(node);
+    initialDefaults.delete(node);
 
     applyMutation(() => {
-        for (const [name, value] of restorableProps(node)) {
+        for (const [name, value] of [...restorableProps(node), ...defaults]) {
             const current: unknown = Reflect.get(node.object, name);
 
             if (Object.is(current, value)) {

@@ -1,4 +1,4 @@
-import type { ElementPropsExport, ModuleExport } from "@gtkx/config/elements";
+import { CONTROLLED_PROPS, type ElementPropsExport, type ModuleExport } from "@gtkx/config/elements";
 import { createHash, type Hash } from "node:crypto";
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -160,6 +160,7 @@ const hashPackageCode = (hash: Hash, label: string, root: string): void => {
 const computeCodegenHash = (): string => {
     const hash = createHash("sha256");
     hash.update(dependencyVersions().join(","));
+    hash.update(JSON.stringify(CONTROLLED_PROPS));
     hashPackageCode(hash, "codegen", PACKAGE_ROOT);
     hashTree(hash, "overrides", OVERRIDES_ROOT);
     const utilsRoot = packageRootFor("@gtkx/utils");

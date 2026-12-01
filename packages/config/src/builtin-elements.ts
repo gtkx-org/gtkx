@@ -379,6 +379,6 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
 
 export { SINGLE_CHILD_TYPES, CONTENT_SETTER_TYPES, MENU_ITEM_ATTRIBUTES, BUILTIN_ELEMENTS };
 
-export { CONTROLLED_PROPS, type ControlledProp } from "./controlled-props.ts";
+export { CONTROLLED_PROPS, defaultPropName, type ControlledProp } from "./controlled-props.ts";
 
 export type { ElementConfigOptions, ElementPropsExport, ModuleExport } from "./config.ts";

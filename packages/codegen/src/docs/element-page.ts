@@ -1,3 +1,4 @@
+import { defaultPropName } from "@gtkx/config/elements";
 import { toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { GirClass } from "../gir/class.js";
 import type { Library } from "../gir/library.js";
@@ -23,10 +24,11 @@ import {
     signalHandlerName,
 } from "../store/jsx/intrinsic-elements.js";
 import { isOmittedProp, omittedPropKeysFor, omittedPropNamesFor } from "../store/jsx/omitted-props.js";
-import { isParentOwnedProp, isReactElementProp } from "../store/jsx/props.js";
+import { defaultPropDoc, isControlledProp, isParentOwnedProp, isReactElementProp } from "../store/jsx/props.js";
 import {
     annotationNotes,
     classMethodEntries,
+    deprecationMeta,
     docMarkdown,
     docsSignatureContext,
     firstSentence,
@@ -162,6 +164,22 @@ const propertyEntry = (options: PropertyEntryOptions): MetaDocEntry => {
         tags: annotationSpec(property.annotations),
     };
 };
+
+const defaultPropEntry = (
+    context: ElementPageContext,
+    owner: MemberOwner,
+    property: GirProperty,
+    jsName: string,
+): MetaDocEntry => ({
+    name: defaultPropName(jsName),
+    meta: [
+        `\`${renderDocsType(context.library, property.type, false)}\``,
+        ...deprecationMeta(property.annotations),
+        ...(owner.origin === undefined ? [] : [`from \`${owner.origin}\``]),
+    ].join(" · "),
+    doc: defaultPropDoc(jsName),
+    tags: annotationSpec(property.annotations),
+});
 
 const propertyAccessorSetup = (context: ElementPageContext, owner: MemberOwner): PropertyAccessorSetup => {
     const signatureContext = docsSignatureContext(owner.namespace, context.library);
@@ -305,16 +323,22 @@ const ownerPropEntries = (
     for (const property of owner.klass.properties) {
         const jsName = propJsName(property, owner, seen, element);
 
-        if (jsName !== undefined && isEmittableProperty(context.library, property)) {
-            entries.push(
-                propertyEntry({
-                    context,
-                    owner,
-                    property,
-                    jsName,
-                    hiddenAccessor: hiddenPropertyAccessor(setup, property),
-                }),
-            );
+        if (jsName === undefined || !isEmittableProperty(context.library, property)) {
+            continue;
+        }
+
+        entries.push(
+            propertyEntry({
+                context,
+                owner,
+                property,
+                jsName,
+                hiddenAccessor: hiddenPropertyAccessor(setup, property),
+            }),
+        );
+
+        if (isControlledProp(owner.glibName, jsName)) {
+            entries.push(defaultPropEntry(context, owner, property, jsName));
         }
     }
 

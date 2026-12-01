@@ -108,7 +108,7 @@ export default defineConfig({
 
   A text buffer keeps its undo history: the text GTKX writes back after an edit, whether it restores the old text or shows text the handler transformed, is recorded as an edit instead of clearing the history. Text the app renders on its own, such as a newly opened file, still replaces the history. A handler that rewrites or rejects text blocks Undo at that edit, as a controlled input that rewrites its value does in a browser.
 
-  Nothing reports what this flag changes. Look for elements that pass one of these props without updating it from a handler, such as a starting value: the user can no longer change them. Update the value from the handler, or leave the prop out.
+  Nothing reports what this flag changes. Look for elements that pass one of these props without updating it from a handler, such as a starting value: the user can no longer change them. Update the value from the handler, pass a starting value through the prop's `default*` counterpart, such as `defaultText`, or leave the prop out.
 
 ## What codegen emits
 
