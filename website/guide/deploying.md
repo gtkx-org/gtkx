@@ -154,6 +154,39 @@ Only Debian and RPM packages support cross-building. Flatpak and AppImage must b
 architecture. Cross-building also requires the default `deploy.node.source: "download"`; GTKX obtains the
 matching Node.js runtime and native addon.
 
+## Run with Bun or Deno
+
+The GTKX CLI, development server, and tests run on Node.js, and `gtkx deploy` packages Node.js with the application.
+The production build in `dist/` also runs on [Bun](https://bun.sh) and [Deno](https://deno.com):
+
+```bash
+bun dist/bundle.mjs
+deno run --allow-all dist/bundle.mjs
+```
+
+On Node.js, GTKX runs GLib's main loop inside Node's libuv event loop. Bun and Deno have no libuv for GTKX to use,
+so a helper thread waits for GLib's file descriptors and timeouts and wakes the main thread. The main thread still
+dispatches every GLib source and runs all GTK code.
+
+As of Deno 2.9, a GTKX application aborts with a V8 fatal error when the process exits on its own, for example after
+its last window closes, because Deno runs Node-API cleanup hooks after V8 has shut down. The application has already
+quit by then; a signal such as `SIGTERM` ends it normally.
+
+### Standalone executables with Bun
+
+`bun compile`, available in Bun's canary builds, compiles the bundle and GTKX's native addon into one executable:
+
+```bash
+cd dist
+bun compile ./bundle.mjs --outfile my-app
+```
+
+`bun build --compile` in Bun 1.4.5 leaves the native addon out, so its executable fails to start.
+
+The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported
+assets, the compiled [settings schemas](#settings-schemas), and the application icon. An application that imports
+assets or uses settings fails to start as an executable; run its bundle instead.
+
 ## Runtime and library requirements
 
 For prebuilt deployments, GTKX bundles Node.js with the application. The default download is pinned to
