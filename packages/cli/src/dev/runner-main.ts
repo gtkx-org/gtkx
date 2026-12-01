@@ -27,11 +27,6 @@ const main = async (): Promise<void> => {
         mcpSocketPath,
         devtools,
     } = await receiveDevRunnerBootstrap();
-
-    if (devtools) {
-        connectDevTools();
-    }
-
     const loadConfig = createConfigLoader({
         mode: "development",
         configFile,
@@ -48,6 +43,11 @@ const main = async (): Promise<void> => {
     ensureStoreLinks(root);
     const linkDirs = storeLinkDirs(root);
     const generation = storeGeneration(linkDirs);
+
+    if (devtools) {
+        await connectDevTools();
+    }
+
     const { defaultDevRunnerDeps } = await import("./runner-deps.js");
     const runner = createDevRunner(
         defaultDevRunnerDeps(configFile, config.deploy?.outDir, {

@@ -44,7 +44,7 @@ const createPresentedComponent = <T,>(
 ): ((props: PresentedProps<T>) => ReactNode) => {
     const useNativeProps = options.useNativeProps ?? useRenderedProps;
 
-    return ({ ref, ...rest }: PresentedProps<T>): ReactNode => {
+    const PresentedComponent = ({ ref, ...rest }: PresentedProps<T>): ReactNode => {
         const present = options.usePresent(rest);
         const [instance, mergedRef] = usePresentedInstance(ref, present, options.dismiss);
         const nativeProps = useNativeProps(instance, rest);
@@ -52,6 +52,12 @@ const createPresentedComponent = <T,>(
 
         return options.wrap ? options.wrap(element, instance) : element;
     };
+
+    if (process.env.NODE_ENV !== "production") {
+        PresentedComponent.displayName = typeof Component === "string" ? Component : Component.displayName;
+    }
+
+    return PresentedComponent;
 };
 
 export { createPresentedComponent, type PresentedProps };
