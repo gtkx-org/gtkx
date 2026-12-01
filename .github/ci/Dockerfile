@@ -46,6 +46,27 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 COPY --from=go /usr/local/go /usr/local/go
 
+RUN case "$(dpkg --print-architecture)" in \
+        amd64) bun_asset=bun-linux-x64; bun_sha=94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb; deno_target=x86_64-unknown-linux-gnu; deno_sha=e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609 ;; \
+        arm64) bun_asset=bun-linux-aarch64; bun_sha=18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84; deno_target=aarch64-unknown-linux-gnu; deno_sha=d49596c20b9788cf8f5d8ddf644103d4bde56ed239753f0bdb92ba9361d51905 ;; \
+        *) exit 1 ;; \
+    esac && \
+    runtimes_download="$(mktemp -d)" && \
+    curl --fail --show-error --silent --location \
+        "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/$bun_asset.zip" \
+        --output "$runtimes_download/bun.zip" && \
+    printf '%s  %s\n' "$bun_sha" "$runtimes_download/bun.zip" | sha256sum --check && \
+    curl --fail --show-error --silent --location \
+        "https://github.com/denoland/deno/releases/download/v2.9.8/deno-$deno_target.zip" \
+        --output "$runtimes_download/deno.zip" && \
+    printf '%s  %s\n' "$deno_sha" "$runtimes_download/deno.zip" | sha256sum --check && \
+    unzip -q "$runtimes_download/bun.zip" -d "$runtimes_download" && \
+    unzip -q "$runtimes_download/deno.zip" -d "$runtimes_download" && \
+    install -m 0755 "$runtimes_download/$bun_asset/bun" "$runtimes_download/deno" /usr/local/bin/ && \
+    rm -rf "$runtimes_download" && \
+    bun --version && \
+    deno --version
+
 # GitHub-hosted runners own the mounted workspace as UID 1001, so the image user shares it.
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
