@@ -56,7 +56,7 @@ type PropEntryCollector = {
     propLines: string[];
     imports: Map<string, string>;
     objectPropNames: string[];
-    acceptProperty: (property: GirProperty) => void;
+    acceptProperty: (property: GirProperty, declaring: GirClass) => void;
     acceptSignal: (signal: GirCallable) => void;
 };
 
@@ -77,7 +77,7 @@ type InterfacePropsOptions = {
 
 type IntrinsicElementMemberWalk = IntrinsicElementScope & {
     isIntrinsicElementAncestor: (candidate: GirClass) => boolean;
-    acceptProperty: (property: GirProperty) => void;
+    acceptProperty: (property: GirProperty, declaring: GirClass) => void;
     acceptSignal: (signal: GirCallable) => void;
 };
 
@@ -104,7 +104,12 @@ const renderObjectPropType = (
     return `${tsType} | ReactElement`;
 };
 
-const appendPropertyLines = (state: PropCollectorState, property: GirProperty, jsName: string): void => {
+const appendPropertyLines = (
+    state: PropCollectorState,
+    property: GirProperty,
+    jsName: string,
+    declaring: GirClass,
+): void => {
     const readType = renderReactPropType(state.types, property.type, {
         isNullable: isNullableProperty(state.types, property),
     });
@@ -123,6 +128,9 @@ const appendPropertyLines = (state: PropCollectorState, property: GirProperty, j
         state.propLines.push(`${doc}${name}: ${objectType}${nullable};`);
     } else if (isConstructableProperty(property)) {
         state.propLines.push(`${doc}${name}: ${writeType}${nullable};`);
+    } else if (isParentOwnedProp(state.owner.library, declaring, property)) {
+        state.objectPropNames.push(jsName);
+        state.propLines.push(`${doc}${name}: ReactElement${nullable};`);
     }
 
     const handlerType = `((value: ${readType}, self: Self) => void) | null | undefined`;
@@ -130,7 +138,7 @@ const appendPropertyLines = (state: PropCollectorState, property: GirProperty, j
     state.propLines.push(`${notifyDoc(property, jsName, spec)}onNotify${upperFirst(jsName)}?: ${handlerType};`);
 };
 
-const acceptCollectorProperty = (state: PropCollectorState, property: GirProperty): void => {
+const acceptCollectorProperty = (state: PropCollectorState, property: GirProperty, declaring: GirClass): void => {
     const jsName = toCamelIdentifier(property.name);
 
     if (state.seen.has(jsName) || isOmittedProp(getGlibName(state.owner.klass), jsName)) {
@@ -140,7 +148,7 @@ const acceptCollectorProperty = (state: PropCollectorState, property: GirPropert
     state.seen.add(jsName);
 
     if (isEmittableProperty(state.owner.library, property)) {
-        appendPropertyLines(state, property, jsName);
+        appendPropertyLines(state, property, jsName, declaring);
     }
 };
 
@@ -180,8 +188,8 @@ const createPropEntryCollector = (owner: IntrinsicElementScope): PropEntryCollec
         propLines: state.propLines,
         imports,
         objectPropNames: state.objectPropNames,
-        acceptProperty: (property) => {
-            acceptCollectorProperty(state, property);
+        acceptProperty: (property, declaring) => {
+            acceptCollectorProperty(state, property, declaring);
         },
         acceptSignal: (signal) => {
             acceptCollectorSignal(state, signal);
@@ -210,7 +218,7 @@ const buildInterfacePropsEntries = (options: InterfacePropsOptions): IntrinsicEl
     const collector = createPropEntryCollector({ library, klass: iface, namespace });
 
     for (const property of iface.properties) {
-        collector.acceptProperty(property);
+        collector.acceptProperty(property, iface);
     }
 
     for (const signal of iface.signals) {
@@ -225,7 +233,7 @@ const walkIntrinsicElementMembers = (walk: IntrinsicElementMemberWalk): void => 
 
     const visitMembers = (memberClass: GirClass): void => {
         for (const property of memberClass.properties) {
-            acceptProperty(property);
+            acceptProperty(property, memberClass);
         }
 
         for (const signal of memberClass.signals) {
@@ -287,6 +295,46 @@ const isReactElementProp = (library: Library, property: GirProperty): boolean =>
         ({ klass, namespaceName }) =>
             namespaceName === "Gtk" && (klass.name === "Window" || klass.name === "Application"),
     );
+};
+
+/**
+ * Whether a read-only property holds a non-widget object its owner keeps for its whole lifetime, which JSX
+ * configures through an element of the property's class: its getter returns a non-null object without
+ * transferring ownership.
+ */
+const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirProperty): boolean => {
+    const getter = declaring.methods.find((method) => method.name === property.getter);
+    const resolved = property.type === undefined ? undefined : library.typeFor(property.type);
+
+    return (
+        property.readable &&
+        !isConstructableProperty(property) &&
+        getter?.returnValue.nullable === false &&
+        getter.returnValue.transferOwnership === "none" &&
+        resolved?.kind === "class" &&
+        isIntrinsicElementClass(resolved.value, resolved.namespace, library) &&
+        !ancestorChain(library, resolved.value, resolved.namespace.name).some(
+            ({ klass, namespaceName }) => namespaceName === "Gtk" && klass.name === "Widget",
+        )
+    );
+};
+
+/** Props a class redeclares as constructable over a parent-owned prop of one of its ancestors. */
+const shadowedParentOwnedProps = (library: Library, klass: GirClass, namespace: GirNamespace): string[] => {
+    const inherited = new Set(
+        ancestorChain(library, klass, namespace.name)
+            .drop(1)
+            .flatMap((ancestor) =>
+                ancestor.klass.properties
+                    .filter((property) => isParentOwnedProp(library, ancestor.klass, property))
+                    .map((property) => toCamelIdentifier(property.name)),
+            ),
+    );
+
+    return klass.properties
+        .map((property) => ({ property, jsName: toCamelIdentifier(property.name) }))
+        .filter(({ property, jsName }) => isConstructableProperty(property) && inherited.has(jsName))
+        .map(({ jsName }) => jsName);
 };
 
 const renderSignalHandler = (options: SignalRenderOptions): string => {
@@ -358,4 +406,10 @@ const renderReactPropType = (
     return isNullable ? `${base} | null` : base;
 };
 
-export { buildElementPropsEntries, buildInterfacePropsEntries, isReactElementProp };
+export {
+    buildElementPropsEntries,
+    buildInterfacePropsEntries,
+    isParentOwnedProp,
+    isReactElementProp,
+    shadowedParentOwnedProps,
+};

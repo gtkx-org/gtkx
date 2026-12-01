@@ -79,11 +79,12 @@ const resolveElementNode = (
     props: Props,
     dispatch: Dispatch,
     routedObjects: Props,
+    isParentOwned: boolean,
 ): ElementNode | LazyNode => {
     const info = typeInfoFor(typeName);
 
-    if (info.isLazy) {
-        return createLazyNode(typeName, props, dispatch);
+    if (info.isLazy || isParentOwned) {
+        return createLazyNode(typeName, props, dispatch, isParentOwned);
     }
 
     const type = typeFromName(typeName);

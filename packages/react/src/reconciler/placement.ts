@@ -1,6 +1,6 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getClassType } from "@gtkx/runtime";
+import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runtime";
 import { createLogger, drain, indexBeforeOrEnd, type Logger } from "@gtkx/utils";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import { applyAdoptedProps, discardAccessible, placeDependingProps, propChangeError } from "./apply-props.js";
@@ -332,6 +332,10 @@ const detachInfo = (
 const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): void => {
     const behavior = entry.behavior;
 
+    if (entry.node.kind === LAZY_KIND && entry.node.isParentOwned) {
+        return;
+    }
+
     if (behavior === null && isConstructOnlySlot(parent, entry.slot)) {
         if (!info.isParentRemoved) {
             throw propChangeError(parent.typeName, entry.slot);
@@ -422,9 +426,51 @@ const resolveEntry = (
     return createEntry(slot, node);
 };
 
+const parentOwnedClassError = (parent: ElementNode, slot: string, node: LazyNode): Error =>
+    new Error(
+        `<${node.typeName}> cannot be passed as ${slot}: <${parent.typeName}> creates the object ${slot} ` +
+            `configures, and it is not a ${node.typeName}. Pass an element of that object's class.`,
+    );
+
+const parentOwnedConstructOnlyError = (parent: ElementNode, slot: string, node: LazyNode, name: string): Error =>
+    new Error(
+        `Cannot set the construct-only prop '${name}' of <${node.typeName}> passed as ${slot}: ` +
+            `<${parent.typeName}> has already created that object.`,
+    );
+
+const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: string, node: LazyNode): void => {
+    const object: unknown = Reflect.get(parent.object, slot);
+
+    if (!(object instanceof GObject.Object) || !typeIsA(getInstanceType(object), typeFromName(node.typeName))) {
+        throw parentOwnedClassError(parent, slot, node);
+    }
+
+    const { constructOnly } = typeInfoFor(node.typeName);
+    const constructOnlyProp = Object.keys(node.props).find(
+        (name) => constructOnly.has(name) && node.props[name] !== undefined,
+    );
+
+    if (constructOnlyProp !== undefined) {
+        throw parentOwnedConstructOnlyError(parent, slot, node, constructOnlyProp);
+    }
+
+    const entry: PlacedChild = { node, object, typeName: node.typeName, adopted: object, slot, behavior: null };
+    entries.push(entry);
+    applyLazyProps(entry);
+};
+
 const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, before: PlaceableNode | null): void => {
     const entries = parent.placements.getOrInsertComputed(slot, () => []);
     const existing = entries.findIndex((entry) => entry.node === node);
+
+    if (node.kind === LAZY_KIND && node.isParentOwned) {
+        if (existing === -1) {
+            adoptParentOwned(parent, entries, slot, node);
+        }
+
+        return;
+    }
+
     const entry = resolveEntry(entries, existing, slot, node);
 
     if (entry === null) {

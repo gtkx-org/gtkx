@@ -62,6 +62,7 @@ type LazyNode = {
     adoptionListeners: Set<() => void>;
     propChildren: Set<PropNode>;
     propertyHost: ElementNode | null;
+    isParentOwned: boolean;
 };
 
 type TextNode = {
@@ -89,7 +90,7 @@ const createPropNode = (slot: string): PropNode => ({
     parent: null,
 });
 
-const createLazyNode = (typeName: string, props: Props, dispatch: Dispatch): LazyNode => ({
+const createLazyNode = (typeName: string, props: Props, dispatch: Dispatch, isParentOwned: boolean): LazyNode => ({
     kind: LAZY_KIND,
     typeName,
     props,
@@ -101,6 +102,7 @@ const createLazyNode = (typeName: string, props: Props, dispatch: Dispatch): Laz
     adoptionListeners: new Set(),
     propChildren: new Set(),
     propertyHost: null,
+    isParentOwned,
 });
 
 const createElementNode = (
