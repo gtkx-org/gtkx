@@ -39,6 +39,7 @@ import {
     bufferText,
     hasSameText,
     isContentPaintableProp,
+    keepingBufferSelection,
     markTextDirty,
     TEXT_PROP,
     writeEditableText,
@@ -197,19 +198,23 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     }
 
     applyWrite(TEXT_PROP, () => {
-        buffer.beginIrreversibleAction();
-        buffer.setText(text, -1);
-        buffer.endIrreversibleAction();
+        keepingBufferSelection(buffer, () => {
+            buffer.beginIrreversibleAction();
+            buffer.setText(text, -1);
+            buffer.endIrreversibleAction();
+        });
     });
 };
 
 /** Writes `text` to `buffer` as one user action, which its undo history records instead of clearing. */
 const restoreBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     applyWrite(TEXT_PROP, () => {
-        buffer.beginUserAction();
-        buffer.delete(buffer.getStartIter(), buffer.getEndIter());
-        buffer.insert(buffer.getStartIter(), text, -1);
-        buffer.endUserAction();
+        keepingBufferSelection(buffer, () => {
+            buffer.beginUserAction();
+            buffer.delete(buffer.getStartIter(), buffer.getEndIter());
+            buffer.insert(buffer.getStartIter(), text, -1);
+            buffer.endUserAction();
+        });
     });
 };
 
@@ -544,8 +549,9 @@ const settleControlledProps = (node: ElementNode): void => {
     for (const [name, value] of controlledValues(node)) {
         if (Object.is(Reflect.get(node.object, name), value)) {
             settleQueuedNotifies(node.object, name);
-        } else if (changedControlled.has(node) && isBufferText(node, name)) {
-            restoreBufferText(node.object, propText(value));
+        } else if (isBufferText(node, name)) {
+            const write = changedControlled.has(node) ? restoreBufferText : applyBufferText;
+            write(node.object, propText(value));
         } else {
             writeValue(node.object, name, value);
         }

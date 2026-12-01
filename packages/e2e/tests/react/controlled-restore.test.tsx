@@ -65,6 +65,7 @@ const mounted = <T,>(ref: { current: T | null }): T => {
 };
 
 const viewText = (): string => mounted(textViewRef).getBuffer().text;
+const viewCursor = (): number => mounted(textViewRef).getBuffer().cursorPosition;
 
 const ENTRY_TEXT: ControlledCase<boolean | number | string> = {
     name: "GtkEntry text",
@@ -369,6 +370,26 @@ describe("controlled props", () => {
         });
     });
 
+    describe("GtkTextBuffer cursor", () => {
+        it("stays after the text a handler transforms", async () => {
+            await renderField(BUFFER_TEXT, "AB", upperCase);
+            await userEvent.type(mounted(textViewRef), "xy", { initialSelectionStart: 1 });
+            expect(viewText()).toBe("AXYB");
+            expect(viewCursor()).toBe(3);
+        });
+
+        it("keeps a selection and its direction when the app renders new text", async () => {
+            const { rerender } = await render(
+                <GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text="hello world" />} />,
+            );
+            const buffer = mounted(textViewRef).getBuffer();
+            buffer.selectRange(buffer.getIterAtOffset(0), buffer.getIterAtOffset(5));
+            await rerender(<GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text="HELLO WORLD" />} />);
+            expect(viewCursor()).toBe(0);
+            expect(buffer.getIterAtMark(buffer.getSelectionBound()).getOffset()).toBe(5);
+        });
+    });
+
     describe("GtkTextBuffer undo history", () => {
         it("undoes and redoes the words typed into a buffer whose handler renders them", async () => {
             await renderField(BUFFER_TEXT, "", accept);
@@ -422,6 +443,13 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
         const entry = await typeIntoEntry("ab", null, "x");
         expect(entry.getText()).toBe("ab");
         expect(entry.getPosition()).toBe(2);
+    });
+
+    it("keeps a text view's cursor where the user left it when the handler ignores the change", async () => {
+        await renderField(BUFFER_TEXT, "abc", null);
+        await userEvent.type(mounted(textViewRef), "x", { initialSelectionStart: 1 });
+        expect(viewText()).toBe("abc");
+        expect(viewCursor()).toBe(2);
     });
 
     it("keeps a text buffer's undo history across a restore", async () => {
