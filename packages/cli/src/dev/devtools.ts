@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { compileFunction } from "node:vm";
+import type { DevToolsHook } from "./devtools-inspector.js";
 
 type DevToolsBackend = {
     initialize: () => void;
@@ -46,9 +47,11 @@ const connect = (backend: DevToolsBackend, url: string): void => {
     backend.connectToDevTools({ websocket: current, retryConnectionDelay: 0, isReloadAndProfileSupported: false });
 };
 
-const connectDevTools = (): void => {
+const connectDevTools = async (): Promise<void> => {
     const backend = loadBackend();
     backend.initialize();
+    const { inspectWithDevTools } = await import("./devtools-inspector.js");
+    inspectWithDevTools(Reflect.get(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__") as DevToolsHook);
     connect(backend, `ws://localhost:${Number(process.env.REACT_DEVTOOLS_PORT) || DEFAULT_PORT}`);
 };
 

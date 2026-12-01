@@ -23,7 +23,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
-import { createPnpmWorkspace, createProject } from "./project.js";
+import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke, withSession, withMcpClient, queryWidgets } from "./invoke.js";
 
 const stringTable = ([, , size, ...rest]: [number, number, number, ...number[]]): string[] => {
@@ -39,8 +39,10 @@ const startDevToolsFrontend = async () => {
     const server = createServer();
     const sockets = new WebSocketServer({ noServer: true });
     const connections: string[][] = [];
+    const received: { event: string; payload: unknown }[] = [];
     let isOpen = false;
     let attempts = 0;
+    let rendererID = 0;
     server.on("upgrade", (request, socket, head) => {
         attempts += 1;
         if (!isOpen) {
@@ -55,7 +57,9 @@ const startDevToolsFrontend = async () => {
                     event: string;
                     payload: [number, number, number, ...number[]];
                 };
+                received.push(message);
                 if (message.event === "operations") {
+                    [rendererID] = message.payload;
                     names.push(...stringTable(message.payload));
                 }
             });
@@ -69,6 +73,12 @@ const startDevToolsFrontend = async () => {
         port: (server.address() as AddressInfo).port,
         connections,
         attempts: () => attempts,
+        rendererID: () => rendererID,
+        payloads: (event: string) =>
+            received.filter((message) => message.event === event).map(({ payload }) => payload),
+        send: (event: string, payload?: unknown) => {
+            for (const client of sockets.clients) client.send(JSON.stringify({ event, payload }));
+        },
         open: () => {
             isOpen = true;
         },
@@ -1083,5 +1093,186 @@ describe("gtkx dev", () => {
         } finally {
             stopDisplay();
         }
+    });
+
+    it("outlines and picks widgets for React DevTools under gtkx dev --devtools", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        await using frontend = await startDevToolsFrontend();
+        vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
+        frontend.open();
+        const statusPath = join(project.root, "status.json");
+        const pressPath = join(project.root, "press");
+        const unmountPath = join(project.root, "unmount");
+        const highlightClass = "gtkx-devtools-highlight";
+        project.write(
+            "src/probe.tsx",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
+            import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+            import { useEffect, useState } from "react";
+            const buttons = new Map();
+            const clicks = { First: 0, Second: 0 };
+            const captureGestures = (widget) => {
+                const controllers = widget.observeControllers();
+                const gestures = [];
+                for (let position = 0; position < controllers.getNItems(); position += 1) {
+                    const controller = controllers.getItem(position);
+                    if (controller instanceof Gtk.GestureClick && controller.getPropagationPhase() === Gtk.PropagationPhase.CAPTURE) {
+                        gestures.push(controller);
+                    }
+                }
+                return gestures;
+            };
+            const press = (button) => {
+                const window = button.getRoot();
+                const [, bounds] = button.computeBounds(window);
+                let isClaimed = false;
+                for (const gesture of captureGestures(window)) {
+                    gesture.setState = (state) => {
+                        isClaimed ||= state === Gtk.EventSequenceState.CLAIMED;
+                        return true;
+                    };
+                    gesture.emit("pressed", 1, bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2);
+                    delete gesture.setState;
+                }
+                if (!isClaimed) button.emit("clicked");
+            };
+            const buttonProps = (label) => ({
+                label,
+                ref: (button) => {
+                    if (button !== null) buttons.set(label, button);
+                },
+                onClicked: () => {
+                    clicks[label] += 1;
+                },
+            });
+            function First() {
+                return <GtkButton {...buttonProps("First")} />;
+            }
+            function Second() {
+                return <GtkButton {...buttonProps("Second")} />;
+            }
+            export function Probe() {
+                const [hasSecond, setHasSecond] = useState(true);
+                useEffect(() => {
+                    const timer = setInterval(() => {
+                        if (existsSync(${JSON.stringify(pressPath)})) {
+                            press(buttons.get(readFileSync(${JSON.stringify(pressPath)}, "utf8")));
+                            rmSync(${JSON.stringify(pressPath)});
+                        }
+                        if (existsSync(${JSON.stringify(unmountPath)})) setHasSecond(false);
+                        writeFileSync(${JSON.stringify(statusPath)} + ".tmp", JSON.stringify({
+                            captures: captureGestures(buttons.get("First").getRoot()).length,
+                            clicks,
+                            classes: Object.fromEntries([...buttons].map(([label, button]) => [label, button.getCssClasses()])),
+                        }));
+                        renameSync(${JSON.stringify(statusPath)} + ".tmp", ${JSON.stringify(statusPath)});
+                    }, 50);
+                    return () => clearInterval(timer);
+                }, []);
+                return <GtkBox><First />{hasSecond ? <Second /> : null}</GtkBox>;
+            }`,
+        );
+        project.write(
+            "src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            import { Probe } from "./probe.tsx";
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow><Probe /></AdwApplicationWindow>
+                </AdwApplication>
+            );`,
+        );
+        const status = () =>
+            JSON.parse(readFileSync(statusPath, "utf8")) as {
+                captures: number;
+                clicks: Record<string, number>;
+                classes: Record<string, string[]>;
+            };
+        const highlight = (id: number) => {
+            frontend.send("highlightHostInstance", {
+                id,
+                rendererID: frontend.rendererID(),
+                displayName: null,
+                hideAfterTimeout: false,
+                openBuiltinElementsPanel: false,
+                scrollIntoView: false,
+            });
+        };
+        const outlined: Record<string, unknown> = {
+            First: expect.not.arrayContaining([highlightClass]),
+            Second: expect.arrayContaining([highlightClass]),
+        };
+        const plain: Record<string, unknown> = {
+            First: expect.not.arrayContaining([highlightClass]),
+            Second: expect.not.arrayContaining([highlightClass]),
+        };
+
+        const pick = async (label: string) => {
+            const picks = frontend.payloads("stopInspectingHost").length;
+            frontend.send("startInspectingHost", false);
+            await expect.poll(() => status().captures, { timeout: 30_000 }).toBeGreaterThan(0);
+            project.write("press", label);
+            await expect
+                .poll(() => frontend.payloads("stopInspectingHost"), { timeout: 30_000 })
+                .toHaveLength(picks + 1);
+            await expect.poll(() => status().captures, { timeout: 30_000 }).toBe(0);
+            expect(frontend.payloads("selectElement")).toHaveLength(picks + 1);
+            frontend.send("inspectElement", {
+                id: frontend.payloads("selectElement").at(-1),
+                rendererID: frontend.rendererID(),
+                requestID: picks,
+                forceFullData: true,
+                path: null,
+            });
+            await expect.poll(() => frontend.payloads("inspectedElement"), { timeout: 30_000 }).toHaveLength(picks + 1);
+            const [inspected] = frontend.payloads("inspectedElement").slice(-1) as [
+                { value: { owners: { id: number; displayName: string }[] } },
+            ];
+            return inspected.value.owners;
+        };
+        const ownerID = (owners: { id: number; displayName: string }[], label: string): number =>
+            owners.find(({ displayName }) => displayName.includes(label))?.id ?? -1;
+
+        await withSession(
+            "dev",
+            project.root,
+            statusPath,
+            async () => {
+                await expect
+                    .poll(() => frontend.connections, { timeout: 30_000 })
+                    .toEqual([expect.arrayContaining([expect.stringContaining("Second")])]);
+
+                const owners = await pick("Second");
+                expect(owners.map(({ displayName }) => displayName).join(" ")).toContain("Second");
+                expect(owners.map(({ displayName }) => displayName).join(" ")).not.toContain("First");
+                expect(frontend.payloads("stopInspectingHost")).toEqual([true]);
+                expect(status().clicks).toEqual({ First: 0, Second: 0 });
+
+                highlight(ownerID(owners, "Second"));
+                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(plain);
+
+                project.write("press", "Second");
+                await expect.poll(() => status().clicks, { timeout: 30_000 }).toEqual({ First: 0, Second: 1 });
+
+                highlight(ownerID(owners, "Second"));
+                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
+                frontend.close();
+                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(plain);
+
+                frontend.open();
+                await expect.poll(() => frontend.connections, { timeout: 30_000 }).toHaveLength(2);
+                const reconnected = await pick("Second");
+                highlight(ownerID(reconnected, "Second"));
+                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
+                project.write("unmount", "");
+                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(plain);
+            },
+            ["--devtools"],
+        );
     });
 });

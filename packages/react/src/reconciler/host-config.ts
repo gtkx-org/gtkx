@@ -63,6 +63,17 @@ type Container = RootElement | GObject.Object;
 
 type HostContext = { isParentOwned: boolean };
 
+/**
+ * The translation between host instances and the objects they create, which the renderer hands React DevTools as
+ * `rendererConfig` in development so a development tool can highlight and pick widgets.
+ */
+type InspectionConfig = {
+    /** The object a host instance created, or `null` when it creates none. */
+    getObjectForInstance: (instance: AnyNode) => GObject.Object | null;
+    /** The host instance the renderer keeps for an object, or `null` when it keeps none. */
+    getInstanceForObject: (object: GObject.Object) => AnyNode | null;
+};
+
 type PriorityTracker = {
     get: () => number;
     set: (priority: number) => void;
@@ -76,6 +87,11 @@ const containerNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
 const controlledRestore = { isScheduled: false };
+
+const inspectionConfig: InspectionConfig = {
+    getObjectForInstance: (instance) => (instance.kind === ELEMENT_KIND ? instance.object : null),
+    getInstanceForObject: (object) => containerNodes.get(object) ?? null,
+};
 
 const hostConfig = {
     rendererPackageName: "@gtkx/react",
@@ -196,7 +212,7 @@ const hostConfig = {
     waitForCommitToBeReady: (): null => null,
     getSuspendedCommitReason: (): null => null,
     NotPendingTransition: null,
-    extraDevToolsConfig: null,
+    extraDevToolsConfig: process.env.NODE_ENV === "production" ? null : inspectionConfig,
     bindToConsole: (): (() => void) => () => undefined,
     HostTransitionContext: createContext(null),
 };
@@ -410,4 +426,4 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     return node;
 };
 
-export { reconciler, type Container };
+export { reconciler, type Container, type InspectionConfig };
