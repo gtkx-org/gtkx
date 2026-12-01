@@ -1,4 +1,4 @@
-import { ToastProvider } from "@gtkx/components";
+import { ToastOverlay, ToastProvider } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -14,14 +14,13 @@ import {
     AdwSidebarSection,
     AdwSpinnerPaintable,
     AdwStatusPage,
-    AdwToastOverlay,
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
 import { GtkMenuButton, GtkSearchBar, GtkSearchEntry, GtkStringFilter, GtkToggleButton } from "@gtkx/jsx/gtk";
 import { quit } from "@gtkx/react";
 import { getClassType } from "@gtkx/runtime";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DemoProvider } from "./context.js";
 import { AppAboutDialog } from "./dialogs/about.js";
 import { PreferencesDialog } from "./dialogs/preferences.js";
@@ -36,11 +35,6 @@ const collapseCondition = Adw.BreakpointCondition.parse("max-width: 500sp");
 const MainWindow = ({ onClose }: { onClose: () => void }) => {
     const [window, setWindow] = useState<Adw.ApplicationWindow | null>(null);
     const [toastOverlay, setToastOverlay] = useState<Adw.ToastOverlay | null>(null);
-    const toastOverlayRef = useRef<Adw.ToastOverlay | null>(null);
-    const receiveToastOverlay = useCallback((overlay: Adw.ToastOverlay | null) => {
-        toastOverlayRef.current = overlay;
-        setToastOverlay(overlay);
-    }, []);
     const [sidebar, setSidebar] = useState<Adw.Sidebar | null>(null);
     const [collapsed, setCollapsed] = useState(false);
     const [showContent, setShowContent] = useState(false);
@@ -55,7 +49,7 @@ const MainWindow = ({ onClose }: { onClose: () => void }) => {
     const Page = active?.component;
 
     return (
-        <ToastProvider overlayRef={toastOverlayRef}>
+        <ToastProvider>
             <DemoProvider toastOverlay={toastOverlay} devel={devel} setDevel={setDevel}>
                 <AdwApplicationWindow
                     ref={setWindow}
@@ -90,7 +84,7 @@ const MainWindow = ({ onClose }: { onClose: () => void }) => {
                         </>
                     }
                 >
-                    <AdwToastOverlay ref={receiveToastOverlay}>
+                    <ToastOverlay ref={setToastOverlay}>
                         <AdwNavigationSplitView
                             minSidebarWidth={220}
                             collapsed={collapsed}
@@ -215,7 +209,7 @@ const MainWindow = ({ onClose }: { onClose: () => void }) => {
                                 {Page && <Page key={activeId} />}
                             </AdwNavigationPage>
                         </AdwNavigationSplitView>
-                    </AdwToastOverlay>
+                    </ToastOverlay>
                     {dialog === "preferences" && <PreferencesDialog onClose={() => setDialog(null)} />}
                     {dialog === "shortcuts" && <ShortcutsDialog onClose={() => setDialog(null)} />}
                     {dialog === "about" && <AppAboutDialog onClose={() => setDialog(null)} />}

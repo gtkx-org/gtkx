@@ -331,9 +331,15 @@ type ToastController = {
 
 /** Props for {@link ToastProvider}. */
 type ToastProviderProps = {
-    /** Ref also given to the `AdwToastOverlay` the toasts appear over. */
-    overlayRef: RefObject<Adw.ToastOverlay | null>;
-    /** Subtree whose `useToast` calls target that overlay. */
+    /**
+     * Ref also given to the `AdwToastOverlay` the toasts appear over, used while no {@link ToastOverlay} is
+     * rendered.
+     *
+     * @deprecated Since 2.1. Render {@link ToastOverlay} in place of `AdwToastOverlay` and pass no ref. Removed
+     * in 3.0.
+     */
+    overlayRef?: RefObject<Adw.ToastOverlay | null> | undefined;
+    /** Subtree whose `useToast` calls target the overlay rendered inside it. */
     children?: ReactNode | undefined;
 };
 

@@ -1,9 +1,6 @@
-import { ToastProvider, useToast } from "@gtkx/components";
-import type * as Adw from "@gtkx/gi/adw";
+import { ToastOverlay, ToastProvider, useToast } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwToastOverlay } from "@gtkx/jsx/adw";
 import { GtkButton } from "@gtkx/jsx/gtk";
-import { useRef } from "react";
 
 const NotifyButton = () => {
     const toast = useToast();
@@ -20,14 +17,10 @@ const NotifyButton = () => {
     );
 };
 
-export const Notifications = () => {
-    const overlayRef = useRef<Adw.ToastOverlay | null>(null);
-
-    return (
-        <ToastProvider overlayRef={overlayRef}>
-            <AdwToastOverlay ref={overlayRef}>
-                <NotifyButton />
-            </AdwToastOverlay>
-        </ToastProvider>
-    );
-};
+export const Notifications = () => (
+    <ToastProvider>
+        <ToastOverlay>
+            <NotifyButton />
+        </ToastOverlay>
+    </ToastProvider>
+);
