@@ -37,6 +37,8 @@
         "packages/native/tools/scheduler-benchmark.ts",
         "scripts/compute-environment-hash.ts",
         "scripts/check-unused-code.ts",
+        "scripts/smoke-bun-deno.ts",
+        "scripts/smoke-bun-deno-glib.ts",
         "packages/e2e/tests/helpers/native-fixtures.ts",
         "packages/e2e/tests/helpers/native-fixtures-compile.ts",
         "scripts/release/changelog-renderer.ts",

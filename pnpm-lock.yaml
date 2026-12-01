@@ -241,6 +241,9 @@ importers:
       '@gtkx/utils':
         specifier: workspace:*
         version: link:packages/utils
+      '@gtkx/vitest':
+        specifier: workspace:*
+        version: link:packages/vitest
       '@nx/eslint':
         specifier: ^24.1.0
         version: 24.1.0(@babel/traverse@7.29.8(supports-color@7.2.0))(@swc/core@1.16.22)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(nx@24.1.0(@swc/core@1.16.22)(@typescript/typescript6@6.0.2))(supports-color@7.2.0)

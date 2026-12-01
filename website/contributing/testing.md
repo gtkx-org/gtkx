@@ -40,7 +40,7 @@ The React suite covers the `GtkDragSource` `icon` prop but has no case for a liv
 
 ## CI verification and failure reproduction
 
-Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint`, `test` in separate jobs for the CLI, codegen and the remaining projects, and `test-asan` with `e2e`. The job containers allow nested namespaces and mounts needed by WebKit's Bubblewrap sandbox. A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
+Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint`, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, and the [Bun and Deno smoke run](#bun-and-deno). The job containers allow nested namespaces and mounts needed by WebKit's Bubblewrap sandbox. A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
 
 Package `test` targets run integration and unit tests. The `@gtkx/e2e:e2e` target runs the React suite and depends on `@gtkx/native:test-asan`, which runs the sanitized native suite once. Native tests have no ordinary unsanitized test target. Nx prepares prerequisite builds and generated bindings and caches each suite.
 
@@ -98,6 +98,14 @@ Package suites use `@gtkx/vitest` directly. The React integration suite and the 
 ## Consumer and packaging checks
 
 The CLI suite creates temporary projects and exercises development, builds, and deployment through the command parser. These projects link built workspace packages; they do not validate installation from a registry. The codegen suite likewise checks generated imports in temporary consumers linked to the workspace.
+
+### Bun and Deno
+
+The `hello-world:smoke-bun-deno` target builds the example and runs [`scripts/smoke-bun-deno.ts`](https://github.com/gtkx-org/gtkx/blob/main/scripts/smoke-bun-deno.ts) in a private headless display, once with Bun and once with Deno. On each runtime a GLib check must dispatch an idle and a timeout source, then an idle that a JavaScript timer attaches while GLib waits, and exit on its own with status 0. The built app must open its window, exit with status 0 once the compositor closes it, and end on `SIGTERM`. CI runs it in its own job with the Bun and Deno versions pinned in the CI image. No other target needs Bun or Deno; to run the smoke locally, put both on `PATH`:
+
+```bash
+pnpm exec nx run hello-world:smoke-bun-deno
+```
 
 The `tutorial/` application consumes registry packages outside the workspace. Run its typecheck and application tests from that directory when validating a published release. For package-resolution or publication changes, also verify an ordinary project using the packaged artifacts; a workspace build alone cannot establish that those artifacts install and run correctly.
 
