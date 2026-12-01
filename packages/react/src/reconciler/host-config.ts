@@ -14,7 +14,10 @@ import {
     assertPropsCanChange,
     discardAccessible,
     flushAccessible,
+    flushControlledProps,
     flushDependentProps,
+    hasControlledChanges,
+    restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
 import { releaseFocus } from "./focus.js";
@@ -25,6 +28,7 @@ import {
     createElementNode,
     createPropNode,
     createTextNode,
+    type Dispatch,
     ELEMENT_KIND,
     type ElementNode,
     type Instance,
@@ -71,6 +75,7 @@ const PARENT_OWNED_CONTEXT: HostContext = { isParentOwned: true };
 const containerNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
+const controlledRestore = { isScheduled: false };
 
 const hostConfig = {
     rendererPackageName: "@gtkx/react",
@@ -115,6 +120,7 @@ const hostConfig = {
     prepareForCommit: (): null => null,
     resetAfterCommit: (): void => {
         flushDependentProps();
+        flushControlledProps();
         flushTextHosts();
         flushAccessible();
         flushStyles();
@@ -218,6 +224,23 @@ function createPriorityTracker(): PriorityTracker {
         },
     };
 }
+
+const restoreAfterEvent = (): void => {
+    controlledRestore.isScheduled = false;
+    reconciler.flushSyncWork();
+    restoreControlledProps();
+};
+
+const dispatchEvent: Dispatch = (fn) => {
+    const result = priority.withDiscrete(fn);
+
+    if (hasControlledChanges() && !controlledRestore.isScheduled) {
+        controlledRestore.isScheduled = true;
+        queueMicrotask(restoreAfterEvent);
+    }
+
+    return result;
+};
 
 const isRunningApplication = (object: GObject.Object): boolean =>
     object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote();
@@ -339,7 +362,7 @@ const adoptContainer = (container: GObject.Object): ElementNode => {
         throw new Error("Cannot adopt a container whose GType has no registered name");
     }
 
-    return createElementNode(name, container, priority.withDiscrete, null);
+    return createElementNode(name, container, dispatchEvent, null);
 };
 
 const getOrCreateContainerNode = (container: GObject.Object): ElementNode =>
@@ -376,7 +399,7 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     }
 
     const routedObjects = constructOnlyRoutedObjects(type, props);
-    const node = resolveElementNode(type, props, priority.withDiscrete, routedObjects, isParentOwned);
+    const node = resolveElementNode(type, props, dispatchEvent, routedObjects, isParentOwned);
 
     if (node.kind === ELEMENT_KIND) {
         containerNodes.set(node.object, node);

@@ -2,15 +2,27 @@ import gtkx from "@gtkx/cli/vitest-plugin";
 import { defineConfig, mergeConfig } from "vitest/config";
 import { sourceResolveConfig } from "../../vitest.config.base.js";
 
-export default mergeConfig(
-    sourceResolveConfig,
-    defineConfig({
-        plugins: [...gtkx()],
-        test: {
-            name: "react-e2e",
-            include: ["tests/react/**/*.test.tsx"],
-            setupFiles: ["./tests/setup.ts"],
-            execArgv: ["--expose-gc"],
-        },
-    }),
-);
+const CONTROLLED_RESTORE_TESTS = "tests/react/controlled-restore.test.tsx";
+
+const project = (name: string, include: string[], configFile?: string) =>
+    mergeConfig(
+        sourceResolveConfig,
+        defineConfig({
+            plugins: [...gtkx({ configFile })],
+            test: {
+                name,
+                include,
+                setupFiles: ["./tests/setup.ts"],
+                execArgv: ["--expose-gc"],
+            },
+        }),
+    );
+
+export default defineConfig({
+    test: {
+        projects: [
+            project("react-e2e", ["tests/react/**/*.test.tsx"]),
+            project("react-e2e-controlled-restore", [CONTROLLED_RESTORE_TESTS], "gtkx.controlled-restore.config.ts"),
+        ],
+    },
+});

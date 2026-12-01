@@ -22,6 +22,7 @@ const renderConfigModule = (config: ResolvedConfig, localeDir: string | null = n
         `export const localeDir = ${JSON.stringify(localeDir)};`,
         `export const resourceBasePath = ${JSON.stringify(resourceBasePath(config.applicationId))};`,
         `export const userEventSignals = ${JSON.stringify(config.userEventSignals)};`,
+        `export const future = ${JSON.stringify(config.future)};`,
         config.elements === null
             ? `export const elements = ${lazyJson};`
             : `export const elements = mergeElementConfigs(__elementBehaviors, ${lazyJson});`,

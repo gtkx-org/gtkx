@@ -10,6 +10,8 @@ declare module "virtual:gtkx-config" {
      * `notify` is blocked only for the property being written.
      */
     export const userEventSignals: import("@gtkx/config").ResolvedConfig["userEventSignals"];
+    /** The `future` flags from `gtkx.config.ts`, each resolved to whether it is on. */
+    export const future: import("@gtkx/config").ResolvedConfig["future"];
     /** The element configuration the project's `gtkx.config.ts` contributes, keyed by GLib type name. */
     export const elements: Record<string, import("@gtkx/react/config").ElementConfig>;
 }
