@@ -1,5 +1,4 @@
 import { defineStatics } from "@gtkx/runtime/internal";
-import type { Error as GLibError } from "../../glib/overrides/error.js";
 import { DialogError as GeneratedDialogError } from "../gtk.js";
 
 type DialogError = GeneratedDialogError;
@@ -13,10 +12,10 @@ type DialogErrorDomain = typeof GeneratedDialogError & {
      * @param error a value caught from a dialog call
      * @returns whether `error` is a `Gtk.DialogError` with the code `DISMISSED` or `CANCELLED`
      */
-    isDismissal: (error: unknown) => error is GLibError;
+    isDismissal: (error: unknown) => boolean;
 };
 
-const isDismissal = (error: unknown): error is GLibError =>
+const isDismissal = (error: unknown): boolean =>
     error instanceof GeneratedDialogError &&
     (error.code === GeneratedDialogError.DISMISSED || error.code === GeneratedDialogError.CANCELLED);
 

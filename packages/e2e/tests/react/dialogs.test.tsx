@@ -23,7 +23,7 @@ import { rootElement } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef, useState } from "react";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { expectDialogModalProp, expectDialogTitleTracksProp } from "../helpers/dialog-button-render.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
@@ -917,5 +917,13 @@ describe("Gtk.DialogError.isDismissal", () => {
         expect(Gtk.DialogError.isDismissal(failure)).toBe(false);
         expect(Gtk.DialogError.isDismissal(cancelledIo)).toBe(false);
         expect(Gtk.DialogError.isDismissal(new Error("dismissed"))).toBe(false);
+    });
+
+    it("leaves an error that is not a dismissal typed as it was", () => {
+        const failure = new GLib.Error(Gtk.DialogError, Gtk.DialogError.FAILED, "failed");
+
+        if (!Gtk.DialogError.isDismissal(failure)) {
+            expectTypeOf(failure).toEqualTypeOf<GLib.Error>();
+        }
     });
 });
