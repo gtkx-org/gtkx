@@ -76,7 +76,7 @@ Create objects and place children with JSX rather than through refs, so GTKX man
 
 ### Objects a parent owns
 
-Some parents create an object themselves and keep it for their whole lifetime, such as an application's style manager or a source view's completion. The read-only property that holds it accepts an element of its class. GTKX adopts the parent's instance instead of constructing one, applies the element's props and handlers to it, and updates them on each render:
+Some parents create an object themselves and keep it for their whole lifetime, such as an application's style manager or a source view's completion. The read-only property that holds it accepts an element of its class. GTKX adopts the parent's instance instead of constructing one, applies the element's props and handlers to it once React commits the element, and updates them on each render:
 
 ```tsx
 import * as Adw from "@gtkx/gi/adw";
@@ -95,7 +95,7 @@ export const App = ({ dark }: { dark: boolean }) => (
 );
 ```
 
-The element's ref receives the parent's instance. Removing a prop from the element restores that property's default, as on any element. Removing the element, or unmounting the parent, disconnects its handlers and leaves the object to the parent with the values it last had, as a GtkBuilder `internal-child` does.
+The element's ref receives the parent's instance. Removing a prop from the element restores that property's default, as on any element. Removing the element, or unmounting the parent, disconnects its handlers and leaves the object to the parent with the values the element set, as a GtkBuilder `internal-child` does. Objects that JSX created for the element's props belong to React rather than to the parent, so they go with their elements: the property that held one is cleared, as when the element stops passing that prop.
 
 The object already exists, so passing a construct-only prop throws, and so does an element of a class the property does not hold. The element reference describes which props take a parent-owned object.
 
