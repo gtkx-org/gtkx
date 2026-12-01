@@ -59,6 +59,15 @@ const currentText = (object: GObject.Object): string | null => {
 const hasSameText = (object: GObject.Object, prop: string, value: unknown): boolean =>
     prop === TEXT_PROP && typeof value === "string" && currentText(object) === value;
 
+/** Writes `text` to `editable`, keeping its cursor and selection within the text it then holds. */
+const writeEditableText = (editable: Gtk.Editable, text: string): void => {
+    const cursor = editable.cursorPosition;
+    const bound = editable.selectionBound;
+    editable.text = text;
+    const length = charLength(editable.text);
+    editable.selectRegion(Math.min(bound, length), Math.min(cursor, length));
+};
+
 const contentTextLength = (node: ContentChild): number => {
     if (node.kind === TEXT_KIND) {
         return charLength(node.text);
@@ -434,6 +443,7 @@ export {
     textRestrictionError,
     bufferText,
     hasSameText,
+    writeEditableText,
     canAcceptText,
     isContentPaintableProp,
     markTextDirty,

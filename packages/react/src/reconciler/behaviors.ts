@@ -6,7 +6,7 @@ import { isDeepEqual, pickBy } from "@gtkx/utils";
 import { typeInfoFor } from "./metadata.js";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import { applyWrite } from "./signals.js";
-import { hasSameText } from "./text.js";
+import { hasSameText, TEXT_PROP, writeEditableText } from "./text.js";
 
 type SlotDetachInfo<C extends GObject.Object> = Omit<DetachInfo, "remaining"> & { remaining: readonly C[] };
 
@@ -285,14 +285,11 @@ const keyedList = <P extends GObject.Object, I>(prop: string, hooks: KeyedListHo
     },
 });
 
-const controlledText = (prop: string): ElementBehavior =>
-    value(prop, (object, next) => {
-        if (!hasSameText(object, prop, next)) {
-            applyWrite(prop, () => {
-                Reflect.set(object, prop, next);
-            });
-        }
-    });
+const controlledText: ElementBehavior<Gtk.Editable> = value<Gtk.Editable, string>(TEXT_PROP, (editable, next) => {
+    if (!hasSameText(editable, TEXT_PROP, next)) {
+        writeEditableText(editable, next);
+    }
+});
 
 const childSetterSlot = <P extends ChildSetter>(accepts?: (parent: P) => boolean): ElementBehavior<P> =>
     holdingOneChild(

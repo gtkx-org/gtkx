@@ -17,7 +17,7 @@ import {
     GtkSwitch,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { act, render, screen, type TypeOptions, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
@@ -36,6 +36,8 @@ type ControlledCase<V> = {
 const accept = <V,>(proposed: V): V => proposed;
 const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => current;
 const ignoreChange = (): void => undefined;
+const upperCase = (proposed: unknown): string => String(proposed).toUpperCase();
+const digitsOnly = (proposed: unknown): string => String(proposed).replaceAll(/\D/g, "");
 
 const STRINGS = ["Red", "Green", "Blue"];
 const TABS = ["First", "Second", "Third"];
@@ -218,6 +220,18 @@ const changeField = async <V,>(testCase: ControlledCase<V>, initial: V | undefin
     return testCase.read();
 };
 
+const typeIntoEntry = async (
+    initial: string,
+    answer: Answer<boolean | number | string> | null,
+    text: string,
+    options?: TypeOptions,
+): Promise<Gtk.Entry> => {
+    await renderField(ENTRY_TEXT, initial, answer);
+    await userEvent.type(mounted(entryRef), text, options);
+
+    return mounted(entryRef);
+};
+
 const Toggle = ({ active }: { active?: boolean }): ReactNode => (
     <GtkCheckButton ref={checkRef} label="Check" active={active} />
 );
@@ -283,6 +297,34 @@ describe("controlled props", () => {
             expect(testCase.read()).not.toBe(before);
         });
     });
+
+    describe("GtkEntry cursor", () => {
+        it("stays after the text a handler transforms", async () => {
+            const entry = await typeIntoEntry("ab", upperCase, "xy");
+            expect(entry.getText()).toBe("ABXY");
+            expect(entry.getPosition()).toBe(4);
+        });
+
+        it("stays within the text a handler filters", async () => {
+            const entry = await typeIntoEntry("", digitsOnly, "1a2");
+            expect(entry.getText()).toBe("12");
+            expect(entry.getPosition()).toBe(2);
+        });
+
+        it("stays where the user typed when the handler renders the typed text", async () => {
+            const entry = await typeIntoEntry("ac", accept, "b", { initialSelectionStart: 1 });
+            expect(entry.getText()).toBe("abc");
+            expect(entry.getPosition()).toBe(2);
+        });
+
+        it("keeps a selection and its direction when the app renders new text", async () => {
+            const { rerender } = await render(<GtkEntry ref={entryRef} text="hello world" />);
+            mounted(entryRef).selectRegion(5, 0);
+            await rerender(<GtkEntry ref={entryRef} text="HELLO WORLD" />);
+            expect(mounted(entryRef).cursorPosition).toBe(0);
+            expect(mounted(entryRef).selectionBound).toBe(5);
+        });
+    });
 });
 
 describe.runIf(future.v3ControlledRestore)("controlled props with future.v3ControlledRestore", () => {
@@ -311,7 +353,13 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
     });
 
     it("shows the text a handler transforms the change into", async () => {
-        expect(await changeField(ENTRY_TEXT, "ab", (proposed) => String(proposed).toUpperCase())).toBe("ABX");
+        expect(await changeField(ENTRY_TEXT, "ab", upperCase)).toBe("ABX");
+    });
+
+    it("keeps the cursor where the user left it when the handler ignores the change", async () => {
+        const entry = await typeIntoEntry("ab", null, "x");
+        expect(entry.getText()).toBe("ab");
+        expect(entry.getPosition()).toBe(2);
     });
 
     it("restores a slider whose handler rounds the change back to the rendered value", async () => {

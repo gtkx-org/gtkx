@@ -35,7 +35,14 @@ import {
     settleQueuedNotifies,
 } from "./signals.js";
 import { updateStyle } from "./style.js";
-import { bufferText, hasSameText, isContentPaintableProp, markTextDirty, TEXT_PROP } from "./text.js";
+import {
+    bufferText,
+    hasSameText,
+    isContentPaintableProp,
+    markTextDirty,
+    TEXT_PROP,
+    writeEditableText,
+} from "./text.js";
 
 type PropDelta = { name: string; value: unknown; prevValue: unknown };
 type BehaviorUpdateContext = { target: SignalTarget; prev: Props; next: Props; consumed: Set<string> };
@@ -148,7 +155,11 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
     }
 
     applyWrite(name, () => {
-        Reflect.set(object, name, coerceObjectProperty(object, name, value));
+        if (name === TEXT_PROP && object instanceof Gtk.Editable && typeof value === "string") {
+            writeEditableText(object, value);
+        } else {
+            Reflect.set(object, name, coerceObjectProperty(object, name, value));
+        }
     });
 };
 
