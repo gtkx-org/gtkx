@@ -298,9 +298,8 @@ const isReactElementProp = (library: Library, property: GirProperty): boolean =>
 };
 
 /**
- * Whether a read-only property holds a non-widget object its owner keeps for its whole lifetime, which JSX
- * configures through an element of the property's class: its getter returns a non-null object without
- * transferring ownership.
+ * Whether a read-only property holds a non-widget object its owner keeps, which JSX configures through an
+ * element of the property's class: its getter returns a non-null object without transferring ownership.
  */
 const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirProperty): boolean => {
     const getter = declaring.methods.find((method) => method.name === property.getter);

@@ -1,6 +1,7 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runtime";
+import { getObjectProperty } from "@gtkx/runtime/internal";
 import { createLogger, drain, indexBeforeOrEnd, type Logger } from "@gtkx/utils";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import { applyAdoptedProps, discardAccessible, placeDependingProps, propChangeError } from "./apply-props.js";
@@ -439,15 +440,15 @@ const parentOwnedConstructOnlyError = (parent: ElementNode, slot: string, node: 
     );
 
 const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: string, node: LazyNode): void => {
-    const object: unknown = Reflect.get(parent.object, slot);
+    const object = getObjectProperty(parent.object, slot);
 
     if (!(object instanceof GObject.Object) || !typeIsA(getInstanceType(object), typeFromName(node.typeName))) {
         throw parentOwnedClassError(parent, slot, node);
     }
 
-    const { constructOnly } = typeInfoFor(node.typeName);
+    const { constructOnly, declaredConstructOnly } = typeInfoFor(node.typeName);
     const constructOnlyProp = Object.keys(node.props).find(
-        (name) => constructOnly.has(name) && node.props[name] !== undefined,
+        (name) => (constructOnly.has(name) || declaredConstructOnly.has(name)) && node.props[name] !== undefined,
     );
 
     if (constructOnlyProp !== undefined) {
