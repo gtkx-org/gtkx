@@ -186,6 +186,30 @@ describe("render - toast", () => {
         expect(await within(mounted(first)).findByText("On first")).toBeVisible();
     });
 
+    it("keeps targeting the overlay mounted last when an earlier one gets a new ref", async () => {
+        const second = createRef<Adw.ToastOverlay>();
+        const captured: { controller: ToastController | null } = { controller: null };
+        const draw = (firstRef: (overlay: Adw.ToastOverlay | null) => void): ReactNode => (
+            <ToastProvider>
+                <Probe
+                    onController={(controller) => {
+                        captured.controller = controller;
+                    }}
+                />
+                <ToastOverlay ref={firstRef}>
+                    <GtkLabel>first</GtkLabel>
+                </ToastOverlay>
+                <ToastOverlay ref={second}>
+                    <GtkLabel>second</GtkLabel>
+                </ToastOverlay>
+            </ToastProvider>
+        );
+        const { rerender } = await render(draw(() => undefined));
+        await rerender(draw(() => undefined));
+        captured.controller?.show({ title: "Still on second" });
+        expect(await within(mounted(second)).findByText("Still on second")).toBeVisible();
+    });
+
     it("still shows toasts on the overlay a deprecated overlayRef names", async () => {
         const overlayRef = createRef<Adw.ToastOverlay>();
         const captured: { controller: ToastController | null } = { controller: null };

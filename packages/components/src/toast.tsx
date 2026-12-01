@@ -1,13 +1,15 @@
 import type { AdwToastOverlayProps } from "@gtkx/jsx/adw";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import { AdwToastOverlay } from "@gtkx/jsx/adw";
 import { useLatestRef, useMergedRef } from "@gtkx/react/internal";
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ToastController, ToastOptions, ToastProviderProps } from "./types.js";
 
+type OverlayRef = RefObject<Adw.ToastOverlay | null>;
+
 type ToastTarget = {
-    register: (overlay: Adw.ToastOverlay) => () => void;
+    mount: (overlayRef: OverlayRef) => () => void;
     overlay: () => Adw.ToastOverlay | null;
 };
 
@@ -47,20 +49,23 @@ const buildToast = (options: ToastOptions): Adw.Toast => {
  * go to the one mounted last.
  */
 function ToastProvider({ overlayRef, children }: ToastProviderProps): ReactNode {
-    const [overlays] = useState<Adw.ToastOverlay[]>(() => []);
+    const [mounted] = useState<OverlayRef[]>(() => []);
     const fallback = useLatestRef(overlayRef);
     const target = useMemo<ToastTarget>(
         () => ({
-            register: (overlay) => {
-                overlays.push(overlay);
+            mount: (mountedRef) => {
+                mounted.push(mountedRef);
 
                 return () => {
-                    overlays.splice(overlays.indexOf(overlay), 1);
+                    mounted.splice(mounted.indexOf(mountedRef), 1);
                 };
             },
-            overlay: () => overlays.at(-1) ?? fallback.current?.current ?? null,
+            overlay: () =>
+                mounted.findLast((mountedRef) => mountedRef.current !== null)?.current ??
+                fallback.current?.current ??
+                null,
         }),
-        [overlays, fallback],
+        [mounted, fallback],
     );
 
     return <ToastContext.Provider value={target}>{children}</ToastContext.Provider>;
@@ -71,17 +76,12 @@ function ToastProvider({ overlayRef, children }: ToastProviderProps): ReactNode 
  * callers then show their toasts over its content.
  */
 function ToastOverlay({ ref, ...props }: AdwToastOverlayProps): ReactNode {
-    const { register } = useToastTarget("ToastOverlay");
-    const unregister = useRef<(() => void) | null>(null);
-    const attach = useCallback(
-        (overlay: Adw.ToastOverlay | null) => {
-            unregister.current?.();
-            unregister.current = overlay === null ? null : register(overlay);
-        },
-        [register],
-    );
+    const { mount } = useToastTarget("ToastOverlay");
+    const overlayRef = useRef<Adw.ToastOverlay | null>(null);
 
-    return <AdwToastOverlay ref={useMergedRef(ref, attach)} {...props} />;
+    useLayoutEffect(() => mount(overlayRef), [mount]);
+
+    return <AdwToastOverlay ref={useMergedRef(ref, overlayRef)} {...props} />;
 }
 
 /** Returns a {@link ToastController} that shows and dismisses toasts on the nearest provider's overlay. */
