@@ -73,7 +73,7 @@ The CLI supervises its application runner, forwards shutdown signals, and forces
 
 ## Event-loop scheduling
 
-Runtime controls initialization order and supplies the dispatch budget, as [GLib inside Node's event loop](/contributing/native-runtime#glib-inside-node-s-event-loop) describes. Native validates the budget before initialization and retains GLib context ownership, readiness storage, libuv handle reconciliation and close callbacks, N-API callback/error scopes, thread confinement, and unconditional teardown. Its cleanup hooks still run when worker termination prevents JavaScript cleanup.
+Runtime controls initialization order and supplies the dispatch budget, as [GLib inside Node's event loop](/contributing/native-runtime#glib-inside-node-s-event-loop) describes. Native validates the budget before initialization and retains GLib context ownership, readiness storage, libuv handle reconciliation and close callbacks or the Node-API backend's helper thread, N-API callback/error scopes, thread confinement, and unconditional teardown. Its cleanup hooks still run when worker termination prevents JavaScript cleanup.
 
 The [scheduler benchmark](https://github.com/gtkx-org/gtkx/blob/main/packages/native/tools/scheduler-benchmark.ts) compares native scheduling with a copied readiness snapshot and a JavaScript callback per cycle. Run `node packages/native/tools/scheduler-benchmark.ts` from the repository root. It measures per-cycle copy and callback overhead. Use application-level latency measurements as well when evaluating changes to the scheduling boundary.
 

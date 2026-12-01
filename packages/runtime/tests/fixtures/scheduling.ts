@@ -87,6 +87,21 @@ const runTimeout = async (): Promise<void> => {
     process.stdout.write(JSON.stringify(events));
 };
 
+const runLate = async (): Promise<void> => {
+    const { idle, quit } = await runtime();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const done = completion();
+    setTimeout(() => {
+        idle(0, () => {
+            done.resolve();
+            return false;
+        });
+    }, 0);
+    await done.promise;
+    quit();
+    process.stdout.write("DISPATCHED");
+};
+
 const runThrowing = async (): Promise<void> => {
     const { idle, quit } = await runtime();
     const errors: string[] = [];
@@ -290,6 +305,8 @@ if (mode === "budget") {
     await runBudget();
 } else if (mode === "timeout") {
     await runTimeout();
+} else if (mode === "late") {
+    await runLate();
 } else if (mode === "throwing") {
     await runThrowing();
 } else if (mode === "quit") {

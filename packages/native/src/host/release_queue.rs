@@ -182,6 +182,7 @@ pub(crate) fn defer(work: impl FnOnce() + 'static) {
     );
     source.attach(Some(&glib::MainContext::default()));
     LOCAL.with_borrow_mut(|queue| queue.source = Some(source));
+    crate::runloop::request_dispatch();
 }
 
 /// Runs the cleanup already queued on this thread now instead of on the next idle iteration, so it
