@@ -22,6 +22,7 @@ import { gtkxGlobalStyles } from "../vite-plugins/global-styles.js";
 import { gtkxVitePlugins } from "../vite-plugins/index.js";
 import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
 import { type CatalogWrites, createCatalogWrites } from "./catalog-writes.js";
+import { disconnectDevTools } from "./devtools.js";
 
 type DevRunnerDepsOptions = {
     translationDomain: string;
@@ -208,6 +209,7 @@ const createDevRunnerDeps = (
         return startMcpClient(applicationId, loadTesting, reportUncaughtError, options.mcpSocketPath);
     },
     stopMcpClient,
+    disconnectDevTools,
     reportApplicationError: reportMcpApplicationError,
     watchApplicationRegistration,
     watchApplicationShutdown,

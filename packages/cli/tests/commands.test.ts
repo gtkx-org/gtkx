@@ -43,7 +43,7 @@ describe("CLI commands", () => {
             "Unknown option for gtkx mcp init: --global. gtkx mcp init takes --client and --cwd",
         );
         await expect(invoke(["dev", "--cwd", project.root, "--headles", "notes.txt"])).rejects.toThrow(
-            '--headles (did you mean --headless?). gtkx dev takes --cwd, --config, --headless and --size; run "gtkx dev --help" for details. To pass "--headles" to the application, put it after "--"',
+            '--headles (did you mean --headless?). gtkx dev takes --cwd, --config, --headless, --size and --devtools; run "gtkx dev --help" for details. To pass "--headles" to the application, put it after "--"',
         );
         expect(readdirSync(project.root).toSorted()).toEqual(["gtkx.config.ts", "node_modules", "package.json", "src"]);
     });

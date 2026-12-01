@@ -5,6 +5,7 @@ type DevRunnerBootstrap = {
     configFile: string;
     storybookConfig?: string | undefined;
     mcpSocketPath?: string | undefined;
+    devtools?: boolean | undefined;
 };
 
 const DEV_RUNNER_READY = "gtkx:dev-ready";
@@ -17,7 +18,8 @@ const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
         typeof message.configFile !== "string" ||
         message.configFile.length === 0 ||
         (message.storybookConfig !== undefined && typeof message.storybookConfig !== "string") ||
-        (message.mcpSocketPath !== undefined && typeof message.mcpSocketPath !== "string")
+        (message.mcpSocketPath !== undefined && typeof message.mcpSocketPath !== "string") ||
+        (message.devtools !== undefined && typeof message.devtools !== "boolean")
     ) {
         throw new Error("Invalid dev runner startup options");
     }
@@ -27,6 +29,7 @@ const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
         configFile: message.configFile,
         storybookConfig: message.storybookConfig,
         mcpSocketPath: message.mcpSocketPath,
+        devtools: message.devtools,
     };
 };
 

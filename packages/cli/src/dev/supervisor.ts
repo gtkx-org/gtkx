@@ -25,6 +25,7 @@ type SupervisorState = {
     configFile: string;
     storybookConfig: string | undefined;
     mcpSocketPath: string | undefined;
+    devtools: boolean | undefined;
     cwd: string;
     projectCli: string | null;
     args: string[];
@@ -45,6 +46,7 @@ type DevSupervisorOptions = {
     configFile: string;
     storybookConfig?: string | undefined;
     mcpSocketPath?: string | undefined;
+    devtools?: boolean | undefined;
     cwd: string;
     args?: string[] | undefined;
     watch?: DevWatch | undefined;
@@ -121,6 +123,7 @@ const launch = (state: SupervisorState): void => {
             configFile: state.configFile,
             storybookConfig: state.storybookConfig,
             mcpSocketPath: state.mcpSocketPath,
+            devtools: state.devtools,
         };
         child.send(bootstrap, (error) => {
             if (error !== null && isCurrentRunner()) {
@@ -435,7 +438,7 @@ const installShutdown = (state: SupervisorState): (() => void) => {
 
 const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> => {
     const completion = Promise.withResolvers<number>();
-    const { entryPath, configFile, storybookConfig, mcpSocketPath, cwd, args = [], watch } = options;
+    const { entryPath, configFile, storybookConfig, mcpSocketPath, devtools, cwd, args = [], watch } = options;
 
     const state: SupervisorState = {
         finish: completion.resolve,
@@ -445,6 +448,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         configFile,
         storybookConfig,
         mcpSocketPath,
+        devtools,
         cwd,
         projectCli: installedDirectory(cwd, "@gtkx/cli"),
         args,
