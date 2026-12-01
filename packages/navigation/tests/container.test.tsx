@@ -292,6 +292,24 @@ describe("container - ref", () => {
         expect(await screen.findByText("Focused: Details")).toBeVisible();
     });
 
+    it("follows a ref the container receives after it is ready", async () => {
+        const first = createNavigationContainerRef<RootParams>();
+        const second = createNavigationContainerRef<RootParams>();
+        const draw = (ref: NavigationContainerRefWithCurrent<RootParams>): ReactNode => (
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <FocusedRoute navigationRef={second} />
+                <NavigationContainer ref={ref}>
+                    <RootStack />
+                </NavigationContainer>
+            </GtkBox>
+        );
+        const { rerender } = await render(draw(first));
+        expect(await screen.findByText("Home Content")).toBeVisible();
+        expect(screen.getByText("Focused: none")).toBeVisible();
+        await rerender(draw(second));
+        expect(await screen.findByText("Focused: Home")).toBeVisible();
+    });
+
     it("reads no root state once the container is removed", async () => {
         const ref = createNavigationContainerRef<RootParams>();
         const { rerender } = await render(<KeyedContainer navigationRef={ref} containerKey="first" />);

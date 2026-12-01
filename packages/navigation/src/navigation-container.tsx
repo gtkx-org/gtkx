@@ -38,14 +38,19 @@ function NavigationContainerInner({
     const adwaitaTheme = useAdwaitaTheme();
     const containerRef = typeof ref === "object" ? ref : null;
 
-    useEffect(
-        () => () => {
-            if (containerRef !== null) {
-                publishRootState(containerRef, undefined);
-            }
-        },
-        [containerRef],
-    );
+    useEffect(() => {
+        if (containerRef === null) {
+            return undefined;
+        }
+
+        if (containerRef.current?.isReady() === true) {
+            publishRootState(containerRef, containerRef.current.getRootState());
+        }
+
+        return () => {
+            publishRootState(containerRef, undefined);
+        };
+    }, [containerRef]);
 
     return (
         <BaseNavigationContainer
