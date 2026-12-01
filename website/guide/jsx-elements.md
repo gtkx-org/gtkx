@@ -74,6 +74,31 @@ A prop the element does not have, such as a typo, a C-style name like `margin_to
 
 Create objects and place children with JSX rather than through refs, so GTKX manages their lifetime. The [generated element reference](/guide/configuration-and-codegen#generating-element-reference-docs) shows the exact props, slots, and signals for each configured library.
 
+### Objects a parent owns
+
+Some parents create an object themselves and keep it for their whole lifetime, such as an application's style manager or a source view's completion. The read-only property that holds it accepts an element of its class. GTKX adopts the parent's instance instead of constructing one, applies the element's props and handlers to it, and updates them on each render:
+
+```tsx
+import * as Adw from "@gtkx/gi/adw";
+import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx/adw";
+
+export const App = ({ dark }: { dark: boolean }) => (
+    <AdwApplication
+        styleManager={
+            <AdwStyleManager
+                colorScheme={dark ? Adw.ColorScheme.FORCE_DARK : Adw.ColorScheme.DEFAULT}
+            />
+        }
+    >
+        <AdwApplicationWindow title="Notes" />
+    </AdwApplication>
+);
+```
+
+The element's ref receives the parent's instance. Removing a prop from the element restores that property's default, as on any element. Removing the element, or unmounting the parent, disconnects its handlers and leaves the object to the parent with the values it last had, as a GtkBuilder `internal-child` does.
+
+The object already exists, so passing a construct-only prop throws, and so does an element of a class the property does not hold. The element reference describes which props take a parent-owned object.
+
 ### Member names
 
 Native methods keep their generated camelCase names, even when a name overlaps a GTKX signal or property helper. For example, `Gio.Socket.connect` connects the socket; use `GObject.signalConnect` to connect one of its signals. When a method has the same name as a property, read and write the property with `GObject.getProperty` and `GObject.setProperty` from `@gtkx/gi/gobject`. Both take the camelCase property name and type the value from the object's properties.

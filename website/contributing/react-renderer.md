@@ -55,6 +55,8 @@ GObject containers expose different APIs. A box has ordered children, an applica
 
 Lazy nodes represent native objects a parent creates as a consequence of adding a child. Examples include stack pages, notebook pages, and layout-child objects. The node initially records props and children without constructing that object. Placement obtains the object from the parent, adopts it, and applies the lazy node's props and handlers to it. Changing the leaf child can require removing the old placement and adopting a different parent-created object.
 
+An element passed to a read-only property, such as `styleManager` on `AdwApplication`, configures an object the parent already owns. The element component routes that prop through a `gtkx:parent-owned-prop` element, whose host context makes the reconciler create its element as a lazy node. Placement adopts the object the property holds, after checking its class, and removal disconnects the node's handlers without writing the property. Codegen types such a prop as an element only when the property's getter returns a non-widget object that is never null and that the parent keeps.
+
 When adding container support, check both generated prop configuration and runtime child-placement behavior.
 
 ## Text, styles, and accessibility
