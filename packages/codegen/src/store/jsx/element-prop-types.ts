@@ -3,6 +3,7 @@ import type { GirIndex, GirTypeEntry } from "./gir-index.js";
 import { girConstructOnlyPropNames } from "./element-construct-only.js";
 import { configuredConstructOnlyPropsFor } from "./element-prop-imports.js";
 import { getGlibName } from "./intrinsic-elements.js";
+import { isOmittedProp } from "./omitted-props.js";
 
 type LazyElementSpec = {
     element: string;
@@ -23,7 +24,9 @@ const LAZY_CHILDREN_PROP = {
 const lazyOmittedPropNames = (context: GirIndex, element: string, entry: GirTypeEntry): string[] => {
     const supported = new Set(configuredConstructOnlyPropsFor(element, [element]));
 
-    return girConstructOnlyPropNames(context, entry).filter((name) => !supported.has(name));
+    return girConstructOnlyPropNames(context, entry).filter(
+        (name) => !supported.has(name) && !isOmittedProp(element, name),
+    );
 };
 
 const createLazyElementSpec = (context: GirIndex, element: string, entry: GirTypeEntry): LazyElementSpec => {

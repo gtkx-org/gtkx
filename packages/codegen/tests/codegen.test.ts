@@ -547,6 +547,21 @@ describe("generated bindings", () => {
         expect(page("layout-slot")).not.toContain("### `children`");
     });
 
+    it("documents a configured prop that replaces an omitted construct-only prop of a parent-created element", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+        writeDocs({
+            ...(await readBuiltinElementsForDocs()),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+        const page = readFileSync(join(outDir, "gtk", "notebook-page.md"), "utf8");
+        expect(page).toContain("### `tab`");
+        expect(page).not.toContain("### `menu`");
+    });
+
     it("documents configured accepted child types on elements that inherit their children slot", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");

@@ -12,6 +12,7 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import {
+    GtkActionBar,
     GtkApplicationWindow,
     GtkBox,
     GtkButton,
@@ -998,6 +999,58 @@ describe("render - ContainerProp", () => {
                 // @ts-expect-error titelWidget is a typo of titleWidget
                 render(<GtkHeaderBar titelWidget={<GtkLabel>Title</GtkLabel>} />),
             ).rejects.toThrow();
+        });
+    });
+
+    describe("GtkActionBar (center)", () => {
+        it("places a widget in the middle of the bar via center", async () => {
+            const barRef = createRef<Gtk.ActionBar>();
+            const centerRef = createRef<Gtk.Label>();
+
+            await render(
+                <GtkActionBar
+                    ref={barRef}
+                    start={<GtkLabel>Start</GtkLabel>}
+                    center={<GtkLabel ref={centerRef}>Center</GtkLabel>}
+                    end={<GtkLabel>End</GtkLabel>}
+                />,
+            );
+
+            expect(mountedRef(barRef).getCenterWidget()).toBe(mountedRef(centerRef));
+            expect(screen.getByText("Start")).toAppearBefore(screen.getByText("Center"));
+            expect(screen.getByText("Center")).toAppearBefore(screen.getByText("End"));
+        });
+
+        it("replaces and removes the center widget", async () => {
+            const barRef = createRef<Gtk.ActionBar>();
+            const centerRef = createRef<Gtk.Label>();
+
+            function App({ center }: { center: string | null }) {
+                return (
+                    <GtkActionBar
+                        ref={barRef}
+                        center={
+                            center === null ? null : (
+                                <GtkLabel key={center} ref={centerRef}>
+                                    {center}
+                                </GtkLabel>
+                            )
+                        }
+                    />
+                );
+            }
+
+            const { rerender } = await render(<App center="First" />);
+            const bar = mountedRef(barRef);
+            const first = mountedRef(centerRef);
+            await rerender(<App center="Second" />);
+            const second = mountedRef(centerRef);
+            expect(second).not.toBe(first);
+            expect(bar.getCenterWidget()).toBe(second);
+            expect(first.getParent()).toBeNull();
+            await rerender(<App center={null} />);
+            expect(bar.getCenterWidget()).toBeNull();
+            expect(second.getParent()).toBeNull();
         });
     });
 

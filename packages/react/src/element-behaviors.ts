@@ -87,6 +87,33 @@ const prefixSuffix = [
     methodSlot<PrefixSuffixRow, Gtk.Widget>("suffix", Gtk.Widget, "addSuffix", "remove"),
 ];
 
+const barPacking = [
+    methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
+    methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
+];
+
+const notebookActionWidget = (slotName: string, packType: Gtk.PackType): ElementBehavior =>
+    holdingOneChild(
+        slot<Gtk.Notebook, Gtk.Widget>(slotName, Gtk.Widget, {
+            attach: (notebook, widget) => {
+                notebook.setActionWidget(widget, packType);
+            },
+            detach: (notebook, widget, info) => {
+                if (notebook.getActionWidget(packType) === widget) {
+                    notebook.setActionWidget(info.remaining.at(-1) ?? null, packType);
+                }
+            },
+        }),
+    );
+
+const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
+    const notebook = page.getChild().getParent()?.getAncestor(Gtk.Notebook);
+
+    if (notebook instanceof Gtk.Notebook) {
+        notebook.setTabLabel(page.getChild(), tab);
+    }
+};
+
 const preferencesDialogChildren = methodSlot<Adw.PreferencesDialog, Adw.PreferencesPage>(
     "children",
     Adw.PreferencesPage,
@@ -604,12 +631,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkListBoxRow: {
         behaviors: [childSetterSlot<Gtk.ListBoxRow>(isPlainRow)],
     },
-    ...forTypes(["GtkHeaderBar", "GtkActionBar"], {
-        behaviors: [
-            methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
-            methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
-        ],
-    }),
+    GtkHeaderBar: {
+        behaviors: barPacking,
+    },
+    GtkActionBar: {
+        behaviors: [...barPacking, setterSlot<Gtk.ActionBar, Gtk.Widget>("center", Gtk.Widget, "setCenterWidget")],
+    },
     GtkWindow: {
         behaviors: [
             childSetterSlot(),
@@ -895,6 +922,22 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 },
                 resolve: (notebook, child) => notebook.getPage(child),
             }),
+            notebookActionWidget("actionStart", Gtk.PackType.START),
+            notebookActionWidget("actionEnd", Gtk.PackType.END),
+        ],
+    },
+    GtkNotebookPage: {
+        behaviors: [
+            holdingOneChild(
+                slot<Gtk.NotebookPage, Gtk.Widget>("tab", Gtk.Widget, {
+                    attach: (page, tab) => {
+                        setPageTab(page, tab);
+                    },
+                    detach: (page, _tab, info) => {
+                        setPageTab(page, info.remaining.at(-1) ?? null);
+                    },
+                }),
+            ),
         ],
     },
     GtkApplication: {

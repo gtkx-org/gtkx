@@ -2,6 +2,7 @@ import type { GirAnnotations } from "./annotations.js";
 import type { ParseContext } from "./type-id.js";
 import { PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
+import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { type GirParameter, type GirReturnValue, parameterFromNode, parseCallable } from "./parameter.js";
 import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
@@ -42,6 +43,7 @@ const applyParameterOverrides = (fn: GirFunction): GirFunction => {
         const key = `${fn.cIdentifier}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
         parameter.direction = PARAMETER_DIRECTION_OVERRIDES.get(key) ?? parameter.direction;
+        parameter.nullable = PARAMETER_NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
     }
 
     return fn;
