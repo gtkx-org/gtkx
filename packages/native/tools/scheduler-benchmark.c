@@ -252,6 +252,7 @@ static napi_value start_wakeups(napi_env env, napi_callback_info info) {
     wakeups.latencies = g_new0(gint64, iterations);
     wakeups.done = FALSE;
     wakeups.source = g_unix_fd_add(wakeups.pipe[0], G_IO_IN, record_wakeup, NULL);
+    g_main_context_wakeup(NULL);
     writer = g_thread_new("wakeup writer", write_wakeups, NULL);
     return NULL;
 }
