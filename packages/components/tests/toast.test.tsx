@@ -133,6 +133,30 @@ describe("render - toast", () => {
         expect(await screen.findByText("From outside")).toBeVisible();
     });
 
+    it("shows a toast requested by the mount effect of the component rendering the overlay", async () => {
+        const Host = (): ReactNode => {
+            const toast = useToast();
+
+            useLayoutEffect(() => {
+                toast.show({ title: "Shown on mount" });
+            }, [toast]);
+
+            return (
+                <ToastOverlay>
+                    <GtkLabel>content</GtkLabel>
+                </ToastOverlay>
+            );
+        };
+
+        await render(
+            <ToastProvider>
+                <Host />
+            </ToastProvider>,
+        );
+
+        expect(await screen.findByText("Shown on mount")).toBeVisible();
+    });
+
     it("targets the overlay mounted last and falls back when it unmounts", async () => {
         const first = createRef<Adw.ToastOverlay>();
         const second = createRef<Adw.ToastOverlay>();

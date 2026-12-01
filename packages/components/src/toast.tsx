@@ -2,10 +2,9 @@ import type { AdwToastOverlayProps } from "@gtkx/jsx/adw";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import { AdwToastOverlay } from "@gtkx/jsx/adw";
-import { useLatestRef } from "@gtkx/react/internal";
-import { createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { useLatestRef, useMergedRef } from "@gtkx/react/internal";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { ToastController, ToastOptions, ToastProviderProps } from "./types.js";
-import { useWidgetRef } from "./internal/use-widget-ref.js";
 
 type ToastTarget = {
     register: (overlay: Adw.ToastOverlay) => () => void;
@@ -73,11 +72,16 @@ function ToastProvider({ overlayRef, children }: ToastProviderProps): ReactNode 
  */
 function ToastOverlay({ ref, ...props }: AdwToastOverlayProps): ReactNode {
     const { register } = useToastTarget("ToastOverlay");
-    const [overlay, refCallback] = useWidgetRef<Adw.ToastOverlay>(ref);
+    const unregister = useRef<(() => void) | null>(null);
+    const attach = useCallback(
+        (overlay: Adw.ToastOverlay | null) => {
+            unregister.current?.();
+            unregister.current = overlay === null ? null : register(overlay);
+        },
+        [register],
+    );
 
-    useLayoutEffect(() => (overlay === null ? undefined : register(overlay)), [overlay, register]);
-
-    return <AdwToastOverlay ref={refCallback} {...props} />;
+    return <AdwToastOverlay ref={useMergedRef(ref, attach)} {...props} />;
 }
 
 /** Returns a {@link ToastController} that shows and dismisses toasts on the nearest provider's overlay. */
