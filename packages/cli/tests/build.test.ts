@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
     existsSync,
     mkdirSync,
+    mkdtempDisposableSync,
     readFileSync,
     readdirSync,
     rmSync,
@@ -11,6 +12,7 @@ import {
     unlinkSync,
     writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -30,6 +32,64 @@ describe("gtkx build", () => {
         project.write("keep.txt", "keep");
         await expect(invoke(["build", "--cwd", project.root, "--out", "../outside"])).rejects.toThrow();
         expect(readFileSync(join(project.root, "keep.txt"), "utf8")).toBe("keep");
+    });
+
+    it("keeps the project root free of build staging while building and after a failed build, which restores the previous output", async () => {
+        using project = createProject();
+        using record = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-root-"));
+        const recordPath = join(record.path, "root.json");
+        const inspectRoot = (failure: string): string =>
+            `import { readdirSync, writeFileSync } from "node:fs";
+            export default {
+                plugins: [{
+                    name: "inspect-root",
+                    generateBundle() {
+                        writeFileSync(${JSON.stringify(recordPath)}, JSON.stringify(readdirSync(${JSON.stringify(project.root)}).toSorted()));
+                        ${failure}
+                    },
+                }],
+            };`;
+        const rootDuringBuild = (): string[] => JSON.parse(readFileSync(recordPath, "utf8")) as string[];
+
+        await invoke(["build", "--cwd", project.root]);
+        project.write("vite.config.ts", inspectRoot(""));
+        const entries = readdirSync(project.root).toSorted();
+
+        await invoke(["build", "--cwd", project.root]);
+        expect(rootDuringBuild()).toEqual(entries);
+        expect(readdirSync(project.root).toSorted()).toEqual(entries);
+
+        const previous = readFileSync(join(project.root, "dist/bundle.mjs"), "utf8");
+        project.write("vite.config.ts", inspectRoot('throw new Error("generateBundle failed");'));
+
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(rootDuringBuild()).toEqual(entries);
+        expect(readdirSync(project.root).toSorted()).toEqual(entries);
+        expect(readFileSync(join(project.root, "dist/bundle.mjs"), "utf8")).toBe(previous);
+    });
+
+    it("refuses to stage the previous output through a symlinked .gtkx", async () => {
+        using project = createProject();
+        using elsewhere = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-elsewhere-"));
+        await invoke(["build", "--cwd", project.root]);
+        const previous = readFileSync(join(project.root, "dist/bundle.mjs"), "utf8");
+        rmSync(join(project.root, ".gtkx"), { recursive: true, force: true });
+        symlinkSync(elsewhere.path, join(project.root, ".gtkx"));
+
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(readdirSync(elsewhere.path)).toEqual([]);
+        expect(readFileSync(join(project.root, "dist/bundle.mjs"), "utf8")).toBe(previous);
+    });
+
+    it("reserves .gtkx, where it stages the previous output, from build output", async () => {
+        using project = createProject();
+
+        await expect(invoke(["build", "--cwd", project.root, "--out", ".gtkx"])).rejects.toThrow();
+        await expect(invoke(["build", "--cwd", project.root, "--out", ".gtkx/app"])).rejects.toThrow();
+        await invoke(["build", "--cwd", project.root, "--out", "app"]);
+
+        expect(existsSync(join(project.root, ".gtkx/app"))).toBe(false);
+        expect(existsSync(join(project.root, "app/bundle.mjs"))).toBe(true);
     });
 
     it("keeps builds out of the deploy output directory that each deployment replaces", async () => {

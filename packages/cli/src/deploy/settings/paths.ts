@@ -1,13 +1,14 @@
 import type { ApplicationConfig, Config } from "@gtkx/config";
-import { isPathInside } from "@gtkx/utils";
+import { isPathInside, isPathWithin } from "@gtkx/utils";
 import { lstatSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import type { DeployArchName, DeployConfig, DeployPaths } from "../types.js";
 import { DEFAULT_DEPLOY_OUT_DIR } from "../../internal/deploy-out-dir.js";
 import { resolveApplicationIcon } from "../../internal/icon-path.js";
 import {
     hasSymlinkComponent,
     type OutputDirectoryTransaction,
+    outputStagingDir,
     prepareOutputDirectory,
     readRegularFile,
 } from "../../internal/output-directory.js";
@@ -50,6 +51,14 @@ const deployOutputError = (root: string, configured: string): Error =>
 
 const assertSafeDeployOutDir = (root: string, outDir: string, configured: string): void => {
     const dist = join(root, DIST_DIR);
+    const staging = outputStagingDir(root);
+
+    if (isPathWithin(staging, outDir)) {
+        throw new Error(
+            `Cannot use "${configured}" as the deploy output directory: GTKX reserves ` +
+                `${relative(root, staging)} for generated files`,
+        );
+    }
 
     if (
         outDir === dist ||

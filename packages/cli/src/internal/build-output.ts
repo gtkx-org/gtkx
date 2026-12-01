@@ -2,7 +2,7 @@ import { isPathInside, isPathWithin, isRecord } from "@gtkx/utils";
 import { lstatSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { BUILD_MANIFEST_FILENAME, BUILD_MANIFEST_GENERATOR } from "./build-manifest.js";
-import { hasSymlinkComponent, prepareOutputDirectory, readRegularFile } from "./output-directory.js";
+import { hasSymlinkComponent, outputStagingDir, prepareOutputDirectory, readRegularFile } from "./output-directory.js";
 
 const DEFAULT_BUILD_OUT_DIR = "dist";
 const PRESERVED_BUILD_ENTRIES = [".git"];
@@ -74,6 +74,15 @@ const gtkxBuildDescendant = (root: string): string | null => {
 const assertSafeBuildLocation = (root: string, outDir: string, deployOutDir: string): void => {
     if (!isPathInside(root, outDir)) {
         throw new Error(`Build output ${outDir} must be below the project root ${root}`);
+    }
+
+    const staging = outputStagingDir(root);
+
+    if (isPathWithin(staging, outDir)) {
+        throw new Error(
+            `Build output ${outputName(root, outDir)} is within ${outputName(root, staging)}, ` +
+                "which GTKX reserves for generated files",
+        );
     }
 
     if (hasSymlinkComponent(root, outDir)) {

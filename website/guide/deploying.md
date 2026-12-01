@@ -61,6 +61,7 @@ gtkx deploy --target deb,rpm
 
 Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"`
 or [`gtkx deploy --out packages`](/guide/cli#gtkx-deploy) changes this deployment directory to `packages`, with finished artifacts in `packages/out`.
+The deployment directory must be below the project root and outside `.gtkx`, which GTKX reserves for generated files.
 
 ### Build tools
 
@@ -138,9 +139,9 @@ gtkx build src/helper.ts --out dist-helper
 
 Choose a directory below the project root that is empty or contains an earlier GTKX build, and add it to
 `.gitignore`, which scaffolded projects set up only for `dist/` and `build/`. GTKX rejects unrelated files,
-symlinked paths, output nested inside another build, and output inside the deploy output directory (`build/` unless
-`deploy.outDir` says otherwise), which every deployment replaces. Generated bundles contain their JavaScript
-dependencies; unresolved package imports fail the build.
+symlinked paths, output inside `.gtkx`, which it reserves for generated files, output nested inside another build, and
+output inside the deploy output directory (`build/` unless `deploy.outDir` says otherwise), which every deployment
+replaces. Generated bundles contain their JavaScript dependencies; unresolved package imports fail the build.
 
 ### Architectures
 
