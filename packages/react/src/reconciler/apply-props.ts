@@ -31,6 +31,7 @@ import {
     applyWrite,
     connectHandler,
     disconnectHandler,
+    isApplyingWrite,
     settleQueuedNotifies,
 } from "./signals.js";
 import { updateStyle } from "./style.js";
@@ -393,9 +394,15 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
         if (next[prop] === undefined) {
             disconnectHandler(node, controlledHandlerKey(prop));
         } else {
-            connectHandler(node, controlledHandlerKey(prop), signal, () => {
-                changedControlled.add(node);
-            });
+            connectHandler(
+                node,
+                controlledHandlerKey(prop),
+                signal,
+                () => {
+                    (isApplyingWrite() ? committedControlled : changedControlled).add(node);
+                },
+                false,
+            );
             committedControlled.add(node);
         }
     }

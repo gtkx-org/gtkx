@@ -201,7 +201,17 @@ const wrapHandler =
         return notify === null ? undefined : handleNotify(record, notify, args, deliver);
     };
 
-const connectHandler = (target: SignalTarget, prop: string, signal: string, handler: SignalHandler): void => {
+/**
+ * Connects `handler` to `signal` under the key `prop`, reusing the native connection while the signal and object stay
+ * the same. A blockable handler, the default for configured user-event signals, stays quiet while the renderer writes.
+ */
+const connectHandler = (
+    target: SignalTarget,
+    prop: string,
+    signal: string,
+    handler: SignalHandler,
+    isBlockable: boolean = isBlockableSignal(typeInfoFor(target.typeName), signal),
+): void => {
     const existing = target.handlers.get(prop);
 
     if (existing?.signal === signal && existing.object === target.object) {
@@ -214,8 +224,6 @@ const connectHandler = (target: SignalTarget, prop: string, signal: string, hand
         offSignal(existing.object, existing.signal, existing.wrapped);
         queuedNotifies.delete(existing);
     }
-
-    const isBlockable = isBlockableSignal(typeInfoFor(target.typeName), signal);
 
     const record: HandlerRecord = {
         signal,

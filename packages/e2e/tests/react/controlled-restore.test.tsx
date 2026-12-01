@@ -6,6 +6,7 @@ import {
     GtkCheckButton,
     GtkDropDown,
     GtkEntry,
+    GtkEntryBuffer,
     GtkExpander,
     GtkLabel,
     GtkNotebook,
@@ -221,6 +222,33 @@ const Toggle = ({ active }: { active?: boolean }): ReactNode => (
     <GtkCheckButton ref={checkRef} label="Check" active={active} />
 );
 
+const renderBufferedEntry = async (): Promise<{ changes: string[]; writeBuffer: (text: string) => Promise<void> }> => {
+    const changes: string[] = [];
+    const writes: ((text: string) => void)[] = [];
+    const BufferSource = (): ReactNode => {
+        const [text, setText] = useState("one");
+        writes.push(setText);
+
+        return <GtkEntryBuffer text={text} />;
+    };
+
+    await render(
+        <GtkEntry
+            ref={entryRef}
+            text="fixed"
+            buffer={<BufferSource />}
+            onChanged={(entry) => changes.push(entry.getText())}
+        />,
+    );
+
+    return {
+        changes,
+        writeBuffer: async (text) => {
+            await act(() => writes.at(-1)?.(text));
+        },
+    };
+};
+
 describe("controlled props", () => {
     it("restores the rendered value after a slot receives a new object", async () => {
         const swaps: (() => void)[] = [];
@@ -318,6 +346,13 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
         expect(mounted(checkRef).getActive()).toBe(false);
     });
 
+    it("restores an entry whose buffer element writes other text, without calling its handler", async () => {
+        const { changes, writeBuffer } = await renderBufferedEntry();
+        await writeBuffer("two");
+        expect(mounted(entryRef).getText()).toBe("fixed");
+        expect(changes).toEqual([]);
+    });
+
     it("selects the rendered page once the notebook's pages are placed", async () => {
         await render(
             <GtkNotebook ref={notebookRef} page={1}>
@@ -346,6 +381,13 @@ describe.skipIf(future.v3ControlledRestore)("controlled props without future.v3C
         it("keeps a change while the handler renders the old value again", async () => {
             expect(await changeField(testCase, testCase.initial, keep)).toBe(testCase.changed);
         });
+    });
+
+    it("shows the text a buffer element writes, without calling the entry's handler", async () => {
+        const { changes, writeBuffer } = await renderBufferedEntry();
+        await writeBuffer("two");
+        expect(mounted(entryRef).getText()).toBe("two");
+        expect(changes).toEqual([]);
     });
 
     it("resets a removed active prop to its default", async () => {
