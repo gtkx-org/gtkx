@@ -2,6 +2,7 @@ import type {
     EventListenerCallback,
     NavigationAction,
     NavigationContainerEventMap,
+    NavigationContainerRefWithCurrent,
     NavigationState,
 } from "@gtkx/navigation";
 import type { ReactNode } from "react";
@@ -15,6 +16,7 @@ import {
     useNavigation,
     useNavigationContainerRef,
     useNavigationState,
+    useRootNavigationState,
 } from "@gtkx/navigation";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
@@ -38,6 +40,14 @@ const nestedInitialState = {
         },
         { name: "Second" },
     ],
+};
+
+type FocusedRouteProps = { navigationRef: NavigationContainerRefWithCurrent<RootParams> };
+
+const FocusedRoute = ({ navigationRef }: FocusedRouteProps): ReactNode => {
+    const name = useRootNavigationState(navigationRef, (state) => state.routes[state.index]?.name);
+
+    return <GtkLabel label={`Focused: ${name ?? "none"}`} />;
 };
 
 const ImperativeApp = (): ReactNode => {
@@ -191,6 +201,33 @@ describe("container - ref", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Jump to details" }));
         await screen.findByText("Details 9");
         expect(screen.queryByText("Home Content")).toBeNull();
+    });
+
+    it("reads the root state outside the navigators and follows navigation", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <FocusedRoute navigationRef={ref} />
+                <NavigationContainer ref={ref}>
+                    <RootStack />
+                </NavigationContainer>
+            </GtkBox>,
+        );
+
+        expect(await screen.findByText("Focused: Home")).toBeVisible();
+
+        await act(() => {
+            ref.navigate("Details", { id: "3" });
+        });
+
+        expect(await screen.findByText("Focused: Details")).toBeVisible();
+    });
+
+    it("reads no root state before a container takes the ref", async () => {
+        const ref = createNavigationContainerRef<RootParams>();
+        await render(<FocusedRoute navigationRef={ref} />);
+        expect(screen.getByText("Focused: none")).toBeVisible();
     });
 
     it("notifies state listeners until they unsubscribe", async () => {

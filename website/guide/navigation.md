@@ -663,6 +663,22 @@ Route parameters and actions follow React Navigation's [nesting rules](https://r
 
 Import React Navigation's hooks, such as [`useFocusEffect`](https://reactnavigation.org/docs/use-focus-effect/) and [`useNavigation`](https://reactnavigation.org/docs/use-navigation/), from `@gtkx/navigation`. `useTheme` returns the [container's theme](#navigationcontainer). GTKX adds [`useSplitViewCollapsed`](#split-view-navigator) for split view screens and [`useTabView`](#windows-and-transfers) for tab view screens and their header content.
 
+`useNavigationState` works only inside a navigator. A component outside the navigators, such as one that renders window actions, reads the state with `useRootNavigationState`, which takes the container's ref and a selector and returns `undefined` until the container is ready:
+
+```tsx
+import { createNavigationContainerRef, useRootNavigationState } from "@gtkx/navigation";
+
+const navigationRef = createNavigationContainerRef<NotesParams>();
+
+const useOpenNoteId = () =>
+    useRootNavigationState(navigationRef, (state) => {
+        const route = state.routes[state.index];
+        return route?.name === "Note" ? route.params?.id : undefined;
+    });
+```
+
+Pass the same `navigationRef` to `NavigationContainer`. The component re-renders after every navigation.
+
 ## Static configuration
 
 The navigators also accept React Navigation's [static configuration](https://reactnavigation.org/docs/static-configuration/). Import `createStaticNavigation` from `@gtkx/navigation`; the resulting component includes GTKX's `NavigationContainer`.
