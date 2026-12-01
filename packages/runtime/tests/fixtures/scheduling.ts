@@ -41,16 +41,38 @@ const runBudget = async (): Promise<void> => {
     const { init } = await import("@gtkx/native");
     init(Number(process.argv[3]));
     const { idle, remove, quit } = await runtime();
-    let calls = 0;
     const firstRound = completion();
+    const measured = completion();
+    let calls = 0;
     let firstTurnCalls = 0;
+    let measuredCalls = Number.POSITIVE_INFINITY;
+    let turn = 0;
+    let lastCallTurn = -1;
+    let callsThisTurn = 0;
+    let mostCallsPerTurn = 0;
+    const nextJavaScriptTurn = (): void => {
+        turn += 1;
+        if (turn === 1) {
+            firstTurnCalls = calls;
+            measuredCalls = calls + 100;
+            firstRound.resolve();
+        }
+        if (calls < measuredCalls) {
+            setImmediate(nextJavaScriptTurn);
+        }
+    };
     const source = idle(0, () => {
         calls += 1;
         if (calls === 1) {
-            setImmediate(() => {
-                firstTurnCalls = calls;
-                firstRound.resolve();
-            });
+            setImmediate(nextJavaScriptTurn);
+        }
+        if (calls <= measuredCalls) {
+            callsThisTurn = turn === lastCallTurn ? callsThisTurn + 1 : 1;
+            lastCallTurn = turn;
+            mostCallsPerTurn = Math.max(mostCallsPerTurn, callsThisTurn);
+        }
+        if (calls >= measuredCalls) {
+            measured.resolve();
         }
         let now = performance.now();
         const end = now + 0.5;
@@ -60,12 +82,7 @@ const runBudget = async (): Promise<void> => {
         return true;
     });
     await firstRound.promise;
-    let mostCallsPerTurn = 0;
-    for (let turn = 0; turn < 100; turn += 1) {
-        const before = calls;
-        await nextTurn();
-        mostCallsPerTurn = Math.max(mostCallsPerTurn, calls - before);
-    }
+    await measured.promise;
     let timers = 0;
     await new Promise<void>((resolve) => {
         const timer = setInterval(() => {
@@ -80,6 +97,30 @@ const runBudget = async (): Promise<void> => {
     assert.equal(remove(source), true);
     quit();
     process.stdout.write(JSON.stringify({ firstTurnCalls, mostCallsPerTurn, timers }));
+};
+
+const runContinued = async (): Promise<void> => {
+    const { init } = await import("@gtkx/native");
+    init(0.1);
+    const { idle, quit } = await runtime();
+    const done = completion();
+    let calls = 0;
+    idle(0, () => {
+        calls += 1;
+        let now = performance.now();
+        const end = now + 0.5;
+        while (now < end) {
+            now = performance.now();
+        }
+        if (calls < 50) {
+            return true;
+        }
+        done.resolve();
+        return false;
+    });
+    await done.promise;
+    quit();
+    process.stdout.write(String(calls));
 };
 
 const runTimeout = async (): Promise<void> => {
@@ -316,6 +357,8 @@ const runWorkers = async (): Promise<void> => {
 
 if (mode === "budget") {
     await runBudget();
+} else if (mode === "continued") {
+    await runContinued();
 } else if (mode === "timeout") {
     await runTimeout();
 } else if (mode === "late") {

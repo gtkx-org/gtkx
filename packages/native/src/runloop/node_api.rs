@@ -1,12 +1,13 @@
 //! Drives the main context on hosts without libuv, such as Bun and Deno, with Node-API alone.
 //!
 //! A helper thread waits on the descriptors and deadline `GLib` reports and wakes the owning thread
-//! through a threadsafe function. The owning thread then runs a dispatch round from an
-//! unreferenced `setImmediate` and tells the helper what to wait for next; a round that leaves
-//! sources ready schedules the next one the same way. Hosts drain threadsafe function calls that
-//! arrive while one runs within the same turn, so rounds only run from immediates, which give the
-//! host's timers and I/O a turn between them as libuv's zero timer does. The helper only waits:
-//! `GLib` never runs there, so every dispatch stays on the owning thread.
+//! through an unreferenced threadsafe function, which wakes a host blocked in its poll but does not
+//! keep it alive. The wake schedules a dispatch round with `setImmediate`, and the round tells the
+//! helper what to wait for next, or to wake the owning thread again at once when a source is still
+//! ready after the budget. Hosts run threadsafe function calls that arrive while one runs within
+//! the same turn, so rounds only run from immediates, which give the host's timers and I/O a turn
+//! between them as libuv's zero timer does. The helper only waits: `GLib` never runs there, so
+//! every dispatch stays on the owning thread.
 //!
 //! The helper waits on a fresh copy of the descriptors after every dispatch and never registers
 //! them anywhere, so a descriptor `GLib` closes or reuses in the meantime can at most wake the
@@ -118,14 +119,12 @@ struct Runloop {
 }
 
 impl Runloop {
-    /// Tells the helper what to wait for, returning whether a source is ready already and the next
-    /// round should follow without waiting.
-    fn arm(&mut self) -> bool {
+    fn arm(&mut self) {
         let sources = query_sources(self.ctx, &mut self.fds);
         let wakeup = wakeup_for(sources.timeout, sources.ready, false);
         WAITING.set(wakeup != Wakeup::Now);
         let deadline = match wakeup {
-            Wakeup::Now => return true,
+            Wakeup::Now => return self.mailbox.wake_now(),
             Wakeup::In(delay) => Some(Instant::now() + Duration::from_millis(delay)),
             Wakeup::Idle => None,
         };
@@ -138,7 +137,6 @@ impl Runloop {
             })
             .collect();
         self.mailbox.post(Watch::Poll { fds, deadline });
-        false
     }
 }
 
@@ -208,7 +206,7 @@ unsafe extern "C" fn on_wake(
     }
 }
 
-/// Runs the next dispatch round from an unreferenced `setImmediate`, unless one is scheduled.
+/// Runs the next dispatch round from a `setImmediate`, unless one is scheduled.
 fn schedule_round(env: sys::napi_env) {
     if ROUND_SCHEDULED.replace(true) {
         return;
@@ -220,8 +218,6 @@ fn schedule_round(env: sys::napi_env) {
         let mut set_immediate = std::ptr::null_mut();
         let mut round = std::ptr::null_mut();
         let mut immediate = std::ptr::null_mut();
-        let mut unreference = std::ptr::null_mut();
-        let mut ignored = std::ptr::null_mut();
         check_status!(sys::napi_get_global(env, &raw mut global))
             .and_then(|()| {
                 check_status!(sys::napi_get_named_property(
@@ -251,24 +247,6 @@ fn schedule_round(env: sys::napi_env) {
                     &raw mut immediate,
                 ))
             })
-            .and_then(|()| {
-                check_status!(sys::napi_get_named_property(
-                    env,
-                    immediate,
-                    c"unref".as_ptr(),
-                    &raw mut unreference,
-                ))
-            })
-            .and_then(|()| {
-                check_status!(sys::napi_call_function(
-                    env,
-                    immediate,
-                    unreference,
-                    0,
-                    std::ptr::null(),
-                    &raw mut ignored,
-                ))
-            })
     };
     if let Err(error) = scheduled {
         ROUND_SCHEDULED.set(false);
@@ -277,7 +255,7 @@ fn schedule_round(env: sys::napi_env) {
 }
 
 unsafe extern "C" fn on_round(
-    env: sys::napi_env,
+    _env: sys::napi_env,
     _info: sys::napi_callback_info,
 ) -> sys::napi_value {
     ROUND_SCHEDULED.set(false);
@@ -291,10 +269,11 @@ unsafe extern "C" fn on_round(
 
     dispatch_ready(ctx, dispatch_budget, is_installed);
 
-    let ready = RUNLOOP.with_borrow_mut(|slot| slot.as_mut().is_some_and(Runloop::arm));
-    if ready {
-        schedule_round(env);
-    }
+    RUNLOOP.with_borrow_mut(|slot| {
+        if let Some(state) = slot.as_mut() {
+            state.arm();
+        }
+    });
     std::ptr::null_mut()
 }
 
@@ -385,6 +364,7 @@ pub(super) fn install(
         }
     };
 
+    mailbox.wake_now();
     RUNLOOP.set(Some(Runloop {
         ctx,
         dispatch_budget,
@@ -400,7 +380,6 @@ pub(super) fn install(
         helper,
         wake,
     }));
-    schedule_round(env.raw());
     Ok(())
 }
 

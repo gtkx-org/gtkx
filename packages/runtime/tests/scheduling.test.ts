@@ -18,16 +18,18 @@ describe.each(runloopBackends)("on the $name backend", ({ env }) => {
     };
 
     test("runtime-supplied dispatch budgets yield to JavaScript timers under continuously ready GLib work", async () => {
+        const longBudgetMs = 12;
+        const callMs = 0.5;
         const short: unknown = JSON.parse(await runFixture("budget", "0.1"));
-        const long: unknown = JSON.parse(await runFixture("budget", "12"));
+        const long: unknown = JSON.parse(await runFixture("budget", String(longBudgetMs)));
 
         expect(short).toEqual({ firstTurnCalls: 1, mostCallsPerTurn: 1, timers: 3 });
-        expect(long).toHaveProperty("firstTurnCalls", expect.any(Number));
         expect(long).toHaveProperty("timers", 3);
-        if (typeof long !== "object" || long === null || !("firstTurnCalls" in long)) {
+        if (typeof long !== "object" || long === null || !("mostCallsPerTurn" in long)) {
             throw new Error("The scheduler fixture did not return a dispatch count");
         }
-        expect(long.firstTurnCalls).toBeGreaterThan(1);
+        expect(long.mostCallsPerTurn).toBeGreaterThan(1);
+        expect(long.mostCallsPerTurn).toBeLessThanOrEqual(longBudgetMs / callMs);
     }, 20_000);
 
     test.each([
@@ -35,6 +37,11 @@ describe.each(runloopBackends)("on the $name backend", ({ env }) => {
             mode: "timeout",
             title: "dispatches idle and delayed GLib sources",
             output: '["idle","timeout"]',
+        },
+        {
+            mode: "continued",
+            title: "keeps dispatching a source that stays ready across rounds while only keep-alive holds the process",
+            output: "50",
         },
         {
             mode: "late",
