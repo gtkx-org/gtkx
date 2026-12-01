@@ -514,13 +514,10 @@ const flushDependentProps = (): void => {
     drain(dependentPropsDirty, restoreDependentProps);
 };
 
-const controlledValues = (node: ElementNode): [string, unknown][] => {
-    const { controlledProps } = typeInfoFor(node.typeName);
-
-    return Object.entries(node.props).filter(
-        ([name, value]) => value !== undefined && Object.hasOwn(controlledProps, name),
-    );
-};
+const controlledValues = (node: ElementNode): [string, unknown][] =>
+    Object.keys(typeInfoFor(node.typeName).controlledProps)
+        .filter((name) => node.props[name] !== undefined)
+        .map((name): [string, unknown] => [name, node.props[name]]);
 
 const settleControlledProps = (node: ElementNode): void => {
     for (const [name, value] of controlledValues(node)) {
@@ -533,11 +530,27 @@ const settleControlledProps = (node: ElementNode): void => {
 };
 
 /**
+ * Writes the controlled props of `nodes` that the widget holds at another value, nearest type first, such as a spin
+ * button's `value` before its `text`. The elements those writes changed are checked once more, so props that depend
+ * on each other settle, and a value the widget keeps refusing ends the check instead of repeating it.
+ */
+const settleControlledNodes = (nodes: Set<ElementNode>): void => {
+    const pending = [...nodes];
+    nodes.clear();
+
+    for (const node of pending) {
+        settleControlledProps(node);
+    }
+
+    drain(committedControlled, settleControlledProps);
+};
+
+/**
  * Writes the controlled props of the elements the commit rendered wherever the widget holds another value, after
  * the commit's children and object props are in place.
  */
 const flushControlledProps = (): void => {
-    drain(committedControlled, settleControlledProps);
+    settleControlledNodes(committedControlled);
 };
 
 /** Whether the user changed a controlled prop that has not been restored yet. */
@@ -548,7 +561,7 @@ const hasControlledChanges = (): boolean => changedControlled.size > 0;
  * updates the change caused, so a handler that renders the new value keeps it.
  */
 const restoreControlledProps = (): void => {
-    drain(changedControlled, settleControlledProps);
+    settleControlledNodes(changedControlled);
 };
 
 export {

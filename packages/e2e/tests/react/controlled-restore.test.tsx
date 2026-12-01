@@ -353,6 +353,22 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
         expect(changes).toEqual([]);
     });
 
+    it.each([
+        { order: "text before value", props: { text: "05", value: 5 } },
+        { order: "value before text", props: { value: 5, text: "05" } },
+    ])("restores a spin button's interdependent text and value given $order", async ({ props }) => {
+        await render(
+            <GtkSpinButton
+                ref={spinRef}
+                adjustment={<GtkAdjustment lower={0} upper={10} stepIncrement={1} />}
+                {...props}
+            />,
+        );
+        await userEvent.keyboard(mounted(spinRef), "{ArrowUp}");
+        expect(mounted(spinRef).getValue()).toBe(5);
+        expect(mounted(spinRef).getText()).toBe("05");
+    });
+
     it("selects the rendered page once the notebook's pages are placed", async () => {
         await render(
             <GtkNotebook ref={notebookRef} page={1}>

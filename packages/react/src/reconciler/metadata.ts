@@ -105,6 +105,10 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     Object.assign(info.signals, registeredElementSignals[ancestor] ?? {});
     addAll(info.userEventSignals, userEventSignals[ancestor]);
 
+    for (const [prop, controlled] of Object.entries(controlledPropTable[ancestor] ?? {})) {
+        info.controlledProps[prop] ??= controlled;
+    }
+
     if (config?.props?.composition === "factory" && ancestor !== info.typeName) {
         return;
     }
@@ -187,7 +191,6 @@ const buildTypeInfo = (name: string): TypeInfo => {
 
     for (const ancestor of chain.toReversed()) {
         Object.assign(info.properties, registeredElementProperties[ancestor] ?? {});
-        Object.assign(info.controlledProps, controlledPropTable[ancestor] ?? {});
     }
 
     resolveProperties(info);
