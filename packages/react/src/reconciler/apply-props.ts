@@ -46,6 +46,8 @@ const HANDLER_NAME = /^on[A-Z]/;
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
+const committedControlled: Set<ElementNode> = new Set();
+const changedControlled: Set<ElementNode> = new Set();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -378,6 +380,25 @@ const discardAccessible = (node: ElementNode): void => {
     accessibleDirty.delete(node);
     dependentPropsDirty.delete(node);
     dependentValuesBefore.delete(node);
+    committedControlled.delete(node);
+    changedControlled.delete(node);
+};
+
+const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
+
+const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
+    for (const [prop, { signal }] of Object.entries(info.controlledProps)) {
+        consumed.add(prop);
+
+        if (next[prop] === undefined) {
+            disconnectHandler(node, controlledHandlerKey(prop));
+        } else {
+            connectHandler(node, controlledHandlerKey(prop), signal, () => {
+                changedControlled.add(node);
+            });
+            committedControlled.add(node);
+        }
+    }
 };
 
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
@@ -389,6 +410,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
         consumed.add("cssClasses");
     }
 
+    watchControlledProps(node, info, next, consumed);
     node.behaviorProps = new Set(consumed);
     for (const name of Object.keys(initialized ?? {})) {
         consumed.add(name);
@@ -445,7 +467,8 @@ const markDependentPropsDirty = (node: ElementNode): void => {
 
 /**
  * Runs a write that places a native object on `node`, then restores the construct props that placing it changed.
- * Props that kept their value through the placement are left alone, so a value the user changed survives.
+ * Props that kept their value through the placement are left alone, so a value the user changed survives, while
+ * controlled props return to their rendered value either way.
  */
 const placeDependingProps = (node: ElementNode, write: () => void): void => {
     if (!dependentValuesBefore.has(node)) {
@@ -457,6 +480,7 @@ const placeDependingProps = (node: ElementNode, write: () => void): void => {
 
     write();
     dependentPropsDirty.add(node);
+    committedControlled.add(node);
 };
 
 const isChangedByPlacement = (before: Props, name: string, current: unknown): boolean =>
@@ -483,10 +507,50 @@ const flushDependentProps = (): void => {
     drain(dependentPropsDirty, restoreDependentProps);
 };
 
+const controlledValues = (node: ElementNode): [string, unknown][] => {
+    const { controlledProps } = typeInfoFor(node.typeName);
+
+    return Object.entries(node.props).filter(
+        ([name, value]) => value !== undefined && Object.hasOwn(controlledProps, name),
+    );
+};
+
+const settleControlledProps = (node: ElementNode): void => {
+    for (const [name, value] of controlledValues(node)) {
+        if (Object.is(Reflect.get(node.object, name), value)) {
+            settleQueuedNotifies(node.object, name);
+        } else {
+            writeValue(node.object, name, value);
+        }
+    }
+};
+
+/**
+ * Writes the controlled props of the elements the commit rendered wherever the widget holds another value, after
+ * the commit's children and object props are in place.
+ */
+const flushControlledProps = (): void => {
+    drain(committedControlled, settleControlledProps);
+};
+
+/** Whether the user changed a controlled prop that has not been restored yet. */
+const hasControlledChanges = (): boolean => changedControlled.size > 0;
+
+/**
+ * Restores the controlled props the user changed to their last rendered value. Call it once React has committed the
+ * updates the change caused, so a handler that renders the new value keeps it.
+ */
+const restoreControlledProps = (): void => {
+    drain(changedControlled, settleControlledProps);
+};
+
 export {
     discardAccessible,
     flushAccessible,
+    flushControlledProps,
     flushDependentProps,
+    hasControlledChanges,
+    restoreControlledProps,
     placeDependingProps,
     applyElementProps,
     applyAdoptedProps,

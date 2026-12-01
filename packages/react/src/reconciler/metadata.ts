@@ -17,7 +17,8 @@ import {
     registeredElementProperties,
     registeredElementSignals,
 } from "@gtkx/runtime/internal";
-import { userEventSignals } from "virtual:gtkx-config";
+import { CONTROLLED_PROPS, type ControlledProp } from "@gtkx/config/elements";
+import { future, userEventSignals } from "virtual:gtkx-config";
 import { type ElementBehavior, ELEMENTS } from "./registry.js";
 
 type TypeInfo = {
@@ -25,6 +26,7 @@ type TypeInfo = {
     properties: Record<string, ElementPropertyEntry>;
     signals: Record<string, string>;
     userEventSignals: Set<string>;
+    controlledProps: Record<string, ControlledProp>;
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     createProps: Set<string>;
@@ -42,6 +44,9 @@ const CONSTRUCT_ONLY = 8;
 const NAME = 0;
 const FLAGS = 1;
 const DEFAULT_VALUE = 2;
+const controlledPropTable: Record<string, Record<string, ControlledProp>> = future.v3ControlledRestore
+    ? CONTROLLED_PROPS
+    : {};
 const ancestryCache: Map<string, string[]> = new Map();
 const typeInfoCache: Map<string, TypeInfo> = new Map();
 const metadataCacheState = { seenVersion: elementMetadataVersion() };
@@ -161,6 +166,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         properties: {},
         signals: {},
         userEventSignals: new Set(),
+        controlledProps: {},
         behaviors: [],
         omittedProps: new Set(),
         createProps: new Set(),
@@ -181,6 +187,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
 
     for (const ancestor of chain.toReversed()) {
         Object.assign(info.properties, registeredElementProperties[ancestor] ?? {});
+        Object.assign(info.controlledProps, controlledPropTable[ancestor] ?? {});
     }
 
     resolveProperties(info);
