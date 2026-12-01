@@ -13,6 +13,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,23 +26,56 @@ import { WebSocketServer } from "ws";
 import { createPnpmWorkspace, createProject } from "./project.js";
 import { invoke, withSession, withMcpClient, queryWidgets } from "./invoke.js";
 
+const stringTable = ([, , size, ...rest]: [number, number, number, ...number[]]): string[] => {
+    const table = rest.slice(0, size);
+    const strings: string[] = [];
+    for (let length = table.shift(); length !== undefined; length = table.shift()) {
+        strings.push(String.fromCodePoint(...table.splice(0, length)));
+    }
+    return strings;
+};
+
 const startDevToolsFrontend = async () => {
-    const server = new WebSocketServer({ host: "localhost", port: 0 });
-    await once(server, "listening");
-    const connections: { operations: string }[] = [];
-    server.on("connection", (socket) => {
-        const connection = { operations: "" };
-        connections.push(connection);
-        socket.on("message", (data: Buffer) => {
-            const message = JSON.parse(data.toString()) as { event: string; payload: number[] };
-            if (message.event === "operations") {
-                connection.operations += String.fromCharCode(...message.payload);
-            }
+    const server = createServer();
+    const sockets = new WebSocketServer({ noServer: true });
+    const connections: string[][] = [];
+    let isOpen = false;
+    let attempts = 0;
+    server.on("upgrade", (request, socket, head) => {
+        attempts += 1;
+        if (!isOpen) {
+            socket.destroy();
+            return;
+        }
+        sockets.handleUpgrade(request, socket, head, (client) => {
+            const names: string[] = [];
+            connections.push(names);
+            client.on("message", (data: Buffer) => {
+                const message = JSON.parse(data.toString()) as {
+                    event: string;
+                    payload: [number, number, number, ...number[]];
+                };
+                if (message.event === "operations") {
+                    names.push(...stringTable(message.payload));
+                }
+            });
         });
     });
+    // Like the standalone frontend, listen on every address: bound to localhost, the server can take only ::1 while
+    // the app resolves localhost to 127.0.0.1 on hosts without a routable IPv6 address.
+    server.listen(0);
+    await once(server, "listening");
     return {
         port: (server.address() as AddressInfo).port,
         connections,
+        attempts: () => attempts,
+        open: () => {
+            isOpen = true;
+        },
+        close: () => {
+            isOpen = false;
+            for (const client of sockets.clients) client.terminate();
+        },
         [Symbol.asyncDispose]: () => new Promise<void>((resolve) => server.close(() => resolve())),
     };
 };
@@ -944,25 +978,40 @@ describe("gtkx dev", () => {
         });
     });
 
-    it("connects React DevTools only under gtkx dev --devtools and keeps its tree current through refreshes and restarts", async () => {
+    it("connects React DevTools only under gtkx dev --devtools, whichever side starts first, until the app quits", async () => {
         using project = createProject({ codegen: true });
         await using frontend = await startDevToolsFrontend();
         vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
         const readyPath = join(project.root, "ready.txt");
+        const quitPath = join(project.root, "quit");
         const probe = (name: string) => `
             import { GtkLabel } from "@gtkx/jsx/gtk";
-            import { writeFileSync } from "node:fs";
+            import { quit } from "@gtkx/react";
+            import { existsSync, writeFileSync } from "node:fs";
             import { useEffect } from "react";
             function ${name}() {
                 return <GtkLabel label="${name}" />;
             }
             export function Probe() {
                 useEffect(() => {
-                    writeFileSync(${JSON.stringify(readyPath)}, "${name}");
+                    writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
                     if (process.env.NODE_ENV === "production") process.exit(0);
+                    const timer = setInterval(() => {
+                        if (existsSync(${JSON.stringify(quitPath)})) quit();
+                    }, 50);
+                    return () => clearInterval(timer);
                 }, []);
                 return <${name} />;
             }`;
+        const naming = (name: string): unknown => expect.arrayContaining([expect.stringContaining(name)]);
+        const isRunning = (pid: number) => {
+            try {
+                process.kill(pid, 0);
+                return true;
+            } catch {
+                return false;
+            }
+        };
         project.write("src/probe.tsx", probe("Greeting"));
         project.write(
             "src/index.tsx",
@@ -975,31 +1024,62 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+        frontend.open();
         await withSession("dev", project.root, readyPath, async () => {});
-        expect(frontend.connections).toHaveLength(0);
+        expect(frontend.attempts()).toBe(0);
         rmSync(readyPath);
+        frontend.close();
         await withSession(
             "dev",
             project.root,
             readyPath,
             async () => {
-                await expect.poll(() => frontend.connections[0]?.operations, { timeout: 30_000 }).toContain("Greeting");
+                const firstPid = readFileSync(readyPath, "utf8");
+                await expect.poll(() => frontend.attempts(), { timeout: 30_000 }).toBeGreaterThan(0);
+                frontend.open();
+                await expect.poll(() => frontend.connections, { timeout: 30_000 }).toEqual([naming("Greeting")]);
+
+                const beforeReopen = frontend.attempts();
+                frontend.close();
+                await expect.poll(() => frontend.attempts(), { timeout: 30_000 }).toBeGreaterThan(beforeReopen);
+                frontend.open();
+                await expect
+                    .poll(() => frontend.connections, { timeout: 30_000 })
+                    .toEqual([naming("Greeting"), naming("Greeting")]);
                 project.write("src/probe.tsx", probe("Farewell"));
-                await expect.poll(() => frontend.connections[0]?.operations, { timeout: 30_000 }).toContain("Farewell");
-                expect(frontend.connections).toHaveLength(1);
+                await expect
+                    .poll(() => frontend.connections, { timeout: 30_000 })
+                    .toEqual([naming("Greeting"), naming("Farewell")]);
+
                 const configPath = join(project.root, "gtkx.config.ts");
                 project.write("gtkx.config.ts", `${readFileSync(configPath, "utf8")}\n`);
-                await expect.poll(() => frontend.connections[1]?.operations, { timeout: 30_000 }).toContain("Farewell");
+                await expect
+                    .poll(() => frontend.connections, { timeout: 30_000 })
+                    .toEqual([naming("Greeting"), naming("Farewell"), naming("Farewell")]);
+                await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).not.toBe(firstPid);
+
+                const beforeQuit = frontend.attempts();
+                frontend.close();
+                await expect.poll(() => frontend.attempts(), { timeout: 30_000 }).toBeGreaterThan(beforeQuit);
+                const attemptsAtQuit = frontend.attempts();
+                project.write("quit", "");
+                await expect
+                    .poll(() => isRunning(Number(readFileSync(readyPath, "utf8"))), { timeout: 30_000 })
+                    .toBe(false);
+                expect(frontend.attempts()).toBe(attemptsAtQuit);
             },
             ["--devtools"],
         );
         rmSync(readyPath);
+        rmSync(quitPath);
+        frontend.open();
+        const attemptsAfterDev = frontend.attempts();
         await invoke(["build", "--cwd", project.root]);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
-            expect(readFileSync(readyPath, "utf8")).toBe("Farewell");
-            expect(frontend.connections).toHaveLength(2);
+            expect(existsSync(readyPath)).toBe(true);
+            expect(frontend.attempts()).toBe(attemptsAfterDev);
         } finally {
             stopDisplay();
         }
