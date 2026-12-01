@@ -4,18 +4,20 @@ import { getObjectProperty } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type { Dispatch, HandlerRecord, SignalTarget } from "./node.js";
-import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
+import { isReadableProperty, propertyAliasesOf, type TypeInfo, typeInfoFor } from "./metadata.js";
 
 type NotifyBinding = { property: string | null };
 
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
+
+type PropertyWrite = { object: object; property: string };
 
 const NOTIFY_SIGNAL = "notify";
 const NOTIFY_DETAIL_PREFIX = "notify::";
 const SHUTDOWN_SIGNAL = "shutdown";
 const CHILD_PLACEMENT = Symbol("child placement");
 const pendingWrites: PendingWrite[] = [];
-const writtenObjects: object[] = [];
+const propertyWrites: PropertyWrite[] = [];
 const queuedNotifies: Map<HandlerRecord, Map<string, () => unknown>> = new Map();
 const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
@@ -37,18 +39,24 @@ const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
 
 /**
  * Runs `write`, which sets `property` of `object`, so the user-event signals it causes stay away from application
- * handlers. Notifications of `property` are dropped from every object, and under `future.v3ControlledRestore` so is
- * every other notification `object` emits while the write runs, unless the write places a child or an object prop.
+ * handlers. Notifications of `property` are dropped from every object, and under `future.v3ControlledRestore` so are
+ * the notifications of the props that report the same state on `object` under another name.
  */
 const applyWrite = <T>(object: object, property: string, write: () => T): T => {
-    writtenObjects.push(object);
+    propertyWrites.push({ object, property: canonicalName(property) });
 
     try {
         return runWrite(property, write);
     } finally {
-        writtenObjects.pop();
+        propertyWrites.pop();
     }
 };
+
+const isAliasBeingWritten = (object: object, notified: string): boolean =>
+    future.v3ControlledRestore &&
+    propertyWrites.some(
+        (write) => write.object === object && propertyAliasesOf(object, write.property).includes(notified),
+    );
 
 const applyMutation = <T>(write: () => T): T => runWrite(null, write);
 
@@ -180,7 +188,7 @@ const handleNotify = (
         return undefined;
     }
 
-    if (pendingWrites.includes(notified)) {
+    if (pendingWrites.includes(notified) || isAliasBeingWritten(record.object, notified)) {
         dropQueuedNotify(record, notified);
 
         return undefined;
@@ -192,12 +200,6 @@ const handleNotify = (
 
     if (pendingWrites.includes(CHILD_PLACEMENT)) {
         queuePlacementNotify(record, notified, deliver);
-
-        return undefined;
-    }
-
-    if (future.v3ControlledRestore && writtenObjects.includes(record.object)) {
-        dropQueuedNotify(record, notified);
 
         return undefined;
     }

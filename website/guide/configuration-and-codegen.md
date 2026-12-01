@@ -106,9 +106,9 @@ export default defineConfig({
 
   Render the new value while the handler runs. An update made later, after an `await`, inside `startTransition`, or from a signal GTK delays, comes after the restore, so the widget shows the old value until it commits. On a `GtkSearchEntry`, update `text` from `onChanged`: `onSearchChanged` runs after GTK's search delay, so every keystroke is restored before it arrives.
 
-  While GTKX writes a prop, the flag also silences every notification of the object it writes, not only that property's: writing `active` on a `GtkSwitch` no longer calls `onNotifyState`, and writing `visibleChildName` on a `GtkStack` no longer calls `onNotifyVisibleChild`. Notifications from other objects are unchanged, and so are those that placing children or object props such as `model` causes.
+  While GTKX writes a prop, the flag also silences the props that report the same state under another name: writing `active` on a `GtkSwitch` no longer calls `onNotifyState`, `selected` on a `GtkDropDown` or `AdwComboRow` no longer calls `onNotifySelectedItem`, and `visibleChildName` on a `GtkStack` or `AdwViewStack` no longer calls `onNotifyVisibleChild`. Other properties a write changes, such as the `text` a lower `maxLength` truncates, still notify.
 
-  Nothing reports what this flag changes. Look for elements that pass one of these props without updating it from a handler, such as a starting value: the user can no longer change them. Update the value from the handler, or leave the prop out. Also look for `onNotify…` handlers that learn about a value the app rendered from a property that changes along with it, and read the rendered value instead.
+  Nothing reports what this flag changes. Look for elements that pass one of these props without updating it from a handler, such as a starting value: the user can no longer change them. Update the value from the handler, or leave the prop out. Also look for `onNotify…` handlers that learn about a value the app rendered through one of these other names, and read the rendered value instead.
 
 ## What codegen emits
 

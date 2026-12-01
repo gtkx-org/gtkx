@@ -17,7 +17,7 @@ import {
     registeredElementProperties,
     registeredElementSignals,
 } from "@gtkx/runtime/internal";
-import { CONTROLLED_PROPS, type ControlledProp } from "@gtkx/config/elements";
+import { CONTROLLED_PROPS, type ControlledProp, PROPERTY_ALIASES } from "@gtkx/config/elements";
 import { future, userEventSignals } from "virtual:gtkx-config";
 import { type ElementBehavior, ELEMENTS } from "./registry.js";
 
@@ -27,6 +27,7 @@ type TypeInfo = {
     signals: Record<string, string>;
     userEventSignals: Set<string>;
     controlledProps: Record<string, ControlledProp>;
+    propertyAliases: Record<string, string[]>;
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     createProps: Set<string>;
@@ -109,6 +110,10 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
         info.controlledProps[prop] ??= controlled;
     }
 
+    for (const [prop, aliases] of Object.entries(PROPERTY_ALIASES[ancestor] ?? {})) {
+        info.propertyAliases[prop] ??= aliases;
+    }
+
     if (config?.props?.composition === "factory" && ancestor !== info.typeName) {
         return;
     }
@@ -171,6 +176,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         signals: {},
         userEventSignals: new Set(),
         controlledProps: {},
+        propertyAliases: {},
         behaviors: [],
         omittedProps: new Set(),
         createProps: new Set(),
@@ -231,6 +237,9 @@ const hasSetter = (object: object, name: string): boolean => {
 const isKnownProp = (info: TypeInfo, object: object, name: string): boolean =>
     hasProperty(info, name) || hasSetter(object, name);
 
+/** The props that report the same state as `prop` of `object` under another name. */
+const propertyAliasesOf = (object: object, prop: string): string[] => getTypeInfo(object)?.propertyAliases[prop] ?? [];
+
 const isReadableProperty = (info: TypeInfo, accessor: string): boolean =>
     ((info.properties[accessor]?.[FLAGS] ?? 0) & READABLE) !== 0;
 
@@ -271,6 +280,7 @@ export {
     isKnownProp,
     isReadableProperty,
     isReadOnlyProperty,
+    propertyAliasesOf,
     propertiesAccepting,
     typeInfoFor,
     type TypeInfo,

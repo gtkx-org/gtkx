@@ -70,7 +70,7 @@ Properties the widget changes in reaction still notify. When adding or removing 
 - The property ends at the value its prop asks for, as a `GtkDropDown`'s `selected={0}` does once its model is placed.
 - The property ends at the value it had before the children changed.
 
-Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), writing a prop also silences every other notification of the object it is written to while the write runs: writing `active` on a `GtkSwitch` doesn't call `onNotifyState`, and writing `selected` on a `GtkDropDown` doesn't call `onNotifySelectedItem`. Placing children or object props such as `model` or `adjustment`, and notifications from other objects, such as the buffer of an entry whose `text` the commit writes, still follow the rules above.
+Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), writing a prop also silences the props of the same object that report the same state under another name: `state` when GTKX writes `active` on a `GtkSwitch`, `selectedItem` when it writes `selected` on a `GtkDropDown`, and `visibleChild` when it writes `visibleChildName` on a `GtkStack`. Other properties the write changes still notify as described above, such as the `text` a lower `maxLength` truncates.
 
 A prop the element does not have, such as a typo, a C-style name like `margin_top` or a prop from another toolkit, throws an error that names the element and, where it can, the closest prop it does have.
 

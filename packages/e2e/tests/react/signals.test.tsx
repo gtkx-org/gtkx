@@ -7,7 +7,16 @@ import * as GObject from "@gtkx/gi/gobject";
 import { ParamFlags, paramSpecInt } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
-import { AdwTabPage, AdwTabView, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
+import {
+    AdwComboRow,
+    AdwOverlaySplitView,
+    AdwTabPage,
+    AdwTabView,
+    AdwToggle,
+    AdwToggleGroup,
+    AdwViewStack,
+    AdwViewStackPage,
+} from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
@@ -607,51 +616,61 @@ const flushDeferredNotifies = (): PromiseLike<void> =>
             }),
     );
 
-type DependentNotifyCase = {
+type AliasNotifyCase = {
     name: string;
     element: (isSecond: boolean, onNotify: () => void) => ReactNode;
-    readDependent: () => unknown;
+    readAlias: () => unknown;
     written: unknown;
 };
 
-const dependentSwitchRef = createRef<Gtk.Switch>();
-const dependentDropDownRef = createRef<Gtk.DropDown>();
-const dependentStackRef = createRef<Gtk.Stack>();
+const aliasSwitchRef = createRef<Gtk.Switch>();
+const aliasDropDownRef = createRef<Gtk.DropDown>();
+const aliasComboRowRef = createRef<Adw.ComboRow>();
+const aliasStackRef = createRef<Gtk.Stack>();
+const aliasViewStackRef = createRef<Adw.ViewStack>();
+const aliasToggleGroupRef = createRef<Adw.ToggleGroup>();
 
-const DEPENDENT_NOTIFY_CASES: DependentNotifyCase[] = [
+const selectedString = (item: GObject.Object | null | undefined): string | null =>
+    item instanceof Gtk.StringObject ? item.getString() : null;
+
+const ALIAS_NOTIFY_CASES: AliasNotifyCase[] = [
     {
         name: "onNotifyState of a GtkSwitch whose active the commit writes",
-        element: (isSecond, onNotify) => (
-            <GtkSwitch ref={dependentSwitchRef} active={isSecond} onNotifyState={onNotify} />
-        ),
-        readDependent: () => dependentSwitchRef.current?.getState(),
+        element: (isSecond, onNotify) => <GtkSwitch ref={aliasSwitchRef} active={isSecond} onNotifyState={onNotify} />,
+        readAlias: () => aliasSwitchRef.current?.getState(),
         written: true,
     },
     {
         name: "onNotifySelectedItem of a GtkDropDown whose selected the commit writes",
         element: (isSecond, onNotify) => (
             <GtkDropDown
-                ref={dependentDropDownRef}
+                ref={aliasDropDownRef}
                 model={<GtkStringList strings={["one", "two", "three"]} />}
                 selected={isSecond ? 2 : 0}
                 onNotifySelectedItem={onNotify}
             />
         ),
-        readDependent: () => {
-            const item = dependentDropDownRef.current?.getSelectedItem();
-
-            return item instanceof Gtk.StringObject ? item.getString() : null;
-        },
+        readAlias: () => selectedString(aliasDropDownRef.current?.getSelectedItem()),
+        written: "three",
+    },
+    {
+        name: "onNotifySelectedItem of an AdwComboRow whose selected the commit writes",
+        element: (isSecond, onNotify) => (
+            <AdwComboRow
+                ref={aliasComboRowRef}
+                title="Color"
+                model={<GtkStringList strings={["one", "two", "three"]} />}
+                selected={isSecond ? 2 : 0}
+                onNotifySelectedItem={onNotify}
+            />
+        ),
+        readAlias: () => selectedString(aliasComboRowRef.current?.getSelectedItem()),
         written: "three",
     },
     {
         name: "onNotifyVisibleChild of a GtkStack whose visibleChildName the commit writes",
         element: (isSecond, onNotify) => (
-            <GtkStack
-                ref={dependentStackRef}
-                visibleChildName={isSecond ? "two" : "one"}
-                onNotifyVisibleChild={onNotify}
-            >
+            <GtkStack ref={aliasStackRef} visibleChildName={isSecond ? "two" : "one"} onNotifyVisibleChild={onNotify}>
                 <GtkStackPage name="one">
                     <GtkLabel>one</GtkLabel>
                 </GtkStackPage>
@@ -660,12 +679,42 @@ const DEPENDENT_NOTIFY_CASES: DependentNotifyCase[] = [
                 </GtkStackPage>
             </GtkStack>
         ),
-        readDependent: () => dependentStackRef.current?.getVisibleChildName(),
+        readAlias: () => aliasStackRef.current?.getVisibleChildName(),
+        written: "two",
+    },
+    {
+        name: "onNotifyVisibleChild of an AdwViewStack whose visibleChildName the commit writes",
+        element: (isSecond, onNotify) => (
+            <AdwViewStack
+                ref={aliasViewStackRef}
+                visibleChildName={isSecond ? "two" : "one"}
+                onNotifyVisibleChild={onNotify}
+            >
+                <AdwViewStackPage name="one">
+                    <GtkLabel>one</GtkLabel>
+                </AdwViewStackPage>
+                <AdwViewStackPage name="two">
+                    <GtkLabel>two</GtkLabel>
+                </AdwViewStackPage>
+            </AdwViewStack>
+        ),
+        readAlias: () => aliasViewStackRef.current?.getVisibleChildName(),
+        written: "two",
+    },
+    {
+        name: "onNotifyActiveName of an AdwToggleGroup whose active the commit writes",
+        element: (isSecond, onNotify) => (
+            <AdwToggleGroup ref={aliasToggleGroupRef} active={isSecond ? 1 : 0} onNotifyActiveName={onNotify}>
+                <AdwToggle name="one" label="one" />
+                <AdwToggle name="two" label="two" />
+            </AdwToggleGroup>
+        ),
+        readAlias: () => aliasToggleGroupRef.current?.getActiveName(),
         written: "two",
     },
 ];
 
-describe.each(DEPENDENT_NOTIFY_CASES)("$name", ({ element, readDependent, written }) => {
+describe.each(ALIAS_NOTIFY_CASES)("$name", ({ element, readAlias, written }) => {
     const renderWrite = async (): Promise<unknown[][]> => {
         const handleNotify = recordCalls();
         const { rerender } = await render(element(false, handleNotify));
@@ -686,7 +735,7 @@ describe.each(DEPENDENT_NOTIFY_CASES)("$name", ({ element, readDependent, writte
     it.runIf(future.v3ControlledRestore)("is dropped", async () => {
         const calls = await renderWrite();
         await flushDeferredNotifies();
-        expect(readDependent()).toEqual(written);
+        expect(readAlias()).toEqual(written);
         expect(calls).toEqual([]);
     });
 });
@@ -746,44 +795,22 @@ describe("user event signals", () => {
         });
     });
 
-    it.skipIf(future.v3ControlledRestore)(
-        "delivers the notify of a property the widget changes in reaction to a commit write",
-        async () => {
-            const handlers = {
-                onNotifyText: recordCalls(),
-                onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
-            };
-            const { rerender } = await render(<BufferProbe text="first" {...handlers} />);
-            handlers.onNotifyText.calls.length = 0;
-            handlers.onNotifyCursorPosition.calls.length = 0;
-            await rerender(<BufferProbe text="a longer second line" {...handlers} />);
+    it("delivers the notify of a property the widget changes in reaction to a commit write", async () => {
+        const handlers = {
+            onNotifyText: recordCalls(),
+            onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
+        };
+        const { rerender } = await render(<BufferProbe text="first" {...handlers} />);
+        handlers.onNotifyText.calls.length = 0;
+        handlers.onNotifyCursorPosition.calls.length = 0;
+        await rerender(<BufferProbe text="a longer second line" {...handlers} />);
 
-            await waitFor(() => {
-                expect(handlers.onNotifyCursorPosition.calls).toContainEqual([20, expect.any(Gtk.TextBuffer)]);
-            });
+        await waitFor(() => {
+            expect(handlers.onNotifyCursorPosition.calls).toContainEqual([20, expect.any(Gtk.TextBuffer)]);
+        });
 
-            expect(handlers.onNotifyText.calls).toEqual([]);
-        },
-    );
-
-    it.runIf(future.v3ControlledRestore)(
-        "drops the notify of a property the widget changes in reaction to a commit write",
-        async () => {
-            const handlers = {
-                onNotifyText: recordCalls(),
-                onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
-            };
-            const bufferRef = createRef<Gtk.TextBuffer>();
-            const { rerender } = await render(<BufferProbe ref={bufferRef} text="first" {...handlers} />);
-            handlers.onNotifyText.calls.length = 0;
-            handlers.onNotifyCursorPosition.calls.length = 0;
-            await rerender(<BufferProbe ref={bufferRef} text="a longer second line" {...handlers} />);
-            await flushDeferredNotifies();
-            expect(bufferRef.current?.cursorPosition).toBe(20);
-            expect(handlers.onNotifyCursorPosition.calls).toEqual([]);
-            expect(handlers.onNotifyText.calls).toEqual([]);
-        },
-    );
+        expect(handlers.onNotifyText.calls).toEqual([]);
+    });
 
     it.skipIf(future.v3ControlledRestore)(
         "delivers the notify of a property a deferred prop write changes",
@@ -841,34 +868,50 @@ describe("user event signals", () => {
         expect(handlers.onNotifyBufferText.calls).toEqual([]);
     });
 
-    it.skipIf(future.v3ControlledRestore)(
-        "tells a bare onNotify about the reacting property and not about the written one",
-        async () => {
-            const handleNotify = recordCalls<[GObject.ParamSpec, Gtk.TextBuffer]>();
-            const { rerender } = await render(<BufferProbe text="first" onNotify={handleNotify} />);
-            handleNotify.calls.length = 0;
-            await rerender(<BufferProbe text="second" onNotify={handleNotify} />);
-            const notified = handleNotify.calls.map(([pspec]) => pspec.getName());
-            expect(notified).toContain("cursor-position");
-            expect(notified).not.toContain("text");
-        },
-    );
+    it("tells a bare onNotify about the reacting property and not about the written one", async () => {
+        const handleNotify = recordCalls<[GObject.ParamSpec, Gtk.TextBuffer]>();
+        const { rerender } = await render(<BufferProbe text="first" onNotify={handleNotify} />);
+        handleNotify.calls.length = 0;
+        await rerender(<BufferProbe text="second" onNotify={handleNotify} />);
+        const notified = handleNotify.calls.map(([pspec]) => pspec.getName());
+        expect(notified).toContain("cursor-position");
+        expect(notified).not.toContain("text");
+    });
 
-    it.runIf(future.v3ControlledRestore)(
-        "tells a bare onNotify about neither the written nor the reacting property",
-        async () => {
-            const handleNotify = recordCalls<[GObject.ParamSpec, Gtk.TextBuffer]>();
-            const bufferRef = createRef<Gtk.TextBuffer>();
-            const { rerender } = await render(<BufferProbe ref={bufferRef} text="first" onNotify={handleNotify} />);
-            handleNotify.calls.length = 0;
-            await rerender(<BufferProbe ref={bufferRef} text="second" onNotify={handleNotify} />);
-            await flushDeferredNotifies();
-            expect(bufferRef.current?.cursorPosition).toBe(6);
-            const notified = handleNotify.calls.map(([pspec]) => pspec.getName());
-            expect(notified).not.toContain("cursor-position");
-            expect(notified).not.toContain("text");
-        },
-    );
+    it("delivers the text a lower maxLength truncates", async () => {
+        const entryRef = createRef<Gtk.Entry>();
+        const handleText = recordCalls<[string | null, Gtk.Entry]>();
+        const { rerender } = await render(<GtkEntry ref={entryRef} maxLength={6} onNotifyText={handleText} />);
+        await act(() => {
+            entryRef.current?.setText("abcdef");
+        });
+        handleText.calls.length = 0;
+        await rerender(<GtkEntry ref={entryRef} maxLength={3} onNotifyText={handleText} />);
+
+        await waitFor(() => {
+            expect(handleText.calls).toContainEqual(["abc", expect.any(Gtk.Entry)]);
+        });
+    });
+
+    it("delivers the sidebar an overlay split view hides when the commit collapses it", async () => {
+        const handleShowSidebar = recordCalls<[boolean | null, Adw.OverlaySplitView]>();
+        const splitView = (isCollapsed: boolean): ReactNode => (
+            <AdwOverlaySplitView
+                collapsed={isCollapsed}
+                sidebar={<GtkLabel>Sidebar</GtkLabel>}
+                onNotifyShowSidebar={handleShowSidebar}
+            >
+                <GtkLabel>Content</GtkLabel>
+            </AdwOverlaySplitView>
+        );
+        const { rerender } = await render(splitView(false));
+        handleShowSidebar.calls.length = 0;
+        await rerender(splitView(true));
+
+        await waitFor(() => {
+            expect(handleShowSidebar.calls).toContainEqual([false, expect.any(Adw.OverlaySplitView)]);
+        });
+    });
 
     it("suppresses a delegate's notify of the property a commit writes", async () => {
         const handlers = { onNotifyValue: recordCalls(), onNotifyText: recordCalls() };
