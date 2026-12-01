@@ -1107,12 +1107,15 @@ describe("gtkx dev", () => {
         const highlightClass = "gtkx-devtools-highlight";
         project.write(
             "src/probe.tsx",
-            `import * as Gtk from "@gtkx/gi/gtk";
+            `import * as Gdk from "@gtkx/gi/gdk";
+            import * as Graphene from "@gtkx/gi/graphene";
+            import * as Gsk from "@gtkx/gi/gsk";
+            import * as Gtk from "@gtkx/gi/gtk";
             import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
             import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
             import { useEffect, useState } from "react";
             const buttons = new Map();
-            const clicks = { First: 0, Second: 0 };
+            const clicks = { First: 0, Second: 0, Limited: 0 };
             const captureGestures = (widget) => {
                 const controllers = widget.observeControllers();
                 const gestures = [];
@@ -1124,19 +1127,37 @@ describe("gtkx dev", () => {
                 }
                 return gestures;
             };
+            const isEventLimit = (widget) => widget instanceof Gtk.Native || widget.getLimitEvents();
+            const eventLimitOf = (widget) => (isEventLimit(widget) ? widget : eventLimitOf(widget.getParent()));
             const press = (button) => {
-                const window = button.getRoot();
-                const [, bounds] = button.computeBounds(window);
+                const path = [];
+                for (let widget = button; widget !== null; widget = widget.getParent()) path.unshift(widget);
                 let isClaimed = false;
-                for (const gesture of captureGestures(window)) {
-                    gesture.setState = (state) => {
-                        isClaimed ||= state === Gtk.EventSequenceState.CLAIMED;
-                        return true;
-                    };
-                    gesture.emit("pressed", 1, bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2);
-                    delete gesture.setState;
+                for (const owner of path.filter((widget) => eventLimitOf(widget) === eventLimitOf(button))) {
+                    const [, bounds] = button.computeBounds(owner);
+                    for (const gesture of captureGestures(owner)) {
+                        gesture.setState = (state) => {
+                            isClaimed ||= state === Gtk.EventSequenceState.CLAIMED;
+                            return true;
+                        };
+                        gesture.emit("pressed", 1, bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2);
+                        delete gesture.setState;
+                    }
+                    if (isClaimed) return;
                 }
-                if (!isClaimed) button.emit("clicked");
+                button.emit("clicked");
+            };
+            const topEdgePixel = (widget) => {
+                const snapshot = new Gtk.Snapshot();
+                new Gtk.WidgetPaintable({ widget }).snapshot(snapshot, widget.getWidth(), widget.getHeight());
+                const renderer = new Gsk.CairoRenderer();
+                renderer.realizeForDisplay(widget.getDisplay());
+                const area = Graphene.Rect.alloc().init(Math.floor(widget.getWidth() / 2), 0, 1, 1);
+                const texture = renderer.renderTexture(snapshot.toNode(), area);
+                renderer.unrealize();
+                const downloader = Gdk.TextureDownloader.new(texture);
+                downloader.setFormat(Gdk.MemoryFormat.R8G8B8A8);
+                return [...(downloader.downloadBytes()[0].getData() ?? []).slice(0, 4)];
             };
             const buttonProps = (label) => ({
                 label,
@@ -1151,7 +1172,10 @@ describe("gtkx dev", () => {
                 return <GtkButton {...buttonProps("First")} />;
             }
             function Second() {
-                return <GtkButton {...buttonProps("Second")} />;
+                return <GtkButton {...buttonProps("Second")} style={{ outline: "none" }} />;
+            }
+            function Limited() {
+                return <GtkBox limitEvents><GtkButton {...buttonProps("Limited")} /></GtkBox>;
             }
             export function Probe() {
                 const [hasSecond, setHasSecond] = useState(true);
@@ -1166,12 +1190,13 @@ describe("gtkx dev", () => {
                             captures: captureGestures(buttons.get("First").getRoot()).length,
                             clicks,
                             classes: Object.fromEntries([...buttons].map(([label, button]) => [label, button.getCssClasses()])),
+                            edge: buttons.get("Second").getMapped() ? topEdgePixel(buttons.get("Second")) : null,
                         }));
                         renameSync(${JSON.stringify(statusPath)} + ".tmp", ${JSON.stringify(statusPath)});
                     }, 50);
                     return () => clearInterval(timer);
                 }, []);
-                return <GtkBox><First />{hasSecond ? <Second /> : null}</GtkBox>;
+                return <GtkBox><First />{hasSecond ? <Second /> : null}<Limited /></GtkBox>;
             }`,
         );
         project.write(
@@ -1190,6 +1215,7 @@ describe("gtkx dev", () => {
                 captures: number;
                 clicks: Record<string, number>;
                 classes: Record<string, string[]>;
+                edge: number[] | null;
             };
         const highlight = (id: number) => {
             frontend.send("highlightHostInstance", {
@@ -1201,13 +1227,16 @@ describe("gtkx dev", () => {
                 scrollIntoView: false,
             });
         };
+        const outlineColor = [224, 27, 196, 255];
         const outlined: Record<string, unknown> = {
             First: expect.not.arrayContaining([highlightClass]),
             Second: expect.arrayContaining([highlightClass]),
+            Limited: expect.not.arrayContaining([highlightClass]),
         };
         const plain: Record<string, unknown> = {
             First: expect.not.arrayContaining([highlightClass]),
             Second: expect.not.arrayContaining([highlightClass]),
+            Limited: expect.not.arrayContaining([highlightClass]),
         };
 
         const pick = async (label: string) => {
@@ -1249,15 +1278,23 @@ describe("gtkx dev", () => {
                 expect(owners.map(({ displayName }) => displayName).join(" ")).toContain("Second");
                 expect(owners.map(({ displayName }) => displayName).join(" ")).not.toContain("First");
                 expect(frontend.payloads("stopInspectingHost")).toEqual([true]);
-                expect(status().clicks).toEqual({ First: 0, Second: 0 });
+                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0 });
+
+                const limited = await pick("Limited");
+                expect(limited.map(({ displayName }) => displayName).join(" ")).toContain("Limited");
+                expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0 });
 
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
+                await expect.poll(() => status().edge, { timeout: 30_000 }).toEqual(outlineColor);
                 frontend.send("clearHostInstanceHighlight");
                 await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(plain);
+                expect(status().edge).not.toEqual(outlineColor);
 
                 project.write("press", "Second");
-                await expect.poll(() => status().clicks, { timeout: 30_000 }).toEqual({ First: 0, Second: 1 });
+                await expect
+                    .poll(() => status().clicks, { timeout: 30_000 })
+                    .toEqual({ First: 0, Second: 1, Limited: 0 });
 
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);

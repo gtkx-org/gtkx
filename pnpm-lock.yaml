@@ -571,9 +571,6 @@ importers:
       '@gtkx/config':
         specifier: workspace:^
         version: link:../config
-      '@gtkx/css':
-        specifier: workspace:^
-        version: link:../css
       '@gtkx/mcp':
         specifier: workspace:^
         version: link:../mcp

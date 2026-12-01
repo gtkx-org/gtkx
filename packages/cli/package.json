@@ -68,7 +68,6 @@
         "@cantoo/fontkit": "^2.0.12",
         "@gtkx/codegen": "workspace:^",
         "@gtkx/config": "workspace:^",
-        "@gtkx/css": "workspace:^",
         "@gtkx/mcp": "workspace:^",
         "@gtkx/native": "workspace:^",
         "@gtkx/runtime": "workspace:^",

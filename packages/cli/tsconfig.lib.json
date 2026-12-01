@@ -24,9 +24,6 @@
             "path": "../mcp/tsconfig.lib.json"
         },
         {
-            "path": "../css/tsconfig.lib.json"
-        },
-        {
             "path": "../config/tsconfig.lib.json"
         },
         {
