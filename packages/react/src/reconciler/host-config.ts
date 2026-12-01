@@ -16,6 +16,7 @@ import {
     flushAccessible,
     flushControlledProps,
     flushDependentProps,
+    flushHandlerChecks,
     hasControlledChanges,
     restoreControlledProps,
 } from "./apply-props.js";
@@ -126,6 +127,7 @@ const hostConfig = {
         flushStyles();
         flushAdoptions();
         flushSlotChecks();
+        flushHandlerChecks();
         scheduleQueuedNotifies();
     },
     preparePortalMount: (): void => undefined,

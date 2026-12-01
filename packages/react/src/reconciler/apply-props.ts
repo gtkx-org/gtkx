@@ -1,4 +1,4 @@
-import type { ControlledProp } from "@gtkx/config/elements";
+import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -11,7 +11,9 @@ import {
     isDeepEqual,
     kebabCase,
     lowerFirst,
+    toCamelIdentifier,
     unsanitizeIdentifier,
+    upperFirst,
 } from "@gtkx/utils";
 import { closestMatch } from "leven";
 import type { ElementBehavior, Props } from "./registry.js";
@@ -53,6 +55,7 @@ type PropChange = { prev: Props; next: Props };
 
 const REACT_RESERVED_PROPS = new Set(["children", "ref", "key"]);
 const NOTIFY_PREFIX = "onNotify";
+const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const dependentPropsDirty: Set<ElementNode> = new Set();
@@ -60,6 +63,7 @@ const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const initialDefaults: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
+const pendingHandlerChecks: Set<ElementNode> = new Set();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -417,6 +421,7 @@ const discardAccessible = (node: ElementNode): void => {
     initialDefaults.delete(node);
     committedControlled.delete(node);
     changedControlled.delete(node);
+    pendingHandlerChecks.delete(node);
 };
 
 const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
@@ -461,6 +466,36 @@ const warnDefaultConflicts = (node: ElementNode, info: TypeInfo, props: Props): 
     }
 };
 
+const warnControlledSwitches = (node: ElementNode, info: TypeInfo, prev: Props, next: Props): void => {
+    for (const prop of Object.keys(info.controlledProps)) {
+        const isControlled = next[prop] !== undefined;
+
+        if (isControlled !== (prev[prop] !== undefined)) {
+            const [from, to] = isControlled ? ["uncontrolled", "controlled"] : ["controlled", "uncontrolled"];
+            warnDismissal(
+                `${node.typeName}:controlled-switch`,
+                `${describeElement(node.object, next)} switched ${prop} from ${from} to ${to} while mounted. Keep ` +
+                    `${prop} controlled by always passing it, or uncontrolled by leaving it out and passing a starting ` +
+                    `value through ${defaultPropName(prop)}. Give the element a new key to start over.`,
+            );
+        }
+    }
+};
+
+const warnControlledUse = (node: ElementNode, info: TypeInfo, prev: Props, next: Props, isMount: boolean): void => {
+    if (!isMount) {
+        warnControlledSwitches(node, info, prev, next);
+
+        return;
+    }
+
+    warnDefaultConflicts(node, info, next);
+
+    if (Object.keys(info.controlledProps).some((prop) => next[prop] !== undefined)) {
+        pendingHandlerChecks.add(node);
+    }
+};
+
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
     const consumed = runBehaviorUpdates(node, info, prev, next);
@@ -485,8 +520,8 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
         markDependentPropsDirty(node);
     }
 
-    if (process.env.NODE_ENV !== "production" && initialized !== undefined) {
-        warnDefaultConflicts(node, info, next);
+    if (process.env.NODE_ENV !== "production") {
+        warnControlledUse(node, info, prev, next, initialized !== undefined);
     }
 };
 
@@ -643,6 +678,54 @@ const flushControlledProps = (): void => {
     settleControlledNodes(committedControlled);
 };
 
+const handlerNameFor = (signal: string): string =>
+    signal.startsWith(NOTIFY_SIGNAL_PREFIX)
+        ? `${NOTIFY_PREFIX}${upperFirst(toCamelIdentifier(signal.slice(NOTIFY_SIGNAL_PREFIX.length)))}`
+        : `on${upperFirst(toCamelIdentifier(signal))}`;
+
+const changeHandlerNames = (prop: string, { signal, reportedBy = [] }: ControlledProp): string[] => [
+    ...new Set([`${NOTIFY_PREFIX}${upperFirst(prop)}`, ...[signal, ...reportedBy].map(handlerNameFor)]),
+];
+
+const editingWidget = (node: ElementNode): Gtk.Widget | null =>
+    node.object instanceof Gtk.Widget ? node.object : node.bufferView;
+
+const isReadOnlyText = (widget: Gtk.Widget, prop: string): boolean =>
+    prop === TEXT_PROP && (widget instanceof Gtk.Editable || widget instanceof Gtk.TextView) && !widget.editable;
+
+const canUserChange = (node: ElementNode, prop: string): boolean => {
+    const widget = editingWidget(node);
+
+    return widget !== null && widget.isSensitive() && !isReadOnlyText(widget, prop);
+};
+
+const warnUnreportedProps = (node: ElementNode): void => {
+    for (const [prop, controlled] of Object.entries(typeInfoFor(node.typeName).controlledProps)) {
+        const handlers = changeHandlerNames(prop, controlled);
+        const isUnreported = handlers.every((name) => typeof node.props[name] !== "function");
+
+        if (node.props[prop] !== undefined && isUnreported && canUserChange(node, prop)) {
+            warnDismissal(
+                `${node.typeName}:${prop}:handler`,
+                `${describeElement(node.object, node.props)} is given ${prop} without ${handlers.join(" or ")}, so ` +
+                    `the user cannot change it: GTKX restores the rendered ${prop} after every change. Update ${prop} ` +
+                    `from one of those handlers, or pass a starting value through ${defaultPropName(prop)} instead.`,
+            );
+        }
+    }
+};
+
+/**
+ * Warns in development about the controlled props that elements the commit created pass without a handler that
+ * reports the user's change, unless the user cannot change them where they are. Objects that no known widget edits,
+ * such as an adjustment, are left out: the widget that uses one reports its changes.
+ */
+const flushHandlerChecks = (): void => {
+    if (process.env.NODE_ENV !== "production") {
+        drain(pendingHandlerChecks, warnUnreportedProps);
+    }
+};
+
 /** Whether the user changed a controlled prop that has not been restored yet. */
 const hasControlledChanges = (): boolean => changedControlled.size > 0;
 
@@ -660,6 +743,7 @@ export {
     flushAccessible,
     flushControlledProps,
     flushDependentProps,
+    flushHandlerChecks,
     hasControlledChanges,
     restoreControlledProps,
     placeDependingProps,

@@ -5,6 +5,12 @@ type ControlledProp = {
     /** Signal the widget emits when the user changes the prop. */
     signal: string;
     /**
+     * Other signals the widget emits for the same change, such as a notebook's `switch-page`. In development, an
+     * element that passes the prop warns unless it has a handler for one of these, for `signal`, or for the prop's
+     * notification.
+     */
+    reportedBy?: string[];
+    /**
      * Props holding the lowest and highest value the widget currently accepts. GTKX writes the rendered value clamped
      * to them, and checks it again whenever they change, so a value out of reach settles on the nearest one the widget
      * accepts and returns once it comes into reach.
@@ -18,26 +24,28 @@ type ControlledProp = {
  * `default*` prop, named by {@link defaultPropName}. Subtypes inherit the entries of their ancestors and interfaces.
  */
 const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
-    AdwComboRow: { selected: { signal: "notify::selected" } },
+    AdwComboRow: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item"] } },
     AdwExpanderRow: {
         enableExpansion: { signal: "notify::enable-expansion" },
         expanded: { signal: "notify::expanded" },
     },
-    AdwPreferencesDialog: { visiblePageName: { signal: "notify::visible-page-name" } },
-    AdwSidebar: { selected: { signal: "notify::selected" } },
-    AdwSpinRow: { value: { signal: "notify::value" } },
+    AdwPreferencesDialog: {
+        visiblePageName: { signal: "notify::visible-page-name", reportedBy: ["notify::visible-page"] },
+    },
+    AdwSidebar: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item", "activated"] } },
+    AdwSpinRow: { value: { signal: "notify::value", reportedBy: ["changed"] } },
     AdwSwitchRow: { active: { signal: "notify::active" } },
     GtkAdjustment: { value: { signal: "value-changed" } },
     GtkCheckButton: { active: { signal: "toggled" } },
-    GtkDropDown: { selected: { signal: "notify::selected" } },
+    GtkDropDown: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item"] } },
     GtkEditable: { text: { signal: "changed" } },
     GtkExpander: { expanded: { signal: "notify::expanded" } },
-    GtkNotebook: { page: { signal: "notify::page" } },
+    GtkNotebook: { page: { signal: "notify::page", reportedBy: ["switch-page"] } },
     GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
-    GtkSpinButton: { value: { signal: "value-changed" } },
-    GtkSwitch: { active: { signal: "notify::active" } },
+    GtkSpinButton: { value: { signal: "value-changed", reportedBy: ["changed"] } },
+    GtkSwitch: { active: { signal: "notify::active", reportedBy: ["state-set"] } },
     GtkTextBuffer: { text: { signal: "changed" } },
-    GtkToggleButton: { active: { signal: "toggled" } },
+    GtkToggleButton: { active: { signal: "toggled", reportedBy: ["clicked"] } },
 };
 
 /**
