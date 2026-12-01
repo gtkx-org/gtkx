@@ -68,6 +68,7 @@ type AdwChildSetter =
 type AdwContentSetter = Adw.ApplicationWindow | Adw.BottomSheet | Adw.OverlaySplitView | Adw.Window;
 type BreakpointHost = Adw.ApplicationWindow | Adw.Window | Adw.Dialog;
 type PrefixSuffixRow = Adw.ActionRow | Adw.EntryRow | Adw.ExpanderRow;
+type PackingBar = Gtk.HeaderBar | Gtk.ActionBar | Adw.HeaderBar;
 
 const ROW_LAYOUTS = [
     childMatcher(Adw.ActionRow),
@@ -95,9 +96,9 @@ const suffixChildren = methodSlot<Adw.ActionRow | Adw.EntryRow, Gtk.Widget>(
 );
 
 const barPacking = [
-    methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
-    methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
-    methodSlot<Gtk.HeaderBar | Gtk.ActionBar, Gtk.Widget>("children", Gtk.Widget, "packStart", "remove"),
+    methodSlot<PackingBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
+    methodSlot<PackingBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
+    methodSlot<PackingBar, Gtk.Widget>("children", Gtk.Widget, "packStart", "remove"),
 ];
 
 const notebookActionWidget = (slotName: string, packType: Gtk.PackType): ElementBehavior =>
@@ -1208,10 +1209,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwHeaderBar: {
-        behaviors: [
-            methodSlot<Adw.HeaderBar, Gtk.Widget>("start", Gtk.Widget, "packStart", "remove"),
-            methodSlot<Adw.HeaderBar, Gtk.Widget>("end", Gtk.Widget, "packEnd", "remove"),
-        ],
+        behaviors: barPacking,
     },
     AdwShortcutsDialog: {
         behaviors: [methodSlot<Adw.ShortcutsDialog, Adw.ShortcutsSection>("children", Adw.ShortcutsSection, "add")],

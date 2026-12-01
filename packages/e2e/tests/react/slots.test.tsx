@@ -106,6 +106,11 @@ const UNTYPED_CHILD_HOSTS: UntypedChildHost[] = [
         render: (typed, children) => <GtkHeaderBar start={typed}>{children}</GtkHeaderBar>,
     },
     {
+        name: "AdwHeaderBar",
+        typedSlot: "start",
+        render: (typed, children) => <AdwHeaderBar start={typed}>{children}</AdwHeaderBar>,
+    },
+    {
         name: "GtkActionBar",
         typedSlot: "start",
         render: (typed, children) => <GtkActionBar start={typed}>{children}</GtkActionBar>,

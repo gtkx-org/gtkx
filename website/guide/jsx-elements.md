@@ -57,7 +57,7 @@ export const SearchPane = () => {
 - Object properties that accept elements can be expressed as JSX, with GTKX managing their lifetime. This includes construct-only ones, such as `userContentManager={<WebKitUserContentManager onScriptMessageReceived={...} />}` on a `WebKitWebView`: GTKX builds the prop's element first and passes its object when it constructs the parent, so the element must stay the same while the parent is mounted.
 - Elements that show one child, such as `GtkScrolledWindow`, `AdwClamp`, window content or `AdwToolbarView` content, show the last one passed. Development builds warn when such an element holds more than one visible child; wrap them in a `GtkBox`.
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
-- `GtkHeaderBar` and `GtkActionBar` pack their `children` at the start, and `AdwActionRow` and `AdwEntryRow` add theirs as suffixes, as GtkBuilder does with an untyped `<child>`.
+- `GtkHeaderBar`, `AdwHeaderBar` and `GtkActionBar` pack their `children` at the start, and `AdwActionRow` and `AdwEntryRow` add theirs as suffixes, as GtkBuilder does with an untyped `<child>`.
 - Refs expose the corresponding GI instance for imperative APIs.
 
 A `text` prop on an editable widget, such as `GtkEntry`, or on a text buffer is written only when it differs from the widget's current text.
