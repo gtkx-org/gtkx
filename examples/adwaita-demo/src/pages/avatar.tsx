@@ -64,8 +64,7 @@ const randomName = () =>
     `${firstNames[Math.floor(Math.random() * firstNames.length)] ?? "Anna"} ${lastNames[Math.floor(Math.random() * lastNames.length)] ?? "Chen"}`;
 
 const isCancellation = (error: unknown) =>
-    (error instanceof Gtk.DialogError &&
-        (error.code === Gtk.DialogError.DISMISSED || error.code === Gtk.DialogError.CANCELLED)) ||
+    Gtk.DialogError.isDismissal(error) ||
     (error instanceof Gio.IOErrorEnum && error.code === Gio.IOErrorEnum.CANCELLED);
 
 const AvatarPage = () => {
