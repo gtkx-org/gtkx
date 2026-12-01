@@ -38,6 +38,7 @@ import {
     type ElementConfigOptions,
     type ElementPropsExport,
     type ElementsOptions,
+    type FutureOptions,
     loadConfig,
     type McpOptions,
     mergeConfig,
@@ -265,6 +266,29 @@ describe("project configuration", () => {
         expect(result.stderr.match(/ignores graduated future flags/g)).toHaveLength(2);
     });
 
+    it("accepts the v3ControlledRestore future flag without reporting it as graduated", async () => {
+        using directory = project();
+        writeFileSync(
+            join(directory.path, "gtkx.config.ts"),
+            'export default { applicationId: "org.gtkx.test", codegen: false, future: { v3ControlledRestore: true } };',
+        );
+        const script = `
+            import { loadConfig } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+            await loadConfig(${JSON.stringify(directory.path)});
+        `;
+        const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+            encoding: "utf8",
+            timeout: 30_000,
+        });
+        expect(result.stderr).toBe("");
+        expect(result.status).toBe(0);
+        writeFileSync(
+            join(directory.path, "gtkx.config.ts"),
+            'export default { applicationId: "org.gtkx.test", codegen: false, future: { v3ControlledRestore: "yes" } };',
+        );
+        await expect(loadConfig(directory.path)).rejects.toThrow();
+    });
+
     it("loads a configuration without an application ID only for a package that is not an application", async () => {
         using directory = project();
         const library = defineConfig({ libraries: ["Gio-2.0"], codegen: false });
@@ -318,7 +342,28 @@ describe("project configuration", () => {
         });
         try {
             const result = await server.ssrLoadModule("virtual:gtkx-config");
-            expect(result).toMatchObject({ applicationId: "org.gtkx.test" });
+            expect(result).toMatchObject({ applicationId: "org.gtkx.test", future: { v3ControlledRestore: false } });
+        } finally {
+            await server.close();
+        }
+    });
+
+    it("serves the future flags a configuration turns on through Vite", async () => {
+        using directory = project();
+        writeFileSync(
+            join(directory.path, "gtkx.config.ts"),
+            'export default { applicationId: "org.gtkx.test", codegen: false, future: { v3ControlledRestore: true } };',
+        );
+        const server = await createServer({
+            configFile: false,
+            root: directory.path,
+            plugins: [createConfigPlugin({ name: "config-integration" })],
+            server: { middlewareMode: true },
+            appType: "custom",
+        });
+        try {
+            const result = await server.ssrLoadModule("virtual:gtkx-config");
+            expect(result).toMatchObject({ future: { v3ControlledRestore: true } });
         } finally {
             await server.close();
         }
@@ -342,6 +387,7 @@ describe("project configuration", () => {
         expectTypeOf<AgentsOptions>().toEqualTypeOf<NonNullable<Validated["agents"]>>();
         expectTypeOf<McpOptions>().toEqualTypeOf<NonNullable<Validated["mcp"]>>();
         expectTypeOf<DeprecationsOptions>().toEqualTypeOf<NonNullable<Validated["deprecations"]>>();
+        expectTypeOf<FutureOptions>().toEqualTypeOf<NonNullable<Validated["future"]>>();
         expectTypeOf<DeployOptions>().toEqualTypeOf<Deploy>();
         expectTypeOf<DeployPackageRelationOptions>().toEqualTypeOf<NonNullable<Deploy["depends"]>>();
         expectTypeOf<DeployDebPackageRelationOptions>().toEqualTypeOf<NonNullable<Relations["breaks"]>>();

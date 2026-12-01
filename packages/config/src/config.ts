@@ -123,6 +123,12 @@ type Config = {
      * @defaultValue `{}`: every deprecation warning is shown
      */
     deprecations?: DeprecationsOptions | undefined;
+    /**
+     * Opts into behavior that becomes the default in the next major version.
+     *
+     * @defaultValue `{}`: every flag is off
+     */
+    future?: FutureOptions | undefined;
 };
 /** A {@link Config} whose `applicationId` is known, as loaded for an application. */
 type ApplicationConfig = Config & { applicationId: string };
@@ -258,6 +264,18 @@ type DeprecationsOptions = {
     silence?: never[] | undefined;
 };
 
+/** The `future` options: behavior that becomes the default in GTKX 3.0. */
+type FutureOptions = {
+    /**
+     * Whether props that hold state the user edits, such as `text` on an entry or `active` on a check button, return
+     * to their rendered value after every change the user makes, unless a handler renders the new value. Leaving such
+     * a prop out, or passing `undefined`, leaves the value to the widget.
+     *
+     * @defaultValue `false`: these props are written only when their rendered value changes
+     */
+    v3ControlledRestore?: boolean | undefined;
+};
+
 type McpSettings = {
     tools: string[];
     isReadOnly: boolean;
@@ -276,6 +294,8 @@ type ResolvedConfig = {
      * `notify` stays suppressed only for the property being written.
      */
     userEventSignals: Record<string, string[]>;
+    /** The `future` flags, each resolved to whether it is on. */
+    future: { v3ControlledRestore: boolean };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
     /** GLib type names of the elements marked `isLazy`, whose GObject their parent container creates. */
@@ -380,17 +400,19 @@ const mcpSchema = z.strictObject({
     readOnly: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<McpOptions>;
 
-const graduatedFutureSchema = z
-    .object({
-        v2ByteArrays: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
-        v2ValueReturns: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
-        v2FinishResults: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
-        v2InoutReturns: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
-        v2ResourceImports: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
-        v2DefaultLibraries: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
-        v2TreeShaking: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
-    })
-    .strict();
+const futureSchema = z.strictObject({
+    v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
+}) satisfies z.ZodType<FutureOptions>;
+
+const graduatedFutureSchema = futureSchema.extend({
+    v2ByteArrays: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
+    v2ValueReturns: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
+    v2FinishResults: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
+    v2InoutReturns: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
+    v2ResourceImports: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
+    v2DefaultLibraries: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
+    v2TreeShaking: z.literal(true, { error: "can only be true; remove the flag" }).optional(),
+});
 
 const deprecationsSchema = z.strictObject({
     silence: z
@@ -414,6 +436,7 @@ const configSchema = z.strictObject({
     agents: agentsSchema.optional(),
     mcp: mcpSchema.optional(),
     deprecations: deprecationsSchema.optional(),
+    future: futureSchema.optional(),
 }) satisfies z.ZodType<Config>;
 
 /**
@@ -459,7 +482,9 @@ const graduatedFutureKeys = (config: unknown): string[] => {
         return [];
     }
 
-    return Object.keys(config.future).toSorted((first, second) => first.localeCompare(second));
+    return Object.keys(config.future)
+        .filter((key) => !Object.hasOwn(futureSchema.shape, key))
+        .toSorted((first, second) => first.localeCompare(second));
 };
 
 /**
@@ -524,6 +549,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
     translationDomain,
     reactCompiler: resolveReactCompilerOptions(config.reactCompiler),
     userEventSignals: resolveUserEventSignals(config.userEventSignals),
+    future: { v3ControlledRestore: config.future?.v3ControlledRestore === true },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),
 });
@@ -549,6 +575,7 @@ export {
     type AgentsOptions,
     type DeprecationsOptions,
     type ElementsOptions,
+    type FutureOptions,
     type McpOptions,
     type McpSettings,
     type ReactCompilerOptions,

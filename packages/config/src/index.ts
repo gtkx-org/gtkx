@@ -12,6 +12,7 @@ export {
     type ElementConfigOptions,
     type ElementPropsExport,
     type ElementsOptions,
+    type FutureOptions,
     type McpOptions,
     mergeConfig,
     type ModuleExport,
