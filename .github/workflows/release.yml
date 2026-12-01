@@ -103,6 +103,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
 
       - name: Resolve the release state
         id: release
@@ -112,36 +118,13 @@ jobs:
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
-          candidates="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${RELEASE_SHA}/pulls" --paginate --slurp)"
-          if ! jq -e --arg sha "$RELEASE_SHA" --arg repo "$GITHUB_REPOSITORY" '
-            [.[][] | select(.merged_at != null and .merge_commit_sha == $sha and
-              .base.ref == "main" and .head.ref == "release/next" and .head.repo.full_name == $repo)]
-            | length == 1
-          ' <<<"$candidates" > /dev/null; then
-            echo "state=unprepared" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          version="$(jq -r '.version' packages/create-gtkx/package.json)"
-          releases="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --slurp)"
-          release="$(jq -c --arg tag "v${version}" '[.[][] | select(.tag_name == $tag)] | first' <<<"$releases")"
-          if [ "$release" != "null" ]; then
-            if [ "$(jq -r '.draft' <<<"${release}")" = "true" ]; then
-              state=draft
-            else
-              state=published
-            fi
-          elif [ -f CHANGELOG.md ] && awk -v version="$version" '
-            /^##? / { if ($2 == version) { found = 1; exit } }
-            END { exit found ? 0 : 1 }
-          ' CHANGELOG.md; then
-            state=missing
-          else
-            state=unprepared
-          fi
-          {
-            echo "version=$version"
-            echo "state=$state"
-          } >> "$GITHUB_OUTPUT"
+          pulls="${RUNNER_TEMP}/release-pulls.json"
+          releases="${RUNNER_TEMP}/releases.json"
+          gh api "repos/${GITHUB_REPOSITORY}/pulls?state=closed&base=main&head=${GITHUB_REPOSITORY_OWNER}:release/next&per_page=100" \
+            --paginate --slurp > "$pulls"
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate --slurp > "$releases"
+          node scripts/release/resolve-release.ts --sha "$RELEASE_SHA" --repository "$GITHUB_REPOSITORY" \
+            --pulls "$pulls" --releases "$releases" >> "$GITHUB_OUTPUT"
 
       - name: Extract the release notes
         if: steps.release.outputs.state == 'missing'

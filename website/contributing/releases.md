@@ -41,7 +41,7 @@ Repository merge rules enforce review approval, the `Verify workspace` check, an
 
 ## Tag and publish
 
-Successful completion of main CI starts the tag job in the Release workflow. It requires that commit to be the merge of `release/next` and recognizes a prepared release from the version's changelog entry and release state. It creates the annotated `vX.Y.Z` tag and draft GitHub release, then dispatches Publish from that tag. A normal commit without a prepared version does not publish. Rerunning the successful CI run can redispatch the same draft.
+Successful completion of main CI starts the tag job in the Release workflow. A commit is a prepared release when it changes the `packages/create-gtkx` version and is the merge commit of a merged `release/next` pull request. The job fails when only one of the two holds, or when `CHANGELOG.md` has no entry for the new version, so a prepared release cannot pass untagged. It creates the annotated `vX.Y.Z` tag and draft GitHub release, then dispatches Publish from that tag. A normal commit without a prepared version does not publish. Rerunning the successful CI run can redispatch the same draft.
 
 To curate the notes, edit the draft while Publish runs:
 
