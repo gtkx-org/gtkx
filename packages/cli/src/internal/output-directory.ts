@@ -13,6 +13,8 @@ import {
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
+const STAGING_DIR = ".gtkx";
+
 type OutputDirectoryOptions = {
     preservedEntries?: readonly string[];
 };
@@ -138,7 +140,9 @@ const prepareOutputDirectory = (
     path: string,
     options: OutputDirectoryOptions = {},
 ): OutputDirectoryTransaction => {
-    const temporary = mkdtempDisposableSync(join(root, ".gtkx-output-"));
+    const staging = join(root, STAGING_DIR);
+    mkdirSync(staging, { recursive: true });
+    const temporary = mkdtempDisposableSync(join(staging, "output-"));
     const previous = join(temporary.path, "previous");
     const hasPrevious = lstatSync(path, { throwIfNoEntry: false }) !== undefined;
     const preservedEntries = options.preservedEntries ?? [];

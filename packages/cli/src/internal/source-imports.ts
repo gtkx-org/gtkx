@@ -26,7 +26,7 @@ const SOURCE_ID_RE = /\.(?:[jt]sx?|m[jt]s)(?:\?.*)?$/i;
 const DECLARATION_FILE_RE = /\.d(?:\.[^./]+)?\.m?ts$/;
 const PROJECT_FILE_EXCLUDES = [
     "**/{build,coverage,dist,node_modules,out-tsc}/**",
-    "**/.gtkx-output-*/**",
+    "**/.gtkx/output-*/**",
     "**/.git/**",
 ];
 
