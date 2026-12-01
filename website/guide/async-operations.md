@@ -46,11 +46,7 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
         try {
             onFile(await fileDialog.open(parentWindow, current));
         } catch (error) {
-            if (
-                error instanceof Gtk.DialogError &&
-                (error.code === Gtk.DialogError.DISMISSED ||
-                    error.code === Gtk.DialogError.CANCELLED)
-            ) {
+            if (Gtk.DialogError.isDismissal(error)) {
                 return;
             }
 
@@ -90,7 +86,7 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
 };
 ```
 
-Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. Match the generated domain and code for expected outcomes, and pass other failures to the application's error handling. Outside production, the rejection's `cause` holds the stack of the call that started the operation, unless the error already has a cause.
+Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. `Gtk.DialogError.isDismissal(error)` recognizes that code and `CANCELLED`; for other expected outcomes, match the generated domain and code. Pass the remaining failures to the application's error handling. Outside production, the rejection's `cause` holds the stack of the call that started the operation, unless the error already has a cause.
 
 ## Cancellation with Gio.Cancellable
 

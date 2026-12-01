@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { AdwAboutDialog, AdwAlertDialog, AdwDialog } from "@gtkx/jsx/adw";
@@ -22,7 +23,7 @@ import { rootElement } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef, useState } from "react";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { expectDialogModalProp, expectDialogTitleTracksProp } from "../helpers/dialog-button-render.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
@@ -869,5 +870,60 @@ describe("render - FontDialogButton", () => {
         await rerender(<App level={Gtk.FontLevel.FEATURES} />);
         expect(ref.current).toBe(button);
         expect(ref.current).toHaveObjectProperty("level", Gtk.FontLevel.FEATURES);
+    });
+});
+
+const rejectionOf = (promise: Promise<unknown>): Promise<unknown> =>
+    promise.then(
+        () => undefined,
+        (reason: unknown) => reason,
+    );
+
+const openColorChooser = (): Gtk.Window => {
+    const toplevels = Gtk.Window.getToplevels();
+
+    for (let position = 0; position < toplevels.getNItems(); position += 1) {
+        const window = toplevels.getItem(position);
+
+        if (window instanceof Gtk.ColorChooserDialog) {
+            return window;
+        }
+    }
+
+    throw new Error("Expected an open color chooser");
+};
+
+describe("Gtk.DialogError.isDismissal", () => {
+    it("recognizes a dialog the user dismissed", async () => {
+        const choice = rejectionOf(new Gtk.ColorDialog().chooseRgba(null, null));
+        await act(() => {
+            openColorChooser().close();
+        });
+        expect(Gtk.DialogError.isDismissal(await choice)).toBe(true);
+    });
+
+    it("recognizes a dialog cancelled through its cancellable", async () => {
+        const cancellable = new Gio.Cancellable();
+        const choice = rejectionOf(new Gtk.ColorDialog().chooseRgba(null, null, cancellable));
+        await act(() => {
+            cancellable.cancel();
+        });
+        expect(Gtk.DialogError.isDismissal(await choice)).toBe(true);
+    });
+
+    it("rejects dialog failures, errors of other domains and other values", () => {
+        const failure = new GLib.Error(Gtk.DialogError, Gtk.DialogError.FAILED, "failed");
+        const cancelledIo = new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED, "cancelled");
+        expect(Gtk.DialogError.isDismissal(failure)).toBe(false);
+        expect(Gtk.DialogError.isDismissal(cancelledIo)).toBe(false);
+        expect(Gtk.DialogError.isDismissal(new Error("dismissed"))).toBe(false);
+    });
+
+    it("leaves an error that is not a dismissal typed as it was", () => {
+        const failure = new GLib.Error(Gtk.DialogError, Gtk.DialogError.FAILED, "failed");
+
+        if (!Gtk.DialogError.isDismissal(failure)) {
+            expectTypeOf(failure).toEqualTypeOf<GLib.Error>();
+        }
     });
 });
