@@ -21,7 +21,7 @@ describe.each(runloopBackends)("on the $name backend", ({ env }) => {
         const short: unknown = JSON.parse(await runFixture("budget", "0.1"));
         const long: unknown = JSON.parse(await runFixture("budget", "12"));
 
-        expect(short).toEqual({ firstTurnCalls: 1, timers: 3 });
+        expect(short).toEqual({ firstTurnCalls: 1, mostCallsPerTurn: 1, timers: 3 });
         expect(long).toHaveProperty("firstTurnCalls", expect.any(Number));
         expect(long).toHaveProperty("timers", 3);
         if (typeof long !== "object" || long === null || !("firstTurnCalls" in long)) {

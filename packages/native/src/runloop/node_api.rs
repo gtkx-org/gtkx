@@ -1,8 +1,12 @@
 //! Drives the main context on hosts without libuv, such as Bun and Deno, with Node-API alone.
 //!
 //! A helper thread waits on the descriptors and deadline `GLib` reports and wakes the owning thread
-//! through a threadsafe function, which dispatches and tells the helper what to wait for next. The
-//! helper only waits: `GLib` never runs there, so every dispatch stays on the owning thread.
+//! through a threadsafe function. The owning thread then runs a dispatch round from an
+//! unreferenced `setImmediate` and tells the helper what to wait for next; a round that leaves
+//! sources ready schedules the next one the same way. Hosts drain threadsafe function calls that
+//! arrive while one runs within the same turn, so rounds only run from immediates, which give the
+//! host's timers and I/O a turn between them as libuv's zero timer does. The helper only waits:
+//! `GLib` never runs there, so every dispatch stays on the owning thread.
 //!
 //! The helper waits on a fresh copy of the descriptors after every dispatch and never registers
 //! them anywhere, so a descriptor `GLib` closes or reuses in the meantime can at most wake the
@@ -29,6 +33,7 @@ thread_local! {
     /// Whether the helper waits on `GLib`'s descriptors with no dispatch requested or running, so
     /// that a change from JavaScript needs a wakeup of its own.
     static WAITING: Cell<bool> = const { Cell::new(false) };
+    static ROUND_SCHEDULED: Cell<bool> = const { Cell::new(false) };
 }
 
 enum Watch {
@@ -113,12 +118,14 @@ struct Runloop {
 }
 
 impl Runloop {
-    fn arm(&mut self) {
+    /// Tells the helper what to wait for, returning whether a source is ready already and the next
+    /// round should follow without waiting.
+    fn arm(&mut self) -> bool {
         let sources = query_sources(self.ctx, &mut self.fds);
         let wakeup = wakeup_for(sources.timeout, sources.ready, false);
         WAITING.set(wakeup != Wakeup::Now);
         let deadline = match wakeup {
-            Wakeup::Now => return self.mailbox.wake_now(),
+            Wakeup::Now => return true,
             Wakeup::In(delay) => Some(Instant::now() + Duration::from_millis(delay)),
             Wakeup::Idle => None,
         };
@@ -131,6 +138,7 @@ impl Runloop {
             })
             .collect();
         self.mailbox.post(Watch::Poll { fds, deadline });
+        false
     }
 }
 
@@ -195,24 +203,99 @@ unsafe extern "C" fn on_wake(
     _context: *mut c_void,
     _data: *mut c_void,
 ) {
-    if env.is_null() {
+    if !env.is_null() {
+        schedule_round(env);
+    }
+}
+
+/// Runs the next dispatch round from an unreferenced `setImmediate`, unless one is scheduled.
+fn schedule_round(env: sys::napi_env) {
+    if ROUND_SCHEDULED.replace(true) {
         return;
     }
+    // SAFETY: `env` is this thread's environment and every value comes from it, within the handle
+    // scope of the callback that schedules the round.
+    let scheduled = unsafe {
+        let mut global = std::ptr::null_mut();
+        let mut set_immediate = std::ptr::null_mut();
+        let mut round = std::ptr::null_mut();
+        let mut immediate = std::ptr::null_mut();
+        let mut unreference = std::ptr::null_mut();
+        let mut ignored = std::ptr::null_mut();
+        check_status!(sys::napi_get_global(env, &raw mut global))
+            .and_then(|()| {
+                check_status!(sys::napi_get_named_property(
+                    env,
+                    global,
+                    c"setImmediate".as_ptr(),
+                    &raw mut set_immediate,
+                ))
+            })
+            .and_then(|()| {
+                check_status!(sys::napi_create_function(
+                    env,
+                    c"gtkxDispatch".as_ptr(),
+                    napi::bindgen_prelude::NAPI_AUTO_LENGTH,
+                    Some(on_round),
+                    std::ptr::null_mut(),
+                    &raw mut round,
+                ))
+            })
+            .and_then(|()| {
+                check_status!(sys::napi_call_function(
+                    env,
+                    global,
+                    set_immediate,
+                    1,
+                    &raw const round,
+                    &raw mut immediate,
+                ))
+            })
+            .and_then(|()| {
+                check_status!(sys::napi_get_named_property(
+                    env,
+                    immediate,
+                    c"unref".as_ptr(),
+                    &raw mut unreference,
+                ))
+            })
+            .and_then(|()| {
+                check_status!(sys::napi_call_function(
+                    env,
+                    immediate,
+                    unreference,
+                    0,
+                    std::ptr::null(),
+                    &raw mut ignored,
+                ))
+            })
+    };
+    if let Err(error) = scheduled {
+        ROUND_SCHEDULED.set(false);
+        error_reporter::report_str(&format!("Failed to schedule a GLib dispatch: {error}"));
+    }
+}
+
+unsafe extern "C" fn on_round(
+    env: sys::napi_env,
+    _info: sys::napi_callback_info,
+) -> sys::napi_value {
+    ROUND_SCHEDULED.set(false);
     WAITING.set(false);
     let Some((ctx, dispatch_budget)) = RUNLOOP.with_borrow(|slot| {
         slot.as_ref()
             .map(|state| (state.ctx, state.dispatch_budget))
     }) else {
-        return;
+        return std::ptr::null_mut();
     };
 
     dispatch_ready(ctx, dispatch_budget, is_installed);
 
-    RUNLOOP.with_borrow_mut(|slot| {
-        if let Some(state) = slot.as_mut() {
-            state.arm();
-        }
-    });
+    let ready = RUNLOOP.with_borrow_mut(|slot| slot.as_mut().is_some_and(Runloop::arm));
+    if ready {
+        schedule_round(env);
+    }
+    std::ptr::null_mut()
 }
 
 fn create_signal() -> napi::Result<OwnedFd> {
@@ -302,7 +385,6 @@ pub(super) fn install(
         }
     };
 
-    mailbox.wake_now();
     RUNLOOP.set(Some(Runloop {
         ctx,
         dispatch_budget,
@@ -318,6 +400,7 @@ pub(super) fn install(
         helper,
         wake,
     }));
+    schedule_round(env.raw());
     Ok(())
 }
 

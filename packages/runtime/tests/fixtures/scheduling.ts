@@ -42,8 +42,16 @@ const runBudget = async (): Promise<void> => {
     init(Number(process.argv[3]));
     const { idle, remove, quit } = await runtime();
     let calls = 0;
+    const firstRound = completion();
+    let firstTurnCalls = 0;
     const source = idle(0, () => {
         calls += 1;
+        if (calls === 1) {
+            setImmediate(() => {
+                firstTurnCalls = calls;
+                firstRound.resolve();
+            });
+        }
         let now = performance.now();
         const end = now + 0.5;
         while (now < end) {
@@ -51,8 +59,13 @@ const runBudget = async (): Promise<void> => {
         }
         return true;
     });
-    await nextTurn();
-    const firstTurnCalls = calls;
+    await firstRound.promise;
+    let mostCallsPerTurn = 0;
+    for (let turn = 0; turn < 100; turn += 1) {
+        const before = calls;
+        await nextTurn();
+        mostCallsPerTurn = Math.max(mostCallsPerTurn, calls - before);
+    }
     let timers = 0;
     await new Promise<void>((resolve) => {
         const timer = setInterval(() => {
@@ -66,7 +79,7 @@ const runBudget = async (): Promise<void> => {
     assert(calls > firstTurnCalls);
     assert.equal(remove(source), true);
     quit();
-    process.stdout.write(JSON.stringify({ firstTurnCalls, timers }));
+    process.stdout.write(JSON.stringify({ firstTurnCalls, mostCallsPerTurn, timers }));
 };
 
 const runTimeout = async (): Promise<void> => {
