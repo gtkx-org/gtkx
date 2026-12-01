@@ -90,6 +90,7 @@ const guideGroups: DocumentationGroup[] = [
             { text: "Storybook", path: "guide/storybook" },
             { text: "Workspaces", path: "guide/workspaces" },
             { text: "App Inspection (MCP)", path: "guide/mcp" },
+            { text: "React DevTools", path: "guide/react-devtools" },
             { text: "Troubleshooting", path: "guide/troubleshooting" },
         ],
     },

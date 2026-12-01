@@ -30,6 +30,7 @@ gtkx dev [entry] [options] [-- application arguments]
 | `--config <file>` | `gtkx.config.*`                                    | Configuration file, relative to the project root. See [Selecting another configuration](/guide/configuration-and-codegen#selecting-another-configuration) |
 | `--headless`      | `false`                                            | Run on an isolated headless Wayland display. See [Headless development](/guide/testing#headless-development)                                              |
 | `--size <WxH>`    | `1024x768`                                         | Headless display size, such as `1280x720`. Requires `--headless`                                                                                          |
+| `--devtools`      | `false`                                            | Connect the app to the standalone React DevTools. See [React DevTools](/guide/react-devtools)                                                             |
 
 ## `gtkx build`
 
