@@ -1,4 +1,5 @@
 import type { NavigationAction, NavigationState } from "@gtkx/navigation";
+import { StatefulAction } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
@@ -114,18 +115,7 @@ const TabContent = ({ route, navigation }: TabViewScreenProps<TabParams, "Tab">)
     );
 };
 
-type ToggleProps = { name: string; value: boolean; onChange: (value: boolean) => void };
 type ShortcutProps = { trigger: string; onActivate: () => void };
-
-const Toggle = ({ name, value, onChange }: ToggleProps) => (
-    <GSimpleAction
-        name={name}
-        state={GLib.Variant.newBoolean(value)}
-        onChangeState={(next) => {
-            if (next) onChange(next.getBoolean());
-        }}
-    />
-);
 
 const Shortcut = ({ trigger, onActivate }: ShortcutProps) => (
     <GtkShortcut
@@ -260,17 +250,25 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
                                     enabled={menuTab?.params.showIcon ?? false}
                                     onActivate={refreshIcon}
                                 />
-                                <Toggle name="icon" value={menuTab?.params.showIcon ?? false} onChange={setShowIcon} />
-                                <Toggle name="loading" value={menuTab?.params.loading ?? false} onChange={setLoading} />
-                                <Toggle
-                                    name="needs-attention"
-                                    value={menuTab?.params.attention ?? false}
-                                    onChange={setAttention}
+                                <StatefulAction
+                                    name="icon"
+                                    state={menuTab?.params.showIcon ?? false}
+                                    onStateChange={setShowIcon}
                                 />
-                                <Toggle
+                                <StatefulAction
+                                    name="loading"
+                                    state={menuTab?.params.loading ?? false}
+                                    onStateChange={setLoading}
+                                />
+                                <StatefulAction
+                                    name="needs-attention"
+                                    state={menuTab?.params.attention ?? false}
+                                    onStateChange={setAttention}
+                                />
+                                <StatefulAction
                                     name="indicator"
-                                    value={menuTab?.params.indicator ?? false}
-                                    onChange={setIndicator}
+                                    state={menuTab?.params.indicator ?? false}
+                                    onStateChange={setIndicator}
                                 />
                             </>
                         }

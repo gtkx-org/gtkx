@@ -8,6 +8,8 @@
         "DropDownWidgetProps",
         "GridViewOwnProps",
         "ItemSizeProps",
-        "ListViewOwnProps"
+        "ListViewOwnProps",
+        "StatefulActionBaseProps",
+        "StatefulActionComponent"
     ]
 }

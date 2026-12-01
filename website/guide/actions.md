@@ -66,11 +66,10 @@ export const OpenAction = ({ onOpen }: { onOpen: (name: string) => void }) => (
 );
 ```
 
-An action with a `state` is a toggle or a choice. Render the state from React and update it in `onChangeState`, which receives the requested value. A menu item shows a boolean state as a check box:
+An action with a state is a toggle or a choice. `StatefulAction` from [`@gtkx/components`](/guide/components) takes the state as a plain value. Render it from React and update it in `onStateChange`, which receives the requested value. A menu item shows a boolean state as a check box:
 
 ```tsx
-import * as GLib from "@gtkx/gi/glib";
-import { GSimpleAction } from "@gtkx/jsx/gio";
+import { StatefulAction } from "@gtkx/components";
 
 export const PreviewAction = ({
     preview,
@@ -79,17 +78,17 @@ export const PreviewAction = ({
     preview: boolean;
     onPreviewChange: (preview: boolean) => void;
 }) => (
-    <GSimpleAction
+    <StatefulAction
         name="preview"
-        state={GLib.Variant.newBoolean(preview)}
-        onChangeState={(value) => {
-            if (value !== null) onPreviewChange(value.getBoolean());
-        }}
+        state={preview}
+        onStateChange={onPreviewChange}
     />
 );
 ```
 
-Activating a boolean action without a parameter requests the opposite state, so the menu item toggles it without an `onActivate` handler. See [`Gio.SimpleAction`](https://docs.gtk.org/gio/class.SimpleAction.html) for the native rules.
+Activating a boolean action without a parameter requests the opposite state, so the menu item toggles it without an `onActivate` handler. A string state makes a choice: each menu item or button passes its value as the target, and `onStateChange` receives the one the user picked. For any other state, name its GVariant type in `stateType`, as in `stateType="i"` for an integer.
+
+`GSimpleAction` itself keeps its native shape: `state` takes a `GLib.Variant` and `onChangeState` receives one. See [`Gio.SimpleAction`](https://docs.gtk.org/gio/class.SimpleAction.html) for the native rules.
 
 ### Actions for one widget
 

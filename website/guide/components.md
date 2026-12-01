@@ -5,7 +5,7 @@ description: "Render lists, tables, dropdowns, grid cells, stack pages, tabs, me
 
 # Components
 
-`@gtkx/components` renders native collections from data and render functions, managing their GTK models and factories, and shares toasts through a provider. This page also covers the JSX elements these components sit beside: `GtkListBox`, tabs, grid cells, stack pages and widgets in menus.
+`@gtkx/components` renders native collections from data and render functions, managing their GTK models and factories, and shares toasts through a provider. Its `StatefulAction` declares an [action with state](/guide/actions#parameters-and-state) from a plain value. This page also covers the JSX elements these components sit beside: `GtkListBox`, tabs, grid cells, stack pages and widgets in menus.
 
 `@gtkx/components` is a separate install:
 
