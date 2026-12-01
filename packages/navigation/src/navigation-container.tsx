@@ -5,6 +5,8 @@ import type {
 } from "@react-navigation/core";
 import type { ReactNode, Ref } from "react";
 import { BaseNavigationContainer } from "@react-navigation/core";
+import { useEffect } from "react";
+import { publishRootState } from "./shared/root-state-store.js";
 import { useAdwaitaTheme } from "./theme.js";
 
 /** Props of {@link NavigationContainer}. */
@@ -26,10 +28,46 @@ type NavigationContainerComponent = <ParamList extends object = ReactNavigation.
 /** Hosts the navigation tree: render it once at the root, around the navigators. */
 const NavigationContainer: NavigationContainerComponent = NavigationContainerInner as NavigationContainerComponent;
 
-function NavigationContainerInner({ ref, theme, ...rest }: NavigationContainerProps<ParamListBase>): ReactNode {
+function NavigationContainerInner({
+    ref,
+    theme,
+    onReady,
+    onStateChange,
+    ...rest
+}: NavigationContainerProps<ParamListBase>): ReactNode {
     const adwaitaTheme = useAdwaitaTheme();
+    const containerRef = typeof ref === "object" ? ref : null;
 
-    return <BaseNavigationContainer {...rest} ref={ref} theme={theme ?? adwaitaTheme} />;
+    useEffect(
+        () => () => {
+            if (containerRef !== null) {
+                publishRootState(containerRef, undefined);
+            }
+        },
+        [containerRef],
+    );
+
+    return (
+        <BaseNavigationContainer
+            {...rest}
+            ref={ref}
+            theme={theme ?? adwaitaTheme}
+            onReady={() => {
+                if (containerRef !== null) {
+                    publishRootState(containerRef, containerRef.current?.getRootState());
+                }
+
+                onReady?.();
+            }}
+            onStateChange={(state) => {
+                if (containerRef !== null) {
+                    publishRootState(containerRef, state);
+                }
+
+                onStateChange?.(state);
+            }}
+        />
+    );
 }
 
 export { NavigationContainer, type NavigationContainerComponent, type NavigationContainerProps };

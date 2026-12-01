@@ -677,7 +677,7 @@ const useOpenNoteId = () =>
     });
 ```
 
-Pass the same `navigationRef` to `NavigationContainer`. The component re-renders after every navigation.
+Pass the same `navigationRef` to `NavigationContainer`. The component re-renders after every navigation, and when the container is removed or replaced.
 
 ## Static configuration
 
