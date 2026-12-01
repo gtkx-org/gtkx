@@ -126,7 +126,7 @@ const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     const text = page.tabLabel;
 
     if (tab === null && text !== null) {
-        applyWrite("tabLabel", () => {
+        applyWrite(page, "tabLabel", () => {
             page.tabLabel = text;
         });
     }
@@ -166,7 +166,7 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
         button.setUseUnderline(useUnderline);
         const label = button.getLabel();
         if (label !== null) {
-            applyWrite("label", () => button.setLabel(label));
+            applyWrite(button, "label", () => button.setLabel(label));
         }
     },
     false,
@@ -534,7 +534,7 @@ const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): v
         return;
     }
 
-    applyWrite("menuModel", () => {
+    applyWrite(menu, "menuModel", () => {
         menu.setMenuModel(null);
         watchMenuModel(host, state, model);
         menu.setMenuModel(model);
@@ -598,7 +598,7 @@ const showOnceOnScreen = (popover: Gtk.Popover): void => {
     } else if (clock.getFrameCounter() < 0n) {
         showAfter(popover, clock, "after-paint");
     } else {
-        applyWrite("visible", () => {
+        applyWrite(popover, "visible", () => {
             popover.setVisible(true);
         });
     }
@@ -630,7 +630,7 @@ const popoverVisibility: ElementBehavior<Gtk.Popover> = {
             showAfterCommit(popover);
         } else if (next.visible !== true && prev.visible !== undefined) {
             openPopovers.delete(popover);
-            applyWrite("visible", () => {
+            applyWrite(popover, "visible", () => {
                 popover.setVisible(false);
             });
         }

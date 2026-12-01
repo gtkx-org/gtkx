@@ -36,7 +36,7 @@ const applyControlledValue = <P extends GObject.Object, V>(
         return false;
     }
 
-    applyWrite(prop, () => {
+    applyWrite(object, prop, () => {
         operations.write(object, value);
     });
 

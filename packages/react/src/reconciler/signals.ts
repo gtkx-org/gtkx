@@ -2,6 +2,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
+import { future } from "virtual:gtkx-config";
 import type { Dispatch, HandlerRecord, SignalTarget } from "./node.js";
 import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
 
@@ -14,6 +15,7 @@ const NOTIFY_DETAIL_PREFIX = "notify::";
 const SHUTDOWN_SIGNAL = "shutdown";
 const CHILD_PLACEMENT = Symbol("child placement");
 const pendingWrites: PendingWrite[] = [];
+const writtenObjects: object[] = [];
 const queuedNotifies: Map<HandlerRecord, Map<string, () => unknown>> = new Map();
 const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
@@ -33,7 +35,21 @@ const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
     }
 };
 
-const applyWrite = <T>(property: string, write: () => T): T => runWrite(property, write);
+/**
+ * Runs `write`, which sets `property` of `object`, so the user-event signals it causes stay away from application
+ * handlers. Notifications of `property` are dropped from every object, and under `future.v3ControlledRestore` so is
+ * every notification `object` emits while the write runs.
+ */
+const applyWrite = <T>(object: object, property: string, write: () => T): T => {
+    writtenObjects.push(object);
+
+    try {
+        return runWrite(property, write);
+    } finally {
+        writtenObjects.pop();
+    }
+};
+
 const applyMutation = <T>(write: () => T): T => runWrite(null, write);
 
 const notifyBindingFor = (signal: string): NotifyBinding | null => {
@@ -164,7 +180,7 @@ const handleNotify = (
         return undefined;
     }
 
-    if (pendingWrites.includes(notified)) {
+    if (pendingWrites.includes(notified) || (future.v3ControlledRestore && writtenObjects.includes(record.object))) {
         dropQueuedNotify(record, notified);
 
         return undefined;

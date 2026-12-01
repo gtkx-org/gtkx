@@ -1,4 +1,5 @@
-import type { ComponentProps, Ref } from "react";
+/// <reference types="@gtkx/react/env" />
+import type { ComponentProps, ReactNode, Ref } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
@@ -11,6 +12,7 @@ import {
     GtkAdjustment,
     GtkBox,
     GtkCheckButton,
+    GtkDropDown,
     GtkEntry,
     GtkEntryBuffer,
     GtkLabel,
@@ -22,6 +24,7 @@ import {
     GtkSpinButton,
     GtkStack,
     GtkStackPage,
+    GtkStringList,
     GtkSwitch,
     GtkText,
     GtkTextBuffer,
@@ -32,6 +35,7 @@ import { createElementComponent, createPortal } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useLayoutEffect, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 import { recordCalls } from "../helpers/record-calls.js";
 
@@ -313,7 +317,7 @@ registerClass(Level2Label, {
     properties: { level2Depth: paramSpecInt("level-2-depth", null, null, 0, 100, 0, ParamFlags.READWRITE) },
 });
 
-describe("signal out-parameters - GtkSpinButton::input (pure out)", () => {
+describe.skipIf(future.v3ControlledRestore)("signal out-parameters - GtkSpinButton::input (pure out)", () => {
     it("writes the handler's tuple out-value back through the new_value pointer", async () => {
         const spin = await renderSpinButton((spinButton) => {
             const digits = spinButton.getText().replaceAll(/\D/g, "");
@@ -393,7 +397,7 @@ describe("signal inout-parameters - GtkEditable::insert-text", () => {
 });
 
 describe("signal arguments - GtkEditable::delete-text", () => {
-    it("passes deletion positions before the JSX emitter instance", async () => {
+    it.skipIf(future.v3ControlledRestore)("passes deletion positions before the JSX emitter instance", async () => {
         const entryRef = createRef<Gtk.Entry>();
         const received: unknown[][] = [];
         await render(
@@ -588,6 +592,71 @@ describe("reentrant signal commits", () => {
     });
 });
 
+const flushDeferredNotifies = (): PromiseLike<void> =>
+    act(
+        () =>
+            new Promise<void>((resolve) => {
+                setTimeout(resolve, 0);
+            }),
+    );
+
+type DependentNotifyCase = { name: string; element: (isSecond: boolean, onNotify: () => void) => ReactNode };
+
+const DEPENDENT_NOTIFY_CASES: DependentNotifyCase[] = [
+    {
+        name: "onNotifyState of a GtkSwitch whose active the commit writes",
+        element: (isSecond, onNotify) => <GtkSwitch active={isSecond} onNotifyState={onNotify} />,
+    },
+    {
+        name: "onNotifySelectedItem of a GtkDropDown whose selected the commit writes",
+        element: (isSecond, onNotify) => (
+            <GtkDropDown
+                model={<GtkStringList strings={["one", "two", "three"]} />}
+                selected={isSecond ? 2 : 0}
+                onNotifySelectedItem={onNotify}
+            />
+        ),
+    },
+    {
+        name: "onNotifyVisibleChild of a GtkStack whose visibleChildName the commit writes",
+        element: (isSecond, onNotify) => (
+            <GtkStack visibleChildName={isSecond ? "two" : "one"} onNotifyVisibleChild={onNotify}>
+                <GtkStackPage name="one">
+                    <GtkLabel>one</GtkLabel>
+                </GtkStackPage>
+                <GtkStackPage name="two">
+                    <GtkLabel>two</GtkLabel>
+                </GtkStackPage>
+            </GtkStack>
+        ),
+    },
+];
+
+describe.each(DEPENDENT_NOTIFY_CASES)("$name", ({ element }) => {
+    const renderWrite = async (): Promise<unknown[][]> => {
+        const handleNotify = recordCalls();
+        const { rerender } = await render(element(false, handleNotify));
+        handleNotify.calls.length = 0;
+        await rerender(element(true, handleNotify));
+
+        return handleNotify.calls;
+    };
+
+    it.skipIf(future.v3ControlledRestore)("is delivered", async () => {
+        const calls = await renderWrite();
+
+        await waitFor(() => {
+            expect(calls.length).toBeGreaterThan(0);
+        });
+    });
+
+    it.runIf(future.v3ControlledRestore)("is dropped", async () => {
+        const calls = await renderWrite();
+        await flushDeferredNotifies();
+        expect(calls).toEqual([]);
+    });
+});
+
 describe("user event signals", () => {
     it("suppresses onChanged while a commit writes text, then delivers user edits", async () => {
         const handleChanged = recordCalls();
@@ -615,19 +684,22 @@ describe("user event signals", () => {
         });
     });
 
-    it("suppresses a blockable signal inside a portal while the owning root commits", async () => {
-        const handlePortalToggled = recordCalls();
-        const { rerender } = await render(<PortalHost isActive={false} onToggled={handlePortalToggled} />);
-        const button = screen.getByRole(Gtk.AccessibleRole.CHECKBOX);
-        expect(button).not.toBeChecked();
-        await rerender(<PortalHost isActive onToggled={handlePortalToggled} />);
-        expect(screen.getByRole(Gtk.AccessibleRole.CHECKBOX)).toBe(button);
-        expect(button).toBeChecked();
-        expect(handlePortalToggled.calls).toEqual([]);
-        await userEvent.click(button);
-        expect(button).not.toBeChecked();
-        expect(handlePortalToggled.calls).toHaveLength(1);
-    });
+    it.skipIf(future.v3ControlledRestore)(
+        "suppresses a blockable signal inside a portal while the owning root commits",
+        async () => {
+            const handlePortalToggled = recordCalls();
+            const { rerender } = await render(<PortalHost isActive={false} onToggled={handlePortalToggled} />);
+            const button = screen.getByRole(Gtk.AccessibleRole.CHECKBOX);
+            expect(button).not.toBeChecked();
+            await rerender(<PortalHost isActive onToggled={handlePortalToggled} />);
+            expect(screen.getByRole(Gtk.AccessibleRole.CHECKBOX)).toBe(button);
+            expect(button).toBeChecked();
+            expect(handlePortalToggled.calls).toEqual([]);
+            await userEvent.click(button);
+            expect(button).not.toBeChecked();
+            expect(handlePortalToggled.calls).toHaveLength(1);
+        },
+    );
 
     it("delivers lifecycle signals emitted by the commit itself", async () => {
         const handleMap = recordCalls();
@@ -640,24 +712,64 @@ describe("user event signals", () => {
         });
     });
 
-    it("delivers the notify of a property the widget changes in reaction to a commit write", async () => {
-        const handlers = {
-            onNotifyText: recordCalls(),
-            onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
-        };
-        const { rerender } = await render(<BufferProbe text="first" {...handlers} />);
-        handlers.onNotifyText.calls.length = 0;
-        handlers.onNotifyCursorPosition.calls.length = 0;
-        await rerender(<BufferProbe text="a longer second line" {...handlers} />);
+    it.skipIf(future.v3ControlledRestore)(
+        "delivers the notify of a property the widget changes in reaction to a commit write",
+        async () => {
+            const handlers = {
+                onNotifyText: recordCalls(),
+                onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
+            };
+            const { rerender } = await render(<BufferProbe text="first" {...handlers} />);
+            handlers.onNotifyText.calls.length = 0;
+            handlers.onNotifyCursorPosition.calls.length = 0;
+            await rerender(<BufferProbe text="a longer second line" {...handlers} />);
 
-        await waitFor(() => {
-            expect(handlers.onNotifyCursorPosition.calls).toContainEqual([20, expect.any(Gtk.TextBuffer)]);
-        });
+            await waitFor(() => {
+                expect(handlers.onNotifyCursorPosition.calls).toContainEqual([20, expect.any(Gtk.TextBuffer)]);
+            });
 
-        expect(handlers.onNotifyText.calls).toEqual([]);
-    });
+            expect(handlers.onNotifyText.calls).toEqual([]);
+        },
+    );
 
-    it("delivers the notify of a property a deferred prop write changes", async () => {
+    it.runIf(future.v3ControlledRestore)(
+        "drops the notify of a property the widget changes in reaction to a commit write",
+        async () => {
+            const handlers = {
+                onNotifyText: recordCalls(),
+                onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
+            };
+            const { rerender } = await render(<BufferProbe text="first" {...handlers} />);
+            handlers.onNotifyText.calls.length = 0;
+            handlers.onNotifyCursorPosition.calls.length = 0;
+            await rerender(<BufferProbe text="a longer second line" {...handlers} />);
+            await flushDeferredNotifies();
+            expect(handlers.onNotifyCursorPosition.calls).toEqual([]);
+            expect(handlers.onNotifyText.calls).toEqual([]);
+        },
+    );
+
+    it.skipIf(future.v3ControlledRestore)(
+        "delivers the notify of a property a deferred prop write changes",
+        async () => {
+            const handlers = {
+                onNotifyActive: recordCalls<[number | null, Adw.ToggleGroup]>(),
+                onNotifyActiveName: recordCalls(),
+            };
+            const { rerender } = await render(<ToggleProbe activeName="one" {...handlers} />);
+            handlers.onNotifyActive.calls.length = 0;
+            handlers.onNotifyActiveName.calls.length = 0;
+            await rerender(<ToggleProbe activeName="two" {...handlers} />);
+
+            await waitFor(() => {
+                expect(handlers.onNotifyActive.calls).toContainEqual([1, expect.any(Adw.ToggleGroup)]);
+            });
+
+            expect(handlers.onNotifyActiveName.calls).toEqual([]);
+        },
+    );
+
+    it.runIf(future.v3ControlledRestore)("drops the notify of a property a deferred prop write changes", async () => {
         const handlers = {
             onNotifyActive: recordCalls<[number | null, Adw.ToggleGroup]>(),
             onNotifyActiveName: recordCalls(),
@@ -666,11 +778,8 @@ describe("user event signals", () => {
         handlers.onNotifyActive.calls.length = 0;
         handlers.onNotifyActiveName.calls.length = 0;
         await rerender(<ToggleProbe activeName="two" {...handlers} />);
-
-        await waitFor(() => {
-            expect(handlers.onNotifyActive.calls).toContainEqual([1, expect.any(Adw.ToggleGroup)]);
-        });
-
+        await flushDeferredNotifies();
+        expect(handlers.onNotifyActive.calls).toEqual([]);
         expect(handlers.onNotifyActiveName.calls).toEqual([]);
     });
 
@@ -694,15 +803,32 @@ describe("user event signals", () => {
         expect(handlers.onNotifyBufferText.calls).toEqual([]);
     });
 
-    it("tells a bare onNotify about the reacting property and not about the written one", async () => {
-        const handleNotify = recordCalls<[GObject.ParamSpec, Gtk.TextBuffer]>();
-        const { rerender } = await render(<BufferProbe text="first" onNotify={handleNotify} />);
-        handleNotify.calls.length = 0;
-        await rerender(<BufferProbe text="second" onNotify={handleNotify} />);
-        const notified = handleNotify.calls.map(([pspec]) => pspec.getName());
-        expect(notified).toContain("cursor-position");
-        expect(notified).not.toContain("text");
-    });
+    it.skipIf(future.v3ControlledRestore)(
+        "tells a bare onNotify about the reacting property and not about the written one",
+        async () => {
+            const handleNotify = recordCalls<[GObject.ParamSpec, Gtk.TextBuffer]>();
+            const { rerender } = await render(<BufferProbe text="first" onNotify={handleNotify} />);
+            handleNotify.calls.length = 0;
+            await rerender(<BufferProbe text="second" onNotify={handleNotify} />);
+            const notified = handleNotify.calls.map(([pspec]) => pspec.getName());
+            expect(notified).toContain("cursor-position");
+            expect(notified).not.toContain("text");
+        },
+    );
+
+    it.runIf(future.v3ControlledRestore)(
+        "tells a bare onNotify about neither the written nor the reacting property",
+        async () => {
+            const handleNotify = recordCalls<[GObject.ParamSpec, Gtk.TextBuffer]>();
+            const { rerender } = await render(<BufferProbe text="first" onNotify={handleNotify} />);
+            handleNotify.calls.length = 0;
+            await rerender(<BufferProbe text="second" onNotify={handleNotify} />);
+            await flushDeferredNotifies();
+            const notified = handleNotify.calls.map(([pspec]) => pspec.getName());
+            expect(notified).not.toContain("cursor-position");
+            expect(notified).not.toContain("text");
+        },
+    );
 
     it("suppresses a delegate's notify of the property a commit writes", async () => {
         const handlers = { onNotifyValue: recordCalls(), onNotifyText: recordCalls() };
@@ -725,15 +851,29 @@ describe("user event signals", () => {
         expect(handleValue.calls).toEqual([]);
     });
 
-    it("delivers the notify of a property a commit changes by detaching a child", async () => {
-        const handleValue = recordCalls<[number | null, Gtk.SpinButton]>();
-        const { rerender } = await render(<SpinProbe value={30} onNotifyValue={handleValue} />);
-        await rerender(<SpinProbe value={30} hasAdjustment={false} onNotifyValue={handleValue} />);
+    it.skipIf(future.v3ControlledRestore)(
+        "delivers the notify of a property a commit changes by detaching a child",
+        async () => {
+            const handleValue = recordCalls<[number | null, Gtk.SpinButton]>();
+            const { rerender } = await render(<SpinProbe value={30} onNotifyValue={handleValue} />);
+            await rerender(<SpinProbe value={30} hasAdjustment={false} onNotifyValue={handleValue} />);
 
-        await waitFor(() => {
-            expect(handleValue.calls).toEqual([[0, expect.any(Gtk.SpinButton)]]);
-        });
-    });
+            await waitFor(() => {
+                expect(handleValue.calls).toEqual([[0, expect.any(Gtk.SpinButton)]]);
+            });
+        },
+    );
+
+    it.runIf(future.v3ControlledRestore)(
+        "drops the notify of a property a commit changes by replacing an object prop",
+        async () => {
+            const handleValue = recordCalls<[number | null, Gtk.SpinButton]>();
+            const { rerender } = await render(<SpinProbe value={30} onNotifyValue={handleValue} />);
+            await rerender(<SpinProbe value={30} hasAdjustment={false} onNotifyValue={handleValue} />);
+            await flushDeferredNotifies();
+            expect(handleValue.calls).toEqual([]);
+        },
+    );
 
     it("does not report a property a child attach notifies without changing it", async () => {
         const handleValue = recordCalls();

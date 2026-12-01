@@ -85,7 +85,7 @@ const releaseStyle = (widget: Gtk.Widget): void => {
     sheet.isDirty = true;
     scheduleStylesFlush();
 
-    applyWrite(CSS_CLASSES_PROP, () => {
+    applyWrite(widget, CSS_CLASSES_PROP, () => {
         widget.removeCssClass(slot.className);
     });
 
@@ -103,7 +103,7 @@ const ensureSlot = (widget: Gtk.Widget): StyleSlot => {
     styles.set(widget, slot);
     reclaimed.register(widget, slot, widget);
 
-    applyWrite(CSS_CLASSES_PROP, () => {
+    applyWrite(widget, CSS_CLASSES_PROP, () => {
         widget.addCssClass(slot.className);
     });
 
@@ -190,7 +190,7 @@ const applyCssClassDiff = (
 const reconcileCssClasses = (widget: Gtk.Widget, state: StyleState, value: unknown, styleName: string | null): void => {
     const desired = cssClassNames(value);
 
-    applyWrite(CSS_CLASSES_PROP, () => {
+    applyWrite(widget, CSS_CLASSES_PROP, () => {
         applyCssClassDiff(widget, state, desired, styleName);
     });
 };
@@ -198,7 +198,7 @@ const reconcileCssClasses = (widget: Gtk.Widget, state: StyleState, value: unkno
 function releaseCssClasses(widget: Gtk.Widget, state: StyleState): void {
     const styleName = styleClass(widget);
 
-    applyWrite(CSS_CLASSES_PROP, () => {
+    applyWrite(widget, CSS_CLASSES_PROP, () => {
         for (const name of state.ownedClasses) {
             if (name === styleName) {
                 continue;

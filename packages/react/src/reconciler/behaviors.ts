@@ -206,7 +206,7 @@ const value = <P extends GObject.Object, V>(
         const nextValue = next[prop] === undefined ? defaultValue : next[prop];
 
         if (nextValue !== undefined && !Object.is(prev[prop], next[prop])) {
-            applyWrite(prop, () => apply(object, nextValue as V));
+            applyWrite(object, prop, () => apply(object, nextValue as V));
         }
 
         return [prop];
@@ -288,7 +288,7 @@ const keyedList = <P extends GObject.Object, I>(prop: string, hooks: KeyedListHo
 const controlledText = (prop: string): ElementBehavior =>
     value(prop, (object, next) => {
         if (!hasSameText(object, prop, next)) {
-            applyWrite(prop, () => {
+            applyWrite(object, prop, () => {
                 Reflect.set(object, prop, next);
             });
         }

@@ -55,7 +55,7 @@ const didApplyText = (instance: object, value: unknown): boolean => {
         return false;
     }
 
-    applyWrite(LABEL_PROP, () => {
+    applyWrite(instance, LABEL_PROP, () => {
         instance.setLabel(text);
     });
 
@@ -85,7 +85,7 @@ const didApplyValue = (instance: object, name: string, value: unknown): boolean 
         return false;
     }
 
-    applyWrite(name, () => {
+    applyWrite(instance, name, () => {
         Reflect.set(instance, name, coerceObjectProperty(instance, name, value));
     });
 

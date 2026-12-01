@@ -197,7 +197,7 @@ const wireBufferView = (node: PlaceableNode, parent: ElementNode): void => {
 
 const writeSlot = (parent: ElementNode, entry: PlacedChild, value: GObject.Object | null): void => {
     placeDependingProps(parent, () => {
-        applyWrite(entry.slot, () => {
+        applyWrite(parent.object, entry.slot, () => {
             Reflect.set(parent.object, entry.slot, value);
         });
     });
