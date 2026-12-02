@@ -17,6 +17,34 @@ const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
 
 const holdsFocus = (widget: Gtk.Widget, focus: Gtk.Widget): boolean => focus === widget || focus.isAncestor(widget);
 
+const focusWithin = (widget: Gtk.Widget): Gtk.Widget | null => {
+    const focus = widget.getRoot()?.getFocus() ?? null;
+
+    return focus !== null && holdsFocus(widget, focus) ? focus : null;
+};
+
+const regrabFocus = (focus: Gtk.Widget): void => {
+    if (focus instanceof Gtk.Text) {
+        focus.grabFocusWithoutSelecting();
+    } else {
+        focus.grabFocus();
+    }
+};
+
+/**
+ * Runs `reattach`, which removes `widgets` from their parent and adds them again, and gives the focus back to the
+ * widget among them that held it, which GTK would otherwise move to an ancestor once the next frame is painted. A
+ * text widget takes it back without selecting its text, as grabbing the focus would.
+ */
+const keepingFocus = (widgets: readonly Gtk.Widget[], reattach: () => void): void => {
+    const focus = widgets.map(focusWithin).find((widget) => widget !== null) ?? null;
+    reattach();
+
+    if (focus !== null) {
+        regrabFocus(focus);
+    }
+};
+
 const grabNearestAncestor = (widget: Gtk.Widget): boolean => {
     let ancestor = widget.getParent();
 
@@ -71,4 +99,4 @@ const releaseFocus = (node: AnyNode): void => {
     }
 };
 
-export { releaseFocus };
+export { keepingFocus, releaseFocus };
