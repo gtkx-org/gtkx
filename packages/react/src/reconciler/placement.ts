@@ -4,7 +4,13 @@ import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runt
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { createLogger, drain, indexBeforeOrEnd, type Logger } from "@gtkx/utils";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
-import { applyAdoptedProps, discardAccessible, placeDependingProps, propChangeError } from "./apply-props.js";
+import {
+    applyAdoptedProps,
+    discardAccessible,
+    placeDependingProps,
+    propChangeError,
+    writeNamedChild,
+} from "./apply-props.js";
 import { claimingSlot, holdsOneChild, slotAccepting, slotAcceptsType } from "./behaviors.js";
 import { isKnownProp, propertiesAccepting, typeInfoFor } from "./metadata.js";
 import {
@@ -324,6 +330,7 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sib
     applyPlacement(parent, () => {
         runAttach(parent, entry, index, sibling);
     });
+    writeNamedChild(parent, entry);
     wireBufferView(entry.node, parent);
     wireBufferEditable(entry.node, parent);
 };
