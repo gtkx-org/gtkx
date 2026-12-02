@@ -8,7 +8,7 @@ import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { withSession, withMcpClient, callTool, writeWidgetApp } from "./invoke.js";
+import { withSession, withMcpClient, callTool, writeWidgetApp, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -256,12 +256,11 @@ describe("gtkx dev sessions", () => {
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        const exited = once(session, "exit");
+        const stop = stopWhenTestEnds(session);
         try {
             await expect.poll(() => connections.length).toBeGreaterThan(1);
         } finally {
-            session.kill("SIGTERM");
-            await exited;
+            await stop();
             for (const socket of connections) socket.destroy();
             server.close();
         }
@@ -378,7 +377,7 @@ describe("gtkx dev sessions", () => {
             let output = "";
             session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
             session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-            const exited = once(session, "exit");
+            const stop = stopWhenTestEnds(session);
             try {
                 await expect
                     .poll(async () => (await callTool(client, "gtkx_get_widget_tree", { appTimeout: 1000 })).text)
@@ -386,8 +385,7 @@ describe("gtkx dev sessions", () => {
                 project.write("src/content.tsx", "export const Content = () => null;");
                 await expect.poll(() => existsSync(readyPath)).toBe(true);
             } finally {
-                session.kill("SIGTERM");
-                await exited;
+                await stop();
             }
             expect(output.match(/Waiting for a change/g)).toHaveLength(1);
         });
@@ -421,13 +419,12 @@ describe("gtkx dev sessions", () => {
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        const exited = once(session, "exit");
+        const stop = stopWhenTestEnds(session);
         try {
             await expect.poll(() => output).toContain("Waiting for a change");
             expect(output).toMatch(/at Content \(.*\/src\/content\.tsx:5:\d+\)/);
         } finally {
-            session.kill("SIGTERM");
-            await exited;
+            await stop();
         }
     });
 

@@ -3,6 +3,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createMcpServer } from "@gtkx/mcp/server";
 import { runCommand } from "citty";
+import type { ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { stdout, stderr } from "test-console";
@@ -32,13 +34,18 @@ const withSession = async (
     applicationArgs: string[] = [],
 ) => {
     const controller = new AbortController();
-    onTestFinished(() => {
-        controller.abort();
-    });
     const running = invoke(
         [name, "--cwd", root, "--headless", "--size", "640x480", ...args],
         createCommand({ signal: controller.signal, applicationArgs }),
     );
+    onTestFinished(async () => {
+        controller.abort();
+        await running.catch((error: unknown) => {
+            if (error !== controller.signal.reason) {
+                throw error;
+            }
+        });
+    });
     let output: string;
     try {
         await Promise.race([
@@ -54,6 +61,16 @@ const withSession = async (
     }
 
     return output;
+};
+
+const stopWhenTestEnds = (session: ChildProcess): (() => Promise<void>) => {
+    const exited = once(session, "exit");
+    const stop = async () => {
+        session.kill("SIGTERM");
+        await exited;
+    };
+    onTestFinished(stop);
+    return stop;
 };
 
 const withMcpClient = async (root: string, run: (client: Client) => Promise<void>) => {
@@ -105,4 +122,4 @@ const queryWidgets = async (client: Client, query: Record<string, unknown>) => {
     return (JSON.parse(text) as { widgets: { id: string; type: string; name: string | null }[] }).widgets;
 };
 
-export { callTool, invoke, queryWidgets, withMcpClient, withSession, writeWidgetApp };
+export { callTool, invoke, queryWidgets, stopWhenTestEnds, withMcpClient, withSession, writeWidgetApp };

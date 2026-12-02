@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { invoke, withSession, withMcpClient, callTool, queryWidgets } from "./invoke.js";
+import { invoke, withSession, withMcpClient, callTool, queryWidgets, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -174,7 +173,7 @@ describe("gtkx storybook", () => {
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        const exited = once(session, "exit");
+        const stop = stopWhenTestEnds(session);
         try {
             await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe("accent");
             project.write(tone, 'export const tone = "warning";');
@@ -182,8 +181,7 @@ describe("gtkx storybook", () => {
             await expect.poll(() => output).toContain("Stories reloaded");
             expect(output).toContain(`File changed: ${join(realpathSync(project.root), tone)}`);
         } finally {
-            session.kill("SIGTERM");
-            await exited;
+            await stop();
         }
 
         expect(existsSync(dependencyPath)).toBe(false);
