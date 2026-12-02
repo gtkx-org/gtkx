@@ -4,7 +4,7 @@ import * as WebKit from "@gtkx/gi/webkit";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { WebKitSettings, WebKitWebView } from "@gtkx/jsx/webkit";
 import { createPortal, rootElement, useProperty } from "@gtkx/react";
-import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -39,12 +39,22 @@ describe("property notify values", () => {
     it("reads loading notifications whose camelCase accessor collides with a method in Strict Mode", async () => {
         const webViewRef = createRef<WebKit.WebView>();
         const values: (boolean | null)[] = [];
+        const loaded = Promise.withResolvers<void>();
+        const titled = Promise.withResolvers<void>();
 
         await render(
             <WebKitWebView
                 ref={webViewRef}
                 onNotifyIsLoading={(value) => {
                     values.push(value);
+                    if (!value && values.includes(true)) {
+                        loaded.resolve();
+                    }
+                }}
+                onNotifyTitle={(title) => {
+                    if (title === "Loaded") {
+                        titled.resolve();
+                    }
                 }}
             />,
             { isReactStrictMode: true },
@@ -53,12 +63,11 @@ describe("property notify values", () => {
         await act(() => {
             webViewRef.current?.loadUri("data:text/html,<title>Loaded</title>");
         });
+        await Promise.all([loaded.promise, titled.promise]);
 
-        await waitFor(() => {
-            expect(values).toContain(true);
-            expect(values.at(-1)).toBe(false);
-            expect(webViewRef.current?.getTitle()).toBe("Loaded");
-        });
+        expect(values).toContain(true);
+        expect(values.at(-1)).toBe(false);
+        expect(webViewRef.current?.getTitle()).toBe("Loaded");
     });
 });
 
