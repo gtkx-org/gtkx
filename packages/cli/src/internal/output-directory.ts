@@ -137,19 +137,24 @@ const createOutputDirectoryTransaction = (request: OutputDirectoryTransactionReq
     };
 };
 
+const createStagingDirectory = (root: string, prefix: string): DisposableDirectory => {
+    const staging = outputStagingDir(root);
+
+    if (hasSymlinkComponent(root, staging)) {
+        throw new Error(`Staging directory ${relative(root, staging)} passes through a symbolic link`);
+    }
+
+    mkdirSync(staging, { recursive: true });
+
+    return mkdtempDisposableSync(join(staging, prefix));
+};
+
 const prepareOutputDirectory = (
     root: string,
     path: string,
     options: OutputDirectoryOptions = {},
 ): OutputDirectoryTransaction => {
-    const staging = outputStagingDir(root);
-
-    if (hasSymlinkComponent(root, staging)) {
-        throw new Error(`Output staging directory ${relative(root, staging)} passes through a symbolic link`);
-    }
-
-    mkdirSync(staging, { recursive: true });
-    const temporary = mkdtempDisposableSync(join(staging, "output-"));
+    const temporary = createStagingDirectory(root, "output-");
     const previous = join(temporary.path, "previous");
     const hasPrevious = lstatSync(path, { throwIfNoEntry: false }) !== undefined;
     const preservedEntries = options.preservedEntries ?? [];
@@ -178,6 +183,7 @@ const prepareOutputDirectory = (
 
 export {
     type OutputDirectoryTransaction,
+    createStagingDirectory,
     hasSymlinkComponent,
     outputStagingDir,
     prepareOutputDirectory,

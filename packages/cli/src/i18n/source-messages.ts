@@ -3,9 +3,10 @@ import { type NodePath, parseSync as parseBabelSync, type Scope, traverse, types
 import { isPathWithin, toPosixPath } from "@gtkx/utils";
 import { type GetTextTranslation, type GetTextTranslationRecord, po } from "gettext-parser";
 import { runExtractor } from "i18next-cli";
-import { existsSync, mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { CatalogProject } from "./catalogs.js";
+import { createStagingDirectory } from "../internal/output-directory.js";
 import { runCliTool } from "../internal/run-cli-tool.js";
 import { sourceLanguage } from "../internal/source-imports.js";
 import { projectSchemaFiles } from "../settings/schema.js";
@@ -2167,7 +2168,7 @@ const extractCatalogTemplate = ({
     shouldPreserveMetadataMessages,
     output = project.template,
 }: CatalogTemplateExtraction): void => {
-    using workDir = mkdtempDisposableSync(join(project.poDir, ".gtkx-i18n-"));
+    using workDir = createStagingDirectory(project.root, "i18n-");
     const source = join(workDir.path, "source.pot");
     const sources = catalogSources(project, messages);
     extractSourceMessages(project, sources, source);

@@ -1,9 +1,10 @@
 import { isPathInside } from "@gtkx/utils";
 import { type GetTextTranslationRecord, po } from "gettext-parser";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { createStagingDirectory } from "../internal/output-directory.js";
 import { runCliTool } from "../internal/run-cli-tool.js";
 import { projectSourceDirs, sourcePackageRoots } from "../internal/source-imports.js";
 import { isUnchangedCatalog } from "./catalog-template.js";
@@ -217,17 +218,12 @@ const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {
     }
 
     requireFile(project.template);
-    const stagingDir = mkdtempSync(join(project.poDir, ".gtkx-catalog-"));
+    using stagingDir = createStagingDirectory(project.root, "catalog-");
+    const merged = project.catalogs.map((catalog, index) =>
+        prepareCatalog(catalog, index, project.template, stagingDir.path),
+    );
 
-    try {
-        const merged = project.catalogs.map((catalog, index) =>
-            prepareCatalog(catalog, index, project.template, stagingDir),
-        );
-
-        return merged.filter((catalog) => catalog.isChanged).map((catalog) => replaceCatalog(catalog));
-    } finally {
-        rmSync(stagingDir, { recursive: true, force: true });
-    }
+    return merged.filter((catalog) => catalog.isChanged).map((catalog) => replaceCatalog(catalog));
 };
 
 const isCatalogSource = (root: string, path: string): boolean => {
