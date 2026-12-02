@@ -1048,6 +1048,7 @@ describe("gtkx dev", () => {
                 await expect.poll(() => frontend.attempts(), { timeout: 30_000 }).toBeGreaterThan(0);
                 frontend.open();
                 await expect.poll(() => frontend.connections, { timeout: 30_000 }).toEqual([naming("Greeting")]);
+                expect(frontend.connections[0]).not.toContain("Element");
 
                 const beforeReopen = frontend.attempts();
                 frontend.close();
@@ -1340,18 +1341,16 @@ describe("gtkx dev", () => {
                 .toHaveLength(picks + 1);
             await expect.poll(() => status().captures, { timeout: 30_000 }).toBe(0);
             expect(frontend.payloads("selectElement")).toHaveLength(picks + 1);
-            frontend.send("inspectElement", {
+            frontend.send("getOwnersList", {
                 id: frontend.payloads("selectElement").at(-1),
                 rendererID: frontend.rendererID(),
-                requestID: picks,
-                forceFullData: true,
-                path: null,
             });
-            await expect.poll(() => frontend.payloads("inspectedElement"), { timeout: 30_000 }).toHaveLength(picks + 1);
-            const [inspected] = frontend.payloads("inspectedElement").slice(-1) as [
-                { value: { owners: { id: number; displayName: string }[] } },
+            await expect.poll(() => frontend.payloads("ownersList"), { timeout: 30_000 }).toHaveLength(picks + 1);
+            const [{ owners }] = frontend.payloads("ownersList").slice(-1) as [
+                { owners: { id: number; displayName: string }[] },
             ];
-            return inspected.value.owners;
+            expect(owners.at(-1)?.displayName).toBe("GtkButton");
+            return owners;
         };
         const ownerID = (owners: { id: number; displayName: string }[], label: string): number =>
             owners.find(({ displayName }) => displayName.includes(label))?.id ?? -1;

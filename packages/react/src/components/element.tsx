@@ -152,25 +152,6 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
     return buildElement(typeName, { ...record, ref: attach });
 };
 
-const Element = ({ typeName, record }: { typeName: string; record: Props }): ReactElement => {
-    const ref = record.ref as Ref<GObject.Object> | undefined;
-    const accessibleRef = useAccessibleMap(record);
-    const mergedRef = useMergedRef(ref, accessibleRef);
-    const next = accessibleRef === undefined ? record : { ...record, ref: mergedRef };
-
-    return ELEMENTS[typeName]?.isLazy === true ? (
-        <LazyElement typeName={typeName} record={next} />
-    ) : (
-        buildElement(typeName, next)
-    );
-};
-
-const renderElement = (typeName: string, props: unknown): ReactElement => {
-    const record = isRecord(props) ? props : {};
-
-    return <Element typeName={typeName} record={record} />;
-};
-
 /**
  * Creates a JSX component for a GType, including custom types created with `registerClass`.
  * Generated JSX uses this factory to route element-valued props into named child slots,
@@ -187,7 +168,19 @@ const renderElement = (typeName: string, props: unknown): ReactElement => {
 const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => (props: P) => ReactNode = (
     typeName,
 ) => {
-    const ElementComponent = (props: unknown): ReactNode => renderElement(typeName, props);
+    const ElementComponent = (props: unknown): ReactNode => {
+        const record = isRecord(props) ? props : {};
+        const ref = record.ref as Ref<GObject.Object> | undefined;
+        const accessibleRef = useAccessibleMap(record);
+        const mergedRef = useMergedRef(ref, accessibleRef);
+        const next = accessibleRef === undefined ? record : { ...record, ref: mergedRef };
+
+        return ELEMENTS[typeName]?.isLazy === true ? (
+            <LazyElement typeName={typeName} record={next} />
+        ) : (
+            buildElement(typeName, next)
+        );
+    };
 
     if (process.env.NODE_ENV !== "production") {
         ElementComponent.displayName = typeName;
