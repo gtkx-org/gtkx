@@ -1,5 +1,6 @@
 import { isPathWithin } from "@gtkx/utils";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import type { StoreOptions } from "./store-fs.js";
 import { EXTERNAL_NAMESPACES } from "../gir/external-namespaces.js";
@@ -37,7 +38,8 @@ const STORE_CONSUMERS: string[] = [
     "@gtkx/testing",
 ];
 
-const GI_DEPENDENCIES: string[] = ["@gtkx/runtime", ...EXTERNAL_NAMESPACES.map(({ packageName }) => packageName)];
+const EXTERNAL_PACKAGES: string[] = EXTERNAL_NAMESPACES.map(({ packageName }) => packageName);
+const GI_DEPENDENCIES: string[] = ["@gtkx/runtime", ...EXTERNAL_PACKAGES];
 const JSX_DEPENDENCIES: string[] = ["@gtkx/react", "react", "@types/react"];
 
 const readManifest = (path: string): { version?: string } =>
@@ -87,6 +89,17 @@ const resolveDependencies = (projectRoot: string, names: string[]): Record<strin
             return found === null ? [] : [[name, found.directory]];
         }),
     );
+
+const ownRequire = createRequire(import.meta.url);
+
+const ownDependency = (packageName: string): string => dirname(ownRequire.resolve(`${packageName}/package.json`));
+
+const resolveGiDependencies = (projectRoot: string, runtime: ResolvedPackage): Record<string, string> => ({
+    "@gtkx/runtime": runtime.directory,
+    ...Object.fromEntries(
+        EXTERNAL_PACKAGES.map((name) => [name, resolvePackage(projectRoot, name)?.directory ?? ownDependency(name)]),
+    ),
+});
 
 const canImport = (fromNodeModules: string, targetNodeModules: string): boolean =>
     isPathWithin(dirname(targetNodeModules), dirname(fromNodeModules));
@@ -259,8 +272,10 @@ const sweepProjectStaging = (projectRoot: string): void => {
  * is the workspace root holding `.pnpm`, not the directory their links sit in. Hoisted or
  * workspace installs can therefore give several projects one shared store, generated with the
  * union of their libraries. The store links the packages its bindings import to the copies
- * the project resolves. Store versions follow `@gtkx/runtime` and `@gtkx/react`, so upgrades
- * invalidate generated output. Explicit `gi` or `jsx` options override this selection.
+ * the project resolves, and a package for a hand-written namespace that the project does not
+ * list, such as `@gtkx/cairo`, to the copy `@gtkx/codegen` depends on. Store versions follow
+ * `@gtkx/runtime` and `@gtkx/react`, so upgrades invalidate generated output. Explicit `gi` or
+ * `jsx` options override this selection.
  *
  * @param projectRoot Directory containing the project's `package.json`.
  * @returns Store locations and versions, with `jsx` set to null when React is absent.
@@ -273,7 +288,7 @@ const resolveStore = (projectRoot: string): ResolvedStore => {
     const runtime = resolveRuntime(root);
     const react = resolvePackage(root, "@gtkx/react");
     const nodeModules = storeNodeModules(runtime, react);
-    const giDependencies = resolveDependencies(root, GI_DEPENDENCIES);
+    const giDependencies = resolveGiDependencies(root, runtime);
     const jsxDependencies = resolveDependencies(root, JSX_DEPENDENCIES);
     checkSharedDependencies(owner, nodeModules, { ...giDependencies, ...jsxDependencies });
 

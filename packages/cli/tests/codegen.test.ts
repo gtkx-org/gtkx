@@ -196,6 +196,20 @@ describe("gtkx codegen", () => {
         expect(existsSync(join(project.root, ".gtkx/reference"))).toBe(false);
     });
 
+    it("generates bindings that load in a project without a direct @gtkx/cairo dependency", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gdk-4.0"] });
+        const run = (args: string[]) => promisify(execFile)(process.execPath, args, { cwd: project.root });
+        rmSync(join(project.root, "node_modules/@gtkx/cairo"));
+
+        await run([join(project.root, "node_modules/@gtkx/cli/bin/gtkx.js"), "codegen"]);
+        const { stdout } = await run([
+            "--input-type=module",
+            "--eval",
+            'console.log(typeof (await import("@gtkx/gi/gdk")).Display);',
+        ]);
+        expect(stdout.trim()).toBe("function");
+    });
+
     it("writes agent rules that a Markdown formatter leaves unchanged", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"], agents: { rules: true } });
         await invoke(["codegen", "--cwd", project.root]);
