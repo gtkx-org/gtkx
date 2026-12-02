@@ -27,6 +27,7 @@ import { resolveElementNode } from "./instance.js";
 import { typeInfoFor } from "./metadata.js";
 import {
     type AnyNode,
+    childNodes,
     createElementNode,
     createPropNode,
     createTextNode,
@@ -70,8 +71,8 @@ type HostContext = { isParentOwned: boolean };
  * `rendererConfig` in development so a development tool can highlight and pick widgets.
  */
 type InspectionConfig = {
-    /** The object a host instance created, or `null` when it creates none. */
-    getObjectForInstance: (instance: AnyNode) => GObject.Object | null;
+    /** The widget a host instance created, or the nearest widgets below it when it created none. */
+    getWidgetsForInstance: (instance: AnyNode) => Gtk.Widget[];
     /** The host instance the renderer keeps for an object, or `null` when it keeps none. */
     getInstanceForObject: (object: GObject.Object) => AnyNode | null;
 };
@@ -91,7 +92,17 @@ const priority = createPriorityTracker();
 const controlledRestore = { isScheduled: false };
 
 const inspectionConfig: InspectionConfig = {
-    getObjectForInstance: (instance) => (instance.kind === ELEMENT_KIND ? instance.object : null),
+    getWidgetsForInstance: (instance) => {
+        if (instance.kind === TEXT_KIND) {
+            return [];
+        }
+
+        if (instance.kind === ELEMENT_KIND && instance.object instanceof Gtk.Widget) {
+            return [instance.object];
+        }
+
+        return childNodes(instance).flatMap(inspectionConfig.getWidgetsForInstance);
+    },
     getInstanceForObject: (object) => containerNodes.get(object) ?? null,
 };
 
@@ -272,15 +283,7 @@ const detachElement = (instance: ElementNode): void => {
     discardAccessible(instance);
     releaseTextResource(instance);
 
-    for (const entries of instance.placements.values()) {
-        for (const entry of entries) {
-            if (!instance.externalChildren.has(entry.node)) {
-                detachSubtree(entry.node);
-            }
-        }
-    }
-
-    for (const child of instance.content) {
+    for (const child of childNodes(instance)) {
         if (!instance.externalChildren.has(child)) {
             detachSubtree(child);
         }
@@ -311,13 +314,7 @@ const detachSubtree = (instance: AnyNode): void => {
         disconnectAllHandlers(lazyTarget(instance, instance.adopted));
     }
 
-    if (instance.kind === LAZY_KIND) {
-        for (const prop of instance.propChildren) {
-            detachSubtree(prop);
-        }
-    }
-
-    for (const child of instance.children) {
+    for (const child of childNodes(instance)) {
         detachSubtree(child);
     }
 };

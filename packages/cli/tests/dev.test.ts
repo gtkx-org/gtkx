@@ -1112,10 +1112,25 @@ describe("gtkx dev", () => {
             import * as Graphene from "@gtkx/gi/graphene";
             import * as Gsk from "@gtkx/gi/gsk";
             import * as Gtk from "@gtkx/gi/gtk";
-            import { GtkBox, GtkButton, GtkMenuButton, GtkPopover } from "@gtkx/jsx/gtk";
+            import {
+                GtkBox,
+                GtkButton,
+                GtkMenuButton,
+                GtkNotebook,
+                GtkNotebookPage,
+                GtkPopover,
+                GtkStack,
+                GtkStackPage,
+                GtkTextBuffer,
+                GtkTextChildAnchor,
+                GtkTextView,
+            } from "@gtkx/jsx/gtk";
+            import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
             import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
             import { useEffect, useState } from "react";
             const buttons = new Map();
+            const boxes = new Map();
+            const windows = new Map();
             const clicks = { First: 0, Second: 0, Limited: 0, Popped: 0 };
             const captureGestures = (widget) => {
                 const controllers = widget.observeControllers();
@@ -1178,6 +1193,36 @@ describe("gtkx dev", () => {
             function Limited() {
                 return <GtkBox limitEvents><GtkButton {...buttonProps("Limited")} /></GtkBox>;
             }
+            function PageContent({ label }) {
+                return (
+                    <GtkBox ref={(box) => { if (box !== null) boxes.set(label, box); }}>
+                        <GtkButton {...buttonProps(label)} />
+                    </GtkBox>
+                );
+            }
+            function Pages() {
+                return (
+                    <>
+                        <GtkStackPage name="a"><PageContent label="PageA" /></GtkStackPage>
+                        <GtkStackPage name="b"><PageContent label="PageB" /></GtkStackPage>
+                    </>
+                );
+            }
+            function Tabbed() {
+                return (
+                    <GtkNotebookPage tab={<GtkBox ref={(box) => { if (box !== null) boxes.set("Tab", box); }} />}>
+                        <PageContent label="Tabbed" />
+                    </GtkNotebookPage>
+                );
+            }
+            function Buffered() {
+                return (
+                    <GtkTextBuffer>
+                        Start
+                        <GtkTextChildAnchor><GtkButton {...buttonProps("Anchored")} /></GtkTextChildAnchor>
+                    </GtkTextBuffer>
+                );
+            }
             function Popped({ isOpen }) {
                 return (
                     <GtkMenuButton label="Menu" active={isOpen}>
@@ -1202,24 +1247,34 @@ describe("gtkx dev", () => {
                             classes: Object.fromEntries([...buttons].map(([label, button]) => [label, button.getCssClasses()])),
                             edge: buttons.get("Second").getMapped() ? topEdgePixel(buttons.get("Second")) : null,
                             isPopoverOpen: buttons.get("Popped").getMapped(),
+                            boxes: Object.fromEntries([...boxes].map(([label, box]) => [label, box.getCssClasses()])),
+                            windows: Object.fromEntries([...windows].map(([label, window]) => [label, window.getCssClasses()])),
                         }));
                         renameSync(${JSON.stringify(statusPath)} + ".tmp", ${JSON.stringify(statusPath)});
                     }, 50);
                     return () => clearInterval(timer);
                 }, []);
-                return <GtkBox><First />{hasSecond ? <Second /> : null}<Limited /><Popped isOpen={isPopoverOpen} /></GtkBox>;
+                return <GtkBox><First />{hasSecond ? <Second /> : null}<Limited /><Popped isOpen={isPopoverOpen} /><GtkStack><Pages /></GtkStack><GtkNotebook><Tabbed /></GtkNotebook><GtkTextView buffer={<Buffered />} /></GtkBox>;
+            }
+            const windowRef = (label) => (window) => {
+                if (window !== null) windows.set(label, window);
+            };
+            export function Root() {
+                return (
+                    <AdwApplication applicationId="org.gtkx.example">
+                        <AdwApplicationWindow ref={windowRef("Main")}><Probe /></AdwApplicationWindow>
+                        <AdwApplicationWindow ref={windowRef("Spare")}>
+                            <GtkBox ref={(box) => { if (box !== null) boxes.set("Spare", box); }} />
+                        </AdwApplicationWindow>
+                    </AdwApplication>
+                );
             }`,
         );
         project.write(
             "src/index.tsx",
-            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
-            import { createRoot } from "@gtkx/react";
-            import { Probe } from "./probe.tsx";
-            createRoot().render(
-                <AdwApplication applicationId="org.gtkx.example">
-                    <AdwApplicationWindow><Probe /></AdwApplicationWindow>
-                </AdwApplication>
-            );`,
+            `import { createRoot } from "@gtkx/react";
+            import { Root } from "./probe.tsx";
+            createRoot().render(<Root />);`,
         );
         const status = () =>
             JSON.parse(readFileSync(statusPath, "utf8")) as {
@@ -1228,6 +1283,8 @@ describe("gtkx dev", () => {
                 classes: Record<string, string[]>;
                 edge: number[] | null;
                 isPopoverOpen: boolean;
+                boxes: Record<string, string[]>;
+                windows: Record<string, string[]>;
             };
         const highlight = (id: number) => {
             frontend.send("highlightHostInstance", {
@@ -1245,12 +1302,32 @@ describe("gtkx dev", () => {
             Second: expect.arrayContaining([highlightClass]),
             Limited: expect.not.arrayContaining([highlightClass]),
             Popped: expect.not.arrayContaining([highlightClass]),
+            PageA: expect.not.arrayContaining([highlightClass]),
+            PageB: expect.not.arrayContaining([highlightClass]),
+            Tabbed: expect.not.arrayContaining([highlightClass]),
+            Anchored: expect.not.arrayContaining([highlightClass]),
         };
         const plain: Record<string, unknown> = {
             First: expect.not.arrayContaining([highlightClass]),
             Second: expect.not.arrayContaining([highlightClass]),
             Limited: expect.not.arrayContaining([highlightClass]),
             Popped: expect.not.arrayContaining([highlightClass]),
+            PageA: expect.not.arrayContaining([highlightClass]),
+            PageB: expect.not.arrayContaining([highlightClass]),
+            Tabbed: expect.not.arrayContaining([highlightClass]),
+            Anchored: expect.not.arrayContaining([highlightClass]),
+        };
+        const outlinedWidgets = (): string[] => {
+            const { boxes, classes, windows } = status();
+            const outlinedIn = (widgets: Record<string, string[]>, kind: string): string[] =>
+                Object.entries(widgets)
+                    .filter(([, names]) => names.includes(highlightClass))
+                    .map(([label]) => `${label} ${kind}`);
+            return [
+                ...outlinedIn(boxes, "box"),
+                ...outlinedIn(classes, "button"),
+                ...outlinedIn(windows, "window"),
+            ].toSorted((a, b) => a.localeCompare(b));
         };
 
         const pick = async (label: string) => {
@@ -1307,6 +1384,33 @@ describe("gtkx dev", () => {
                 await expect
                     .poll(() => status().clicks, { timeout: 30_000 })
                     .toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
+
+                const paged = await pick("PageA");
+                highlight(ownerID(paged, "Pages"));
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["PageA box", "PageB box"]);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+                highlight(ownerID(paged, "PageContent"));
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["PageA box"]);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+
+                highlight(ownerID(paged, "Root"));
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Main window", "Spare window"]);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+
+                const tabbed = await pick("Tabbed");
+                highlight(ownerID(tabbed, "Tabbed"));
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Tab box", "Tabbed box"]);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+
+                const anchored = await pick("Anchored");
+                highlight(ownerID(anchored, "Buffered"));
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Anchored button"]);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
 
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);

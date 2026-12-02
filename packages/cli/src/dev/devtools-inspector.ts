@@ -2,7 +2,7 @@ import type { InspectionConfig } from "@gtkx/react/internal";
 import type * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 
-type HostInstance = Parameters<InspectionConfig["getObjectForInstance"]>[0];
+type HostInstance = Parameters<InspectionConfig["getWidgetsForInstance"]>[0];
 
 type DevToolsAgent = {
     addListener(event: "showNativeHighlight", listener: (instances: HostInstance[]) => void): void;
@@ -74,16 +74,14 @@ const removeHighlightStyle = (): void => {
 const highlight = (hook: DevToolsHook, instances: HostInstance[]): void => {
     clearHighlight();
 
-    for (const instance of instances) {
-        const object = inspectionConfig(hook).getObjectForInstance(instance);
-
-        if (object instanceof Gtk.Widget && !highlighted.has(object)) {
-            addHighlightStyle(object.getDisplay());
-            const handlerId = object.connect("unmap", () => {
-                unhighlight(object, handlerId);
+    for (const widget of instances.flatMap(inspectionConfig(hook).getWidgetsForInstance)) {
+        if (!highlighted.has(widget)) {
+            addHighlightStyle(widget.getDisplay());
+            const handlerId = widget.connect("unmap", () => {
+                unhighlight(widget, handlerId);
             });
-            object.addCssClass(HIGHLIGHT_CLASS);
-            highlighted.set(object, handlerId);
+            widget.addCssClass(HIGHLIGHT_CLASS);
+            highlighted.set(widget, handlerId);
         }
     }
 };
