@@ -22,6 +22,12 @@ type ControlledProp = {
      * accepts and returns once it comes into reach.
      */
     range?: [min: string, max: string];
+    /**
+     * Whether the value names one of the element's children, such as the page a preferences dialog shows. GTKX then
+     * leaves it out of construction and writes it once the children the element is created with are placed, with or
+     * without `future.v3ControlledRestore`.
+     */
+    namesChild?: boolean;
 };
 
 /**
@@ -36,7 +42,11 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
         expanded: { signal: "notify::expanded" },
     },
     AdwPreferencesDialog: {
-        visiblePageName: { signal: "notify::visible-page-name", reportedBy: ["notify::visible-page"] },
+        visiblePageName: {
+            signal: "notify::visible-page-name",
+            reportedBy: ["notify::visible-page"],
+            namesChild: true,
+        },
     },
     AdwSidebar: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item", "activated"] } },
     AdwSpinRow: { value: { signal: "notify::value", reportedBy: ["changed"] } },

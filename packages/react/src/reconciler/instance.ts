@@ -57,6 +57,7 @@ const constructInput = (info: TypeInfo, props: Props): Props =>
         (value, name) =>
             value !== undefined &&
             !APPLIED_AFTER_CONSTRUCTION.has(name) &&
+            !info.childNamingProps.has(name) &&
             (info.createProps.has(name) || info.constructOnly.has(name) || info.construct.has(name)),
     );
 

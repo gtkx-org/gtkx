@@ -39,7 +39,7 @@ Shared builders in [`reconciler/behaviors.ts`](https://github.com/gtkx-org/gtkx/
 
 ## Construction and prop updates
 
-When React creates an instance, [`reconciler/instance.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/instance.ts) resolves its metadata, selects construction props, and either invokes the registered class constructor or an element-specific creation behavior. Lazy elements defer native object creation to their parent instead.
+When React creates an instance, [`reconciler/instance.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/instance.ts) resolves its metadata, selects construction props, and either invokes the registered class constructor or an element-specific creation behavior. Lazy elements defer native object creation to their parent instead. A prop whose entry in [`controlled-props.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/config/src/controlled-props.ts) sets `namesChild`, such as `visiblePageName` on `AdwPreferencesDialog`, names a child the new element does not hold yet, so construction leaves it out and the commit writes it once the children the element is created with are placed.
 
 [`reconciler/apply-props.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/apply-props.ts) then applies element behaviors, writes remaining values, connects handlers, and marks work that must finish at commit time. Props handled by an element behavior are excluded from generic property assignment. React's `children`, `ref`, and `key` are reserved for their respective React and renderer roles.
 
