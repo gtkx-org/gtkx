@@ -62,7 +62,7 @@ export const App = () => (
 
 A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.org/gio/method.Application.hold.html). GTKX holds the application until its first activated render commits, then releases it, so:
 
-- Closing the last window ends the app. A window without an `onCloseRequest` handler closes when the user closes it.
+- Closing the last window ends the app. A window without an `onCloseRequest` handler closes when the user closes it. Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), a window rendered with `visible` stays open instead, and hiding it with `visible={false}` keeps the app running; see [Closing](/guide/modals-and-portals#closing).
 - `quit()` from `@gtkx/react` unmounts every root and quits each application it unmounts, even one that holds itself. It returns `Gdk.EVENT_STOP`, so it can be the main window's `onCloseRequest` handler.
 - A first render that shows no window ends the app at once, and `gtkx dev` reports `Application quit`. An app that waits for saved data before rendering anything quits before the data arrives. Render the window first and show a placeholder inside it; see [Restoring state](/guide/navigation#restoring-state) for React Navigation's state persistence.
 - `root.unmount()` and `root.render(null)` remove the windows. The application then ends unless something holds it.
