@@ -123,7 +123,7 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             onReadError(name);
         };
 
-        const failFolder = (error: unknown): void => {
+        const failFolder = (error: Error): void => {
             if (signal.aborted) {
                 return;
             }
@@ -155,7 +155,11 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             });
             signal.addEventListener("abort", () => void watcher.close());
             await once(watcher, "ready");
-            watcher.on("error", failFolder);
+            watcher.on("error", (error) =>
+                failFolder(
+                    error instanceof Error ? error : new Error(String(error)),
+                ),
+            );
         };
 
         set({ folder: { path, saved, save }, read: load(), notes: new Map() });

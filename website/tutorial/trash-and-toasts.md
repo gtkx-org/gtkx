@@ -62,7 +62,7 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 The store's `rename` and `trash` actions run these operations and update the list:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,42-43,73,78,92,103-106,173-177,202-228} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,42-43,73,78,92,103-106,177-181,206-232} [src/notes/notes-store.ts]
 
 - `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write, which `write` now keeps in `writes`. Without it, that save would write the old name after the rename or trash and bring the file back.
 - `saved.delete` drops the text the app last wrote under the old name. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.
