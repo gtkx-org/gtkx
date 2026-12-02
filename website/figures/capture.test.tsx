@@ -206,7 +206,7 @@ const appWindow = (): Adw.ApplicationWindow => {
 
 const SETTLE_TIMEOUT_MS = 10_000;
 
-const settled = (widget: Gtk.Widget, isReady: () => boolean = () => true): Promise<void> =>
+const settled = (widget: Gtk.Widget, isReady: () => boolean): Promise<void> =>
     new Promise((resolve, reject) => {
         let readyFrames = 0;
         let tickId = 0;
@@ -930,10 +930,11 @@ describe("documentation figures", () => {
                 recordMeasurement(name, options.regions());
             }
 
+            const windows = Gtk.Window.listToplevels()
+                .filter((widget) => widget instanceof Gtk.Window)
+                .filter((window) => window.getMapped());
             await Promise.all(
-                Gtk.Window.listToplevels()
-                    .filter((window) => window.getMapped())
-                    .map((window) => settled(window)),
+                windows.map((window) => settled(window, () => windows.some((other) => other.isActive()))),
             );
             await screen.screenshot({ scale: 2, path: `${outputDir}${file}` });
         } finally {
