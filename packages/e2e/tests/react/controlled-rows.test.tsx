@@ -9,6 +9,7 @@ import {
     AdwPreferencesDialog,
     AdwPreferencesGroup,
     AdwPreferencesPage,
+    AdwPreferencesWindow,
     AdwSidebar,
     AdwSidebarItem,
     AdwSidebarSection,
@@ -44,6 +45,7 @@ const spinRowRef = createRef<Adw.SpinRow>();
 const expanderRowRef = createRef<Adw.ExpanderRow>();
 const sidebarRef = createRef<Adw.Sidebar>();
 const dialogRef = createRef<Adw.PreferencesDialog>();
+const preferencesWindowRef = createRef<Adw.PreferencesWindow>();
 const panedRef = createRef<Gtk.Paned>();
 
 const mounted = <T,>(ref: { current: T | null }): T => {
@@ -347,6 +349,22 @@ describe("controlled rows and panes", () => {
             </AdwPreferencesDialog>,
         );
         expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
+        expect(warnings).toEqual([]);
+    });
+
+    it("writes a preferences window's visiblePageName once the window holds its pages", async () => {
+        const warnings = observeAdwaitaWarnings();
+        await render(
+            <AdwPreferencesWindow
+                ref={preferencesWindowRef}
+                visiblePageName="second"
+                onNotifyVisiblePageName={ignoreChange}
+            >
+                <AdwPreferencesPage name="first" title="First" />
+                <AdwPreferencesPage name="second" title="Second" />
+            </AdwPreferencesWindow>,
+        );
+        expect(mounted(preferencesWindowRef).getVisiblePageName()).toBe("second");
         expect(warnings).toEqual([]);
     });
 

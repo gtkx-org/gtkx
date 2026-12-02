@@ -68,6 +68,13 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
             namesChild: true,
         },
     },
+    AdwPreferencesWindow: {
+        visiblePageName: {
+            signal: "notify::visible-page-name",
+            reportedBy: ["notify::visible-page"],
+            namesChild: true,
+        },
+    },
     AdwSidebar: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item", "activated"] } },
     AdwSpinRow: { value: { signal: "notify::value", reportedBy: ["changed"] } },
     AdwSwitchRow: { active: { signal: "notify::active" } },
