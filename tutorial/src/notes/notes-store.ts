@@ -1,9 +1,8 @@
 import { debounce, type DebouncedFunction } from "es-toolkit";
 import { watch } from "node:fs";
 import { use } from "react";
-import type { Writer } from "steno";
 import { create } from "zustand";
-import { createNote, noteName, noteWriter, readNote, readNotes, renameNote, trashNote } from "./files.js";
+import { createNote, noteName, readNote, readNotes, renameNote, trashNote, writeNote } from "./files.js";
 import { type Note, toNote } from "./note.js";
 
 const SAVE_DELAY_MS = 400;
@@ -58,15 +57,12 @@ const useNotesStore = create<NotesState>()((set, get) => ({
         const controller = new AbortController();
         const { signal } = controller;
         const saved = new Map<string, string>();
-        const writers = new Map<string, Writer>();
         const writes = new Map<string, Promise<void>>();
         const failing = new Set<string>();
 
         const write = (name: string, text: string): void => {
-            const writer = writers.get(name) ?? noteWriter(path, name);
-            writers.set(name, writer);
             saved.set(name, text);
-            const written = writer.write(text).then(
+            const written = writeNote(path, name, text).then(
                 () => {
                     failing.delete(name);
                 },
