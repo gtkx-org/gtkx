@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const figuresDir = dirname(fileURLToPath(import.meta.url));
@@ -26,6 +26,10 @@ const UNSHOWN_FILES = new Set([
     "src/index.tsx",
     "tsconfig.json",
 ]);
+
+// The capture imports every chapter's app into one process, where a GObject type registers only
+// once, so later chapters import these modules from the chapter that introduces them.
+const SHARED_MODULES = new Map([["src/editor/note-link-provider.ts", "note-links"]]);
 
 const tutorialChapters = (): string[] => {
     const versioning = readFileSync(join(websiteDir, ".vitepress", "versioning.ts"), "utf8");
@@ -53,6 +57,24 @@ const asSnapshot = (file: string, snapshot: string): string => {
     });
 };
 
+const importPath = (from: string, to: string): string => {
+    const path = relative(dirname(from), to).replace(/\.tsx?$/, ".js");
+
+    return path.startsWith(".") ? path : `./${path}`;
+};
+
+const withAppImports = (chapter: string, file: string, text: string): string =>
+    [...SHARED_MODULES]
+        .filter(([, owner]) => owner !== chapter)
+        .reduce(
+            (result, [module, owner]) =>
+                result.replaceAll(
+                    `"${importPath(join(chapter, file), join(owner, module))}"`,
+                    `"${importPath(file, module)}"`,
+                ),
+            text,
+        );
+
 const checkSources = (): void => {
     const files = execFileSync("git", ["ls-files", "-z"], { cwd: appDir, encoding: "utf8" })
         .split("\0")
@@ -64,7 +86,7 @@ const checkSources = (): void => {
             continue;
         }
         const snapshot = join(snapshotsDir, chapter, file);
-        if (readFileSync(snapshot, "utf8") !== asSnapshot(file, snapshot)) {
+        if (withAppImports(chapter, file, readFileSync(snapshot, "utf8")) !== asSnapshot(file, snapshot)) {
             problems.push(`figures/tutorial/${chapter}/${file} differs from tutorial/${file}`);
         }
     }
