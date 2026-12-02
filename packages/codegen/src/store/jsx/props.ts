@@ -1,3 +1,4 @@
+import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
 import { toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { Library } from "../../gir/library.js";
@@ -89,6 +90,16 @@ const notifyDoc = (property: GirProperty, jsName: string, spec: JsDocSpec): stri
     return renderJsDoc(text, undefined, spec);
 };
 
+/** Whether `jsName` is a controlled prop of the type named `glibName`, which gives it a `default*` prop. */
+const isControlledProp = (glibName: string | undefined, jsName: string): boolean =>
+    glibName !== undefined && CONTROLLED_PROPS[glibName]?.[jsName] !== undefined;
+
+/** Describes the `default*` prop of the controlled prop `jsName`. */
+const defaultPropDoc = (jsName: string): string =>
+    `Gives \`${jsName}\` its value when the element is created and then leaves it uncontrolled: the user's changes ` +
+    `stay, and later changes to this prop are ignored. Pass either this or \`${jsName}\`; \`${jsName}\` wins when ` +
+    "both are given.";
+
 const renderObjectPropType = (
     state: PropCollectorState,
     property: GirProperty,
@@ -131,6 +142,11 @@ const appendPropertyLines = (
     } else if (isParentOwnedProp(state.owner.library, declaring, property)) {
         state.objectPropNames.push(jsName);
         state.propLines.push(`${doc}${name}: ReactElement${nullable};`);
+    }
+
+    if (isControlledProp(getGlibName(declaring), jsName)) {
+        const defaultDoc = renderJsDoc(defaultPropDoc(jsName), undefined, spec);
+        state.propLines.push(`${defaultDoc}${defaultPropName(jsName)}?: ${writeType} | undefined;`);
     }
 
     const handlerType = `((value: ${readType}, self: Self) => void) | null | undefined`;
@@ -408,6 +424,8 @@ const renderReactPropType = (
 export {
     buildElementPropsEntries,
     buildInterfacePropsEntries,
+    defaultPropDoc,
+    isControlledProp,
     isParentOwnedProp,
     isReactElementProp,
     shadowedParentOwnedProps,

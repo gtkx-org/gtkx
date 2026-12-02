@@ -17,7 +17,7 @@ import {
     registeredElementProperties,
     registeredElementSignals,
 } from "@gtkx/runtime/internal";
-import { CONTROLLED_PROPS, type ControlledProp } from "@gtkx/config/elements";
+import { CONTROLLED_PROPS, type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import { future, userEventSignals } from "virtual:gtkx-config";
 import { type ElementBehavior, ELEMENTS } from "./registry.js";
 
@@ -27,6 +27,7 @@ type TypeInfo = {
     signals: Record<string, string>;
     userEventSignals: Set<string>;
     controlledProps: Record<string, ControlledProp>;
+    defaultProps: Record<string, string>;
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     createProps: Set<string>;
@@ -109,6 +110,10 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
         info.controlledProps[prop] ??= controlled;
     }
 
+    for (const prop of Object.keys(CONTROLLED_PROPS[ancestor] ?? {})) {
+        info.defaultProps[defaultPropName(prop)] ??= prop;
+    }
+
     if (config?.props?.composition === "factory" && ancestor !== info.typeName) {
         return;
     }
@@ -171,6 +176,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         signals: {},
         userEventSignals: new Set(),
         controlledProps: {},
+        defaultProps: {},
         behaviors: [],
         omittedProps: new Set(),
         createProps: new Set(),

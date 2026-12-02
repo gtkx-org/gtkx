@@ -172,6 +172,11 @@ describe("DropDown item ids", () => {
         expectTypeOf<DropDownProps<string>["selectedId"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<ComboRowProps<string, unknown, Scheme>["selectedId"]>().toEqualTypeOf<Scheme | undefined>();
     });
+
+    it("takes no positional default selection beside the id-based one", () => {
+        expectTypeOf<DropDownProps>().not.toHaveProperty("defaultSelected");
+        expectTypeOf<ComboRowProps>().not.toHaveProperty("defaultSelected");
+    });
 });
 
 describe("DropDown controlled selection", () => {

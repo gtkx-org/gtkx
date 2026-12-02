@@ -18,7 +18,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveExecutable } from "@gtkx/utils";
+import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
+import { resolveExecutable, upperFirst } from "@gtkx/utils";
 import ts from "typescript";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -1098,6 +1099,76 @@ describe("generated bindings", () => {
             ?.split("### ")[0];
         expect(block).toContain("`ReactElement`");
         expect(block).toContain("configures the instance the parent owns");
+    });
+
+    it("types a default prop beside every controlled prop, inherited by the elements that implement it", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const declared = Object.entries(CONTROLLED_PROPS).flatMap(([type, props]) =>
+            Object.keys(props).map(
+                (prop) =>
+                    `export type ${type}${upperFirst(prop)} = Pick<${type.startsWith("Adw") ? "adw" : "gtk"}.${type}Props, ` +
+                    `"${defaultPropName(prop)}">;`,
+            ),
+        );
+        expect(
+            diagnostics(
+                directory.path,
+                [
+                    'import type * as adw from "@gtkx/jsx/adw";',
+                    'import type * as gtk from "@gtkx/jsx/gtk";',
+                    ...declared,
+                ].join("\n"),
+            ),
+        ).toEqual([]);
+        const imports =
+            'import { createElement } from "react"; import { AdwEntryRow, AdwSpinRow } from "@gtkx/jsx/adw"; ' +
+            'import { GtkButton, GtkEntry, type GtkEntryProps, GtkSpinButton } from "@gtkx/jsx/gtk";';
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports}
+                export const entry = createElement(GtkEntry, { defaultText: "Hello" });
+                export const entryRow = createElement(AdwEntryRow, { defaultText: "Hello" });
+                export const spin = createElement(GtkSpinButton, { defaultValue: 3, defaultText: "3" });
+                export const spinRow = createElement(AdwSpinRow, { defaultValue: 3 });
+                export interface FieldProps extends GtkEntryProps { label: string }
+                export const field = ({ label, ...props }: FieldProps) =>
+                    createElement(GtkEntry, { ...props, text: label });`,
+            ),
+        ).toEqual([]);
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const entry = createElement(GtkEntry, { defaultText: 42 });`,
+            ),
+        ).not.toEqual([]);
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const button = createElement(GtkButton, { defaultLabel: "Hello" });`,
+            ),
+        ).not.toEqual([]);
+    });
+
+    it("documents the default prop of a controlled prop beside it", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+        writeDocs({
+            ...(await readBuiltinElementsForDocs()),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+        const block = readFileSync(join(outDir, "gtk", "entry.md"), "utf8")
+            .split("### `defaultText`")[1]
+            ?.split("### ")[0];
+        expect(block).toContain("`string`");
+        expect(block).toContain("from `GtkEditable`");
+        expect(readFileSync(join(outDir, "adw", "spin-row.md"), "utf8")).toContain("### `defaultValue`");
     });
 
     it("types configured element props from a module relative to the project root", async () => {

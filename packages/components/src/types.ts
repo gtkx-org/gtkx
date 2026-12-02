@@ -251,7 +251,7 @@ type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & 
 /** A drop-down-shaped widget's props with its model and factories swapped for the declarative collection props. */
 type DropDownWidgetProps<Widget, T, S, I extends string = string> = Omit<
     Widget,
-    "model" | "factory" | "listFactory" | "headerFactory" | keyof DropDownOwnProps<T, S, I>
+    "model" | "factory" | "listFactory" | "headerFactory" | "defaultSelected" | keyof DropDownOwnProps<T, S, I>
 > &
     DropDownOwnProps<T, S, I> &
     (SourceProps<T & Primitive, S, I> | Record<"renderItem", ListItemRenderer<T>>);

@@ -2,7 +2,12 @@ import gtkx from "@gtkx/cli/vitest-plugin";
 import { defineConfig, mergeConfig } from "vitest/config";
 import { sourceResolveConfig } from "../../vitest.config.base.js";
 
-const CONTROLLED_RESTORE_TESTS = ["tests/react/controlled-restore.test.tsx", "tests/react/controlled-rows.test.tsx"];
+const CONTROLLED_RESTORE_TESTS = [
+    "tests/react/controlled-restore.test.tsx",
+    "tests/react/controlled-rows.test.tsx",
+    "tests/react/controlled-warnings.test.tsx",
+    "tests/react/default-props.test.tsx",
+];
 
 const project = (name: string, include: string[], configFile?: string) =>
     mergeConfig(

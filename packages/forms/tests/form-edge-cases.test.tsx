@@ -2,12 +2,17 @@ import type * as Adw from "@gtkx/gi/adw";
 import type { RefObject } from "react";
 import {
     ComboRow,
+    type ComboRowProps,
     type Control,
     EntryRow,
+    type EntryRowProps,
     FormProvider,
     PasswordEntryRow,
+    type PasswordEntryRowProps,
     SpinRow,
+    type SpinRowProps,
     SwitchRow,
+    type SwitchRowProps,
     useForm,
 } from "@gtkx/forms";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -15,7 +20,7 @@ import { AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 type FormValues = {
     count: number;
@@ -227,6 +232,14 @@ const OutOfRangeForm = ({ entryRef, spinRef }: Pick<FormRefs, "entryRef" | "spin
 };
 
 describe("forms - edge cases", () => {
+    it("leaves the starting value of every row to the form", () => {
+        expectTypeOf<EntryRowProps>().not.toHaveProperty("defaultText");
+        expectTypeOf<PasswordEntryRowProps>().not.toHaveProperty("defaultText");
+        expectTypeOf<SwitchRowProps>().not.toHaveProperty("defaultActive");
+        expectTypeOf<SpinRowProps>().not.toHaveProperty("defaultText");
+        expectTypeOf<ComboRowProps>().not.toHaveProperty("defaultSelected");
+    });
+
     it("applies programmatic values and resets every row to falsy defaults", async () => {
         const refs = createFormRefs();
         await render(<ResetForm {...refs} />);

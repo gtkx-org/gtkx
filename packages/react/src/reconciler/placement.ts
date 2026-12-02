@@ -192,7 +192,10 @@ const wireBufferView = (node: PlaceableNode, parent: ElementNode): void => {
     }
 
     node.bufferView = parent.object;
-    markTextDirty(node);
+
+    if (node.content.length > 0) {
+        markTextDirty(node);
+    }
 };
 
 const writeSlot = (parent: ElementNode, entry: PlacedChild, value: GObject.Object | null): void => {
@@ -229,7 +232,6 @@ const setObjectSlot = (parent: ElementNode, entry: PlacedChild): void => {
         writeSlot(parent, entry, entry.object);
     }
 
-    wireBufferView(entry.node, parent);
     entry.behavior = null;
 };
 
@@ -316,6 +318,7 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sib
     applyPlacement(parent, () => {
         runAttach(parent, entry, index, sibling);
     });
+    wireBufferView(entry.node, parent);
 };
 
 const detachInfo = (

@@ -1,4 +1,4 @@
-import type { ControlledProp } from "@gtkx/config/elements";
+import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -11,11 +11,14 @@ import {
     isDeepEqual,
     kebabCase,
     lowerFirst,
+    toCamelIdentifier,
     unsanitizeIdentifier,
+    upperFirst,
 } from "@gtkx/utils";
 import { closestMatch } from "leven";
 import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp } from "../utils/accessible-props.js";
+import { describeElement, warnDismissal } from "../utils/dismissal.js";
 import { slotNameOf } from "./behaviors.js";
 import {
     getPropertyName,
@@ -52,6 +55,7 @@ type PropChange = { prev: Props; next: Props };
 
 const REACT_RESERVED_PROPS = new Set(["children", "ref", "key"]);
 const NOTIFY_PREFIX = "onNotify";
+const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const dependentPropsDirty: Set<ElementNode> = new Set();
@@ -344,7 +348,11 @@ const runBehaviorUpdates = (target: SignalTarget, info: TypeInfo, prev: Props, n
 
 const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange, consumed: Set<string>): void => {
     eachChangedName(change.prev, change.next, (name) => {
-        if (isSkippedValueName(name, info, consumed) || Object.is(change.prev[name], change.next[name])) {
+        if (
+            isSkippedValueName(name, info, consumed) ||
+            Object.hasOwn(info.defaultProps, name) ||
+            Object.is(change.prev[name], change.next[name])
+        ) {
             return;
         }
 
@@ -442,6 +450,34 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
     }
 };
 
+const warnDefaultConflicts = (node: ElementNode, info: TypeInfo, props: Props): void => {
+    for (const [name, prop] of Object.entries(info.defaultProps)) {
+        if (props[name] !== undefined && props[prop] !== undefined) {
+            warnDismissal(
+                `${node.typeName}:${name}:conflict`,
+                `${describeElement(node.object, props)} was given both ${prop} and ${name}, so it ignores ${name}. ` +
+                    `Pass ${prop} to control the value, or ${name} to give it a starting value the user can change.`,
+            );
+        }
+    }
+};
+
+const warnControlledSwitches = (node: ElementNode, info: TypeInfo, prev: Props, next: Props): void => {
+    for (const prop of Object.keys(info.controlledProps)) {
+        const isControlled = next[prop] !== undefined;
+
+        if (isControlled !== (prev[prop] !== undefined)) {
+            const [from, to] = isControlled ? ["uncontrolled", "controlled"] : ["controlled", "uncontrolled"];
+            warnDismissal(
+                `${node.typeName}:controlled-switch`,
+                `${describeElement(node.object, next)} switched ${prop} from ${from} to ${to} while mounted. Keep ` +
+                    `${prop} controlled by always passing it, or uncontrolled by leaving it out and passing a starting ` +
+                    `value through ${defaultPropName(prop)}. Give the element a new key to start over.`,
+            );
+        }
+    }
+};
+
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
     const consumed = runBehaviorUpdates(node, info, prev, next);
@@ -464,6 +500,10 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     node.props = next;
     if (initialized !== undefined) {
         markDependentPropsDirty(node);
+    }
+
+    if (process.env.NODE_ENV !== "production" && initialized === undefined) {
+        warnControlledSwitches(node, info, prev, next);
     }
 };
 
@@ -603,6 +643,83 @@ const flushControlledProps = (): void => {
     settleControlledNodes(committedControlled);
 };
 
+const handlerNameFor = (signal: string): string =>
+    signal.startsWith(NOTIFY_SIGNAL_PREFIX)
+        ? `${NOTIFY_PREFIX}${upperFirst(toCamelIdentifier(signal.slice(NOTIFY_SIGNAL_PREFIX.length)))}`
+        : `on${upperFirst(toCamelIdentifier(signal))}`;
+
+const changeHandlerNames = (prop: string, { signal, reportedBy = [] }: ControlledProp): string[] => [
+    ...new Set([`${NOTIFY_PREFIX}${upperFirst(prop)}`, ...[signal, ...reportedBy].map(handlerNameFor), NOTIFY_PREFIX]),
+];
+
+const editingWidget = (node: ElementNode): Gtk.Widget | null =>
+    node.object instanceof Gtk.Widget ? node.object : node.bufferView;
+
+const canUserChange = (node: ElementNode, { enabledBy }: ControlledProp): boolean => {
+    const widget = editingWidget(node);
+
+    return (
+        widget !== null && widget.isSensitive() && (enabledBy === undefined || Reflect.get(widget, enabledBy) !== false)
+    );
+};
+
+const warnUnreportedProps = (node: ElementNode, info: TypeInfo): void => {
+    for (const [prop, controlled] of Object.entries(info.controlledProps)) {
+        const handlers = changeHandlerNames(prop, controlled);
+        const isUnreported = handlers.every((name) => typeof node.props[name] !== "function");
+
+        if (node.props[prop] !== undefined && isUnreported && canUserChange(node, controlled)) {
+            warnDismissal(
+                `${node.typeName}:${prop}:handler`,
+                `${describeElement(node.object, node.props)} is given ${prop} without ${handlers.join(" or ")}, so ` +
+                    `the user cannot change it: GTKX restores the rendered ${prop} after every change. Update ${prop} ` +
+                    `from one of those handlers, or pass a starting value through ${defaultPropName(prop)} instead.`,
+            );
+        }
+    }
+};
+
+const hasGivenProp = (names: Record<string, unknown>, props: Props): boolean =>
+    Object.keys(names).some((name) => props[name] !== undefined);
+
+/** Whether `node` passes props that {@link mountElementProps} handles once React commits it. */
+const hasMountProps = (node: ElementNode): boolean => {
+    const info = typeInfoFor(node.typeName);
+
+    return (
+        hasGivenProp(info.defaultProps, node.props) ||
+        (process.env.NODE_ENV !== "production" && hasGivenProp(info.controlledProps, node.props))
+    );
+};
+
+/**
+ * Writes the values of the `default*` props of `node` once React commits it, with its children and object props in
+ * place, so a render React abandons leaves its widget alone. Each value is written even when the widget already
+ * reports it, which pins values the widget otherwise picks itself, such as an unset paned position. Controlled props
+ * those writes change elsewhere, such as the value of a spin button whose adjustment takes a default, return to their
+ * rendered value. In development, it also warns about a prop given with its default, and about controlled props passed
+ * without a handler that reports the user's change, unless the user cannot change them where they are. Objects that no
+ * known widget edits, such as an adjustment, are left out of that check: the widget that uses one reports its changes.
+ */
+const mountElementProps = (node: ElementNode): void => {
+    const info = typeInfoFor(node.typeName);
+
+    applyMutation(() => {
+        for (const [name, prop] of Object.entries(info.defaultProps)) {
+            if (node.props[name] !== undefined && node.props[prop] === undefined) {
+                writeValue(node.object, prop, node.props[name]);
+                settleQueuedNotifies(node.object, prop);
+            }
+        }
+    });
+    flushControlledProps();
+
+    if (process.env.NODE_ENV !== "production") {
+        warnDefaultConflicts(node, info, node.props);
+        warnUnreportedProps(node, info);
+    }
+};
+
 /** Whether the user changed a controlled prop that has not been restored yet. */
 const hasControlledChanges = (): boolean => changedControlled.size > 0;
 
@@ -621,6 +738,8 @@ export {
     flushControlledProps,
     flushDependentProps,
     hasControlledChanges,
+    hasMountProps,
+    mountElementProps,
     restoreControlledProps,
     placeDependingProps,
     applyElementProps,

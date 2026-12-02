@@ -17,6 +17,8 @@ import {
     flushControlledProps,
     flushDependentProps,
     hasControlledChanges,
+    hasMountProps,
+    mountElementProps,
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
@@ -119,6 +121,8 @@ const hostConfig = {
     finalizeInitialChildren: (instance: Instance, _type: string, props: Props): boolean => {
         if (instance.kind === ELEMENT_KIND) {
             validateContentMix(instance, props);
+
+            return hasMountProps(instance);
         }
 
         return instance.kind === LAZY_KIND && instance.isParentOwned;
@@ -126,6 +130,8 @@ const hostConfig = {
     commitMount: (instance: Instance): void => {
         if (instance.kind === LAZY_KIND) {
             mountParentOwned(instance);
+        } else if (instance.kind === ELEMENT_KIND) {
+            mountElementProps(instance);
         }
     },
     shouldSetTextContent: (): boolean => false,

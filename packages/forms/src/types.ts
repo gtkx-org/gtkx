@@ -21,14 +21,15 @@ type EntryRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, string> = FormFieldPath<TFieldValues, string>,
     TTransformedValues = TFieldValues,
-> = Omit<AdwEntryRowProps, "accessibleInvalid" | "text"> & FormFieldProps<TFieldValues, TName, TTransformedValues>;
+> = Omit<AdwEntryRowProps, "accessibleInvalid" | "text" | "defaultText"> &
+    FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
 /** Props for an Adwaita password entry row controlled by React Hook Form. */
 type PasswordEntryRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, string> = FormFieldPath<TFieldValues, string>,
     TTransformedValues = TFieldValues,
-> = Omit<AdwPasswordEntryRowProps, "accessibleInvalid" | "text"> &
+> = Omit<AdwPasswordEntryRowProps, "accessibleInvalid" | "text" | "defaultText"> &
     FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
 /** Props for an Adwaita switch row controlled by React Hook Form. */
@@ -36,14 +37,15 @@ type SwitchRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, boolean> = FormFieldPath<TFieldValues, boolean>,
     TTransformedValues = TFieldValues,
-> = Omit<AdwSwitchRowProps, "accessibleInvalid" | "active"> & FormFieldProps<TFieldValues, TName, TTransformedValues>;
+> = Omit<AdwSwitchRowProps, "accessibleInvalid" | "active" | "defaultActive"> &
+    FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
 /** Props for an Adwaita spin row controlled by React Hook Form. */
 type SpinRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, number> = FormFieldPath<TFieldValues, number>,
     TTransformedValues = TFieldValues,
-> = Omit<AdwSpinRowProps, "accessibleInvalid" | "text" | "value"> &
+> = Omit<AdwSpinRowProps, "accessibleInvalid" | "text" | "value" | "defaultText" | "defaultValue"> &
     FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
 /** Props for an ID-based Adwaita combo row controlled by React Hook Form. */

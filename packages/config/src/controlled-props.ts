@@ -1,7 +1,21 @@
+import { upperFirst } from "@gtkx/utils";
+
 /** How GTKX keeps one controlled prop at its rendered value. */
 type ControlledProp = {
     /** Signal the widget emits when the user changes the prop. */
     signal: string;
+    /**
+     * Other signals the widget emits for the same change, such as a notebook's `switch-page`. In development, an
+     * element that passes the prop warns unless it has a handler for one of these, for `signal`, or for the prop's
+     * notification, which a bare `onNotify` also receives.
+     */
+    reportedBy?: string[];
+    /**
+     * Prop of the widget the user changes the value through, the element itself or the text view showing a buffer,
+     * that keeps the user from changing it while false, such as `editable` for text. In development, an element whose
+     * widget has it set to false does not warn about a missing handler.
+     */
+    enabledBy?: string;
     /**
      * Props holding the lowest and highest value the widget currently accepts. GTKX writes the rendered value clamped
      * to them, and checks it again whenever they change, so a value out of reach settles on the nearest one the widget
@@ -12,30 +26,38 @@ type ControlledProp = {
 
 /**
  * Props that hold state the user edits, keyed by GLib type name. Under `future.v3ControlledRestore`, GTKX restores
- * each one to its rendered value after every change the user makes. Subtypes inherit the entries of their ancestors
- * and interfaces.
+ * each one to its rendered value after every change the user makes. Every element that has one also takes its
+ * `default*` prop, named by {@link defaultPropName}. Subtypes inherit the entries of their ancestors and interfaces.
  */
 const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
-    AdwComboRow: { selected: { signal: "notify::selected" } },
+    AdwComboRow: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item"] } },
     AdwExpanderRow: {
-        enableExpansion: { signal: "notify::enable-expansion" },
+        enableExpansion: { signal: "notify::enable-expansion", enabledBy: "showEnableSwitch" },
         expanded: { signal: "notify::expanded" },
     },
-    AdwPreferencesDialog: { visiblePageName: { signal: "notify::visible-page-name" } },
-    AdwSidebar: { selected: { signal: "notify::selected" } },
-    AdwSpinRow: { value: { signal: "notify::value" } },
+    AdwPreferencesDialog: {
+        visiblePageName: { signal: "notify::visible-page-name", reportedBy: ["notify::visible-page"] },
+    },
+    AdwSidebar: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item", "activated"] } },
+    AdwSpinRow: { value: { signal: "notify::value", reportedBy: ["changed"] } },
     AdwSwitchRow: { active: { signal: "notify::active" } },
     GtkAdjustment: { value: { signal: "value-changed" } },
     GtkCheckButton: { active: { signal: "toggled" } },
-    GtkDropDown: { selected: { signal: "notify::selected" } },
-    GtkEditable: { text: { signal: "changed" } },
+    GtkDropDown: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item"] } },
+    GtkEditable: { text: { signal: "changed", enabledBy: "editable" } },
     GtkExpander: { expanded: { signal: "notify::expanded" } },
-    GtkNotebook: { page: { signal: "notify::page" } },
+    GtkNotebook: { page: { signal: "notify::page", reportedBy: ["switch-page"] } },
     GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
-    GtkSpinButton: { value: { signal: "value-changed" } },
-    GtkSwitch: { active: { signal: "notify::active" } },
-    GtkTextBuffer: { text: { signal: "changed" } },
-    GtkToggleButton: { active: { signal: "toggled" } },
+    GtkSpinButton: { value: { signal: "value-changed", reportedBy: ["changed"] } },
+    GtkSwitch: { active: { signal: "notify::active", reportedBy: ["state-set"] } },
+    GtkTextBuffer: { text: { signal: "changed", enabledBy: "editable" } },
+    GtkToggleButton: { active: { signal: "toggled", reportedBy: ["clicked"] } },
 };
 
-export { CONTROLLED_PROPS, type ControlledProp };
+/**
+ * The prop that gives the controlled prop `name` its value when the element is created and then leaves it to the
+ * widget, such as `defaultText` for `text`.
+ */
+const defaultPropName = (name: string): string => `default${upperFirst(name)}`;
+
+export { CONTROLLED_PROPS, defaultPropName, type ControlledProp };
