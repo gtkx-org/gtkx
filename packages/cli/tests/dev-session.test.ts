@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync }
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 import { withSession, withMcpClient, callTool, writeWidgetApp, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
@@ -126,7 +126,8 @@ describe("gtkx dev sessions", () => {
     });
 
     it("translates the messages of a workspace package and extracts them again when it is saved in dev", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
         const app = join(project.root, "workspace/apps/recipes");
         const readyPath = join(project.root, "ready.txt");
         const greeting = "workspace/packages/ui/src/index.ts";
@@ -138,7 +139,7 @@ describe("gtkx dev sessions", () => {
         );
         project.write(
             "workspace/apps/recipes/gtkx.config.ts",
-            'export default { applicationId: "org.gtkx.example", agents: { reference: false, rules: false } };',
+            'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
         );
         project.write("workspace/apps/recipes/po/LINGUAS", "fr\n");
         project.write(

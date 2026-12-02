@@ -264,9 +264,8 @@ const sweepProjectStaging = (projectRoot: string): void => {
  *
  * @param projectRoot Directory containing the project's `package.json`.
  * @returns Store locations and versions, with `jsx` set to null when React is absent.
- * @throws If runtime cannot be resolved, a binding consumer cannot import the selected store from
- * its real path, as when it is installed above the store or linked from another directory, or
- * another project sharing the store resolves a different copy of a package the bindings import.
+ * @throws If runtime cannot be resolved, or another project sharing the store resolves a different
+ * copy of a package the bindings import.
  */
 const resolveStore = (projectRoot: string): ResolvedStore => {
     const root = resolve(projectRoot);
@@ -274,7 +273,6 @@ const resolveStore = (projectRoot: string): ResolvedStore => {
     const runtime = resolveRuntime(root);
     const react = resolvePackage(root, "@gtkx/react");
     const nodeModules = storeNodeModules(runtime, react);
-    checkConsumers(root, nodeModules);
     const giDependencies = resolveDependencies(root, GI_DEPENDENCIES);
     const jsxDependencies = resolveDependencies(root, JSX_DEPENDENCIES);
     checkSharedDependencies(owner, nodeModules, { ...giDependencies, ...jsxDependencies });
@@ -285,4 +283,11 @@ const resolveStore = (projectRoot: string): ResolvedStore => {
     };
 };
 
-export { getShadowingStorePaths, resolveStore, resolvesStoreIn, sweepProjectStaging, type ResolvedStore };
+export {
+    checkConsumers,
+    getShadowingStorePaths,
+    resolveStore,
+    resolvesStoreIn,
+    sweepProjectStaging,
+    type ResolvedStore,
+};

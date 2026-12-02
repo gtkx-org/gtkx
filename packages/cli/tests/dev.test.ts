@@ -173,7 +173,7 @@ describe("gtkx dev", () => {
     });
 
     it("runs workers with asset imports in development, tests and production, restarts for their edits and rejects web worker imports", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));
         const readyPath = join(project.root, "worker.json");
         const sourcePath = join(project.root, "data/notes.txt");
@@ -289,7 +289,7 @@ describe("gtkx dev", () => {
     });
 
     it("restarts a worker whose source changed after the worker read it but before the dev server watched it", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));
         const loadedPath = join(project.root, "loaded.txt");
         const editedPath = join(project.root, "edited");
@@ -327,7 +327,7 @@ describe("gtkx dev", () => {
     });
 
     it("restarts workers that loaded different versions of a source before the dev server watched it", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));
         const sourcePath = join(shared.path, "index.ts");
         const projectPath = (name: string) => join(project.root, name);

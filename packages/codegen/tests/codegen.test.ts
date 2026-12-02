@@ -544,24 +544,27 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
-    it("refuses a store that an installed binding consumer cannot import from its real path", async () => {
+    it("refuses to generate a store that an installed binding consumer cannot import from its real path", async () => {
         using directory = createProject();
-        const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
-        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const girPath = resolveGirPath(undefined, directory.path);
+        const generate = (root: string) => {
+            const { gi, jsx } = resolveStore(root);
+            return runCodegen({ libraries: ["GLib-2.0"], girPath, gi, jsx: jsx ?? undefined });
+        };
+        await generate(directory.path);
         const renderer = realpathSync(join(directory.path, "node_modules/@gtkx/react"));
         expect(resolveFrom(renderer, "@gtkx/gi/glib")).toBe(resolveFrom(directory.path, "@gtkx/gi/glib"));
 
         const linked = join(directory.path, "node_modules/@gtkx/testing");
         symlinkSync(join(workspace, "packages/testing"), linked, "dir");
-        expect(() => resolveStore(directory.path)).toThrow();
+        await expect(generate(directory.path)).rejects.toThrow();
         rmSync(linked);
-        expect(resolveStore(directory.path)).toEqual({ gi, jsx });
+        expect(await generate(directory.path)).toMatchObject({ isRegenerated: false });
 
         const nested = join(directory.path, "nested");
         mkdirSync(join(nested, "node_modules/@gtkx"), { recursive: true });
         symlinkSync(join(workspace, "packages/runtime"), join(nested, "node_modules/@gtkx/runtime"), "dir");
-        expect(() => resolveStore(nested)).toThrow();
+        await expect(generate(nested)).rejects.toThrow();
     });
 
     it("refreshes reference pages when their props dependencies or cached metadata change", () => {

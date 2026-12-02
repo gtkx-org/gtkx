@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke, withSession, withMcpClient, callTool, queryWidgets, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
@@ -50,7 +50,8 @@ describe("gtkx storybook", () => {
     });
 
     it("reopens the selected story when the storybook runner restarts", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "ready.txt");
         const shownPath = join(project.root, "shown.txt");
         project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
