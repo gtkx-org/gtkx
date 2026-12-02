@@ -30,6 +30,13 @@ type ControlledProp = {
      */
     namesChild?: boolean;
     /**
+     * Property of the element holding the list model of the children the value is a position among, such as a
+     * notebook's `pages`. GTKX then writes the value again when placing children adds the one at that position to that
+     * model, so a page rendered after the element or removed and added back is the one selected, with or without
+     * `future.v3ControlledRestore`.
+     */
+    positionIn?: string;
+    /**
      * Signal through which the user asks for a change that could not be undone, such as closing a window, which
      * destroys it. Once the app's own handlers have run, GTKX stops the signal by returning `true`, so only the app
      * makes the change, by rendering it.
@@ -75,7 +82,13 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
             namesChild: true,
         },
     },
-    AdwSidebar: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item", "activated"] } },
+    AdwSidebar: {
+        selected: {
+            signal: "notify::selected",
+            reportedBy: ["notify::selected-item", "activated"],
+            positionIn: "items",
+        },
+    },
     AdwSpinRow: { value: { signal: "notify::value", reportedBy: ["changed"] } },
     AdwSwitchRow: { active: { signal: "notify::active" } },
     GtkAdjustment: { value: { signal: "value-changed" } },
@@ -84,7 +97,7 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     GtkEditable: { text: { signal: "changed", enabledBy: "editable" } },
     GtkExpander: { expanded: { signal: "notify::expanded" } },
     GtkMenuButton: { active: { signal: "notify::active", isAnchored: true } },
-    GtkNotebook: { page: { signal: "notify::page", reportedBy: ["switch-page"] } },
+    GtkNotebook: { page: { signal: "notify::page", reportedBy: ["switch-page"], positionIn: "pages" } },
     GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
     GtkPopover: { visible: { signal: "notify::visible", reportedBy: ["closed"] } },
     GtkSpinButton: { value: { signal: "value-changed", reportedBy: ["changed"] } },

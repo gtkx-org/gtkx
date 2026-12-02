@@ -16,7 +16,15 @@ import {
     AdwSpinRow,
     AdwSwitchRow,
 } from "@gtkx/jsx/adw";
-import { GtkAdjustment, GtkLabel, GtkPaned, GtkStringList, GtkWindow } from "@gtkx/jsx/gtk";
+import {
+    GtkAdjustment,
+    GtkLabel,
+    GtkNotebook,
+    GtkNotebookPage,
+    GtkPaned,
+    GtkStringList,
+    GtkWindow,
+} from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
@@ -47,6 +55,7 @@ const sidebarRef = createRef<Adw.Sidebar>();
 const dialogRef = createRef<Adw.PreferencesDialog>();
 const preferencesWindowRef = createRef<Adw.PreferencesWindow>();
 const panedRef = createRef<Gtk.Paned>();
+const notebookRef = createRef<Gtk.Notebook>();
 
 const mounted = <T,>(ref: { current: T | null }): T => {
     if (ref.current === null) {
@@ -415,6 +424,48 @@ describe("controlled rows and panes", () => {
         await rerender(dialog(["first", "second", "third"]));
         expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
         expect(warnings).toEqual([]);
+    });
+
+    describe.each([
+        {
+            name: "GtkNotebook page",
+            view: (titles: string[]) => (
+                <GtkNotebook ref={notebookRef} page={1} onSwitchPage={ignoreChange}>
+                    {titles.map((title) => (
+                        <GtkNotebookPage key={title} tabLabel={title}>
+                            <GtkLabel label={title} />
+                        </GtkNotebookPage>
+                    ))}
+                </GtkNotebook>
+            ),
+            read: () => mounted(notebookRef).getCurrentPage(),
+        },
+        {
+            name: "AdwSidebar selected",
+            view: (titles: string[]) => (
+                <AdwSidebar ref={sidebarRef} selected={1} onNotifySelected={ignoreChange}>
+                    <AdwSidebarSection title="Places">
+                        {titles.map((title) => (
+                            <AdwSidebarItem key={title} title={title} />
+                        ))}
+                    </AdwSidebarSection>
+                </AdwSidebar>
+            ),
+            read: () => mounted(sidebarRef).getSelected(),
+        },
+    ])("$name", ({ view, read }) => {
+        it("selects the child at its position once children rendered after mount arrive", async () => {
+            const { rerender } = await render(view([]));
+            await rerender(view(["First", "Second"]));
+            expect(read()).toBe(1);
+        });
+
+        it("selects the child at its position again once it is removed and added back", async () => {
+            const { rerender } = await render(view(["First", "Second"]));
+            await rerender(view(["First"]));
+            await rerender(view(["First", "Second"]));
+            expect(read()).toBe(1);
+        });
     });
 
     it("settles a paned position above max-position on max-position", async () => {

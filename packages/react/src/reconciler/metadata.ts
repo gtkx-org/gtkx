@@ -29,6 +29,7 @@ type TypeInfo = {
     controlledProps: Record<string, ControlledProp>;
     defaultProps: Record<string, string>;
     childNamingProps: Set<string>;
+    childPositionProps: Map<string, string>;
     anchoredProps: Set<string>;
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
@@ -112,11 +113,15 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
         info.controlledProps[prop] ??= controlled;
     }
 
-    for (const [prop, { namesChild, isAnchored }] of Object.entries(CONTROLLED_PROPS[ancestor] ?? {})) {
+    for (const [prop, { namesChild, positionIn, isAnchored }] of Object.entries(CONTROLLED_PROPS[ancestor] ?? {})) {
         info.defaultProps[defaultPropName(prop)] ??= prop;
 
         if (namesChild === true) {
             info.childNamingProps.add(prop);
+        }
+
+        if (positionIn !== undefined && !info.childPositionProps.has(prop)) {
+            info.childPositionProps.set(prop, positionIn);
         }
 
         if (isAnchored === true) {
@@ -188,6 +193,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         controlledProps: {},
         defaultProps: {},
         childNamingProps: new Set(),
+        childPositionProps: new Map(),
         anchoredProps: new Set(),
         behaviors: [],
         omittedProps: new Set(),
