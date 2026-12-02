@@ -3,14 +3,12 @@ import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headl
 import { type ChildProcess, fork, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
 
-const cliPath = fileURLToPath(new URL("../bin/gtkx.js", import.meta.url));
-const runnerPath = fileURLToPath(new URL("../bin/gtkx-dev-runner.js", import.meta.url));
+const cliBin = (root: string, name = "gtkx.js") => join(root, "node_modules/@gtkx/cli/bin", name);
 
 const observeChild = (child: ChildProcess) => {
     let output = "";
@@ -91,7 +89,7 @@ const withDevProcess = async (
 describe("development process shutdown", () => {
     it.each(["SIGTERM", "SIGINT"] as const)("forwards %s and waits for application cleanup", async (signal) => {
         await withDevProcess(
-            (root) => spawn(process.execPath, [cliPath, "dev", "--cwd", root], { stdio: "pipe" }),
+            (root) => spawn(process.execPath, [cliBin(root), "dev", "--cwd", root], { stdio: "pipe" }),
             (child) => {
                 expect(child.kill(signal)).toBe(true);
             },
@@ -111,7 +109,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -146,7 +144,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -179,7 +177,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -215,10 +213,14 @@ describe("development process shutdown", () => {
             writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
         );
         const running = observeChild(
-            spawn(process.execPath, [cliPath, "dev", "--cwd", project.root, "--headless", "--size", "640x480"], {
-                stdio: "pipe",
-                detached: true,
-            }),
+            spawn(
+                process.execPath,
+                [cliBin(project.root), "dev", "--cwd", project.root, "--headless", "--size", "640x480"],
+                {
+                    stdio: "pipe",
+                    detached: true,
+                },
+            ),
         );
         let runner: ProcessIdentity | undefined;
         try {
@@ -265,7 +267,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -304,12 +306,12 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const primary = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await primary.waitForFile(readyPath);
                 const second = observeChild(
-                    spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                    spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
                 );
                 try {
                     expect(await second.waitForExit()).toEqual({ code: 1, signal: null });
@@ -358,7 +360,7 @@ describe("development process shutdown", () => {
             try {
                 await owner.waitForFile(ownedPath);
                 const running = observeChild(
-                    spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                    spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
                 );
                 try {
                     expect(await running.waitForExit()).toEqual({ code: 1, signal: null });
@@ -379,7 +381,7 @@ describe("development process shutdown", () => {
     it("cleans up the application when the runner's IPC connection closes", async () => {
         await withDevProcess(
             (root) => {
-                const child = fork(runnerPath, [], { cwd: root, silent: true, execArgv: [] });
+                const child = fork(cliBin(root, "gtkx-dev-runner.js"), [], { cwd: root, silent: true, execArgv: [] });
                 child.once("message", () => {
                     child.send({ entryPath: "src/index.ts", configFile: "gtkx.config.ts" });
                 });
