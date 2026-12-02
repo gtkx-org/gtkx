@@ -10,7 +10,10 @@ type Dialog =
     | { kind: "preferences" }
     | { kind: "rename"; name: string };
 
-type DialogsProps = { dialog: Dialog; onClose: () => void };
+type DialogsProps = {
+    dialog: Dialog;
+    onClose: () => void;
+};
 
 const Dialogs = ({ dialog, onClose }: DialogsProps) => {
     switch (dialog.kind) {

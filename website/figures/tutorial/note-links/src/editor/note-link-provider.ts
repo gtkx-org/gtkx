@@ -1,4 +1,5 @@
 import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
@@ -10,7 +11,7 @@ class NoteLinkProposalBase
     extends GObject.Object
     implements GtkSource.CompletionProposalImpl
 {
-    name = "";
+    declare name: string;
 
     vfuncGetTypedText(): string {
         return this.name;
@@ -20,6 +21,15 @@ class NoteLinkProposalBase
 const NoteLinkProposal = registerClass(NoteLinkProposalBase, {
     typeName: "NotesNoteLinkProposal",
     implements: [GtkSource.CompletionProposal],
+    properties: {
+        name: GObject.paramSpecString(
+            "name",
+            null,
+            null,
+            "",
+            GObject.ParamFlags.READWRITE,
+        ),
+    },
 });
 
 type NoteLinkProposal = InstanceType<typeof NoteLinkProposal>;
@@ -46,27 +56,34 @@ const escape = (text: string, special: RegExp): string =>
 const markdownLink = (name: string): string =>
     `[${escape(name, /[\\[\]]/g)}](<${escape(`${name}.md`, /[\\<>]/g)}>)`;
 
+const linkQuery = (context: GtkSource.CompletionContext): string | null => {
+    const [, , end] = context.getBounds();
+    const query = openLinkAt(end)?.query;
+
+    return query === undefined ? null : GLib.utf8Casefold(query, -1);
+};
+
 const proposals = (
     names: readonly string[],
     context: GtkSource.CompletionContext,
 ): NoteLinkProposal[] => {
-    const [, , end] = context.getBounds();
-    const query = openLinkAt(end)?.query.toLocaleLowerCase();
-    if (query === undefined) {
+    const query = linkQuery(context);
+    if (query === null) {
         return [];
     }
-    const rank = (name: string): number =>
-        name.toLocaleLowerCase().startsWith(query) ? 0 : 1;
 
     return names
-        .filter((name) => name.toLocaleLowerCase().includes(query))
-        .toSorted((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-        .map((name) => {
-            const proposal = new NoteLinkProposal();
-            proposal.name = name;
-
-            return proposal;
-        });
+        .map((name) => ({
+            name,
+            match: GtkSource.Completion.fuzzyMatch(name, query),
+        }))
+        .filter(({ match: [matches] }) => matches)
+        .toSorted(
+            (a, b) =>
+                (query === "" ? 0 : a.match[1] - b.match[1]) ||
+                a.name.localeCompare(b.name),
+        )
+        .map(({ name }) => new NoteLinkProposal({ name }));
 };
 
 class NoteLinkProviderBase
@@ -118,7 +135,7 @@ class NoteLinkProviderBase
     }
 
     vfuncDisplay(
-        _context: GtkSource.CompletionContext,
+        context: GtkSource.CompletionContext,
         proposal: GtkSource.CompletionProposal,
         cell: GtkSource.CompletionCell,
     ): void {
@@ -129,9 +146,22 @@ class NoteLinkProviderBase
             case GtkSource.CompletionColumn.ICON:
                 cell.setIconName("text-x-generic-symbolic");
                 break;
-            case GtkSource.CompletionColumn.TYPED_TEXT:
-                cell.setText(proposal.name);
+            case GtkSource.CompletionColumn.TYPED_TEXT: {
+                const query = linkQuery(context);
+                const matched =
+                    query === null
+                        ? null
+                        : GtkSource.Completion.fuzzyHighlight(
+                              proposal.name,
+                              query,
+                          );
+                if (matched === null) {
+                    cell.setText(proposal.name);
+                } else {
+                    cell.setTextWithAttributes(proposal.name, matched);
+                }
                 break;
+            }
         }
     }
 

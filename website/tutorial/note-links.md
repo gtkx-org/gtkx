@@ -13,20 +13,20 @@ GtkSourceView asks completion providers for suggestions, called proposals. A pro
 <<< @/figures/tutorial/note-links/src/editor/note-link-provider.ts [src/editor/note-link-provider.ts]
 
 - `registerClass` registers each class as a native GObject type, with the interface in `implements`. Each interface method is a `vfunc` method on the class, and the generated `Impl` type, such as `GtkSource.CompletionProviderImpl`, checks its signature. See [Implementing an interface](/guide/subclassing#implementing-an-interface).
-- `NoteLinkProposal` holds one note name in a plain field, and `vfuncGetTypedText` returns it as the proposal's text.
+- `NoteLinkProposal` declares the note's name as a GObject property in `properties`, so `new NoteLinkProposal({ name })` sets it when the object is constructed, and `vfuncGetTypedText` returns it as the proposal's text. The field uses `declare` because an initializer would hide the property; see [Properties](/guide/subclassing#properties).
 - `NoteLinkProvider` reads the names to offer from its `noteNames` function, which the editor replaces in [Attach it to the editor](#attach-it-to-the-editor).
 
 ## Offer note names
 
 GtkSourceView calls `vfuncIsTrigger` when you type a character that can't be part of a word, such as `[`, and the provider opens the popup when that character is the second `[` of `[[`. `openLinkAt` finds the last `[[` before the cursor on its line and returns where it starts and the query typed after it, or `null` once a `]` closes it.
 
-`proposals` keeps the names that contain the query, ignoring case, and sorts the names that start with it first, then alphabetically. The `Gio.ListStore` that holds them is created for the registered `NoteLinkProposal` type.
+`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts: the query's characters must appear in the name in order, but not side by side, so `rdl` finds Reading list. The function compares against a casefolded query, which `linkQuery` makes with `GLib.utf8Casefold`, and gives each match a score, lower for a closer match. The names sort by score, then alphabetically. Right after `[[` the query is empty and every name scores by its length, so the names stay in alphabetical order. The `Gio.ListStore` that holds them is created for the registered `NoteLinkProposal` type.
 
 GtkSourceView requests proposals asynchronously: it calls `vfuncPopulateAsync` with a callback, and `vfuncPopulateFinish` once the callback runs. The names are already in memory, so `vfuncPopulateAsync` completes a [`Gio.Task`](https://docs.gtk.org/gio/class.Task.html) at once. The task's `returnValue` takes the model in a `GObject.Value` initialized for `Gio.ListStore`, as [Passing a GValue](/guide/native-values#passing-a-gvalue) describes. `propagateValue` unpacks it typed as `unknown`, so `vfuncPopulateFinish` checks that it is a `Gio.ListStore` before returning it.
 
 As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and the provider replaces its contents with the proposals for the longer query.
 
-`vfuncDisplay` fills each row of the popup with a document icon and the note's name. `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`:
+`vfuncDisplay` fills each row of the popup with a document icon and the note's name, with the characters that match the query in bold from [`fuzzyHighlight`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_highlight.html). `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`:
 
 - The angle brackets allow spaces in the file name, and `escape` adds a backslash before the characters that would end the link text or the file name early.
 - `beginUserAction` and `endUserAction` group the deletion and the insertion, so a single undo restores what you typed.
@@ -39,10 +39,10 @@ As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and
 
 `NoteEditor` keeps the `GtkSourceView` in state through its callback ref, as [Objects that JSX creates](/guide/native-state#objects-that-jsx-creates) shows, and passes it to `useLinkCompletion`:
 
-<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{8-9,13-17,19-43,49-50,55} [src/editor/note-editor.tsx]
+<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{8-9,13-17,19-39,45-46,51} [src/editor/note-editor.tsx]
 
-- Once the view exists, the second effect adds a provider to the view's completion, and its cleanup removes the provider when the editor unmounts.
-- The provider reads the names through `latestTargets`, a ref that the first effect keeps current. A new list of notes reaches the provider without replacing it.
+- Once the view exists, the effect adds a provider to the view's completion, and its cleanup removes the provider when the editor unmounts.
+- The provider reads the names through `noteNames`, an [Effect Event](https://react.dev/reference/react/useEffectEvent) that returns the current `linkTargets` whenever it runs. A new list of notes reaches the provider without replacing it, and `linkTargets` isn't a dependency of the effect.
 - [`selectOnShow`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/property.Completion.select-on-show.html) selects the first proposal when the popup opens, so Enter inserts it.
 
 ## Run it

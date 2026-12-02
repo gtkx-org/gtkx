@@ -62,7 +62,7 @@ The window moves from `src/app.tsx` into `src/components/window.tsx`, and its si
 
 `NotesTitle`, in `src/components/notes-screen.tsx`, shows the note count under the title, and the empty folder's status page gets a New Note button:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/notes-screen.tsx{5,8,94-105,126-133,210} [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/components/notes-screen.tsx{5,8,98-108,128-135,212} [src/components/notes-screen.tsx]
 
 - [`AdwWindowTitle`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.WindowTitle.html) shows a title with a subtitle under it. `NotesTitle` reads the count with `useNotes`, so the header waits for the folder with the rest of the window.
 - `NotesTitle` selects only the number of notes, so it re-renders when a note is added or removed, not on every edit.

@@ -145,10 +145,10 @@ npx vitest run -t trash
 
 ```txt
  ✓ tests/preview.test.tsx (3 tests)
- ✓ tests/notes.test.tsx (26 tests)
+ ✓ tests/notes.test.tsx (27 tests)
 
  Test Files  2 passed (2)
-      Tests  29 passed (29)
+      Tests  30 passed (30)
 ```
 
 Change `openNote("Groceries")` in "opens a note in the editor" to `openNote("Shopping")` and run the tests again. The query fails after a second and lists each accessible role on screen with the names of its widgets, such as the list items Reading list and Groceries. Change it back afterwards.

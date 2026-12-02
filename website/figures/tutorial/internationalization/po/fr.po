@@ -17,17 +17,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/components/about.tsx:8 src/components/notes-screen.tsx:103
-#: src/components/shortcuts.tsx:22 src/components/window.tsx:92
-#: src/components/window.tsx:150
+#: src/components/about.tsx:11 src/components/notes-screen.tsx:107
+#: src/components/shortcuts.tsx:28 src/components/window.tsx:92
+#: src/components/window.tsx:149
 msgid "Notes"
 msgstr "Notes"
 
-#: src/components/about.tsx:14
+#: src/components/about.tsx:17
 msgid "GTKX Contributors"
 msgstr "Contributeurs GTKX"
 
-#: src/components/about.tsx:15
+#: src/components/about.tsx:18
 msgid "Markdown notes kept as plain files, built with GTKX."
 msgstr "Des notes Markdown gardées en fichiers ordinaires, construites avec GTKX."
 
@@ -39,40 +39,40 @@ msgstr "Impossible d’ouvrir le dossier"
 msgid "Choose another notes folder in Preferences"
 msgstr "Choisissez un autre dossier de notes dans les préférences"
 
-#: src/components/main-menu.tsx:9
+#: src/components/main-menu.tsx:12
 msgid "Main Menu"
 msgstr "Menu principal"
 
-#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:128
+#: src/components/main-menu.tsx:19 src/components/notes-screen.tsx:130
 msgid "New Note"
 msgstr "Nouvelle note"
 
-#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:21
-#: src/components/preferences.tsx:113 src/components/shortcuts.tsx:13
+#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:27
+#: src/components/preferences.tsx:103 src/components/shortcuts.tsx:19
 msgid "Preferences"
 msgstr "Préférences"
 
-#: src/components/main-menu.tsx:25
+#: src/components/main-menu.tsx:31
 msgid "Keyboard Shortcuts"
 msgstr "Raccourcis clavier"
 
-#: src/components/main-menu.tsx:28
+#: src/components/main-menu.tsx:35
 msgid "About Notes"
 msgstr "À propos de Notes"
 
-#: src/components/note-menu.tsx:8
+#: src/components/note-menu.tsx:11
 msgid "Preview (Ctrl+Shift+P)"
 msgstr "Aperçu (Ctrl+Maj+P)"
 
-#: src/components/note-menu.tsx:16
+#: src/components/note-menu.tsx:23
 msgid "Note Menu"
 msgstr "Menu de la note"
 
-#: src/components/note-menu.tsx:22
+#: src/components/note-menu.tsx:30
 msgid "Rename…"
 msgstr "Renommer…"
 
-#: src/components/note-menu.tsx:24
+#: src/components/note-menu.tsx:34
 msgid "Move to Trash"
 msgstr "Mettre à la corbeille"
 
@@ -88,109 +88,109 @@ msgstr "Filtrer par étiquette"
 msgid "All Notes"
 msgstr "Toutes les notes"
 
-#: src/components/notes-screen.tsx:97
+#: src/components/notes-screen.tsx:101
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] "{{count}} note"
 msgstr[1] "{{count}} notes"
 
-#: src/components/notes-screen.tsx:123
+#: src/components/notes-screen.tsx:125
 msgid "No Notes"
 msgstr "Aucune note"
 
-#: src/components/notes-screen.tsx:124
+#: src/components/notes-screen.tsx:126
 msgid "Notes are Markdown files in your notes folder"
 msgstr "Les notes sont des fichiers Markdown dans votre dossier de notes"
 
-#: src/components/notes-screen.tsx:159
+#: src/components/notes-screen.tsx:161
 msgid "Search Notes"
 msgstr "Rechercher dans les notes"
 
-#: src/components/notes-screen.tsx:160 src/components/shortcuts.tsx:24
+#: src/components/notes-screen.tsx:162 src/components/shortcuts.tsx:30
 msgid "Search notes"
 msgstr "Rechercher dans les notes"
 
-#: src/components/notes-screen.tsx:176
+#: src/components/notes-screen.tsx:178
 msgid "No Results Found"
 msgstr "Aucun résultat"
 
-#: src/components/preferences.tsx:60
+#: src/components/preferences.tsx:57
 msgid "Choose a Notes Folder"
 msgstr "Choisir un dossier de notes"
 
-#: src/components/preferences.tsx:65
+#: src/components/preferences.tsx:62
 msgid "Notes Folder"
 msgstr "Dossier de notes"
 
-#: src/components/preferences.tsx:74
+#: src/components/preferences.tsx:71
 msgid "Use the Default Folder"
 msgstr "Utiliser le dossier par défaut"
 
-#: src/components/preferences.tsx:82
+#: src/components/preferences.tsx:79
 msgid "Choose Folder"
 msgstr "Choisir le dossier"
 
-#: src/components/preferences.tsx:115 src/components/shortcuts.tsx:10
+#: src/components/preferences.tsx:105 src/components/shortcuts.tsx:13
 msgid "General"
 msgstr "Général"
 
-#: src/components/preferences.tsx:118
+#: src/components/preferences.tsx:108
 msgid "Appearance"
 msgstr "Apparence"
 
-#: src/components/preferences.tsx:120
+#: src/components/preferences.tsx:110
 msgid "Style"
 msgstr "Style"
 
-#: src/components/preferences.tsx:131
+#: src/components/preferences.tsx:121
 msgid "Storage"
 msgstr "Stockage"
 
-#: src/components/rename-dialog.tsx:22
+#: src/components/rename-dialog.tsx:21
 msgid "Rename Note"
 msgstr "Renommer la note"
 
-#: src/components/rename-dialog.tsx:26
+#: src/components/rename-dialog.tsx:25
 msgid "Cancel"
 msgstr "Annuler"
 
-#: src/components/rename-dialog.tsx:29
+#: src/components/rename-dialog.tsx:28
 msgid "Rename"
 msgstr "Renommer"
 
-#: src/components/rename-dialog.tsx:43
+#: src/components/rename-dialog.tsx:42
 msgid "Note name"
 msgstr "Nom de la note"
 
-#: src/components/shortcuts.tsx:11
+#: src/components/shortcuts.tsx:15
 msgid "New note"
 msgstr "Nouvelle note"
 
-#: src/components/shortcuts.tsx:17
+#: src/components/shortcuts.tsx:23
 msgid "Keyboard shortcuts"
 msgstr "Raccourcis clavier"
 
-#: src/components/shortcuts.tsx:20
+#: src/components/shortcuts.tsx:26
 msgid "Quit"
 msgstr "Quitter"
 
-#: src/components/shortcuts.tsx:28
+#: src/components/shortcuts.tsx:34
 msgid "Rename note"
 msgstr "Renommer la note"
 
-#: src/components/shortcuts.tsx:32
+#: src/components/shortcuts.tsx:38
 msgid "Show preview"
 msgstr "Afficher l’aperçu"
 
-#: src/components/window-actions.tsx:31
+#: src/components/window-actions.tsx:32
 msgid "Untitled"
 msgstr "Sans titre"
 
-#: src/components/window-actions.tsx:43
+#: src/components/window-actions.tsx:44
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 
-#: src/components/window-actions.tsx:44
+#: src/components/window-actions.tsx:45
 msgid "Undo"
 msgstr "Annuler"
 
@@ -210,7 +210,7 @@ msgstr "Aucune note sélectionnée"
 msgid "New Note (Ctrl+N)"
 msgstr "Nouvelle note (Ctrl+N)"
 
-#: src/editor/note-editor.tsx:56
+#: src/editor/note-editor.tsx:52
 msgid "Note text"
 msgstr "Texte de la note"
 

@@ -45,7 +45,7 @@ data/icons/hicolor/symbolic/apps/dev.gtkx.Notes-symbolic.svg
 
 The About dialog shows the icon and the version. `virtual:gtkx-config` is a module GTKX generates from `gtkx.config.ts`, and its `applicationId` names the icon; the version is read from `package.json`:
 
-<<< @/figures/tutorial/packaging/src/components/about.tsx{4-5,11-12} [src/components/about.tsx]
+<<< @/figures/tutorial/packaging/src/components/about.tsx{4-5,14-15} [src/components/about.tsx]
 
 `screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.0.0/tutorial/assets). Software centers download each one over the network, so the metadata gives its URL: the file's path under `screenshotBaseUrl`. Without `screenshotBaseUrl`, GTKX builds the URL from the project's GitHub or GitLab remote and default branch; Notes points at the copies in the GTKX repository. Push the screenshots before you publish a package.
 

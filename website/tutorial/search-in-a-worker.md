@@ -43,7 +43,7 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 `src/components/notes-screen.tsx` puts a `GtkSearchEntry` above the list:
 
-<<< @/figures/tutorial/search-in-a-worker/src/components/notes-screen.tsx{6-15,17,21,46-61,68-72,85-87,90-104,106-139} [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/search-in-a-worker/src/components/notes-screen.tsx{6-15,17,21,46-64,72-74,87-89,92-106,108-141} [src/components/notes-screen.tsx]
 
 - The entry emits [`search-changed`](https://docs.gtk.org/gtk4/signal.SearchEntry.search-changed.html) once typing pauses for 150 milliseconds rather than on every key, so `query` and the worker see one query per pause. `onSearchChanged` stores the entry's text, trimmed before it reaches the hook.
 - Escape emits [`stop-search`](https://docs.gtk.org/gtk4/signal.SearchEntry.stop-search.html), and `onStopSearch` empties the query. The `text` prop then clears the entry; GTKX writes it only when it differs from the entry's text, so typing never fights it ([The JSX prop model](/guide/jsx-elements#the-jsx-prop-model)).
@@ -52,7 +52,7 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 ## Focus search with Ctrl+F
 
-`FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. Its `GLOBAL` scope handles Ctrl+F anywhere in the window, not only while the sidebar has focus. The callback needs the entry widget, so the entry's `ref` stores it in state (`setSearchEntry`), and the screen renders again with it once the entry exists. The callback returns whether `grabFocus` succeeded; `false`, before the entry exists or when it can't take focus, leaves the key to other handlers. See [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
+`FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. Its `GLOBAL` scope handles Ctrl+F anywhere in the window, not only while the sidebar has focus. The callback needs the entry widget, so the entry's `ref` puts it in `searchEntry`, a ref object from [`useRef`](https://react.dev/reference/react/useRef), and the callback reads `searchEntry.current` when the shortcut fires. Nothing on screen depends on the entry, so it doesn't belong in state, which would render the screen again once the entry exists. The callback returns whether `grabFocus` succeeded; `false`, before the entry exists or when it can't take focus, leaves the key to other handlers. See [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
 
 ## Run it
 
