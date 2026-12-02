@@ -6,12 +6,16 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 import { quit } from "@gtkx/react";
+import { useEffect } from "react";
 import { NotesScreen } from "./components/notes-screen.js";
 import { defaultFolder } from "./notes/files.js";
-import { NotesProvider } from "./notes/notes-provider.js";
+import { useNotesStore } from "./notes/notes-store.js";
 
 function App() {
     const { t } = useTranslation();
+    const open = useNotesStore((state) => state.open);
+
+    useEffect(() => open(defaultFolder()), [open]);
 
     return (
         <AdwApplication>
@@ -21,11 +25,9 @@ function App() {
                 heightRequest={294}
                 onCloseRequest={() => quit()}
             >
-                <NotesProvider folder={defaultFolder()}>
-                    <AdwToolbarView top={<AdwHeaderBar />}>
-                        <NotesScreen />
-                    </AdwToolbarView>
-                </NotesProvider>
+                <AdwToolbarView top={<AdwHeaderBar />}>
+                    <NotesScreen />
+                </AdwToolbarView>
             </AdwApplicationWindow>
         </AdwApplication>
     );

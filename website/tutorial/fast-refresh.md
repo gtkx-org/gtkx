@@ -8,9 +8,11 @@ Restyle the preview while a note stays open, and see what Fast Refresh keeps and
 
 ## What Fast Refresh keeps
 
-`npm run dev` watches the project's source files. When you save a component module, Fast Refresh runs the new code and renders its components again in the open window. Everything else stays as it was: React state such as the navigator's open note and the preview toggle in `App`, and the GTK widgets the edit didn't change, such as the editor with its cursor and undo history.
+`npm run dev` watches the project's source files. When you save a component module, Fast Refresh runs the new code and renders its components again in the open window. Everything else stays as it was: React state such as the navigator's open note and the preview toggle in `NoteNavigation`, and the GTK widgets the edit didn't change, such as the editor with its cursor and undo history.
 
 `src/preview/markdown-preview.tsx` exports only `MarkdownPreview`, and its other components are private to the module, so a save refreshes it in place. Saving a module that exports something other than components, such as `toMarkup` in `markup.ts`, refreshes the components that import it. The terminal prints `Running Fast Refresh...` and `Fast Refresh complete` for each save.
+
+Fast Refresh also runs the refreshed components' effects again. Saving a component keeps the open note and its editor. Saving `src/app.tsx`, where `NoteNavigation` opens the notes folder in an effect, or `src/notes/notes-store.ts` opens the folder again instead: the note stays open, but its editor starts over without its cursor and undo history.
 
 ## Restyle the preview
 

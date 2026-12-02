@@ -46,9 +46,9 @@ A split view navigator keeps its first screen in the sidebar and shows the other
 - The `declare module` block registers the navigator as the app's root, which types `useNavigation()` and route parameters everywhere. TypeScript augments only a module it can resolve, which is why `@react-navigation/core` is installed directly; see [Typing the root param list](/guide/navigation#typing-the-root-param-list).
 - `useOpenNoteName` reads the navigation state with [`useNavigationState`](https://reactnavigation.org/docs/use-navigation-state/), which `@gtkx/navigation` re-exports. The last route is the open page: a `Note` route gives that note's name, and the sidebar's own route, when no note is open, gives `null`.
 
-The window renders the navigator inside a `NavigationContainer`, within the notes provider so both screens read the same notes:
+The window renders the navigator inside a `NavigationContainer`. Both screens read the same notes from the store:
 
-<<< @/figures/tutorial/the-note-editor/src/app.tsx{5,7,9,11,22-23,29-51} [src/app.tsx]
+<<< @/figures/tutorial/the-note-editor/src/app.tsx{5,7,10,12,26-27,32-54} [src/app.tsx]
 
 - `NavigationContainer` holds the navigation state; [NavigationContainer](/guide/navigation#navigationcontainer) covers what else it accepts.
 - `contentPlaceholder` fills the content pane until a note opens.

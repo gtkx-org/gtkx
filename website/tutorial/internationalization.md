@@ -37,7 +37,7 @@ The same text in two places is one message, translated once. See [Create a catal
 Fill in each `msgstr` in `po/fr.po`, and replace the generated header comments and `Last-Translator` with your own. Placeholders such as <span v-pre>`{{name}}`</span> stay as they are; i18next fills them in after gettext returns the translation:
 
 ```po [po/fr.po]
-#: src/components/window-actions.tsx:37
+#: src/components/window-actions.tsx:43
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 ```
@@ -50,7 +50,7 @@ The note count under the sidebar title is a plural message. `t()` takes the sing
 
 ```tsx [src/components/notes-screen.tsx]
 t("{{count}} note", {
-    count: notes.size,
+    count,
     defaultValue_one: "{{count}} note",
     defaultValue_other: "{{count}} notes",
 });

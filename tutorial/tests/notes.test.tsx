@@ -181,6 +181,40 @@ describe("Notes", () => {
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeNull();
         expect(screen.queryByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" })).toBeNull();
         expect(await screen.findByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Style" })).toBeDefined();
+
+        await userEvent.keyboard(screen.getByRole(Gtk.AccessibleRole.DIALOG, { name: "Preferences" }), "{Escape}");
+        await userEvent.keyboard(ideas, "{F2}");
+        await expect(screen.findByRole(Gtk.AccessibleRole.ALERT_DIALOG, { name: "Rename Note" })).rejects.toThrow();
+    });
+
+    it("restores a trashed note into its own folder after a switch", async () => {
+        const folder = notesFolder();
+        const otherFolder = join(dirname(folder), "Other notes");
+        mkdirSync(otherFolder, { recursive: true });
+        writeFileSync(join(otherFolder, "Ideas.md"), IDEAS);
+        const text = readFileSync(join(folder, "Groceries.md"), "utf8");
+        await render(<App />, { container: rootElement });
+
+        await openNote("Groceries");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Note Menu" }));
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Move to Trash" }));
+        await screen.findByText("“Groceries” moved to Trash");
+        await act(() => {
+            Gio.Settings.new(schema.id).setString("folder", otherFolder);
+        });
+        await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Ideas" });
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Undo" }));
+
+        await waitFor(() => {
+            expect(readFileSync(join(folder, "Groceries.md"), "utf8")).toBe(text);
+        });
+        expect(existsSync(join(otherFolder, "Groceries.md"))).toBe(false);
+        expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeNull();
+
+        await act(() => {
+            Gio.Settings.new(schema.id).setString("folder", folder);
+        });
+        expect(await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeDefined();
     });
 
     it("shows the open note as rendered Markdown", async () => {

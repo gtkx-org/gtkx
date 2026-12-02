@@ -26,11 +26,19 @@ The excerpt is the first line that is neither empty nor a heading, as written, s
 
 ## Share the notes
 
-The list, and later the editor and search, need the same notes. A context provider loads them once for a folder:
+The list, and later the editor and search, need the same notes. Install [Zustand](https://zustand.docs.pmnd.rs/learn/getting-started/introduction), a store library whose stores are hooks that any component can read, with no provider around them:
 
-<<< @/figures/tutorial/the-notes-folder/src/notes/notes-provider.tsx [src/notes/notes-provider.tsx]
+```bash
+npm install zustand
+```
 
-`notes` is `null` until the folder has loaded, then a map from each note's name to the note. The effect aborts on cleanup, so a read that finishes after the provider unmounts, or after `folder` changes, sets no state. `useNotes` reads the context with React's [`use`](https://react.dev/reference/react/use) and throws outside the provider.
+`src/notes/notes-store.ts` creates the store, which holds the notes and an `open` action that loads them from a folder:
+
+<<< @/figures/tutorial/the-notes-folder/src/notes/notes-store.ts [src/notes/notes-store.ts]
+
+- `notes` is `null` until the folder has loaded, then a map from each note's name to the note.
+- `create` returns the store as a hook, `useNotesStore`. A component passes it a selector, such as `(state) => state.notes`, and re-renders when the value it selects changes. See [`create`](https://zustand.docs.pmnd.rs/reference/apis/create).
+- `open` returns a function that closes the folder: it aborts the read, so a read that finishes afterwards sets no state, and empties the store.
 
 ## List the notes
 
@@ -49,9 +57,11 @@ The notes screen shows a spinner while the folder loads, the empty state from [C
 - GTK names a list row from its own accessible label, not from its content, so `rowProps` labels each row with the note's name. Screen readers announce it, and [Test the App](/tutorial/testing) finds rows by it.
 - The `navigation-sidebar` style class gives the rows Adwaita's sidebar look, and the `heading`, `dimmed` and `caption` classes style the labels; see [Style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html). Both labels end in an ellipsis when the window is too narrow, and the scrolled window never scrolls sideways.
 
-The app wraps the toolbar view in the provider and shows the screen in place of the status page:
+The app opens the notes folder and shows the screen in place of the status page:
 
-<<< @/figures/tutorial/the-notes-folder/src/app.tsx{9-11,24-28} [src/app.tsx]
+<<< @/figures/tutorial/the-notes-folder/src/app.tsx{9-12,16-18,29} [src/app.tsx]
+
+Reading the folder is a side effect, so `App` opens it in an effect, which React runs once the window has mounted. The effect returns the function `open` returned, so React closes the folder when the app unmounts; see [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects). Actions keep their identity for as long as the store exists, so listing `open` as a dependency doesn't reopen the folder when the app renders again.
 
 ## Run it
 

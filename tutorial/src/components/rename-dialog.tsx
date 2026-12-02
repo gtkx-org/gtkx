@@ -4,7 +4,7 @@ import { AdwAlertDialog } from "@gtkx/jsx/adw";
 import { GtkEntry } from "@gtkx/jsx/gtk";
 import { useState } from "react";
 import { isValidName } from "../notes/files.js";
-import { useNotes } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 
 type RenameDialogProps = {
     name: string;
@@ -13,9 +13,9 @@ type RenameDialogProps = {
 };
 
 const RenameDialog = ({ name, onRename, onClose }: RenameDialogProps) => {
-    const { notes } = useNotes();
     const [draft, setDraft] = useState(name);
-    const canRename = draft !== name && isValidName(draft) && notes?.has(draft) !== true;
+    const isTaken = useNotesStore((state) => state.notes?.has(draft) === true);
+    const canRename = draft !== name && isValidName(draft) && !isTaken;
 
     return (
         <AdwAlertDialog

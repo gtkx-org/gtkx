@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-24 21:58+0100\n"
+"POT-Creation-Date: 2026-12-02 05:38+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -18,8 +18,8 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #: src/components/about.tsx:10 src/components/notes-screen.tsx:79
-#: src/components/shortcuts.tsx:12 src/components/window.tsx:36
-#: src/components/window.tsx:79
+#: src/components/shortcuts.tsx:12 src/components/window.tsx:46
+#: src/components/window.tsx:89
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
@@ -71,7 +71,7 @@ msgstr "Renommer…"
 msgid "Move to Trash"
 msgstr "Mettre à la corbeille"
 
-#: src/components/note-screen.tsx:34
+#: src/components/note-screen.tsx:35
 msgid "Note Not Found"
 msgstr "Note introuvable"
 
@@ -177,33 +177,33 @@ msgstr "Renommer la note"
 msgid "Show preview"
 msgstr "Afficher l’aperçu"
 
-#: src/components/window-actions.tsx:22
+#: src/components/window-actions.tsx:30
 msgid "Untitled"
 msgstr "Sans titre"
 
-#: src/components/window-actions.tsx:36
+#: src/components/window-actions.tsx:42
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 
-#: src/components/window-actions.tsx:37
+#: src/components/window-actions.tsx:43
 msgid "Undo"
 msgstr "Annuler"
 
-#: src/components/window.tsx:30
+#: src/components/window.tsx:27
+msgid "Couldn’t save “{{name}}”"
+msgstr "Impossible d’enregistrer « {{name}} »"
+
+#: src/components/window.tsx:40
 msgid "No Note Selected"
 msgstr "Aucune note sélectionnée"
 
-#: src/components/window.tsx:41
+#: src/components/window.tsx:51
 msgid "New Note (Ctrl+N)"
 msgstr "Nouvelle note (Ctrl+N)"
 
 #: src/editor/note-editor.tsx:47
 msgid "Note text"
 msgstr "Texte de la note"
-
-#: src/notes/notes-provider.tsx:38
-msgid "Couldn’t save “{{name}}”"
-msgstr "Impossible d’enregistrer « {{name}} »"
 
 #: src/preview/markdown-preview.tsx:135
 msgid "Preview"

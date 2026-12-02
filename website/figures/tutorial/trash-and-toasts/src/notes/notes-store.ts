@@ -1,0 +1,137 @@
+import { watch } from "node:fs";
+import { create } from "zustand";
+import {
+    createNote,
+    noteName,
+    readNote,
+    readNotes,
+    renameNote,
+    trashNote,
+} from "./files.js";
+import { type Note, toNote } from "./note.js";
+import { NoteSaver } from "./note-saver.js";
+
+type NoteMap = ReadonlyMap<string, Note>;
+
+type OpenFolder = { path: string; saver: NoteSaver };
+
+type NotesState = {
+    folder: OpenFolder | null;
+    notes: NoteMap | null;
+    open: (path: string, onSaveError: (name: string) => void) => () => void;
+    create: (name: string, text: string) => Promise<string>;
+    edit: (name: string, text: string) => void;
+    rename: (from: string, to: string) => Promise<void>;
+    trash: (name: string) => Promise<() => Promise<string>>;
+};
+
+const withNote = (
+    notes: NoteMap | null,
+    name: string,
+    note: Note | null,
+): NoteMap => {
+    const next = new Map(notes);
+    if (note === null) {
+        next.delete(name);
+    } else {
+        next.set(name, note);
+    }
+
+    return next;
+};
+
+const currentFolder = ({ folder }: NotesState): OpenFolder => {
+    if (folder === null) {
+        throw new Error("No notes folder is open");
+    }
+
+    return folder;
+};
+
+const useNotesStore = create<NotesState>()((set, get) => ({
+    folder: null,
+    notes: null,
+    open: (path, onSaveError) => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const saver = new NoteSaver(path, onSaveError);
+
+        const refresh = async (name: string): Promise<void> => {
+            const note = await readNote(path, name);
+            const isOwnWrite =
+                note !== null && saver.isOwnWrite(name, note.text);
+            if (signal.aborted || saver.isPending(name) || isOwnWrite) {
+                return;
+            }
+            set((state) => ({ notes: withNote(state.notes, name, note) }));
+        };
+
+        const load = async (): Promise<void> => {
+            const list = await readNotes(path);
+            if (signal.aborted) {
+                return;
+            }
+            watch(path, { signal }, (_event, fileName) => {
+                const name = fileName === null ? null : noteName(fileName);
+                if (name !== null) {
+                    void refresh(name);
+                }
+            });
+            set({ notes: new Map(list.map((note) => [note.name, note])) });
+        };
+
+        set({ folder: { path, saver }, notes: null });
+        void load();
+
+        return () => {
+            controller.abort();
+            saver.flushAll();
+            set({ folder: null, notes: null });
+        };
+    },
+    create: async (base, text) => {
+        const { path, saver } = currentFolder(get());
+        const name = await createNote(path, base, text);
+        saver.remember(name, text);
+        set((state) => ({
+            notes: withNote(state.notes, name, toNote(name, text, Date.now())),
+        }));
+
+        return name;
+    },
+    edit: (name, text) => {
+        currentFolder(get()).saver.schedule(name, text);
+        set((state) => ({
+            notes: withNote(state.notes, name, toNote(name, text, Date.now())),
+        }));
+    },
+    rename: async (from, to) => {
+        const { path, saver } = currentFolder(get());
+        await saver.settle(from);
+        await renameNote(path, from, to);
+        saver.forget(from);
+        set((state) => {
+            const note = state.notes?.get(from);
+            const notes = withNote(state.notes, from, null);
+
+            return {
+                notes:
+                    note === undefined
+                        ? notes
+                        : withNote(notes, to, { ...note, name: to }),
+            };
+        });
+    },
+    trash: async (name) => {
+        const { path, saver } = currentFolder(get());
+        const text = get().notes?.get(name)?.text ?? "";
+        await saver.settle(name);
+        await trashNote(path, name);
+        saver.forget(name);
+        set((state) => ({ notes: withNote(state.notes, name, null) }));
+
+        return () => get().create(name, text);
+    },
+}));
+
+export { useNotesStore };

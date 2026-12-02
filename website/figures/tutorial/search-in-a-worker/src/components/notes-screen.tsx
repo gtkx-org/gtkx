@@ -17,7 +17,7 @@ import type { SplitViewScreenProps } from "@gtkx/navigation";
 import { useState } from "react";
 import { type RootParamList, useOpenNoteName } from "../navigation.js";
 import type { Note } from "../notes/note.js";
-import { useNotes } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 import { useNoteSearch } from "../search/use-note-search.js";
 
 const NoteRow = ({ note }: { note: Note }) => (
@@ -63,7 +63,7 @@ const NotesScreen = ({
     navigation,
 }: SplitViewScreenProps<RootParamList, "Notes">) => {
     const { t } = useTranslation();
-    const { notes } = useNotes();
+    const notes = useNotesStore((state) => state.notes);
     const openName = useOpenNoteName();
     const [query, setQuery] = useState("");
     const [searchEntry, setSearchEntry] = useState<Gtk.SearchEntry | null>(

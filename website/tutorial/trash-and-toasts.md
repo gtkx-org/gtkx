@@ -30,7 +30,7 @@ Both actions need the open note's name and are disabled while no note is open. `
 
 Reading the ref doesn't re-render anything, so the window keeps the name in state:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,13,18,21,23-29,33-36,70-73,91-92,105,113-116,121} [src/components/window.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,24,27,29-35,53-56,90-93,111-112,125,133-136,141} [src/components/window.tsx]
 
 - [`onStateChange`](https://reactnavigation.org/docs/navigation-container/#onstatechange) runs after every navigation, and stores `openNoteName()` in `openName`. It doesn't run for the initial state, which is the list, so `openName` starts as `null`.
 - `WindowActions` receives `openName`, so opening and closing a note enables and disables both actions, and their menu items with them.
@@ -42,7 +42,7 @@ Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 <<< @/figures/tutorial/trash-and-toasts/src/components/rename-dialog.tsx [src/components/rename-dialog.tsx]
 
 - `draft` holds the entry's text and starts as the current name. `onChanged` updates it on every keystroke.
-- `canRename` enables the Rename response only for a name that is new, valid and not taken by another note. `isValidName` is in [Move to the trash](#move-to-the-trash).
+- `canRename` enables the Rename response only for a name that is new, valid and not taken by another note. `isTaken` selects from the store whether a note already has the draft name, and `isValidName` is in [Move to the trash](#move-to-the-trash).
 - `defaultResponse` with the entry's `activatesDefault` makes Enter pick Rename, and `closeResponse` makes Escape pick Cancel. Either way `onResponse` runs and calls `onClose`, which unmounts the dialog. See [Dialogs](/guide/modals-and-portals#dialogs).
 - `SUGGESTED` gives Rename the accent color. [`AdwAlertDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.AlertDialog.html) lists the other response appearances.
 
@@ -60,26 +60,27 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 - `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files. GTKX turns GIO's async and finish pair into one method that returns a promise and rejects on failure. See [Async Operations](/guide/async-operations).
 - `isValidName` rejects an empty name, a name with whitespace at either end, a `/`, which would point into another folder, and a leading `.`, which hides the file from the note list.
 
-The provider's `rename` and `trash` run these operations and update the list. The saver gains two methods for them:
+The store's `rename` and `trash` actions run these operations and update the list. The saver gains two methods for them:
 
 <<< @/figures/tutorial/trash-and-toasts/src/notes/note-saver.ts{31-35,54-58} [src/notes/note-saver.ts]
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-provider.tsx{5-12,23-24,116-136,138} [src/notes/notes-provider.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{3-10,24-25,108-134} [src/notes/notes-store.ts]
 
 - `settle` writes the note's pending save now and waits for it. Without it, a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) would write the old name after the rename or trash and bring the file back.
 - `forget` drops what the saver knows about the old name: the text it last wrote and whether its saves are failing. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.
 - `rename` moves the note to its new key in the list and keeps its text and modification time.
+- `trash` keeps the note's text and resolves to a function that restores the note by writing the text back with `create`. [Undo from a toast](#undo-from-a-toast) calls it.
 
 ## Undo from a toast
 
 `useNoteCommands` gains the commands that the dialog and the actions run:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,13,24-42,45-47,52,59,65,74-91,113} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,14-15,26-42,46-48,53,60,66,75-92,114} [src/components/window-actions.tsx]
 
 - `renameNote` opens the note under its new name once the file is renamed. A failure, such as a name another program took after the dialog checked it, shows in a toast.
-- The `trashNote` command keeps the note's text, closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
+- The `trashNote` command closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
 - The toast that follows has an Undo button, the [GNOME HIG](https://developer.gnome.org/hig/patterns/feedback/toasts.html)'s common use for a toast after a destructive action. See [Toasts](/guide/components#toasts).
-- Undo writes the kept text back with `create` and opens the note. GIO doesn't say where in the trash the file went, so Undo makes a new file rather than restoring the old one, which stays in the trash. The new file has a new modification time, so the note returns at the top of the list. If another note took the name in the meantime, `create` picks the next free one, and `openNote` opens whichever name it used.
+- Undo calls the function that `trash` returned, which writes the kept text back with `create`, and opens the note. GIO doesn't say where in the trash the file went, so Undo makes a new file rather than restoring the old one, which stays in the trash. The new file has a new modification time, so the note returns at the top of the list. If another note took the name in the meantime, `create` picks the next free one, and `openNote` opens whichever name it used.
 - `useMarkup: false` shows the note's name as plain text, as for the error toasts.
 
 ## Run it

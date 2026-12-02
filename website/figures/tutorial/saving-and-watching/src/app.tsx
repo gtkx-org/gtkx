@@ -1,4 +1,4 @@
-import { ToastProvider } from "@gtkx/components";
+import { ToastProvider, useToast } from "@gtkx/components";
 import type * as Adw from "@gtkx/gi/adw";
 import { useTranslation } from "@gtkx/i18n";
 import {
@@ -9,12 +9,56 @@ import {
 } from "@gtkx/jsx/adw";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { NoteScreen } from "./components/note-screen.js";
 import { NotesScreen } from "./components/notes-screen.js";
 import { Split } from "./navigation.js";
 import { defaultFolder } from "./notes/files.js";
-import { NotesProvider } from "./notes/notes-provider.js";
+import { useNotesStore } from "./notes/notes-store.js";
+
+const NoteNavigation = () => {
+    const { t } = useTranslation();
+    const { show } = useToast();
+    const open = useNotesStore((state) => state.open);
+    const showSaveError = useEffectEvent((name: string) => {
+        show({
+            useMarkup: false,
+            title: t("Couldn’t save “{{name}}”", { name }),
+            timeout: 0,
+        });
+    });
+
+    useEffect(
+        () => open(defaultFolder(), (name) => showSaveError(name)),
+        [open],
+    );
+
+    return (
+        <NavigationContainer>
+            <Split.Navigator
+                contentPlaceholder={
+                    <AdwStatusPage
+                        iconName="document-edit-symbolic"
+                        title={t("No Note Selected")}
+                    />
+                }
+            >
+                <Split.Screen
+                    name="Notes"
+                    component={NotesScreen}
+                    options={{ title: t("Notes") }}
+                />
+                <Split.Screen
+                    name="Note"
+                    component={NoteScreen}
+                    options={({ route }) => ({
+                        title: route.params.name,
+                    })}
+                />
+            </Split.Navigator>
+        </NavigationContainer>
+    );
+};
 
 function App() {
     const { t } = useTranslation();
@@ -31,33 +75,9 @@ function App() {
                 onCloseRequest={() => quit()}
             >
                 <ToastProvider overlayRef={toastOverlayRef}>
-                    <NotesProvider folder={defaultFolder()}>
-                        <AdwToastOverlay ref={toastOverlayRef}>
-                            <NavigationContainer>
-                                <Split.Navigator
-                                    contentPlaceholder={
-                                        <AdwStatusPage
-                                            iconName="document-edit-symbolic"
-                                            title={t("No Note Selected")}
-                                        />
-                                    }
-                                >
-                                    <Split.Screen
-                                        name="Notes"
-                                        component={NotesScreen}
-                                        options={{ title: t("Notes") }}
-                                    />
-                                    <Split.Screen
-                                        name="Note"
-                                        component={NoteScreen}
-                                        options={({ route }) => ({
-                                            title: route.params.name,
-                                        })}
-                                    />
-                                </Split.Navigator>
-                            </NavigationContainer>
-                        </AdwToastOverlay>
-                    </NotesProvider>
+                    <AdwToastOverlay ref={toastOverlayRef}>
+                        <NoteNavigation />
+                    </AdwToastOverlay>
                 </ToastProvider>
             </AdwApplicationWindow>
         </AdwApplication>
