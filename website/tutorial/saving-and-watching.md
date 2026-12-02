@@ -43,7 +43,7 @@ npm install chokidar
 
 The store edits the notes in memory, saves them, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,6,8-11,15-24,30-31,34-53,57,59-111,115-116,118-135,138,141,145-150} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-23,29-30,33-52,56,58-107,111-112,114-131,134,137,141-146} [src/notes/notes-store.ts]
 
 - For the folder it opens, `open` keeps the text of each note as the app last read or wrote it in `saved`, and the notes whose saves are failing in `failing`. `folder` holds `saved` and `save` for the actions, which Zustand's `get` reads from inside an action.
 - `edit` updates the note at once, with the current time as its modification time, and calls `save`. The list shows the new excerpt, and the edited note moves to the top. An edit comes from an open note, so `currentFolder` throws if no folder is open.
