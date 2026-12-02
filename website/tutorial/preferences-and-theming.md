@@ -34,7 +34,7 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 The window reads the color scheme and saves its size, and the navigation opens the folder the settings name:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,58,73-74,106,116,129,133-144,148,154,158,169,172-176} [src/components/window.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,65,81-82,114,124,137,141-152,156,162,166,177,180-184} [src/components/window.tsx]
 
 - `Window` reads `color-scheme`, and `NoteNavigation` reads `folder`, with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
 - The effect in `Window` applies the color scheme with [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html). Every Adwaita widget follows it, and so do media queries in the app's own styles. See [Follow appearance preferences](/guide/css#follow-appearance-preferences).
@@ -50,7 +50,7 @@ The window reads the color scheme and saves its size, and the navigation opens t
 
 A command can outlive its folder too: a note created, renamed or moved to the trash just before a switch finishes afterwards, and Undo can come later still. The store's actions keep working on the folder they started in, and change the list only while that folder is open:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{24,40,42-43,155,167,171-173,187,191-193,206,209,214-225} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{24,41,43-44,179,191,195-197,211,215-217,230,233,238-249} [src/notes/notes-store.ts]
 
 - `open` keeps the folder's abort signal in `folder`. Closing the folder aborts it, which the folder's own reads already check.
 - `create`, `rename` and `trash` check the signal after their file operations, so a folder that closed meanwhile leaves the new folder's list alone. `create` and `rename` resolve to the note's name, or to `null` once their folder has closed.

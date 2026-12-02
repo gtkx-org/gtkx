@@ -30,7 +30,7 @@ Both actions need the open note's name and are disabled while no note is open. `
 
 Reading the ref doesn't re-render anything, so the window keeps the name in state:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,30-36,70-73,107-110,129,142,150-153} [src/components/window.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,30-36,78-81,115-118,137,150,158-161} [src/components/window.tsx]
 
 - [`onStateChange`](https://reactnavigation.org/docs/navigation-container/#onstatechange) runs after every navigation, and stores `openNoteName()` in `openName`. It doesn't run for the initial state, which is the list, so `openName` starts as `null`.
 - `WindowActions` receives `openName`, so opening and closing a note enables and disables both actions, and their menu items with them.
@@ -62,7 +62,7 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 The store's `rename` and `trash` actions run these operations and update the list:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,41-42,72,77,91,102-105,153-157,182-208} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,26,42-43,73,78,92,103-106,177-181,206-232} [src/notes/notes-store.ts]
 
 - `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write, which `write` now keeps in `writes`. Without it, that save would write the old name after the rename or trash and bring the file back.
 - `saved.delete` drops the text the app last wrote under the old name. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.

@@ -27,7 +27,7 @@ New Note writes an empty `Untitled.md` and opens it. `createNote`, in `src/notes
 
 The store's `create` action adds the note to the list at once and records its text in `saved`:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{7-13,36,149-159} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{7-13,37,173-183} [src/notes/notes-store.ts]
 
 - `create` waits for `read` first, so a note created while the folder loads can't be missed by the read and the watcher that starts after it.
 - Writing the file fires the folder watcher from [Watch the folder](/tutorial/saving-and-watching#watch-the-folder). Recording the text in `saved` makes the watcher skip the event, as it skips the app's own saves.
@@ -51,7 +51,7 @@ The main menu sits at the end of the sidebar's header bar. `GMenu` describes it 
 
 The window moves from `src/app.tsx` into `src/components/window.tsx`, and its sidebar header gains a New Note button, the note count and the main menu:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{29,63,81-89,96-102,119-120,130-136,141-144} [src/components/window.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{29,71,89-97,104-110,127-128,138-144,149-152} [src/components/window.tsx]
 
 - `WindowActions` calls `useToast`, so it must render inside `ToastProvider`. It is a prop of the window, so the provider now wraps the window instead of sitting inside it. `Window` creates the toast overlay's ref for `ToastProvider`, and `NotesWindow` renders the overlay with it. The store needs no provider, so `WindowActions` reads it like the screens do.
 - `NavigationContainer` takes `navigationRef`, which `openNote` navigates through.

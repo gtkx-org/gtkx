@@ -43,7 +43,7 @@ npm install chokidar
 
 The store edits the notes in memory, saves them, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-23,29-30,33-52,56,58-107,111-112,114-131,134,137,141-146} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-24,30-31,34-53,57,59-126,130-131,133-155,158,161,165-170} [src/notes/notes-store.ts]
 
 - For the folder it opens, `open` keeps the text of each note as the app last read or wrote it in `saved`, and the notes whose saves are failing in `failing`. `folder` holds `saved` and `save` for the actions, which Zustand's `get` reads from inside an action.
 - `edit` updates the note at once, with the current time as its modification time, and calls `save`. The list shows the new excerpt, and the edited note moves to the top. An edit comes from an open note, so `currentFolder` throws if no folder is open.
@@ -57,16 +57,18 @@ The store edits the notes in memory, saves them, and watches the folder for chan
 - When the note also has edits still waiting to be saved, the file wins, and `onReplaced` tells the user that their unsaved edits were replaced. The waiting save then finds the note's text equal to `saved`, so it doesn't write over the other program's change.
 - The watcher starts once the read has set the notes, and the folder's abort signal closes it. Closing the folder stops the watch, and a read that finishes afterwards neither starts a watcher nor sets state. Closing first calls `flush`, which runs a save still waiting out its delay at once. When the window closes, the app writes the last edits, and the Node process exits once they finish; an open watcher would keep it running. See [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
 - chokidar reports a failure, such as the system running out of file watches, as an `error` event. Node's [`once`](https://nodejs.org/api/events.html#eventsonceemitter-name-options) waits for the watcher's `ready` event and rejects on an `error` before it, so `read` rejects and `FolderError` from [Wait for the folder](/tutorial/the-notes-folder#wait-for-the-folder) shows the failure.
+- An `error` after `ready`, such as the folder losing its read permission while the app runs, goes to `failFolder`. chokidar's types give the error as `unknown`, so the listener wraps anything that isn't an `Error`. `failFolder` puts a rejected promise in `read`, so `FolderError` shows it the same way and offers Preferences to choose another folder. Node ends the process when a rejected promise has no handler by the time its rejection is checked, which can come before React renders the boundary and reads the promise with `use`, so `failFolder` attaches an empty handler before it stores the promise. The rejection still reaches `use`.
+- A note that can't be read while the folder can, such as a file whose permissions were taken away, rejects `refresh`. `leaveOut` takes the note out of the list and calls `onReadError`, rather than showing the whole folder as broken. The next change to the file, such as its permissions coming back, rereads it and brings the note back.
 
 ## Report a failed save
 
-A toast from `@gtkx/components` names a note that couldn't be saved, or whose unsaved edits another program replaced; [Toasts](/guide/components#toasts) covers the provider and `useToast`. The window shares an `AdwToastOverlay` through `ToastProvider`, and the overlay wraps the navigator, so the toasts show over both panes. `useToast` works only below the provider, so the navigator and the effect that opens the folder move into a `NoteNavigation` component inside the overlay, which passes `open` the callbacks that show the toasts:
+A toast from `@gtkx/components` names a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced; [Toasts](/guide/components#toasts) covers the provider and `useToast`. The window shares an `AdwToastOverlay` through `ToastProvider`, and the overlay wraps the navigator, so the toasts show over both panes. `useToast` works only below the provider, so the navigator and the effect that opens the folder move into a `NoteNavigation` component inside the overlay, which passes `open` the callbacks that show the toasts:
 
-<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1-2,8,12,20-79,83,95-99} [src/app.tsx]
+<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1-2,8,12,20-87,91,103-107} [src/app.tsx]
 
 - `timeout: 0` keeps the toast until the user dismisses it ([`timeout`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.Toast.timeout.html)), so the message isn't missed while typing.
 - `useMarkup: false` shows the title as written. Adwaita reads toast titles as Pango markup by default, and a note's name can contain `&` or `<`.
-- The store keeps the callbacks for as long as the folder stays open. [`useEffectEvent`](https://react.dev/reference/react/useEffectEvent) makes `showSaveError` and `showReplaced` read the current `t` and `show` whenever they run, without making them dependencies of the effect, which would reopen the folder when they change. <span v-pre>`{{name}}`</span> inserts the note's name; see [Internationalization](/guide/internationalization).
+- The store keeps the callbacks for as long as the folder stays open. [`useEffectEvent`](https://react.dev/reference/react/useEffectEvent) makes `showSaveError`, `showReplaced` and `showReadError` read the current `t` and `show` whenever they run, without making them dependencies of the effect, which would reopen the folder when they change. <span v-pre>`{{name}}`</span> inserts the note's name; see [Internationalization](/guide/internationalization).
 
 ## Run it
 
