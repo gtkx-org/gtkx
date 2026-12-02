@@ -21,7 +21,6 @@ src/notes/note.ts
 src/notes/notes-store.ts
 src/preview/markdown-preview.tsx
 src/preview/markup.ts
-src/search/search-index.ts
 src/search/search-worker.ts
-src/search/use-note-search.ts
+src/search/use-search-worker.ts
 src/settings.tsx

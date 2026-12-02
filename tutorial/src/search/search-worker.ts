@@ -1,13 +1,8 @@
+import { createBirpc } from "birpc";
 import MiniSearch from "minisearch";
 import { parentPort } from "node:worker_threads";
 
 type IndexedNote = { name: string; text: string };
-
-type SearchRequest =
-    | { type: "update"; notes: IndexedNote[]; removed: string[] }
-    | { type: "search"; id: number; query: string };
-
-type SearchResponse = { id: number; names: string[] };
 
 if (parentPort === null) {
     throw new Error("search-worker must run in a worker thread");
@@ -20,22 +15,25 @@ const index = new MiniSearch<IndexedNote>({
     searchOptions: { prefix: true, fuzzy: 0.2 },
 });
 
-port.on("message", (request: SearchRequest) => {
-    switch (request.type) {
-        case "update":
-            for (const name of [...request.removed, ...request.notes.map((note) => note.name)]) {
-                if (index.has(name)) {
-                    index.discard(name);
-                }
+const searchFunctions = {
+    update: (changed: IndexedNote[], removed: string[]): void => {
+        index.discardAll(removed);
+        for (const note of changed) {
+            if (index.has(note.name)) {
+                index.replace(note);
+            } else {
+                index.add(note);
             }
-            index.addAll(request.notes);
-            break;
-        case "search": {
-            const names = index.search(request.query).map((result) => String(result.id));
-            port.postMessage({ id: request.id, names } satisfies SearchResponse);
-            break;
         }
-    }
+    },
+    search: (query: string): string[] => index.search(query).map((result) => String(result.id)),
+};
+
+createBirpc(searchFunctions, {
+    post: (data) => port.postMessage(data),
+    on: (listener) => port.on("message", listener),
 });
 
-export type { SearchRequest, SearchResponse };
+type SearchFunctions = typeof searchFunctions;
+
+export type { IndexedNote, SearchFunctions };

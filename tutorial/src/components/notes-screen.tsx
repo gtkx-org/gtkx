@@ -19,7 +19,7 @@ import { useState } from "react";
 import { type RootParamList, useOpenNoteName } from "../navigation.js";
 import type { Note } from "../notes/note.js";
 import { useNotes } from "../notes/notes-store.js";
-import { useNoteSearch } from "../search/use-note-search.js";
+import { useSearchWorker } from "../search/use-search-worker.js";
 
 const ALL_NOTES = "";
 
@@ -83,7 +83,7 @@ const NotesScreen = ({ navigation }: SplitViewScreenProps<RootParamList, "Notes"
     const [query, setQuery] = useState("");
     const [selectedTag, setSelectedTag] = useState(ALL_NOTES);
     const [searchEntry, setSearchEntry] = useState<Gtk.SearchEntry | null>(null);
-    const matches = useNoteSearch(notes, query.trim());
+    const matches = useSearchWorker(notes, query.trim());
 
     if (notes.size === 0) {
         return (
