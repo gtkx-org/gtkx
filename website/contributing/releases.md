@@ -23,7 +23,7 @@ Release preparation runs only on request and never writes to `main`. The same wo
 | `specifier=2.0.0` | Prepare version 2.0.0, even without pending plans.                                                                                                                                            |
 | `preid=rc`        | Change the prerelease identifier, even without pending plans.                                                                                                                                 |
 
-The workflow versions all packages, sets the tutorial's `@gtkx/*` ranges to the new version, prepends release notes to `CHANGELOG.md`, and deletes consumed plans. It opens or refreshes `release/next` as the release bot, with a GitHub-signed commit. Preview those preparation steps locally without writing files:
+The workflow versions all packages, sets the `@gtkx/*` ranges of the tutorial and of its chapter snapshots to the new version, prepends release notes to `CHANGELOG.md`, and deletes consumed plans. It opens or refreshes `release/next` as the release bot, with a GitHub-signed commit. Preview those preparation steps locally without writing files:
 
 ```bash
 pnpm prepare-release --dry-run
