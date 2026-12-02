@@ -22,7 +22,7 @@ import {
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent } from "@gtkx/testing";
-import { createRef, Fragment, Suspense, use } from "react";
+import { Activity, Component, createRef, Fragment, Suspense, use } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -50,6 +50,18 @@ const panedRef = createRef<Gtk.Paned>();
 const pending = new Promise<never>(() => undefined);
 
 const Suspended = (): ReactNode => use(pending);
+
+class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
+    }
+}
 
 const mounted = <T,>(ref: { current: T | null }): T => {
     if (ref.current === null) {
@@ -272,6 +284,26 @@ describe("a default prop", () => {
             </Suspense>,
         );
         expect(buffer.getText()).toBe("");
+    });
+
+    it("passes a value that is not a finite number to the nearest error boundary", async () => {
+        await render(
+            <Boundary>
+                <GtkDropDown model={<GtkStringList strings={STRINGS} />} defaultSelected={Number.NaN} />
+            </Boundary>,
+        );
+        expect(screen.getByText("Recovered")).toBeDefined();
+    });
+
+    it("writes the value once an Activity reveals an element React committed while hidden", async () => {
+        const app = (mode: "hidden" | "visible") => (
+            <Activity mode={mode}>
+                <GtkEntry ref={entryRef} defaultText="Revealed" />
+            </Activity>
+        );
+        const { rerender } = await render(app("hidden"));
+        await rerender(app("visible"));
+        expect(mounted(entryRef).getText()).toBe("Revealed");
     });
 
     it("rejects a text buffer that also has content children", async () => {

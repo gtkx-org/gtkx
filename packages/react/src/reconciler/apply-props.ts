@@ -28,15 +28,7 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
-import {
-    type AnyNode,
-    childNodes,
-    DEFAULT_SLOT,
-    ELEMENT_KIND,
-    type ElementNode,
-    type PlacedChild,
-    type SignalTarget,
-} from "./node.js";
+import { DEFAULT_SLOT, type ElementNode, type PlacedChild, type SignalTarget } from "./node.js";
 import {
     type ActivityRecord,
     isActivityHidden,
@@ -86,7 +78,7 @@ const VISIBLE_PROP = "visible";
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
 /**
  * Elements React has created but not committed. Nothing queues work for them, so a render React abandons leaves none
- * behind; {@link commitElements} queues it once React commits them.
+ * behind; {@link commitElement} queues it once React commits them.
  */
 const uncommittedElements: WeakSet<ElementNode> = new WeakSet();
 const accessibleDirty: Map<ElementNode, Props> = new Map();
@@ -595,11 +587,26 @@ const warnControlledSwitches = (node: ElementNode, info: TypeInfo, prev: Props, 
     }
 };
 
+/**
+ * Rejects a `default*` value that is a number but not a finite one, which no property takes, while React renders the
+ * element, where an error boundary catches it, instead of when the commit writes it.
+ */
+const checkDefaultValues = (typeName: string, info: TypeInfo, props: Props): void => {
+    for (const name of Object.keys(info.defaultProps)) {
+        const value = props[name];
+
+        if (typeof value === "number" && !Number.isFinite(value)) {
+            throw new RangeError(`<${typeName}> cannot take ${String(value)} for ${name}. Pass a finite number.`);
+        }
+    }
+};
+
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
 
     if (initialized !== undefined) {
         uncommittedElements.add(node);
+        checkDefaultValues(node.typeName, info, next);
     }
 
     const consumed = runBehaviorUpdates(node, info, prev, next);
@@ -705,38 +712,42 @@ const restoreDependentProps = (node: ElementNode): void => {
     });
 };
 
-/** The children React rendered below `node`, including those it holds unplaced, such as a stack page with no child. */
-const renderedChildren = (node: AnyNode): Iterable<AnyNode> =>
-    node.kind === ELEMENT_KIND ? new Set([...node.children, ...childNodes(node)]) : childNodes(node);
+/** Whether React has created `node` but not committed it yet. */
+const isUncommitted = (node: ElementNode): boolean => uncommittedElements.has(node);
 
 /**
- * Queues for the end of the commit the work for `node` and the elements below it that React commits for the first
- * time, which it does by inserting them: restoring every construct prop that construction or their children left at
- * another value, before the props of the elements already in place, settling their controlled props and applying their
- * accessibility props. An element React committed before, and the elements below it, are left alone.
+ * Queues for the end of the commit the work for `node`, which React commits for the first time by inserting it or an
+ * element above it: restoring every construct prop that construction or its children left at another value, writing
+ * its `default*` props, settling its controlled props and applying its accessibility props.
  */
-const commitElements = (node: AnyNode): void => {
-    if (node.kind === ELEMENT_KIND && !uncommittedElements.delete(node)) {
-        return;
-    }
+const commitElement = (node: ElementNode): void => {
+    uncommittedElements.delete(node);
+    insertedElements.add(node);
+    markAccessible(node, {});
 
-    for (const child of renderedChildren(node)) {
-        commitElements(child);
-    }
-
-    if (node.kind === ELEMENT_KIND) {
-        insertedElements.add(node);
-        markAccessible(node, {});
-
-        if (hasGivenProp(typeInfoFor(node.typeName).controlledProps, node.props)) {
-            committedControlled.add(node);
-        }
+    if (hasGivenProp(typeInfoFor(node.typeName).controlledProps, node.props)) {
+        committedControlled.add(node);
     }
 };
 
+/**
+ * Restores the construct props of the elements the commit inserted, then those that placing native objects changed on
+ * the elements already in place.
+ */
 const flushDependentProps = (): void => {
-    drain(insertedElements, restoreDependentProps);
+    for (const node of insertedElements) {
+        restoreDependentProps(node);
+    }
+
     drain(dependentPropsDirty, restoreDependentProps);
+};
+
+/**
+ * Writes the `default*` props of the elements the commit inserted, children first, once their props, text, styles and
+ * accessibility are in place.
+ */
+const flushDefaultProps = (): void => {
+    drain(insertedElements, writeDefaultProps);
 };
 
 const reachableValue = (object: GObject.Object, value: unknown, { range }: ControlledProp): unknown => {
@@ -1021,51 +1032,48 @@ const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, requ
     });
 };
 
-/** Whether `node` passes props that {@link mountElementProps} handles once React commits it. */
-const hasMountProps = (node: ElementNode): boolean => {
-    const info = typeInfoFor(node.typeName);
-
-    return (
-        hasGivenProp(info.defaultProps, node.props) ||
-        (process.env.NODE_ENV !== "production" && hasGivenProp(info.controlledProps, node.props))
-    );
-};
-
 /**
  * Writes the values of the `default*` props of `node` once React commits it, with its children and object props in
- * place, so a render React abandons leaves its widget alone. Each value is written even when the widget already
- * reports it, which pins values the widget otherwise picks itself, such as an unset paned position. Controlled props
- * those writes change elsewhere, such as the value of a spin button whose adjustment takes a default, return to their
- * rendered value. A default an element behavior consumes, such as a popover's `defaultVisible`, is applied by that
+ * place, so a render React abandons leaves its widget alone; the controlled props those writes change elsewhere, such
+ * as the value of a spin button whose adjustment takes a default, are settled afterwards. Each value is written even
+ * when the widget already reports it, which pins values the widget otherwise picks itself, such as an unset paned
+ * position. A default an element behavior consumes, such as a popover's `defaultVisible`, is applied by that
  * behavior, and a default of `true` for a prop that shows something anchored to the widget, such as a menu button's
- * `defaultActive`, is written once the widget is on screen. In development, it also warns about a prop given with its
- * default, and about controlled props passed without a handler that reports the user's change, unless the user cannot
- * change them where they are. Objects that no known widget edits, such as an adjustment, are left out of that check:
- * the widget that uses one reports its changes.
+ * `defaultActive`, is written once the widget is on screen, or recorded for the reveal while an `Activity` boundary
+ * hides the widget. In development, it also warns about a prop given with its default, and about controlled props
+ * passed without a handler that reports the user's change, unless the user cannot change them where they are. Objects
+ * that no known widget edits, such as an adjustment, are left out of that check: the widget that uses one reports its
+ * changes.
  */
-const mountElementProps = (node: ElementNode): void => {
+const writeDefaultProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
     const { object } = node;
 
-    applyMutation(() => {
-        for (const [name, prop] of Object.entries(info.defaultProps)) {
-            if (node.props[name] === undefined || node.props[prop] !== undefined || node.behaviorProps.has(name)) {
-                continue;
-            }
+    if (hasGivenProp(info.defaultProps, node.props)) {
+        applyMutation(() => {
+            for (const [name, prop] of Object.entries(info.defaultProps)) {
+                if (node.props[name] === undefined || node.props[prop] !== undefined || node.behaviorProps.has(name)) {
+                    continue;
+                }
 
-            if (info.anchoredProps.has(prop) && node.props[name] === true && object instanceof Gtk.Widget) {
-                writeOnScreen(node, object, prop, { isQuiet: true, isUncontrolled: true });
-            } else {
-                writeValue(object, prop, node.props[name]);
-                settleQueuedNotifies(object, prop);
+                if (info.anchoredProps.has(prop) && node.props[name] === true && object instanceof Gtk.Widget) {
+                    if (!recordWhileHidden(object, prop, true)) {
+                        writeOnScreen(node, object, prop, { isQuiet: true, isUncontrolled: true });
+                    }
+                } else {
+                    writeValue(object, prop, node.props[name]);
+                    settleQueuedNotifies(object, prop);
+                }
             }
-        }
-    });
-    flushControlledProps();
+        });
+    }
 
     if (process.env.NODE_ENV !== "production") {
         warnDefaultConflicts(node, info, node.props);
-        warnUnreportedProps(node, info);
+
+        if (hasGivenProp(info.controlledProps, node.props)) {
+            warnUnreportedProps(node, info);
+        }
     }
 };
 
@@ -1083,14 +1091,14 @@ const restoreControlledProps = (): void => {
 
 export {
     applyActivityVisibility,
-    commitElements,
+    commitElement,
     discardAccessible,
     flushAccessible,
     flushControlledProps,
+    flushDefaultProps,
     flushDependentProps,
     hasControlledChanges,
-    hasMountProps,
-    mountElementProps,
+    isUncommitted,
     restoreControlledProps,
     placeDependingProps,
     writeNamedChild,

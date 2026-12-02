@@ -156,6 +156,10 @@ const childNodes = (node: AnyNode): AnyNode[] => {
     return node.kind === LAZY_KIND ? [...node.propChildren, ...node.children] : node.children;
 };
 
+/** The children React rendered below `node`, including those it holds unplaced, such as a stack page with no child. */
+const renderedChildren = (node: AnyNode): Iterable<AnyNode> =>
+    node.kind === ELEMENT_KIND ? new Set([...node.children, ...childNodes(node)]) : childNodes(node);
+
 const lazyTarget = (node: LazyNode, adopted: GObject.Object): SignalTarget => ({
     object: adopted,
     handlers: node.handlers,
@@ -176,6 +180,7 @@ export {
     leafElement,
     nodeObject,
     childNodes,
+    renderedChildren,
     lazyTarget,
     type ContentKind,
     type HandlerRecord,

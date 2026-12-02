@@ -1225,6 +1225,73 @@ describe("an opening that an Activity hides before it happens", () => {
     });
 });
 
+describe("an opening of an element an Activity mounts hidden", () => {
+    const childOf = <T extends Gtk.Widget>(parent: Gtk.Widget, type: abstract new (...args: never[]) => T): T => {
+        for (let child = parent.getFirstChild(); child !== null; child = child.getNextSibling()) {
+            if (child instanceof type) {
+                return child;
+            }
+        }
+
+        throw new Error("Expected the child");
+    };
+
+    it("opens a popover given defaultVisible once the Activity is revealed", async () => {
+        const entryRef = createRef<Gtk.Entry>();
+        const tree = (mode: "visible" | "hidden") => (
+            <GtkWindow title="Main">
+                <GtkEntry ref={entryRef} text="Anchor">
+                    <Activity mode={mode}>
+                        <GtkPopover defaultVisible>
+                            <GtkLabel>Popover</GtkLabel>
+                        </GtkPopover>
+                    </Activity>
+                </GtkEntry>
+            </GtkWindow>
+        );
+        const { rerender } = await render(tree("hidden"), { container: rootElement });
+        await settle();
+        const popover = childOf(mounted(entryRef), Gtk.Popover);
+        expect(popover.getVisible()).toBe(false);
+        await rerender(tree("visible"));
+
+        await waitFor(() => {
+            expect(popover.getMapped()).toBe(true);
+        });
+    });
+
+    it.each([
+        { name: "the Activity hides", isNested: false },
+        { name: "an element the Activity hides holds", isNested: true },
+    ])("opens a menu given defaultActive that $name once the Activity is revealed", async ({ isNested }) => {
+        const boxRef = createRef<Gtk.Box>();
+        const menu = (
+            <GtkMenuButton label="Menu" defaultActive>
+                <GtkPopover>
+                    <GtkLabel>Menu content</GtkLabel>
+                </GtkPopover>
+            </GtkMenuButton>
+        );
+        const tree = (mode: "visible" | "hidden") => (
+            <GtkWindow title="Main">
+                <GtkBox ref={boxRef}>
+                    <Activity mode={mode}>{isNested ? <GtkBox>{menu}</GtkBox> : menu}</Activity>
+                </GtkBox>
+            </GtkWindow>
+        );
+        const { rerender } = await render(tree("hidden"), { container: rootElement });
+        await settle();
+        const holder = childOf(mounted(boxRef), Gtk.Widget);
+        const button = holder instanceof Gtk.MenuButton ? holder : childOf(holder, Gtk.MenuButton);
+        expect(button.getActive()).toBe(false);
+        await rerender(tree("visible"));
+
+        await waitFor(() => {
+            expect(menuPopover(button).getMapped()).toBe(true);
+        });
+    });
+});
+
 describe("a popover given defaultVisible and then visible={false}", () => {
     const tree = (
         props: { visible?: boolean },
