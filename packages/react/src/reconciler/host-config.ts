@@ -68,8 +68,8 @@ type HostContext = { isParentOwned: boolean };
  * `rendererConfig` in development so a development tool can highlight and pick widgets.
  */
 type InspectionConfig = {
-    /** The object a host instance created, or `null` when it creates none. */
-    getObjectForInstance: (instance: AnyNode) => GObject.Object | null;
+    /** The widget a host instance created, or the nearest widgets below it when it created none. */
+    getWidgetsForInstance: (instance: AnyNode) => Gtk.Widget[];
     /** The host instance the renderer keeps for an object, or `null` when it keeps none. */
     getInstanceForObject: (object: GObject.Object) => AnyNode | null;
 };
@@ -89,7 +89,17 @@ const priority = createPriorityTracker();
 const controlledRestore = { isScheduled: false };
 
 const inspectionConfig: InspectionConfig = {
-    getObjectForInstance: (instance) => (instance.kind === ELEMENT_KIND ? instance.object : null),
+    getWidgetsForInstance: (instance) => {
+        if (instance.kind === TEXT_KIND) {
+            return [];
+        }
+
+        if (instance.kind === ELEMENT_KIND && instance.object instanceof Gtk.Widget) {
+            return [instance.object];
+        }
+
+        return instance.children.flatMap(inspectionConfig.getWidgetsForInstance);
+    },
     getInstanceForObject: (object) => containerNodes.get(object) ?? null,
 };
 
