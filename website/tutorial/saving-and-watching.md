@@ -35,19 +35,28 @@ The note screen passes each change to the store's `edit` action:
 
 ## Watch the folder
 
+Install [chokidar](https://github.com/paulmillr/chokidar), which watches a folder for changes to its files:
+
+```bash
+npm install chokidar
+```
+
 The store edits the notes in memory, saves them, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-2,5-8,12-21,27-28,31-50,54,56-105,109-110,112-121,124,127,131-136} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-4,7-10,14-23,29-30,33-52,56,58-107,111-112,114-131,134,137,141-146} [src/notes/notes-store.ts]
 
 - For the folder it opens, `open` keeps the text of each note as the app last read or wrote it in `saved`, and the notes whose saves are failing in `failing`. `folder` holds `saved` and `save` for the actions, which Zustand's `get` reads from inside an action.
 - `edit` updates the note at once, with the current time as its modification time, and calls `save`. The list shows the new excerpt, and the edited note moves to the top. An edit comes from an open note, so `currentFolder` throws if no folder is open.
 - `save` is es-toolkit's [`debounce`](https://es-toolkit.dev/reference/function/debounce.html) of a function that writes every note whose text differs from `saved`. Each call restarts its 400-millisecond timer, so a burst of typing becomes one save after the last change. Each save writes the note's current text, and a save that starts while the previous one is still writing waits behind it, so the newest text always lands last.
 - `write` records the text in `saved` before the write starts, so the watcher recognizes the event the write causes. When a write fails, the file doesn't hold its text, so `write` removes the text from `saved`, unless a newer save has replaced it there, and calls `onSaveError` once: the note's failures stay quiet until one of its saves succeeds, so a full disk doesn't report every pause in typing.
 - `withNote` builds a new map for every change. A selector that returns the same map as before doesn't re-render its component, so changing the map in place would leave the screens showing old notes; see [Map and Set Usage](https://zustand.docs.pmnd.rs/learn/guides/maps-and-sets-usage).
-- [`fs.watch`](https://nodejs.org/api/fs.html#fswatchfilename-options-listener) calls its listener with the name of each file that changes in the folder. The listener ignores the kind of event and rereads the file: a note that now exists is added or replaced, and one that doesn't is removed. `noteName` skips everything but visible `.md` files, such as the temporary files that write-file-atomic saves through and the hidden ones some editors use. Node doesn't promise a file name on every event ([Filename argument](https://nodejs.org/api/fs.html#filename-argument)), so the listener skips a `null` one.
+- The watcher that chokidar's `watch` returns emits `all` with the kind of change and the path of each file added, changed or removed in the folder. The listener ignores the kind and rereads the file: a note that now exists is added or replaced, and one that doesn't is removed.
+- The options limit the watch to the notes ([API](https://github.com/paulmillr/chokidar#api)). `ignoreInitial` skips the files already in the folder, which the read has just listed, and `depth: 0` leaves subfolders alone. `ignored` skips every file whose name `noteName` rejects, such as the temporary files that write-file-atomic saves through and the hidden ones some editors use; it checks only files, because it also sees the notes folder itself.
+- An editor that saves by renaming a temporary file over the note reports one change rather than a removal and an addition, through chokidar's `atomic` option, which is on by default.
 - `refresh` compares the file's text with `saved`. The same text is the app's own save, or no change at all, and the note stays as it is. Any other text came from another program: it replaces the note, the open editor shows it, and `saved` takes it.
 - When the note also has edits still waiting to be saved, the file wins, and `onReplaced` tells the user that their unsaved edits were replaced. The waiting save then finds the note's text equal to `saved`, so it doesn't write over the other program's change.
-- The watcher takes the folder's abort signal, so closing the folder closes the watcher, and a read that finishes afterwards neither starts a watcher nor sets state. Closing first calls `flush`, which runs a save still waiting out its delay at once. When the window closes, the app writes the last edits, and the Node process exits once they finish; an open watcher would keep it running. See [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
+- The watcher starts once the read has set the notes, and the folder's abort signal closes it. Closing the folder stops the watch, and a read that finishes afterwards neither starts a watcher nor sets state. Closing first calls `flush`, which runs a save still waiting out its delay at once. When the window closes, the app writes the last edits, and the Node process exits once they finish; an open watcher would keep it running. See [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
+- chokidar reports a failure, such as the system running out of file watches, as an `error` event. Node's [`once`](https://nodejs.org/api/events.html#eventsonceemitter-name-options) waits for the watcher's `ready` event and rejects on an `error` before it, so `read` rejects and `FolderError` from [Wait for the folder](/tutorial/the-notes-folder#wait-for-the-folder) shows the failure.
 
 ## Report a failed save
 
