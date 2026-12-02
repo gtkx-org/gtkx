@@ -1310,6 +1310,9 @@ importers:
       minisearch:
         specifier: ^7.2.0
         version: 7.2.0
+      oxfmt:
+        specifier: 0.80.0
+        version: 0.80.0
       react-error-boundary:
         specifier: ^6.1.6
         version: 6.1.6(@types/react@19.3.3)(react@19.3.1)

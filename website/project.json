@@ -154,10 +154,17 @@
             }
         },
         "typecheck-figures": {
-            "command": "tsc --build figures/tsconfig.json",
+            "command": "tsc --build figures/tsconfig.json && node figures/check-snapshots.ts",
             "cache": true,
             "dependsOn": ["^build", "gtkx:bindings", "codegen-figures"],
-            "inputs": ["{projectRoot}/figures/**/*", "sharedGlobals", "^production"],
+            "inputs": [
+                "{projectRoot}/figures/**/*",
+                "{projectRoot}/.vitepress/versioning.ts",
+                "{workspaceRoot}/.oxfmtrc.json",
+                "{workspaceRoot}/tutorial/**/*",
+                "sharedGlobals",
+                "^production"
+            ],
             "outputs": ["{projectRoot}/figures/out-tsc", "{projectRoot}/figures/tsconfig.tsbuildinfo"],
             "options": {
                 "cwd": "{projectRoot}"
