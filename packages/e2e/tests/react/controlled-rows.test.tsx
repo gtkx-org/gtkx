@@ -54,6 +54,18 @@ const mounted = <T,>(ref: { current: T | null }): T => {
     return ref.current;
 };
 
+const observeAdwaitaWarnings = (): string[] => {
+    const warnings: string[] = [];
+    const handlerId = GLib.logSetHandler("Adwaita", GLib.LogLevelFlags.LEVEL_WARNING, (_domain, _level, message) => {
+        warnings.push(message);
+    });
+    onTestFinished(() => {
+        GLib.logRemoveHandler("Adwaita", handlerId);
+    });
+
+    return warnings;
+};
+
 const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
     await act(
         () =>
@@ -327,23 +339,47 @@ describe("controlled rows and panes", () => {
     });
 
     it("writes a preferences dialog's visiblePageName once the dialog holds its pages", async () => {
-        const warnings: string[] = [];
-        const handlerId = GLib.logSetHandler(
-            "Adwaita",
-            GLib.LogLevelFlags.LEVEL_WARNING,
-            (_domain, _level, message) => {
-                warnings.push(message);
-            },
-        );
-        onTestFinished(() => {
-            GLib.logRemoveHandler("Adwaita", handlerId);
-        });
+        const warnings = observeAdwaitaWarnings();
         await render(
             <AdwPreferencesDialog ref={dialogRef} visiblePageName="second" onNotifyVisiblePageName={ignoreChange}>
                 <AdwPreferencesPage name="first" title="First" />
                 <AdwPreferencesPage name="second" title="Second" />
             </AdwPreferencesDialog>,
         );
+        expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
+        expect(warnings).toEqual([]);
+    });
+
+    it("writes a preferences dialog's visiblePageName once pages rendered after mount arrive", async () => {
+        const warnings = observeAdwaitaWarnings();
+        const dialog = (isLoaded: boolean) => (
+            <AdwPreferencesDialog ref={dialogRef} visiblePageName="second" onNotifyVisiblePageName={ignoreChange}>
+                {isLoaded && (
+                    <>
+                        <AdwPreferencesPage name="first" title="First" />
+                        <AdwPreferencesPage name="second" title="Second" />
+                    </>
+                )}
+            </AdwPreferencesDialog>
+        );
+        const { rerender } = await render(dialog(false));
+        await rerender(dialog(true));
+        expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
+        expect(warnings).toEqual([]);
+    });
+
+    it("shows a preferences dialog's visiblePageName again once its removed page is added back", async () => {
+        const warnings = observeAdwaitaWarnings();
+        const dialog = (pages: string[]) => (
+            <AdwPreferencesDialog ref={dialogRef} visiblePageName="second" onNotifyVisiblePageName={ignoreChange}>
+                {pages.map((name) => (
+                    <AdwPreferencesPage key={name} name={name} title={name} />
+                ))}
+            </AdwPreferencesDialog>
+        );
+        const { rerender } = await render(dialog(["first", "second"]));
+        await rerender(dialog(["first", "third"]));
+        await rerender(dialog(["first", "second", "third"]));
         expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
         expect(warnings).toEqual([]);
     });

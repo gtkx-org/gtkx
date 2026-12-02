@@ -28,7 +28,15 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
-import { type AnyNode, childNodes, ELEMENT_KIND, type ElementNode, type SignalTarget } from "./node.js";
+import {
+    type AnyNode,
+    childNodes,
+    DEFAULT_SLOT,
+    ELEMENT_KIND,
+    type ElementNode,
+    type PlacedChild,
+    type SignalTarget,
+} from "./node.js";
 import {
     type ActivityRecord,
     isActivityHidden,
@@ -223,13 +231,46 @@ const setOrReset = (object: GObject.Object, info: TypeInfo, name: string, value:
     }
 };
 
+const placedChildName = ({ adopted, object }: PlacedChild): unknown => Reflect.get(adopted ?? object, "name");
+
+/**
+ * Whether `value`, given to `name`, names a child `node` does not hold, for a prop that names one of its children,
+ * such as a preferences dialog's `visiblePageName`. The widget warns when such a value is written.
+ */
+const namesMissingChild = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
+    info.childNamingProps.has(name) &&
+    typeof value === "string" &&
+    !(node.placements.get(DEFAULT_SLOT) ?? []).some((entry) => placedChildName(entry) === value);
+
 /**
  * Writes a rendered value, leaving `true` for an anchored prop, such as a menu button's `active`, until the widget is
- * on screen and revealed.
+ * on screen and revealed, and a value that names a child the element does not hold, such as a preferences dialog's
+ * `visiblePageName`, until that child is placed.
  */
 const writeRendered = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
-    if (!isDeferredOpening(node, info, name, value)) {
+    if (!namesMissingChild(node, info, name, value) && !isDeferredOpening(node, info, name, value)) {
         setOrReset(node.object, info, name, value);
+    }
+};
+
+/**
+ * Writes the props of `node` that name the child `entry` placed, such as the page a preferences dialog shows, wherever
+ * the widget holds another value, so a child placed after the prop was rendered is still the one it names.
+ */
+const writeNamedChild = (node: ElementNode, entry: PlacedChild): void => {
+    for (const name of typeInfoFor(node.typeName).childNamingProps) {
+        const value = node.props[name];
+
+        if (
+            typeof value === "string" &&
+            entry.slot === DEFAULT_SLOT &&
+            placedChildName(entry) === value &&
+            Reflect.get(node.object, name) !== value
+        ) {
+            applyMutation(() => {
+                writeValue(node.object, name, value);
+            });
+        }
     }
 };
 
@@ -828,8 +869,9 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
 
 /**
  * Writes the controlled props of `node` that the widget holds at another value. A prop an element behavior consumes is
- * applied by that behavior, as when the prop changes from the widget's value to the rendered one, and a prop that
- * shows something anchored to the widget waits until the widget is on screen.
+ * applied by that behavior, as when the prop changes from the widget's value to the rendered one, a prop that shows
+ * something anchored to the widget waits until the widget is on screen, and a prop that names a child the element
+ * does not hold waits until that child is placed.
  */
 const settleControlledProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
@@ -844,6 +886,7 @@ const settleControlledProps = (node: ElementNode): void => {
         if (Object.is(prevValue, value)) {
             settleQueuedNotifies(node.object, name);
         } else if (
+            !namesMissingChild(node, info, name, value) &&
             !isDeferredOpening(node, info, name, value) &&
             !isAppliedByBehavior(node, info, { name, value, prevValue })
         ) {
@@ -1050,6 +1093,7 @@ export {
     mountElementProps,
     restoreControlledProps,
     placeDependingProps,
+    writeNamedChild,
     applyElementProps,
     applyAdoptedProps,
     assertPropsCanChange,
