@@ -324,6 +324,19 @@ describe("Notes", () => {
                 name: "Style",
             }),
         ).toBeDefined();
+
+        await userEvent.keyboard(
+            screen.getByRole(Gtk.AccessibleRole.DIALOG, {
+                name: "Preferences",
+            }),
+            "{Escape}",
+        );
+        await userEvent.keyboard(ideas, "{F2}");
+        await expect(
+            screen.findByRole(Gtk.AccessibleRole.ALERT_DIALOG, {
+                name: "Rename Note",
+            }),
+        ).rejects.toThrow();
     });
 
     it("shows the open note as rendered Markdown", async () => {

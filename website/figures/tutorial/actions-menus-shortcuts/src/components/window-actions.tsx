@@ -3,14 +3,14 @@ import * as GLib from "@gtkx/gi/glib";
 import { t } from "@gtkx/i18n";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import { openNote } from "../navigation.js";
-import { useNotes } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 import type { Dialog } from "./dialogs.js";
 
 const message = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
 
 const useNoteCommands = () => {
-    const { create } = useNotes();
+    const create = useNotesStore((state) => state.create);
     const { show } = useToast();
 
     const showError = (error: unknown): void => {
@@ -37,14 +37,14 @@ const WindowActions = ({
     onPreviewChange,
     onShowDialog,
 }: WindowActionsProps) => {
-    const { notes } = useNotes();
+    const isLoaded = useNotesStore((state) => state.notes !== null);
     const { newNote } = useNoteCommands();
 
     return (
         <>
             <GSimpleAction
                 name="new-note"
-                enabled={notes !== null}
+                enabled={isLoaded}
                 onActivate={() => void newNote()}
             />
             <GSimpleAction

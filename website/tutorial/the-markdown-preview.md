@@ -49,15 +49,15 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 
 The note screen, `src/components/note-screen.tsx`, puts the editor and the preview in a [`GtkStack`](https://docs.gtk.org/gtk4/class.Stack.html), which shows one child at a time:
 
-<<< @/figures/tutorial/the-markdown-preview/src/components/note-screen.tsx{1,4,8,10,12-16,22-31,42-59} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/the-markdown-preview/src/components/note-screen.tsx{1,4,8,10,12-16,23-31,43-60} [src/components/note-screen.tsx]
 
 - Each child sits in a [`GtkStackPage`](/guide/components#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`. The crossfade animates the switch.
 - Both pages stay mounted, so the editor keeps its cursor and undo history while the preview shows, and the preview follows every edit.
 - `preview` arrives as a prop, next to the navigator's `route` and `navigation`.
 
-The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state lives in `src/app.tsx`:
+The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state lives in `NoteNavigation`, in `src/app.tsx`:
 
-<<< @/figures/tutorial/the-markdown-preview/src/app.tsx{10,13,23,56-63,65-72} [src/app.tsx]
+<<< @/figures/tutorial/the-markdown-preview/src/app.tsx{10,13,24,57-64,66-68} [src/app.tsx]
 
 - `headerEnd` puts the button at the end of the content pane's header bar; [Headers](/guide/navigation#headers) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#the-jsx-prop-model).
 - The `Note` screen takes a function as its child instead of `component`, so it can pass `preview` along with the navigator's props; see React Navigation's [Passing additional data](https://reactnavigation.org/docs/hello-react-navigation#passing-additional-data).

@@ -7,7 +7,7 @@ import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import type { SplitViewScreenProps } from "@gtkx/navigation";
 import { type RootParamList, useOpenNoteName } from "../navigation.js";
 import type { Note } from "../notes/note.js";
-import { useNotes } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 
 const NoteRow = ({ note }: { note: Note }) => (
     <GtkBox
@@ -36,7 +36,7 @@ const NotesScreen = ({
     navigation,
 }: SplitViewScreenProps<RootParamList, "Notes">) => {
     const { t } = useTranslation();
-    const { notes } = useNotes();
+    const notes = useNotesStore((state) => state.notes);
     const openName = useOpenNoteName();
 
     if (notes === null) {

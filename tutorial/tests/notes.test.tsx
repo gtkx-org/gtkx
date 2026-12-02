@@ -181,6 +181,10 @@ describe("Notes", () => {
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeNull();
         expect(screen.queryByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" })).toBeNull();
         expect(await screen.findByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Style" })).toBeDefined();
+
+        await userEvent.keyboard(screen.getByRole(Gtk.AccessibleRole.DIALOG, { name: "Preferences" }), "{Escape}");
+        await userEvent.keyboard(ideas, "{F2}");
+        await expect(screen.findByRole(Gtk.AccessibleRole.ALERT_DIALOG, { name: "Rename Note" })).rejects.toThrow();
     });
 
     it("shows the open note as rendered Markdown", async () => {

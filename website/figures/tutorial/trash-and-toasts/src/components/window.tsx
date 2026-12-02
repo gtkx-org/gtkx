@@ -1,4 +1,4 @@
-import { ToastProvider } from "@gtkx/components";
+import { ToastProvider, useToast } from "@gtkx/components";
 import type * as Adw from "@gtkx/gi/adw";
 import { useTranslation } from "@gtkx/i18n";
 import {
@@ -9,10 +9,16 @@ import {
 import { GtkButton } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
-import { type RefObject, useRef, useState } from "react";
+import {
+    type RefObject,
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState,
+} from "react";
 import { navigationRef, openNoteName, Split } from "../navigation.js";
 import { defaultFolder } from "../notes/files.js";
-import { NotesProvider } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 import { type Dialog, Dialogs } from "./dialogs.js";
 import { MainMenu } from "./main-menu.js";
 import { NoteMenu, PreviewToggle } from "./note-menu.js";
@@ -28,6 +34,20 @@ const NoteNavigation = ({
     onOpenNameChange: (name: string | null) => void;
 }) => {
     const { t } = useTranslation();
+    const { show } = useToast();
+    const open = useNotesStore((state) => state.open);
+    const showSaveError = useEffectEvent((name: string) => {
+        show({
+            useMarkup: false,
+            title: t("Couldn’t save “{{name}}”", { name }),
+            timeout: 0,
+        });
+    });
+
+    useEffect(
+        () => open(defaultFolder(), (name) => showSaveError(name)),
+        [open],
+    );
 
     return (
         <NavigationContainer
@@ -129,9 +149,7 @@ const Window = () => {
 
     return (
         <ToastProvider overlayRef={toastOverlayRef}>
-            <NotesProvider folder={defaultFolder()}>
-                <NotesWindow toastOverlayRef={toastOverlayRef} />
-            </NotesProvider>
+            <NotesWindow toastOverlayRef={toastOverlayRef} />
         </ToastProvider>
     );
 };

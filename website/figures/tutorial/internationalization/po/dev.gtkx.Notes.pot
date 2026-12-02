@@ -19,8 +19,8 @@ msgstr ""
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #: src/components/about.tsx:8 src/components/notes-screen.tsx:106
-#: src/components/shortcuts.tsx:22 src/components/window.tsx:52
-#: src/components/window.tsx:112
+#: src/components/shortcuts.tsx:22 src/components/window.tsx:77
+#: src/components/window.tsx:134
 msgid "Notes"
 msgstr ""
 
@@ -69,7 +69,7 @@ msgstr ""
 msgid "Move to Trash"
 msgstr ""
 
-#: src/components/note-screen.tsx:40
+#: src/components/note-screen.tsx:41
 msgid "Note Not Found"
 msgstr ""
 
@@ -139,19 +139,19 @@ msgstr ""
 msgid "Storage"
 msgstr ""
 
-#: src/components/rename-dialog.tsx:23
+#: src/components/rename-dialog.tsx:22
 msgid "Rename Note"
 msgstr ""
 
-#: src/components/rename-dialog.tsx:27
+#: src/components/rename-dialog.tsx:26
 msgid "Cancel"
 msgstr ""
 
-#: src/components/rename-dialog.tsx:30
+#: src/components/rename-dialog.tsx:29
 msgid "Rename"
 msgstr ""
 
-#: src/components/rename-dialog.tsx:44
+#: src/components/rename-dialog.tsx:43
 msgid "Note name"
 msgstr ""
 
@@ -175,32 +175,32 @@ msgstr ""
 msgid "Show preview"
 msgstr ""
 
-#: src/components/window-actions.tsx:23
+#: src/components/window-actions.tsx:25
 msgid "Untitled"
 msgstr ""
 
-#: src/components/window-actions.tsx:37
+#: src/components/window-actions.tsx:39
 msgid "“{{name}}” moved to Trash"
 msgstr ""
 
-#: src/components/window-actions.tsx:38
+#: src/components/window-actions.tsx:40
 msgid "Undo"
 msgstr ""
 
-#: src/components/window.tsx:44
+#: src/components/window.tsx:43
+msgid "Couldn’t save “{{name}}”"
+msgstr ""
+
+#: src/components/window.tsx:69
 msgid "No Note Selected"
 msgstr ""
 
-#: src/components/window.tsx:57
+#: src/components/window.tsx:82
 msgid "New Note (Ctrl+N)"
 msgstr ""
 
 #: src/editor/note-editor.tsx:56
 msgid "Note text"
-msgstr ""
-
-#: src/notes/notes-provider.tsx:57
-msgid "Couldn’t save “{{name}}”"
 msgstr ""
 
 #: src/preview/markdown-preview.tsx:190

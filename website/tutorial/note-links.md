@@ -35,7 +35,7 @@ As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and
 
 `NoteScreen` passes the names of the other notes to the editor as `linkTargets`. `useMemo` builds the list again only when the notes or the open note change. `openLinkedNote` moves out of the component and calls `openNote` from [Window actions](/tutorial/actions-menus-shortcuts#window-actions), so the screen no longer needs its `navigation` prop:
 
-<<< @/figures/tutorial/note-links/src/components/note-screen.tsx{7-8,13-20,22-23,25,31-34,54} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/note-links/src/components/note-screen.tsx{7-8,13-20,22-23,25,32-35,55} [src/components/note-screen.tsx]
 
 `NoteEditor` keeps the `GtkSourceView` in state through its callback ref, as [Objects that JSX creates](/guide/native-state#objects-that-jsx-creates) shows, and passes it to `useLinkCompletion`:
 

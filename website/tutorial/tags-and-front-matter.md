@@ -39,7 +39,7 @@ npm install yaml
 
 Until now the preview rendered the whole file, so a front matter block showed as a horizontal rule above a heading made of the YAML. The note screen now passes the preview the note's body and its tags:
 
-<<< @/figures/tutorial/tags-and-front-matter/src/components/note-screen.tsx{55-56} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/tags-and-front-matter/src/components/note-screen.tsx{56-57} [src/components/note-screen.tsx]
 
 The editor still gets `note.text`, so the front matter stays editable.
 

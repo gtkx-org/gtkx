@@ -103,7 +103,7 @@ await act(() => {
 });
 ```
 
-`act` applies the updates before the test continues; without it, React warns that an update was not wrapped in `act(...)`. The test then checks that the window it started with now lists the other folder, and that Preferences stayed open.
+`act` applies the updates before the test continues; without it, React warns that an update was not wrapped in `act(...)`. The test then checks that the window it started with now lists the other folder, and that Preferences stayed open. Last, it closes Preferences with Escape, since the list takes no keys behind a modal dialog, and presses F2. No note is open in the new folder, so Rename must stay unavailable. A dialog would appear asynchronously, so the test waits for one with `findByRole` and expects the query to reject.
 
 ## Type into the editor
 

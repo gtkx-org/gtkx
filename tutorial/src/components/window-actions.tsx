@@ -4,14 +4,16 @@ import { t } from "@gtkx/i18n";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import { useSetting } from "@gtkx/react";
 import { closeNoteIfOpen, openNote } from "../navigation.js";
-import { useNotes } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 import { schema } from "../settings.js";
 import type { Dialog } from "./dialogs.js";
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const useNoteCommands = () => {
-    const { notes, create, rename, trash } = useNotes();
+    const create = useNotesStore((state) => state.create);
+    const rename = useNotesStore((state) => state.rename);
+    const trash = useNotesStore((state) => state.trash);
     const { show } = useToast();
 
     const showError = (error: unknown): void => {
@@ -28,7 +30,7 @@ const useNoteCommands = () => {
     };
 
     const trashNote = async (name: string): Promise<void> => {
-        const text = notes?.get(name)?.text ?? "";
+        const text = useNotesStore.getState().notes?.get(name)?.text ?? "";
         closeNoteIfOpen(name);
         await trash(name);
         show({
@@ -55,13 +57,13 @@ type WindowActionsProps = {
 };
 
 const WindowActions = ({ openName, onShowDialog }: WindowActionsProps) => {
-    const { notes } = useNotes();
+    const isLoaded = useNotesStore((state) => state.notes !== null);
     const { newNote, trashNote } = useNoteCommands();
     const [preview, setPreview] = useSetting(schema, "preview");
 
     return (
         <>
-            <GSimpleAction name="new-note" enabled={notes !== null} onActivate={() => void newNote()} />
+            <GSimpleAction name="new-note" enabled={isLoaded} onActivate={() => void newNote()} />
             <GSimpleAction
                 name="rename-note"
                 enabled={openName !== null}

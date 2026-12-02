@@ -1,4 +1,4 @@
-import { ToastProvider } from "@gtkx/components";
+import { ToastProvider, useToast } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import { useTranslation } from "@gtkx/i18n";
 import {
@@ -9,10 +9,16 @@ import {
 import { GtkButton } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit, useBindSetting, useSetting } from "@gtkx/react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+    type RefObject,
+    useEffect,
+    useEffectEvent,
+    useRef,
+    useState,
+} from "react";
 import { navigationRef, openNoteName, Split } from "../navigation.js";
 import { defaultFolder } from "../notes/files.js";
-import { NotesProvider } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 import { COLOR_SCHEMES, schema } from "../settings.js";
 import { type Dialog, Dialogs } from "./dialogs.js";
 import { MainMenu } from "./main-menu.js";
@@ -27,11 +33,30 @@ const NoteNavigation = ({
     onOpenNameChange: (name: string | null) => void;
 }) => {
     const { t } = useTranslation();
+    const { show } = useToast();
+    const [folderSetting] = useSetting(schema, "folder");
+    const open = useNotesStore((state) => state.open);
+    const folder = folderSetting === "" ? defaultFolder() : folderSetting;
+    const showSaveError = useEffectEvent((name: string) => {
+        show({
+            useMarkup: false,
+            title: t("Couldn’t save “{{name}}”", { name }),
+            timeout: 0,
+        });
+    });
+    const reportOpenName = () => onOpenNameChange(openNoteName());
+
+    useEffect(
+        () => open(folder, (name) => showSaveError(name)),
+        [open, folder],
+    );
 
     return (
         <NavigationContainer
+            key={folder}
             ref={navigationRef}
-            onStateChange={() => onOpenNameChange(openNoteName())}
+            onReady={reportOpenName}
+            onStateChange={reportOpenName}
         >
             <Split.Navigator
                 collapseCondition="max-width: 500sp"
@@ -128,10 +153,8 @@ const NotesWindow = ({
 };
 
 const Window = () => {
-    const [folderSetting] = useSetting(schema, "folder");
     const [colorScheme] = useSetting(schema, "color-scheme");
     const toastOverlayRef = useRef<Adw.ToastOverlay | null>(null);
-    const folder = folderSetting === "" ? defaultFolder() : folderSetting;
 
     useEffect(() => {
         Adw.StyleManager.getDefault().setColorScheme(
@@ -139,17 +162,9 @@ const Window = () => {
         );
     }, [colorScheme]);
 
-    useEffect(() => {
-        if (openNoteName() !== null) {
-            navigationRef.goBack();
-        }
-    }, [folder]);
-
     return (
         <ToastProvider overlayRef={toastOverlayRef}>
-            <NotesProvider folder={folder}>
-                <NotesWindow toastOverlayRef={toastOverlayRef} />
-            </NotesProvider>
+            <NotesWindow toastOverlayRef={toastOverlayRef} />
         </ToastProvider>
     );
 };

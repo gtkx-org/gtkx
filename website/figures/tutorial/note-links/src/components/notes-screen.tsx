@@ -18,7 +18,7 @@ import type { SplitViewScreenProps } from "@gtkx/navigation";
 import { useState } from "react";
 import { type RootParamList, useOpenNoteName } from "../navigation.js";
 import type { Note } from "../notes/note.js";
-import { useNotes } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 import { useNoteSearch } from "../search/use-note-search.js";
 
 const ALL_NOTES = "";
@@ -93,12 +93,12 @@ const FocusShortcut = ({ target }: { target: Gtk.Widget | null }) => (
 
 const NotesTitle = () => {
     const { t } = useTranslation();
-    const { notes } = useNotes();
+    const count = useNotesStore((state) => state.notes?.size);
     const subtitle =
-        notes === null
+        count === undefined
             ? ""
             : t("{{count}} note", {
-                  count: notes.size,
+                  count,
                   defaultValue_one: "{{count}} note",
                   defaultValue_other: "{{count}} notes",
               });
@@ -110,7 +110,7 @@ const NotesScreen = ({
     navigation,
 }: SplitViewScreenProps<RootParamList, "Notes">) => {
     const { t } = useTranslation();
-    const { notes } = useNotes();
+    const notes = useNotesStore((state) => state.notes);
     const openName = useOpenNoteName();
     const [query, setQuery] = useState("");
     const [selectedTag, setSelectedTag] = useState(ALL_NOTES);

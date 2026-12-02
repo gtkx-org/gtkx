@@ -18,8 +18,8 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #: src/components/about.tsx:8 src/components/notes-screen.tsx:106
-#: src/components/shortcuts.tsx:22 src/components/window.tsx:52
-#: src/components/window.tsx:112
+#: src/components/shortcuts.tsx:22 src/components/window.tsx:77
+#: src/components/window.tsx:134
 msgid "Notes"
 msgstr "Notes"
 
@@ -68,7 +68,7 @@ msgstr "Renommer…"
 msgid "Move to Trash"
 msgstr "Mettre à la corbeille"
 
-#: src/components/note-screen.tsx:40
+#: src/components/note-screen.tsx:41
 msgid "Note Not Found"
 msgstr "Note introuvable"
 
@@ -138,19 +138,19 @@ msgstr "Style"
 msgid "Storage"
 msgstr "Stockage"
 
-#: src/components/rename-dialog.tsx:23
+#: src/components/rename-dialog.tsx:22
 msgid "Rename Note"
 msgstr "Renommer la note"
 
-#: src/components/rename-dialog.tsx:27
+#: src/components/rename-dialog.tsx:26
 msgid "Cancel"
 msgstr "Annuler"
 
-#: src/components/rename-dialog.tsx:30
+#: src/components/rename-dialog.tsx:29
 msgid "Rename"
 msgstr "Renommer"
 
-#: src/components/rename-dialog.tsx:44
+#: src/components/rename-dialog.tsx:43
 msgid "Note name"
 msgstr "Nom de la note"
 
@@ -174,33 +174,33 @@ msgstr "Renommer la note"
 msgid "Show preview"
 msgstr "Afficher l’aperçu"
 
-#: src/components/window-actions.tsx:23
+#: src/components/window-actions.tsx:25
 msgid "Untitled"
 msgstr "Sans titre"
 
-#: src/components/window-actions.tsx:37
+#: src/components/window-actions.tsx:39
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 
-#: src/components/window-actions.tsx:38
+#: src/components/window-actions.tsx:40
 msgid "Undo"
 msgstr "Annuler"
 
-#: src/components/window.tsx:44
+#: src/components/window.tsx:43
+msgid "Couldn’t save “{{name}}”"
+msgstr "Impossible d’enregistrer « {{name}} »"
+
+#: src/components/window.tsx:69
 msgid "No Note Selected"
 msgstr "Aucune note sélectionnée"
 
-#: src/components/window.tsx:57
+#: src/components/window.tsx:82
 msgid "New Note (Ctrl+N)"
 msgstr "Nouvelle note (Ctrl+N)"
 
 #: src/editor/note-editor.tsx:56
 msgid "Note text"
 msgstr "Texte de la note"
-
-#: src/notes/notes-provider.tsx:57
-msgid "Couldn’t save “{{name}}”"
-msgstr "Impossible d’enregistrer « {{name}} »"
 
 #: src/preview/markdown-preview.tsx:190
 msgid "Preview"

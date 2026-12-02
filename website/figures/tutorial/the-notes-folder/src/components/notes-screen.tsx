@@ -5,7 +5,7 @@ import { useTranslation } from "@gtkx/i18n";
 import { AdwSpinner, AdwStatusPage } from "@gtkx/jsx/adw";
 import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import type { Note } from "../notes/note.js";
-import { useNotes } from "../notes/notes-provider.js";
+import { useNotesStore } from "../notes/notes-store.js";
 
 const NoteRow = ({ note }: { note: Note }) => (
     <GtkBox
@@ -32,7 +32,7 @@ const NoteRow = ({ note }: { note: Note }) => (
 
 const NotesScreen = () => {
     const { t } = useTranslation();
-    const { notes } = useNotes();
+    const notes = useNotesStore((state) => state.notes);
 
     if (notes === null) {
         return <AdwSpinner />;
