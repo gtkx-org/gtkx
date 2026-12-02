@@ -64,7 +64,7 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 <<< @/figures/tutorial/trash-and-toasts/src/notes/note-saver.ts{31-35,54-58} [src/notes/note-saver.ts]
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{3-10,29-30,128-154} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{3-10,24-25,108-134} [src/notes/notes-store.ts]
 
 - `settle` writes the note's pending save now and waits for it. Without it, a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) would write the old name after the rename or trash and bring the file back.
 - `forget` drops what the saver knows about the old name: the text it last wrote and whether its saves are failing. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.

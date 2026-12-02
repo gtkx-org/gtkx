@@ -44,15 +44,15 @@ The window reads the color scheme and saves its size, and the navigation opens t
 
 `NoteNavigation` now opens a folder that can change, and switches to the new one in place, so the window and the Preferences dialog stay open:
 
-- The effect depends on `folder`. When the folder changes, its cleanup lets go of the old folder, and the effect opens the new one, which starts from an empty list. The old folder then closes: it stops watching and writes its pending edits with the old saver.
+- The effect depends on `folder`. When the folder changes, its cleanup closes the old folder, which stops watching it and writes its pending edits with the old saver, and the effect then opens the new folder.
 - The open note belongs to the old folder. `key={folder}` gives each folder its own `NavigationContainer`: a new folder mounts a new container, which starts at the list with no note open. See React's [Resetting all state when a prop changes](https://react.dev/learn/you-might-not-need-an-effect#resetting-all-state-when-a-prop-changes).
 - A new container doesn't call `onStateChange` for its first state, so `onReady` reports the open note too. Otherwise `openName` would keep the old folder's note, and Rename and Move to Trash would act on it.
 
 A command can outlive its folder too: a note created, renamed or moved to the trash just before a switch finishes afterwards, and Undo can come later still. The store's actions keep working on the folder they started in, and change the list only while that folder is open:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{27,29-30,113,116-118,132,136-138,151,154,159-170} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{16,22,24-25,83,93,96-98,112,116-118,131,134,139-150} [src/notes/notes-store.ts]
 
-- The folder's abort signal, kept in `folder` since [Keep the folder open through a refresh](/tutorial/fast-refresh#keep-the-folder-open-through-a-refresh), aborts when the folder closes, and the folder's own reads already check it.
+- `open` keeps the folder's abort signal in `folder`. Closing the folder aborts it, which the folder's own reads already check.
 - `create`, `rename` and `trash` check the signal after their file operations, so a folder that closed meanwhile leaves the new folder's list alone. `create` and `rename` resolve to the note's name, or to `null` once their folder has closed.
 - The function that `trash` returns restores the note into the folder it came from: through `create` while that folder is open, and otherwise by writing the file back, which the folder lists when it opens again.
 
