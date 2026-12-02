@@ -29,6 +29,8 @@ const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
 
 const CLOSING_ANSWERS = ["onClosed", "onResponse"];
 
+const isClosing = (props: Props): boolean => CLOSING_ANSWERS.some((name) => typeof props[name] === "function");
+
 const refusedCloseMessage = (dialog: Adw.Dialog, props: Props): string => {
     const handlers = dialog instanceof Adw.AlertDialog ? "onClosed or onResponse" : "onClosed";
 
@@ -39,13 +41,16 @@ const refusedCloseMessage = (dialog: Adw.Dialog, props: Props): string => {
     );
 };
 
-const useDialogCloseRequests = (dialog: Adw.Dialog | null, props: Props): Props => {
-    const isClosing = CLOSING_ANSWERS.some((name) => typeof props[name] === "function");
-    const isAnswered = isClosing || typeof props.onCloseAttempt === "function";
-    const isAllowed = props.canClose !== false;
+const useDialogCloseRequests = (_dialog: Adw.Dialog | null, props: Props): Props => ({
+    ...props,
+    canClose: props.canClose !== false && isClosing(props),
+});
+
+const useDialogCloseWarnings = (dialog: Adw.Dialog | null, props: Props): Props => {
+    const isAnswered = isClosing(props) || typeof props.onCloseAttempt === "function";
     const key = dialog === null ? "" : typeNameOf(dialog);
 
-    useRefusedCloseWarning(dialog, isAllowed && !isAnswered, `${key}:close-attempt`, () =>
+    useRefusedCloseWarning(dialog, props.canClose !== false && !isAnswered, `${key}:close-attempt`, () =>
         dialog === null ? "" : refusedCloseMessage(dialog, props),
     );
     const parent = useParentWindow();
@@ -57,7 +62,7 @@ const useDialogCloseRequests = (dialog: Adw.Dialog | null, props: Props): Props 
               "until the app stops rendering it. Stop rendering it from onClosed.",
     );
 
-    return { ...props, canClose: isAllowed && isClosing };
+    return useDialogCloseRequests(dialog, props);
 };
 
 const createDialogComponent = (Component: ElementType): ((props: DialogComponentProps) => ReactNode) =>
@@ -65,7 +70,7 @@ const createDialogComponent = (Component: ElementType): ((props: DialogComponent
         createPresentedComponent<Adw.Dialog>(Component, {
             usePresent: usePresentDialog,
             dismiss: closeDialog,
-            useNativeProps: useDialogCloseRequests,
+            useNativeProps: process.env.NODE_ENV === "production" ? useDialogCloseRequests : useDialogCloseWarnings,
         }),
     );
 

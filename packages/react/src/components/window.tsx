@@ -69,7 +69,7 @@ const staleWindowMessage = (window: Gtk.Window, props: Props): string | null => 
         : null;
 };
 
-const useWindowCloseRequests = (window: Gtk.Window | null, props: Props): Props => {
+const useWindowCloseWarnings = (window: Gtk.Window | null, props: Props): Props => {
     useDismissalWatch(window, "unmap", window === null ? "" : `${typeNameOf(window)}:closed`, () =>
         window === null ? null : staleWindowMessage(window, props),
     );
@@ -80,7 +80,7 @@ const useWindowCloseRequests = (window: Gtk.Window | null, props: Props): Props 
 const createPresentedWindowComponent = (Component: ElementType): ((props: PresentedProps<Gtk.Window>) => ReactNode) =>
     createPresentedComponent<Gtk.Window>(Component, {
         usePresent: usePresentWindow,
-        useNativeProps: useWindowCloseRequests,
+        ...(process.env.NODE_ENV === "production" ? {} : { useNativeProps: useWindowCloseWarnings }),
         wrap: (element, window) => (
             <ParentWindowContext.Provider value={window}>{element}</ParentWindowContext.Provider>
         ),

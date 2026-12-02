@@ -159,7 +159,11 @@ const hostConfig = {
         flushAccessible();
         flushStyles();
         flushAdoptions();
-        flushSlotChecks();
+
+        if (process.env.NODE_ENV !== "production") {
+            flushSlotChecks();
+        }
+
         scheduleQueuedNotifies();
     },
     preparePortalMount: (): void => undefined,

@@ -54,7 +54,7 @@ import {
 } from "./reconciler/registry.js";
 import { isActivityHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
-import { describeElement, isDevelopment, typeNameOf, warnDismissal, watchDismissal } from "./utils/dismissal.js";
+import { describeElement, typeNameOf, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 
 type AdwChildSetter =
     | Adw.Bin
@@ -209,10 +209,6 @@ const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
 const refusingTabViews: WeakSet<Adw.TabView> = new WeakSet();
 
 const warnRefusedTabClose = (view: Adw.TabView, page: Adw.TabPage): void => {
-    if (!isDevelopment()) {
-        return;
-    }
-
     warnDismissal(
         "AdwTabView:close-page",
         `<AdwTabPage title="${page.getTitle()}"> was asked to close, but its ${describeElement(view, {})} has no ` +
@@ -259,7 +255,10 @@ const refuseUnansweredTabCloses = (view: Adw.TabView): void => {
         }
 
         view.closePageFinish(page, false);
-        warnRefusedTabClose(view, page);
+
+        if (process.env.NODE_ENV !== "production") {
+            warnRefusedTabClose(view, page);
+        }
 
         return true;
     });
@@ -714,6 +713,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             childSetterSlot<Gtk.MenuButton>(),
             customChildSlots,
         ],
+    },
+    GtkPopover: {
+        behaviors: [childSetterSlot(), popoverVisibility],
     },
     GtkPopoverMenu: {
         behaviors: [customChildSlots],
@@ -1297,13 +1299,11 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
 
     return {
         update: (object, _prev, next) => {
-            if (isDevelopment()) {
-                if (!rendered.has(object)) {
-                    watchDismissal(object, signal, `${typeNameOf(object)}:${prop}`, () => check(object));
-                }
-
-                rendered.set(object, next);
+            if (!rendered.has(object)) {
+                watchDismissal(object, signal, `${typeNameOf(object)}:${prop}`, () => check(object));
             }
+
+            rendered.set(object, next);
 
             return undefined;
         },
@@ -1313,7 +1313,6 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
 const DISMISSAL_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkPopover: {
         behaviors: [
-            popoverVisibility,
             warnStaleOpenProp<Gtk.Popover>(
                 "visible",
                 "closed",
@@ -1359,4 +1358,7 @@ function getSlotId(name: string): string | null {
 
 registerElements(BUILTIN_ELEMENTS);
 registerElements(BUILTIN_BEHAVIORS);
-registerElements(DISMISSAL_BEHAVIORS);
+
+if (process.env.NODE_ENV !== "production") {
+    registerElements(DISMISSAL_BEHAVIORS);
+}
