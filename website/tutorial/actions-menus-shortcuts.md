@@ -27,7 +27,7 @@ New Note writes an empty `Untitled.md` and opens it. `createNote`, in `src/notes
 
 The store's `create` action adds the note to the list at once and records its text in `saved`:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{6-12,35,141-151} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{6-12,35,143-153} [src/notes/notes-store.ts]
 
 - `create` waits for `read` first, so a note created while the folder loads can't be missed by the read and the watcher that starts after it.
 - Writing the file fires the folder watcher from [Watch the folder](/tutorial/saving-and-watching#watch-the-folder). Recording the text in `saved` makes the watcher skip the event, as it skips the app's own saves.

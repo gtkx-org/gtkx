@@ -75,7 +75,9 @@ const useNotesStore = create<NotesState>()((set, get) => ({
                     failing.delete(name);
                 },
                 () => {
-                    saved.delete(name);
+                    if (saved.get(name) === text) {
+                        saved.delete(name);
+                    }
                     if (!failing.has(name)) {
                         failing.add(name);
                         onSaveError(name);
