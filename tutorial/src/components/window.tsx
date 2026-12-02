@@ -27,9 +27,23 @@ const NoteNavigation = ({ onOpenNameChange }: { onOpenNameChange: (name: string 
     const showSaveError = useEffectEvent((name: string) => {
         show({ useMarkup: false, title: t("Couldn’t save “{{name}}”", { name }), timeout: 0 });
     });
+    const showReplaced = useEffectEvent((name: string) => {
+        show({
+            useMarkup: false,
+            title: t("Another program replaced your unsaved edits to “{{name}}”", { name }),
+            timeout: 0,
+        });
+    });
     const reportOpenName = () => onOpenNameChange(openNoteName());
 
-    useEffect(() => open(folder, (name) => showSaveError(name)), [open, folder]);
+    useEffect(
+        () =>
+            open(folder, {
+                onSaveError: (name) => showSaveError(name),
+                onReplaced: (name) => showReplaced(name),
+            }),
+        [open, folder],
+    );
 
     return (
         <FolderBoundary folder={folder}>

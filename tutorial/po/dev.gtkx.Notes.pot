@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 07:03+0100\n"
+"POT-Creation-Date: 2026-12-02 07:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,8 +19,8 @@ msgstr ""
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #: src/components/about.tsx:10 src/components/notes-screen.tsx:76
-#: src/components/shortcuts.tsx:12 src/components/window.tsx:50
-#: src/components/window.tsx:94
+#: src/components/shortcuts.tsx:12 src/components/window.tsx:64
+#: src/components/window.tsx:108
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
@@ -202,11 +202,15 @@ msgstr ""
 msgid "Couldn’t save “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:43
+#: src/components/window.tsx:33
+msgid "Another program replaced your unsaved edits to “{{name}}”"
+msgstr ""
+
+#: src/components/window.tsx:57
 msgid "No Note Selected"
 msgstr ""
 
-#: src/components/window.tsx:55
+#: src/components/window.tsx:69
 msgid "New Note (Ctrl+N)"
 msgstr ""
 

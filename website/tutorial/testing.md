@@ -89,7 +89,8 @@ it("saves what is typed to the note's file", async () => {
 - The app saves 400 milliseconds after the last edit, so `waitFor` retries the assertion until the file has the new text, for up to a second.
 - "shows notes added and removed outside the app" and "reloads an open note changed outside the app" write and delete files with `node:fs` and wait for the list and the editor to follow, which tests the file watching from [Save and Watch Files](/tutorial/saving-and-watching).
 - "moves a note to the trash and undoes it" finds the moved file under `Trash/files` in the temporary `XDG_DATA_HOME`.
-- "says when a note can't be saved" makes the file read-only with `chmodSync` and waits for the error toast.
+- "takes another program's change over edits still waiting to be saved" writes the file right after typing, before the save's delay runs out, and expects the toast and the editor to show the other program's text.
+- "says when a note can't be saved" makes the folder read-only with `chmodSync` and waits for the error toast. A read-only file isn't enough, because write-file-atomic replaces the file instead of writing into it. Vitest's [`onTestFinished`](https://vitest.dev/api/#ontestfinished) makes the folder writable again, so the setup can delete it before the next test.
 
 ## Change settings
 
@@ -143,10 +144,10 @@ npx vitest run -t trash
 
 ```txt
  ✓ tests/preview.test.tsx (3 tests)
- ✓ tests/notes.test.tsx (22 tests)
+ ✓ tests/notes.test.tsx (25 tests)
 
  Test Files  2 passed (2)
-      Tests  25 passed (25)
+      Tests  28 passed (28)
 ```
 
 Change `openNote("Groceries")` in "opens a note in the editor" to `openNote("Shopping")` and run the tests again. The query fails after a second and lists each accessible role on screen with the names of its widgets, such as the list items Reading list and Groceries. Change it back afterwards.

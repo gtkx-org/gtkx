@@ -21,7 +21,7 @@ npm install yaml
 - `FRONT_MATTER` matches only at the very start of the file: a `---` line, the YAML, and a closing `---` line. A file without the block has no tags, and its body is the whole text.
 - `parse` throws on YAML it can't read. `parseYaml` turns the error into `null`, so a note with a broken block still loads, with no tags.
 - `toTags` accepts a list (`tags: [home, reading]`) or a single tag (`tags: home`), removes duplicates, and skips values that aren't strings, such as `2026`, which YAML reads as a number. It also drops a leading `#`, so `home` and `#home` are the same tag. A `#` after a space starts a YAML comment, so a tag written with one must be quoted: `tags: "#home"`.
-- `body` is the text after the block. The excerpt and the preview read it, while the editor, the saver and the search keep using the whole `text`.
+- `body` is the text after the block. The excerpt and the preview read it, while the editor, the saves and the search keep using the whole `text`.
 
 ## Filter the list
 

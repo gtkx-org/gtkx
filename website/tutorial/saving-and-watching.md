@@ -8,19 +8,20 @@ Write edits back to their files without blocking typing, and show notes that ano
 
 ## Save edits
 
-Writing the file on every keystroke would save once per character, and two writes of the same file could finish out of order. A `NoteSaver`, in a new file `src/notes/note-saver.ts`, waits until typing pauses, then writes the note's newest text:
+Writing the file on every keystroke would save once per character, two writes of the same file could finish out of order, and a write cut short by a crash would leave half a note behind. Install [es-toolkit](https://es-toolkit.dev/), whose `debounce` waits until typing pauses, and [write-file-atomic](https://github.com/npm/write-file-atomic#readme), which writes a file atomically and in order, with its type declarations:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/note-saver.ts [src/notes/note-saver.ts]
+```bash
+npm install es-toolkit write-file-atomic
+npm install --save-dev @types/write-file-atomic
+```
 
-- `schedule` restarts the note's timer with the new text, so a burst of typing becomes one write, 400 milliseconds after the last change.
-- `#flush` queues each write behind the note's previous one, so saves of one note never overlap and the last text wins. Different notes save independently.
-- `#written` records the text of each note's latest write as soon as the write is queued, and `isPending` tells whether a note's text is still waiting for typing to pause. The folder watcher below uses both.
-- A failed write calls `onError` once. The saver stays quiet about that note until one of its saves succeeds, so a full disk doesn't report every keystroke.
-- `flushAll` starts every waiting write at once, for when the store closes the folder.
+`files.ts` gains `writeNote`, which saves a note's text with write-file-atomic, and `readNote` returns `null` for a file that no longer exists, which is how the watcher learns that a note was deleted:
 
-`files.ts` gains `writeNote`, and `readNote` returns `null` for a file that no longer exists, which is how the watcher learns that a note was deleted:
+<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{4,21-25,28-41,57-60} [src/notes/files.ts]
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{2,20-25,27-40,56-59} [src/notes/files.ts]
+- `writeFileAtomic` writes the text to a temporary file beside the note, named after it with a number added, such as `Groceries.md.2669376862`, then renames it over the note, so the file holds either the old text or the new one, never part of it.
+- Writes of the same file wait for each other and run in the order they started. Writes of different notes run side by side.
+- The new file keeps the note's permissions, and a note that is a symbolic link stays one: the write replaces the file the link points to.
 
 The editor reports each change to its buffer:
 
@@ -34,26 +35,29 @@ The note screen passes each change to the store's `edit` action:
 
 ## Watch the folder
 
-The store owns the saver, edits the notes in memory, and watches the folder for changes made by other programs:
+The store edits the notes in memory, saves them, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1,4-6,10,16-17,20-39,43,45-56,60-69,72,76,80-85} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1-2,5-8,12-21,27-28,31-50,54,56-105,109-110,112-121,124,127,131-136} [src/notes/notes-store.ts]
 
-- `open` creates a saver for the folder and keeps it, with the folder's path, in `folder`. Zustand's `get` reads that state from inside an action.
-- `edit` schedules the save and updates the note at once, with the current time as its modification time. The list shows the new excerpt, and the edited note moves to the top. An edit comes from an open note, so `currentFolder` throws if no folder is open.
+- For the folder it opens, `open` keeps the text of each note as the app last read or wrote it in `saved`, and the notes whose saves are failing in `failing`. `folder` holds `saved` and `save` for the actions, which Zustand's `get` reads from inside an action.
+- `edit` updates the note at once, with the current time as its modification time, and calls `save`. The list shows the new excerpt, and the edited note moves to the top. An edit comes from an open note, so `currentFolder` throws if no folder is open.
+- `save` is es-toolkit's [`debounce`](https://es-toolkit.dev/reference/function/debounce.html) of a function that writes every note whose text differs from `saved`. Each call restarts its 400-millisecond timer, so a burst of typing becomes one save after the last change. Each save writes the note's current text, and a save that starts while the previous one is still writing waits behind it, so the newest text always lands last.
+- `write` records the text in `saved` before the write starts, so the watcher recognizes the event the write causes. When a write fails, the file doesn't hold its text, so `write` removes the text from `saved`, unless a newer save has replaced it there, and calls `onSaveError` once: the note's failures stay quiet until one of its saves succeeds, so a full disk doesn't report every pause in typing.
 - `withNote` builds a new map for every change. A selector that returns the same map as before doesn't re-render its component, so changing the map in place would leave the screens showing old notes; see [Map and Set Usage](https://zustand.docs.pmnd.rs/learn/guides/maps-and-sets-usage).
-- [`fs.watch`](https://nodejs.org/api/fs.html#fswatchfilename-options-listener) calls its listener with the name of each file that changes in the folder. The listener ignores the kind of event and rereads the file: a note that now exists is added or replaced, and one that doesn't is removed. `noteName` skips everything but visible `.md` files, such as the hidden temporary files some editors save through. Node doesn't promise a file name on every event ([Filename argument](https://nodejs.org/api/fs.html#filename-argument)), so the listener skips a `null` one.
-- `refresh` leaves a note alone while it has a pending save, because the editor's text is newer than the file, and when the file holds the text the app last wrote, because the event reports the app's own save. Any other change came from another program, and the open editor shows it.
-- The watcher takes the folder's abort signal, so closing the folder closes the watcher, and a read that finishes afterwards neither starts a watcher nor sets state. Closing also flushes pending saves. When the window closes, the app writes the last edits, and the Node process exits once they finish; an open watcher would keep it running. See [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
+- [`fs.watch`](https://nodejs.org/api/fs.html#fswatchfilename-options-listener) calls its listener with the name of each file that changes in the folder. The listener ignores the kind of event and rereads the file: a note that now exists is added or replaced, and one that doesn't is removed. `noteName` skips everything but visible `.md` files, such as the temporary files that write-file-atomic saves through and the hidden ones some editors use. Node doesn't promise a file name on every event ([Filename argument](https://nodejs.org/api/fs.html#filename-argument)), so the listener skips a `null` one.
+- `refresh` compares the file's text with `saved`. The same text is the app's own save, or no change at all, and the note stays as it is. Any other text came from another program: it replaces the note, the open editor shows it, and `saved` takes it.
+- When the note also has edits still waiting to be saved, the file wins, and `onReplaced` tells the user that their unsaved edits were replaced. The waiting save then finds the note's text equal to `saved`, so it doesn't write over the other program's change.
+- The watcher takes the folder's abort signal, so closing the folder closes the watcher, and a read that finishes afterwards neither starts a watcher nor sets state. Closing first calls `flush`, which runs a save still waiting out its delay at once. When the window closes, the app writes the last edits, and the Node process exits once they finish; an open watcher would keep it running. See [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
 
 ## Report a failed save
 
-A toast from `@gtkx/components` names a note that couldn't be saved; [Toasts](/guide/components#toasts) covers the provider and `useToast`. The window shares an `AdwToastOverlay` through `ToastProvider`, and the overlay wraps the navigator, so the toast shows over both panes. `useToast` works only below the provider, so the navigator and the effect that opens the folder move into a `NoteNavigation` component inside the overlay, which passes `open` a callback that shows the toast:
+A toast from `@gtkx/components` names a note that couldn't be saved, or whose unsaved edits another program replaced; [Toasts](/guide/components#toasts) covers the provider and `useToast`. The window shares an `AdwToastOverlay` through `ToastProvider`, and the overlay wraps the navigator, so the toasts show over both panes. `useToast` works only below the provider, so the navigator and the effect that opens the folder move into a `NoteNavigation` component inside the overlay, which passes `open` the callbacks that show the toasts:
 
-<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1-2,8,12,20-65,69,81-85} [src/app.tsx]
+<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1-2,8,12,20-79,83,95-99} [src/app.tsx]
 
 - `timeout: 0` keeps the toast until the user dismisses it ([`timeout`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.Toast.timeout.html)), so the message isn't missed while typing.
 - `useMarkup: false` shows the title as written. Adwaita reads toast titles as Pango markup by default, and a note's name can contain `&` or `<`.
-- The saver keeps the callback for as long as the folder stays open. [`useEffectEvent`](https://react.dev/reference/react/useEffectEvent) makes `showSaveError` read the current `t` and `show` whenever it runs, without making them dependencies of the effect, which would reopen the folder when they change. <span v-pre>`{{name}}`</span> inserts the note's name; see [Internationalization](/guide/internationalization).
+- The store keeps the callbacks for as long as the folder stays open. [`useEffectEvent`](https://react.dev/reference/react/useEffectEvent) makes `showSaveError` and `showReplaced` read the current `t` and `show` whenever they run, without making them dependencies of the effect, which would reopen the folder when they change. <span v-pre>`{{name}}`</span> inserts the note's name; see [Internationalization](/guide/internationalization).
 
 ## Run it
 

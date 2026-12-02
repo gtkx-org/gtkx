@@ -1,6 +1,7 @@
 import * as GLib from "@gtkx/gi/glib";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
@@ -65,7 +66,7 @@ const readNotes = async (folder: string): Promise<Note[]> => {
 };
 
 const writeNote = (folder: string, name: string, text: string): Promise<void> =>
-    writeFile(notePath(folder, name), text);
+    writeFileAtomic(notePath(folder, name), text);
 
 const isTaken = (error: unknown): boolean =>
     error instanceof Error && "code" in error && error.code === "EEXIST";

@@ -26,10 +26,12 @@
         "@gtkx/react": "^2.0.0-beta.13",
         "@gtkx/runtime": "^2.0.0-beta.13",
         "@react-navigation/core": "^7.24.0",
+        "es-toolkit": "^1.53.2",
         "mdast-util-from-markdown": "^2.1.0",
         "minisearch": "^7.2.0",
         "react": "^19.3.1",
         "react-error-boundary": "^6.1.6",
+        "write-file-atomic": "^8.0.0",
         "yaml": "^2.9.1",
         "zustand": "^5.1.0"
     },
@@ -41,6 +43,7 @@
         "@types/mdast": "^4.0.4",
         "@types/node": "^26.6.6",
         "@types/react": "^19.3.0",
+        "@types/write-file-atomic": "^4.0.3",
         "typescript": "^6.0.3",
         "vitest": "^5.1.0"
     },

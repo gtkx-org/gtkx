@@ -468,6 +468,9 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 const editor = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" });
                 await userEvent.type(editor, "[[");
                 await within(editor).findByText("Trip to Lisbon");
+                await waitFor(() => {
+                    expect(readFileSync(join(defaultFolder(), "Book club.md"), "utf8")).toContain("[[");
+                });
             },
         },
     ],

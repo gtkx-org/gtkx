@@ -31,9 +31,23 @@ const NoteNavigation = () => {
             timeout: 0,
         });
     });
+    const showReplaced = useEffectEvent((name: string) => {
+        show({
+            useMarkup: false,
+            title: t(
+                "Another program replaced your unsaved edits to “{{name}}”",
+                { name },
+            ),
+            timeout: 0,
+        });
+    });
 
     useEffect(
-        () => open(folder, (name) => showSaveError(name)),
+        () =>
+            open(folder, {
+                onSaveError: (name) => showSaveError(name),
+                onReplaced: (name) => showReplaced(name),
+            }),
         [open, folder],
     );
 

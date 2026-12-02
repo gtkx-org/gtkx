@@ -2,6 +2,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
@@ -55,7 +56,7 @@ const readNotes = async (folder: string): Promise<Note[]> => {
 };
 
 const writeNote = (folder: string, name: string, text: string): Promise<void> =>
-    writeFile(notePath(folder, name), text);
+    writeFileAtomic(notePath(folder, name), text);
 
 const exists = async (path: string): Promise<boolean> => {
     try {

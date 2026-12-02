@@ -30,7 +30,7 @@ Both actions need the open note's name and are disabled while no note is open. `
 
 Reading the ref doesn't re-render anything, so the window keeps the name in state:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,28,30-36,56-59,93-96,115-116,129,137-140,145} [src/components/window.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,28,30-36,70-73,107-110,129-130,143,151-154,159} [src/components/window.tsx]
 
 - [`onStateChange`](https://reactnavigation.org/docs/navigation-container/#onstatechange) runs after every navigation, and stores `openNoteName()` in `openName`. It doesn't run for the initial state, which is the list, so `openName` starts as `null`.
 - `WindowActions` receives `openName`, so opening and closing a note enables and disables both actions, and their menu items with them.
@@ -54,20 +54,18 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 `src/notes/files.ts` gains the file operations:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,79-116,142,147-148} [src/notes/files.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,80-117,143,148-149} [src/notes/files.ts]
 
 - Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first and fails instead. Unlike the `wx` flag in [Window actions](/tutorial/actions-menus-shortcuts#window-actions), the check and the rename are separate steps: a file that another program creates between them is still replaced. Node has no rename that refuses to replace.
 - `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files. GTKX turns GIO's async and finish pair into one method that returns a promise and rejects on failure. See [Async Operations](/guide/async-operations).
 - `isValidName` rejects an empty name, a name with whitespace at either end, a `/`, which would point into another folder, and a leading `.`, which hides the file from the note list.
 
-The store's `rename` and `trash` actions run these operations and update the list. The saver gains two methods for them:
+The store's `rename` and `trash` actions run these operations and update the list:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/note-saver.ts{31-35,54-58} [src/notes/note-saver.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{10-11,24,39-40,70,75,89,100-103,143-147,172-198} [src/notes/notes-store.ts]
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{4-11,26-27,107-133} [src/notes/notes-store.ts]
-
-- `settle` writes the note's pending save now and waits for it. Without it, a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) would write the old name after the rename or trash and bring the file back.
-- `forget` drops what the saver knows about the old name: the text it last wrote and whether its saves are failing. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.
+- `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write, which `write` now keeps in `writes`. Without it, that save would write the old name after the rename or trash and bring the file back.
+- `saved.delete` drops the text the app last wrote under the old name. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.
 - `rename` moves the note to its new key in the list and keeps its text and modification time.
 - `trash` keeps the note's text and resolves to a function that restores the note by writing the text back with `create`. [Undo from a toast](#undo-from-a-toast) calls it.
 

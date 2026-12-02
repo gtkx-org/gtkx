@@ -1,19 +1,29 @@
+import { debounce, type DebouncedFunction } from "es-toolkit";
 import { watch } from "node:fs";
 import { use } from "react";
 import { create } from "zustand";
-import { createNote, noteName, readNote, readNotes, renameNote, trashNote } from "./files.js";
+import { createNote, noteName, readNote, readNotes, renameNote, trashNote, writeNote } from "./files.js";
 import { type Note, toNote } from "./note.js";
-import { NoteSaver } from "./note-saver.js";
+
+const SAVE_DELAY_MS = 400;
 
 type NoteMap = ReadonlyMap<string, Note>;
 
-type OpenFolder = { path: string; saver: NoteSaver; signal: AbortSignal };
+type OpenFolder = {
+    path: string;
+    signal: AbortSignal;
+    saved: Map<string, string>;
+    save: DebouncedFunction<() => void>;
+    settle: (name: string) => Promise<void>;
+};
+
+type FolderEvents = { onSaveError: (name: string) => void; onReplaced: (name: string) => void };
 
 type NotesState = {
     folder: OpenFolder | null;
     read: Promise<void>;
     notes: NoteMap;
-    open: (path: string, onSaveError: (name: string) => void) => () => void;
+    open: (path: string, events: FolderEvents) => () => void;
     create: (name: string, text: string) => Promise<string | null>;
     edit: (name: string, text: string) => void;
     rename: (from: string, to: string) => Promise<string | null>;
@@ -43,16 +53,58 @@ const useNotesStore = create<NotesState>()((set, get) => ({
     folder: null,
     read: Promise.resolve(),
     notes: new Map(),
-    open: (path, onSaveError) => {
+    open: (path, { onSaveError, onReplaced }) => {
         const controller = new AbortController();
         const { signal } = controller;
-        const saver = new NoteSaver(path, onSaveError);
+        const saved = new Map<string, string>();
+        const writes = new Map<string, Promise<void>>();
+        const failing = new Set<string>();
+
+        const write = (name: string, text: string): void => {
+            saved.set(name, text);
+            const written = writeNote(path, name, text).then(
+                () => {
+                    failing.delete(name);
+                },
+                () => {
+                    if (saved.get(name) === text) {
+                        saved.delete(name);
+                    }
+                    if (!failing.has(name)) {
+                        failing.add(name);
+                        onSaveError(name);
+                    }
+                },
+            );
+            writes.set(name, written);
+        };
+
+        const save = debounce(() => {
+            for (const note of get().notes.values()) {
+                if (note.text !== saved.get(note.name)) {
+                    write(note.name, note.text);
+                }
+            }
+        }, SAVE_DELAY_MS);
+
+        const settle = async (name: string): Promise<void> => {
+            save.flush();
+            await writes.get(name);
+        };
 
         const refresh = async (name: string): Promise<void> => {
             const note = await readNote(path, name);
-            const isOwnWrite = note !== null && saver.isOwnWrite(name, note.text);
-            if (signal.aborted || saver.isPending(name) || isOwnWrite) {
+            if (signal.aborted || note?.text === saved.get(name)) {
                 return;
+            }
+            const current = get().notes.get(name);
+            if (current !== undefined && current.text !== saved.get(name) && current.text !== note?.text) {
+                onReplaced(name);
+            }
+            if (note === null) {
+                saved.delete(name);
+            } else {
+                saved.set(name, note.text);
             }
             set((state) => ({ notes: withNote(state.notes, name, note) }));
         };
@@ -68,22 +120,25 @@ const useNotesStore = create<NotesState>()((set, get) => ({
                     void refresh(name);
                 }
             });
+            for (const note of list) {
+                saved.set(note.name, note.text);
+            }
             set({ notes: new Map(list.map((note) => [note.name, note])) });
         };
 
-        set({ folder: { path, saver, signal }, read: load(), notes: new Map() });
+        set({ folder: { path, signal, saved, save, settle }, read: load(), notes: new Map() });
 
         return () => {
+            save.flush();
             controller.abort();
-            saver.flushAll();
             set({ folder: null });
         };
     },
     create: async (base, text) => {
-        const { path, saver, signal } = currentFolder(get());
+        const { path, signal, saved } = currentFolder(get());
         await get().read;
         const name = await createNote(path, base, text);
-        saver.remember(name, text);
+        saved.set(name, text);
         if (signal.aborted) {
             return null;
         }
@@ -92,14 +147,14 @@ const useNotesStore = create<NotesState>()((set, get) => ({
         return name;
     },
     edit: (name, text) => {
-        currentFolder(get()).saver.schedule(name, text);
         set((state) => ({ notes: withNote(state.notes, name, toNote(name, text, Date.now())) }));
+        currentFolder(get()).save();
     },
     rename: async (from, to) => {
-        const { path, saver, signal } = currentFolder(get());
-        await saver.settle(from);
+        const { path, signal, saved, settle } = currentFolder(get());
+        await settle(from);
         await renameNote(path, from, to);
-        saver.forget(from);
+        saved.delete(from);
         if (signal.aborted) {
             return null;
         }
@@ -113,11 +168,11 @@ const useNotesStore = create<NotesState>()((set, get) => ({
         return to;
     },
     trash: async (name) => {
-        const { path, saver, signal } = currentFolder(get());
+        const { path, signal, saved, settle } = currentFolder(get());
         const text = get().notes.get(name)?.text ?? "";
-        await saver.settle(name);
+        await settle(name);
         await trashNote(path, name);
-        saver.forget(name);
+        saved.delete(name);
         if (!signal.aborted) {
             set((state) => ({ notes: withNote(state.notes, name, null) }));
         }

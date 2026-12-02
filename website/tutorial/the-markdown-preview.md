@@ -57,7 +57,7 @@ The note screen, `src/components/note-screen.tsx`, puts the editor and the previ
 
 The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state lives in `NoteNavigation`, in `src/app.tsx`:
 
-<<< @/figures/tutorial/the-markdown-preview/src/app.tsx{10,13,26,60-67,69-71} [src/app.tsx]
+<<< @/figures/tutorial/the-markdown-preview/src/app.tsx{10,13,26,74-81,83-85} [src/app.tsx]
 
 - `headerEnd` puts the button at the end of the content pane's header bar; [Headers](/guide/navigation#headers) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#the-jsx-prop-model).
 - The `Note` screen takes a function as its child instead of `component`, so it can pass `preview` along with the navigator's props; see React Navigation's [Passing additional data](https://reactnavigation.org/docs/hello-react-navigation#passing-additional-data).
@@ -67,7 +67,7 @@ The toggle button that sets `preview` belongs in the note's header bar, which th
 
 Website relaunch links to another note with `[kickoff](<Meeting notes.md>)`. A link like that should open the note in the app. `src/notes/files.ts` gains `linkedNoteName`, which turns a link into a note name:
 
-<<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{20-30,70-77} [src/notes/files.ts]
+<<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31,71-78} [src/notes/files.ts]
 
 - [`GLib.Uri.peekScheme`](https://docs.gtk.org/glib/type_func.Uri.peek_scheme.html) returns `null` for a relative link, one without a scheme such as `https:`.
 - [`GLib.Uri.unescapeString`](https://docs.gtk.org/glib/type_func.Uri.unescape_string.html) decodes escapes such as `%20`, and returns `null` when the link escapes a `/`.
