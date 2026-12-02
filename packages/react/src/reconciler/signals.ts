@@ -2,7 +2,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
-import { type Dispatch, type HandlerRecord, isUncommitted, type SignalTarget } from "./node.js";
+import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, type SignalTarget } from "./node.js";
 import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
 
 type NotifyBinding = { property: string | null };
@@ -20,6 +20,7 @@ const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
 const retainedShutdownHandlers: Set<HandlerRecord> = new Set();
 let isFlushScheduled = false;
+let renderingDepth = 0;
 
 const isApplyingWrite = (): boolean => pendingWrites.length > 0;
 const canonicalName = (property: string): string => canonicalNames.getOrInsertComputed(property, toCamelIdentifier);
@@ -36,6 +37,21 @@ const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
 
 const applyWrite = <T>(property: string, write: () => T): T => runWrite(property, write);
 const applyMutation = <T>(write: () => T): T => runWrite(null, write);
+
+/**
+ * Runs `render`, the renderer's part of React's render phase, such as creating an instance or placing its first
+ * children. The signals that work makes the objects of the render's new elements emit reach their handlers before React
+ * commits them, as GTK setting up the items of a new list item factory does.
+ */
+const whileRendering = <T>(render: () => T): T => {
+    renderingDepth += 1;
+
+    try {
+        return render();
+    } finally {
+        renderingDepth -= 1;
+    }
+};
 
 const notifyBindingFor = (signal: string): NotifyBinding | null => {
     if (signal === NOTIFY_SIGNAL) {
@@ -231,8 +247,12 @@ const wrapHandler =
 
         const deliver = (): unknown => dispatch(() => invokeHandler(record, notify, args));
 
-        if (isUncommitted(record.owner)) {
-            return notify === null ? undefined : holdNotify(record, notify, args, deliver);
+        if (isUncommitted(record.owner) && notify !== null) {
+            return holdNotify(record, notify, args, deliver);
+        }
+
+        if (isUncommitted(record.owner) && (renderingDepth === 0 || !isFromCurrentRender(record.owner))) {
+            return undefined;
         }
 
         if (!record.isBlockable || !isApplyingWrite()) {
@@ -245,9 +265,10 @@ const wrapHandler =
 /**
  * Connects `handler` to `signal` under the key `prop`, reusing the native connection while the signal and object stay
  * the same. A blockable handler, the default for configured user-event signals, stays quiet while the renderer writes.
- * The handler of an element React has not committed is not called: its property notifications are held and delivered
- * after the commit that inserts the element, like those that placing children causes, and its other signals are not
- * reported. A render React abandons reports nothing.
+ * The handler of an element React has not committed is not called for property notifications, which are held and
+ * delivered after the commit that inserts the element, like those that placing children causes, nor for other signals,
+ * except those that the render creating the element makes its objects emit within {@link whileRendering}, so a render
+ * React abandons reports nothing once it ends.
  * With `isAfter`, the handler runs after the signal's default handler and every handler connected without it.
  */
 const connectHandler = (
@@ -338,5 +359,6 @@ export {
     isApplyingWrite,
     releaseNotifies,
     scheduleQueuedNotifies,
+    whileRendering,
     settleQueuedNotifies,
 };

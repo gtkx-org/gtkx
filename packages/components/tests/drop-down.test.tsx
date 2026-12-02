@@ -2,9 +2,10 @@ import type { ComboRowProps, DropDownProps, ListItem } from "@gtkx/components";
 import type { ReactNode, RefObject } from "react";
 import { ComboRow, DropDown } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwPreferencesGroup } from "@gtkx/jsx/adw";
+import { AdwApplication, AdwApplicationWindow, AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
-import { render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { rootElement } from "@gtkx/react";
+import { render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { valueItems } from "./helpers/list-fixtures.js";
@@ -421,5 +422,21 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 />,
             ),
         ).rejects.toThrow();
+    });
+});
+
+describe("a DropDown in an application window", () => {
+    it("keeps showing the selected item in its button while its popup is open", async () => {
+        await render(
+            <AdwApplication>
+                <AdwApplicationWindow title="Sources">
+                    <DropDown items={abcItems()} selectedId="b" />
+                </AdwApplicationWindow>
+            </AdwApplication>,
+            { container: rootElement },
+        );
+        await openDropDownList();
+        const button = await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON);
+        expect(await within(button).findByText("Second")).toBeVisible();
     });
 });
