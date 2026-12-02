@@ -27,7 +27,7 @@ Place a `GtkGLArea` inside your application's JSX tree. Its `onRender` handler r
 
 GTK presents the result as part of the surrounding widget tree. Returning `Gdk.EVENT_STOP` marks the render signal as handled. Like every signal handler, `onRender` also receives the area as its last argument (see the [JSX prop model](/guide/jsx-elements#the-jsx-prop-model)).
 
-For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.0.0/examples/gtk-demo/src/demos/opengl).
+For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples/gtk-demo/src/demos/opengl).
 
 ## Use the bindings
 

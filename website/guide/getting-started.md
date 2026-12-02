@@ -160,5 +160,5 @@ Run `npx gtkx upgrade` to move every GTKX package in the project to the newest r
 
 - [Tutorial](/tutorial/): build Notes, a Markdown notes app with file watching, search, tests, and packaging.
 - [JSX Elements](/guide/jsx-elements): how elements map props, signals and child slots to the native API.
-- [Examples](https://github.com/gtkx-org/gtkx/tree/v2.0.0/examples): complete apps, from Hello World to the GTK and Adwaita demos, run from the GTKX repository.
+- [Examples](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples): complete apps, from Hello World to the GTK and Adwaita demos, run from the GTKX repository.
 - [Discussions](https://github.com/gtkx-org/gtkx/discussions): ask questions and share what you build.

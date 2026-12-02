@@ -23,7 +23,7 @@ Release preparation runs only on request and never writes to `main`. The same wo
 | `specifier=2.0.0` | Prepare version 2.0.0, even without pending plans.                                                                                                                                            |
 | `preid=rc`        | Change the prerelease identifier, even without pending plans.                                                                                                                                 |
 
-The workflow versions all packages, sets the tutorial's `@gtkx/*` ranges to the new version, prepends release notes to `CHANGELOG.md`, and deletes consumed plans. It opens or refreshes `release/next` as the release bot, with a GitHub-signed commit. Preview those preparation steps locally without writing files:
+The workflow versions all packages, sets the `@gtkx/*` ranges of the tutorial and of its chapter snapshots to the new version, prepends release notes to `CHANGELOG.md`, and deletes consumed plans. It opens or refreshes `release/next` as the release bot, with a GitHub-signed commit. Preview those preparation steps locally without writing files:
 
 ```bash
 pnpm prepare-release --dry-run
@@ -32,6 +32,8 @@ pnpm prepare-release --dry-run
 The release GitHub App needs read and write access to contents and pull requests. Its credentials are the repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY`.
 
 For the first stable release, complete [documentation promotion](/contributing/documentation#promote-a-prerelease) on the prepared release branch before advancing `main`. Include website copy and root and package README updates so the tag contains stable commands, status, and documentation links. Version preparation does not update that prose or move pages; the website's version label follows the new `packages/create-gtkx` version on its own.
+
+For a later stable release, merge the release copy to `main` before running the workflow, so the tag contains it. Move the current version's `examplesRef` in `website/versions.json`, and the `tree/` and `blob/` links that its guide and tutorial pages pin to the previous tag, to the new tag, and update the release named in the root `README.md` and the tutorial introduction. The pinned links resolve once the tag exists.
 
 ## Review and advance main
 

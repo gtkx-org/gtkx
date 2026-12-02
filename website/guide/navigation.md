@@ -592,7 +592,7 @@ Without a tab from `onSetupMenu`, as when the same action runs from a shortcut, 
 
 libadwaita's `create-window` and `create-tab` signals expect an object before the handler returns, so the navigator creates native pages and views first and renders into them afterwards. Pass `onCreateWindow` to open a window for a tab dragged out: create an `Adw.TabView`, store it, and return it. Render the new window with its own `NavigationContainer` and a navigator that receives that view through the `view` prop; the transferred page becomes its initial route. A page dragged into another window is adopted by that navigator with its params, and its screen mounts again there, so keep tab state in params or an external store. `useTabView()` gives screens and header content the native view, `getPage(key)` and `transferTab(key, target)`.
 
-The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.0.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
+The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
 
 ## Nesting navigators
 

@@ -1,13 +1,9 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { releaseChangelog, releaseVersion } from "nx/release";
 import { prerelease } from "semver";
-
-type TutorialManifest = {
-    dependencies?: Record<string, string>;
-    devDependencies?: Record<string, string>;
-};
+import { syncTutorialManifests } from "./tutorial-manifests.ts";
 
 type VersionArguments = {
     preid?: string;
@@ -17,7 +13,6 @@ type VersionArguments = {
 const ROOT = join(import.meta.dirname, "../..");
 const VERSION_MANIFEST_PATH = join(ROOT, "packages/create-gtkx/package.json");
 const VERSION_PLANS_PATH = join(ROOT, ".nx/version-plans");
-const TUTORIAL_MANIFEST_PATH = join(ROOT, "tutorial/package.json");
 const GIT_OPTIONS = { stageChanges: false, gitCommit: false, gitTag: false, gitPush: false };
 
 const readVersion = (): string =>
@@ -66,25 +61,6 @@ const assertReleasableVersion = async (
     assertNamedPrerelease(preview.workspaceVersion);
 };
 
-const withSelfRanges = (ranges: Record<string, string>, version: string): Record<string, string> =>
-    Object.fromEntries(
-        Object.entries(ranges).map(([name, range]) => [name, name.startsWith("@gtkx/") ? `^${version}` : range]),
-    );
-
-const syncTutorialManifest = (version: string): void => {
-    const manifest = JSON.parse(readFileSync(TUTORIAL_MANIFEST_PATH, "utf8")) as TutorialManifest;
-
-    for (const collection of ["dependencies", "devDependencies"] as const) {
-        const ranges = manifest[collection];
-
-        if (ranges) {
-            manifest[collection] = withSelfRanges(ranges, version);
-        }
-    }
-
-    writeFileSync(TUTORIAL_MANIFEST_PATH, `${JSON.stringify(manifest, null, 4)}\n`);
-};
-
 const main = async (): Promise<void> => {
     const { values } = parseArgs({
         options: {
@@ -119,7 +95,7 @@ const main = async (): Promise<void> => {
     }
 
     if (!isDryRun) {
-        syncTutorialManifest(workspaceVersion);
+        syncTutorialManifests(ROOT, workspaceVersion);
     }
 
     await releaseChangelog({
