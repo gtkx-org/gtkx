@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type FormatOptions, format } from "oxfmt";
 
 const figuresDir = dirname(fileURLToPath(import.meta.url));
 const websiteDir = dirname(figuresDir);
@@ -39,35 +38,22 @@ const tutorialChapters = (): string[] => {
     return chapters.filter((chapter) => existsSync(join(snapshotsDir, chapter)));
 };
 
-type Oxfmtrc = FormatOptions & { overrides: { files: string[]; options: FormatOptions }[] };
-
-const figureFormatOptions = (): FormatOptions => {
-    const { overrides, ...options }: Oxfmtrc = JSON.parse(readFileSync(join(repositoryDir, ".oxfmtrc.json"), "utf8"));
-    const figures = overrides.find((override) => override.files.includes("website/figures/{guide,tutorial}/**"));
-    if (figures === undefined) {
-        throw new Error("Found no oxfmt override for website/figures in .oxfmtrc.json");
-    }
-
-    return { ...options, ...figures.options };
-};
-
 const chapters = tutorialChapters();
-const formatOptions = figureFormatOptions();
 const problems: string[] = [];
 
-const asSnapshot = async (file: string, text: string): Promise<string> => {
+const asSnapshot = (file: string, snapshot: string): string => {
+    const text = readFileSync(join(appDir, file), "utf8");
     if (file.includes("/fixtures/") || !/\.(tsx?|json)$/.test(file)) {
         return text;
     }
-    const { code, errors } = await format(file, text, formatOptions);
-    if (errors.length > 0) {
-        throw new Error(`oxfmt can't format tutorial/${file}: ${errors.map((error) => error.message).join("; ")}`);
-    }
 
-    return code;
+    return execFileSync(join(repositoryDir, "node_modules", ".bin", "oxfmt"), ["--stdin-filepath", snapshot], {
+        input: text,
+        encoding: "utf8",
+    });
 };
 
-const checkSources = async (): Promise<void> => {
+const checkSources = (): void => {
     const files = execFileSync("git", ["ls-files", "-z"], { cwd: appDir, encoding: "utf8" })
         .split("\0")
         .filter((file) => file !== "" && !UNSHOWN_FILES.has(file));
@@ -77,8 +63,8 @@ const checkSources = async (): Promise<void> => {
             problems.push(`tutorial/${file} is in no chapter snapshot; add it to one or to UNSHOWN_FILES`);
             continue;
         }
-        const expected = await asSnapshot(file, readFileSync(join(appDir, file), "utf8"));
-        if (readFileSync(join(snapshotsDir, chapter, file), "utf8") !== expected) {
+        const snapshot = join(snapshotsDir, chapter, file);
+        if (readFileSync(snapshot, "utf8") !== asSnapshot(file, snapshot)) {
             problems.push(`figures/tutorial/${chapter}/${file} differs from tutorial/${file}`);
         }
     }
@@ -97,9 +83,7 @@ const extractCatalogs = (chapter: string, domain: string): string => {
         join(projectDir, "gtkx.config.ts"),
         `export default { applicationId: ${JSON.stringify(domain)}, codegen: false };\n`,
     );
-    execFileSync(join(websiteDir, "node_modules", ".bin", "gtkx"), ["codegen", "--cwd", projectDir], {
-        stdio: "ignore",
-    });
+    execFileSync(join(websiteDir, "node_modules", ".bin", "gtkx"), ["codegen", "--cwd", projectDir]);
 
     return join(projectDir, "po");
 };
@@ -130,7 +114,7 @@ const checkCatalogs = (): void => {
     }
 };
 
-await checkSources();
+checkSources();
 checkCatalogs();
 
 if (problems.length > 0) {
