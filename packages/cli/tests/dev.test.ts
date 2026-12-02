@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
@@ -1157,10 +1157,12 @@ describe("gtkx dev", () => {
             const topEdgePixel = (widget) => {
                 const snapshot = new Gtk.Snapshot();
                 new Gtk.WidgetPaintable({ widget }).snapshot(snapshot, widget.getWidth(), widget.getHeight());
+                const node = snapshot.toNode();
+                if (node === null) return null;
                 const renderer = new Gsk.CairoRenderer();
                 renderer.realizeForDisplay(widget.getDisplay());
                 const area = Graphene.Rect.alloc().init(Math.floor(widget.getWidth() / 2), 0, 1, 1);
-                const texture = renderer.renderTexture(snapshot.toNode(), area);
+                const texture = renderer.renderTexture(node, area);
                 renderer.unrealize();
                 const downloader = Gdk.TextureDownloader.new(texture);
                 downloader.setFormat(Gdk.MemoryFormat.R8G8B8A8);
@@ -1402,7 +1404,9 @@ describe("gtkx dev", () => {
                 await expect.poll(() => status().edge).toEqual(outlineColor);
                 frontend.send("clearHostInstanceHighlight");
                 await expect.poll(() => status().classes).toEqual(plain);
-                expect(status().edge).not.toEqual(outlineColor);
+                await expect
+                    .poll(() => status().edge)
+                    .toSatisfy((edge: number[] | null) => edge !== null && !isDeepStrictEqual(edge, outlineColor));
 
                 project.write("press", "Second");
                 await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
