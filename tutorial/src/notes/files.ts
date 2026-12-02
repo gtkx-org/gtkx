@@ -2,6 +2,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import { access, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { Writer } from "steno";
 import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
@@ -54,8 +55,7 @@ const readNotes = async (folder: string): Promise<Note[]> => {
     return notes.filter((note) => note !== null);
 };
 
-const writeNote = (folder: string, name: string, text: string): Promise<void> =>
-    writeFile(notePath(folder, name), text);
+const noteWriter = (folder: string, name: string): Writer => new Writer(notePath(folder, name));
 
 const exists = async (path: string): Promise<boolean> => {
     try {
@@ -110,9 +110,9 @@ export {
     isValidName,
     linkedNoteName,
     noteName,
+    noteWriter,
     readNote,
     readNotes,
     renameNote,
     trashNote,
-    writeNote,
 };

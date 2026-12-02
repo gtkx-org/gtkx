@@ -17,7 +17,6 @@ src/editor/note-link-provider.ts
 src/index.tsx
 src/navigation.ts
 src/notes/files.ts
-src/notes/note-saver.ts
 src/notes/note.ts
 src/notes/notes-store.ts
 src/preview/markdown-preview.tsx
