@@ -16,7 +16,7 @@ import {
     AdwSwitchRow,
 } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkLabel, GtkPaned, GtkStringList, GtkWindow } from "@gtkx/jsx/gtk";
-import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -287,8 +287,10 @@ const SwitchRow = ({ active }: { active?: boolean }): ReactNode => (
 
 type PanedWindowProps = { width: number; position: number; resizeStartChild?: boolean };
 
+// GDK gives a resizable window the size of every configure the compositor sends, including one that answers an earlier
+// resize, so the window is not resizable and keeps the size its defaultWidth asks for.
 const PanedWindow = ({ width, position, resizeStartChild = true }: PanedWindowProps): ReactNode => (
-    <GtkWindow defaultWidth={width} defaultHeight={200}>
+    <GtkWindow defaultWidth={width} defaultHeight={200} resizable={false}>
         <GtkPaned
             ref={panedRef}
             position={position}
@@ -299,13 +301,26 @@ const PanedWindow = ({ width, position, resizeStartChild = true }: PanedWindowPr
     </GtkWindow>
 );
 
+const allocation = (paned: Gtk.Paned, width: number): Promise<void> => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const handlerId = paned.connect("notify::max-position", () => {
+        if (paned.getWidth() === width) {
+            paned.disconnect(handlerId);
+            resolve();
+        }
+    });
+
+    return promise;
+};
+
 const resizePanedWindow = async (
     rerender: (element: ReactNode) => Promise<void>,
     props: PanedWindowProps,
 ): Promise<number> => {
-    await rerender(<PanedWindow {...props} />);
     const paned = mounted(panedRef);
-    await waitFor(() => expect(paned.getWidth()).toBe(props.width));
+    const allocated = allocation(paned, props.width);
+    await rerender(<PanedWindow {...props} />);
+    await allocated;
     await frames(paned, 5);
 
     return paned.getPosition();
