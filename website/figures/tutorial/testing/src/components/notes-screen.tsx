@@ -15,7 +15,7 @@ import {
     GtkShortcutTrigger,
 } from "@gtkx/jsx/gtk";
 import type { SplitViewScreenProps } from "@gtkx/navigation";
-import { useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { type RootParamList, useOpenNoteName } from "../navigation.js";
 import type { Note } from "../notes/note.js";
 import { useNotes } from "../notes/notes-store.js";
@@ -75,7 +75,11 @@ const NoteRow = ({ note }: { note: Note }) => (
     </GtkBox>
 );
 
-const FocusShortcut = ({ target }: { target: Gtk.Widget | null }) => (
+const FocusShortcut = ({
+    target,
+}: {
+    target: RefObject<Gtk.Widget | null>;
+}) => (
     <GtkShortcutController
         scope={Gtk.ShortcutScope.GLOBAL}
         shortcuts={
@@ -83,7 +87,7 @@ const FocusShortcut = ({ target }: { target: Gtk.Widget | null }) => (
                 trigger={<GtkShortcutTrigger accelerator="<Control>f" />}
                 action={
                     <GtkCallbackAction
-                        callback={() => target?.grabFocus() ?? false}
+                        callback={() => target.current?.grabFocus() ?? false}
                     />
                 }
             />
@@ -111,9 +115,7 @@ const NotesScreen = ({
     const openName = useOpenNoteName();
     const [query, setQuery] = useState("");
     const [selectedTag, setSelectedTag] = useState(ALL_NOTES);
-    const [searchEntry, setSearchEntry] = useState<Gtk.SearchEntry | null>(
-        null,
-    );
+    const searchEntry = useRef<Gtk.SearchEntry | null>(null);
     const matches = useSearchWorker(notes, query.trim());
 
     if (notes.size === 0) {
@@ -155,7 +157,7 @@ const NotesScreen = ({
                 marginEnd={6}
             >
                 <GtkSearchEntry
-                    ref={setSearchEntry}
+                    ref={searchEntry}
                     accessibleLabel={t("Search Notes")}
                     placeholderText={t("Search notes")}
                     text={query}

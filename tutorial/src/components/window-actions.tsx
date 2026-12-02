@@ -1,6 +1,6 @@
 import { useToast } from "@gtkx/components";
 import * as GLib from "@gtkx/gi/glib";
-import { t } from "@gtkx/i18n";
+import { useTranslation } from "@gtkx/i18n";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import { useSetting } from "@gtkx/react";
 import { closeNoteIfOpen, openNote } from "../navigation.js";
@@ -11,6 +11,7 @@ import type { Dialog } from "./dialogs.js";
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const useNoteCommands = () => {
+    const { t } = useTranslation();
     const create = useNotesStore((state) => state.create);
     const rename = useNotesStore((state) => state.rename);
     const trash = useNotesStore((state) => state.trash);

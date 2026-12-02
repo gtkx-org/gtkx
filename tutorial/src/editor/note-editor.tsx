@@ -5,24 +5,20 @@ import { useTranslation } from "@gtkx/i18n";
 import { GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { useProperty } from "@gtkx/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { NoteLinkProvider } from "./note-link-provider.js";
 
 const markdown = GtkSource.LanguageManager.getDefault().getLanguage("markdown");
 
 const useLinkCompletion = (view: GtkSource.View | null, linkTargets: readonly string[]): void => {
-    const latestTargets = useRef(linkTargets);
-
-    useEffect(() => {
-        latestTargets.current = linkTargets;
-    }, [linkTargets]);
+    const noteNames = useEffectEvent(() => linkTargets);
 
     useEffect(() => {
         if (view === null) {
             return;
         }
         const provider = new NoteLinkProvider();
-        provider.noteNames = () => latestTargets.current;
+        provider.noteNames = () => noteNames();
         const completion = view.getCompletion();
         completion.selectOnShow = true;
         completion.addProvider(provider);

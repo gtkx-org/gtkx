@@ -34,7 +34,7 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 The window reads the color scheme and saves its size, and the navigation opens the folder the settings name:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,58,73-74,106,116,129-130,134-145,149,155,159,165,172,175-179} [src/components/window.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,58,73-74,106,116,129,133-144,148,154,158,169,172-176} [src/components/window.tsx]
 
 - `Window` reads `color-scheme`, and `NoteNavigation` reads `folder`, with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
 - The effect in `Window` applies the color scheme with [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html). Every Adwaita widget follows it, and so do media queries in the app's own styles. See [Follow appearance preferences](/guide/css#follow-appearance-preferences).
@@ -66,7 +66,7 @@ The preview state moves from the window to the `preview` key, so a note opens th
 
 <<< @/figures/tutorial/preferences-and-theming/src/components/note-screen.tsx{6,12,14,16,20} [src/components/note-screen.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,24-28,31,35,46,56,65,67,95,99-102} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,25-29,32,36,47,57,66,68,96,100-103} [src/components/window-actions.tsx]
 
 - `onChangeState` writes the key instead of the window's state, and the toggle button follows the action as before.
 - With no state left to pass down, `NoteScreen` becomes the screen's `component` instead of a render callback, which keeps the optimizations that React Navigation [drops for render callbacks](https://reactnavigation.org/docs/hello-react-navigation/#passing-additional-data).
@@ -77,13 +77,13 @@ The preview state moves from the window to the `preview` key, so a note opens th
 
 The `win.preferences` action shows the preferences dialog. The main menu and the shortcuts dialog list it:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/main-menu.tsx{20-23} [src/components/main-menu.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/main-menu.tsx{26-29} [src/components/main-menu.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/shortcuts.tsx{12-15} [src/components/shortcuts.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/shortcuts.tsx{17-20} [src/components/shortcuts.tsx]
 
-The `Dialog` union gains a `preferences` kind, and `Dialogs` passes the window's `onError` to the dialog:
+The `Dialog` union gains a `preferences` kind:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/dialogs.tsx{2,10,17,20,28-30} [src/components/dialogs.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/dialogs.tsx{2,10,26-28} [src/components/dialogs.tsx]
 
 `src/components/preferences.tsx` holds the dialog:
 
@@ -92,7 +92,7 @@ The `Dialog` union gains a `preferences` kind, and `Dialogs` passes the window's
 - [`AdwPreferencesDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.PreferencesDialog.html) holds pages of grouped rows. Notes has one page, with an Appearance group and a Storage group. `onClosed` clears the dialog state, as for the other dialogs. See [Dialogs](/guide/modals-and-portals#dialogs).
 - `ComboRow` from `@gtkx/components` renders the Style row. `selectedId` shows the key's value, and `onSelectionChanged` writes the chosen one, which the window's effect then applies. The ID arrives as `string | null`, and `toColorScheme` checks it against the schema's choices without a cast. See [DropDown](/guide/components#dropdown).
 - `FolderRow` keeps a `GtkFileDialog` in state through a portal and awaits its `selectFolder`, as [Awaiting async operations](/guide/async-operations#awaiting-async-operations) shows. `useParentWindow` returns the Notes window, so the file dialog opens over it. See [Finding the parent window](/guide/modals-and-portals#finding-the-parent-window).
-- Closing the file dialog rejects with `Gtk.DialogError.DISMISSED`, which `isDismissal` ignores. Other failures reach the window's error toast through `onError`. A folder without a local path, for which `getPath` returns `null`, is ignored.
+- Closing the file dialog rejects with `Gtk.DialogError.DISMISSED`, which `isDismissal` ignores. `FolderRow` shows any other failure itself, with the `showError` toast from `useNoteCommands`, so no callback has to pass through the window and `Dialogs`. A folder without a local path, for which `getPath` returns `null`, is ignored.
 - Once a folder is chosen, a second button sets the key back to empty, which returns to the default folder.
 - The row's subtitle shows the folder in use. `displayFolder`, a new function in `src/notes/files.ts`, writes the home folder as `~`:
 

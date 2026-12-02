@@ -1,7 +1,7 @@
 import { ComboRow } from "@gtkx/components";
 import type * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { t } from "@gtkx/i18n";
+import { useTranslation } from "@gtkx/i18n";
 import {
     AdwActionRow,
     AdwPreferencesDialog,
@@ -18,13 +18,16 @@ import {
 import { useState } from "react";
 import { defaultFolder, displayFolder } from "../notes/files.js";
 import { colorSchemeItems, schema, toColorScheme } from "../settings.js";
+import { useNoteCommands } from "./window-actions.js";
 
 const isDismissal = (error: unknown): boolean =>
     error instanceof Gtk.DialogError &&
     (error.code === Gtk.DialogError.DISMISSED ||
         error.code === Gtk.DialogError.CANCELLED);
 
-const FolderRow = ({ onError }: { onError: (error: unknown) => void }) => {
+const FolderRow = () => {
+    const { t } = useTranslation();
+    const { showError } = useNoteCommands();
     const parentWindow = useParentWindow();
     const [folder, setFolder] = useSetting(schema, "folder");
     const [dialog, setDialog] = useState<Gtk.FileDialog | null>(null);
@@ -35,7 +38,7 @@ const FolderRow = ({ onError }: { onError: (error: unknown) => void }) => {
             file = await fileDialog.selectFolder(parentWindow);
         } catch (error) {
             if (!isDismissal(error)) {
-                onError(error);
+                showError(error);
             }
 
             return;
@@ -90,12 +93,10 @@ const FolderRow = ({ onError }: { onError: (error: unknown) => void }) => {
     );
 };
 
-type PreferencesProps = {
-    onClose: () => void;
-    onError: (error: unknown) => void;
-};
+type PreferencesProps = { onClose: () => void };
 
-const Preferences = ({ onClose, onError }: PreferencesProps) => {
+const Preferences = ({ onClose }: PreferencesProps) => {
+    const { t } = useTranslation();
     const [colorScheme, setColorScheme] = useSetting(schema, "color-scheme");
 
     return (
@@ -118,7 +119,7 @@ const Preferences = ({ onClose, onError }: PreferencesProps) => {
                     />
                 </AdwPreferencesGroup>
                 <AdwPreferencesGroup title={t("Storage")}>
-                    <FolderRow onError={onError} />
+                    <FolderRow />
                 </AdwPreferencesGroup>
             </AdwPreferencesPage>
         </AdwPreferencesDialog>

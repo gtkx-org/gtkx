@@ -16,7 +16,7 @@ import { MainMenu } from "./main-menu.js";
 import { NoteMenu, PreviewToggle } from "./note-menu.js";
 import { NoteScreen } from "./note-screen.js";
 import { NotesScreen, NotesTitle } from "./notes-screen.js";
-import { useNoteCommands, WindowActions } from "./window-actions.js";
+import { WindowActions } from "./window-actions.js";
 
 const NoteNavigation = ({ onOpenNameChange }: { onOpenNameChange: (name: string | null) => void }) => {
     const { t } = useTranslation();
@@ -94,7 +94,6 @@ const NoteNavigation = ({ onOpenNameChange }: { onOpenNameChange: (name: string 
 
 const NotesWindow = ({ toastOverlayRef }: { toastOverlayRef: RefObject<Adw.ToastOverlay | null> }) => {
     const { t } = useTranslation();
-    const { renameNote, showError } = useNoteCommands();
     const [window, setWindow] = useState<Adw.ApplicationWindow | null>(null);
     const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
     const [openName, setOpenName] = useState<string | null>(null);
@@ -114,12 +113,7 @@ const NotesWindow = ({ toastOverlayRef }: { toastOverlayRef: RefObject<Adw.Toast
             <AdwToastOverlay ref={toastOverlayRef}>
                 <NoteNavigation onOpenNameChange={setOpenName} />
             </AdwToastOverlay>
-            <Dialogs
-                dialog={dialog}
-                onClose={() => setDialog({ kind: "none" })}
-                onRename={(from, to) => void renameNote(from, to)}
-                onError={showError}
-            />
+            <Dialogs dialog={dialog} onClose={() => setDialog({ kind: "none" })} />
         </AdwApplicationWindow>
     );
 };

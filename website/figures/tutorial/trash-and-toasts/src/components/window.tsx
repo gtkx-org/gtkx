@@ -25,7 +25,7 @@ import { MainMenu } from "./main-menu.js";
 import { NoteMenu, PreviewToggle } from "./note-menu.js";
 import { NoteScreen } from "./note-screen.js";
 import { NotesScreen, NotesTitle } from "./notes-screen.js";
-import { useNoteCommands, WindowActions } from "./window-actions.js";
+import { WindowActions } from "./window-actions.js";
 
 const NoteNavigation = ({
     preview,
@@ -126,7 +126,6 @@ const NotesWindow = ({
 }) => {
     const { t } = useTranslation();
     const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
-    const { renameNote } = useNoteCommands();
     const [openName, setOpenName] = useState<string | null>(null);
     const [preview, setPreview] = useState(false);
 
@@ -156,7 +155,6 @@ const NotesWindow = ({
             <Dialogs
                 dialog={dialog}
                 onClose={() => setDialog({ kind: "none" })}
-                onRename={(from, to) => void renameNote(from, to)}
             />
         </AdwApplicationWindow>
     );

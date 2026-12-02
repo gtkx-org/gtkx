@@ -19,7 +19,7 @@ F2 renames the open note, and the shortcuts dialog lists the key:
 
 <<< @/figures/tutorial/trash-and-toasts/src/app.tsx{11} [src/app.tsx]
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/shortcuts.tsx{23-26} [src/components/shortcuts.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/shortcuts.tsx{29-32} [src/components/shortcuts.tsx]
 
 Both actions need the open note's name and are disabled while no note is open. `useOpenNoteName` from [Select the open note](/tutorial/the-note-editor#select-the-open-note) can't provide it: a hook reads navigation state only inside `NavigationContainer`, and the window that declares the actions sits outside it. `src/navigation.ts` gains functions that read the route through the container ref instead:
 
@@ -30,12 +30,11 @@ Both actions need the open note's name and are disabled while no note is open. `
 
 Reading the ref doesn't re-render anything, so the window keeps the name in state:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,28,30-36,70-73,107-110,129-130,143,151-154,159} [src/components/window.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,30-36,70-73,107-110,129,142,150-153} [src/components/window.tsx]
 
 - [`onStateChange`](https://reactnavigation.org/docs/navigation-container/#onstatechange) runs after every navigation, and stores `openNoteName()` in `openName`. It doesn't run for the initial state, which is the list, so `openName` starts as `null`.
 - `WindowActions` receives `openName`, so opening and closing a note enables and disables both actions, and their menu items with them.
 - The note screen's `headerEnd` holds both buttons from `note-menu.tsx`.
-- `NotesWindow` calls `useNoteCommands` for `renameNote` and passes it to the dialogs. [Undo from a toast](#undo-from-a-toast) shows the command.
 
 Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 
@@ -43,12 +42,13 @@ Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 
 - `draft` holds the entry's text and starts as the current name. `onChanged` updates it on every keystroke.
 - `canRename` enables the Rename response only for a name that is new, valid and not taken by another note. `isTaken` selects from the store whether a note already has the draft name, and `isValidName` is in [Move to the trash](#move-to-the-trash).
+- Picking Rename calls the `renameNote` command from `useNoteCommands`, which [Undo from a toast](#undo-from-a-toast) shows. The dialog renames the note itself, so the window doesn't have to pass a callback through `Dialogs`.
 - `defaultResponse` with the entry's `activatesDefault` makes Enter pick Rename, and `closeResponse` makes Escape pick Cancel. Either way `onResponse` runs and calls `onClose`, which unmounts the dialog. See [Dialogs](/guide/modals-and-portals#dialogs).
 - `SUGGESTED` gives Rename the accent color. [`AdwAlertDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.AlertDialog.html) lists the other response appearances.
 
 The `Dialog` union gains a `rename` kind that carries the note's name, and `Dialogs` renders `RenameDialog` for it:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/dialogs.tsx{2,5-9,14,17,25-33} [src/components/dialogs.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/dialogs.tsx{2,5-9,24-26} [src/components/dialogs.tsx]
 
 ## Move to the trash
 
@@ -73,7 +73,7 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 `useNoteCommands` gains the commands that the dialog and the actions run:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,14-15,26-42,46-48,53,60,65,71-88,109} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,15-16,27-43,47-49,54,61,66,71-88,110} [src/components/window-actions.tsx]
 
 - `renameNote` opens the note under its new name once the file is renamed. A failure, such as a name another program took after the dialog checked it, shows in a toast.
 - The `trashNote` command closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
