@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 11:14+0100\n"
+"POT-Creation-Date: 2026-12-02 11:19+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -213,7 +213,7 @@ msgstr "Aucune note sélectionnée"
 msgid "New Note (Ctrl+N)"
 msgstr "Nouvelle note (Ctrl+N)"
 
-#: src/editor/note-editor.tsx:44
+#: src/editor/note-editor.tsx:43
 msgid "Note text"
 msgstr "Texte de la note"
 
