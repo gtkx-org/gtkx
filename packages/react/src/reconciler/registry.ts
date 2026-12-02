@@ -42,7 +42,11 @@ type ElementBehavior<T extends GObject.Object = GObject.Object> = {
     create?: (props: Props) => GObject.Object;
     /** Places a child, claiming it by returning anything other than `undefined`. */
     attach?: (object: T, child: GObject.Object, info: PlaceInfo) => unknown;
-    /** Moves an already-attached child; without it, the whole slot is detached and re-attached in order. */
+    /**
+     * Moves an already-attached child. Without it, the moved child and the children after it, or the children
+     * after a child inserted before the end, are detached and re-attached in order, and the widget among them
+     * that held the focus takes it back.
+     */
     reorder?: (object: T, child: GObject.Object, info: PlaceInfo) => unknown;
     /** Removes a child this behavior attached. */
     detach?: (object: T, child: GObject.Object, info: DetachInfo) => void;

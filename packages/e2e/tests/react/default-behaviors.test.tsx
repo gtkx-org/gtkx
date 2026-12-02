@@ -64,7 +64,7 @@ import {
     GtkWindowHandle,
 } from "@gtkx/jsx/gtk";
 import { typeFromName } from "@gtkx/runtime";
-import { render, screen, waitFor } from "@gtkx/testing";
+import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, Suspense, use } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ItemFactory } from "../helpers/list-view-render.js";
@@ -290,6 +290,20 @@ describe("default child adapters", () => {
         await rerender(wrap(["B", "C", "A"]));
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "C" })).toAppearBefore(moved);
         expect(moved).toHaveFocus();
+    });
+
+    it.each([
+        { name: "GtkListBox", wrap: (children: ReactNode) => <GtkListBox>{children}</GtkListBox> },
+        { name: "GtkFlowBox", wrap: (children: ReactNode) => <GtkFlowBox>{children}</GtkFlowBox> },
+    ])("keeps the typed text of a moved $name child unselected", async ({ wrap: container }) => {
+        const wrap = (names: string[]) =>
+            container(names.map((name) => <GtkSearchEntry key={name} accessibleLabel={name} />));
+        const { rerender } = await render(wrap(["A", "B"]));
+        const moved = screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "A" });
+        await userEvent.type(moved, "Ada");
+        await rerender(wrap(["B", "A"]));
+        expect(moved).toHaveFocus();
+        expect(moved).not.toHaveSelection();
     });
 });
 

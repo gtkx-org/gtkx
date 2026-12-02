@@ -3,6 +3,7 @@ import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, TYPE_INVALID, typeIsA, typeName, typeParent } from "@gtkx/runtime";
 import { isDeepEqual, pickBy } from "@gtkx/utils";
+import { keepingFocus } from "./focus.js";
 import { typeInfoFor } from "./metadata.js";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import { applyWrite } from "./signals.js";
@@ -385,12 +386,6 @@ const indexedSlot = <P extends IndexedChildHost<C>, C extends GObject.Object>(
         },
     });
 
-const focusWithin = (widget: Gtk.Widget): Gtk.Widget | null => {
-    const focus = widget.getRoot()?.getFocus() ?? null;
-
-    return focus === widget || focus?.isAncestor(widget) === true ? focus : null;
-};
-
 const rowHooks = <P extends RowHost>(
     rowClass: RowClass,
     add: (parent: P, row: Gtk.Widget, index: number) => unknown,
@@ -410,10 +405,10 @@ const rowSlot = <P extends RowHost & IndexedChildHost<Gtk.Widget>>(rowClass: Row
         ...rowHooks<P>(rowClass, (parent, row, index) => parent.insert(row, index)),
         reorder: (parent, _child, info) => {
             const row = info.adopted as Gtk.Widget;
-            const focus = focusWithin(row);
-            parent.remove(row);
-            parent.insert(row, info.index);
-            focus?.grabFocus();
+            keepingFocus([row], () => {
+                parent.remove(row);
+                parent.insert(row, info.index);
+            });
 
             return row;
         },

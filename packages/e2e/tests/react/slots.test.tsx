@@ -46,6 +46,27 @@ const mountedRef = <T,>(ref: RefObject<T | null>): T => {
     return widget;
 };
 
+const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
+    await act(
+        () =>
+            new Promise<void>((resolve) => {
+                let remaining = count;
+
+                widget.addTickCallback(() => {
+                    remaining -= 1;
+
+                    if (remaining > 0) {
+                        return true;
+                    }
+
+                    resolve();
+
+                    return false;
+                });
+            }),
+    );
+};
+
 const expectPanedStartChild = async (label: string) => {
     const panedRef = createRef<Gtk.Paned>();
     const labelRef = createRef<Gtk.Label>();
@@ -917,6 +938,32 @@ describe("render - ContainerProp", () => {
             expect(queries.queryByText("Label C")).toBeNull();
             expect(queries.queryByText("Row D")).toBeNull();
             expect(queries.getByText("Row B")).toBeRooted();
+        });
+
+        it.each([
+            { change: "a row inserted before it", titles: ["Inserted", "Name", "Email"] },
+            { change: "a reorder", titles: ["Email", "Name"] },
+        ])("keeps the focus of an entry row across $change", async ({ titles }) => {
+            const nameRef = createRef<Adw.EntryRow>();
+
+            function App({ titles }: { titles: string[] }) {
+                return (
+                    <AdwExpanderRow expanded title="Account">
+                        {titles.map((title) => (
+                            <AdwEntryRow key={title} ref={title === "Name" ? nameRef : null} title={title} />
+                        ))}
+                    </AdwExpanderRow>
+                );
+            }
+
+            const { rerender } = await render(<App titles={["Name", "Email"]} />);
+            const text = within(mountedRef(nameRef)).getByRole(Gtk.AccessibleRole.TEXT_BOX);
+            await userEvent.type(text, "Ada");
+            expect(text).toHaveFocus();
+            await rerender(<App titles={titles} />);
+            await frames(text, 2);
+            expect(text).toHaveFocus();
+            expect(text).not.toHaveSelection();
         });
 
         it("adds action widgets to ExpanderRow", async () => {

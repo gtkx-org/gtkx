@@ -12,6 +12,7 @@ import {
     writeNamedChild,
 } from "./apply-props.js";
 import { claimingSlot, holdsOneChild, slotAccepting, slotAcceptsType } from "./behaviors.js";
+import { keepingFocus } from "./focus.js";
 import { isKnownProp, propertiesAccepting, typeInfoFor } from "./metadata.js";
 import {
     DEFAULT_SLOT,
@@ -392,15 +393,23 @@ const detachEntry = (
     }
 };
 
-const rebuild = (parent: ElementNode, entries: PlacedChild[]): void => {
-    for (const [index, entry] of entries.entries()) {
-        detachEntry(parent, entry, 0, entries.slice(index + 1), false);
-    }
+const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
+    [entry.adopted, entry.object].filter((object) => object instanceof Gtk.Widget);
 
-    for (const [index, entry] of entries.entries()) {
-        entry.behavior = null;
-        attachEntry(parent, entry, index, siblingAt(entries, index));
-    }
+const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], start: number): void => {
+    const kept = entries.slice(0, start);
+    const rebuilt = entries.slice(start);
+
+    keepingFocus(rebuilt.flatMap(placedWidgets), () => {
+        for (const [offset, entry] of rebuilt.entries()) {
+            detachEntry(parent, entry, start, [...kept, ...rebuilt.slice(offset + 1)], false);
+        }
+
+        for (const [offset, entry] of rebuilt.entries()) {
+            entry.behavior = null;
+            attachEntry(parent, entry, start + offset, siblingAt(entries, start + offset));
+        }
+    });
 };
 
 const getPosition = (entries: PlacedChild[], before: PlaceableNode | null): number =>
@@ -412,7 +421,7 @@ const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[
     const isCannotReorderInPlace = entry.behavior !== null && entry.behavior.reorder === undefined;
 
     if (isInsertedBeforeEnd && isCannotReorderInPlace) {
-        rebuild(parent, entries);
+        rebuildFrom(parent, entries, index + 1);
     }
 };
 
@@ -421,7 +430,7 @@ const moveEntry = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild
     const reorder = behavior?.reorder;
 
     if (behavior === null || reorder === undefined) {
-        rebuild(parent, entries);
+        rebuildFrom(parent, entries, index);
 
         return;
     }
