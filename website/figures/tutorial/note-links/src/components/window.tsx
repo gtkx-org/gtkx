@@ -1,25 +1,15 @@
-import { ToastProvider, useToast } from "@gtkx/components";
-import * as Adw from "@gtkx/gi/adw";
+import { ToastOverlay, ToastProvider, useToast } from "@gtkx/components";
+import type * as Adw from "@gtkx/gi/adw";
 import { useTranslation } from "@gtkx/i18n";
-import {
-    AdwApplicationWindow,
-    AdwStatusPage,
-    AdwToastOverlay,
-} from "@gtkx/jsx/adw";
+import { AdwApplicationWindow, AdwStatusPage } from "@gtkx/jsx/adw";
 import { GtkButton } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit, useBindSetting, useSetting } from "@gtkx/react";
-import {
-    type RefObject,
-    useEffect,
-    useEffectEvent,
-    useRef,
-    useState,
-} from "react";
-import { navigationRef, openNoteName, Split } from "../navigation.js";
+import { useEffect, useEffectEvent, useState } from "react";
+import { navigationRef, Split } from "../navigation.js";
 import { defaultFolder } from "../notes/files.js";
 import { useNotesStore } from "../notes/notes-store.js";
-import { COLOR_SCHEMES, schema } from "../settings.js";
+import { schema } from "../settings.js";
 import { type Dialog, Dialogs } from "./dialogs.js";
 import { FolderBoundary } from "./folder-boundary.js";
 import { MainMenu } from "./main-menu.js";
@@ -28,11 +18,7 @@ import { NoteScreen } from "./note-screen.js";
 import { NotesScreen, NotesTitle } from "./notes-screen.js";
 import { WindowActions } from "./window-actions.js";
 
-const NoteNavigation = ({
-    onOpenNameChange,
-}: {
-    onOpenNameChange: (name: string | null) => void;
-}) => {
+const NoteNavigation = () => {
     const { t } = useTranslation();
     const { show } = useToast();
     const [folderSetting] = useSetting(schema, "folder");
@@ -62,7 +48,6 @@ const NoteNavigation = ({
             timeout: 0,
         });
     });
-    const reportOpenName = () => onOpenNameChange(openNoteName());
 
     useEffect(
         () =>
@@ -76,11 +61,7 @@ const NoteNavigation = ({
 
     return (
         <FolderBoundary folder={folder}>
-            <NavigationContainer
-                ref={navigationRef}
-                onReady={reportOpenName}
-                onStateChange={reportOpenName}
-            >
+            <NavigationContainer ref={navigationRef}>
                 <Split.Navigator
                     collapseCondition="max-width: 500sp"
                     sidebarWidthFraction={0.3}
@@ -128,15 +109,10 @@ const NoteNavigation = ({
     );
 };
 
-const NotesWindow = ({
-    toastOverlayRef,
-}: {
-    toastOverlayRef: RefObject<Adw.ToastOverlay | null>;
-}) => {
+const Window = () => {
     const { t } = useTranslation();
     const [window, setWindow] = useState<Adw.ApplicationWindow | null>(null);
     const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
-    const [openName, setOpenName] = useState<string | null>(null);
 
     useBindSetting({
         schema,
@@ -152,40 +128,23 @@ const NotesWindow = ({
     });
 
     return (
-        <AdwApplicationWindow
-            ref={setWindow}
-            title={t("Notes")}
-            widthRequest={360}
-            heightRequest={294}
-            onCloseRequest={() => quit()}
-            actions={
-                <WindowActions openName={openName} onShowDialog={setDialog} />
-            }
-        >
-            <AdwToastOverlay ref={toastOverlayRef}>
-                <NoteNavigation onOpenNameChange={setOpenName} />
-            </AdwToastOverlay>
-            <Dialogs
-                dialog={dialog}
-                onClose={() => setDialog({ kind: "none" })}
-            />
-        </AdwApplicationWindow>
-    );
-};
-
-const Window = () => {
-    const [colorScheme] = useSetting(schema, "color-scheme");
-    const toastOverlayRef = useRef<Adw.ToastOverlay | null>(null);
-
-    useEffect(() => {
-        Adw.StyleManager.getDefault().setColorScheme(
-            COLOR_SCHEMES[colorScheme].value,
-        );
-    }, [colorScheme]);
-
-    return (
-        <ToastProvider overlayRef={toastOverlayRef}>
-            <NotesWindow toastOverlayRef={toastOverlayRef} />
+        <ToastProvider>
+            <AdwApplicationWindow
+                ref={setWindow}
+                title={t("Notes")}
+                widthRequest={360}
+                heightRequest={294}
+                onCloseRequest={() => quit()}
+                actions={<WindowActions onShowDialog={setDialog} />}
+            >
+                <ToastOverlay>
+                    <NoteNavigation />
+                </ToastOverlay>
+                <Dialogs
+                    dialog={dialog}
+                    onClose={() => setDialog({ kind: "none" })}
+                />
+            </AdwApplicationWindow>
         </ToastProvider>
     );
 };

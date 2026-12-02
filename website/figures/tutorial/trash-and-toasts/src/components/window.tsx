@@ -1,22 +1,11 @@
-import { ToastProvider, useToast } from "@gtkx/components";
-import type * as Adw from "@gtkx/gi/adw";
+import { ToastOverlay, ToastProvider, useToast } from "@gtkx/components";
 import { useTranslation } from "@gtkx/i18n";
-import {
-    AdwApplicationWindow,
-    AdwStatusPage,
-    AdwToastOverlay,
-} from "@gtkx/jsx/adw";
+import { AdwApplicationWindow, AdwStatusPage } from "@gtkx/jsx/adw";
 import { GtkButton } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
-import {
-    type RefObject,
-    useEffect,
-    useEffectEvent,
-    useRef,
-    useState,
-} from "react";
-import { navigationRef, openNoteName, Split } from "../navigation.js";
+import { useEffect, useEffectEvent, useState } from "react";
+import { navigationRef, Split } from "../navigation.js";
 import { defaultFolder } from "../notes/files.js";
 import { useNotesStore } from "../notes/notes-store.js";
 import { type Dialog, Dialogs } from "./dialogs.js";
@@ -27,13 +16,7 @@ import { NoteScreen } from "./note-screen.js";
 import { NotesScreen, NotesTitle } from "./notes-screen.js";
 import { WindowActions } from "./window-actions.js";
 
-const NoteNavigation = ({
-    preview,
-    onOpenNameChange,
-}: {
-    preview: boolean;
-    onOpenNameChange: (name: string | null) => void;
-}) => {
+const NoteNavigation = ({ preview }: { preview: boolean }) => {
     const { t } = useTranslation();
     const { show } = useToast();
     const open = useNotesStore((state) => state.open);
@@ -75,10 +58,7 @@ const NoteNavigation = ({
 
     return (
         <FolderBoundary folder={folder}>
-            <NavigationContainer
-                ref={navigationRef}
-                onStateChange={() => onOpenNameChange(openNoteName())}
-            >
+            <NavigationContainer ref={navigationRef}>
                 <Split.Navigator
                     collapseCondition="max-width: 500sp"
                     sidebarWidthFraction={0.3}
@@ -127,53 +107,36 @@ const NoteNavigation = ({
     );
 };
 
-const NotesWindow = ({
-    toastOverlayRef,
-}: {
-    toastOverlayRef: RefObject<Adw.ToastOverlay | null>;
-}) => {
+const Window = () => {
     const { t } = useTranslation();
     const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
-    const [openName, setOpenName] = useState<string | null>(null);
     const [preview, setPreview] = useState(false);
 
     return (
-        <AdwApplicationWindow
-            title={t("Notes")}
-            defaultWidth={720}
-            defaultHeight={480}
-            widthRequest={360}
-            heightRequest={294}
-            onCloseRequest={() => quit()}
-            actions={
-                <WindowActions
-                    openName={openName}
-                    preview={preview}
-                    onPreviewChange={setPreview}
-                    onShowDialog={setDialog}
+        <ToastProvider>
+            <AdwApplicationWindow
+                title={t("Notes")}
+                defaultWidth={720}
+                defaultHeight={480}
+                widthRequest={360}
+                heightRequest={294}
+                onCloseRequest={() => quit()}
+                actions={
+                    <WindowActions
+                        preview={preview}
+                        onPreviewChange={setPreview}
+                        onShowDialog={setDialog}
+                    />
+                }
+            >
+                <ToastOverlay>
+                    <NoteNavigation preview={preview} />
+                </ToastOverlay>
+                <Dialogs
+                    dialog={dialog}
+                    onClose={() => setDialog({ kind: "none" })}
                 />
-            }
-        >
-            <AdwToastOverlay ref={toastOverlayRef}>
-                <NoteNavigation
-                    preview={preview}
-                    onOpenNameChange={setOpenName}
-                />
-            </AdwToastOverlay>
-            <Dialogs
-                dialog={dialog}
-                onClose={() => setDialog({ kind: "none" })}
-            />
-        </AdwApplicationWindow>
-    );
-};
-
-const Window = () => {
-    const toastOverlayRef = useRef<Adw.ToastOverlay | null>(null);
-
-    return (
-        <ToastProvider overlayRef={toastOverlayRef}>
-            <NotesWindow toastOverlayRef={toastOverlayRef} />
+            </AdwApplicationWindow>
         </ToastProvider>
     );
 };

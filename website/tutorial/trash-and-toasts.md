@@ -21,20 +21,17 @@ F2 renames the open note, and the shortcuts dialog lists the key:
 
 <<< @/figures/tutorial/trash-and-toasts/src/components/shortcuts.tsx{29-32} [src/components/shortcuts.tsx]
 
-Both actions need the open note's name and are disabled while no note is open. `useOpenNoteName` from [Select the open note](/tutorial/the-note-editor#select-the-open-note) can't provide it: a hook reads navigation state only inside `NavigationContainer`, and the window that declares the actions sits outside it. `src/navigation.ts` gains functions that read the route through the container ref instead:
+Both actions need the open note's name and are disabled while no note is open. `useOpenNoteName` from [Select the open note](/tutorial/the-note-editor#select-the-open-note) can't provide it yet: `useNavigationState` works only inside a navigator, and `WindowActions` renders outside `NavigationContainer`. In `src/navigation.ts`, the hook switches to `useRootNavigationState`, and two new functions read the route through the container ref:
 
-<<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{22-39,47-54} [src/navigation.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,22-39,41,45,47-54} [src/navigation.ts]
 
-- `openNoteName` returns the open note's name, or `null` while the list shows or before the container is ready. See the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref).
+- `useRootNavigationState` takes the container ref and a selector, and re-renders its component after every navigation, wherever that component renders. It returns `undefined` until the container is ready, which the hook turns into `null`. The note list calls `useOpenNoteName` as before. See [Hooks](/guide/navigation#hooks).
+- `openNoteName` reads the name when a command runs instead of when a component renders. It returns `null` while the list shows or before the container is ready. See the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref).
 - `closeNoteIfOpen` goes back to the list when the given note is open. [Move to the trash](#move-to-the-trash) uses it.
 
-Reading the ref doesn't re-render anything, so the window keeps the name in state:
+The note screen's `headerEnd` holds both buttons from `note-menu.tsx`:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,30-36,78-81,115-118,137,150,158-161} [src/components/window.tsx]
-
-- [`onStateChange`](https://reactnavigation.org/docs/navigation-container/#onstatechange) runs after every navigation, and stores `openNoteName()` in `openName`. It doesn't run for the initial state, which is the list, so `openName` starts as `null`.
-- `WindowActions` receives `openName`, so opening and closing a note enables and disables both actions, and their menu items with them.
-- The note screen's `headerEnd` holds both buttons from `note-menu.tsx`.
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{4,14,95-98} [src/components/window.tsx]
 
 Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 
@@ -73,8 +70,9 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 `useNoteCommands` gains the commands that the dialog and the actions run:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,15-16,27-43,47-49,54,61,66,71-88,110} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{4,14-15,26-42,46-48,63-64,69-86,104} [src/components/window-actions.tsx]
 
+- `WindowActions` calls `useOpenNoteName`, so opening and closing a note enables and disables `rename-note` and `trash-note`, and their menu items with them.
 - `renameNote` opens the note under its new name once the file is renamed. A failure, such as a name another program took after the dialog checked it, shows in a toast.
 - The `trashNote` command closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
 - The toast that follows has an Undo button, the [GNOME HIG](https://developer.gnome.org/hig/patterns/feedback/toasts.html)'s common use for a toast after a destructive action. See [Toasts](/guide/components#toasts).

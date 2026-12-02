@@ -1,12 +1,15 @@
-import { AdwApplication } from "@gtkx/jsx/adw";
+import { AdwApplication, AdwStyleManager } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
-import { quit, SettingsProvider } from "@gtkx/react";
+import { quit, SettingsProvider, useSetting } from "@gtkx/react";
 import { Window } from "./components/window.js";
-import { schema } from "./settings.js";
+import { COLOR_SCHEMES, schema } from "./settings.js";
 
-function App() {
+const NotesApplication = () => {
+    const [colorScheme] = useSetting(schema, "color-scheme");
+
     return (
         <AdwApplication
+            styleManager={<AdwStyleManager colorScheme={COLOR_SCHEMES[colorScheme].value} />}
             onActivate={(application) => application.getActiveWindow()?.present()}
             actionAccels={[
                 { detailedActionName: "win.new-note", accels: ["<Control>n"] },
@@ -18,10 +21,16 @@ function App() {
             ]}
             actions={<GSimpleAction name="quit" onActivate={() => quit()} />}
         >
-            <SettingsProvider schema={schema}>
-                <Window />
-            </SettingsProvider>
+            <Window />
         </AdwApplication>
+    );
+};
+
+function App() {
+    return (
+        <SettingsProvider schema={schema}>
+            <NotesApplication />
+        </SettingsProvider>
     );
 }
 

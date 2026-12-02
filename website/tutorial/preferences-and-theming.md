@@ -23,30 +23,32 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 - `schema.values["color-scheme"]` lists the key's choices, so `ColorScheme` is `"default" | "light" | "dark"`.
 - `COLOR_SCHEMES` gives each choice a label and its [`Adw.ColorScheme`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/enum.ColorScheme.html). As a `Record<ColorScheme, …>`, it fails to typecheck if the schema gains a choice without an entry. Each label is a function, so `t` translates it when the dialog renders.
-- `colorSchemeItems` builds the items of the dialog's Style row, and `toColorScheme` turns the row's selected ID back into a choice, or `undefined` for any other string.
+- `colorSchemeItems` builds the items of the dialog's Style row. Each item's `id` is a `ColorScheme`, so the row reports its selection as one.
 - The module exports `schema`, which the rest of the app passes to the settings provider and hooks.
 
-`SettingsProvider` from `@gtkx/react` wraps the window in `src/app.tsx`. It owns the schema's `Gio.Settings` instance and renders its children once the instance exists. See [The settings instance](/guide/native-state#the-settings-instance). Ctrl+, runs the `win.preferences` action from [The preferences dialog](#the-preferences-dialog), the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html)'s shortcut for Preferences:
+`SettingsProvider` from `@gtkx/react` wraps the application in `src/app.tsx`. It owns the schema's `Gio.Settings` instance and renders its children once the instance exists. See [The settings instance](/guide/native-state#the-settings-instance). The application element moves into `NotesApplication`, below the provider, where it reads the color scheme and sets it on the application's style manager. Ctrl+, runs the `win.preferences` action from [The preferences dialog](#the-preferences-dialog), the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html)'s shortcut for Preferences:
 
-<<< @/figures/tutorial/preferences-and-theming/src/app.tsx{3,5,17-20,29-31} [src/app.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/app.tsx{1,3,5,7-8,12-16,24-27,39,41-47} [src/app.tsx]
+
+- `NotesApplication` reads `color-scheme` with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
+- The application creates and keeps its [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html), so the `styleManager` prop takes an `AdwStyleManager` element that sets props on that object instead of creating one. See [Objects a parent owns](/guide/jsx-elements#objects-a-parent-owns).
+- Every Adwaita widget follows the style manager's `colorScheme`, and so do media queries in the app's own styles. See [Follow appearance preferences](/guide/css#follow-appearance-preferences).
 
 ## Read and bind settings
 
-The window reads the color scheme and saves its size, and the navigation opens the folder the settings name:
+The window saves its size, and the navigation opens the folder the settings name:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,65,81-82,114,124,137,141-152,156,162,166,177,180-184} [src/components/window.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,7,12,21,24,26,95,105,114,117-128,133,138,141} [src/components/window.tsx]
 
-- `Window` reads `color-scheme`, and `NoteNavigation` reads `folder`, with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
-- The effect in `Window` applies the color scheme with [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html). Every Adwaita widget follows it, and so do media queries in the app's own styles. See [Follow appearance preferences](/guide/css#follow-appearance-preferences).
+- `NoteNavigation` reads `folder` with `useSetting`, and falls back to the default folder while the key is empty.
 - The `useBindSetting` calls keep `window-width` and `window-height` in step with the window's `defaultWidth` and `defaultHeight`, which GTK updates as the window is resized. They replace the fixed 720 by 480 from [Two screens in a split view](/tutorial/the-note-editor#two-screens-in-a-split-view): the window opens at the size it had when it closed, and at 960 by 640 the first time. GNOME's [Saving and Loading Window State](https://developer.gnome.org/documentation/tutorials/save-state.html) describes the same bind. See [Binding a key to a property](/guide/native-state#binding-a-key-to-a-property).
 - The `ref` stores the window in state, so the binds wait until it exists.
-- `Dialogs` receives `showError` from `useNoteCommands`, for the folder errors in [The preferences dialog](#the-preferences-dialog).
 
 `NoteNavigation` now opens a folder that can change, and switches to the new one in place, so the window and the Preferences dialog stay open:
 
 - The effect depends on `folder`. When the folder changes, its cleanup closes the old folder, which stops watching it and writes its pending edits to it, and the effect then opens the new folder.
 - The open note belongs to the old folder. `FolderBoundary` shows its spinner until the store has opened the new folder, so the old folder's navigation unmounts first. The new folder gets a new error boundary and a new `NavigationContainer`, which starts at the list with no note open, and the screens never render one folder's notes under another.
-- A new container doesn't call `onStateChange` for its first state, so `onReady` reports the open note too. Otherwise `openName` would keep the old folder's note, and Rename and Move to Trash would act on it.
+- `useOpenNoteName` follows the container that holds the ref. It returns `null` once the old container unmounts, and the new container's open note once that one is ready, so Rename and Move to Trash never act on the old folder's note.
 
 A command can outlive its folder too: a note created, renamed or moved to the trash just before a switch finishes afterwards, and Undo can come later still. The store's actions keep working on the folder they started in, and change the list only while that folder is open:
 
@@ -66,9 +68,9 @@ The preview state moves from the window to the `preview` key, so a note opens th
 
 <<< @/figures/tutorial/preferences-and-theming/src/components/note-screen.tsx{6,12,14,16,20} [src/components/note-screen.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,25-29,32,36,47,57,66,68,96,100-103} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{4,7,24-28,31,35,46,56,60,62,65,91,93-96} [src/components/window-actions.tsx]
 
-- `onChangeState` writes the key instead of the window's state, and the toggle button follows the action as before.
+- `onStateChange` writes the key instead of the window's state, and the toggle button follows the action as before.
 - With no state left to pass down, `NoteScreen` becomes the screen's `component` instead of a render callback, which keeps the optimizations that React Navigation [drops for render callbacks](https://reactnavigation.org/docs/hello-react-navigation/#passing-additional-data).
 - `useNoteCommands` returns `showError` along with the commands.
 - `openIfShown` opens a note only when the action resolved to its name, so a command that finished after a folder switch doesn't open a note in the folder that replaced it.
@@ -90,7 +92,7 @@ The `Dialog` union gains a `preferences` kind:
 <<< @/figures/tutorial/preferences-and-theming/src/components/preferences.tsx [src/components/preferences.tsx]
 
 - [`AdwPreferencesDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.PreferencesDialog.html) holds pages of grouped rows. Notes has one page, with an Appearance group and a Storage group. `onClosed` clears the dialog state, as for the other dialogs. See [Dialogs](/guide/modals-and-portals#dialogs).
-- `ComboRow` from `@gtkx/components` renders the Style row. `selectedId` shows the key's value, and `onSelectionChanged` writes the chosen one, which the window's effect then applies. The ID arrives as `string | null`, and `toColorScheme` checks it against the schema's choices without a cast. See [DropDown](/guide/components#dropdown).
+- `ComboRow` from `@gtkx/components` renders the Style row. `selectedId` shows the key's value, and `onSelectionChanged` writes the chosen one, which the application's style manager then follows. The row takes its ID type from the items, so the ID arrives as `ColorScheme | null`, and it is `null` only for a row without items. See [DropDown](/guide/components#dropdown).
 - `FolderRow` keeps a `GtkFileDialog` in state through a portal and awaits its `selectFolder`, as [Awaiting async operations](/guide/async-operations#awaiting-async-operations) shows. `useParentWindow` returns the Notes window, so the file dialog opens over it. See [Finding the parent window](/guide/modals-and-portals#finding-the-parent-window).
 - Closing the file dialog rejects with `Gtk.DialogError.DISMISSED`, which `isDismissal` ignores. `FolderRow` shows any other failure itself, with the `showError` toast from `useNoteCommands`, so no callback has to pass through the window and `Dialogs`. A folder without a local path, for which `getPath` returns `null`, is ignored.
 - Once a folder is chosen, a second button sets the key back to empty, which returns to the default folder.

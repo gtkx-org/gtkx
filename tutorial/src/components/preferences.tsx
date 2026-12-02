@@ -7,7 +7,7 @@ import { GtkButton, GtkFileDialog } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement, useParentWindow, useSetting } from "@gtkx/react";
 import { useState } from "react";
 import { defaultFolder, displayFolder } from "../notes/files.js";
-import { colorSchemeItems, schema, toColorScheme } from "../settings.js";
+import { colorSchemeItems, schema } from "../settings.js";
 import { useNoteCommands } from "./window-actions.js";
 
 const isDismissal = (error: unknown): boolean =>
@@ -89,9 +89,8 @@ const Preferences = ({ onClose }: PreferencesProps) => {
                         items={colorSchemeItems()}
                         selectedId={colorScheme}
                         onSelectionChanged={(id) => {
-                            const scheme = toColorScheme(id);
-                            if (scheme !== undefined) {
-                                setColorScheme(scheme);
+                            if (id !== null) {
+                                setColorScheme(id);
                             }
                         }}
                     />

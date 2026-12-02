@@ -62,9 +62,9 @@ The store edits the notes in memory, saves them, and watches the folder for chan
 
 ## Report a failed save
 
-A toast from `@gtkx/components` names a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced; [Toasts](/guide/components#toasts) covers the provider and `useToast`. The window shares an `AdwToastOverlay` through `ToastProvider`, and the overlay wraps the navigator, so the toasts show over both panes. `useToast` works only below the provider, so the navigator and the effect that opens the folder move into a `NoteNavigation` component inside the overlay, which passes `open` the callbacks that show the toasts:
+A toast from `@gtkx/components` names a note that couldn't be saved, couldn't be read, or whose unsaved edits another program replaced; [Toasts](/guide/components#toasts) covers the provider and `useToast`. `ToastProvider` wraps the window's content, and the `ToastOverlay` inside it wraps the navigator, so the toasts show over both panes. `useToast` works only below the provider, so the navigator and the effect that opens the folder move into a `NoteNavigation` component below it, which passes `open` the callbacks that show the toasts:
 
-<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1-2,8,12,20-87,91,103-107} [src/app.tsx]
+<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1,10,18-85,100-104} [src/app.tsx]
 
 - `timeout: 0` keeps the toast until the user dismisses it ([`timeout`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.Toast.timeout.html)), so the message isn't missed while typing.
 - `useMarkup: false` shows the title as written. Adwaita reads toast titles as Pango markup by default, and a note's name can contain `&` or `<`.

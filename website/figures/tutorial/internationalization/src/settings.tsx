@@ -22,13 +22,4 @@ const colorSchemeItems = (): { id: ColorScheme; value: string }[] =>
         value: COLOR_SCHEMES[id].label(),
     }));
 
-const toColorScheme = (id: string | null): ColorScheme | undefined =>
-    schema.values["color-scheme"].find((scheme) => scheme === id);
-
-export {
-    COLOR_SCHEMES,
-    type ColorScheme,
-    colorSchemeItems,
-    schema,
-    toColorScheme,
-};
+export { COLOR_SCHEMES, type ColorScheme, colorSchemeItems, schema };
