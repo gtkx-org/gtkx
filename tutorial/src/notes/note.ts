@@ -38,7 +38,7 @@ const readTags = (tree: Root): Pick<Note, "tags" | "tagsError"> => {
 
     return result.success
         ? { tags: result.data.tags, tagsError: null }
-        : { tags: [], tagsError: result.error.issues[0].message };
+        : { tags: [], tagsError: result.error.issues.map((issue) => issue.message).join("; ") };
 };
 
 const excerptOf = (tree: Root): string => {
