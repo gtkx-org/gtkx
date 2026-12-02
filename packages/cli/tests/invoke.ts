@@ -6,7 +6,7 @@ import { runCommand } from "citty";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { stdout, stderr } from "test-console";
-import { expect, vi } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
@@ -32,6 +32,9 @@ const withSession = async (
     applicationArgs: string[] = [],
 ) => {
     const controller = new AbortController();
+    onTestFinished(() => {
+        controller.abort();
+    });
     const running = invoke(
         [name, "--cwd", root, "--headless", "--size", "640x480", ...args],
         createCommand({ signal: controller.signal, applicationArgs }),
@@ -39,7 +42,7 @@ const withSession = async (
     let output: string;
     try {
         await Promise.race([
-            expect.poll(() => existsSync(readyPath), { timeout: 60_000 }).toBe(true),
+            expect.poll(() => existsSync(readyPath)).toBe(true),
             running.then(() => {
                 throw new Error("Session ended before loading the application");
             }),

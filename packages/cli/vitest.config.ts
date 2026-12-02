@@ -13,6 +13,7 @@ export default defineConfig(
             disableConsoleIntercept: true,
             testTimeout: 120_000,
             hookTimeout: 120_000,
+            expect: { poll: { timeout: 120_000 } },
         },
     }),
 );

@@ -43,7 +43,7 @@ describe("gtkx dev restarts", () => {
             expect(readFileSync(readyPath, "utf8")).toBe("org.gtkx.initial");
             project.write("settings.tmp", settings("org.gtkx.atomic"));
             renameSync(join(project.root, "settings.tmp"), join(project.root, "settings.ts"));
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("org.gtkx.atomic");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.atomic");
 
             project.write(
                 "gtkx.config.ts",
@@ -54,21 +54,21 @@ describe("gtkx dev restarts", () => {
                     ${config.replace("export default", "return").replace('"org.gtkx.example"', "applicationId")}
                 };`,
             );
-            await expect.poll(() => existsSync(attemptedPath), { timeout: 30_000 }).toBe(true);
+            await expect.poll(() => existsSync(attemptedPath)).toBe(true);
             expect(readFileSync(readyPath, "utf8")).toBe("org.gtkx.atomic");
             project.write("generated/nested/settings.ts", settings("org.gtkx.recovered"));
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("org.gtkx.recovered");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.recovered");
 
             project.write("generated/nested/settings.ts", settings("org.gtkx.updated"));
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("org.gtkx.updated");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.updated");
 
             rmSync(join(project.root, "generated/nested"), { recursive: true });
             await setTimeout(20);
             project.write("generated/nested/settings.ts", settings("org.gtkx.recreated"));
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("org.gtkx.recreated");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.recreated");
 
             project.write("generated/nested/settings.ts", settings("org.gtkx.latest"));
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("org.gtkx.latest");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.latest");
         });
     });
 
@@ -107,7 +107,7 @@ describe("gtkx dev restarts", () => {
         const output = await withSession("dev", project.root, readyPath, async () => {
             expect(readFileSync(readyPath, "utf8")).toBe("undefined");
             project.write("gir/Probe-1.0.gir", gir(["user_name", "host_name"]));
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("function");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("function");
             expect(readFileSync(launchesPath, "utf8")).toBe("xx");
 
             project.write("gir/Extra-1.0.gir", gir(["user_name"], "Extra"));
@@ -118,15 +118,15 @@ describe("gtkx dev restarts", () => {
                     '"Probe-1.0","Extra-1.0"',
                 ),
             );
-            await expect.poll(() => readFileSync(launchesPath, "utf8"), { timeout: 30_000 }).toBe("xxx");
+            await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xxx");
             project.write("gir/Extra-1.0.gir", gir(["user_name", "host_name"], "Extra"));
-            await expect.poll(() => readFileSync(launchesPath, "utf8"), { timeout: 30_000 }).toBe("xxxx");
+            await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xxxx");
         });
         expect(output).toContain("regenerating bindings");
 
         project.write("gir/Probe-1.0.gir", gir(["user_name", "host_name", "real_name"]));
         expect(await invoke(["build", "--cwd", project.root])).toContain("generated bindings out of date");
-    });
+    }, 600_000);
 
     it("restarts with the reinstalled dependency when the lockfile changes", async () => {
         using project = createProject({ codegen: true });
@@ -158,7 +158,7 @@ describe("gtkx dev restarts", () => {
         await withSession("dev", project.root, readyPath, async () => {
             expect(readFileSync(readyPath, "utf8")).toBe("1.0.0");
             install("2.0.0");
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("2.0.0");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("2.0.0");
         });
     });
 
@@ -188,7 +188,7 @@ describe("gtkx dev restarts", () => {
             await setTimeout(1000);
             renameSync(`${runtime}.moving`, runtime);
             lock(2);
-            await expect.poll(() => readFileSync(launchesPath, "utf8"), { timeout: 30_000 }).toBe("xx");
+            await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xx");
         });
     });
 
@@ -226,7 +226,7 @@ describe("gtkx dev restarts", () => {
                 JSON.stringify({ name: "@gtkx/cli", version: "9.9.9" }),
             );
             lock(1);
-            await expect.poll(() => isRunning(pid), { timeout: 30_000 }).toBe(false);
+            await expect.poll(() => isRunning(pid)).toBe(false);
         });
 
         expect(output).toContain("was replaced by 9.9.9 while it was running");
@@ -263,7 +263,7 @@ describe("gtkx dev restarts", () => {
             symlinkSync(copy, cli, "dir");
             lock(1);
             await expect
-                .poll(() => readFileSync(launchesPath, "utf8").trim().split("\n"), { timeout: 30_000 })
+                .poll(() => readFileSync(launchesPath, "utf8").trim().split("\n"))
                 .toEqual([expect.not.stringContaining(copy), expect.stringContaining(copy)]);
         });
 

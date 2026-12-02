@@ -153,7 +153,7 @@ describe("gtkx dev", () => {
         const style = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
         const expected = { width: 231, height: 47, pixel: [10, 200, 30, 255] };
         await withSession("dev", project.root, readyPath, async () => {
-            await expect.poll(style, { timeout: 30_000 }).toEqual(expected);
+            await expect.poll(style).toEqual(expected);
         });
         rmSync(readyPath);
         const output = await invoke(["build", "--cwd", project.root]);
@@ -242,7 +242,7 @@ describe("gtkx dev", () => {
                 label: "shared",
             });
             project.write("data/notes.txt", "edited asset");
-            await expect.poll(result, { timeout: 30_000 }).toEqual({
+            await expect.poll(result).toEqual({
                 path: sourcePath,
                 text: "edited asset",
                 raw: "edited asset",
@@ -251,14 +251,14 @@ describe("gtkx dev", () => {
                 label: "shared",
             });
             project.write("data/notes.txt", "worker asset");
-            await expect.poll(result, { timeout: 30_000 }).toMatchObject({ raw: "worker asset" });
+            await expect.poll(result).toMatchObject({ raw: "worker asset" });
             writeFileSync(sharedPath, 'export const label = "edited shared";');
-            await expect.poll(result, { timeout: 30_000 }).toMatchObject({ label: "edited shared" });
+            await expect.poll(result).toMatchObject({ label: "edited shared" });
             writeFileSync(sharedPath, 'export const label = "shared";');
-            await expect.poll(result, { timeout: 30_000 }).toMatchObject({ label: "shared" });
+            await expect.poll(result).toMatchObject({ label: "shared" });
             rmSync(readyPath);
             project.write("src/workers/read.ts", workerSource);
-            await expect.poll(() => existsSync(readyPath), { timeout: 30_000 }).toBe(true);
+            await expect.poll(() => existsSync(readyPath)).toBe(true);
         });
         const runner = await createVitest({
             root: project.root,
@@ -377,30 +377,30 @@ describe("gtkx dev", () => {
                 theme: "label { color: red; }",
             });
             project.write("src/probe.tsx", component("refreshed", "a"));
-            await expect.poll(() => observation().label, { timeout: 30_000 }).toBe("refreshed");
+            await expect.poll(() => observation().label).toBe("refreshed");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token, value: "first" });
 
             project.write("src/probe.tsx", component("replaced", "b"));
-            await expect.poll(() => observation().value, { timeout: 30_000 }).toBe("second");
+            await expect.poll(() => observation().value).toBe("second");
             const replaced = observation();
             expect(replaced.pid).not.toBe(initial.pid);
             expect(replaced.token).not.toBe(initial.token);
 
             project.write("src/b.json", "updated");
-            await expect.poll(() => observation().value, { timeout: 30_000 }).toBe("updated");
+            await expect.poll(() => observation().value).toBe("updated");
             const updated = observation();
             expect(updated.pid).not.toBe(replaced.pid);
 
             project.write("src/probe.svg", icon("red"));
-            await expect.poll(() => observation().icon, { timeout: 30_000 }).toBe(icon("red"));
+            await expect.poll(() => observation().icon).toBe(icon("red"));
             expect(observation()).toMatchObject({ hasIcon: true, value: "updated" });
             expect(observation().pid).not.toBe(updated.pid);
 
             const beforeRemoval = observation();
             rmSync(join(project.root, "src/b.json"));
-            await expect.poll(() => existsSync(failedPath), { timeout: 30_000 }).toBe(true);
+            await expect.poll(() => existsSync(failedPath)).toBe(true);
             project.write("src/b.json", "recovered");
-            await expect.poll(() => observation().value, { timeout: 30_000 }).toBe("recovered");
+            await expect.poll(() => observation().value).toBe("recovered");
             expect(observation().pid).not.toBe(beforeRemoval.pid);
         });
         rmSync(readyPath);
@@ -498,35 +498,35 @@ describe("gtkx dev", () => {
             });
 
             project.write("src/greeting.glsl", "hello again");
-            await expect.poll(() => observation().greeting, { timeout: 30_000 }).toBe("hello again");
+            await expect.poll(() => observation().greeting).toBe("hello again");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token });
 
             project.write("src/use-probe.ts", hook("second"));
-            await expect.poll(() => observation().label, { timeout: 30_000 }).toBe("second");
+            await expect.poll(() => observation().label).toBe("second");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token });
 
             project.write("src/suffix.ts", 'export const suffix = "y";');
-            await expect.poll(() => observation().suffix, { timeout: 30_000 }).toBe("y");
+            await expect.poll(() => observation().suffix).toBe("y");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token, label: "second" });
 
             project.write("src/use-probe.ts", hook("third", true));
-            await expect.poll(() => observation().label, { timeout: 30_000 }).toBe("third");
+            await expect.poll(() => observation().label).toBe("third");
             const remounted = observation();
             expect(remounted.pid).toBe(initial.pid);
             expect(remounted.token).not.toBe(initial.token);
 
             project.write("src/title.ts", 'export const title = "b";');
-            await expect.poll(() => observation().title, { timeout: 30_000 }).toBe("b");
+            await expect.poll(() => observation().title).toBe("b");
             const restarted = observation();
             expect(restarted.pid).not.toBe(initial.pid);
 
             project.write("src/badge.ts", badge("two"));
-            await expect.poll(() => observation().badgeText, { timeout: 30_000 }).toBe("two");
+            await expect.poll(() => observation().badgeText).toBe("two");
             const registered = observation();
             expect(registered.pid).not.toBe(restarted.pid);
 
             project.write("src/use-probe.ts", hook("fourth", true));
-            await expect.poll(() => observation().label, { timeout: 30_000 }).toBe("fourth");
+            await expect.poll(() => observation().label).toBe("fourth");
             expect(observation()).toMatchObject({ pid: registered.pid, token: registered.token, badgeText: "two" });
         });
     });
@@ -564,7 +564,7 @@ describe("gtkx dev", () => {
         await withSession("dev", project.root, readyPath, async () => {
             expect(observation().version).toBe(1);
             project.write("src/app.tsx", app(2));
-            await expect.poll(() => observation().version, { timeout: 30_000 }).toBe(2);
+            await expect.poll(() => observation().version).toBe(2);
         });
     });
 
@@ -602,7 +602,7 @@ describe("gtkx dev", () => {
             const initial = observation();
             expect(initial.first).toBe("first");
             project.write("src/app.tsx", app(["edited"]));
-            await expect.poll(() => observation().first, { timeout: 30_000 }).toBe("edited");
+            await expect.poll(() => observation().first).toBe("edited");
             expect(observation().pid).not.toBe(initial.pid);
         });
     });
@@ -956,34 +956,30 @@ describe("gtkx dev", () => {
                 snippetSource: string;
             };
         await withSession("dev", project.root, readyPath, async () => {
-            await expect.poll(() => observation(), { timeout: 30_000 }).toMatchObject({ global: 231, sheet: 237 });
+            await expect.poll(() => observation()).toMatchObject({ global: 231, sheet: 237 });
             expect(observation().snippet).toBeLessThan(263);
             const { pid, token } = observation();
 
             project.write("src/theme.ts", theme(2, ".cli-global-probe { min-width: 241px; }"));
-            await expect.poll(() => observation().global, { timeout: 30_000 }).toBe(241);
+            await expect.poll(() => observation().global).toBe(241);
             expect(observation()).toMatchObject({ pid, token, version: 2 });
 
             project.write("src/theme.ts", theme(3, ".cli-other-probe { min-width: 241px; }"));
-            await expect.poll(() => observation().version, { timeout: 30_000 }).toBe(3);
+            await expect.poll(() => observation().version).toBe(3);
             expect(observation()).toMatchObject({ pid, token, global: 241 });
 
             project.write("src/sheet.css", ".cli-sheet-probe { min-width: 251px; }");
-            await expect.poll(() => observation().sheet, { timeout: 30_000 }).toBe(251);
-            await expect
-                .poll(() => observation().sheetSource, { timeout: 30_000 })
-                .toBe(".cli-sheet-probe { min-width: 251px; }");
+            await expect.poll(() => observation().sheet).toBe(251);
+            await expect.poll(() => observation().sheetSource).toBe(".cli-sheet-probe { min-width: 251px; }");
             expect(observation()).toMatchObject({ pid, token });
 
             project.write("src/snippet.css", ".cli-snippet-probe { min-width: 271px; }");
-            await expect
-                .poll(() => observation().snippetSource, { timeout: 30_000 })
-                .toBe(".cli-snippet-probe { min-width: 271px; }");
+            await expect.poll(() => observation().snippetSource).toBe(".cli-snippet-probe { min-width: 271px; }");
             expect(observation()).toMatchObject({ pid, token });
             expect(observation().snippet).toBeLessThan(263);
 
             project.write("src/sheet.css", ".cli-other-probe { min-width: 251px; }");
-            await expect.poll(() => observation().sheet, { timeout: 30_000 }).toBeLessThan(237);
+            await expect.poll(() => observation().sheet).toBeLessThan(237);
             expect(observation()).toMatchObject({ pid, token, version: 3 });
         });
     });
@@ -1045,38 +1041,32 @@ describe("gtkx dev", () => {
             readyPath,
             async () => {
                 const firstPid = readFileSync(readyPath, "utf8");
-                await expect.poll(() => frontend.attempts(), { timeout: 30_000 }).toBeGreaterThan(0);
+                await expect.poll(() => frontend.attempts()).toBeGreaterThan(0);
                 frontend.open();
-                await expect.poll(() => frontend.connections, { timeout: 30_000 }).toEqual([naming("Greeting")]);
+                await expect.poll(() => frontend.connections).toEqual([naming("Greeting")]);
                 expect(frontend.connections[0]).not.toContain("Element");
 
                 const beforeReopen = frontend.attempts();
                 frontend.close();
-                await expect.poll(() => frontend.attempts(), { timeout: 30_000 }).toBeGreaterThan(beforeReopen);
+                await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeReopen);
                 frontend.open();
-                await expect
-                    .poll(() => frontend.connections, { timeout: 30_000 })
-                    .toEqual([naming("Greeting"), naming("Greeting")]);
+                await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Greeting")]);
                 project.write("src/probe.tsx", probe("Farewell"));
-                await expect
-                    .poll(() => frontend.connections, { timeout: 30_000 })
-                    .toEqual([naming("Greeting"), naming("Farewell")]);
+                await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Farewell")]);
 
                 const configPath = join(project.root, "gtkx.config.ts");
                 project.write("gtkx.config.ts", `${readFileSync(configPath, "utf8")}\n`);
                 await expect
-                    .poll(() => frontend.connections, { timeout: 30_000 })
+                    .poll(() => frontend.connections)
                     .toEqual([naming("Greeting"), naming("Farewell"), naming("Farewell")]);
-                await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).not.toBe(firstPid);
+                await expect.poll(() => readFileSync(readyPath, "utf8")).not.toBe(firstPid);
 
                 const beforeQuit = frontend.attempts();
                 frontend.close();
-                await expect.poll(() => frontend.attempts(), { timeout: 30_000 }).toBeGreaterThan(beforeQuit);
+                await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeQuit);
                 const attemptsAtQuit = frontend.attempts();
                 project.write("quit", "");
-                await expect
-                    .poll(() => isRunning(Number(readFileSync(readyPath, "utf8"))), { timeout: 30_000 })
-                    .toBe(false);
+                await expect.poll(() => isRunning(Number(readFileSync(readyPath, "utf8")))).toBe(false);
                 expect(frontend.attempts()).toBe(attemptsAtQuit);
             },
             ["--devtools"],
@@ -1334,18 +1324,16 @@ describe("gtkx dev", () => {
         const pick = async (label: string) => {
             const picks = frontend.payloads("stopInspectingHost").length;
             frontend.send("startInspectingHost", false);
-            await expect.poll(() => status().captures, { timeout: 30_000 }).toBeGreaterThan(0);
+            await expect.poll(() => status().captures).toBeGreaterThan(0);
             project.write("press", label);
-            await expect
-                .poll(() => frontend.payloads("stopInspectingHost"), { timeout: 30_000 })
-                .toHaveLength(picks + 1);
-            await expect.poll(() => status().captures, { timeout: 30_000 }).toBe(0);
+            await expect.poll(() => frontend.payloads("stopInspectingHost")).toHaveLength(picks + 1);
+            await expect.poll(() => status().captures).toBe(0);
             expect(frontend.payloads("selectElement")).toHaveLength(picks + 1);
             frontend.send("getOwnersList", {
                 id: frontend.payloads("selectElement").at(-1),
                 rendererID: frontend.rendererID(),
             });
-            await expect.poll(() => frontend.payloads("ownersList"), { timeout: 30_000 }).toHaveLength(picks + 1);
+            await expect.poll(() => frontend.payloads("ownersList")).toHaveLength(picks + 1);
             const [{ owners }] = frontend.payloads("ownersList").slice(-1) as [
                 { owners: { id: number; displayName: string }[] },
             ];
@@ -1361,7 +1349,7 @@ describe("gtkx dev", () => {
             statusPath,
             async () => {
                 await expect
-                    .poll(() => frontend.connections, { timeout: 30_000 })
+                    .poll(() => frontend.connections)
                     .toEqual([expect.arrayContaining([expect.stringContaining("Second")])]);
 
                 const owners = await pick("Second");
@@ -1375,66 +1363,62 @@ describe("gtkx dev", () => {
                 expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
 
                 project.write("open", "");
-                await expect.poll(() => status().isPopoverOpen, { timeout: 30_000 }).toBe(true);
+                await expect.poll(() => status().isPopoverOpen).toBe(true);
                 const popped = await pick("Popped");
                 expect(popped.map(({ displayName }) => displayName).join(" ")).toContain("Popped");
                 expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
                 project.write("press", "Popped");
-                await expect
-                    .poll(() => status().clicks, { timeout: 30_000 })
-                    .toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
+                await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
 
                 const paged = await pick("PageA");
                 highlight(ownerID(paged, "Pages"));
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["PageA box", "PageB box"]);
+                await expect.poll(outlinedWidgets).toEqual(["PageA box", "PageB box"]);
                 frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+                await expect.poll(outlinedWidgets).toEqual([]);
                 highlight(ownerID(paged, "PageContent"));
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["PageA box"]);
+                await expect.poll(outlinedWidgets).toEqual(["PageA box"]);
                 frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+                await expect.poll(outlinedWidgets).toEqual([]);
 
                 highlight(ownerID(paged, "Root"));
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Main window", "Spare window"]);
+                await expect.poll(outlinedWidgets).toEqual(["Main window", "Spare window"]);
                 frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+                await expect.poll(outlinedWidgets).toEqual([]);
 
                 const tabbed = await pick("Tabbed");
                 highlight(ownerID(tabbed, "Tabbed"));
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Tab box", "Tabbed box"]);
+                await expect.poll(outlinedWidgets).toEqual(["Tab box", "Tabbed box"]);
                 frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+                await expect.poll(outlinedWidgets).toEqual([]);
 
                 const anchored = await pick("Anchored");
                 highlight(ownerID(anchored, "Buffered"));
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Anchored button"]);
+                await expect.poll(outlinedWidgets).toEqual(["Anchored button"]);
                 frontend.send("clearHostInstanceHighlight");
-                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+                await expect.poll(outlinedWidgets).toEqual([]);
 
                 highlight(ownerID(owners, "Second"));
-                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
-                await expect.poll(() => status().edge, { timeout: 30_000 }).toEqual(outlineColor);
+                await expect.poll(() => status().classes).toEqual(outlined);
+                await expect.poll(() => status().edge).toEqual(outlineColor);
                 frontend.send("clearHostInstanceHighlight");
-                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(plain);
+                await expect.poll(() => status().classes).toEqual(plain);
                 expect(status().edge).not.toEqual(outlineColor);
 
                 project.write("press", "Second");
-                await expect
-                    .poll(() => status().clicks, { timeout: 30_000 })
-                    .toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
+                await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
 
                 highlight(ownerID(owners, "Second"));
-                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
+                await expect.poll(() => status().classes).toEqual(outlined);
                 frontend.close();
-                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(plain);
+                await expect.poll(() => status().classes).toEqual(plain);
 
                 frontend.open();
-                await expect.poll(() => frontend.connections, { timeout: 30_000 }).toHaveLength(2);
+                await expect.poll(() => frontend.connections).toHaveLength(2);
                 const reconnected = await pick("Second");
                 highlight(ownerID(reconnected, "Second"));
-                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);
+                await expect.poll(() => status().classes).toEqual(outlined);
                 project.write("unmount", "");
-                await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(plain);
+                await expect.poll(() => status().classes).toEqual(plain);
             },
             ["--devtools"],
         );

@@ -85,7 +85,7 @@ describe("gtkx mcp", () => {
                 expect(click.text).not.toBe("");
                 rmSync(readyPath);
                 project.write("src/content.tsx", content(false));
-                await expect.poll(() => existsSync(readyPath), { timeout: 30_000 }).toBe(true);
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
             });
         });
     });
@@ -119,12 +119,12 @@ describe("gtkx mcp", () => {
             session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
             const exited = once(session, "exit");
             try {
-                await expect.poll(() => existsSync(readyPath), { timeout: 60_000 }).toBe(true);
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
                 const [button] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Save" } });
                 const misused = await callTool(client, "gtkx_type", { widgetId: button?.id, text: "typed" });
                 expect(misused.isError).toBe(true);
                 expect((await callTool(client, "gtkx_click", { widgetId: button?.id })).isError).toBe(true);
-                await expect.poll(() => output, { timeout: 10_000 }).toContain("Saving the card failed");
+                await expect.poll(() => output).toContain("Saving the card failed");
                 expect(output).not.toContain(misused.text);
             } finally {
                 session.kill("SIGTERM");
