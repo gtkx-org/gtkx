@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-07 20:51+0100\n"
+"POT-Creation-Date: 2026-12-02 15:19+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -39,6 +39,11 @@ msgstr "Impossible d’ouvrir le dossier"
 msgid "Choose another notes folder in Preferences"
 msgstr "Choisissez un autre dossier de notes dans les préférences"
 
+#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:27
+#: src/components/preferences.tsx:103 src/components/shortcuts.tsx:19
+msgid "Preferences"
+msgstr "Préférences"
+
 #: src/components/main-menu.tsx:12
 msgid "Main Menu"
 msgstr "Menu principal"
@@ -46,11 +51,6 @@ msgstr "Menu principal"
 #: src/components/main-menu.tsx:19 src/components/notes-screen.tsx:130
 msgid "New Note"
 msgstr "Nouvelle note"
-
-#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:27
-#: src/components/preferences.tsx:103 src/components/shortcuts.tsx:19
-msgid "Preferences"
-msgstr "Préférences"
 
 #: src/components/main-menu.tsx:31
 msgid "Keyboard Shortcuts"
@@ -230,15 +230,15 @@ msgstr "Impossible de lire les étiquettes : {{error}}"
 msgid "Couldn’t search the notes"
 msgstr "Impossible de rechercher dans les notes"
 
-#: src/settings.tsx:16
+#: src/settings.tsx:12
 msgid "Follow System"
 msgstr "Suivre le système"
 
-#: src/settings.tsx:19
+#: src/settings.tsx:15
 msgid "Light"
 msgstr "Clair"
 
-#: src/settings.tsx:20
+#: src/settings.tsx:16
 msgid "Dark"
 msgstr "Sombre"
 

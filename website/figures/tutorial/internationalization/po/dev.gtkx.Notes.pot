@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-07 20:51+0100\n"
+"POT-Creation-Date: 2026-12-02 15:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -40,17 +40,17 @@ msgstr ""
 msgid "Choose another notes folder in Preferences"
 msgstr ""
 
+#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:27
+#: src/components/preferences.tsx:103 src/components/shortcuts.tsx:19
+msgid "Preferences"
+msgstr ""
+
 #: src/components/main-menu.tsx:12
 msgid "Main Menu"
 msgstr ""
 
 #: src/components/main-menu.tsx:19 src/components/notes-screen.tsx:130
 msgid "New Note"
-msgstr ""
-
-#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:27
-#: src/components/preferences.tsx:103 src/components/shortcuts.tsx:19
-msgid "Preferences"
 msgstr ""
 
 #: src/components/main-menu.tsx:31
@@ -231,15 +231,15 @@ msgstr ""
 msgid "Couldn’t search the notes"
 msgstr ""
 
-#: src/settings.tsx:16
+#: src/settings.tsx:12
 msgid "Follow System"
 msgstr ""
 
-#: src/settings.tsx:19
+#: src/settings.tsx:15
 msgid "Light"
 msgstr ""
 
-#: src/settings.tsx:20
+#: src/settings.tsx:16
 msgid "Dark"
 msgstr ""
 

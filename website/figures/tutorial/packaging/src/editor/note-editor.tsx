@@ -6,7 +6,7 @@ import { GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { useProperty } from "@gtkx/react";
 import { useEffect, useEffectEvent, useState } from "react";
-import { NoteLinkProvider } from "../../../note-links/src/editor/note-link-provider.js";
+import { NoteLinkProvider } from "./note-link-provider.js";
 
 const markdown = GtkSource.LanguageManager.getDefault().getLanguage("markdown");
 
