@@ -1,56 +1,31 @@
-import type { Nodes, PhrasingContent } from "mdast";
+import type { Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { toString } from "mdast-util-to-string";
+import { EXIT, visit } from "unist-util-visit";
 
 type Note = {
     name: string;
     text: string;
     modified: number;
+    tree: Root;
     excerpt: string;
 };
 
-const plainText = (nodes: PhrasingContent[]): string =>
-    nodes
-        .map((node) => {
-            switch (node.type) {
-                case "text":
-                case "inlineCode":
-                case "html":
-                    return node.value;
-                case "image":
-                case "imageReference":
-                    return node.alt ?? "";
-                case "break":
-                    return " ";
-                case "footnoteReference":
-                    return "";
-                default:
-                    return plainText(node.children);
-            }
-        })
-        .join("");
+const excerptOf = (tree: Root): string => {
+    let excerpt = "";
+    visit(tree, "paragraph", (paragraph) => {
+        excerpt = toString(paragraph);
 
-const firstParagraph = (node: Nodes): string | null => {
-    if (node.type === "paragraph") {
-        return plainText(node.children);
-    }
-    if (!("children" in node) || node.type === "heading") {
-        return null;
-    }
-    for (const child of node.children) {
-        const text = firstParagraph(child);
-        if (text !== null) {
-            return text;
-        }
-    }
+        return EXIT;
+    });
 
-    return null;
+    return excerpt;
 };
 
-const toNote = (name: string, text: string, modified: number): Note => ({
-    name,
-    text,
-    modified,
-    excerpt: firstParagraph(fromMarkdown(text)) ?? "",
-});
+const toNote = (name: string, text: string, modified: number): Note => {
+    const tree = fromMarkdown(text);
+
+    return { name, text, modified, tree, excerpt: excerptOf(tree) };
+};
 
 export { type Note, toNote };

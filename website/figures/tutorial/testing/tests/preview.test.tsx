@@ -37,9 +37,10 @@ it("hands an activated link to its callback", async () => {
     expect(links).toEqual(["Reading list.md"]);
 });
 
-it("shows tags above the note", async () => {
+it("shows the front matter's tags above the note instead of the front matter", async () => {
     await render(<Tagged />);
 
     expect(screen.getByText("#work")).toBeVisible();
     expect(screen.getByText("#ideas")).toBeVisible();
+    expect(screen.queryByText(/tags:/)).toBeNull();
 });

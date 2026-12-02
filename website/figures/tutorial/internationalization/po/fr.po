@@ -214,9 +214,13 @@ msgstr "Nouvelle note (Ctrl+N)"
 msgid "Note text"
 msgstr "Texte de la note"
 
-#: src/preview/markdown-preview.tsx:190
+#: src/preview/markdown-preview.tsx:187
 msgid "Preview"
 msgstr "Aperçu"
+
+#: src/preview/markdown-preview.tsx:197
+msgid "Couldn’t read the tags: {{error}}"
+msgstr "Impossible de lire les étiquettes : {{error}}"
 
 #: src/search/use-search-worker.ts:23
 msgid "Couldn’t search the notes"

@@ -32,6 +32,9 @@
         "chokidar": "^6.0.0",
         "es-toolkit": "^1.53.2",
         "mdast-util-from-markdown": "^2.1.0",
+        "mdast-util-frontmatter": "^2.0.1",
+        "mdast-util-to-string": "^4.0.0",
+        "micromark-extension-frontmatter": "^2.0.0",
         "minisearch": "^7.2.0",
         "react-error-boundary": "^6.1.6",
         "shiki": "^4.6.0",
@@ -40,6 +43,7 @@
         "typedoc-plugin-zod": "^1.4.3",
         "typedoc-vitepress-theme": "^1.1.4",
         "typescript": "catalog:",
+        "unist-util-visit": "^5.2.0",
         "vite": "catalog:",
         "vitepress": "^2.0.0-alpha.21",
         "vitepress-plugin-group-icons": "^1.8.2",
@@ -47,6 +51,7 @@
         "vue-tsc": "^3.3.14",
         "write-file-atomic": "^8.0.0",
         "yaml": "catalog:",
+        "zod": "catalog:",
         "zustand": "^5.1.0"
     }
 }

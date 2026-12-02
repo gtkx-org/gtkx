@@ -215,8 +215,12 @@ msgstr ""
 msgid "Note text"
 msgstr ""
 
-#: src/preview/markdown-preview.tsx:190
+#: src/preview/markdown-preview.tsx:187
 msgid "Preview"
+msgstr ""
+
+#: src/preview/markdown-preview.tsx:197
+msgid "Couldn’t read the tags: {{error}}"
 msgstr ""
 
 #: src/search/use-search-worker.ts:23
