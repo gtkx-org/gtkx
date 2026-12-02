@@ -19,7 +19,11 @@ type OpenFolder = {
     settle: (name: string) => Promise<void>;
 };
 
-type FolderEvents = { onSaveError: (name: string) => void; onReplaced: (name: string) => void };
+type FolderEvents = {
+    onSaveError: (name: string) => void;
+    onReplaced: (name: string) => void;
+    onReadError: (name: string) => void;
+};
 
 type NotesState = {
     folder: OpenFolder | null;
@@ -55,7 +59,7 @@ const useNotesStore = create<NotesState>()((set, get) => ({
     folder: null,
     read: Promise.resolve(),
     notes: new Map(),
-    open: (path, { onSaveError, onReplaced }) => {
+    open: (path, { onSaveError, onReplaced, onReadError }) => {
         const controller = new AbortController();
         const { signal } = controller;
         const saved = new Map<string, string>();
@@ -111,6 +115,24 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             set((state) => ({ notes: withNote(state.notes, name, note) }));
         };
 
+        const leaveOut = (name: string): void => {
+            if (signal.aborted) {
+                return;
+            }
+            saved.delete(name);
+            set((state) => ({ notes: withNote(state.notes, name, null) }));
+            onReadError(name);
+        };
+
+        const failFolder = (error: unknown): void => {
+            if (signal.aborted) {
+                return;
+            }
+            const read = Promise.reject(error);
+            void read.catch(() => undefined);
+            set({ read });
+        };
+
         const load = async (): Promise<void> => {
             const list = await readNotes(path);
             if (signal.aborted) {
@@ -127,11 +149,12 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             }).on("all", (_event, file) => {
                 const name = noteName(basename(file));
                 if (name !== null) {
-                    void refresh(name);
+                    void refresh(name).catch(() => leaveOut(name));
                 }
             });
             signal.addEventListener("abort", () => void watcher.close());
             await once(watcher, "ready");
+            watcher.on("error", failFolder);
         };
 
         set({ folder: { path, signal, saved, save, settle }, read: load(), notes: new Map() });

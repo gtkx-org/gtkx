@@ -397,6 +397,36 @@ describe("Notes", () => {
         expect(readFileSync(path, "utf8")).not.toContain("- Rice");
     });
 
+    it("says the folder can't be read when it loses read permission while open", async () => {
+        await render(<App />, { container: rootElement });
+        await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" });
+
+        chmodSync(notesFolder(), 0o000);
+        onTestFinished(() => chmodSync(notesFolder(), 0o755));
+
+        expect(await screen.findByText("Can’t Open Folder")).toBeDefined();
+        expect(screen.getByText(/EACCES/)).toBeDefined();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Preferences" })).toBeDefined();
+    });
+
+    it("leaves out a note it can't read until the note can be read again", async () => {
+        await render(<App />, { container: rootElement });
+        await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" });
+        const path = join(notesFolder(), "Groceries.md");
+
+        chmodSync(path, 0o000);
+
+        expect(await screen.findByText("Couldn’t read “Groceries”")).toBeDefined();
+        await waitFor(() => {
+            expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeNull();
+        });
+        expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Reading list" })).toBeDefined();
+
+        chmodSync(path, 0o644);
+
+        expect(await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeDefined();
+    });
+
     it("offers to create the first note in an empty folder", async () => {
         rmSync(notesFolder(), { recursive: true });
         await render(<App />, { container: rootElement });

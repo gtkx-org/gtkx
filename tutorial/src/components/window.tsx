@@ -34,6 +34,9 @@ const NoteNavigation = ({ onOpenNameChange }: { onOpenNameChange: (name: string 
             timeout: 0,
         });
     });
+    const showReadError = useEffectEvent((name: string) => {
+        show({ useMarkup: false, title: t("Couldn’t read “{{name}}”", { name }), timeout: 0 });
+    });
     const reportOpenName = () => onOpenNameChange(openNoteName());
 
     useEffect(
@@ -41,6 +44,7 @@ const NoteNavigation = ({ onOpenNameChange }: { onOpenNameChange: (name: string 
             open(folder, {
                 onSaveError: (name) => showSaveError(name),
                 onReplaced: (name) => showReplaced(name),
+                onReadError: (name) => showReadError(name),
             }),
         [open, folder],
     );
