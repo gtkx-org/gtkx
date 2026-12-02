@@ -63,9 +63,10 @@ const withDevProcess = async (
     project.write(
         "src/index.ts",
         `import { onExit } from "@gtkx/runtime";
-        import { writeFileSync } from "node:fs";
+        import { renameSync, writeFileSync } from "node:fs";
         onExit(() => writeFileSync(${JSON.stringify(cleanupPath)}, String(process.pid)));
-        writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
+        writeFileSync(${JSON.stringify(readyPath)} + ".tmp", String(process.pid));
+        renameSync(${JSON.stringify(readyPath)} + ".tmp", ${JSON.stringify(readyPath)});`,
     );
     const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
     try {
@@ -205,14 +206,15 @@ describe("development process shutdown", () => {
             "src/index.ts",
             `import { BusType, DBusCallFlags, busGetSync } from "@gtkx/gi/gio";
             import { onExit } from "@gtkx/runtime";
-            import { writeFileSync } from "node:fs";
+            import { renameSync, writeFileSync } from "node:fs";
             const bus = busGetSync(BusType.SESSION, null);
             bus.setExitOnClose(false);
             onExit(() => {
                 bus.callSync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", null, null, DBusCallFlags.NONE, 1000, null);
                 writeFileSync(${JSON.stringify(cleanupPath)}, "bus available");
             });
-            writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
+            writeFileSync(${JSON.stringify(readyPath)} + ".tmp", String(process.pid));
+            renameSync(${JSON.stringify(readyPath)} + ".tmp", ${JSON.stringify(readyPath)});`,
         );
         const running = observeChild(
             spawn(process.execPath, [cliPath, "dev", "--cwd", project.root, "--headless", "--size", "640x480"], {
