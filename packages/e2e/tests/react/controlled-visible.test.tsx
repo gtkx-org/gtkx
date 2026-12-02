@@ -301,6 +301,35 @@ describe.runIf(future.v3ControlledRestore)("visible with future.v3ControlledRest
             expect(isToplevel(window)).toBe(true);
         });
 
+        it("hides with hideOnClose when onNotifyVisible renders visible={false}", async () => {
+            const windowRef = createRef<Gtk.Window>();
+            const Closable = () => {
+                const [isVisible, setIsVisible] = useState(true);
+
+                return (
+                    <GtkWindow
+                        ref={windowRef}
+                        title="Statistics"
+                        hideOnClose
+                        visible={isVisible}
+                        onNotifyVisible={(visible) => {
+                            setIsVisible(visible);
+                        }}
+                    />
+                );
+            };
+            await render(
+                <GtkWindow title="Main">
+                    <Closable />
+                </GtkWindow>,
+                { container: rootElement },
+            );
+            const window = mounted(windowRef);
+            await closeWindow(window);
+
+            expect(window.getVisible()).toBe(false);
+        });
+
         it("keeps a modal window open and modal when the app ignores the close", async () => {
             const window = await renderSecondary("ignore", { modal: true });
             await closeWindow(window);
@@ -1196,14 +1225,127 @@ describe("an opening that an Activity hides before it happens", () => {
     });
 });
 
+describe("a popover given defaultVisible and then visible={false}", () => {
+    const tree = (
+        props: { visible?: boolean },
+        windowRef: RefObject<Gtk.Window | null>,
+        held: { current: Gtk.Popover | null },
+        other: { current: Gtk.Popover | null },
+    ) => (
+        <GtkWindow title="Main">
+            <GtkWindow ref={windowRef} title="Statistics" defaultVisible={false}>
+                <GtkBox>
+                    <GtkEntry text="Anchor">
+                        <GtkPopover ref={holding(held)} autohide={false} defaultVisible {...props}>
+                            <GtkLabel>Popover</GtkLabel>
+                        </GtkPopover>
+                    </GtkEntry>
+                    <GtkEntry text="Other anchor">
+                        <GtkPopover ref={holding(other)} autohide={false} defaultVisible>
+                            <GtkLabel>Other popover</GtkLabel>
+                        </GtkPopover>
+                    </GtkEntry>
+                </GtkBox>
+            </GtkWindow>
+        </GtkWindow>
+    );
+
+    const showWindow = async (windowRef: RefObject<Gtk.Window | null>, other: { current: Gtk.Popover | null }) => {
+        await act(() => {
+            mounted(windowRef).present();
+        });
+        await waitFor(() => {
+            expect(mounted(other).getMapped()).toBe(true);
+        });
+        await settle();
+    };
+
+    it("does not open once its window is shown", async () => {
+        const windowRef = createRef<Gtk.Window>();
+        const held: { current: Gtk.Popover | null } = { current: null };
+        const other: { current: Gtk.Popover | null } = { current: null };
+        const { rerender } = await render(tree({}, windowRef, held, other), { container: rootElement });
+        await rerender(tree({ visible: false }, windowRef, held, other));
+        await showWindow(windowRef, other);
+
+        expect(mounted(held).getVisible()).toBe(false);
+    });
+
+    it("closes once open", async () => {
+        const windowRef = createRef<Gtk.Window>();
+        const held: { current: Gtk.Popover | null } = { current: null };
+        const other: { current: Gtk.Popover | null } = { current: null };
+        const { rerender } = await render(tree({}, windowRef, held, other), { container: rootElement });
+        await showWindow(windowRef, other);
+        expect(mounted(held).getVisible()).toBe(true);
+        await rerender(tree({ visible: false }, windowRef, held, other));
+        await settle();
+
+        expect(mounted(held).getVisible()).toBe(false);
+    });
+});
+
+describe("a menu button waiting for its window to open", () => {
+    const tree = (
+        props: { active?: boolean; defaultActive?: boolean },
+        mode: "visible" | "hidden",
+        isShown: boolean,
+        buttonRef: RefObject<Gtk.MenuButton | null>,
+    ) => (
+        <GtkWindow title="Main">
+            <GtkWindow title="Statistics" visible={isShown}>
+                <Activity mode={mode}>
+                    <GtkMenuButton ref={buttonRef} label="Menu" {...props}>
+                        <GtkPopover>
+                            <GtkLabel>Menu content</GtkLabel>
+                        </GtkPopover>
+                    </GtkMenuButton>
+                </Activity>
+            </GtkWindow>
+        </GtkWindow>
+    );
+
+    it("stays closed after active is removed and an Activity hides and reveals it", async () => {
+        const buttonRef = createRef<Gtk.MenuButton>();
+        const { rerender } = await render(tree({ active: true }, "visible", false, buttonRef), {
+            container: rootElement,
+        });
+        await rerender(tree({}, "visible", false, buttonRef));
+        await rerender(tree({}, "hidden", false, buttonRef));
+        await rerender(tree({}, "visible", false, buttonRef));
+        await rerender(tree({}, "visible", true, buttonRef));
+        await settle();
+        await settle();
+
+        expect(mounted(buttonRef).getActive()).toBe(false);
+    });
+
+    it("opens with an active={true} rendered after its defaultActive", async () => {
+        const buttonRef = createRef<Gtk.MenuButton>();
+        const { rerender } = await render(tree({ defaultActive: true }, "visible", false, buttonRef), {
+            container: rootElement,
+        });
+        await rerender(tree({ defaultActive: true, active: true }, "visible", false, buttonRef));
+        await rerender(tree({ defaultActive: true, active: true }, "visible", true, buttonRef));
+        const button = mounted(buttonRef);
+
+        await waitFor(() => {
+            expect(menuPopover(button).getMapped()).toBe(true);
+        });
+    });
+});
+
 type Column = "omitted" | "true" | "false" | "default true" | "default false";
-type Sequence = "hide, reveal" | "hide, update, reveal" | "change while hidden, reveal";
+type Step = { column: Column; tag: string };
+type Sequence = { name: string; whileHidden: (column: Column) => Step[] | null };
 type Cell = { mode: "visible" | "hidden"; column: Column; tag: string; isPresent: boolean; onUser: () => void };
 type ActivityRow = {
     name: string;
     columns: Column[];
     isInRoot: boolean;
+    isControlled: boolean;
     shownAtMount: (column: Column) => boolean;
+    shownWhenRemoved: boolean;
     tree: (cell: Cell, held: { current: Gtk.Widget | null }) => ReactNode;
     shown: (widget: Gtk.Widget) => boolean;
 };
@@ -1238,7 +1380,9 @@ const ACTIVITY_ROWS: ActivityRow[] = [
         name: "a plain widget",
         columns: ["omitted", "true", "false"],
         isInRoot: false,
+        isControlled: false,
         shownAtMount: shownWhenGiven(true),
+        shownWhenRemoved: true,
         tree: (cell, held) => (
             <GtkBox>
                 <Activity mode={cell.mode}>
@@ -1260,7 +1404,9 @@ const ACTIVITY_ROWS: ActivityRow[] = [
         name: "a window",
         columns: ["omitted", "true", "false", "default true", "default false"],
         isInRoot: true,
+        isControlled: true,
         shownAtMount: shownWhenGiven(true),
+        shownWhenRemoved: true,
         tree: (cell, held) => (
             <GtkWindow title="Main">
                 <Activity mode={cell.mode}>
@@ -1281,7 +1427,9 @@ const ACTIVITY_ROWS: ActivityRow[] = [
         name: "a popover",
         columns: ["omitted", "true", "false", "default true", "default false"],
         isInRoot: false,
+        isControlled: true,
         shownAtMount: shownWhenGiven(false),
+        shownWhenRemoved: false,
         tree: (cell, held) => (
             <GtkEntry text="Anchor">
                 <Activity mode={cell.mode}>
@@ -1305,7 +1453,9 @@ const ACTIVITY_ROWS: ActivityRow[] = [
         name: "a menu button's menu",
         columns: ["omitted", "true", "false", "default true", "default false"],
         isInRoot: false,
+        isControlled: true,
         shownAtMount: shownWhenGiven(false),
+        shownWhenRemoved: false,
         tree: (cell, held) => (
             <GtkBox>
                 <Activity mode={cell.mode}>
@@ -1329,7 +1479,47 @@ const ACTIVITY_ROWS: ActivityRow[] = [
     },
 ];
 
-const SEQUENCES: Sequence[] = ["hide, reveal", "hide, update, reveal", "change while hidden, reveal"];
+const isGiven = (column: Column): boolean => column === "true" || column === "false";
+
+const SEQUENCES: Sequence[] = [
+    { name: "hide, reveal", whileHidden: () => [] },
+    { name: "hide, update, reveal", whileHidden: (column) => [{ column, tag: "second" }] },
+    {
+        name: "change while hidden, reveal",
+        whileHidden: (column) => (column === "omitted" ? null : [{ column: FLIPPED[column], tag: "first" }]),
+    },
+    {
+        name: "omit while hidden, reveal",
+        whileHidden: (column) => (isGiven(column) ? [{ column: "omitted", tag: "first" }] : null),
+    },
+    {
+        name: "set false, then omit while hidden, reveal",
+        whileHidden: (column) =>
+            column === "true"
+                ? [
+                      { column: "false", tag: "first" },
+                      { column: "omitted", tag: "first" },
+                  ]
+                : null,
+    },
+];
+
+/**
+ * What the row shows after rendering `steps` from `column` had no `Activity` hidden it: a given prop shows its value,
+ * a removed one is left as it is when GTKX controls it and reset otherwise, and a default only counts at mount.
+ */
+const shownAfter = (row: ActivityRow, column: Column, steps: Step[]): boolean =>
+    steps.reduce(
+        ({ shown, previous }, { column: next }) => ({
+            shown: isGiven(next)
+                ? next === "true"
+                : next === "omitted" && isGiven(previous) && !(row.isControlled && future.v3ControlledRestore)
+                  ? row.shownWhenRemoved
+                  : shown,
+            previous: next,
+        }),
+        { shown: row.shownAtMount(column), previous: column },
+    ).shown;
 
 const expectShown = async (shown: () => boolean, expected: boolean): Promise<void> => {
     await settle();
@@ -1342,14 +1532,16 @@ const insertionCases = ACTIVITY_ROWS.flatMap((row) => row.columns.map((column) =
 
 const activityCases = ACTIVITY_ROWS.flatMap((row) =>
     row.columns.flatMap((column) =>
-        SEQUENCES.filter((sequence) => sequence !== "change while hidden, reveal" || column !== "omitted").map(
-            (sequence) => ({ row, column, sequence }),
-        ),
+        SEQUENCES.flatMap(({ name, whileHidden }) => {
+            const steps = whileHidden(column);
+
+            return steps === null ? [] : [{ row, column, sequence: name, steps }];
+        }),
     ),
 );
 
 describe("an Activity only hides", () => {
-    it.each(activityCases)("$row.name, $column: $sequence", async ({ row, column, sequence }) => {
+    it.each(activityCases)("$row.name, $column: $sequence", async ({ row, column, steps }) => {
         const held: { current: Gtk.Widget | null } = { current: null };
         const onUser = vi.fn();
         const options = row.isInRoot ? { container: rootElement } : {};
@@ -1364,22 +1556,14 @@ describe("an Activity only hides", () => {
         await rerender(cell({ mode: "hidden" }));
         await expectShown(shown, false);
 
-        if (sequence === "hide, update, reveal") {
-            await rerender(cell({ mode: "hidden", tag: "second" }));
+        for (const step of steps) {
+            await rerender(cell({ mode: "hidden", ...step }));
             await expectShown(shown, false);
         }
 
-        const revealed = sequence === "change while hidden, reveal" ? FLIPPED[column] : column;
+        await rerender(cell({ ...steps.at(-1) }));
 
-        if (revealed !== column) {
-            await rerender(cell({ mode: "hidden", column: revealed }));
-            await expectShown(shown, false);
-        }
-
-        await rerender(cell({ column: revealed }));
-
-        const isDefault = column.startsWith("default");
-        await expectShown(shown, row.shownAtMount(isDefault ? column : revealed));
+        await expectShown(shown, shownAfter(row, column, steps));
         expect(onUser).not.toHaveBeenCalled();
     });
 

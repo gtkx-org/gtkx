@@ -9,7 +9,7 @@ Windows and Adwaita dialogs are JSX elements: rendering one opens it, and the ap
 
 ## Windows
 
-Window elements present themselves on mount and destroy the native window on unmount. A hidden `Activity` only hides a window, and revealing it shows the same window as the app renders it: as it was when hidden, unless the app renders `visible`. Render a secondary window conditionally, and handle `onCloseRequest` by clearing the state that rendered it:
+Window elements present themselves on mount and destroy the native window on unmount. A hidden `Activity` only hides a window, and revealing it shows the same window as it would be had the `Activity` never hidden it. Popovers and menus inside a window or widget an `Activity` hides are closed by GTK, and the reveal opens them again only when they are given `visible` or `active` under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags); others stay closed. Render a secondary window conditionally, and handle `onCloseRequest` by clearing the state that rendered it:
 
 ```tsx
 import {

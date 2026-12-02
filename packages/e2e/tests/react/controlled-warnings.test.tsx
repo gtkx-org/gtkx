@@ -205,11 +205,22 @@ describe("a controlled window, popover or menu without a change handler", () => 
         expect(stderr).not.toHaveBeenCalled();
     });
 
-    it("warns about a window without onCloseRequest", async () => {
+    it("does not warn about a window with hideOnClose and onNotifyVisible", async () => {
         const stderr = observeStderr();
         await render(
             <GtkWindow title="Main">
-                <GtkWindow title="Statistics" visible />
+                <GtkWindow title="Statistics" visible hideOnClose onNotifyVisible={ignoreChange} />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("warns about a window without onCloseRequest, even with onNotifyVisible and onNotify", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkWindow title="Main">
+                <GtkWindow title="Statistics" visible onNotifyVisible={ignoreChange} onNotify={ignoreChange} />
             </GtkWindow>,
             { container: rootElement },
         );

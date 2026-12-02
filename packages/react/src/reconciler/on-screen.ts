@@ -3,25 +3,23 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal, onSignal } from "@gtkx/runtime";
 
-/** What an object showed when an `Activity` boundary first hid it: its visibility and its anchored props. */
-type ActivityRecord = { isVisible: boolean; anchored: Map<string, unknown> };
+/**
+ * What the renderer shows for an object an `Activity` boundary hides: its visibility and its anchored props, as they
+ * were when the boundary hid it and as the renderer has written them since.
+ */
+type ActivityRecord = Map<string, unknown>;
 
 const activityHidden: WeakMap<GObject.Object, ActivityRecord> = new WeakMap();
 const revealing: WeakMap<GObject.Object, boolean> = new WeakMap();
 
-/**
- * Records that an `Activity` boundary hides `object`, which keeps it off screen whatever it renders, with what it
- * showed before. Only the first hide is recorded: React hides an already hidden object again when its subtree updates.
- */
-const setActivityHidden = (object: GObject.Object, record: () => ActivityRecord): void => {
-    if (!activityHidden.has(object)) {
-        activityHidden.set(object, record());
-    }
+/** Records that an `Activity` boundary hides `object`, which keeps it off screen whatever the renderer writes. */
+const setActivityHidden = (object: GObject.Object, record: ActivityRecord): void => {
+    activityHidden.set(object, record);
 };
 
 /**
- * Records that the `Activity` boundary hiding `object` reveals it, and returns what it showed before, or `undefined`
- * for an object the boundary never hid, such as one inserted in the revealing commit.
+ * Records that the `Activity` boundary hiding `object` reveals it, and returns what the renderer shows for it, or
+ * `undefined` for an object the boundary never hid, such as one inserted in the revealing commit.
  */
 const takeActivityHidden = (object: GObject.Object): ActivityRecord | undefined => {
     const record = activityHidden.get(object);
@@ -30,10 +28,33 @@ const takeActivityHidden = (object: GObject.Object): ActivityRecord | undefined 
     return record;
 };
 
+/**
+ * While an `Activity` boundary hides `object`, records `value` as what the renderer shows for `name`, one of the props
+ * the boundary keeps off screen, and returns `true`, so the reveal applies it instead of the write.
+ */
+const recordWhileHidden = (object: GObject.Object, name: string, value: unknown): boolean => {
+    const record = activityHidden.get(object);
+
+    if (record?.has(name) !== true) {
+        return false;
+    }
+
+    record.set(name, value);
+
+    return true;
+};
+
+/** What the renderer shows for `name` on `object`: the recorded value while an `Activity` boundary hides it. */
+const shownValue = (object: GObject.Object, name: string): unknown => {
+    const record = activityHidden.get(object);
+
+    return record?.has(name) === true ? record.get(name) : Reflect.get(object, name);
+};
+
 /** Whether an `Activity` boundary hides `object`. */
 const isActivityHidden = (object: GObject.Object): boolean => activityHidden.has(object);
 
-/** Runs `reveal` while {@link revealedVisibility} reports that `object` was visible or not before it was hidden. */
+/** Runs `reveal` while {@link revealedVisibility} reports the visibility the reveal applies to `object`. */
 const whileRevealing = <T>(object: GObject.Object, wasVisible: boolean, reveal: () => T): T => {
     revealing.set(object, wasVisible);
 
@@ -44,10 +65,7 @@ const whileRevealing = <T>(object: GObject.Object, wasVisible: boolean, reveal: 
     }
 };
 
-/**
- * While the reconciler reveals `object` without a rendered `visible`, whether it was visible when an `Activity`
- * boundary first hid it; `undefined` otherwise.
- */
+/** While the reconciler reveals `object`, the visibility the reveal applies to it; `undefined` otherwise. */
 const revealedVisibility = (object: GObject.Object): boolean | undefined => revealing.get(object);
 
 const paintedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
@@ -118,11 +136,14 @@ const showOnScreen = (widget: Gtk.Widget, show: () => void): void => {
 };
 
 export {
+    type ActivityRecord,
     isActivityHidden,
+    recordWhileHidden,
     revealedVisibility,
     screenWait,
     setActivityHidden,
     showOnScreen,
+    shownValue,
     takeActivityHidden,
     whileRevealing,
 };

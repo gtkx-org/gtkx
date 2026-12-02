@@ -35,6 +35,12 @@ type ControlledProp = {
      */
     refusedSignal?: string;
     /**
+     * Prop that lets the widget make the change the refused signal asks for itself, before GTKX can refuse it, as
+     * `hideOnClose` hides a window. While it is `false`, the prop never changes when the user asks, so only the refused
+     * signal's handler reports the request.
+     */
+    refusedUnless?: string;
+    /**
      * Whether writing the prop shows something anchored to the widget, such as a menu button's popover, which the
      * compositor only places once the widget is mapped in a window that has painted a frame. With or without
      * `future.v3ControlledRestore`, GTKX leaves the prop out of construction and writes `true` only then, and an
@@ -77,7 +83,7 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     GtkSwitch: { active: { signal: "notify::active", reportedBy: ["state-set"] } },
     GtkTextBuffer: { text: { signal: "changed", enabledBy: "editable" } },
     GtkToggleButton: { active: { signal: "toggled", reportedBy: ["clicked"] } },
-    GtkWindow: { visible: { signal: "notify::visible", refusedSignal: "close-request" } },
+    GtkWindow: { visible: { signal: "notify::visible", refusedSignal: "close-request", refusedUnless: "hideOnClose" } },
 };
 
 /**
