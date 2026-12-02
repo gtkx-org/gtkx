@@ -4,7 +4,7 @@ import { type ChildProcess, fork, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
@@ -23,22 +23,10 @@ const observeChild = (child: ChildProcess) => {
         child.once("exit", (code, signal) => resolve({ code, signal }));
         child.once("error", reject);
     });
-    const waitForExit = async (): Promise<Exit> => {
-        let timeout: NodeJS.Timeout | undefined;
-        try {
-            return await Promise.race([
-                exited,
-                new Promise<never>((_resolve, reject) => {
-                    timeout = setTimeout(() => reject(new Error(`Child did not exit:\n${output}`)), 10_000);
-                }),
-            ]);
-        } finally {
-            clearTimeout(timeout);
-        }
-    };
+    const waitForExit = (): Promise<Exit> => exited;
     const waitForFile = async (path: string): Promise<void> => {
         await Promise.race([
-            expect.poll(() => existsSync(path), { timeout: 30_000 }).toBe(true),
+            expect.poll(() => existsSync(path)).toBe(true),
             exited.then((exit) => {
                 throw new Error(`Child exited before loading the application (${JSON.stringify(exit)}):\n${output}`);
             }),
@@ -61,6 +49,7 @@ const observeChild = (child: ChildProcess) => {
             }
         }
     };
+    onTestFinished(() => stop(undefined));
     return { child, output: () => output, waitForExit, waitForFile, stop };
 };
 
@@ -127,7 +116,7 @@ describe("development process shutdown", () => {
             try {
                 await running.waitForFile(readyPath);
                 project.write("gtkx.config.ts", `${readFileSync(join(project.root, "gtkx.config.ts"), "utf8")}\n`);
-                await expect.poll(() => readFileSync(launchesPath, "utf8"), { timeout: 30_000 }).toBe("xx");
+                await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xx");
                 expect(running.output()).toContain("Restarting dev runner");
                 expect(running.output()).not.toContain("Received shutdown signal");
                 expect(running.child.kill("SIGTERM")).toBe(true);
@@ -195,7 +184,7 @@ describe("development process shutdown", () => {
             try {
                 await running.waitForFile(readyPath);
                 project.write("src/later.ts", 'export const later = "edited";');
-                await expect.poll(() => readFileSync(launchesPath, "utf8"), { timeout: 30_000 }).toBe("xx");
+                await expect.poll(() => readFileSync(launchesPath, "utf8")).toBe("xx");
                 expect(running.output()).not.toContain("Error when evaluating");
                 expect(running.output()).not.toContain("Application error");
                 expect(running.child.kill("SIGTERM")).toBe(true);

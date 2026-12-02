@@ -572,6 +572,7 @@ describe("render - Slot", () => {
         const webViewRef = createRef<WebKit.WebView>();
         const managerRef = createRef<WebKit.UserContentManager>();
         const messages: string[] = [];
+        const received = Promise.withResolvers<void>();
 
         await render(
             <WebKitWebView
@@ -581,6 +582,7 @@ describe("render - Slot", () => {
                         ref={managerRef}
                         onScriptMessageReceived={(value) => {
                             messages.push(value.toString());
+                            received.resolve();
                         }}
                     />
                 }
@@ -597,10 +599,9 @@ describe("render - Slot", () => {
                 null,
             );
         });
+        await received.promise;
 
-        await waitFor(() => {
-            expect(messages).toEqual(["ready"]);
-        });
+        expect(messages).toEqual(["ready"]);
     });
 
     it("rejects replacing the element of a construct-only prop after construction", async () => {

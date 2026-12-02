@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { invoke, withSession, withMcpClient, callTool, queryWidgets } from "./invoke.js";
+import { invoke, withSession, withMcpClient, callTool, queryWidgets, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -45,7 +44,7 @@ describe("gtkx storybook", () => {
             expect(readFileSync(previewPath, "utf8")).toBe("preview");
 
             project.write("stories/badge.ts", badge("two"));
-            await expect.poll(() => observation().badgeText, { timeout: 30_000 }).toBe("two");
+            await expect.poll(() => observation().badgeText).toBe("two");
             expect(observation().pid).not.toBe(initial.pid);
         });
     });
@@ -77,17 +76,17 @@ describe("gtkx storybook", () => {
         const shown = () => existsSync(shownPath) && readFileSync(shownPath, "utf8");
         await withMcpClient(project.root, async (client) => {
             await withSession("storybook", project.root, readyPath, async () => {
-                await expect.poll(shown, { timeout: 30_000 }).toBe("first:one");
+                await expect.poll(shown).toBe("first:one");
                 const [second] = await queryWidgets(client, {
                     by: "role",
                     value: "list_item",
                     options: { name: "Second" },
                 });
                 await callTool(client, "gtkx_click", { widgetId: second?.id });
-                await expect.poll(shown, { timeout: 30_000 }).toBe("second:one");
+                await expect.poll(shown).toBe("second:one");
 
                 project.write("stories/badge.ts", badge("two"));
-                await expect.poll(shown, { timeout: 30_000 }).toBe("second:two");
+                await expect.poll(shown).toBe("second:two");
             });
         });
     });
@@ -174,18 +173,15 @@ describe("gtkx storybook", () => {
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        const exited = once(session, "exit");
+        const stop = stopWhenTestEnds(session);
         try {
-            await expect
-                .poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8"), { timeout: 60_000 })
-                .toBe("accent");
+            await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe("accent");
             project.write(tone, 'export const tone = "warning";');
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("warning");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("warning");
             await expect.poll(() => output).toContain("Stories reloaded");
             expect(output).toContain(`File changed: ${join(realpathSync(project.root), tone)}`);
         } finally {
-            session.kill("SIGTERM");
-            await exited;
+            await stop();
         }
 
         expect(existsSync(dependencyPath)).toBe(false);

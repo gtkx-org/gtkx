@@ -10,8 +10,8 @@ export default defineConfig(
             include: ["tests/**/*.test.ts"],
             pool: "forks",
             disableConsoleIntercept: true,
-            testTimeout: 120_000,
-            hookTimeout: 120_000,
+            testTimeout: 300_000,
+            hookTimeout: 300_000,
         },
     }),
 );

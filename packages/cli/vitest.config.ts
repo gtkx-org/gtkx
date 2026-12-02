@@ -8,6 +8,7 @@ export default defineConfig(
         test: {
             name: "cli",
             include: ["tests/**/*.test.ts"],
+            setupFiles: ["./tests/setup.ts"],
             pool: "forks",
             server: { deps: { external: [/\/packages\/config\/src\//] } },
             disableConsoleIntercept: true,

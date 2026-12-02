@@ -23,7 +23,7 @@ const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf
     dependencies: Record<string, string>;
 };
 
-it("generates and reuses bindings before renderer and native artifacts exist", async () => {
+it("generates and reuses bindings before renderer and native artifacts exist", async ({ signal }) => {
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-bindings-cli-"));
     const modules = join(directory.path, "node_modules");
     const codegen = join(modules, "@gtkx/codegen");
@@ -55,7 +55,7 @@ it("generates and reuses bindings before renderer and native artifacts exist", a
         'import { defineConfig } from "@gtkx/config"; export default defineConfig({ applicationId: "org.gtkx.bindings", libraries: ["Gio-2.0"] });',
     );
     const args = [join(codegen, "dist/cli.js"), "--cwd", directory.path, "--config", "gtkx.config.base.ts"];
-    await execute(process.execPath, args, { timeout: 60_000 });
+    await execute(process.execPath, args, { signal });
 
     const bindingFiles = [join(modules, "@gtkx/gi/gio/index.d.ts"), join(modules, "@gtkx/jsx/gtk/index.d.ts")];
     const bindingIdentities = () =>
@@ -67,16 +67,16 @@ it("generates and reuses bindings before renderer and native artifacts exist", a
     const initialBindings = bindingIdentities();
     expect(existsSync(join(directory.path, ".gtkx/reference"))).toBe(false);
     expect(existsSync(join(directory.path, "AGENTS.md"))).toBe(false);
-    await execute(process.execPath, args, { timeout: 60_000 });
+    await execute(process.execPath, args, { signal });
     expect(bindingIdentities()).toEqual(initialBindings);
     const forcedRuns = await Promise.all([
-        execute(process.execPath, [...args, "--force"], { timeout: 60_000 }),
-        execute(process.execPath, [...args, "--force"], { timeout: 60_000 }),
+        execute(process.execPath, [...args, "--force"], { signal }),
+        execute(process.execPath, [...args, "--force"], { signal }),
     ]);
     for (const { stdout, stderr } of forcedRuns) {
         expect(`${stdout}${stderr}`).toContain("regenerated bindings");
     }
     expect(bindingIdentities()).toEqual(initialBindings);
-    await execute(process.execPath, args, { timeout: 60_000 });
+    await execute(process.execPath, args, { signal });
     expect(bindingIdentities()).toEqual(initialBindings);
 });

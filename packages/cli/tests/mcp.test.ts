@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject } from "./project.js";
-import { withSession, withMcpClient, callTool, writeWidgetApp, queryWidgets } from "./invoke.js";
+import { withSession, withMcpClient, callTool, writeWidgetApp, queryWidgets, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -85,7 +84,7 @@ describe("gtkx mcp", () => {
                 expect(click.text).not.toBe("");
                 rmSync(readyPath);
                 project.write("src/content.tsx", content(false));
-                await expect.poll(() => existsSync(readyPath), { timeout: 30_000 }).toBe(true);
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
             });
         });
     });
@@ -117,18 +116,17 @@ describe("gtkx mcp", () => {
             let output = "";
             session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
             session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-            const exited = once(session, "exit");
+            const stop = stopWhenTestEnds(session);
             try {
-                await expect.poll(() => existsSync(readyPath), { timeout: 60_000 }).toBe(true);
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
                 const [button] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Save" } });
                 const misused = await callTool(client, "gtkx_type", { widgetId: button?.id, text: "typed" });
                 expect(misused.isError).toBe(true);
                 expect((await callTool(client, "gtkx_click", { widgetId: button?.id })).isError).toBe(true);
-                await expect.poll(() => output, { timeout: 10_000 }).toContain("Saving the card failed");
+                await expect.poll(() => output).toContain("Saving the card failed");
                 expect(output).not.toContain(misused.text);
             } finally {
-                session.kill("SIGTERM");
-                await exited;
+                await stop();
             }
         });
     });

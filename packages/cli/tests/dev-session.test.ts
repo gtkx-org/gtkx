@@ -8,7 +8,7 @@ import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { withSession, withMcpClient, callTool, writeWidgetApp } from "./invoke.js";
+import { withSession, withMcpClient, callTool, writeWidgetApp, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -69,7 +69,7 @@ describe("gtkx dev sessions", () => {
                     expect(JSON.stringify(apps)).toContain("org.gtkx.example");
                     project.write("src/index.ts", application("updated"));
                     await expect
-                        .poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 })
+                        .poll(() => readFileSync(readyPath, "utf8"))
                         .toBe("updated:org.gtkx.example:Bonjour, Ada !");
                     const configPath = join(project.root, "custom.config.ts");
                     project.write(
@@ -77,13 +77,11 @@ describe("gtkx dev sessions", () => {
                         readFileSync(configPath, "utf8").replace("org.gtkx.example", "org.gtkx.reloaded"),
                     );
                     await expect
-                        .poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 })
+                        .poll(() => readFileSync(readyPath, "utf8"))
                         .toBe("updated:org.gtkx.reloaded:Bonjour, Ada !");
                     expect(JSON.parse(readFileSync(argumentsPath, "utf8"))).toEqual(applicationArgs);
                     await expect
-                        .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })), {
-                            timeout: 30_000,
-                        })
+                        .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })))
                         .toContain("org.gtkx.reloaded");
                 },
                 ["--config", "custom.config.ts"],
@@ -181,7 +179,7 @@ describe("gtkx dev sessions", () => {
             expect(readFileSync(readyPath, "utf8")).toBe("Bonjour, Ada !");
             project.write(greeting, greet("Goodbye, {{name}}!"));
             await expect
-                .poll(() => readFileSync(join(app, "po/org.gtkx.example.pot"), "utf8"), { timeout: 30_000 })
+                .poll(() => readFileSync(join(app, "po/org.gtkx.example.pot"), "utf8"))
                 .toContain('#: ../../packages/ui/src/index.ts:2\nmsgid "Goodbye, {{name}}!"');
         });
     });
@@ -209,11 +207,9 @@ describe("gtkx dev sessions", () => {
             expect(readFileSync(readyPath, "utf8")).toBe("Hello, Ada!");
             project.write("po/fr.po", `${catalog}\nmsgid "Unterminated\n`);
             project.write("po/LINGUAS", "fr\n");
-            await expect
-                .poll(() => existsSync(join(project.root, "po/org.gtkx.example.pot")), { timeout: 30_000 })
-                .toBe(true);
+            await expect.poll(() => existsSync(join(project.root, "po/org.gtkx.example.pot"))).toBe(true);
             project.write("po/fr.po", catalog);
-            await expect.poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 }).toBe("Bonjour, Ada !");
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("Bonjour, Ada !");
         });
     });
 
@@ -260,12 +256,11 @@ describe("gtkx dev sessions", () => {
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        const exited = once(session, "exit");
+        const stop = stopWhenTestEnds(session);
         try {
-            await expect.poll(() => connections.length, { timeout: 60_000 }).toBeGreaterThan(1);
+            await expect.poll(() => connections.length).toBeGreaterThan(1);
         } finally {
-            session.kill("SIGTERM");
-            await exited;
+            await stop();
             for (const socket of connections) socket.destroy();
             server.close();
         }
@@ -316,13 +311,9 @@ describe("gtkx dev sessions", () => {
                     expect(JSON.stringify(apps)).toContain("org.gtkx.example");
                     expect(JSON.stringify(apps)).not.toContain("org.gtkx.example.Runtime");
                     project.write("custom.config.ts", config.replace("org.gtkx.example", "org.gtkx.repaired"));
+                    await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.repaired.Runtime");
                     await expect
-                        .poll(() => readFileSync(readyPath, "utf8"), { timeout: 30_000 })
-                        .toBe("org.gtkx.repaired.Runtime");
-                    await expect
-                        .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })), {
-                            timeout: 30_000,
-                        })
+                        .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })))
                         .toContain("org.gtkx.repaired");
                 },
                 ["--config", "custom.config.ts"],
@@ -352,12 +343,10 @@ describe("gtkx dev sessions", () => {
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, failedPath, async () => {
                 await expect
-                    .poll(async () => (await callTool(client, "gtkx_get_widget_tree", { appTimeout: 1000 })).text, {
-                        timeout: 30_000,
-                    })
+                    .poll(async () => (await callTool(client, "gtkx_get_widget_tree", { appTimeout: 1000 })).text)
                     .toContain("Activation failed");
                 project.write("src/index.tsx", entry(`writeFileSync(${JSON.stringify(readyPath)}, "ready");`));
-                await expect.poll(() => existsSync(readyPath), { timeout: 30_000 }).toBe(true);
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
             });
         });
     });
@@ -388,18 +377,15 @@ describe("gtkx dev sessions", () => {
             let output = "";
             session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
             session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-            const exited = once(session, "exit");
+            const stop = stopWhenTestEnds(session);
             try {
                 await expect
-                    .poll(async () => (await callTool(client, "gtkx_get_widget_tree", { appTimeout: 1000 })).text, {
-                        timeout: 60_000,
-                    })
+                    .poll(async () => (await callTool(client, "gtkx_get_widget_tree", { appTimeout: 1000 })).text)
                     .toContain("Rendering the card failed");
                 project.write("src/content.tsx", "export const Content = () => null;");
-                await expect.poll(() => existsSync(readyPath), { timeout: 60_000 }).toBe(true);
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
             } finally {
-                session.kill("SIGTERM");
-                await exited;
+                await stop();
             }
             expect(output.match(/Waiting for a change/g)).toHaveLength(1);
         });
@@ -433,13 +419,12 @@ describe("gtkx dev sessions", () => {
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-        const exited = once(session, "exit");
+        const stop = stopWhenTestEnds(session);
         try {
-            await expect.poll(() => output, { timeout: 60_000 }).toContain("Waiting for a change");
+            await expect.poll(() => output).toContain("Waiting for a change");
             expect(output).toMatch(/at Content \(.*\/src\/content\.tsx:5:\d+\)/);
         } finally {
-            session.kill("SIGTERM");
-            await exited;
+            await stop();
         }
     });
 
@@ -478,9 +463,7 @@ describe("gtkx dev sessions", () => {
                 expect(JSON.stringify(apps)).toContain("org.gtkx.example");
                 project.write(".gtkx/fail", "fail");
                 await expect
-                    .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_get_widget_tree" })), {
-                        timeout: 30_000,
-                    })
+                    .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_get_widget_tree" })))
                     .toContain("Rendering the preview failed");
                 const listed = await callTool(client, "gtkx_list_apps");
                 const [app] = JSON.parse(listed.text) as { applicationId: string; windows?: unknown; error?: string }[];
@@ -525,9 +508,7 @@ describe("gtkx dev sessions", () => {
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 project.write(".gtkx/fail", "fail");
-                await expect
-                    .poll(async () => (await listedApp(client))?.error, { timeout: 30_000 })
-                    .toContain("Saving the draft failed");
+                await expect.poll(async () => (await listedApp(client))?.error).toContain("Saving the draft failed");
                 rmSync(readyPath);
                 project.write(
                     "src/content.tsx",
@@ -535,9 +516,9 @@ describe("gtkx dev sessions", () => {
                         `process.on("uncaughtException", (error) => writeFileSync(${JSON.stringify(handledPath)}, String(error)));`,
                     ),
                 );
-                await expect.poll(() => existsSync(readyPath), { timeout: 30_000 }).toBe(true);
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
                 project.write(".gtkx/fail", "fail");
-                await expect.poll(() => existsSync(handledPath), { timeout: 30_000 }).toBe(true);
+                await expect.poll(() => existsSync(handledPath)).toBe(true);
                 expect((await listedApp(client))?.windows).toBeDefined();
             });
         });
