@@ -21,7 +21,6 @@ import {
     flushDependentProps,
     flushPlacedPositions,
     hasControlledChanges,
-    isUncommitted,
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
@@ -38,8 +37,10 @@ import {
     ELEMENT_KIND,
     type ElementNode,
     type Instance,
+    isUncommitted,
     LAZY_KIND,
     lazyTarget,
+    markUncommitted,
     nodeObject,
     type PropNode,
     renderedChildren,
@@ -49,8 +50,10 @@ import {
 import {
     flushAdoptions,
     flushSlotChecks,
+    commitLazy,
     commitParentOwned,
     flushParentOwned,
+    queueSlotCheck,
     recordConstructedSlots,
     teardownPlacements,
 } from "./placement.js";
@@ -304,7 +307,7 @@ const detachElement = (instance: ElementNode): void => {
     discardAccessible(instance);
     releaseTextResource(instance);
 
-    for (const child of childNodes(instance)) {
+    for (const child of renderedChildren(instance)) {
         if (!instance.externalChildren.has(child)) {
             detachSubtree(child);
         }
@@ -345,9 +348,9 @@ const detachSubtree = (instance: AnyNode): void => {
 };
 
 /**
- * Commits the instances React commits for the first time by inserting `node`, children first: each element and each
- * parent-owned node queues the work the end of the commit does for it. An element React committed before, and the
- * instances below it, are left alone.
+ * Commits the instances React commits for the first time by inserting `node`, children first: each element, lazy
+ * node and parent-owned node queues the work the end of the commit does for it, and each element has its slots checked
+ * in development. An element React committed before, and the instances below it, are left alone.
  */
 const commitInserted = (node: AnyNode): void => {
     if (node.kind === ELEMENT_KIND && !isUncommitted(node)) {
@@ -358,10 +361,16 @@ const commitInserted = (node: AnyNode): void => {
         commitInserted(child);
     }
 
-    if (node.kind === ELEMENT_KIND) {
-        commitElement(node);
-    } else if (node.kind === LAZY_KIND && node.isParentOwned) {
+    if (node.kind === LAZY_KIND && node.isParentOwned) {
         commitParentOwned(node);
+    } else if (node.kind === LAZY_KIND && isUncommitted(node)) {
+        commitLazy(node);
+    } else if (node.kind === ELEMENT_KIND) {
+        commitElement(node);
+
+        if (process.env.NODE_ENV !== "production") {
+            queueSlotCheck(node);
+        }
     }
 };
 
@@ -467,6 +476,10 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
 
     const routedObjects = constructOnlyRoutedObjects(type, props);
     const node = resolveElementNode(type, props, dispatchEvent, routedObjects, isParentOwned);
+
+    if (node.kind === LAZY_KIND && !isParentOwned) {
+        markUncommitted(node);
+    }
 
     if (node.kind === ELEMENT_KIND) {
         containerNodes.set(node.object, node);

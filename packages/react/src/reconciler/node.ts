@@ -10,6 +10,7 @@ type HandlerRecord = {
     wrapped: SignalHandler;
     isBlockable: boolean;
     object: GObject.Object;
+    owner: SignalTarget;
 };
 type Dispatch = (fn: () => unknown) => unknown;
 
@@ -156,6 +157,24 @@ const childNodes = (node: AnyNode): AnyNode[] => {
     return node.kind === LAZY_KIND ? [...node.propChildren, ...node.children] : node.children;
 };
 
+const uncommittedNodes: WeakSet<SignalTarget | LazyNode> = new WeakSet();
+
+/**
+ * Records that React created `node` but has not committed it. Nothing queues work for such a node or calls its
+ * handlers, so a render React abandons leaves no effect behind.
+ */
+const markUncommitted = (node: ElementNode | LazyNode): void => {
+    uncommittedNodes.add(node);
+};
+
+/** Whether `target` is a node React created but has not committed yet. */
+const isUncommitted = (target: SignalTarget | LazyNode): boolean => uncommittedNodes.has(target);
+
+/** Records that React committed `node`. */
+const markCommitted = (node: ElementNode | LazyNode): void => {
+    uncommittedNodes.delete(node);
+};
+
 /** The children React rendered below `node`, including those it holds unplaced, such as a stack page with no child. */
 const renderedChildren = (node: AnyNode): Iterable<AnyNode> =>
     node.kind === ELEMENT_KIND ? new Set([...node.children, ...childNodes(node)]) : childNodes(node);
@@ -180,8 +199,11 @@ export {
     leafElement,
     nodeObject,
     childNodes,
-    renderedChildren,
+    isUncommitted,
     lazyTarget,
+    markCommitted,
+    markUncommitted,
+    renderedChildren,
     type ContentKind,
     type HandlerRecord,
     type Dispatch,

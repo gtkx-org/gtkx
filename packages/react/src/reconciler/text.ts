@@ -5,7 +5,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { drain, indexBeforeOrEnd } from "@gtkx/utils";
 import type { ContentChild, ContentKind, ElementNode, ParentNode, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
-import { ELEMENT_KIND, TEXT_KIND } from "./node.js";
+import { ELEMENT_KIND, isUncommitted, TEXT_KIND } from "./node.js";
 import { applyMutation } from "./signals.js";
 
 type OffsetResult = { wasFound: boolean; offset: number };
@@ -178,10 +178,11 @@ const getRootHost = (node: ElementNode): ElementNode | null => {
     return null;
 };
 
+/** Queues the text of the host that holds `host` for the end of the commit, once React has committed that host. */
 const markTextDirty = (host: ElementNode): void => {
     const root = getRootHost(host);
 
-    if (root !== null) {
+    if (root !== null && !isUncommitted(root)) {
         dirtyHosts.add(root);
     }
 };
