@@ -19,7 +19,7 @@ for (const [name, directory] of [
 mkdirSync(join(home, "config", "gtk-4.0"));
 writeFileSync(
     join(home, "config", "gtk-4.0", "settings.ini"),
-    "[Settings]\ngtk-decoration-layout=appmenu:close\ngtk-font-name=Adwaita Sans 10\n",
+    "[Settings]\ngtk-decoration-layout=appmenu:close\ngtk-font-name=Adwaita Sans 10\ngtk-cursor-blink=false\n",
 );
 
 afterAll(() => {

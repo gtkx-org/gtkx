@@ -204,6 +204,35 @@ const appWindow = (): Adw.ApplicationWindow => {
     return window;
 };
 
+const SETTLE_TIMEOUT_MS = 10_000;
+
+const settled = (widget: Gtk.Widget, isReady: () => boolean = () => true): Promise<void> =>
+    new Promise((resolve, reject) => {
+        let readyFrames = 0;
+        let tickId = 0;
+        const timeout = setTimeout(() => {
+            widget.removeTickCallback(tickId);
+            reject(new Error(`The window did not settle within ${String(SETTLE_TIMEOUT_MS)} ms`));
+        }, SETTLE_TIMEOUT_MS);
+        tickId = widget.addTickCallback(() => {
+            readyFrames = isReady() ? readyFrames + 1 : 0;
+            if (readyFrames < 2) {
+                return GLib.SOURCE_CONTINUE;
+            }
+            clearTimeout(timeout);
+            resolve();
+
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+
+const resizeAppWindow = (width: number, height: number): Promise<void> => {
+    const window = appWindow();
+    window.setDefaultSize(width, height);
+
+    return settled(window, () => window.getWidth() === width && window.getHeight() === height);
+};
+
 const round = (value: number): number => Math.round(value * 2) / 2;
 
 const boundsOf = (widget: Gtk.Widget): Box => {
@@ -352,8 +381,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         {
             before: () => seedNotes(defaultFolder()),
             prepare: async () => {
-                const window = Gtk.Window.listToplevels().find((widget) => widget instanceof Adw.ApplicationWindow);
-                window?.setDefaultSize(360, 480);
+                await resizeAppWindow(360, 480);
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
@@ -492,8 +520,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                         },
                     ]),
                 );
-                const window = Gtk.Window.listToplevels().find((widget) => widget instanceof Adw.ApplicationWindow);
-                window?.setDefaultSize(880, 540);
+                await resizeAppWindow(880, 540);
                 await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Formatting" });
             },
         },
@@ -666,8 +693,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                         },
                     ]),
                 );
-                const window = Gtk.Window.listToplevels().find((widget) => widget instanceof Adw.ApplicationWindow);
-                window?.setDefaultSize(880, 540);
+                await resizeAppWindow(880, 540);
                 await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Disabled" });
                 await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
             },
@@ -904,6 +930,11 @@ describe("documentation figures", () => {
                 recordMeasurement(name, options.regions());
             }
 
+            await Promise.all(
+                Gtk.Window.listToplevels()
+                    .filter((window) => window.getMapped())
+                    .map((window) => settled(window)),
+            );
             await screen.screenshot({ scale: 2, path: `${outputDir}${file}` });
         } finally {
             options?.after?.();
