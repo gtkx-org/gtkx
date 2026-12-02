@@ -542,6 +542,7 @@ class ApiReference {
                 continue;
             }
 
+            this.byNamespace.set(namespace.name, []);
             this.indexNamespace(namespace);
         }
 
