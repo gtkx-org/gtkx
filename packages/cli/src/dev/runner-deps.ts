@@ -2,12 +2,13 @@ import type { ConfigLoader } from "@gtkx/config";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { onExit } from "@gtkx/runtime";
-import { info, installGracefulShutdown, warn } from "@gtkx/utils";
+import { info, installGracefulShutdown, isRecord, warn } from "@gtkx/utils";
+import { watch } from "chokidar";
 import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import type { ApplicationState, DevRunnerDeps } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
-import { openWorkerSources } from "../internal/worker-sources.js";
+import { openWorkerSources, readWorkerSource, type WorkerSource } from "../internal/worker-sources.js";
 import type { ProjectStaging } from "../internal/project-staging.js";
 import { reportMcpApplicationError, startMcpClient, stopMcpClient } from "../mcp/index.js";
 import {
@@ -22,7 +23,9 @@ import { gtkxGlobalStyles } from "../vite-plugins/global-styles.js";
 import { gtkxVitePlugins } from "../vite-plugins/index.js";
 import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
 import { type CatalogWrites, createCatalogWrites } from "./catalog-writes.js";
+import type { WatchedChange } from "./change-queue.js";
 import { disconnectDevTools } from "./devtools.js";
+import { AWAIT_WRITE_FINISH } from "./vite-dev-server.js";
 
 type DevRunnerDepsOptions = {
     translationDomain: string;
@@ -110,6 +113,51 @@ const waitForApplicationId = async (timeoutMs: number, shouldKeepWaiting: () => 
 };
 
 const readFileRevision = (path: string): Promise<string> => readFile(path, "utf8");
+
+const parseWorkerSource = (message: unknown): WorkerSource => {
+    if (
+        !isRecord(message) ||
+        typeof message.path !== "string" ||
+        (message.digest !== null && typeof message.digest !== "string")
+    ) {
+        throw new Error("Invalid worker source message");
+    }
+
+    return { path: message.path, digest: message.digest };
+};
+
+const watchWorkerSource = (source: WorkerSource, onChange: (change: WatchedChange) => void): void => {
+    const watcher = watch(source.path, {
+        ignoreInitial: true,
+        persistent: false,
+        awaitWriteFinish: AWAIT_WRITE_FINISH,
+    });
+    watcher.on("all", (event, path) => {
+        if (event === "add" || event === "change" || event === "unlink") {
+            onChange({ event, path });
+        }
+    });
+    watcher.once("ready", () => {
+        if (readWorkerSource(source.path).digest !== source.digest) {
+            onChange({ event: "change", path: source.path });
+        }
+    });
+};
+
+const watchWorkerSources = (onSource: (path: string) => void, onChange: (change: WatchedChange) => void): void => {
+    const watched = new Set<string>();
+    openWorkerSources().onmessage = (event) => {
+        const source = parseWorkerSource(event.data);
+
+        if (watched.has(source.path)) {
+            return;
+        }
+
+        watched.add(source.path);
+        onSource(source.path);
+        watchWorkerSource(source, onChange);
+    };
+};
 
 const hasApplicationErrorHandler = (): boolean => process.listenerCount("uncaughtException") > 1;
 
@@ -215,11 +263,7 @@ const createDevRunnerDeps = (
     watchApplicationShutdown,
     watchUncaughtErrors,
     hasApplicationErrorHandler,
-    watchWorkerSources: (onSource) => {
-        openWorkerSources().onmessage = (event) => {
-            onSource(String(event.data));
-        };
-    },
+    watchWorkerSources,
     getApplicationRegistrationState: currentApplicationRegistrationState,
     hasStoreChanged: options.hasStoreChanged,
     installShutdownHandlers: (onSignal) => {

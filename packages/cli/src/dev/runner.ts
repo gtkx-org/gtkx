@@ -45,7 +45,7 @@ type DevRunnerDeps = {
     watchApplicationShutdown(onShutdown: () => void): void;
     watchUncaughtErrors(onUncaughtError: (cause: unknown) => void): void;
     hasApplicationErrorHandler(): boolean;
-    watchWorkerSources(onSource: (path: string) => void): void;
+    watchWorkerSources(onSource: (path: string) => void, onChange: (change: WatchedChange) => void): void;
     getApplicationRegistrationState(): ApplicationState;
     hasStoreChanged(): boolean;
     installShutdownHandlers(onSignal: () => void | Promise<void>): void;
@@ -783,6 +783,15 @@ const watchProjectFiles = (session: DevSession): void => {
             queue.enqueue({ event, path });
         });
     }
+
+    session.deps.watchWorkerSources(
+        (path) => {
+            session.workerSources.add(path);
+        },
+        (change) => {
+            queue.enqueue(change);
+        },
+    );
 };
 
 const onShutdownSignal =
@@ -1077,11 +1086,6 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
 
         deps.watchUncaughtErrors((cause) => {
             stopFailedApplication(session, cause);
-        });
-
-        deps.watchWorkerSources((path) => {
-            session.workerSources.add(path);
-            server.watcher.add(path);
         });
 
         deps.watchApplicationRegistration();

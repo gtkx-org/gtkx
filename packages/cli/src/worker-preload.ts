@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { lookup } from "mrmime";
-import { openWorkerSources } from "./internal/worker-sources.js";
+import { openWorkerSources, readWorkerSource } from "./internal/worker-sources.js";
 import { fileUrlModule, URL_QUERY_RE } from "./vite-plugins/built-url.js";
 
 const FILE_PROTOCOL = "file:";
@@ -14,6 +15,8 @@ const inlineValue = (path: string): string =>
     path.endsWith(".css")
         ? readFileSync(path, "utf8")
         : `data:${lookup(path) ?? "application/octet-stream"};base64,${readFileSync(path).toString("base64")}`;
+
+const isDependency = (url: string): boolean => fileURLToPath(url).split(sep).includes("node_modules");
 
 const assetModule = (url: string): string | undefined => {
     if (!url.startsWith(FILE_PROTOCOL)) {
@@ -40,8 +43,8 @@ if (!isMainThread) {
 
     registerHooks({
         load(url, context, nextLoad) {
-            if (url.startsWith(FILE_PROTOCOL)) {
-                sources.postMessage(fileURLToPath(url));
+            if (url.startsWith(FILE_PROTOCOL) && !isDependency(url)) {
+                sources.postMessage(readWorkerSource(fileURLToPath(url)));
             }
 
             const source = assetModule(url);
