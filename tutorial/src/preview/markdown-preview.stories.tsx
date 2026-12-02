@@ -1,18 +1,22 @@
 import type { Meta, StoryObj } from "@gtkx/storybook";
+import { toNote } from "../notes/note.js";
 import { MarkdownPreview } from "./markdown-preview.js";
+
+type PreviewArgs = { text: string; onActivateLink: (uri: string) => boolean };
 
 const meta = {
     title: "Preview/Markdown",
-    component: MarkdownPreview,
     args: {
         text: "",
-        tags: [],
         onActivateLink: () => true,
     },
     argTypes: {
         onActivateLink: { action: "activate-link" },
     },
-} satisfies Meta<typeof MarkdownPreview>;
+    render: ({ text, onActivateLink }) => (
+        <MarkdownPreview note={toNote("Story", text, 0)} onActivateLink={onActivateLink} />
+    ),
+} satisfies Meta<PreviewArgs>;
 
 type Story = StoryObj<typeof meta>;
 
@@ -73,8 +77,7 @@ const Blocks = {
 
 const Tagged = {
     args: {
-        text: "# Ideas\n\nA notes app over **plain files**.\n",
-        tags: ["work", "ideas"],
+        text: "---\ntags: [work, ideas]\n---\n# Ideas\n\nA notes app over **plain files**.\n",
     },
 } satisfies Story;
 

@@ -301,6 +301,19 @@ describe("Notes", () => {
         expect(screen.getByText("Oat milk")).toBeVisible();
     });
 
+    it("says when a note's tags can't be read and still shows the note", async () => {
+        writeFileSync(join(notesFolder(), "Ideas.md"), "---\ntags: [ideas, 2026]\n---\n# Ideas\n\nPlain files.\n");
+        Gio.Settings.new(schema.id).setBoolean("preview", true);
+        await render(<App />, { container: rootElement });
+
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Ideas" }));
+
+        const preview = await findPreview();
+        expect(await preview.findByText(/^Couldn’t read the tags/)).toBeVisible();
+        expect(preview.getByText("Plain files.")).toBeVisible();
+        expect(preview.queryByText("#ideas")).toBeNull();
+    });
+
     it("filters the notes by a tag from their front matter", async () => {
         writeFileSync(join(notesFolder(), "Ideas.md"), IDEAS);
         await render(<App />, { container: rootElement });

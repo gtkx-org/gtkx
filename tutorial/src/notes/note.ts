@@ -1,89 +1,61 @@
-import type { Nodes, PhrasingContent } from "mdast";
+import type { Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { parse } from "yaml";
+import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
+import { toString } from "mdast-util-to-string";
+import { frontmatter } from "micromark-extension-frontmatter";
+import { EXIT, visit } from "unist-util-visit";
+import { parseDocument } from "yaml";
+import { z } from "zod";
 
 type Note = {
     name: string;
     text: string;
     modified: number;
-    body: string;
+    tree: Root;
     tags: string[];
+    tagsError: string | null;
     excerpt: string;
 };
 
-const FRONT_MATTER = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
+const FrontMatter = z.object({
+    tags: z
+        .union([z.string(), z.array(z.string())], { error: "tags must be a name or a list of names" })
+        .transform((value) => [...new Set([value].flat().map((tag) => tag.trim().replace(/^#/, "")))].filter(Boolean))
+        .default([]),
+});
 
-const parseYaml = (source: string): unknown => {
-    try {
-        return parse(source);
-    } catch {
-        return null;
+const readTags = (tree: Root): Pick<Note, "tags" | "tagsError"> => {
+    const [first] = tree.children;
+    if (first?.type !== "yaml") {
+        return { tags: [], tagsError: null };
     }
+    const document = parseDocument(first.value);
+    const [yamlError] = document.errors;
+    if (yamlError !== undefined) {
+        return { tags: [], tagsError: yamlError.message };
+    }
+    const result = FrontMatter.safeParse(document.toJS() ?? {});
+
+    return result.success
+        ? { tags: result.data.tags, tagsError: null }
+        : { tags: [], tagsError: result.error.issues[0].message };
 };
 
-const toTags = (value: unknown): string[] => {
-    const values: unknown[] = Array.isArray(value) ? value : [value];
-    const tags = values
-        .filter((tag) => typeof tag === "string")
-        .map((tag) => tag.trim().replace(/^#/, ""))
-        .filter((tag) => tag !== "");
+const excerptOf = (tree: Root): string => {
+    let excerpt = "";
+    visit(tree, "paragraph", (paragraph) => {
+        excerpt = toString(paragraph);
 
-    return [...new Set(tags)];
-};
+        return EXIT;
+    });
 
-const splitFrontMatter = (text: string): { tags: string[]; body: string } => {
-    const match = FRONT_MATTER.exec(text);
-    if (match === null) {
-        return { tags: [], body: text };
-    }
-    const data = parseYaml(match[1] ?? "");
-    const tags = typeof data === "object" && data !== null && "tags" in data ? toTags(data.tags) : [];
-
-    return { tags, body: text.slice(match[0].length) };
-};
-
-const plainText = (nodes: PhrasingContent[]): string =>
-    nodes
-        .map((node) => {
-            switch (node.type) {
-                case "text":
-                case "inlineCode":
-                case "html":
-                    return node.value;
-                case "image":
-                case "imageReference":
-                    return node.alt ?? "";
-                case "break":
-                    return " ";
-                case "footnoteReference":
-                    return "";
-                default:
-                    return plainText(node.children);
-            }
-        })
-        .join("");
-
-const firstParagraph = (node: Nodes): string | null => {
-    if (node.type === "paragraph") {
-        return plainText(node.children);
-    }
-    if (!("children" in node) || node.type === "heading") {
-        return null;
-    }
-    for (const child of node.children) {
-        const text = firstParagraph(child);
-        if (text !== null) {
-            return text;
-        }
-    }
-
-    return null;
+    return excerpt;
 };
 
 const toNote = (name: string, text: string, modified: number): Note => {
-    const { tags, body } = splitFrontMatter(text);
+    const tree = fromMarkdown(text, { extensions: [frontmatter()], mdastExtensions: [frontmatterFromMarkdown()] });
 
-    return { name, text, modified, body, tags, excerpt: firstParagraph(fromMarkdown(body)) ?? "" };
+    return { name, text, modified, tree, ...readTags(tree), excerpt: excerptOf(tree) };
 };
 
 export { type Note, toNote };

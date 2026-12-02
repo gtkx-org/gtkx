@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 11:19+0100\n"
+"POT-Creation-Date: 2026-12-02 11:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -218,8 +218,12 @@ msgstr ""
 msgid "Note text"
 msgstr ""
 
-#: src/preview/markdown-preview.tsx:135
+#: src/preview/markdown-preview.tsx:133
 msgid "Preview"
+msgstr ""
+
+#: src/preview/markdown-preview.tsx:143
+msgid "Couldn’t read the tags: {{error}}"
 msgstr ""
 
 #: src/search/use-search-worker.ts:17

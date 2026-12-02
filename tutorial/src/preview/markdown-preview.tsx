@@ -4,8 +4,8 @@ import { useTranslation } from "@gtkx/i18n";
 import { AdwClamp } from "@gtkx/jsx/adw";
 import { GtkBox, GtkLabel, GtkScrolledWindow, GtkSeparator } from "@gtkx/jsx/gtk";
 import type { Blockquote, Code, Heading, List, Paragraph, RootContent } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { createContext, use, useMemo } from "react";
+import { createContext, use } from "react";
+import type { Note } from "../notes/note.js";
 import { toMarkup } from "./markup.js";
 
 const LinkContext = createContext<(uri: string) => boolean>(() => false);
@@ -118,14 +118,12 @@ const Tags = ({ tags }: { tags: string[] }) => (
 );
 
 type MarkdownPreviewProps = {
-    text: string;
-    tags?: string[];
+    note: Note;
     onActivateLink?: (uri: string) => boolean;
 };
 
-const MarkdownPreview = ({ text, tags = [], onActivateLink = () => false }: MarkdownPreviewProps) => {
+const MarkdownPreview = ({ note, onActivateLink = () => false }: MarkdownPreviewProps) => {
     const { t } = useTranslation();
-    const tree = useMemo(() => fromMarkdown(text), [text]);
 
     return (
         <GtkScrolledWindow vexpand hscrollbarPolicy={Gtk.PolicyType.NEVER}>
@@ -140,9 +138,17 @@ const MarkdownPreview = ({ text, tags = [], onActivateLink = () => false }: Mark
                     marginStart={18}
                     marginEnd={18}
                 >
-                    {tags.length > 0 && <Tags tags={tags} />}
+                    {note.tagsError !== null && (
+                        <GtkLabel
+                            label={t("Couldn’t read the tags: {{error}}", { error: note.tagsError })}
+                            wrap
+                            xalign={0}
+                            cssClasses={["warning"]}
+                        />
+                    )}
+                    {note.tags.length > 0 && <Tags tags={note.tags} />}
                     <LinkContext value={onActivateLink}>
-                        <Blocks nodes={tree.children} />
+                        <Blocks nodes={note.tree.children} />
                     </LinkContext>
                 </GtkBox>
             </AdwClamp>
