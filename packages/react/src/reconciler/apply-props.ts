@@ -30,10 +30,13 @@ import {
 } from "./metadata.js";
 import { type ElementNode, type SignalTarget } from "./node.js";
 import {
+    type ActivityRecord,
     isActivityHidden,
+    recordWhileHidden,
     screenWait,
     setActivityHidden,
     showOnScreen,
+    shownValue,
     takeActivityHidden,
     whileRevealing,
 } from "./on-screen.js";
@@ -67,12 +70,18 @@ const NOTIFY_PREFIX = "onNotify";
 const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
 const VISIBLE_PROP = "visible";
+
+/**
+ * A write of `true` to an anchored prop waiting for the widget to be on screen: written unseen by any handler when a
+ * default or a reveal asked for it, and also made while the prop is left out when they did.
+ */
+type Opening = { isQuiet: boolean; isUncontrolled: boolean };
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
-const pendingOpenings: WeakMap<ElementNode, symbol> = new WeakMap();
+const pendingOpenings: WeakMap<ElementNode, Opening> = new WeakMap();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -167,7 +176,7 @@ const isSkippedValueName = (name: string, info: TypeInfo, consumed: Set<string>)
     isReservedName(name, info) || consumed.has(name);
 
 const writeValue = (object: GObject.Object, name: string, value: unknown): void => {
-    if (hasSameText(object, name, value) || (name === VISIBLE_PROP && value !== false && isActivityHidden(object))) {
+    if (hasSameText(object, name, value) || recordWhileHidden(object, name, value)) {
         return;
     }
 
@@ -655,15 +664,13 @@ const reachableValue = (object: GObject.Object, value: unknown, { range }: Contr
     return Math.min(Math.max(Number(value), Number(Reflect.get(object, min))), Number(Reflect.get(object, max)));
 };
 
-const controlledValue = (node: ElementNode, info: TypeInfo, name: string, controlled: ControlledProp): unknown =>
-    (name === VISIBLE_PROP || info.anchoredProps.has(name)) && isActivityHidden(node.object)
-        ? false
-        : reachableValue(node.object, node.props[name], controlled);
-
 const controlledValues = (node: ElementNode, info: TypeInfo): [string, unknown][] =>
     Object.entries(info.controlledProps)
         .filter(([name]) => node.props[name] !== undefined)
-        .map(([name, controlled]): [string, unknown] => [name, controlledValue(node, info, name, controlled)]);
+        .map(([name, controlled]): [string, unknown] => [
+            name,
+            reachableValue(node.object, node.props[name], controlled),
+        ]);
 
 /**
  * Whether writing `true` to `name`, a prop that shows something anchored to the widget, is left for later: while an
@@ -677,21 +684,15 @@ const isDeferredOpening = (node: ElementNode, info: TypeInfo, name: string, valu
         return false;
     }
 
-    if (isActivityHidden(widget)) {
+    if (recordWhileHidden(widget, name, true)) {
         return true;
     }
 
-    if (!pendingOpenings.has(node)) {
-        if (screenWait(widget) === null) {
-            return false;
-        }
-
-        writeOnScreen(node, widget, () => {
-            if (node.props[name] === true) {
-                writeValue(widget, name, true);
-            }
-        });
+    if (!pendingOpenings.has(node) && screenWait(widget) === null) {
+        return false;
     }
+
+    writeOnScreen(node, widget, name, { isQuiet: false, isUncontrolled: false });
 
     return true;
 };
@@ -713,41 +714,38 @@ const writeControlledValue = (node: ElementNode, name: string, value: unknown): 
     }
 };
 
-const hideForActivity = (node: ElementNode, info: TypeInfo): void => {
-    const isOpening = pendingOpenings.delete(node);
-    setActivityHidden(node.object, () => ({
-        isVisible: Reflect.get(node.object, VISIBLE_PROP) === true,
-        anchored: new Map(
-            [...info.anchoredProps].map((prop) => [prop, isOpening ? true : Reflect.get(node.object, prop)]),
-        ),
-    }));
-    applyMutation(() => {
-        for (const name of [VISIBLE_PROP, ...info.anchoredProps]) {
-            writeValue(node.object, name, false);
-        }
-    });
+const recordShown = (node: ElementNode, info: TypeInfo): ActivityRecord => {
+    const { object } = node;
+    const opening = pendingOpenings.get(node);
+    pendingOpenings.delete(node);
+
+    return new Map([
+        [VISIBLE_PROP, Reflect.get(object, VISIBLE_PROP) === true],
+        ...[...info.anchoredProps].map((prop): [string, boolean] => [
+            prop,
+            Reflect.get(object, prop) === true || (opening !== undefined && isOpeningWanted(node, prop, opening)),
+        ]),
+    ]);
 };
 
-const revealVisibility = (node: ElementNode, info: TypeInfo, wasVisible: boolean): void => {
-    const { visible } = node.props;
-    const isApplied =
-        visible === undefined
-            ? whileRevealing(node.object, wasVisible, () =>
-                  isAppliedByBehavior(node, info, { name: VISIBLE_PROP, value: undefined, prevValue: undefined }),
-              )
-            : isAppliedByBehavior(node, info, { name: VISIBLE_PROP, value: visible, prevValue: false });
-
-    if (!isApplied) {
-        writeValue(node.object, VISIBLE_PROP, visible ?? wasVisible);
-    }
+const hideForActivity = (node: ElementNode, info: TypeInfo): void => {
+    const { object } = node;
+    const record = takeActivityHidden(object) ?? recordShown(node, info);
+    applyMutation(() => {
+        for (const name of record.keys()) {
+            writeValue(object, name, false);
+        }
+    });
+    setActivityHidden(object, record);
 };
 
 /**
- * Hides `node` while an `Activity` boundary hides it, closing what its anchored props show, and shows what it would
- * show had it never been hidden once the boundary reveals it: the props it renders, or else what it showed when it
- * was first hidden. An element the boundary never hid, such as one inserted in the revealing commit, is left as it is.
- * A `visible` an element behavior consumes, such as a popover's, is applied by that behavior, and an anchored prop
- * opens once the widget is on screen. These are renderer writes, so the handlers of the user's changes stay quiet.
+ * Hides `node` while an `Activity` boundary hides it, closing what its anchored props show. Until the boundary reveals
+ * it, the renderer's writes of those props and of `visible` update what the renderer shows for it instead of the
+ * widget, and the reveal applies that, so the element shows what it would show had it never been hidden. An element
+ * the boundary never hid, such as one inserted in the revealing commit, is left as it is. A `visible` an element
+ * behavior consumes, such as a popover's, is applied by that behavior, and an anchored prop opens once the widget is on
+ * screen. These are renderer writes, so the handlers of the user's changes stay quiet.
  */
 const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
     const info = typeInfoFor(node.typeName);
@@ -765,17 +763,21 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
     }
 
     const widget = node.object;
+    const isVisible = record.get(VISIBLE_PROP) === true;
     applyMutation(() => {
-        revealVisibility(node, info, record.isVisible);
+        const { visible } = node.props;
+        const isApplied = whileRevealing(widget, isVisible, () =>
+            isAppliedByBehavior(node, info, { name: VISIBLE_PROP, value: visible, prevValue: visible }),
+        );
+
+        if (!isApplied) {
+            writeValue(widget, VISIBLE_PROP, isVisible);
+        }
     });
 
-    for (const [name, value] of record.anchored) {
-        if ((node.props[name] ?? value) === true) {
-            writeOnScreen(node, widget, () => {
-                if ((node.props[name] ?? true) === true) {
-                    writeQuietly(widget, name);
-                }
-            });
+    for (const name of info.anchoredProps) {
+        if (record.get(name) === true) {
+            writeOnScreen(node, widget, name, { isQuiet: true, isUncontrolled: true });
         }
     }
 };
@@ -788,8 +790,12 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
 const settleControlledProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
 
+    if (isActivityHidden(node.object)) {
+        hideForActivity(node, info);
+    }
+
     for (const [name, value] of controlledValues(node, info)) {
-        const prevValue: unknown = Reflect.get(node.object, name);
+        const prevValue = shownValue(node.object, name);
 
         if (Object.is(prevValue, value)) {
             settleQueuedNotifies(node.object, name);
@@ -831,13 +837,26 @@ const handlerNameFor = (signal: string): string =>
         ? `${NOTIFY_PREFIX}${upperFirst(toCamelIdentifier(signal.slice(NOTIFY_SIGNAL_PREFIX.length)))}`
         : `on${upperFirst(toCamelIdentifier(signal))}`;
 
-const changeHandlerNames = (prop: string, { signal, reportedBy = [], refusedSignal }: ControlledProp): string[] => [
-    ...new Set([
-        `${NOTIFY_PREFIX}${upperFirst(prop)}`,
-        ...[signal, ...reportedBy, ...(refusedSignal === undefined ? [] : [refusedSignal])].map(handlerNameFor),
-        NOTIFY_PREFIX,
-    ]),
-];
+const changeHandlerNames = (
+    node: ElementNode,
+    prop: string,
+    { signal, reportedBy = [], refusedSignal, refusedUnless }: ControlledProp,
+): string[] => {
+    if (
+        refusedSignal !== undefined &&
+        (refusedUnless === undefined || Reflect.get(node.object, refusedUnless) !== true)
+    ) {
+        return [handlerNameFor(refusedSignal)];
+    }
+
+    return [
+        ...new Set([
+            `${NOTIFY_PREFIX}${upperFirst(prop)}`,
+            ...[signal, ...reportedBy, ...(refusedSignal === undefined ? [] : [refusedSignal])].map(handlerNameFor),
+            NOTIFY_PREFIX,
+        ]),
+    ];
+};
 
 const editingWidget = (node: ElementNode): Gtk.Widget | null =>
     node.object instanceof Gtk.Widget ? node.object : node.bufferView;
@@ -852,7 +871,7 @@ const canUserChange = (node: ElementNode, { enabledBy }: ControlledProp): boolea
 
 const warnUnreportedProps = (node: ElementNode, info: TypeInfo): void => {
     for (const [prop, controlled] of Object.entries(info.controlledProps)) {
-        const handlers = changeHandlerNames(prop, controlled);
+        const handlers = changeHandlerNames(node, prop, controlled);
         const isUnreported = handlers.every((name) => typeof node.props[name] !== "function");
 
         if (node.props[prop] !== undefined && isUnreported && canUserChange(node, controlled)) {
@@ -869,20 +888,27 @@ const warnUnreportedProps = (node: ElementNode, info: TypeInfo): void => {
 const hasGivenProp = (names: Record<string, unknown>, props: Props): boolean =>
     Object.keys(names).some((name) => props[name] !== undefined);
 
-const writeQuietly = (widget: Gtk.Widget, name: string): void => {
-    applyMutation(() => {
-        writeValue(widget, name, true);
-    });
-};
+const isOpeningWanted = (node: ElementNode, name: string, { isUncontrolled }: Opening): boolean =>
+    node.props[name] === true || (node.props[name] === undefined && isUncontrolled);
 
 /**
- * Runs `open`, which writes `true` to a prop that shows something anchored to `widget`, once the widget is on screen,
- * then settles the element's controlled props again, so those the write changed elsewhere, such as the `visible` of
- * the popover a menu button opens, return to their rendered value. Only the element's latest opening runs, and an
- * `Activity` boundary that hides the element drops it, since its reveal opens what the element still asks for.
+ * Writes `true` to `name`, a prop that shows something anchored to `widget`, once the widget is on screen, then settles
+ * the element's controlled props again, so those the write changed elsewhere, such as the `visible` of the popover a
+ * menu button opens, return to their rendered value. An element has one waiting write, which takes in the later
+ * requests: it is made while the element renders `true`, or leaves the prop out after a default or a reveal asked for
+ * it, and an `Activity` boundary that hides the element takes it over.
  */
-const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, open: () => void): void => {
-    const opening = Symbol("opening");
+const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, request: Opening): void => {
+    const pending = pendingOpenings.get(node);
+
+    if (pending !== undefined) {
+        pending.isQuiet ||= request.isQuiet;
+        pending.isUncontrolled ||= request.isUncontrolled;
+
+        return;
+    }
+
+    const opening = { ...request };
     pendingOpenings.set(node, opening);
     queueMicrotask(() => {
         showOnScreen(widget, () => {
@@ -891,7 +917,17 @@ const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, open: () => void):
             }
 
             pendingOpenings.delete(node);
-            open();
+
+            if (isOpeningWanted(node, name, opening)) {
+                if (opening.isQuiet) {
+                    applyMutation(() => {
+                        writeValue(widget, name, true);
+                    });
+                } else {
+                    writeValue(widget, name, true);
+                }
+            }
+
             committedControlled.add(node);
             flushControlledProps();
         });
@@ -931,11 +967,7 @@ const mountElementProps = (node: ElementNode): void => {
             }
 
             if (info.anchoredProps.has(prop) && node.props[name] === true && object instanceof Gtk.Widget) {
-                writeOnScreen(node, object, () => {
-                    if (node.props[prop] === undefined) {
-                        writeQuietly(object, prop);
-                    }
-                });
+                writeOnScreen(node, object, prop, { isQuiet: true, isUncontrolled: true });
             } else {
                 writeValue(object, prop, node.props[name]);
                 settleQueuedNotifies(object, prop);

@@ -52,7 +52,7 @@ import {
     forTypes,
     registerElements,
 } from "./reconciler/registry.js";
-import { isActivityHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
+import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { describeElement, typeNameOf, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 
@@ -593,10 +593,15 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
 const openPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 const waitingPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 const mountedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
-const pendingOpenings: WeakSet<Gtk.Popover> = new WeakSet();
 
 const showOnceOnScreen = (popover: Gtk.Popover): void => {
-    if (!openPopovers.has(popover) || waitingPopovers.has(popover) || isActivityHidden(popover)) {
+    if (!openPopovers.has(popover) || waitingPopovers.has(popover)) {
+        return;
+    }
+
+    if (recordWhileHidden(popover, "visible", true)) {
+        openPopovers.delete(popover);
+
         return;
     }
 
@@ -604,7 +609,6 @@ const showOnceOnScreen = (popover: Gtk.Popover): void => {
     const wait: [GObject.Object, string] | null = parent === null ? [popover, "notify::parent"] : screenWait(parent);
 
     if (wait === null) {
-        pendingOpenings.delete(popover);
         applyWrite("visible", () => {
             popover.setVisible(true);
         });
@@ -627,47 +631,51 @@ function showAfter(popover: Gtk.Popover, instance: GObject.Object, signal: strin
     });
 }
 
-const opensUncontrolled = (popover: Gtk.Popover, next: Props): boolean => {
+const opensByDefault = (popover: Gtk.Popover, next: Props): boolean => {
     const isMounting = !mountedPopovers.has(popover);
     mountedPopovers.add(popover);
 
-    if (next.visible !== undefined) {
-        return false;
+    return isMounting && next.visible === undefined && next.defaultVisible === true;
+};
+
+const openPopover = (popover: Gtk.Popover): void => {
+    openPopovers.add(popover);
+    showAfterCommit(popover);
+};
+
+const closePopover = (popover: Gtk.Popover, isWritten: boolean): void => {
+    openPopovers.delete(popover);
+
+    if (isWritten && !recordWhileHidden(popover, "visible", false)) {
+        applyWrite("visible", () => {
+            popover.setVisible(false);
+        });
     }
-
-    const wasVisible = revealedVisibility(popover);
-
-    return wasVisible === undefined
-        ? isMounting && next.defaultVisible === true
-        : wasVisible || pendingOpenings.has(popover);
 };
 
 /**
  * GTK can only show a popover whose parent's window is on screen: a popover shown without a parent crashes, and one
  * shown before the compositor has shown its window blocks the application, waiting for a placement that never comes.
  * A popover also closes when its content outgrows the size it was placed at, so it opens after the commit has applied
- * its content, and not while an `Activity` boundary hides it. A popover without `visible` opens the same way when it
- * is created with `defaultVisible`, and when an `Activity` boundary reveals it after hiding it open or before such an
- * opening happened. Under `future.v3ControlledRestore`, removing `visible` leaves the popover as it is.
+ * its content. `defaultVisible` opens it the same way when it is created, and `visible={false}` closes it and cancels
+ * an opening that is still waiting. While an `Activity` boundary hides the popover, opening and closing it only
+ * update what the boundary reveals, and the reveal opens it the same way. Under `future.v3ControlledRestore`, removing
+ * `visible` leaves the popover as it is.
  */
 const popoverVisibility: ElementBehavior<Gtk.Popover> = {
     update: (popover, prev, next) => {
-        if (opensUncontrolled(popover, next)) {
-            pendingOpenings.add(popover);
-            openPopovers.add(popover);
-            showAfterCommit(popover);
-        } else if (next.visible === true && prev.visible !== true) {
-            openPopovers.add(popover);
-            showAfterCommit(popover);
-        } else if (next.visible !== true && prev.visible !== undefined) {
-            openPopovers.delete(popover);
-            pendingOpenings.delete(popover);
+        const revealed = revealedVisibility(popover);
 
-            if (next.visible === false || !future.v3ControlledRestore) {
-                applyWrite("visible", () => {
-                    popover.setVisible(false);
-                });
+        if (revealed !== undefined) {
+            if (revealed) {
+                openPopover(popover);
             }
+        } else if (opensByDefault(popover, next) || (next.visible === true && prev.visible !== true)) {
+            openPopover(popover);
+        } else if (next.visible === false) {
+            closePopover(popover, true);
+        } else if (next.visible === undefined && prev.visible !== undefined) {
+            closePopover(popover, !future.v3ControlledRestore);
         }
 
         return ["visible", "defaultVisible"];
