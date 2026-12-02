@@ -1,6 +1,7 @@
 import * as GLib from "@gtkx/gi/glib";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { Writer } from "steno";
 import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
@@ -53,7 +54,7 @@ const readNotes = async (folder: string): Promise<Note[]> => {
     return notes.filter((note) => note !== null);
 };
 
-const writeNote = (folder: string, name: string, text: string): Promise<void> =>
-    writeFile(notePath(folder, name), text);
+const noteWriter = (folder: string, name: string): Writer =>
+    new Writer(notePath(folder, name));
 
-export { defaultFolder, noteName, readNote, readNotes, writeNote };
+export { defaultFolder, noteName, noteWriter, readNote, readNotes };

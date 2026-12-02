@@ -34,7 +34,7 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 The window reads the color scheme and saves its size, and the navigation opens the folder the settings name:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,48,59-60,92,102,115-116,120-131,135,141,145,151,158,161-165} [src/components/window.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,58,73-74,106,116,129-130,134-145,149,155,159,165,172,175-179} [src/components/window.tsx]
 
 - `Window` reads `color-scheme`, and `NoteNavigation` reads `folder`, with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
 - The effect in `Window` applies the color scheme with [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html). Every Adwaita widget follows it, and so do media queries in the app's own styles. See [Follow appearance preferences](/guide/css#follow-appearance-preferences).
@@ -44,13 +44,13 @@ The window reads the color scheme and saves its size, and the navigation opens t
 
 `NoteNavigation` now opens a folder that can change, and switches to the new one in place, so the window and the Preferences dialog stay open:
 
-- The effect depends on `folder`. When the folder changes, its cleanup closes the old folder, which stops watching it and writes its pending edits with the old saver, and the effect then opens the new folder.
+- The effect depends on `folder`. When the folder changes, its cleanup closes the old folder, which stops watching it and writes its pending edits to it, and the effect then opens the new folder.
 - The open note belongs to the old folder. `FolderBoundary` shows its spinner until the store has opened the new folder, so the old folder's navigation unmounts first. The new folder gets a new error boundary and a new `NavigationContainer`, which starts at the list with no note open, and the screens never render one folder's notes under another.
 - A new container doesn't call `onStateChange` for its first state, so `onReady` reports the open note too. Otherwise `openName` would keep the old folder's note, and Rename and Move to Trash would act on it.
 
 A command can outlive its folder too: a note created, renamed or moved to the trash just before a switch finishes afterwards, and Undo can come later still. The store's actions keep working on the folder they started in, and change the list only while that folder is open:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{17,24,26-27,82-86,95,99-101,115,119-121,134,137,142-153} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{23,39,41-42,147,159,163-165,179,183-185,198,201,206-217} [src/notes/notes-store.ts]
 
 - `open` keeps the folder's abort signal in `folder`. Closing the folder aborts it, which the folder's own reads already check.
 - `create`, `rename` and `trash` check the signal after their file operations, so a folder that closed meanwhile leaves the new folder's list alone. `create` and `rename` resolve to the note's name, or to `null` once their folder has closed.
@@ -96,7 +96,7 @@ The `Dialog` union gains a `preferences` kind, and `Dialogs` passes the window's
 - Once a folder is chosen, a second button sets the key back to empty, which returns to the default folder.
 - The row's subtitle shows the folder in use. `displayFolder`, a new function in `src/notes/files.ts`, writes the home folder as `~`:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/files.ts{24-29,148} [src/notes/files.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/files.ts{25-30,149} [src/notes/files.ts]
 
 ## Run it
 

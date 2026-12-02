@@ -13,7 +13,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import schema from "../data/dev.gtkx.Notes.gschema.xml";
 import { App } from "../src/app.js";
 
@@ -139,6 +139,27 @@ describe("Notes", () => {
         await waitFor(() => {
             expect(editorText(editor)).toBe("# Groceries\n\n- Bread\n");
         });
+    });
+
+    it("takes another program's change over edits still waiting to be saved", async () => {
+        await render(<App />, { container: rootElement });
+
+        const editor = await openNote("Groceries");
+        await userEvent.type(editor, "- Rice\n");
+        writeFileSync(
+            join(notesFolder(), "Groceries.md"),
+            "# Groceries\n\n- Bread\n",
+        );
+
+        expect(
+            await screen.findByText(
+                "Another program replaced your unsaved edits to “Groceries”",
+            ),
+        ).toBeDefined();
+        expect(editorText(editor)).toBe("# Groceries\n\n- Bread\n");
+        expect(readFileSync(join(notesFolder(), "Groceries.md"), "utf8")).toBe(
+            "# Groceries\n\n- Bread\n",
+        );
     });
 
     it("creates an untitled note and opens it", async () => {
@@ -571,7 +592,8 @@ describe("Notes", () => {
     it("says when a note can't be saved", async () => {
         await render(<App />, { container: rootElement });
         const path = join(notesFolder(), "Groceries.md");
-        chmodSync(path, 0o444);
+        chmodSync(notesFolder(), 0o555);
+        onTestFinished(() => chmodSync(notesFolder(), 0o755));
 
         const editor = await openNote("Groceries");
         await userEvent.type(editor, "- Rice\n");

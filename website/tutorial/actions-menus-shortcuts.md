@@ -20,19 +20,17 @@ A command that a menu item, a button and a key all run is a GIO action: a named 
 
 New Note writes an empty `Untitled.md` and opens it. `createNote`, in `src/notes/files.ts`, tries `Untitled`, then `Untitled 2`, `Untitled 3` and so on:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/files.ts{70-91,93} [src/notes/files.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/files.ts{2,71-92,94} [src/notes/files.ts]
 
 - The `wx` [flag](https://nodejs.org/api/fs.html#file-system-flags) makes `writeFile` fail with `EEXIST` when the file already exists instead of replacing it, so a new note never overwrites another, even one that another program created a moment before. Checking for the file and then writing it would leave a gap for that to happen.
 - `isTaken` recognizes that error and moves on to the next name. Any other error, such as a folder the app can't write to, ends the loop and reaches the toast.
 
-The store's `create` action adds the note to the list at once and tells the saver about the file:
+The store's `create` action adds the note to the list at once and records its text in `saved`:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/note-saver.ts{45-48} [src/notes/note-saver.ts]
-
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{4,17,81-91} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{6-12,35,141-151} [src/notes/notes-store.ts]
 
 - `create` waits for `read` first, so a note created while the folder loads can't be missed by the read and the watcher that starts after it.
-- Writing the file fires the folder watcher from [Watch the folder](/tutorial/saving-and-watching#watch-the-folder). `remember` records the text as the app's own write, so the watcher skips the event, as it skips the saver's own saves.
+- Writing the file fires the folder watcher from [Watch the folder](/tutorial/saving-and-watching#watch-the-folder). Recording the text in `saved` makes the watcher skip the event, as it skips the app's own saves.
 - `create` returns the name it used, which can differ from the one it was given.
 
 An action runs outside any screen, so it has no screen's `navigation` prop to open the note with. `src/navigation.ts` creates a navigation container ref, which the window passes to `NavigationContainer` below, and `openNote` navigates through it:
@@ -53,7 +51,7 @@ The main menu sits at the end of the sidebar's header bar. `GMenu` describes it 
 
 The window moves from `src/app.tsx` into `src/components/window.tsx`, and its sidebar header gains a New Note button, the note count and the main menu:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{29,49,67-75,82-88,105-106,116-122,127-130} [src/components/window.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{29,63,81-89,96-102,119-120,130-136,141-144} [src/components/window.tsx]
 
 - `WindowActions` calls `useToast`, so it must render inside `ToastProvider`. It is a prop of the window, so the provider now wraps the window instead of sitting inside it. `Window` creates the toast overlay's ref for `ToastProvider`, and `NotesWindow` renders the overlay with it. The store needs no provider, so `WindowActions` reads it like the screens do.
 - `NavigationContainer` takes `navigationRef`, which `openNote` navigates through.
