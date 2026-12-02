@@ -10,7 +10,7 @@ Show the note list and the open note one at a time in narrow windows, size the s
 
 [Edit a Note](/tutorial/the-note-editor) opens the window at 720 by 480, wide enough for the note list and the note side by side. On a phone, or in a window tiled to a third of a screen, there is no room for both. Add these props to `Split.Navigator` in `src/app.tsx`:
 
-<<< @/figures/tutorial/an-adaptive-layout/src/app.tsx{58-61} [src/app.tsx]
+<<< @/figures/tutorial/an-adaptive-layout/src/app.tsx{66-69} [src/app.tsx]
 
 `collapseCondition` takes a libadwaita [breakpoint condition](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html). While the navigator is 500sp wide or narrower, the split view collapses: the note list fills the window, and selecting a note opens it in its place, with a back button in its header bar that returns to the list. Widen the window past 500sp and the panes sit side by side again, with the open note still selected.
 

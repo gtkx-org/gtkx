@@ -55,7 +55,7 @@ npm install react-error-boundary
 
 - `FolderBoundary` renders its children only once the store has opened `folder`. The effect that opens it runs after the first render, so until then there is no read to wait for, and the boundary shows `FolderLoading` itself.
 - `Suspense` shows `FolderLoading`, a spinner under a header bar, while the folder is read.
-- `ErrorBoundary` catches the error that `use` throws and shows `FolderError` in place of its children. Reading fails when the path names a file rather than a folder, or a folder you aren't allowed to read. `getErrorMessage` from react-error-boundary gives the error's message, which says why.
+- `ErrorBoundary` catches the error that `use` throws and shows `FolderError` in place of its children. Reading fails when the path names a file rather than a folder, or a folder you aren't allowed to read. [Save and Watch Files](/tutorial/saving-and-watching#watch-the-folder) sends failures that happen while the folder is open here too. `getErrorMessage` from react-error-boundary gives the error's message, which says why.
 - Both fallbacks fill the window, so each brings its own header bar, with the window's title and close button.
 
 ## List the notes
