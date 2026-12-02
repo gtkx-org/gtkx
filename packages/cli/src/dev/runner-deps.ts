@@ -2,13 +2,14 @@ import type { ConfigLoader } from "@gtkx/config";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { onExit } from "@gtkx/runtime";
-import { info, installGracefulShutdown, isRecord, warn } from "@gtkx/utils";
+import { error, errorCode, info, installGracefulShutdown, isRecord, warn } from "@gtkx/utils";
 import { watch } from "chokidar";
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import type { ApplicationState, DevRunnerDeps } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
-import { openWorkerSources, readWorkerSource, type WorkerSource } from "../internal/worker-sources.js";
+import { digestOf, openWorkerSources, type WorkerSource } from "../internal/worker-sources.js";
 import type { ProjectStaging } from "../internal/project-staging.js";
 import { reportMcpApplicationError, startMcpClient, stopMcpClient } from "../mcp/index.js";
 import {
@@ -115,15 +116,23 @@ const waitForApplicationId = async (timeoutMs: number, shouldKeepWaiting: () => 
 const readFileRevision = (path: string): Promise<string> => readFile(path, "utf8");
 
 const parseWorkerSource = (message: unknown): WorkerSource => {
-    if (
-        !isRecord(message) ||
-        typeof message.path !== "string" ||
-        (message.digest !== null && typeof message.digest !== "string")
-    ) {
+    if (!isRecord(message) || typeof message.path !== "string" || typeof message.digest !== "string") {
         throw new Error("Invalid worker source message");
     }
 
     return { path: message.path, digest: message.digest };
+};
+
+const currentDigest = (path: string): string | null => {
+    try {
+        return digestOf(readFileSync(path));
+    } catch (cause) {
+        if (errorCode(cause) === "ENOENT") {
+            return null;
+        }
+
+        throw cause;
+    }
 };
 
 const watchWorkerSource = (source: WorkerSource, onChange: (change: WatchedChange) => void): void => {
@@ -137,25 +146,29 @@ const watchWorkerSource = (source: WorkerSource, onChange: (change: WatchedChang
             onChange({ event, path });
         }
     });
+    watcher.on("error", (cause) => {
+        error(`Worker module watch failed for ${source.path}`, cause);
+    });
     watcher.once("ready", () => {
-        if (readWorkerSource(source.path).digest !== source.digest) {
+        if (currentDigest(source.path) !== source.digest) {
             onChange({ event: "change", path: source.path });
         }
     });
 };
 
 const watchWorkerSources = (onSource: (path: string) => void, onChange: (change: WatchedChange) => void): void => {
-    const watched = new Set<string>();
+    const digests = new Map<string, string>();
     openWorkerSources().onmessage = (event) => {
         const source = parseWorkerSource(event.data);
+        const known = digests.get(source.path);
 
-        if (watched.has(source.path)) {
-            return;
+        if (known === undefined) {
+            digests.set(source.path, source.digest);
+            onSource(source.path);
+            watchWorkerSource(source, onChange);
+        } else if (known !== source.digest) {
+            onChange({ event: "change", path: source.path });
         }
-
-        watched.add(source.path);
-        onSource(source.path);
-        watchWorkerSource(source, onChange);
     };
 };
 

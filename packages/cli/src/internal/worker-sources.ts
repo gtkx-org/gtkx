@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import { BroadcastChannel } from "node:worker_threads";
 
 const WORKER_SOURCES_CHANNEL = "gtkx:worker-sources";
 
 type WorkerSource = {
     path: string;
-    digest: string | null;
+    digest: string;
 };
 
 const openWorkerSources = (): BroadcastChannel => {
@@ -16,9 +15,6 @@ const openWorkerSources = (): BroadcastChannel => {
     return channel;
 };
 
-const readWorkerSource = (path: string): WorkerSource => ({
-    path,
-    digest: existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : null,
-});
+const digestOf = (contents: Uint8Array): string => createHash("sha256").update(contents).digest("hex");
 
-export { openWorkerSources, readWorkerSource, type WorkerSource };
+export { digestOf, openWorkerSources, type WorkerSource };
