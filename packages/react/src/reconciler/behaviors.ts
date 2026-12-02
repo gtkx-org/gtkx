@@ -49,6 +49,9 @@ type IndexedChildHost<C extends GObject.Object> = GObject.Object & {
     insert: (child: C, position: number) => unknown;
 };
 
+type RowHost = Gtk.Widget & { remove: (row: Gtk.Widget) => void };
+type RowClass = typeof Gtk.ListBoxRow | typeof Gtk.FlowBoxChild;
+
 type ChildClass<C extends GObject.Object> =
     | (abstract new (...args: never[]) => C)
     | { [Symbol.hasInstance]: (value: unknown) => value is C };
@@ -388,17 +391,23 @@ const focusWithin = (widget: Gtk.Widget): Gtk.Widget | null => {
     return focus === widget || focus?.isAncestor(widget) === true ? focus : null;
 };
 
-const rowSlot = <P extends Gtk.Widget & IndexedChildHost<Gtk.Widget>>(): ElementBehavior<P> =>
-    slot<P, Gtk.Widget>("children", Gtk.Widget, {
-        attach: (parent, child, info) => {
-            parent.insert((info.adopted as Gtk.Widget | null) ?? child, info.index);
-            const row = child.getParent();
+const rowHooks = <P extends RowHost>(
+    rowClass: RowClass,
+    add: (parent: P, row: Gtk.Widget, index: number) => unknown,
+): SlotHooks<P, Gtk.Widget> => ({
+    attach: (parent, child, info) => {
+        add(parent, (info.adopted as Gtk.Widget | null) ?? child, info.index);
 
-            return row === parent ? child : row;
-        },
-        detach: (parent, _child, info) => {
-            parent.remove(info.adopted as Gtk.Widget);
-        },
+        return child.getAncestor(rowClass);
+    },
+    detach: (parent, _child, info) => {
+        parent.remove(info.adopted as Gtk.Widget);
+    },
+});
+
+const rowSlot = <P extends RowHost & IndexedChildHost<Gtk.Widget>>(rowClass: RowClass): ElementBehavior<P> =>
+    slot<P, Gtk.Widget>("children", Gtk.Widget, {
+        ...rowHooks<P>(rowClass, (parent, row, index) => parent.insert(row, index)),
         reorder: (parent, _child, info) => {
             const row = info.adopted as Gtk.Widget;
             const focus = focusWithin(row);
@@ -433,6 +442,7 @@ export {
     methodSlot,
     setterSlot,
     indexedSlot,
+    rowHooks,
     rowSlot,
     slotAccepting,
     slotAcceptsType,

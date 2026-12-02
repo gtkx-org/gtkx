@@ -854,6 +854,70 @@ describe("render - ContainerProp", () => {
             expect(within(expander).queryByText("Conditional")).toBeNull();
         });
 
+        it("removes a child that is not a row together with the row that holds it", async () => {
+            const expanderRef = createRef<Adw.ExpanderRow>();
+
+            function App({ shouldShowLabel }: { shouldShowLabel: boolean }) {
+                return (
+                    <AdwExpanderRow ref={expanderRef} expanded title="Settings">
+                        {shouldShowLabel && <GtkLabel label="Nested" />}
+                        <AdwActionRow title="Option" />
+                    </AdwExpanderRow>
+                );
+            }
+
+            const { rerender } = await render(<App shouldShowLabel={true} />);
+            const queries = within(mountedRef(expanderRef));
+            expect(await queries.findByText("Nested")).toBeRooted();
+            await rerender(<App shouldShowLabel={false} />);
+            expect(queries.queryByText("Nested")).toBeNull();
+            expect(queries.getByText("Option")).toBeRooted();
+        });
+
+        it("releases children that are not rows when unmounted", async () => {
+            const expanderRef = createRef<Adw.ExpanderRow>();
+            const labelRef = createRef<Gtk.Label>();
+            const { unmount } = await render(
+                <AdwExpanderRow ref={expanderRef} title="Advanced">
+                    <GtkLabel ref={labelRef} label="Nested" />
+                </AdwExpanderRow>,
+            );
+            const expander = mountedRef(expanderRef);
+            const label = mountedRef(labelRef);
+            await unmount();
+            expect(expander).not.toContainElement(label);
+        });
+
+        it("orders rows and other children as they move, arrive and leave", async () => {
+            const expanderRef = createRef<Adw.ExpanderRow>();
+
+            function App({ names }: { names: string[] }) {
+                return (
+                    <AdwExpanderRow ref={expanderRef} expanded title="Settings">
+                        {names.map((name) =>
+                            name.startsWith("Row") ? (
+                                <AdwActionRow key={name} title={name} />
+                            ) : (
+                                <GtkLabel key={name} label={name} />
+                            ),
+                        )}
+                    </AdwExpanderRow>
+                );
+            }
+
+            const { rerender } = await render(<App names={["Label A", "Row B", "Label C"]} />);
+            const queries = within(mountedRef(expanderRef));
+            await rerender(<App names={["Label C", "Row D", "Label A", "Row B"]} />);
+            expect(queries.getByText("Label C")).toAppearBefore(queries.getByText("Row D"));
+            expect(queries.getByText("Row D")).toAppearBefore(queries.getByText("Label A"));
+            expect(queries.getByText("Label A")).toAppearBefore(queries.getByText("Row B"));
+            await rerender(<App names={["Row B"]} />);
+            expect(queries.queryByText("Label A")).toBeNull();
+            expect(queries.queryByText("Label C")).toBeNull();
+            expect(queries.queryByText("Row D")).toBeNull();
+            expect(queries.getByText("Row B")).toBeRooted();
+        });
+
         it("adds action widgets to ExpanderRow", async () => {
             await render(<AdwExpanderRow title="Group" suffix={<GtkButton label="Action" />} />);
             expect(screen.getByText("Action")).toBeRooted();

@@ -37,6 +37,7 @@ import {
     keyedList,
     list,
     methodSlot,
+    rowHooks,
     rowSlot,
     setterSlot,
     slot,
@@ -93,6 +94,14 @@ const suffixChildren = methodSlot<Adw.ActionRow | Adw.EntryRow, Gtk.Widget>(
     Gtk.Widget,
     "addSuffix",
     "remove",
+);
+
+const expanderRows = slot<Adw.ExpanderRow, Gtk.Widget>(
+    "children",
+    Gtk.Widget,
+    rowHooks<Adw.ExpanderRow>(Gtk.ListBoxRow, (expander, row) => {
+        expander.addRow(row);
+    }),
 );
 
 const barPacking = [
@@ -735,12 +744,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkListBox: {
         behaviors: [
-            rowSlot<Gtk.ListBox>(),
+            rowSlot<Gtk.ListBox>(Gtk.ListBoxRow),
             setterSlot<Gtk.ListBox, Gtk.Widget>("placeholder", Gtk.Widget, "setPlaceholder"),
         ],
     },
     GtkFlowBox: {
-        behaviors: [rowSlot<Gtk.FlowBox>()],
+        behaviors: [rowSlot<Gtk.FlowBox>(Gtk.FlowBoxChild)],
     },
     GtkOverlay: {
         behaviors: [childSetterSlot<Gtk.Overlay>(), overlaySlot("overlay")],
@@ -1138,10 +1147,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [...prefixSuffix, suffixChildren],
     },
     AdwExpanderRow: {
-        behaviors: [
-            ...prefixSuffix,
-            methodSlot<Adw.ExpanderRow, Gtk.Widget>("children", Gtk.Widget, "addRow", "remove"),
-        ],
+        behaviors: [...prefixSuffix, expanderRows],
     },
     AdwNavigationSplitView: {
         behaviors: [contentSetterSlot<Adw.NavigationSplitView, Adw.NavigationPage>(Adw.NavigationPage)],
