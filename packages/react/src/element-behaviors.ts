@@ -72,6 +72,7 @@ type AdwContentSetter = Adw.ApplicationWindow | Adw.BottomSheet | Adw.OverlaySpl
 type BreakpointHost = Adw.ApplicationWindow | Adw.Window | Adw.Dialog;
 type PrefixSuffixRow = Adw.ActionRow | Adw.EntryRow | Adw.ExpanderRow;
 type PackingBar = Gtk.HeaderBar | Gtk.ActionBar | Adw.HeaderBar;
+type PreferencesPageHost = Adw.PreferencesDialog | Adw.PreferencesWindow;
 
 const ROW_LAYOUTS = [
     childMatcher(Adw.ActionRow),
@@ -143,7 +144,7 @@ const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     }
 };
 
-const preferencesDialogChildren = methodSlot<Adw.PreferencesDialog, Adw.PreferencesPage>(
+const preferencesPages = methodSlot<PreferencesPageHost, Adw.PreferencesPage>(
     "children",
     Adw.PreferencesPage,
     "add",
@@ -1220,7 +1221,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwPreferencesDialog: {
-        behaviors: [preferencesDialogChildren],
+        behaviors: [preferencesPages],
+    },
+    AdwPreferencesWindow: {
+        behaviors: [preferencesPages],
     },
     AdwPreferencesGroup: {
         behaviors: [methodSlot<Adw.PreferencesGroup, Gtk.Widget>("children", Gtk.Widget, "add", "remove")],

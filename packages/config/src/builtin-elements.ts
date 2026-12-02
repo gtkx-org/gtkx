@@ -337,6 +337,10 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         acceptedChildTypes: ["AdwPreferencesPage"],
         props: internal("ChildrenProps"),
     },
+    AdwPreferencesWindow: {
+        acceptedChildTypes: ["AdwPreferencesPage"],
+        props: internal("ChildrenProps"),
+    },
     AdwPreferencesGroup: {
         props: internal("ChildrenProps"),
     },

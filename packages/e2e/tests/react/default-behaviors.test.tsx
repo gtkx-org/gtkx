@@ -17,6 +17,7 @@ import {
     AdwPreferencesDialog,
     AdwPreferencesGroup,
     AdwPreferencesPage,
+    AdwPreferencesWindow,
     AdwShortcutsDialog,
     AdwShortcutsItem,
     AdwShortcutsSection,
@@ -400,6 +401,28 @@ describe("default slots and non-widget children", () => {
         await rerender(dialog("Second"));
         expect(await screen.findByText("Second settings")).toBeVisible();
         expect(screen.queryByText("First settings")).toBeNull();
+    });
+
+    it("adds pages to a preferences window and removes them", async () => {
+        const windowRef = createRef<Adw.PreferencesWindow>();
+        const generalRef = createRef<Adw.PreferencesPage>();
+        const privacyRef = createRef<Adw.PreferencesPage>();
+        const stderr = observeStderr();
+        const preferences = (hasGeneral: boolean) => (
+            <AdwPreferencesWindow ref={windowRef} title="Preferences">
+                {hasGeneral && <AdwPreferencesPage ref={generalRef} title="General" />}
+                <AdwPreferencesPage ref={privacyRef} title="Privacy" />
+            </AdwPreferencesWindow>
+        );
+        const { rerender } = await render(preferences(true));
+        const window = windowRef.current;
+        const general = generalRef.current;
+        expect(window?.getVisiblePage()).toBe(general);
+        expect(window).toContainElement(privacyRef.current);
+        await rerender(preferences(false));
+        expect(window).not.toContainElement(general);
+        expect(window).toContainElement(privacyRef.current);
+        expect(stderr).not.toHaveBeenCalled();
     });
 
     it("renders shortcut sections and their items through the dialog", async () => {
