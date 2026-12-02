@@ -695,10 +695,11 @@ const hasMountProps = (node: ElementNode): boolean => {
 /**
  * Writes the values of the `default*` props of `node` once React commits it, with its children and object props in
  * place, so a render React abandons leaves its widget alone. Each value is written even when the widget already
- * reports it, which pins values the widget otherwise picks itself, such as an unset paned position. In development, it
- * also warns about a prop given with its default, and about controlled props passed without a handler that reports
- * the user's change, unless the user cannot change them where they are. Objects that no known widget edits, such as
- * an adjustment, are left out of that check: the widget that uses one reports its changes.
+ * reports it, which pins values the widget otherwise picks itself, such as an unset paned position. Controlled props
+ * those writes change elsewhere, such as the value of a spin button whose adjustment takes a default, return to their
+ * rendered value. In development, it also warns about a prop given with its default, and about controlled props passed
+ * without a handler that reports the user's change, unless the user cannot change them where they are. Objects that no
+ * known widget edits, such as an adjustment, are left out of that check: the widget that uses one reports its changes.
  */
 const mountElementProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
@@ -711,6 +712,7 @@ const mountElementProps = (node: ElementNode): void => {
             }
         }
     });
+    flushControlledProps();
 
     if (process.env.NODE_ENV !== "production") {
         warnDefaultConflicts(node, info, node.props);

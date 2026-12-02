@@ -5,6 +5,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { AdwComboRow, AdwPreferencesGroup, AdwSwitchRow } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
+    GtkBox,
     GtkCheckButton,
     GtkDropDown,
     GtkEntry,
@@ -21,6 +22,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, Fragment, Suspense, use } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type DefaultCase<V> = {
@@ -281,5 +283,37 @@ describe("a default prop", () => {
         const stderr = observeStderr();
         await render(<GtkExpander label="More" defaultExpanded />);
         expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe.runIf(future.v3ControlledRestore)("a default prop with future.v3ControlledRestore", () => {
+    it("leaves a controlled prop it changes elsewhere at its rendered value", async () => {
+        const notified = vi.fn();
+        await render(
+            <GtkSpinButton
+                ref={spinRef}
+                adjustment={<GtkAdjustment upper={10} stepIncrement={1} defaultValue={3} />}
+                value={5}
+                onNotifyValue={notified}
+            />,
+        );
+        expect(mounted(spinRef).getValue()).toBe(5);
+        expect(notified).not.toHaveBeenCalled();
+    });
+
+    it("keeps a controlled check button active when a grouped one defaults to active", async () => {
+        const leaderRef = createRef<Gtk.CheckButton>();
+        const toggled = vi.fn();
+        const view = (hasMember: boolean) => (
+            <GtkBox>
+                <GtkCheckButton ref={leaderRef} label="Leader" active onToggled={toggled} />
+                {hasMember && <GtkCheckButton ref={checkRef} label="Member" group={leaderRef.current} defaultActive />}
+            </GtkBox>
+        );
+        const { rerender } = await render(view(false));
+        await rerender(view(true));
+        expect(mounted(leaderRef).getActive()).toBe(true);
+        expect(mounted(checkRef).getActive()).toBe(false);
+        expect(toggled).not.toHaveBeenCalled();
     });
 });
