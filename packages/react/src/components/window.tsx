@@ -64,8 +64,11 @@ const staleWindowMessage = (window: Gtk.Window, props: Props): string | null => 
     }
 
     return toplevels.some((other) => other.getVisible())
-        ? `${describeElement(window, props)} was closed while the app still renders it, so it cannot be shown ` +
-              "again. Handle onCloseRequest and stop rendering it there; return true to keep it open."
+        ? `${describeElement(window, props)} was closed while the app still renders it, so GTK destroyed it. It ` +
+              "can be shown again, but GTK no longer counts it among the toplevel windows or its application's " +
+              "windows. Render it with visible under future.v3ControlledRestore, which keeps it open until the app " +
+              "renders visible={false}, or handle onCloseRequest and stop rendering it there; return true to keep it " +
+              "open."
         : null;
 };
 
