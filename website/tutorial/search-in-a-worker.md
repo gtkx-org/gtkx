@@ -8,18 +8,19 @@ Index the full text of every note with MiniSearch in a worker thread, so searchi
 
 ## Build the index in a worker
 
-Your JavaScript runs on the same thread as GTK's main loop, so while it computes, the window can't redraw or take input. Indexing a few notes takes no time, but a folder of several thousand would freeze the window until indexing finished. [MiniSearch](https://lucaong.github.io/minisearch/) builds a full-text index in memory, and a [Node worker thread](https://nodejs.org/api/worker_threads.html) runs it beside the main thread. Install it; it ships its own types:
+Your JavaScript runs on the same thread as GTK's main loop, so while it computes, the window can't redraw or take input. Indexing a few notes takes no time, but a folder of several thousand would freeze the window until indexing finished. [MiniSearch](https://lucaong.github.io/minisearch/) builds a full-text index in memory, and a [Node worker thread](https://nodejs.org/api/worker_threads.html) runs it beside the main thread. The two threads talk only through messages, and [birpc](https://github.com/antfu-collective/birpc) turns those messages into function calls that return promises. Install both; they ship their own types:
 
 ```sh
-npm install minisearch
+npm install birpc minisearch
 ```
 
-The worker, in a new file `src/search/search-worker.ts`, holds the index and answers messages from the main thread:
+The worker, in a new file `src/search/search-worker.ts`, holds the index and answers calls from the main thread:
 
 <<< @/figures/tutorial/search-in-a-worker/src/search/search-worker.ts [src/search/search-worker.ts]
 
-- An `update` message carries the notes that changed and the names of those that were removed. MiniSearch rejects a second document with the same ID, so the worker first drops the old version of each note with `discard`, which needs only the ID, and then adds the new ones.
-- A `search` message carries an `id`, and the answer sends it back with the matching note names, so the main thread can tell which query an answer belongs to.
+- `searchFunctions` holds the functions the main thread can call. `update` takes the notes that changed and the names of those that were removed. [`discardAll`](https://lucaong.github.io/minisearch/classes/MiniSearch.MiniSearch.html#discardAll) drops the removed notes, [`replace`](https://lucaong.github.io/minisearch/classes/MiniSearch.MiniSearch.html#replace) swaps in the new version of a note the index already holds, and `add` indexes a new one. `replace` needs the old version and `add` rejects a second document with the same ID, so `has` picks between them.
+- `search` returns the names of the notes that match the query.
+- `createBirpc` runs the function each call from `parentPort` names, and posts its result, or the error it throws, back to the main thread. `SearchFunctions` exports the functions' type for the main thread.
 - `idField: "name"` makes the note name the document ID; names are unique because they are file names. `prefix: true` lets "kick" find "kickoff", and `fuzzy: 0.2` allows an edit distance of a fifth of each word's length, rounded, so "kikoff" finds it too. See MiniSearch's [search options](https://lucaong.github.io/minisearch/types/MiniSearch.SearchOptions.html).
 - `parentPort` is `null` outside a worker, so importing the file on the main thread by mistake fails at once.
 
@@ -27,24 +28,16 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 ## Talk to the worker
 
-`SearchIndex`, in `src/search/search-index.ts`, is the main thread's side of the conversation:
+`useSearchWorker`, in `src/search/use-search-worker.ts`, owns the worker and searches it from React:
 
-<<< @/figures/tutorial/search-in-a-worker/src/search/search-index.ts [src/search/search-index.ts]
+<<< @/figures/tutorial/search-in-a-worker/src/search/use-search-worker.ts [src/search/use-search-worker.ts]
 
-- The worker starts on the first message, so nothing runs until there are notes to index.
-- `#indexed` keeps the text last sent for each note, and `update` sends only the notes whose text differs and the names that disappeared. After a save, the worker re-indexes one note rather than the folder.
-- `search` gives each query an ID and returns a promise that the answer with that ID resolves. The worker handles messages in the order they were sent, so a query always sees the update sent before it.
-- `close` stops the worker and forgets what it was sent, so a later `update` starts a new worker and sends every note.
-
-`search-index.ts` imports the message types with `import type`, which is removed when the file is compiled, so the main thread never loads the worker's module. `gtkx build` bundles the worker because `new Worker` names its source file directly. During `gtkx dev`, an edit to `search-worker.ts` restarts the app instead of refreshing it, since [Fast Refresh](/tutorial/fast-refresh) only reaches the main thread.
-
-## Query from React
-
-`useNoteSearch`, in `src/search/use-note-search.ts`, connects the index to the screen:
-
-<<< @/figures/tutorial/search-in-a-worker/src/search/use-note-search.ts [src/search/use-note-search.ts]
-
-The `useState` initializer creates one `SearchIndex` when the screen mounts, and the first effect closes it when the screen unmounts. The second effect runs whenever the notes or the query change: it updates the index, which sends nothing when no note changed, and searches if the query isn't empty. When the query changes before an answer arrives, the effect's cleanup sets `current` to `false`, so the late answer doesn't replace a newer one. The hook returns the set of matching names, or `null` while the query is empty, which means "show every note".
+- The first effect starts a worker when the screen mounts and terminates it when the screen unmounts. `createBirpc` takes the main thread's own functions, none here, and `post`, `on` and `off` connect it to the worker's messages. The `rpc` it returns has an `update` and a `search` that post a call and return a promise of the answer.
+- `createBirpc<SearchFunctions>` types those calls from the worker's functions. The file imports `SearchFunctions` with `import type`, which is removed when the file is compiled, so the main thread never loads the worker's module. `gtkx build` bundles the worker because `new Worker` names its source file directly.
+- `indexed` keeps the text last sent for each note. The second effect runs whenever the notes or the query change: it sends only the notes whose text differs and the names that disappeared, so after a save the worker re-indexes one note rather than the folder, and then it searches if the query isn't empty. The worker answers calls in the order they arrive, so a search always sees the update sent before it.
+- When the query or the notes change before an answer arrives, the effect's cleanup sets `latest` to `false`, so a late answer never replaces the results of a newer query. The hook returns the set of matching names, or `null` while the query is empty, which means "show every note".
+- A worker that throws an uncaught error emits `error`, which closes `rpc` with that error: the calls still waiting reject, and so does every later one. `fail` handles a rejected call. It stops using the worker, clears the results so the list shows every note, and shows a toast that search stopped working. Unmounting closes `rpc` too, but by then `worker.current` no longer holds that worker, so `fail` ignores the rejections.
+- [Fast Refresh](/tutorial/fast-refresh) runs a component's effects again after an edit, so it terminates the worker and starts a new one, which receives every note. An edit to `search-worker.ts` restarts the app instead, since Fast Refresh only reaches the main thread.
 
 ## The search entry
 
