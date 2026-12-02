@@ -36,14 +36,14 @@ The note screen passes each change to the store's `edit` action:
 
 The store owns the saver, edits the notes in memory, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1,3-5,9,12,14-15,18-42,44,46-57,61-67,72,77-78,81-86} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1,3-5,9,12,14-15,18-42,44,46-57,61-70,73,78-79,82-87} [src/notes/notes-store.ts]
 
 - `open` creates a saver for the folder and keeps it, with the folder's path, in `folder`. Zustand's `get` reads that state from inside an action.
 - `edit` schedules the save and updates the note at once, with the current time as its modification time. The list shows the new excerpt, and the edited note moves to the top. An edit comes from an open note, so `currentFolder` throws if no folder is open.
 - `withNote` builds a new map for every change. A selector that returns the same map as before doesn't re-render its component, so changing the map in place would leave the screens showing old notes; see [Map and Set Usage](https://zustand.docs.pmnd.rs/learn/guides/maps-and-sets-usage).
 - [`fs.watch`](https://nodejs.org/api/fs.html#fswatchfilename-options-listener) calls its listener with the name of each file that changes in the folder. The listener ignores the kind of event and rereads the file: a note that now exists is added or replaced, and one that doesn't is removed. `noteName` skips everything but visible `.md` files, such as the hidden temporary files some editors save through. Node doesn't promise a file name on every event ([Filename argument](https://nodejs.org/api/fs.html#filename-argument)), so the listener skips a `null` one.
 - `refresh` leaves a note alone while it has a pending save, because the editor's text is newer than the file, and when the file holds the text the app last wrote, because the event reports the app's own save. Any other change came from another program, and the open editor shows it.
-- The watcher takes the folder's abort signal, so closing the folder closes the watcher, and a read that finishes afterwards sets no state. Closing also flushes pending saves. When the window closes, the app writes the last edits, and the Node process exits once they finish; an open watcher would keep it running. See [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
+- The watcher takes the folder's abort signal, so closing the folder closes the watcher, and a read that finishes afterwards neither starts a watcher nor sets state. Closing also flushes pending saves. When the window closes, the app writes the last edits, and the Node process exits once they finish; an open watcher would keep it running. See [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount).
 
 ## Report a failed save
 

@@ -58,15 +58,16 @@ const useNotesStore = create<NotesState>()((set, get) => ({
 
         const load = async (): Promise<void> => {
             const list = await readNotes(path);
+            if (signal.aborted) {
+                return;
+            }
             watch(path, { signal }, (_event, fileName) => {
                 const name = fileName === null ? null : noteName(fileName);
                 if (name !== null) {
                     void refresh(name);
                 }
             });
-            if (!signal.aborted) {
-                set({ notes: new Map(list.map((note) => [note.name, note])) });
-            }
+            set({ notes: new Map(list.map((note) => [note.name, note])) });
         };
 
         set({ folder: { path, saver }, notes: null });

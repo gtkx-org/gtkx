@@ -6,7 +6,12 @@ import { NoteSaver } from "./note-saver.js";
 
 type NoteMap = ReadonlyMap<string, Note>;
 
-type OpenFolder = { path: string; saver: NoteSaver };
+type OpenFolder = {
+    path: string;
+    saver: NoteSaver;
+    signal: AbortSignal;
+    hold: () => () => void;
+};
 
 type NotesState = {
     folder: OpenFolder | null;
@@ -43,9 +48,28 @@ const useNotesStore = create<NotesState>()((set, get) => ({
     folder: null,
     notes: null,
     open: (path, onSaveError) => {
+        const { folder } = get();
+        if (folder?.path === path && !folder.signal.aborted) {
+            return folder.hold();
+        }
         const controller = new AbortController();
         const { signal } = controller;
         const saver = new NoteSaver(path, onSaveError);
+        let holds = 0;
+
+        const hold = (): (() => void) => {
+            holds += 1;
+
+            return () => {
+                holds -= 1;
+                queueMicrotask(() => {
+                    if (holds === 0) {
+                        controller.abort();
+                        saver.flushAll();
+                    }
+                });
+            };
+        };
 
         const refresh = async (name: string): Promise<void> => {
             const note = await readNote(path, name);
@@ -59,25 +83,22 @@ const useNotesStore = create<NotesState>()((set, get) => ({
 
         const load = async (): Promise<void> => {
             const list = await readNotes(path);
+            if (signal.aborted) {
+                return;
+            }
             watch(path, { signal }, (_event, fileName) => {
                 const name = fileName === null ? null : noteName(fileName);
                 if (name !== null) {
                     void refresh(name);
                 }
             });
-            if (!signal.aborted) {
-                set({ notes: new Map(list.map((note) => [note.name, note])) });
-            }
+            set({ notes: new Map(list.map((note) => [note.name, note])) });
         };
 
-        set({ folder: { path, saver }, notes: null });
+        set({ folder: { path, saver, signal, hold }, notes: null });
         void load();
 
-        return () => {
-            controller.abort();
-            saver.flushAll();
-            set({ folder: null, notes: null });
-        };
+        return hold();
     },
     create: async (base, text) => {
         const { path, saver } = currentFolder(get());

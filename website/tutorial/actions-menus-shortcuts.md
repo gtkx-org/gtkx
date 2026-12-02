@@ -29,7 +29,7 @@ The store's `create` action adds the note to the list at once and tells the save
 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/notes/note-saver.ts{45-48} [src/notes/note-saver.ts]
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{3,15,82-91} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/notes-store.ts{3,20,103-112} [src/notes/notes-store.ts]
 
 - Writing the file fires the folder watcher from [Watch the folder](/tutorial/saving-and-watching#watch-the-folder). `remember` records the text as the app's own write, so the watcher skips the event, as it skips the saver's own saves.
 - `create` returns the name it used, which can differ from the one it was given.

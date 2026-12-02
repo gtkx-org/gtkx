@@ -38,6 +38,18 @@ The preview renders the quote as dimmed text and the code block as a plain monos
 - `CodeBlock` puts the label in a box with the [`card`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html#boxed-lists-cards) style class, which gives it the rounded background of a boxed list. The margins keep the code clear of the card's edge, and `hexpand` stretches the label across the card.
 - `QuoteBlock` sets a vertical [`GtkSeparator`](https://docs.gtk.org/gtk4/class.Separator.html) beside the quote's blocks, as a bar. The module already imports `GtkSeparator` for thematic breaks.
 
+## Keep the folder open through a refresh
+
+Fast Refresh also runs the effects of the components it refreshes again: first their cleanup, then the effect. Saving `src/app.tsx` refreshes `NoteNavigation`, whose cleanup closes the notes folder: the store would empty, and once the folder loaded again, the open note's editor would start over without its cursor and undo history. React does the same on mount under [StrictMode](https://react.dev/reference/react/StrictMode#fixing-bugs-found-by-re-running-effects-in-development). In both cases the effect opens the same folder right after its cleanup, so `open` closes a folder only after the code running now has finished, and only if nothing opened it again in the meantime:
+
+<<< @/figures/tutorial/fast-refresh/src/notes/notes-store.ts{9-14,50-53,57-71,97,100} [src/notes/notes-store.ts]
+
+- Each `open` holds the folder, and the function it returns lets go of it. When the last holder lets go, [`queueMicrotask`](https://nodejs.org/api/globals.html#queuemicrotaskcallback) runs the close once the current code has finished, unless the folder was held again first.
+- `open` for the folder that is open already holds it again and changes nothing: the notes stay on screen, and the watcher and the saver, with any save still waiting, carry on.
+- `folder` keeps the abort signal, which tells whether the folder has closed. Opening a folder that isn't open starts from an empty list, even the same folder after it closed.
+
+Saving `src/notes/notes-store.ts` itself runs that module again, which creates a new store: the notes load again, and the open note's editor starts over.
+
 ## When the app restarts
 
 Some edits can't be applied to the running app, so `gtkx dev` relaunches it, and its state starts over: no note is open and the preview is off. The most common one is a change to which modules a file imports. Importing a module the file didn't import before, or dropping one, prints `Module imports changed: <path>` and `Full restart (process restart)`. Adding a name to an import the file already has, such as another element from `@gtkx/jsx/gtk`, refreshes as usual.
@@ -46,7 +58,7 @@ A component whose hook calls change, for example one that gains a `useState`, is
 
 ## Run it
 
-With `npm run dev` running, open Meeting notes and press the eye button in its header bar. Save each change to `markdown-preview.tsx`: the code block moves into a card, the quote gets its bar, and the note stays open in the preview.
+With `npm run dev` running, open Meeting notes and press the eye button in its header bar. Save each change to `markdown-preview.tsx`: the code block moves into a card, the quote gets its bar, and the note stays open in the preview. Switch back to the editor, type a few words, then save `src/app.tsx` with any change that keeps its imports: the note stays open with its cursor and undo history.
 
 <figure class="result">
     <WindowClip name="tutorial-fast-refresh" :width="720" :height="480" alt="The Notes window showing Meeting notes as a rendered preview while two edits are saved: the code block moves into a card, then the quote gets a bar beside it." />
