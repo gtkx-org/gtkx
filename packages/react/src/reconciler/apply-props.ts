@@ -28,7 +28,7 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
-import { type ElementNode, type SignalTarget } from "./node.js";
+import { type AnyNode, childNodes, ELEMENT_KIND, type ElementNode, type SignalTarget } from "./node.js";
 import {
     type ActivityRecord,
     isActivityHidden,
@@ -76,7 +76,13 @@ const VISIBLE_PROP = "visible";
  * default or a reveal asked for it, and also made while the prop is left out when they did.
  */
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
+/**
+ * Elements React has created but not committed. Nothing queues work for them, so a render React abandons leaves none
+ * behind; {@link commitElements} queues it once React commits them.
+ */
+const uncommittedElements: WeakSet<ElementNode> = new WeakSet();
 const accessibleDirty: Map<ElementNode, Props> = new Map();
+const insertedElements: Set<ElementNode> = new Set();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
@@ -454,7 +460,7 @@ const applyAccessible = (object: GObject.Object, prev: Props | null, next: Props
 };
 
 const markAccessible = (node: ElementNode, prev: Props): void => {
-    if (!accessibleDirty.has(node)) {
+    if (!uncommittedElements.has(node) && !accessibleDirty.has(node)) {
         accessibleDirty.set(node, prev);
     }
 };
@@ -469,6 +475,7 @@ const flushAccessible = (): void => {
 
 const discardAccessible = (node: ElementNode): void => {
     accessibleDirty.delete(node);
+    insertedElements.delete(node);
     dependentPropsDirty.delete(node);
     dependentValuesBefore.delete(node);
     committedControlled.delete(node);
@@ -483,6 +490,12 @@ const watchedSignals = (prop: string, { signal, range }: ControlledProp): [strin
     [prop, signal],
     ...(range ?? []).map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
 ];
+
+const queueSettle = (node: ElementNode, queue: Set<ElementNode>): void => {
+    if (!uncommittedElements.has(node)) {
+        queue.add(node);
+    }
+};
 
 const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
     for (const [prop, controlled] of Object.entries(info.controlledProps)) {
@@ -503,11 +516,11 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
                     controlledHandlerKey(name),
                     signal,
                     () => {
-                        (isApplyingWrite() ? committedControlled : changedControlled).add(node);
+                        queueSettle(node, isApplyingWrite() ? committedControlled : changedControlled);
                     },
                     false,
                 );
-                committedControlled.add(node);
+                queueSettle(node, committedControlled);
             }
         }
     }
@@ -543,6 +556,11 @@ const warnControlledSwitches = (node: ElementNode, info: TypeInfo, prev: Props, 
 
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
+
+    if (initialized !== undefined) {
+        uncommittedElements.add(node);
+    }
+
     const consumed = runBehaviorUpdates(node, info, prev, next);
     if (node.object instanceof Gtk.Widget) {
         updateStyle(node.object, prev, next, node);
@@ -563,9 +581,6 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     applyHandlers(node, info, prev, next);
     markAccessible(node, prev);
     node.props = next;
-    if (initialized !== undefined) {
-        markDependentPropsDirty(node);
-    }
 
     if (process.env.NODE_ENV !== "production" && initialized === undefined) {
         warnControlledSwitches(node, info, prev, next);
@@ -604,19 +619,18 @@ const restorableProps = (node: ElementNode): [string, unknown][] => {
 };
 
 /**
- * Restores every construct prop of a newly built `node` that construction left at another value.
- */
-const markDependentPropsDirty = (node: ElementNode): void => {
-    dependentValuesBefore.set(node, {});
-    dependentPropsDirty.add(node);
-};
-
-/**
  * Runs a write that places a native object on `node`, then restores the construct props that placing it changed.
  * Props that kept their value through the placement are left alone, so a value the user changed survives, while
- * controlled props return to their rendered value either way.
+ * controlled props return to their rendered value either way. An element React has not committed yet has all its
+ * construct props restored once React commits it.
  */
 const placeDependingProps = (node: ElementNode, write: () => void): void => {
+    if (uncommittedElements.has(node)) {
+        write();
+
+        return;
+    }
+
     if (!dependentValuesBefore.has(node)) {
         dependentValuesBefore.set(
             node,
@@ -650,7 +664,37 @@ const restoreDependentProps = (node: ElementNode): void => {
     });
 };
 
+/** The children React rendered below `node`, including those it holds unplaced, such as a stack page with no child. */
+const renderedChildren = (node: AnyNode): Iterable<AnyNode> =>
+    node.kind === ELEMENT_KIND ? new Set([...node.children, ...childNodes(node)]) : childNodes(node);
+
+/**
+ * Queues for the end of the commit the work for `node` and the elements below it that React commits for the first
+ * time, which it does by inserting them: restoring every construct prop that construction or their children left at
+ * another value, before the props of the elements already in place, settling their controlled props and applying their
+ * accessibility props. An element React committed before, and the elements below it, are left alone.
+ */
+const commitElements = (node: AnyNode): void => {
+    if (node.kind === ELEMENT_KIND && !uncommittedElements.delete(node)) {
+        return;
+    }
+
+    for (const child of renderedChildren(node)) {
+        commitElements(child);
+    }
+
+    if (node.kind === ELEMENT_KIND) {
+        insertedElements.add(node);
+        markAccessible(node, {});
+
+        if (hasGivenProp(typeInfoFor(node.typeName).controlledProps, node.props)) {
+            committedControlled.add(node);
+        }
+    }
+};
+
 const flushDependentProps = (): void => {
+    drain(insertedElements, restoreDependentProps);
     drain(dependentPropsDirty, restoreDependentProps);
 };
 
@@ -996,6 +1040,7 @@ const restoreControlledProps = (): void => {
 
 export {
     applyActivityVisibility,
+    commitElements,
     discardAccessible,
     flushAccessible,
     flushControlledProps,
