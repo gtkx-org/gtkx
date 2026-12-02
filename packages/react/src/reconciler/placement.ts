@@ -192,7 +192,10 @@ const wireBufferView = (node: PlaceableNode, parent: ElementNode): void => {
     }
 
     node.bufferView = parent.object;
-    markTextDirty(node);
+
+    if (node.content.length > 0) {
+        markTextDirty(node);
+    }
 };
 
 const writeSlot = (parent: ElementNode, entry: PlacedChild, value: GObject.Object | null): void => {

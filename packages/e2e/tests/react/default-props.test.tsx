@@ -6,6 +6,7 @@ import { AdwComboRow, AdwPreferencesGroup, AdwSwitchRow } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
+    GtkButton,
     GtkCheckButton,
     GtkDropDown,
     GtkEntry,
@@ -283,6 +284,24 @@ describe("a default prop", () => {
         const stderr = observeStderr();
         await render(<GtkExpander label="More" defaultExpanded />);
         expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe("an uncontrolled text buffer given as its view's child", () => {
+    const view = (anchor: Gtk.TextChildAnchor | null) => (
+        <GtkTextView ref={textViewRef}>
+            {anchor && <GtkButton label="Anchored" textChildAnchor={anchor} />}
+            <GtkTextBuffer />
+        </GtkTextView>
+    );
+
+    it("keeps the text the user typed when a widget is anchored before it", async () => {
+        const { rerender } = await render(view(null));
+        await userEvent.type(mounted(textViewRef), "typed");
+        const buffer = mounted(textViewRef).getBuffer();
+        const anchor = buffer.createChildAnchor(buffer.getEndIter());
+        await rerender(view(anchor));
+        expect(buffer.text).toBe("typed");
     });
 });
 
