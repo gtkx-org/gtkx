@@ -3,14 +3,12 @@ import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headl
 import { type ChildProcess, fork, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { createProject, linkWorkspaceBindings } from "./project.js";
+import { createProject } from "./project.js";
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
 
-const cliPath = fileURLToPath(new URL("../bin/gtkx.js", import.meta.url));
-const runnerPath = fileURLToPath(new URL("../bin/gtkx-dev-runner.js", import.meta.url));
+const cliBin = (root: string, name = "gtkx.js") => join(root, "node_modules/@gtkx/cli/bin", name);
 
 const observeChild = (child: ChildProcess) => {
     let output = "";
@@ -56,8 +54,9 @@ const observeChild = (child: ChildProcess) => {
 const withDevProcess = async (
     start: (root: string) => ChildProcess,
     stop: (child: ChildProcess) => void,
+    config: Record<string, unknown> = {},
 ): Promise<void> => {
-    using project = createProject();
+    using project = createProject(config);
     const readyPath = join(project.root, "ready.txt");
     const cleanupPath = join(project.root, "cleanup.txt");
     project.write(
@@ -91,15 +90,16 @@ const withDevProcess = async (
 describe("development process shutdown", () => {
     it.each(["SIGTERM", "SIGINT"] as const)("forwards %s and waits for application cleanup", async (signal) => {
         await withDevProcess(
-            (root) => spawn(process.execPath, [cliPath, "dev", "--cwd", root], { stdio: "pipe" }),
+            (root) => spawn(process.execPath, [cliBin(root), "dev", "--cwd", root], { stdio: "pipe" }),
             (child) => {
                 expect(child.kill(signal)).toBe(true);
             },
+            { codegen: true },
         );
     });
 
     it("reports a shutdown only when stopped, not when restarting for a configuration change", async () => {
-        using project = createProject();
+        using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
         const launchesPath = join(project.root, "launches.txt");
         project.write(
@@ -111,7 +111,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -131,7 +131,7 @@ describe("development process shutdown", () => {
     });
 
     it("stops without a module error when interrupted while the entry is still loading", async () => {
-        using project = createProject();
+        using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
         project.write("src/later.ts", 'export const later = "loaded";');
         project.write(
@@ -146,7 +146,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -162,7 +162,7 @@ describe("development process shutdown", () => {
     });
 
     it("restarts without a module error when a file changes while the entry is still loading", async () => {
-        using project = createProject();
+        using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
         const launchesPath = join(project.root, "launches.txt");
         project.write("src/later.ts", 'export const later = "loaded";');
@@ -179,7 +179,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -215,10 +215,14 @@ describe("development process shutdown", () => {
             writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
         );
         const running = observeChild(
-            spawn(process.execPath, [cliPath, "dev", "--cwd", project.root, "--headless", "--size", "640x480"], {
-                stdio: "pipe",
-                detached: true,
-            }),
+            spawn(
+                process.execPath,
+                [cliBin(project.root), "dev", "--cwd", project.root, "--headless", "--size", "640x480"],
+                {
+                    stdio: "pipe",
+                    detached: true,
+                },
+            ),
         );
         let runner: ProcessIdentity | undefined;
         try {
@@ -239,9 +243,8 @@ describe("development process shutdown", () => {
     });
 
     it("names the pending timer that outlives the application before stopping", async () => {
-        using project = createProject();
+        using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
-        linkWorkspaceBindings(project.root);
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -265,7 +268,7 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const running = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await running.waitForFile(readyPath);
@@ -280,9 +283,8 @@ describe("development process shutdown", () => {
     });
 
     it("stops with status 1 when another process already owns the application ID", async () => {
-        using project = createProject();
+        using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
-        linkWorkspaceBindings(project.root);
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -304,12 +306,12 @@ describe("development process shutdown", () => {
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
             const primary = observeChild(
-                spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
             try {
                 await primary.waitForFile(readyPath);
                 const second = observeChild(
-                    spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                    spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
                 );
                 try {
                     expect(await second.waitForExit()).toEqual({ code: 1, signal: null });
@@ -326,9 +328,8 @@ describe("development process shutdown", () => {
     });
 
     it("does not blame the command line when the application cannot register its ID", async () => {
-        using project = createProject();
+        using project = createProject({ codegen: true });
         const ownedPath = join(project.root, "owned.txt");
-        linkWorkspaceBindings(project.root);
         project.write(
             "owner.mjs",
             `import * as Gio from "@gtkx/gi/gio";
@@ -358,7 +359,7 @@ describe("development process shutdown", () => {
             try {
                 await owner.waitForFile(ownedPath);
                 const running = observeChild(
-                    spawn(process.execPath, [cliPath, "dev", "--cwd", project.root], { stdio: "pipe" }),
+                    spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
                 );
                 try {
                     expect(await running.waitForExit()).toEqual({ code: 1, signal: null });
@@ -379,7 +380,7 @@ describe("development process shutdown", () => {
     it("cleans up the application when the runner's IPC connection closes", async () => {
         await withDevProcess(
             (root) => {
-                const child = fork(runnerPath, [], { cwd: root, silent: true, execArgv: [] });
+                const child = fork(cliBin(root, "gtkx-dev-runner.js"), [], { cwd: root, silent: true, execArgv: [] });
                 child.once("message", () => {
                     child.send({ entryPath: "src/index.ts", configFile: "gtkx.config.ts" });
                 });

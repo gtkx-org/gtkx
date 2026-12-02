@@ -24,7 +24,7 @@ describe("gtkx codegen", () => {
         { name: "without a configuration file", config: null },
         { name: "whose configuration names no application ID", config: { codegen: false } },
     ])("tests a component library $name", async ({ config }) => {
-        using project = createProject();
+        using project = createProject({ codegen: config === null });
         if (config === null) {
             rmSync(join(project.root, "gtkx.config.ts"));
         } else {
@@ -72,7 +72,7 @@ describe("gtkx codegen", () => {
         { name: "without a configuration file", config: null },
         { name: "whose configuration names no application ID", config: { libraries: ["Gio-2.0"] } },
     ])("generates bindings and documentation for a component library $name", async ({ config }) => {
-        using project = createProject();
+        using project = createProject({ codegen: true });
         if (config === null) {
             rmSync(join(project.root, "gtkx.config.ts"));
         } else {

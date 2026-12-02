@@ -7,6 +7,7 @@ import {
     mkdtempDisposableSync,
     mkdirSync,
     openSync,
+    readdirSync,
     readFileSync,
     realpathSync,
     renameSync,
@@ -39,13 +40,36 @@ import {
 } from "../src/internal.js";
 
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
+const installRenderer = (modules: string) => {
+    const source = join(workspace, "packages/react");
+    const sourceModules = join(source, "node_modules");
+    const siblings = join(modules, ".pnpm/@gtkx+react@0.0.0/node_modules");
+    const target = join(siblings, "@gtkx/react");
+    const { files } = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { files: string[] };
+    mkdirSync(target, { recursive: true });
+    cpSync(join(source, "package.json"), join(target, "package.json"));
+    for (const entry of files.filter((file) => !file.startsWith("!"))) {
+        cpSync(join(source, entry), join(target, entry), { recursive: true });
+    }
+    const dependencies = readdirSync(sourceModules)
+        .filter((entry) => !entry.startsWith("."))
+        .flatMap((entry) =>
+            entry.startsWith("@") ? readdirSync(join(sourceModules, entry)).map((name) => `${entry}/${name}`) : [entry],
+        );
+    for (const name of dependencies) {
+        mkdirSync(dirname(join(siblings, name)), { recursive: true });
+        symlinkSync(realpathSync(join(sourceModules, name)), join(siblings, name), "dir");
+    }
+    symlinkSync(target, join(modules, "@gtkx/react"), "dir");
+};
 const createProject = () => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-codegen-test-"));
     const modules = join(directory.path, "node_modules");
     mkdirSync(join(modules, "@gtkx"), { recursive: true });
-    for (const name of ["runtime", "cairo", "react", "native"]) {
+    for (const name of ["runtime", "cairo", "native"]) {
         symlinkSync(join(workspace, "packages", name), join(modules, "@gtkx", name), "dir");
     }
+    installRenderer(modules);
     for (const name of ["@types", "react", "csstype"]) {
         symlinkSync(join(workspace, "node_modules", name), join(modules, name), "dir");
     }
@@ -68,6 +92,17 @@ const sourceDiagnostics = (giStoreDir: string) => {
                 `${diagnostic.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
         );
 };
+
+const resolveFrom = (cwd: string, specifier: string) =>
+    realpathSync(
+        fileURLToPath(
+            execFileSync(
+                process.execPath,
+                ["--input-type=module", "-e", `console.log(import.meta.resolve(${JSON.stringify(specifier)}))`],
+                { cwd, encoding: "utf8", stdio: "pipe" },
+            ).trim(),
+        ),
+    );
 
 const diagnostics = (root: string, source: string, options: ts.CompilerOptions = {}) => {
     const file = join(root, "consumer.ts");
@@ -432,16 +467,6 @@ describe("generated bindings", () => {
         const shared = resolveStore(app);
         if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
         await runCodegen({ libraries: ["GObject-2.0"], girPath, gi: shared.gi, jsx: shared.jsx });
-        const resolveFrom = (cwd: string, specifier: string) =>
-            realpathSync(
-                fileURLToPath(
-                    execFileSync(
-                        process.execPath,
-                        ["--input-type=module", "-e", `console.log(import.meta.resolve(${JSON.stringify(specifier)}))`],
-                        { cwd, encoding: "utf8", stdio: "pipe" },
-                    ).trim(),
-                ),
-            );
 
         expect(resolveFrom(app, "@gtkx/gi/gobject")).toBe(resolveFrom(directory.path, "@gtkx/gi/gobject"));
         expect(resolveFrom(app, "@gtkx/gi/glib")).toBe(resolveFrom(directory.path, "@gtkx/gi/glib"));
@@ -517,6 +542,26 @@ describe("generated bindings", () => {
                 `import { PixbufLoader } from "@gtkx/gi/gdkpixbuf"; export const loader: PixbufLoader = new PixbufLoader();`,
             ),
         ).toEqual([]);
+    });
+
+    it("refuses a store that an installed binding consumer cannot import from its real path", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const renderer = realpathSync(join(directory.path, "node_modules/@gtkx/react"));
+        expect(resolveFrom(renderer, "@gtkx/gi/glib")).toBe(resolveFrom(directory.path, "@gtkx/gi/glib"));
+
+        const linked = join(directory.path, "node_modules/@gtkx/testing");
+        symlinkSync(join(workspace, "packages/testing"), linked, "dir");
+        expect(() => resolveStore(directory.path)).toThrow();
+        rmSync(linked);
+        expect(resolveStore(directory.path)).toEqual({ gi, jsx });
+
+        const nested = join(directory.path, "nested");
+        mkdirSync(join(nested, "node_modules/@gtkx"), { recursive: true });
+        symlinkSync(join(workspace, "packages/runtime"), join(nested, "node_modules/@gtkx/runtime"), "dir");
+        expect(() => resolveStore(nested)).toThrow();
     });
 
     it("refreshes reference pages when their props dependencies or cached metadata change", () => {

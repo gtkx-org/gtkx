@@ -18,7 +18,7 @@ type ResolvedStore = {
 };
 
 type ResolvedPackage = { nodeModules: string; directory: string; version: string };
-type StoreConsumer = { name: string; nodeModules: string };
+type StoreConsumer = { name: string; directory: string };
 
 const STORE_DIR = ".gtkx";
 const SCOPE = "@gtkx";
@@ -125,12 +125,18 @@ const storeNodeModules = (runtime: ResolvedPackage, react: ResolvedPackage | nul
     return runtime.nodeModules;
 };
 
+const resolvesFrom = (directory: string, nodeModules: string): boolean => {
+    const target = realpathSync(nodeModules);
+
+    return nodeModulesChain(directory).some((lookup) => existsSync(lookup) && realpathSync(lookup) === target);
+};
+
 const findUnreachableConsumer = (projectRoot: string, nodeModules: string): StoreConsumer | null => {
     for (const name of STORE_CONSUMERS) {
         const consumer = resolvePackage(projectRoot, name);
 
-        if (consumer !== null && !canImport(consumer.nodeModules, nodeModules)) {
-            return { name, nodeModules: consumer.nodeModules };
+        if (consumer !== null && !resolvesFrom(consumer.directory, nodeModules)) {
+            return { name, directory: consumer.directory };
         }
     }
 
@@ -139,9 +145,10 @@ const findUnreachableConsumer = (projectRoot: string, nodeModules: string): Stor
 
 const unreachableConsumerMessage = (consumer: StoreConsumer, nodeModules: string): string =>
     `Cannot write the generated store to ${nodeModules}: ${consumer.name} is installed in ` +
-    `${consumer.nodeModules}, above it, so that copy can never import the generated @gtkx/gi. Install every ` +
-    "@gtkx package locally in one node_modules, or move the project outside the ancestor dependency tree, " +
-    "then run gtkx codegen again.";
+    `${consumer.directory}, and Node resolves its imports from there without looking in ${nodeModules}, so that ` +
+    "copy can never import the generated @gtkx/gi. Install every @gtkx package into one node_modules with your " +
+    "package manager instead of linking it from another directory, or move the project outside the ancestor " +
+    "dependency tree, then run gtkx codegen again.";
 
 const checkConsumers = (projectRoot: string, nodeModules: string): void => {
     const consumer = findUnreachableConsumer(projectRoot, nodeModules);
@@ -257,9 +264,9 @@ const sweepProjectStaging = (projectRoot: string): void => {
  *
  * @param projectRoot Directory containing the project's `package.json`.
  * @returns Store locations and versions, with `jsx` set to null when React is absent.
- * @throws If runtime cannot be resolved, a binding consumer is installed above the selected
- * store and cannot import it, or another project sharing the store resolves a different copy
- * of a package the bindings import.
+ * @throws If runtime cannot be resolved, a binding consumer cannot import the selected store from
+ * its real path, as when it is installed above the store or linked from another directory, or
+ * another project sharing the store resolves a different copy of a package the bindings import.
  */
 const resolveStore = (projectRoot: string): ResolvedStore => {
     const root = resolve(projectRoot);

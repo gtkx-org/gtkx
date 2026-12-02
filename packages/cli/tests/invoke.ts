@@ -6,11 +6,13 @@ import { runCommand } from "citty";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { stdout, stderr } from "test-console";
 import { expect, onTestFinished, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
-import { createProject, linkWorkspaceBindings } from "./project.js";
+import type { createProject } from "./project.js";
 
 const invoke = async (args: string[], selected = createCommand()) => {
     let output = "";
@@ -25,6 +27,13 @@ const invoke = async (args: string[], selected = createCommand()) => {
     return output + errors;
 };
 
+const projectCommand = async (root: string): Promise<typeof createCommand> => {
+    const manifest = createRequire(join(root, "package.json")).resolve("@gtkx/cli/package.json");
+    const command = join(dirname(manifest), "dist/command.js");
+    const cli = (await import(pathToFileURL(command).href)) as typeof import("../dist/command.js");
+    return cli.createCommand;
+};
+
 const withSession = async (
     name: string,
     root: string,
@@ -34,9 +43,10 @@ const withSession = async (
     applicationArgs: string[] = [],
 ) => {
     const controller = new AbortController();
+    const createProjectCommand = await projectCommand(root);
     const running = invoke(
         [name, "--cwd", root, "--headless", "--size", "640x480", ...args],
-        createCommand({ signal: controller.signal, applicationArgs }),
+        createProjectCommand({ signal: controller.signal, applicationArgs }),
     );
     onTestFinished(async () => {
         controller.abort();
@@ -96,7 +106,6 @@ const callTool = async (client: Client, name: string, args: Record<string, unkno
 };
 
 const writeWidgetApp = (project: ReturnType<typeof createProject>, readyPath: string, content: string) => {
-    linkWorkspaceBindings(project.root);
     project.write("src/content.tsx", content);
     project.write(
         "src/index.tsx",

@@ -97,7 +97,7 @@ Package suites use `@gtkx/vitest` directly. The React integration suite and the 
 
 ## Consumer and packaging checks
 
-The CLI suite creates temporary projects and exercises development, builds, and deployment through the command parser. These projects link built workspace packages; they do not validate installation from a registry. The codegen suite likewise checks generated imports in temporary consumers linked to the workspace.
+The CLI suite creates temporary projects and exercises development, builds, and deployment through the command parser. A project that generates its own bindings gets copies of the built workspace packages in pnpm's isolated layout, so they resolve its bindings as an installed project's packages do, and its development sessions run its own copy of the CLI. A project with `codegen: false` links the workspace packages and can reuse the workspace's bindings. Neither validates installation from a registry. The codegen suite likewise checks generated imports in temporary consumers of the workspace packages.
 
 ### Bun and Deno
 
