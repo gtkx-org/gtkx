@@ -33,6 +33,7 @@ import {
     createElementNode,
     createPropNode,
     createTextNode,
+    countCommit,
     type Dispatch,
     ELEMENT_KIND,
     type ElementNode,
@@ -58,7 +59,7 @@ import {
     teardownPlacements,
 } from "./placement.js";
 import { isRootElement, type RootElement } from "./root-element.js";
-import { applyMutation, disconnectAllHandlers, scheduleQueuedNotifies } from "./signals.js";
+import { applyMutation, disconnectAllHandlers, scheduleQueuedNotifies, whileRendering } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
 import {
     didUpdateTextSurgically,
@@ -132,10 +133,12 @@ const hostConfig = {
         clearTimeout(id);
     },
     createInstance: (type: string, props: Props, _container: Container, context: HostContext): Instance =>
-        createNode(type, props, context.isParentOwned),
+        whileRendering(() => createNode(type, props, context.isParentOwned)),
     createTextInstance: (text: string): TextNode => createTextNode(text),
     appendInitialChild: (parent: Instance, child: AnyNode): void => {
-        attachChild(parent, child, null);
+        whileRendering(() => {
+            attachChild(parent, child, null);
+        });
     },
     finalizeInitialChildren: (instance: Instance, _type: string, props: Props): boolean => {
         if (instance.kind === ELEMENT_KIND) {
@@ -152,6 +155,7 @@ const hostConfig = {
     getPublicInstance: (instance: Instance): object | null => getPublicInstance(instance),
     prepareForCommit: (): null => null,
     resetAfterCommit: (): void => {
+        countCommit();
         flushDependentProps();
         flushParentOwned();
         flushPlacedPositions();

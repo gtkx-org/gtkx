@@ -11,9 +11,11 @@ import {
     GtkFrame,
     GtkLabel,
     type GtkLabelProps,
+    GtkListView,
     GtkNotebook,
     GtkNotebookPage,
     GtkPaned,
+    GtkSingleSelection,
     GtkSpinButton,
     GtkStack,
     GtkStackPage,
@@ -272,6 +274,14 @@ describe("an element React discards", () => {
         expect(stderr).not.toHaveBeenCalled();
     });
 
+    it("calls none of its handlers when a later render changes an object it shares", async () => {
+        const buffer = new Gtk.EntryBuffer();
+        const onChanged = vi.fn();
+        await render(discarded(<GtkEntry buffer={buffer} onChanged={onChanged} />));
+        await render(<GtkEntry buffer={buffer} text="Later" />);
+        expect(onChanged).not.toHaveBeenCalled();
+    });
+
     it("checks none of its slots in development", async () => {
         const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
         onTestFinished(() => {
@@ -286,5 +296,19 @@ describe("an element React discards", () => {
             ),
         );
         expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe("an element React commits", () => {
+    it("reports the signals that placing its children emits while React renders it", async () => {
+        const onItemsChanged = vi.fn();
+        await render(
+            <GtkListView
+                model={
+                    <GtkSingleSelection onItemsChanged={onItemsChanged} model={<GtkStringList strings={["First"]} />} />
+                }
+            />,
+        );
+        expect(onItemsChanged).toHaveBeenCalled();
     });
 });

@@ -3,6 +3,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkBox,
     GtkButton,
+    GtkDropDown,
     GtkFilterListModel,
     GtkLabel,
     GtkListView,
@@ -12,6 +13,8 @@ import {
     GtkStringFilter,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+import { rootElement } from "@gtkx/react";
 import { getClassType } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { type ReactNode, useState } from "react";
@@ -324,5 +327,27 @@ describe("ListItemFactory native models", () => {
                 />,
             ),
         ).rejects.toThrow();
+    });
+});
+
+describe("a ListItemFactory in an application window", () => {
+    it("renders the item its drop-down shows", async () => {
+        await render(
+            <AdwApplication>
+                <AdwApplicationWindow title="Strings">
+                    <GtkDropDown
+                        model={<GtkStringList strings={["First", "Second"]} />}
+                        factory={
+                            <ListItemFactory<Gtk.StringObject>
+                                renderItem={({ item }) => <GtkLabel label={item.getString()} />}
+                            />
+                        }
+                    />
+                </AdwApplicationWindow>
+            </AdwApplication>,
+            { container: rootElement },
+        );
+        const button = await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON);
+        expect(await within(button).findByText("First")).toBeVisible();
     });
 });

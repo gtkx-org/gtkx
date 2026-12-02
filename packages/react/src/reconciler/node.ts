@@ -157,15 +157,26 @@ const childNodes = (node: AnyNode): AnyNode[] => {
     return node.kind === LAZY_KIND ? [...node.propChildren, ...node.children] : node.children;
 };
 
-const uncommittedNodes: WeakSet<SignalTarget | LazyNode> = new WeakSet();
+const uncommittedNodes: WeakMap<SignalTarget | LazyNode, number> = new WeakMap();
+const commits = { count: 0 };
 
 /**
- * Records that React created `node` but has not committed it. Nothing queues work for such a node or calls its
- * handlers, so a render React abandons leaves no effect behind.
+ * Records that React created `node` but has not committed it. Nothing queues work for such a node, and its handlers
+ * hear only the signals the render that creates it makes its object emit, so a render React abandons leaves no effect
+ * behind once it ends.
  */
 const markUncommitted = (node: ElementNode | LazyNode): void => {
-    uncommittedNodes.add(node);
+    uncommittedNodes.set(node, commits.count);
 };
+
+/** Records that React finished a commit, after which the nodes it left uncommitted belong to no render in progress. */
+const countCommit = (): void => {
+    commits.count += 1;
+};
+
+/** Whether `target` is a node React created, and has neither committed nor finished a commit since. */
+const isFromCurrentRender = (target: SignalTarget | LazyNode): boolean =>
+    uncommittedNodes.get(target) === commits.count;
 
 /** Whether `target` is a node React created but has not committed yet. */
 const isUncommitted = (target: SignalTarget | LazyNode): boolean => uncommittedNodes.has(target);
@@ -199,6 +210,8 @@ export {
     leafElement,
     nodeObject,
     childNodes,
+    countCommit,
+    isFromCurrentRender,
     isUncommitted,
     lazyTarget,
     markCommitted,
