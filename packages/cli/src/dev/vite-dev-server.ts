@@ -12,8 +12,7 @@ type DevLogger = {
     silenceErrors(): void;
 };
 
-const WRITE_STABILITY_THRESHOLD_MS = 50;
-const WRITE_POLL_INTERVAL_MS = 10;
+const AWAIT_WRITE_FINISH = { stabilityThreshold: 50, pollInterval: 10 };
 const ENV_FILE_SUFFIXES = ["", ".local"];
 const CLIENT_ENVIRONMENT_TAG = "(client)";
 
@@ -103,10 +102,7 @@ const createDevServerConfig = (
         ws: false,
         watch: {
             ignored: createWatchIgnore(root, deployOutDir),
-            awaitWriteFinish: {
-                stabilityThreshold: WRITE_STABILITY_THRESHOLD_MS,
-                pollInterval: WRITE_POLL_INTERVAL_MS,
-            },
+            awaitWriteFinish: AWAIT_WRITE_FINISH,
         },
     },
     optimizeDeps: { noDiscovery: true, include: [] },
@@ -116,4 +112,11 @@ const createDevServerConfig = (
     },
 });
 
-export { createDevLogger, createDevServerConfig, type DevLogger, type DevServerWatchEvent, isServerConfigFile };
+export {
+    AWAIT_WRITE_FINISH,
+    createDevLogger,
+    createDevServerConfig,
+    type DevLogger,
+    type DevServerWatchEvent,
+    isServerConfigFile,
+};

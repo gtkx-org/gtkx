@@ -288,6 +288,93 @@ describe("gtkx dev", () => {
         }
     });
 
+    it("restarts a worker whose source changed after the worker read it but before the dev server watched it", async () => {
+        using project = createProject();
+        using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));
+        const loadedPath = join(project.root, "loaded.txt");
+        const editedPath = join(project.root, "edited");
+        const resultPath = join(project.root, "result.txt");
+        writeFileSync(
+            join(shared.path, "package.json"),
+            JSON.stringify({ name: "@example/shared", type: "module", exports: "./index.ts" }),
+        );
+        writeFileSync(join(shared.path, "index.ts"), 'export const label = "loaded";');
+        mkdirSync(join(project.root, "node_modules/@example"));
+        symlinkSync(shared.path, join(project.root, "node_modules/@example/shared"), "dir");
+        project.write(
+            "src/workers/read.ts",
+            `import { writeFileSync } from "node:fs";
+            import { parentPort } from "node:worker_threads";
+            import { label } from "@example/shared";
+            writeFileSync(${JSON.stringify(loadedPath)}, label);
+            parentPort?.postMessage(label);`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { existsSync, writeFileSync } from "node:fs";
+            import { Worker } from "node:worker_threads";
+            const worker = new Worker(new URL("./workers/read.ts", import.meta.url));
+            worker.once("message", (label) => writeFileSync(${JSON.stringify(resultPath)}, label));
+            const pause = new Int32Array(new SharedArrayBuffer(4));
+            while (!existsSync(${JSON.stringify(editedPath)})) Atomics.wait(pause, 0, 0, 10);`,
+        );
+
+        await withSession("dev", project.root, loadedPath, async () => {
+            writeFileSync(join(shared.path, "index.ts"), 'export const label = "edited";');
+            writeFileSync(editedPath, "");
+            await expect.poll(() => existsSync(resultPath) && readFileSync(resultPath, "utf8")).toBe("edited");
+        });
+    });
+
+    it("restarts workers that loaded different versions of a source before the dev server watched it", async () => {
+        using project = createProject();
+        using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));
+        const sourcePath = join(shared.path, "index.ts");
+        const projectPath = (name: string) => join(project.root, name);
+        writeFileSync(
+            join(shared.path, "package.json"),
+            JSON.stringify({ name: "@example/shared", type: "module", exports: "./index.ts" }),
+        );
+        writeFileSync(sourcePath, 'export const label = "first";');
+        mkdirSync(join(project.root, "node_modules/@example"));
+        symlinkSync(shared.path, join(project.root, "node_modules/@example/shared"), "dir");
+        project.write(
+            "src/workers/read.ts",
+            `import { writeFileSync } from "node:fs";
+            import { join } from "node:path";
+            import { parentPort, workerData } from "node:worker_threads";
+            import { label } from "@example/shared";
+            writeFileSync(join(${JSON.stringify(project.root)}, "loaded-" + workerData), label);
+            parentPort?.postMessage(label);`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { existsSync, writeFileSync } from "node:fs";
+            import { join } from "node:path";
+            import { Worker } from "node:worker_threads";
+            const pause = new Int32Array(new SharedArrayBuffer(4));
+            for (const name of ["first", "second"]) {
+                const worker = new Worker(new URL("./workers/read.ts", import.meta.url), { workerData: name });
+                worker.once("message", (label) => writeFileSync(join(${JSON.stringify(project.root)}, "result-" + name), label));
+                while (!existsSync(join(${JSON.stringify(project.root)}, "edited-" + name))) Atomics.wait(pause, 0, 0, 10);
+            }`,
+        );
+
+        await withSession("dev", project.root, projectPath("loaded-first"), async () => {
+            writeFileSync(sourcePath, 'export const label = "second";');
+            writeFileSync(projectPath("edited-first"), "");
+            await expect.poll(() => existsSync(projectPath("loaded-second"))).toBe(true);
+            writeFileSync(sourcePath, 'export const label = "first";');
+            writeFileSync(projectPath("edited-second"), "");
+            await expect
+                .poll(
+                    () =>
+                        existsSync(projectPath("result-second")) && readFileSync(projectPath("result-second"), "utf8"),
+                )
+                .toBe("first");
+        });
+    });
+
     it("refreshes component state and restarts for import and bundled asset changes", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "resources.json");
