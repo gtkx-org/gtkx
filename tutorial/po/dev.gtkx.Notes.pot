@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 05:38+0100\n"
+"POT-Creation-Date: 2026-12-02 07:03+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,9 +18,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/components/about.tsx:10 src/components/notes-screen.tsx:79
-#: src/components/shortcuts.tsx:12 src/components/window.tsx:46
-#: src/components/window.tsx:89
+#: src/components/about.tsx:10 src/components/notes-screen.tsx:76
+#: src/components/shortcuts.tsx:12 src/components/window.tsx:50
+#: src/components/window.tsx:94
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
@@ -35,17 +35,25 @@ msgstr ""
 msgid "Markdown notes kept as plain files, built with GTKX."
 msgstr ""
 
+#: src/components/folder-boundary.tsx:22
+msgid "Can’t Open Folder"
+msgstr ""
+
+#: src/components/folder-boundary.tsx:23
+msgid "Choose another notes folder in Preferences"
+msgstr ""
+
+#: src/components/folder-boundary.tsx:28 src/components/main-menu.tsx:16
+#: src/components/preferences.tsx:80 src/components/shortcuts.tsx:8
+msgid "Preferences"
+msgstr ""
+
 #: src/components/main-menu.tsx:9
 msgid "Main Menu"
 msgstr ""
 
-#: src/components/main-menu.tsx:13 src/components/notes-screen.tsx:104
+#: src/components/main-menu.tsx:13 src/components/notes-screen.tsx:97
 msgid "New Note"
-msgstr ""
-
-#: src/components/main-menu.tsx:16 src/components/preferences.tsx:80
-#: src/components/shortcuts.tsx:8
-msgid "Preferences"
 msgstr ""
 
 #: src/components/main-menu.tsx:17
@@ -84,29 +92,29 @@ msgstr ""
 msgid "All Notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:73
+#: src/components/notes-screen.tsx:70
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/notes-screen.tsx:99
+#: src/components/notes-screen.tsx:92
 msgid "No Notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:100
+#: src/components/notes-screen.tsx:93
 msgid "Notes are Markdown files in your notes folder"
 msgstr ""
 
-#: src/components/notes-screen.tsx:132
+#: src/components/notes-screen.tsx:125
 msgid "Search Notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:133 src/components/shortcuts.tsx:13
+#: src/components/notes-screen.tsx:126 src/components/shortcuts.tsx:13
 msgid "Search notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:143
+#: src/components/notes-screen.tsx:136
 msgid "No Results Found"
 msgstr ""
 
@@ -190,15 +198,15 @@ msgstr ""
 msgid "Undo"
 msgstr ""
 
-#: src/components/window.tsx:27
+#: src/components/window.tsx:28
 msgid "Couldn’t save “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:40
+#: src/components/window.tsx:43
 msgid "No Note Selected"
 msgstr ""
 
-#: src/components/window.tsx:51
+#: src/components/window.tsx:55
 msgid "New Note (Ctrl+N)"
 msgstr ""
 

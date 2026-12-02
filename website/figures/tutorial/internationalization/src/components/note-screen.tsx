@@ -7,7 +7,7 @@ import { useSetting } from "@gtkx/react";
 import { useMemo } from "react";
 import { openNote, type RootParamList } from "../navigation.js";
 import { linkedNoteName } from "../notes/files.js";
-import { useNotesStore } from "../notes/notes-store.js";
+import { useNotes, useNotesStore } from "../notes/notes-store.js";
 import { MarkdownPreview } from "../preview/markdown-preview.js";
 import { schema } from "../settings.js";
 import { NoteEditor } from "../editor/note-editor.js";
@@ -24,13 +24,13 @@ const openLinkedNote = (uri: string): boolean => {
 
 const NoteScreen = ({ route }: SplitViewScreenProps<RootParamList, "Note">) => {
     const { t } = useTranslation();
-    const notes = useNotesStore((state) => state.notes);
+    const notes = useNotes((state) => state.notes);
     const edit = useNotesStore((state) => state.edit);
     const [preview] = useSetting(schema, "preview");
     const { name } = route.params;
-    const note = notes?.get(name);
+    const note = notes.get(name);
     const linkTargets = useMemo(
-        () => [...(notes?.keys() ?? [])].filter((other) => other !== name),
+        () => [...notes.keys()].filter((other) => other !== name),
         [notes, name],
     );
 

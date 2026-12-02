@@ -1,4 +1,5 @@
 import { watch } from "node:fs";
+import { use } from "react";
 import { create } from "zustand";
 import { noteName, readNote, readNotes } from "./files.js";
 import { type Note, toNote } from "./note.js";
@@ -10,16 +11,13 @@ type OpenFolder = { path: string; saver: NoteSaver };
 
 type NotesState = {
     folder: OpenFolder | null;
-    notes: NoteMap | null;
+    read: Promise<void>;
+    notes: NoteMap;
     open: (path: string, onSaveError: (name: string) => void) => () => void;
     edit: (name: string, text: string) => void;
 };
 
-const withNote = (
-    notes: NoteMap | null,
-    name: string,
-    note: Note | null,
-): NoteMap => {
+const withNote = (notes: NoteMap, name: string, note: Note | null): NoteMap => {
     const next = new Map(notes);
     if (note === null) {
         next.delete(name);
@@ -40,7 +38,8 @@ const currentFolder = ({ folder }: NotesState): OpenFolder => {
 
 const useNotesStore = create<NotesState>()((set, get) => ({
     folder: null,
-    notes: null,
+    read: Promise.resolve(),
+    notes: new Map(),
     open: (path, onSaveError) => {
         const controller = new AbortController();
         const { signal } = controller;
@@ -70,13 +69,12 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             set({ notes: new Map(list.map((note) => [note.name, note])) });
         };
 
-        set({ folder: { path, saver }, notes: null });
-        void load();
+        set({ folder: { path, saver }, read: load(), notes: new Map() });
 
         return () => {
             controller.abort();
             saver.flushAll();
-            set({ folder: null, notes: null });
+            set({ folder: null });
         };
     },
     edit: (name, text) => {
@@ -87,4 +85,10 @@ const useNotesStore = create<NotesState>()((set, get) => ({
     },
 }));
 
-export { useNotesStore };
+const useNotes = <T>(select: (state: NotesState) => T): T => {
+    use(useNotesStore((state) => state.read));
+
+    return useNotesStore(select);
+};
+
+export { useNotes, useNotesStore };

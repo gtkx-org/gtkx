@@ -34,7 +34,7 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 The window reads the color scheme and saves its size, and the navigation opens the folder the settings name:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,37,39,47,50-51,56,58-59,91,101,113-114,118-129,133,139,143,149,156,159-163} [src/components/window.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,11,22,38,40,48,59-60,92,102,115-116,120-131,135,141,145,151,158,161-165} [src/components/window.tsx]
 
 - `Window` reads `color-scheme`, and `NoteNavigation` reads `folder`, with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
 - The effect in `Window` applies the color scheme with [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html). Every Adwaita widget follows it, and so do media queries in the app's own styles. See [Follow appearance preferences](/guide/css#follow-appearance-preferences).
@@ -45,22 +45,28 @@ The window reads the color scheme and saves its size, and the navigation opens t
 `NoteNavigation` now opens a folder that can change, and switches to the new one in place, so the window and the Preferences dialog stay open:
 
 - The effect depends on `folder`. When the folder changes, its cleanup closes the old folder, which stops watching it and writes its pending edits with the old saver, and the effect then opens the new folder.
-- The open note belongs to the old folder. `key={folder}` gives each folder its own `NavigationContainer`: a new folder mounts a new container, which starts at the list with no note open. See React's [Resetting all state when a prop changes](https://react.dev/learn/you-might-not-need-an-effect#resetting-all-state-when-a-prop-changes).
+- The open note belongs to the old folder. `FolderBoundary` shows its spinner until the store has opened the new folder, so the old folder's navigation unmounts first. The new folder gets a new error boundary and a new `NavigationContainer`, which starts at the list with no note open, and the screens never render one folder's notes under another.
 - A new container doesn't call `onStateChange` for its first state, so `onReady` reports the open note too. Otherwise `openName` would keep the old folder's note, and Rename and Move to Trash would act on it.
 
 A command can outlive its folder too: a note created, renamed or moved to the trash just before a switch finishes afterwards, and Undo can come later still. The store's actions keep working on the folder they started in, and change the list only while that folder is open:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{16,22,24-25,83,93,96-98,112,116-118,131,134,139-150} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{17,24,26-27,82-86,95,99-101,115,119-121,134,137,142-153} [src/notes/notes-store.ts]
 
 - `open` keeps the folder's abort signal in `folder`. Closing the folder aborts it, which the folder's own reads already check.
 - `create`, `rename` and `trash` check the signal after their file operations, so a folder that closed meanwhile leaves the new folder's list alone. `create` and `rename` resolve to the note's name, or to `null` once their folder has closed.
 - The function that `trash` returns restores the note into the folder it came from: through `create` while that folder is open, and otherwise by writing the file back, which the folder lists when it opens again.
 
+Preferences is also the way out of a folder the app can't read. `FolderError` says so, and its button opens the dialog:
+
+<<< @/figures/tutorial/preferences-and-theming/src/components/folder-boundary.tsx{1,9,32,34,41-47} [src/components/folder-boundary.tsx]
+
+The button runs `win.preferences` from [The preferences dialog](#the-preferences-dialog). Choosing another folder there makes `FolderBoundary` show its spinner until the store has opened it, which replaces the error boundary along with its error. A boundary that stays mounted would need `resetKeys`, one of [`ErrorBoundary`'s props](https://github.com/bvaughn/react-error-boundary#errorboundary), to clear its error; this one is new for each folder.
+
 The preview state moves from the window to the `preview` key, so a note opens the way the last one was shown, even after a restart. `NoteScreen` and the `preview` action read the key with `useSetting`:
 
 <<< @/figures/tutorial/preferences-and-theming/src/components/note-screen.tsx{6,12,14,16,20} [src/components/note-screen.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,24-28,31,35,46,56,65,68,100,104-107} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,24-28,31,35,46,56,65,67,95,99-102} [src/components/window-actions.tsx]
 
 - `onChangeState` writes the key instead of the window's state, and the toggle button follows the action as before.
 - With no state left to pass down, `NoteScreen` becomes the screen's `component` instead of a render callback, which keeps the optimizations that React Navigation [drops for render callbacks](https://reactnavigation.org/docs/hello-react-navigation/#passing-additional-data).

@@ -46,9 +46,9 @@ A split view navigator keeps its first screen in the sidebar and shows the other
 - The `declare module` block registers the navigator as the app's root, which types `useNavigation()` and route parameters everywhere. TypeScript augments only a module it can resolve, which is why `@react-navigation/core` is installed directly; see [Typing the root param list](/guide/navigation#typing-the-root-param-list).
 - `useOpenNoteName` reads the navigation state with [`useNavigationState`](https://reactnavigation.org/docs/use-navigation-state/), which `@gtkx/navigation` re-exports. The last route is the open page: a `Note` route gives that note's name, and the sidebar's own route, when no note is open, gives `null`.
 
-The window renders the navigator inside a `NavigationContainer`. Both screens read the same notes from the store:
+The window renders the navigator inside a `NavigationContainer`, which takes the toolbar view's place inside `FolderBoundary`. Both screens wait for the same notes from the store:
 
-<<< @/figures/tutorial/the-note-editor/src/app.tsx{5,7,10,12,26-27,32-54} [src/app.tsx]
+<<< @/figures/tutorial/the-note-editor/src/app.tsx{5,7,11,13,28-29,35-57} [src/app.tsx]
 
 - `NavigationContainer` holds the navigation state; [NavigationContainer](/guide/navigation#navigationcontainer) covers what else it accepts.
 - `contentPlaceholder` fills the content pane until a note opens.
@@ -59,7 +59,7 @@ The window renders the navigator inside a `NavigationContainer`. Both screens re
 
 The list now selects a row, and the selection follows the route:
 
-<<< @/figures/tutorial/the-note-editor/src/components/notes-screen.tsx{7-8,35-37,40,52,65-71} [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/the-note-editor/src/components/notes-screen.tsx{7-8,35-37,40,48,61-67} [src/components/notes-screen.tsx]
 
 - `selectedIds` holds the open note's name, so the highlighted row matches the content pane however the note was opened.
 - `onSelectionChanged` reports the row the user picks, and `navigate` opens that note. Instead of keeping the selection in state, the handler changes the route, and the route selects the row. In a split view, `navigate` replaces the open note rather than stacking another page above it; see [Split view navigator](/guide/navigation#split-view-navigator).

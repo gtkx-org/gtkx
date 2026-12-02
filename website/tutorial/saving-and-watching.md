@@ -30,13 +30,13 @@ The editor reports each change to its buffer:
 
 The note screen passes each change to the store's `edit` action:
 
-<<< @/figures/tutorial/saving-and-watching/src/components/note-screen.tsx{11,24-30} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/saving-and-watching/src/components/note-screen.tsx{6,11,24-30} [src/components/note-screen.tsx]
 
 ## Watch the folder
 
 The store owns the saver, edits the notes in memory, and watches the folder for changes made by other programs:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1,3-5,9,12,14-15,18-42,44,46-57,61-70,73,78-79,82-87} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/notes-store.ts{1,4-6,10,16-17,20-39,43,45-56,60-69,72,76,80-85} [src/notes/notes-store.ts]
 
 - `open` creates a saver for the folder and keeps it, with the folder's path, in `folder`. Zustand's `get` reads that state from inside an action.
 - `edit` schedules the save and updates the note at once, with the current time as its modification time. The list shows the new excerpt, and the edited note moves to the top. An edit comes from an open note, so `currentFolder` throws if no folder is open.
@@ -49,7 +49,7 @@ The store owns the saver, edits the notes in memory, and watches the folder for 
 
 A toast from `@gtkx/components` names a note that couldn't be saved; [Toasts](/guide/components#toasts) covers the provider and `useToast`. The window shares an `AdwToastOverlay` through `ToastProvider`, and the overlay wraps the navigator, so the toast shows over both panes. `useToast` works only below the provider, so the navigator and the effect that opens the folder move into a `NoteNavigation` component inside the overlay, which passes `open` a callback that shows the toast:
 
-<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1-2,8,12,19-61,65,77-81} [src/app.tsx]
+<<< @/figures/tutorial/saving-and-watching/src/app.tsx{1-2,8,12,20-65,69,81-85} [src/app.tsx]
 
 - `timeout: 0` keeps the toast until the user dismisses it ([`timeout`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.Toast.timeout.html)), so the message isn't missed while typing.
 - `useMarkup: false` shows the title as written. Adwaita reads toast titles as Pango markup by default, and a note's name can contain `&` or `<`.

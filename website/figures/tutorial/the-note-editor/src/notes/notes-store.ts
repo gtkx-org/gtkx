@@ -1,16 +1,23 @@
+import { use } from "react";
 import { create } from "zustand";
 import { readNotes } from "./files.js";
 import type { Note } from "./note.js";
 
 type NoteMap = ReadonlyMap<string, Note>;
 
+type OpenFolder = { path: string };
+
 type NotesState = {
-    notes: NoteMap | null;
+    folder: OpenFolder | null;
+    read: Promise<void>;
+    notes: NoteMap;
     open: (path: string) => () => void;
 };
 
 const useNotesStore = create<NotesState>()((set) => ({
-    notes: null,
+    folder: null,
+    read: Promise.resolve(),
+    notes: new Map(),
     open: (path) => {
         const controller = new AbortController();
 
@@ -21,13 +28,19 @@ const useNotesStore = create<NotesState>()((set) => ({
             }
         };
 
-        void load();
+        set({ folder: { path }, read: load(), notes: new Map() });
 
         return () => {
             controller.abort();
-            set({ notes: null });
+            set({ folder: null });
         };
     },
 }));
 
-export { useNotesStore };
+const useNotes = <T>(select: (state: NotesState) => T): T => {
+    use(useNotesStore((state) => state.read));
+
+    return useNotesStore(select);
+};
+
+export { useNotes, useNotesStore };

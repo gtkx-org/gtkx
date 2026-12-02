@@ -38,6 +38,23 @@ describe("Notes", () => {
         expect(second).toHaveAccessibleName("Groceries");
     });
 
+    it("says when the notes folder can't be opened, until another one is chosen", async () => {
+        const folder = notesFolder();
+        const file = join(dirname(folder), "Not a folder");
+        writeFileSync(file, "");
+        Gio.Settings.new(schema.id).setString("folder", file);
+        await render(<App />, { container: rootElement });
+
+        expect(await screen.findByText("Can’t Open Folder")).toBeDefined();
+
+        await act(() => {
+            Gio.Settings.new(schema.id).setString("folder", folder);
+        });
+
+        expect(await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeDefined();
+        expect(screen.queryByText("Can’t Open Folder")).toBeNull();
+    });
+
     it("opens a note in the editor", async () => {
         await render(<App />, { container: rootElement });
 

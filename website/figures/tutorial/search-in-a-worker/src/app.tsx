@@ -11,6 +11,7 @@ import { GtkToggleButton } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { FolderBoundary } from "./components/folder-boundary.js";
 import { NoteScreen } from "./components/note-screen.js";
 import { NotesScreen } from "./components/notes-screen.js";
 import { Split } from "./navigation.js";
@@ -21,6 +22,7 @@ const NoteNavigation = () => {
     const { t } = useTranslation();
     const { show } = useToast();
     const open = useNotesStore((state) => state.open);
+    const folder = defaultFolder();
     const [preview, setPreview] = useState(false);
     const showSaveError = useEffectEvent((name: string) => {
         show({
@@ -31,47 +33,49 @@ const NoteNavigation = () => {
     });
 
     useEffect(
-        () => open(defaultFolder(), (name) => showSaveError(name)),
-        [open],
+        () => open(folder, (name) => showSaveError(name)),
+        [open, folder],
     );
 
     return (
-        <NavigationContainer>
-            <Split.Navigator
-                collapseCondition="max-width: 500sp"
-                sidebarWidthFraction={0.3}
-                minSidebarWidth={220}
-                maxSidebarWidth={320}
-                contentPlaceholder={
-                    <AdwStatusPage
-                        iconName="document-edit-symbolic"
-                        title={t("No Note Selected")}
-                    />
-                }
-            >
-                <Split.Screen
-                    name="Notes"
-                    component={NotesScreen}
-                    options={{ title: t("Notes") }}
-                />
-                <Split.Screen
-                    name="Note"
-                    options={({ route }) => ({
-                        title: route.params.name,
-                        headerEnd: (
-                            <GtkToggleButton
-                                iconName="view-reveal-symbolic"
-                                tooltipText={t("Preview")}
-                                active={preview}
-                                onNotifyActive={setPreview}
-                            />
-                        ),
-                    })}
+        <FolderBoundary folder={folder}>
+            <NavigationContainer>
+                <Split.Navigator
+                    collapseCondition="max-width: 500sp"
+                    sidebarWidthFraction={0.3}
+                    minSidebarWidth={220}
+                    maxSidebarWidth={320}
+                    contentPlaceholder={
+                        <AdwStatusPage
+                            iconName="document-edit-symbolic"
+                            title={t("No Note Selected")}
+                        />
+                    }
                 >
-                    {(props) => <NoteScreen {...props} preview={preview} />}
-                </Split.Screen>
-            </Split.Navigator>
-        </NavigationContainer>
+                    <Split.Screen
+                        name="Notes"
+                        component={NotesScreen}
+                        options={{ title: t("Notes") }}
+                    />
+                    <Split.Screen
+                        name="Note"
+                        options={({ route }) => ({
+                            title: route.params.name,
+                            headerEnd: (
+                                <GtkToggleButton
+                                    iconName="view-reveal-symbolic"
+                                    tooltipText={t("Preview")}
+                                    active={preview}
+                                    onNotifyActive={setPreview}
+                                />
+                            ),
+                        })}
+                    >
+                        {(props) => <NoteScreen {...props} preview={preview} />}
+                    </Split.Screen>
+                </Split.Navigator>
+            </NavigationContainer>
+        </FolderBoundary>
     );
 };
 

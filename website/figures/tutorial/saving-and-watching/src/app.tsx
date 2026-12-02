@@ -10,6 +10,7 @@ import {
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { FolderBoundary } from "./components/folder-boundary.js";
 import { NoteScreen } from "./components/note-screen.js";
 import { NotesScreen } from "./components/notes-screen.js";
 import { Split } from "./navigation.js";
@@ -20,6 +21,7 @@ const NoteNavigation = () => {
     const { t } = useTranslation();
     const { show } = useToast();
     const open = useNotesStore((state) => state.open);
+    const folder = defaultFolder();
     const showSaveError = useEffectEvent((name: string) => {
         show({
             useMarkup: false,
@@ -29,34 +31,36 @@ const NoteNavigation = () => {
     });
 
     useEffect(
-        () => open(defaultFolder(), (name) => showSaveError(name)),
-        [open],
+        () => open(folder, (name) => showSaveError(name)),
+        [open, folder],
     );
 
     return (
-        <NavigationContainer>
-            <Split.Navigator
-                contentPlaceholder={
-                    <AdwStatusPage
-                        iconName="document-edit-symbolic"
-                        title={t("No Note Selected")}
+        <FolderBoundary folder={folder}>
+            <NavigationContainer>
+                <Split.Navigator
+                    contentPlaceholder={
+                        <AdwStatusPage
+                            iconName="document-edit-symbolic"
+                            title={t("No Note Selected")}
+                        />
+                    }
+                >
+                    <Split.Screen
+                        name="Notes"
+                        component={NotesScreen}
+                        options={{ title: t("Notes") }}
                     />
-                }
-            >
-                <Split.Screen
-                    name="Notes"
-                    component={NotesScreen}
-                    options={{ title: t("Notes") }}
-                />
-                <Split.Screen
-                    name="Note"
-                    component={NoteScreen}
-                    options={({ route }) => ({
-                        title: route.params.name,
-                    })}
-                />
-            </Split.Navigator>
-        </NavigationContainer>
+                    <Split.Screen
+                        name="Note"
+                        component={NoteScreen}
+                        options={({ route }) => ({
+                            title: route.params.name,
+                        })}
+                    />
+                </Split.Navigator>
+            </NavigationContainer>
+        </FolderBoundary>
     );
 };
 

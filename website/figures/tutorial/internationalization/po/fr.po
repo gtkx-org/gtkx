@@ -17,9 +17,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/components/about.tsx:8 src/components/notes-screen.tsx:106
-#: src/components/shortcuts.tsx:22 src/components/window.tsx:77
-#: src/components/window.tsx:134
+#: src/components/about.tsx:8 src/components/notes-screen.tsx:103
+#: src/components/shortcuts.tsx:22 src/components/window.tsx:78
+#: src/components/window.tsx:136
 msgid "Notes"
 msgstr "Notes"
 
@@ -31,16 +31,24 @@ msgstr "Contributeurs GTKX"
 msgid "Markdown notes kept as plain files, built with GTKX."
 msgstr "Des notes Markdown gardées en fichiers ordinaires, construites avec GTKX."
 
+#: src/components/folder-boundary.tsx:31
+msgid "Can’t Open Folder"
+msgstr "Impossible d’ouvrir le dossier"
+
+#: src/components/folder-boundary.tsx:32
+msgid "Choose another notes folder in Preferences"
+msgstr "Choisissez un autre dossier de notes dans les préférences"
+
 #: src/components/main-menu.tsx:9
 msgid "Main Menu"
 msgstr "Menu principal"
 
-#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:135
+#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:128
 msgid "New Note"
 msgstr "Nouvelle note"
 
-#: src/components/main-menu.tsx:21 src/components/preferences.tsx:113
-#: src/components/shortcuts.tsx:13
+#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:21
+#: src/components/preferences.tsx:113 src/components/shortcuts.tsx:13
 msgid "Preferences"
 msgstr "Préférences"
 
@@ -80,29 +88,29 @@ msgstr "Filtrer par étiquette"
 msgid "All Notes"
 msgstr "Toutes les notes"
 
-#: src/components/notes-screen.tsx:100
+#: src/components/notes-screen.tsx:97
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] "{{count}} note"
 msgstr[1] "{{count}} notes"
 
-#: src/components/notes-screen.tsx:130
+#: src/components/notes-screen.tsx:123
 msgid "No Notes"
 msgstr "Aucune note"
 
-#: src/components/notes-screen.tsx:131
+#: src/components/notes-screen.tsx:124
 msgid "Notes are Markdown files in your notes folder"
 msgstr "Les notes sont des fichiers Markdown dans votre dossier de notes"
 
-#: src/components/notes-screen.tsx:166
+#: src/components/notes-screen.tsx:159
 msgid "Search Notes"
 msgstr "Rechercher dans les notes"
 
-#: src/components/notes-screen.tsx:167 src/components/shortcuts.tsx:24
+#: src/components/notes-screen.tsx:160 src/components/shortcuts.tsx:24
 msgid "Search notes"
 msgstr "Rechercher dans les notes"
 
-#: src/components/notes-screen.tsx:183
+#: src/components/notes-screen.tsx:176
 msgid "No Results Found"
 msgstr "Aucun résultat"
 
@@ -186,15 +194,15 @@ msgstr "« {{name}} » a été mise à la corbeille"
 msgid "Undo"
 msgstr "Annuler"
 
-#: src/components/window.tsx:43
+#: src/components/window.tsx:44
 msgid "Couldn’t save “{{name}}”"
 msgstr "Impossible d’enregistrer « {{name}} »"
 
-#: src/components/window.tsx:69
+#: src/components/window.tsx:70
 msgid "No Note Selected"
 msgstr "Aucune note sélectionnée"
 
-#: src/components/window.tsx:82
+#: src/components/window.tsx:83
 msgid "New Note (Ctrl+N)"
 msgstr "Nouvelle note (Ctrl+N)"
 

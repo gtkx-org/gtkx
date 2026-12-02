@@ -6,7 +6,7 @@ import type { SplitViewScreenProps } from "@gtkx/navigation";
 import { NoteEditor } from "../editor/note-editor.js";
 import type { RootParamList } from "../navigation.js";
 import { linkedNoteName } from "../notes/files.js";
-import { useNotesStore } from "../notes/notes-store.js";
+import { useNotes, useNotesStore } from "../notes/notes-store.js";
 import { MarkdownPreview } from "../preview/markdown-preview.js";
 
 type NoteScreenProps = SplitViewScreenProps<RootParamList, "Note"> & {
@@ -15,10 +15,10 @@ type NoteScreenProps = SplitViewScreenProps<RootParamList, "Note"> & {
 
 const NoteScreen = ({ route, navigation, preview }: NoteScreenProps) => {
     const { t } = useTranslation();
-    const notes = useNotesStore((state) => state.notes);
+    const notes = useNotes((state) => state.notes);
     const edit = useNotesStore((state) => state.edit);
     const { name } = route.params;
-    const note = notes?.get(name);
+    const note = notes.get(name);
 
     const openLinkedNote = (uri: string): boolean => {
         const linked = linkedNoteName(uri);
