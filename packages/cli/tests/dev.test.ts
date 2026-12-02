@@ -1112,7 +1112,19 @@ describe("gtkx dev", () => {
             import * as Graphene from "@gtkx/gi/graphene";
             import * as Gsk from "@gtkx/gi/gsk";
             import * as Gtk from "@gtkx/gi/gtk";
-            import { GtkBox, GtkButton, GtkMenuButton, GtkPopover, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
+            import {
+                GtkBox,
+                GtkButton,
+                GtkMenuButton,
+                GtkNotebook,
+                GtkNotebookPage,
+                GtkPopover,
+                GtkStack,
+                GtkStackPage,
+                GtkTextBuffer,
+                GtkTextChildAnchor,
+                GtkTextView,
+            } from "@gtkx/jsx/gtk";
             import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
             import { useEffect, useState } from "react";
             const buttons = new Map();
@@ -1194,6 +1206,21 @@ describe("gtkx dev", () => {
                     </>
                 );
             }
+            function Tabbed() {
+                return (
+                    <GtkNotebookPage tab={<GtkBox ref={(box) => { if (box !== null) boxes.set("Tab", box); }} />}>
+                        <PageContent label="Tabbed" />
+                    </GtkNotebookPage>
+                );
+            }
+            function Buffered() {
+                return (
+                    <GtkTextBuffer>
+                        Start
+                        <GtkTextChildAnchor><GtkButton {...buttonProps("Anchored")} /></GtkTextChildAnchor>
+                    </GtkTextBuffer>
+                );
+            }
             function Popped({ isOpen }) {
                 return (
                     <GtkMenuButton label="Menu" active={isOpen}>
@@ -1224,7 +1251,7 @@ describe("gtkx dev", () => {
                     }, 50);
                     return () => clearInterval(timer);
                 }, []);
-                return <GtkBox><First />{hasSecond ? <Second /> : null}<Limited /><Popped isOpen={isPopoverOpen} /><GtkStack><Pages /></GtkStack></GtkBox>;
+                return <GtkBox><First />{hasSecond ? <Second /> : null}<Limited /><Popped isOpen={isPopoverOpen} /><GtkStack><Pages /></GtkStack><GtkNotebook><Tabbed /></GtkNotebook><GtkTextView buffer={<Buffered />} /></GtkBox>;
             }`,
         );
         project.write(
@@ -1265,6 +1292,8 @@ describe("gtkx dev", () => {
             Popped: expect.not.arrayContaining([highlightClass]),
             PageA: expect.not.arrayContaining([highlightClass]),
             PageB: expect.not.arrayContaining([highlightClass]),
+            Tabbed: expect.not.arrayContaining([highlightClass]),
+            Anchored: expect.not.arrayContaining([highlightClass]),
         };
         const plain: Record<string, unknown> = {
             First: expect.not.arrayContaining([highlightClass]),
@@ -1273,9 +1302,19 @@ describe("gtkx dev", () => {
             Popped: expect.not.arrayContaining([highlightClass]),
             PageA: expect.not.arrayContaining([highlightClass]),
             PageB: expect.not.arrayContaining([highlightClass]),
+            Tabbed: expect.not.arrayContaining([highlightClass]),
+            Anchored: expect.not.arrayContaining([highlightClass]),
         };
-        const withOutline: unknown = expect.arrayContaining([highlightClass]);
-        const withoutOutline: unknown = expect.not.arrayContaining([highlightClass]);
+        const outlinedWidgets = (): string[] => {
+            const { boxes, classes } = status();
+            const outlinedIn = (widgets: Record<string, string[]>, kind: string): string[] =>
+                Object.entries(widgets)
+                    .filter(([, names]) => names.includes(highlightClass))
+                    .map(([label]) => `${label} ${kind}`);
+            return [...outlinedIn(boxes, "box"), ...outlinedIn(classes, "button")].toSorted((a, b) =>
+                a.localeCompare(b),
+            );
+        };
 
         const pick = async (label: string) => {
             const picks = frontend.payloads("stopInspectingHost").length;
@@ -1334,23 +1373,25 @@ describe("gtkx dev", () => {
 
                 const paged = await pick("PageA");
                 highlight(ownerID(paged, "Pages"));
-                await expect
-                    .poll(() => status().boxes, { timeout: 30_000 })
-                    .toEqual({ PageA: withOutline, PageB: withOutline });
-                expect(status().classes).toEqual(plain);
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["PageA box", "PageB box"]);
                 frontend.send("clearHostInstanceHighlight");
-                await expect
-                    .poll(() => status().boxes, { timeout: 30_000 })
-                    .toEqual({ PageA: withoutOutline, PageB: withoutOutline });
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
                 highlight(ownerID(paged, "PageContent"));
-                await expect
-                    .poll(() => status().boxes, { timeout: 30_000 })
-                    .toEqual({ PageA: withOutline, PageB: withoutOutline });
-                expect(status().classes).toEqual(plain);
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["PageA box"]);
                 frontend.send("clearHostInstanceHighlight");
-                await expect
-                    .poll(() => status().boxes, { timeout: 30_000 })
-                    .toEqual({ PageA: withoutOutline, PageB: withoutOutline });
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+
+                const tabbed = await pick("Tabbed");
+                highlight(ownerID(tabbed, "Tabbed"));
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Tab box", "Tabbed box"]);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
+
+                const anchored = await pick("Anchored");
+                highlight(ownerID(anchored, "Buffered"));
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual(["Anchored button"]);
+                frontend.send("clearHostInstanceHighlight");
+                await expect.poll(outlinedWidgets, { timeout: 30_000 }).toEqual([]);
 
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes, { timeout: 30_000 }).toEqual(outlined);

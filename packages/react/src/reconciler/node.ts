@@ -142,6 +142,18 @@ const leafElement = (node: PlaceableNode): ElementNode | null => {
 
 const nodeObject = (node: PlaceableNode): GObject.Object | null => leafElement(node)?.object ?? null;
 
+const childNodes = (node: AnyNode): AnyNode[] => {
+    if (node.kind === TEXT_KIND) {
+        return [];
+    }
+
+    if (node.kind === ELEMENT_KIND) {
+        return [...node.placements.values().flatMap((entries) => entries.map((entry) => entry.node)), ...node.content];
+    }
+
+    return node.kind === LAZY_KIND ? [...node.propChildren, ...node.children] : node.children;
+};
+
 const lazyTarget = (node: LazyNode, adopted: GObject.Object): SignalTarget => ({
     object: adopted,
     handlers: node.handlers,
@@ -161,6 +173,7 @@ export {
     createTextNode,
     leafElement,
     nodeObject,
+    childNodes,
     lazyTarget,
     type ContentKind,
     type HandlerRecord,

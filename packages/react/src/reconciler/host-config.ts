@@ -25,6 +25,7 @@ import { resolveElementNode } from "./instance.js";
 import { typeInfoFor } from "./metadata.js";
 import {
     type AnyNode,
+    childNodes,
     createElementNode,
     createPropNode,
     createTextNode,
@@ -98,7 +99,7 @@ const inspectionConfig: InspectionConfig = {
             return [instance.object];
         }
 
-        return instance.children.flatMap(inspectionConfig.getWidgetsForInstance);
+        return childNodes(instance).flatMap(inspectionConfig.getWidgetsForInstance);
     },
     getInstanceForObject: (object) => containerNodes.get(object) ?? null,
 };
@@ -276,15 +277,7 @@ const detachElement = (instance: ElementNode): void => {
     discardAccessible(instance);
     releaseTextResource(instance);
 
-    for (const entries of instance.placements.values()) {
-        for (const entry of entries) {
-            if (!instance.externalChildren.has(entry.node)) {
-                detachSubtree(entry.node);
-            }
-        }
-    }
-
-    for (const child of instance.content) {
+    for (const child of childNodes(instance)) {
         if (!instance.externalChildren.has(child)) {
             detachSubtree(child);
         }
@@ -315,13 +308,7 @@ const detachSubtree = (instance: AnyNode): void => {
         disconnectAllHandlers(lazyTarget(instance, instance.adopted));
     }
 
-    if (instance.kind === LAZY_KIND) {
-        for (const prop of instance.propChildren) {
-            detachSubtree(prop);
-        }
-    }
-
-    for (const child of instance.children) {
+    for (const child of childNodes(instance)) {
         detachSubtree(child);
     }
 };
