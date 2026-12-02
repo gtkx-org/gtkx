@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
 import { resolveExecutable, upperFirst } from "@gtkx/utils";
 import ts from "typescript";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { aroundAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
     loadApiReference,
     readGeneratedElements,
@@ -529,40 +529,6 @@ describe("generated bindings", () => {
         expect(writeDocs(options).isRegenerated).toBe(false);
     });
 
-    it("documents the children slot of parent-created elements in place of their construct-only props", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const page = (name: string) => readFileSync(join(outDir, "adw", `${name}.md`), "utf8");
-        expect(page("layout")).toContain("### `children`");
-        expect(page("layout")).not.toContain("### `content`");
-        expect(page("view-stack-page")).toContain("### `children`");
-        expect(page("view-stack-page")).not.toContain("### `child`\n");
-        expect(page("layout-slot")).toContain("### `id`");
-        expect(page("layout-slot")).not.toContain("### `children`");
-    });
-
-    it("documents a configured prop that replaces an omitted construct-only prop of a parent-created element", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const page = readFileSync(join(outDir, "gtk", "notebook-page.md"), "utf8");
-        expect(page).toContain("### `tab`");
-        expect(page).not.toContain("### `menu`");
-    });
-
     it("documents configured accepted child types on elements that inherit their children slot", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
@@ -579,88 +545,6 @@ describe("generated bindings", () => {
             .split("### `children`")[1]
             ?.split("### ")[0];
         expect(block).toContain("[GtkLabel](");
-    });
-
-    it("marks configured construct-only props as construct-only", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const block = (namespace: string, page: string, name: string) =>
-            readFileSync(join(outDir, namespace, `${page}.md`), "utf8")
-                .split(`### \`${name}\``)[1]
-                ?.split("### ")[0];
-        expect(block("gio", "menu-item", "label")).toContain("construct-only");
-        expect(block("gio", "menu-item", "action")).toContain("construct-only");
-        expect(block("gio", "menu-item", "section")).not.toContain("construct-only");
-        expect(block("gtk", "shortcut-trigger", "accelerator")).toContain("construct-only");
-    });
-
-    it("describes configured prop types with their public names and fields", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const block = (namespace: string, page: string, name: string) =>
-            readFileSync(join(outDir, namespace, `${page}.md`), "utf8")
-                .split(`### \`${name}\``)[1]
-                ?.split("### ")[0];
-        expect(block("gtk", "level-bar", "offsets")).toContain(
-            "- `name: string`: Style class applied to the bar's blocks",
-        );
-        expect(block("gtk", "level-bar", "offsets")).toContain("- `value?: number`: Upper bound of that interval");
-        expect(block("gtk", "constraint-layout", "vfl")).toContain("- `views?: Map<string, Gtk.ConstraintTarget>`");
-        expect(block("gio", "menu", "items")).toContain("- `submenu?: MenuItem[]`");
-        expect(block("gio", "menu", "items")).toContain("- `hiddenWhen?:");
-        expect(block("gtk", "widget", "style")).not.toContain("- `");
-        expect(block("adw", "alert-dialog", "responses")).toContain("- `appearance?: Adw.ResponseAppearance`");
-        expect(block("gtk", "widget", "textDirection")).toContain("`Gtk.TextDirection | null | undefined`");
-    });
-
-    it("renders GIR enumeration member links with the emitted member names", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const toastOverlay = readFileSync(join(outDir, "adw", "toast-overlay.md"), "utf8");
-        expect(toastOverlay).toContain("uses the `Gtk.AccessibleRole.GROUP` role");
-        expect(toastOverlay).not.toContain("`Gtk.AccessibleRole.group`");
-    });
-
-    it("documents element constructors and defaults as the declarations type them", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const page = (namespace: string, name: string) => readFileSync(join(outDir, namespace, `${name}.md`), "utf8");
-        expect(page("gtk", "overlay")).toContain("new(): Gtk.Overlay");
-        expect(page("adw", "timed-animation")).toMatch(/new\([^)]*\): Adw\.TimedAnimation/);
-        expect(page("gtk", "range")).toContain("default `1.7976931348623157e+308`");
-        expect(page("gtk", "aspect-frame")).toContain("default `0.5`");
-        expect(page("gtk", "progress-bar")).toContain("default `Gtk.Orientation.HORIZONTAL`");
-        expect(page("gtk", "font-chooser-widget")).toContain(
-            "default `Gtk.FontChooserLevel.STYLE | Gtk.FontChooserLevel.SIZE`",
-        );
     });
 
     it("constructs records with new through their new constructor like GJS", async () => {
@@ -1084,23 +968,6 @@ describe("generated bindings", () => {
         ).not.toEqual([]);
     });
 
-    it("documents parent-owned props as elements that configure the parent's instance", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const block = readFileSync(join(outDir, "adw", "application.md"), "utf8")
-            .split("### `styleManager`")[1]
-            ?.split("### ")[0];
-        expect(block).toContain("`ReactElement`");
-        expect(block).toContain("configures the instance the parent owns");
-    });
-
     it("types a default prop beside every controlled prop, inherited by the elements that implement it", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
@@ -1151,24 +1018,6 @@ describe("generated bindings", () => {
                 `${imports} export const button = createElement(GtkButton, { defaultLabel: "Hello" });`,
             ),
         ).not.toEqual([]);
-    });
-
-    it("documents the default prop of a controlled prop beside it", async () => {
-        using directory = createProject();
-        const outDir = join(directory.path, "reference");
-        writeDocs({
-            ...(await readBuiltinElementsForDocs()),
-            libraries: ["Adw-1"],
-            girPath: resolveGirPath(undefined, directory.path),
-            resolveFrom: directory.path,
-            outDir,
-        });
-        const block = readFileSync(join(outDir, "gtk", "entry.md"), "utf8")
-            .split("### `defaultText`")[1]
-            ?.split("### ")[0];
-        expect(block).toContain("`string`");
-        expect(block).toContain("from `GtkEditable`");
-        expect(readFileSync(join(outDir, "adw", "spin-row.md"), "utf8")).toContain("### `defaultValue`");
     });
 
     it("types configured element props from a module relative to the project root", async () => {
@@ -1580,5 +1429,87 @@ describe("generated bindings", () => {
         mkdirSync(dirname(metadata), { recursive: true });
         writeFileSync(metadata, "<repository><namespace>");
         await expect(runCodegen({ libraries: ["Broken-1.0"], girPath: [directory.path], gi })).rejects.toThrow();
+    });
+});
+
+describe("built-in element reference", () => {
+    let outDir = "";
+
+    aroundAll(async (runSuite) => {
+        using directory = createProject();
+        outDir = join(directory.path, "reference");
+        writeDocs({
+            ...(await readBuiltinElementsForDocs()),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+        await runSuite();
+    });
+
+    const page = (namespace: string, name: string) => readFileSync(join(outDir, namespace, `${name}.md`), "utf8");
+    const block = (namespace: string, name: string, prop: string) =>
+        page(namespace, name).split(`### \`${prop}\``)[1]?.split("### ")[0];
+
+    it("documents the children slot of parent-created elements in place of their construct-only props", () => {
+        expect(page("adw", "layout")).toContain("### `children`");
+        expect(page("adw", "layout")).not.toContain("### `content`");
+        expect(page("adw", "view-stack-page")).toContain("### `children`");
+        expect(page("adw", "view-stack-page")).not.toContain("### `child`\n");
+        expect(page("adw", "layout-slot")).toContain("### `id`");
+        expect(page("adw", "layout-slot")).not.toContain("### `children`");
+    });
+
+    it("documents a configured prop that replaces an omitted construct-only prop of a parent-created element", () => {
+        expect(page("gtk", "notebook-page")).toContain("### `tab`");
+        expect(page("gtk", "notebook-page")).not.toContain("### `menu`");
+    });
+
+    it("marks configured construct-only props as construct-only", () => {
+        expect(block("gio", "menu-item", "label")).toContain("construct-only");
+        expect(block("gio", "menu-item", "action")).toContain("construct-only");
+        expect(block("gio", "menu-item", "section")).not.toContain("construct-only");
+        expect(block("gtk", "shortcut-trigger", "accelerator")).toContain("construct-only");
+    });
+
+    it("describes configured prop types with their public names and fields", () => {
+        expect(block("gtk", "level-bar", "offsets")).toContain(
+            "- `name: string`: Style class applied to the bar's blocks",
+        );
+        expect(block("gtk", "level-bar", "offsets")).toContain("- `value?: number`: Upper bound of that interval");
+        expect(block("gtk", "constraint-layout", "vfl")).toContain("- `views?: Map<string, Gtk.ConstraintTarget>`");
+        expect(block("gio", "menu", "items")).toContain("- `submenu?: MenuItem[]`");
+        expect(block("gio", "menu", "items")).toContain("- `hiddenWhen?:");
+        expect(block("gtk", "widget", "style")).not.toContain("- `");
+        expect(block("adw", "alert-dialog", "responses")).toContain("- `appearance?: Adw.ResponseAppearance`");
+        expect(block("gtk", "widget", "textDirection")).toContain("`Gtk.TextDirection | null | undefined`");
+    });
+
+    it("renders GIR enumeration member links with the emitted member names", () => {
+        expect(page("adw", "toast-overlay")).toContain("uses the `Gtk.AccessibleRole.GROUP` role");
+        expect(page("adw", "toast-overlay")).not.toContain("`Gtk.AccessibleRole.group`");
+    });
+
+    it("documents element constructors and defaults as the declarations type them", () => {
+        expect(page("gtk", "overlay")).toContain("new(): Gtk.Overlay");
+        expect(page("adw", "timed-animation")).toMatch(/new\([^)]*\): Adw\.TimedAnimation/);
+        expect(page("gtk", "range")).toContain("default `1.7976931348623157e+308`");
+        expect(page("gtk", "aspect-frame")).toContain("default `0.5`");
+        expect(page("gtk", "progress-bar")).toContain("default `Gtk.Orientation.HORIZONTAL`");
+        expect(page("gtk", "font-chooser-widget")).toContain(
+            "default `Gtk.FontChooserLevel.STYLE | Gtk.FontChooserLevel.SIZE`",
+        );
+    });
+
+    it("documents parent-owned props as elements that configure the parent's instance", () => {
+        expect(block("adw", "application", "styleManager")).toContain("`ReactElement`");
+        expect(block("adw", "application", "styleManager")).toContain("configures the instance the parent owns");
+    });
+
+    it("documents the default prop of a controlled prop beside it", () => {
+        expect(block("gtk", "entry", "defaultText")).toContain("`string`");
+        expect(block("gtk", "entry", "defaultText")).toContain("from `GtkEditable`");
+        expect(page("adw", "spin-row")).toContain("### `defaultValue`");
     });
 });
