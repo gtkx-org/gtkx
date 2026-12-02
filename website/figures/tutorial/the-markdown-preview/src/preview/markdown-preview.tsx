@@ -16,8 +16,8 @@ import type {
     Paragraph,
     RootContent,
 } from "mdast";
-import { fromMarkdown } from "mdast-util-from-markdown";
-import { createContext, use, useMemo } from "react";
+import { createContext, use } from "react";
+import type { Note } from "../notes/note.js";
 import { toMarkup } from "./markup.js";
 
 const LinkContext = createContext<(uri: string) => boolean>(() => false);
@@ -146,16 +146,15 @@ const Blocks = ({ nodes }: { nodes: RootContent[] }) =>
     nodes.map((node, index) => <Block key={index} node={node} />);
 
 type MarkdownPreviewProps = {
-    text: string;
+    note: Note;
     onActivateLink?: (uri: string) => boolean;
 };
 
 const MarkdownPreview = ({
-    text,
+    note,
     onActivateLink = () => false,
 }: MarkdownPreviewProps) => {
     const { t } = useTranslation();
-    const tree = useMemo(() => fromMarkdown(text), [text]);
 
     return (
         <GtkScrolledWindow vexpand hscrollbarPolicy={Gtk.PolicyType.NEVER}>
@@ -171,7 +170,7 @@ const MarkdownPreview = ({
                     marginEnd={18}
                 >
                     <LinkContext value={onActivateLink}>
-                        <Blocks nodes={tree.children} />
+                        <Blocks nodes={note.tree.children} />
                     </LinkContext>
                 </GtkBox>
             </AdwClamp>

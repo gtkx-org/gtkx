@@ -11,18 +11,19 @@ Parse each note with `mdast-util-from-markdown` and render its syntax tree as GT
 Install the parser and the types of the tree it returns:
 
 ```bash
-npm install mdast-util-from-markdown
+npm install mdast-util-from-markdown mdast-util-to-string unist-util-visit
 npm install -D @types/mdast
 ```
 
 `fromMarkdown` turns a note's text into an [mdast](https://github.com/syntax-tree/mdast) syntax tree: a root node whose children are blocks, such as headings, paragraphs and lists, which hold inline nodes, such as text, emphasis and links. It is an ordinary npm package, running in the app's Node.js process like the file APIs.
 
-The list's excerpt has been the first line that isn't a heading, as written, so Book club reads `Next up: *Piranesi*` with its asterisks. Removing the syntax with regular expressions would miss links, escapes and nested formatting, while the tree holds the text without it. `src/notes/note.ts` now takes the excerpt from the tree:
+The list's excerpt has been the first line that isn't a heading, as written, so Book club reads `Next up: *Piranesi*` with its asterisks. Removing the syntax with regular expressions would miss links, escapes and nested formatting, while the tree holds the text without it. `src/notes/note.ts` now parses each note into a tree and takes the excerpt from it:
 
-<<< @/figures/tutorial/the-markdown-preview/src/notes/note.ts{1-3,11-47,53} [src/notes/note.ts]
+<<< @/figures/tutorial/the-markdown-preview/src/notes/note.ts{1-4,10,14-29} [src/notes/note.ts]
 
-- `firstParagraph` walks the tree depth first and returns the first paragraph's text, including one inside a list item or a block quote. It skips headings, which usually repeat the note's name, and code blocks, which aren't paragraphs.
-- `plainText` joins a paragraph's inline nodes: emphasis and links give their children's text, inline code its code, an image its description, and a line break a space.
+- `toNote` parses the text once and keeps the tree on the note as `tree`. The preview below renders the same tree, so a note's Markdown is parsed once each time its text changes.
+- `excerptOf` walks the tree depth first with `visit` from [unist-util-visit](https://github.com/syntax-tree/unist-util-visit) to the first paragraph, including one inside a list item or a block quote, and returning `EXIT` ends the walk there. Headings, which usually repeat the note's name, and code blocks aren't paragraphs.
+- `toString` from [mdast-util-to-string](https://github.com/syntax-tree/mdast-util-to-string) joins the paragraph's text: emphasis and links give their children's text, inline code its code and an image its description.
 
 ## Map nodes to widgets
 
@@ -38,7 +39,7 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 
 <<< @/figures/tutorial/the-markdown-preview/src/preview/markdown-preview.tsx [src/preview/markdown-preview.tsx]
 
-- `MarkdownPreview` parses the text in `useMemo`, so it parses again only when the text changes, and renders the root's children.
+- `MarkdownPreview` takes the note and renders the children of its `tree`, which `toNote` has already parsed.
 - `Block` picks a widget for each block node. Headings, paragraphs and HTML blocks are labels with markup, and a code block is a monospace label the user can select. A block quote and each list item render their own children, so lists and quotes nest. Other nodes, such as link definitions, render nothing.
 - The labels take their look from libadwaita [style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html): `title-1` to `title-4` and `heading` size the headings, `monospace` sets code in a fixed-width font, and `dimmed` lowers a quote's contrast. They follow the system's light and dark styles without any CSS.
 - `AdwClamp` keeps lines a readable length in a wide window, and the scrolled window scrolls only vertically, since the labels wrap.
@@ -49,7 +50,7 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 
 The note screen, `src/components/note-screen.tsx`, puts the editor and the preview in a [`GtkStack`](https://docs.gtk.org/gtk4/class.Stack.html), which shows one child at a time:
 
-<<< @/figures/tutorial/the-markdown-preview/src/components/note-screen.tsx{1,4,8,10,12-16,23-31,43-60} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/the-markdown-preview/src/components/note-screen.tsx{1,4,8,10,12-16,23-31,43-57} [src/components/note-screen.tsx]
 
 - Each child sits in a [`GtkStackPage`](/guide/components#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`. The crossfade animates the switch.
 - Both pages stay mounted, so the editor keeps its cursor and undo history while the preview shows, and the preview follows every edit.

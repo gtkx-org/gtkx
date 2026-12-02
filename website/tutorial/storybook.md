@@ -38,7 +38,8 @@ A stories file sits next to the component it renders and follows Storybook's [Co
 <<< @/figures/tutorial/storybook/src/preview/markdown-preview.stories.tsx [src/preview/markdown-preview.stories.tsx]
 
 - `title` groups the stories under Preview/Markdown in the explorer's sidebar.
-- `args` gives `MarkdownPreview` empty Markdown, no tags and a link handler. Each story sets `text` to the Markdown it shows, and Tagged also sets `tags`.
+- `args` gives every story empty Markdown and a link handler. Each story sets `text` to the Markdown it shows, and Tagged starts it with front matter.
+- `render` turns `text` into a note with `toNote` and hands it to `MarkdownPreview`, so a story shows what the app shows for a file with that text, tags included. `text` isn't one of `MarkdownPreview`'s props, so `Meta<PreviewArgs>` names the arguments instead of the component.
 - The explorer shows a [control](https://storybook.js.org/docs/essentials/controls) only for an argument whose `argTypes` entry declares one. Formatting declares a text control for `text`. A text control is a one-line entry, so the other stories, whose Markdown spans several lines, have none.
 - `action: "activate-link"` lists each call to `onActivateLink` under Actions, with the link's target, and still calls the handler from `args`. That handler returns `true`, which tells the label the link is handled (see [Follow links](/tutorial/the-markdown-preview#follow-links)), so GTK doesn't try to open it.
 

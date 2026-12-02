@@ -52,11 +52,7 @@ const NoteScreen = ({ route, navigation, preview }: NoteScreenProps) => {
                 />
             </GtkStackPage>
             <GtkStackPage name="preview">
-                <MarkdownPreview
-                    text={note.body}
-                    tags={note.tags}
-                    onActivateLink={openLinkedNote}
-                />
+                <MarkdownPreview note={note} onActivateLink={openLinkedNote} />
             </GtkStackPage>
         </GtkStack>
     );
