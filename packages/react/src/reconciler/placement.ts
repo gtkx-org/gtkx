@@ -19,10 +19,12 @@ import {
     createElementNode,
     ELEMENT_KIND,
     type ElementNode,
+    isUncommitted,
     LAZY_KIND,
     type LazyNode,
     lazyTarget,
     leafElement,
+    markCommitted,
     type PlaceableNode,
     type PlacedChild,
 } from "./node.js";
@@ -36,6 +38,7 @@ const pendingParentOwned: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
 const committedParentOwned: Set<LazyNode> = new Set();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
+const uncommittedLazyProps: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
 const log: Logger = createLogger("react");
 
@@ -85,6 +88,12 @@ const adoptedFrom = (parent: ElementNode, entry: PlacedChild, behavior: ElementB
 
 const applyLazyProps = (entry: PlacedChild): void => {
     if (entry.node.kind !== LAZY_KIND || entry.adopted === null) {
+        return;
+    }
+
+    if (isUncommitted(entry.node)) {
+        uncommittedLazyProps.set(entry.node, entry);
+
         return;
     }
 
@@ -184,6 +193,26 @@ const warnHiddenChildren = (parent: ElementNode, slot: string, entries: readonly
             );
         }
     }
+};
+
+/**
+ * Applies the props and handlers of `node`, a lazy node React commits for the first time, to the object its parent
+ * created for it, and places the children of its routed props on that object, so a render React abandons leaves the
+ * object alone.
+ */
+const commitLazy = (node: LazyNode): void => {
+    markCommitted(node);
+    const entry = uncommittedLazyProps.get(node);
+
+    if (entry !== undefined) {
+        uncommittedLazyProps.delete(node);
+        applyLazyProps(entry);
+    }
+};
+
+/** Checks in development, at the end of the commit, the slots of `node`, which React commits for the first time. */
+const queueSlotCheck = (node: ElementNode): void => {
+    pendingSlotChecks.add(node);
 };
 
 const flushSlotChecks = (): void => {
@@ -550,7 +579,7 @@ const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, befo
         placeNew(parent, entry, entries, index);
     }
 
-    if (process.env.NODE_ENV !== "production") {
+    if (process.env.NODE_ENV !== "production" && !isUncommitted(parent)) {
         pendingSlotChecks.add(parent);
     }
 };
@@ -595,9 +624,11 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
 
 export {
     flushAdoptions,
+    commitLazy,
     flushSlotChecks,
     commitParentOwned,
     flushParentOwned,
+    queueSlotCheck,
     placeChild,
     recordConstructedSlots,
     teardownPlacements,

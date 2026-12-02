@@ -1,8 +1,17 @@
 import type { GtkNotebookPageElementProps } from "@gtkx/jsx/gtk";
 import type { ReactNode, RefObject } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton, GtkLabel, GtkListBox, GtkListBoxRow, GtkNotebook, GtkNotebookPage } from "@gtkx/jsx/gtk";
-import { getWidgetText, render, screen, userEvent } from "@gtkx/testing";
+import {
+    GtkBox,
+    GtkButton,
+    GtkEntry,
+    GtkLabel,
+    GtkListBox,
+    GtkListBoxRow,
+    GtkNotebook,
+    GtkNotebookPage,
+} from "@gtkx/jsx/gtk";
+import { act, getWidgetText, render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -436,6 +445,28 @@ describe("render - NotebookPage tab", () => {
         const notebook = requireNotebook(notebookRef.current);
         expect(notebook.getNPages()).toBe(1);
         expect(notebook.getTabLabel(requireWidget(boxRef.current))).toBe(tab);
+    });
+});
+
+describe("removing a notebook whose page has no child yet", () => {
+    it("disconnects the handlers of the element its tab holds", async () => {
+        const buffer = new Gtk.EntryBuffer();
+        const onNotifyText = vi.fn();
+        const app = (isShown: boolean) => (
+            <GtkBox>
+                {isShown && (
+                    <GtkNotebook>
+                        <GtkNotebookPage tab={<GtkEntry buffer={buffer} onNotifyText={onNotifyText} />} />
+                    </GtkNotebook>
+                )}
+            </GtkBox>
+        );
+        const { rerender } = await render(app(true));
+        await rerender(app(false));
+        await act(() => {
+            buffer.setText("Removed", -1);
+        });
+        expect(onNotifyText).not.toHaveBeenCalled();
     });
 });
 

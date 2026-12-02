@@ -29,7 +29,15 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
-import { DEFAULT_SLOT, type ElementNode, type PlacedChild, type SignalTarget } from "./node.js";
+import {
+    DEFAULT_SLOT,
+    type ElementNode,
+    isUncommitted,
+    markCommitted,
+    markUncommitted,
+    type PlacedChild,
+    type SignalTarget,
+} from "./node.js";
 import {
     type ActivityRecord,
     isActivityHidden,
@@ -48,6 +56,7 @@ import {
     connectHandler,
     disconnectHandler,
     isApplyingWrite,
+    releaseNotifies,
     settleQueuedNotifies,
 } from "./signals.js";
 import { updateStyle } from "./style.js";
@@ -77,11 +86,6 @@ const VISIBLE_PROP = "visible";
  * default or a reveal asked for it, and also made while the prop is left out when they did.
  */
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
-/**
- * Elements React has created but not committed. Nothing queues work for them, so a render React abandons leaves none
- * behind; {@link commitElement} queues it once React commits them.
- */
-const uncommittedElements: WeakSet<ElementNode> = new WeakSet();
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const insertedElements: Set<ElementNode> = new Set();
 const dependentPropsDirty: Set<ElementNode> = new Set();
@@ -386,11 +390,7 @@ const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): vo
             positionHandlerKey(name),
             "items-changed",
             (...args: unknown[]) => {
-                if (
-                    !uncommittedElements.has(node) &&
-                    isApplyingWrite() &&
-                    placesReferencedChild(node, name, model, args)
-                ) {
+                if (!isUncommitted(node) && isApplyingWrite() && placesReferencedChild(node, name, model, args)) {
                     placedPositions.getOrInsertComputed(node, () => new Set()).add(name);
                 }
             },
@@ -640,7 +640,7 @@ const applyAccessible = (object: GObject.Object, prev: Props | null, next: Props
 };
 
 const markAccessible = (node: ElementNode, prev: Props): void => {
-    if (!uncommittedElements.has(node) && !accessibleDirty.has(node)) {
+    if (!isUncommitted(node) && !accessibleDirty.has(node)) {
         accessibleDirty.set(node, prev);
     }
 };
@@ -673,7 +673,7 @@ const watchedSignals = (prop: string, { signal, range }: ControlledProp): [strin
 ];
 
 const queueSettle = (node: ElementNode, queue: Set<ElementNode>): void => {
-    if (!uncommittedElements.has(node)) {
+    if (!isUncommitted(node)) {
         queue.add(node);
     }
 };
@@ -753,7 +753,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     const info = typeInfoFor(node.typeName);
 
     if (initialized !== undefined) {
-        uncommittedElements.add(node);
+        markUncommitted(node);
         checkDefaultValues(node.typeName, info, next);
     }
 
@@ -822,7 +822,7 @@ const restorableProps = (node: ElementNode): [string, unknown][] => {
  * construct props restored once React commits it.
  */
 const placeDependingProps = (node: ElementNode, write: () => void): void => {
-    if (uncommittedElements.has(node)) {
+    if (isUncommitted(node)) {
         write();
 
         return;
@@ -861,20 +861,24 @@ const restoreDependentProps = (node: ElementNode): void => {
     });
 };
 
-/** Whether React has created `node` but not committed it yet. */
-const isUncommitted = (node: ElementNode): boolean => uncommittedElements.has(node);
-
 /**
  * Queues for the end of the commit the work for `node`, which React commits for the first time by inserting it or an
  * element above it: restoring every construct prop that construction or its children left at another value, writing
- * its `default*` props, settling its controlled props and applying its accessibility props.
+ * its `default*` props, settling its controlled props, applying its accessibility props and setting the text its text
+ * children give. The property notifications held for it until then are delivered after the commit.
  */
 const commitElement = (node: ElementNode): void => {
-    uncommittedElements.delete(node);
+    const info = typeInfoFor(node.typeName);
+    markCommitted(node);
+    releaseNotifies(node);
     insertedElements.add(node);
     markAccessible(node, {});
 
-    if (hasGivenProp(typeInfoFor(node.typeName).controlledProps, node.props)) {
+    if (node.content.length > 0) {
+        markTextDirty(node);
+    }
+
+    if (hasGivenProp(info.controlledProps, node.props)) {
         committedControlled.add(node);
     }
 };
@@ -1250,7 +1254,6 @@ export {
     flushDefaultProps,
     flushDependentProps,
     hasControlledChanges,
-    isUncommitted,
     restoreControlledProps,
     placeDependingProps,
     writeNamedChild,

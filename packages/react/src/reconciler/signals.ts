@@ -2,7 +2,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
-import type { Dispatch, HandlerRecord, SignalTarget } from "./node.js";
+import { type Dispatch, type HandlerRecord, isUncommitted, type SignalTarget } from "./node.js";
 import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
 
 type NotifyBinding = { property: string | null };
@@ -15,6 +15,7 @@ const SHUTDOWN_SIGNAL = "shutdown";
 const CHILD_PLACEMENT = Symbol("child placement");
 const pendingWrites: PendingWrite[] = [];
 const queuedNotifies: Map<HandlerRecord, Map<string, () => unknown>> = new Map();
+const heldNotifies: WeakMap<SignalTarget, Map<HandlerRecord, Map<string, () => unknown>>> = new WeakMap();
 const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
 const retainedShutdownHandlers: Set<HandlerRecord> = new Set();
@@ -183,6 +184,42 @@ const handleNotify = (
     return deliver();
 };
 
+/**
+ * Holds the notification of `record`, whose element React has not committed, until {@link releaseNotifies}, unless
+ * the renderer is writing the notified property.
+ */
+const holdNotify = (
+    record: HandlerRecord,
+    notify: NotifyBinding,
+    args: unknown[],
+    deliver: () => unknown,
+): undefined => {
+    const notified = notifiedProperty(notify, args);
+
+    if (notified !== null && !pendingWrites.includes(notified) && !pendingWrites.includes(null)) {
+        heldNotifies
+            .getOrInsertComputed(record.owner, () => new Map())
+            .getOrInsertComputed(record, () => new Map())
+            .set(notified, deliver);
+    }
+
+    return undefined;
+};
+
+/**
+ * Queues the notifications held for `owner`, an element React now commits, to be delivered after the commit like
+ * those that placing children causes.
+ */
+const releaseNotifies = (owner: SignalTarget): void => {
+    for (const [record, byProperty] of heldNotifies.get(owner) ?? []) {
+        for (const [property, deliver] of byProperty) {
+            queuePlacementNotify(record, property, deliver);
+        }
+    }
+
+    heldNotifies.delete(owner);
+};
+
 const wrapHandler =
     (reference: WeakRef<HandlerRecord>, dispatch: Dispatch, notify: NotifyBinding | null): SignalHandler =>
     (...args: unknown[]): unknown => {
@@ -194,6 +231,10 @@ const wrapHandler =
 
         const deliver = (): unknown => dispatch(() => invokeHandler(record, notify, args));
 
+        if (isUncommitted(record.owner)) {
+            return notify === null ? undefined : holdNotify(record, notify, args, deliver);
+        }
+
         if (!record.isBlockable || !isApplyingWrite()) {
             return deliver();
         }
@@ -204,6 +245,9 @@ const wrapHandler =
 /**
  * Connects `handler` to `signal` under the key `prop`, reusing the native connection while the signal and object stay
  * the same. A blockable handler, the default for configured user-event signals, stays quiet while the renderer writes.
+ * The handler of an element React has not committed is not called: its property notifications are held and delivered
+ * after the commit that inserts the element, like those that placing children causes, and its other signals are not
+ * reported. A render React abandons reports nothing.
  * With `isAfter`, the handler runs after the signal's default handler and every handler connected without it.
  */
 const connectHandler = (
@@ -233,6 +277,7 @@ const connectHandler = (
         wrapped: (): undefined => undefined,
         isBlockable,
         object: target.object,
+        owner: target,
     };
 
     record.wrapped = wrapHandler(new WeakRef(record), target.dispatch, notifyBindingFor(signal));
@@ -291,6 +336,7 @@ export {
     disconnectHandler,
     disconnectAllHandlers,
     isApplyingWrite,
+    releaseNotifies,
     scheduleQueuedNotifies,
     settleQueuedNotifies,
 };

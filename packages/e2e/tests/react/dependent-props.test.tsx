@@ -6,10 +6,17 @@ import { AdwComboRow, AdwPreferencesGroup, AdwSpinRow } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
+    GtkButton,
+    GtkEntry,
+    GtkFrame,
     GtkLabel,
     type GtkLabelProps,
+    GtkNotebook,
+    GtkNotebookPage,
     GtkPaned,
     GtkSpinButton,
+    GtkStack,
+    GtkStackPage,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
@@ -17,7 +24,7 @@ import { registerClass } from "@gtkx/runtime";
 import { act, render } from "@gtkx/testing";
 import { createRef, Suspense, use } from "react";
 import { future } from "virtual:gtkx-config";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const options = ["one", "two", "three"];
 const pending = new Promise<never>(() => undefined);
@@ -207,5 +214,77 @@ describe("an element React discards", () => {
         expect(
             constructedLabels.some((label) => Gtk.testAccessibleHasProperty(label, Gtk.AccessibleProperty.DESCRIPTION)),
         ).toBe(false);
+    });
+
+    it("calls none of its handlers when an object it shares changes later", async () => {
+        const buffer = new Gtk.EntryBuffer();
+        const onNotifyText = vi.fn();
+        await render(discarded(<GtkEntry buffer={buffer} onNotifyText={onNotifyText} />));
+        await act(() => {
+            buffer.setText("Later", -1);
+        });
+        expect(onNotifyText).not.toHaveBeenCalled();
+    });
+
+    it("reports no change that placing its children causes", async () => {
+        const onNotifyVisibleChildName = vi.fn();
+        await render(
+            discarded(
+                <GtkStack onNotifyVisibleChildName={onNotifyVisibleChildName}>
+                    <GtkStackPage name="first">
+                        <GtkLabel label="First" />
+                    </GtkStackPage>
+                </GtkStack>,
+            ),
+        );
+        await act(() => Promise.resolve());
+        expect(onNotifyVisibleChildName).not.toHaveBeenCalled();
+    });
+
+    it("sets no text from its text children", async () => {
+        constructedLabels.length = 0;
+        await render(discarded(<RecordedLabelElement>Discarded</RecordedLabelElement>));
+        expect(constructedLabels).not.toHaveLength(0);
+        expect(constructedLabels.map((label) => label.getLabel())).not.toContain("Discarded");
+    });
+
+    it("checks none of the slots of the routed props of its pages in development", async () => {
+        const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        await render(
+            discarded(
+                <GtkNotebook>
+                    <GtkNotebookPage
+                        tab={
+                            <>
+                                <GtkLabel label="One" />
+                                <GtkLabel label="Two" />
+                            </>
+                        }
+                    >
+                        <GtkBox />
+                    </GtkNotebookPage>
+                </GtkNotebook>,
+            ),
+        );
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("checks none of its slots in development", async () => {
+        const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+        onTestFinished(() => {
+            stderr.mockRestore();
+        });
+        await render(
+            discarded(
+                <GtkFrame>
+                    <GtkButton label="One" />
+                    <GtkButton label="Two" />
+                </GtkFrame>,
+            ),
+        );
+        expect(stderr).not.toHaveBeenCalled();
     });
 });
