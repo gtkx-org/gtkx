@@ -106,4 +106,4 @@ A content story whose component has its own header bar, such as a page split out
 
 GTKX reuses Storybook 10's composition APIs. This is a standalone native explorer. Browser addons, a browser manager, MDX, Autodocs, `play`, loaders, Storybook preview hooks, and static interactive publishing are unsupported. The explorer skips `.mdx` files matched by `stories` patterns and prints a warning naming them, so a configuration copied from Storybook works unchanged. Configured globals are available in context; there is no global toolbar.
 
-The [example project](https://github.com/gtkx-org/gtkx/tree/v2.0.0/examples/storybook) demonstrates controls, dialog and window stories, and native integration tests.
+The [example project](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples/storybook) demonstrates controls, dialog and window stories, and native integration tests.

@@ -33,6 +33,8 @@ The release GitHub App needs read and write access to contents and pull requests
 
 For the first stable release, complete [documentation promotion](/contributing/documentation#promote-a-prerelease) on the prepared release branch before advancing `main`. Include website copy and root and package README updates so the tag contains stable commands, status, and documentation links. Version preparation does not update that prose or move pages; the website's version label follows the new `packages/create-gtkx` version on its own.
 
+For a later stable release, merge the release copy to `main` before running the workflow, so the tag contains it. Move the current version's `examplesRef` in `website/versions.json`, and the `tree/` and `blob/` links that its guide and tutorial pages pin to the previous tag, to the new tag, and update the release named in the root `README.md` and the tutorial introduction. The pinned links resolve once the tag exists.
+
 ## Review and advance main
 
 Review `release/next`, approve its latest commit, and wait for its required checks. Merge through GitHub using the repository's configured squash method. GitHub creates the signed commit on `main`; CI then verifies that exact merge commit. If `main` has moved or the prepared release changes, run the Release workflow again with the same inputs and review the new head before merging. A refresh rebuilds `release/next` from `main` and discards commits pushed to it, including documentation promotion.

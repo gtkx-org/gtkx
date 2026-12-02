@@ -36,7 +36,7 @@ Notes is translated, so its metadata needs French text too. The next `npm run de
 
 ## Icons and screenshots
 
-`applicationIcon: "data/icons"` points at an icon theme directory. GTKX adds it to the icon theme under `npm run dev` and installs it with every package, so the desktop finds the icon by the application ID. Replace the scaffold's placeholder with the Notes icon and add its symbolic variant, both from the finished app's [`data/icons`](https://github.com/gtkx-org/gtkx/tree/v2.0.0/tutorial/data/icons); the GNOME HIG describes both kinds of [app icon](https://developer.gnome.org/hig/guidelines/app-icons.html):
+`applicationIcon: "data/icons"` points at an icon theme directory. GTKX adds it to the icon theme under `npm run dev` and installs it with every package, so the desktop finds the icon by the application ID. Replace the scaffold's placeholder with the Notes icon and add its symbolic variant, both from the finished app's [`data/icons`](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial/data/icons); the GNOME HIG describes both kinds of [app icon](https://developer.gnome.org/hig/guidelines/app-icons.html):
 
 ```text
 data/icons/hicolor/scalable/apps/dev.gtkx.Notes.svg
@@ -47,7 +47,7 @@ The About dialog shows the icon and the version. `virtual:gtkx-config` is a modu
 
 <<< @/figures/tutorial/packaging/src/components/about.tsx{4-5,14-15} [src/components/about.tsx]
 
-`screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.0.0/tutorial/assets). Software centers download each one over the network, so the metadata gives its URL: the file's path under `screenshotBaseUrl`. Without `screenshotBaseUrl`, GTKX builds the URL from the project's GitHub or GitLab remote and default branch; Notes points at the copies in the GTKX repository. Push the screenshots before you publish a package.
+`screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial/assets). Software centers download each one over the network, so the metadata gives its URL: the file's path under `screenshotBaseUrl`. Without `screenshotBaseUrl`, GTKX builds the URL from the project's GitHub or GitLab remote and default branch; Notes points at the copies in the GTKX repository. Push the screenshots before you publish a package.
 
 ## Build the packages
 
