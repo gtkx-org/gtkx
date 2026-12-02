@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 04:44+0100\n"
+"POT-Creation-Date: 2026-12-02 05:38+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -177,15 +177,15 @@ msgstr "Renommer la note"
 msgid "Show preview"
 msgstr "Afficher l’aperçu"
 
-#: src/components/window-actions.tsx:24
+#: src/components/window-actions.tsx:30
 msgid "Untitled"
 msgstr "Sans titre"
 
-#: src/components/window-actions.tsx:38
+#: src/components/window-actions.tsx:42
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 
-#: src/components/window-actions.tsx:39
+#: src/components/window-actions.tsx:43
 msgid "Undo"
 msgstr "Annuler"
 

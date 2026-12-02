@@ -21,25 +21,29 @@ const useNoteCommands = () => {
         show({ useMarkup: false, title: message(error) });
     };
 
+    const openIfShown = (name: string | null): void => {
+        if (name !== null) {
+            openNote(name);
+        }
+    };
+
     const newNote = async (): Promise<void> => {
-        openNote(await create(t("Untitled"), ""));
+        openIfShown(await create(t("Untitled"), ""));
     };
 
     const renameNote = async (from: string, to: string): Promise<void> => {
-        await rename(from, to);
-        openNote(to);
+        openIfShown(await rename(from, to));
     };
 
     const trashNote = async (name: string): Promise<void> => {
-        const text = useNotesStore.getState().notes?.get(name)?.text ?? "";
         closeNoteIfOpen(name);
-        await trash(name);
+        const restore = await trash(name);
         show({
             useMarkup: false,
             title: t("“{{name}}” moved to Trash", { name }),
             buttonLabel: t("Undo"),
             onButtonClicked: () => {
-                create(name, text).then(openNote, showError);
+                restore().then(openIfShown, showError);
             },
         });
     };

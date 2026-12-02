@@ -64,22 +64,23 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 <<< @/figures/tutorial/trash-and-toasts/src/notes/note-saver.ts{31-35,54-58} [src/notes/note-saver.ts]
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{3-10,24-25,107-130} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{3-10,24-25,107-133} [src/notes/notes-store.ts]
 
 - `settle` writes the note's pending save now and waits for it. Without it, a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) would write the old name after the rename or trash and bring the file back.
 - `forget` drops what the saver knows about the old name: the text it last wrote and whether its saves are failing. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.
 - `rename` moves the note to its new key in the list and keeps its text and modification time.
+- `trash` keeps the note's text and resolves to a function that restores the note by writing the text back with `create`. [Undo from a toast](#undo-from-a-toast) calls it.
 
 ## Undo from a toast
 
 `useNoteCommands` gains the commands that the dialog and the actions run:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,14-15,26-43,47-49,54,61,67,76-93,115} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,14-15,26-42,46-48,53,60,66,75-92,114} [src/components/window-actions.tsx]
 
 - `renameNote` opens the note under its new name once the file is renamed. A failure, such as a name another program took after the dialog checked it, shows in a toast.
-- The `trashNote` command keeps the note's text, closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash. It reads the text with `useNotesStore.getState()`, which returns the store's state when the command runs; selecting the notes would re-render the window on every edit.
+- The `trashNote` command closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.
 - The toast that follows has an Undo button, the [GNOME HIG](https://developer.gnome.org/hig/patterns/feedback/toasts.html)'s common use for a toast after a destructive action. See [Toasts](/guide/components#toasts).
-- Undo writes the kept text back with `create` and opens the note. GIO doesn't say where in the trash the file went, so Undo makes a new file rather than restoring the old one, which stays in the trash. The new file has a new modification time, so the note returns at the top of the list. If another note took the name in the meantime, `create` picks the next free one, and `openNote` opens whichever name it used.
+- Undo calls the function that `trash` returned, which writes the kept text back with `create`, and opens the note. GIO doesn't say where in the trash the file went, so Undo makes a new file rather than restoring the old one, which stays in the trash. The new file has a new modification time, so the note returns at the top of the list. If another note took the name in the meantime, `create` picks the next free one, and `openNote` opens whichever name it used.
 - `useMarkup: false` shows the note's name as plain text, as for the error toasts.
 
 ## Run it

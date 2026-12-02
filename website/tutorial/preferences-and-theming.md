@@ -48,15 +48,24 @@ The window reads the color scheme and saves its size, and the navigation opens t
 - The open note belongs to the old folder. `key={folder}` gives each folder its own `NavigationContainer`: a new folder mounts a new container, which starts at the list with no note open. See React's [Resetting all state when a prop changes](https://react.dev/learn/you-might-not-need-an-effect#resetting-all-state-when-a-prop-changes).
 - A new container doesn't call `onStateChange` for its first state, so `onReady` reports the open note too. Otherwise `openName` would keep the old folder's note, and Rename and Move to Trash would act on it.
 
+A command can outlive its folder too: a note created, renamed or moved to the trash just before a switch finishes afterwards, and Undo can come later still. The store's actions keep working on the folder they started in, and change the list only while that folder is open:
+
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{16,22,24-25,82,92,95-97,111,115-117,130,133,138-149} [src/notes/notes-store.ts]
+
+- `open` keeps the folder's abort signal in `folder`. Closing the folder aborts it, which the folder's own reads already check.
+- `create`, `rename` and `trash` check the signal after their file operations, so a folder that closed meanwhile leaves the new folder's list alone. `create` and `rename` resolve to the note's name, or to `null` once their folder has closed.
+- The function that `trash` returns restores the note into the folder it came from: through `create` while that folder is open, and otherwise by writing the file back, which the folder lists when it opens again.
+
 The preview state moves from the window to the `preview` key, so a note opens the way the last one was shown, even after a restart. `NoteScreen` and the `preview` action read the key with `useSetting`:
 
 <<< @/figures/tutorial/preferences-and-theming/src/components/note-screen.tsx{6,12,14,16,20} [src/components/note-screen.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,52,61,64,96,100-103} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{5,8,24-28,31,35,46,56,65,68,100,104-107} [src/components/window-actions.tsx]
 
 - `onChangeState` writes the key instead of the window's state, and the toggle button follows the action as before.
 - With no state left to pass down, `NoteScreen` becomes the screen's `component` instead of a render callback, which keeps the optimizations that React Navigation [drops for render callbacks](https://reactnavigation.org/docs/hello-react-navigation/#passing-additional-data).
 - `useNoteCommands` returns `showError` along with the commands.
+- `openIfShown` opens a note only when the action resolved to its name, so a command that finished after a folder switch doesn't open a note in the folder that replaced it.
 
 ## The preferences dialog
 

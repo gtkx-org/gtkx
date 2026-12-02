@@ -175,15 +175,15 @@ msgstr ""
 msgid "Show preview"
 msgstr ""
 
-#: src/components/window-actions.tsx:25
+#: src/components/window-actions.tsx:31
 msgid "Untitled"
 msgstr ""
 
-#: src/components/window-actions.tsx:39
+#: src/components/window-actions.tsx:43
 msgid "“{{name}}” moved to Trash"
 msgstr ""
 
-#: src/components/window-actions.tsx:40
+#: src/components/window-actions.tsx:44
 msgid "Undo"
 msgstr ""
 

@@ -105,6 +105,8 @@ await act(() => {
 
 `act` applies the updates before the test continues; without it, React warns that an update was not wrapped in `act(...)`. The test then checks that the window it started with now lists the other folder, and that Preferences stayed open. Last, it closes Preferences with Escape, since the list takes no keys behind a modal dialog, and presses F2. No note is open in the new folder, so Rename must stay unavailable. A dialog would appear asynchronously, so the test waits for one with `findByRole` and expects the query to reject.
 
+"restores a trashed note into its own folder after a switch" switches folders the same way while the Undo toast still shows. Undo must write the note back to the first folder and leave the second folder's list alone, and switching back must list the note again.
+
 ## Type into the editor
 
 "completes a link to another note after [[" tests the completion provider from [Complete Note Links](/tutorial/note-links). `userEvent.type(editor, "[[read")` inserts one character per edit, as typing does, so GtkSourceView sees the second `[` and opens its popup. `read` narrows the popup to Reading list. The popup belongs to the editor, so `within(editor)` waits for the proposal there and not for the Reading list row in the sidebar. `selectOnShow` has selected it, and while the popup shows, the keys that `keyboard` sends go to its list (see [Keyboard](/guide/testing#keyboard)), so `{Enter}` inserts the link as it does for a user. The test then finds the link in the editor and in the file.

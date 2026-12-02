@@ -29,15 +29,14 @@ const useNoteCommands = () => {
     };
 
     const trashNote = async (name: string): Promise<void> => {
-        const text = useNotesStore.getState().notes?.get(name)?.text ?? "";
         closeNoteIfOpen(name);
-        await trash(name);
+        const restore = await trash(name);
         show({
             useMarkup: false,
             title: t("“{{name}}” moved to Trash", { name }),
             buttonLabel: t("Undo"),
             onButtonClicked: () => {
-                create(name, text).then(openNote, showError);
+                restore().then(openNote, showError);
             },
         });
     };

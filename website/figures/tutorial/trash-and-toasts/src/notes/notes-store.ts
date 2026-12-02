@@ -22,7 +22,7 @@ type NotesState = {
     create: (name: string, text: string) => Promise<string>;
     edit: (name: string, text: string) => void;
     rename: (from: string, to: string) => Promise<void>;
-    trash: (name: string) => Promise<void>;
+    trash: (name: string) => Promise<() => Promise<string>>;
 };
 
 const withNote = (
@@ -123,10 +123,13 @@ const useNotesStore = create<NotesState>()((set, get) => ({
     },
     trash: async (name) => {
         const { path, saver } = currentFolder(get());
+        const text = get().notes?.get(name)?.text ?? "";
         await saver.settle(name);
         await trashNote(path, name);
         saver.forget(name);
         set((state) => ({ notes: withNote(state.notes, name, null) }));
+
+        return () => get().create(name, text);
     },
 }));
 

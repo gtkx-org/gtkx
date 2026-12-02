@@ -174,15 +174,15 @@ msgstr "Renommer la note"
 msgid "Show preview"
 msgstr "Afficher l’aperçu"
 
-#: src/components/window-actions.tsx:25
+#: src/components/window-actions.tsx:31
 msgid "Untitled"
 msgstr "Sans titre"
 
-#: src/components/window-actions.tsx:39
+#: src/components/window-actions.tsx:43
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 
-#: src/components/window-actions.tsx:40
+#: src/components/window-actions.tsx:44
 msgid "Undo"
 msgstr "Annuler"
 

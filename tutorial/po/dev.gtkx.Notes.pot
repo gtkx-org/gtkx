@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 04:44+0100\n"
+"POT-Creation-Date: 2026-12-02 05:38+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -178,15 +178,15 @@ msgstr ""
 msgid "Show preview"
 msgstr ""
 
-#: src/components/window-actions.tsx:24
+#: src/components/window-actions.tsx:30
 msgid "Untitled"
 msgstr ""
 
-#: src/components/window-actions.tsx:38
+#: src/components/window-actions.tsx:42
 msgid "“{{name}}” moved to Trash"
 msgstr ""
 
-#: src/components/window-actions.tsx:39
+#: src/components/window-actions.tsx:43
 msgid "Undo"
 msgstr ""
 

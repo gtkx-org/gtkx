@@ -6,16 +6,16 @@ import { NoteSaver } from "./note-saver.js";
 
 type NoteMap = ReadonlyMap<string, Note>;
 
-type OpenFolder = { path: string; saver: NoteSaver };
+type OpenFolder = { path: string; saver: NoteSaver; signal: AbortSignal };
 
 type NotesState = {
     folder: OpenFolder | null;
     notes: NoteMap | null;
     open: (path: string, onSaveError: (name: string) => void) => () => void;
-    create: (name: string, text: string) => Promise<string>;
+    create: (name: string, text: string) => Promise<string | null>;
     edit: (name: string, text: string) => void;
-    rename: (from: string, to: string) => Promise<void>;
-    trash: (name: string) => Promise<void>;
+    rename: (from: string, to: string) => Promise<string | null>;
+    trash: (name: string) => Promise<() => Promise<string | null>>;
 };
 
 const withNote = (notes: NoteMap | null, name: string, note: Note | null): NoteMap => {
@@ -67,7 +67,7 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             }
         };
 
-        set({ folder: { path, saver }, notes: null });
+        set({ folder: { path, saver, signal }, notes: null });
         void load();
 
         return () => {
@@ -77,9 +77,12 @@ const useNotesStore = create<NotesState>()((set, get) => ({
         };
     },
     create: async (base, text) => {
-        const { path, saver } = currentFolder(get());
+        const { path, saver, signal } = currentFolder(get());
         const name = await createNote(path, base, text);
         saver.remember(name, text);
+        if (signal.aborted) {
+            return null;
+        }
         set((state) => ({ notes: withNote(state.notes, name, toNote(name, text, Date.now())) }));
 
         return name;
@@ -89,23 +92,40 @@ const useNotesStore = create<NotesState>()((set, get) => ({
         set((state) => ({ notes: withNote(state.notes, name, toNote(name, text, Date.now())) }));
     },
     rename: async (from, to) => {
-        const { path, saver } = currentFolder(get());
+        const { path, saver, signal } = currentFolder(get());
         await saver.settle(from);
         await renameNote(path, from, to);
         saver.forget(from);
+        if (signal.aborted) {
+            return null;
+        }
         set((state) => {
             const note = state.notes?.get(from);
             const notes = withNote(state.notes, from, null);
 
             return { notes: note === undefined ? notes : withNote(notes, to, { ...note, name: to }) };
         });
+
+        return to;
     },
     trash: async (name) => {
-        const { path, saver } = currentFolder(get());
+        const { path, saver, signal } = currentFolder(get());
+        const text = get().notes?.get(name)?.text ?? "";
         await saver.settle(name);
         await trashNote(path, name);
         saver.forget(name);
-        set((state) => ({ notes: withNote(state.notes, name, null) }));
+        if (!signal.aborted) {
+            set((state) => ({ notes: withNote(state.notes, name, null) }));
+        }
+
+        return async () => {
+            if (!signal.aborted) {
+                return get().create(name, text);
+            }
+            await createNote(path, name, text);
+
+            return null;
+        };
     },
 }));
 
