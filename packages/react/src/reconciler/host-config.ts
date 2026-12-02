@@ -13,6 +13,7 @@ import {
     applyAdoptedProps,
     applyElementProps,
     assertPropsCanChange,
+    commitElements,
     discardAccessible,
     flushAccessible,
     flushControlledProps,
@@ -169,12 +170,14 @@ const hostConfig = {
     preparePortalMount: (): void => undefined,
     clearContainer: (): void => undefined,
     appendChild: (parent: Instance, child: AnyNode): void => {
+        commitElements(child);
         attachChild(parent, child, null);
     },
     appendChildToContainer: (container: Container, child: AnyNode): void => {
         attachToContainer(container, child, null);
     },
     insertBefore: (parent: Instance, child: AnyNode, before: AnyNode): void => {
+        commitElements(child);
         attachChild(parent, child, before);
     },
     insertInContainerBefore: (container: Container, child: AnyNode, before: AnyNode): void => {
@@ -361,6 +364,8 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
 };
 
 const attachToContainer = (container: Container, child: AnyNode, before: AnyNode | null): void => {
+    commitElements(child);
+
     if (!isRootElement(container)) {
         const parent = getOrCreateContainerNode(container);
         parent.externalChildren.add(child);
