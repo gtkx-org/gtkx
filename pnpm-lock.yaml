@@ -1286,6 +1286,9 @@ importers:
       '@types/write-file-atomic':
         specifier: ^4.0.3
         version: 4.0.3
+      birpc:
+        specifier: ^4.2.0
+        version: 4.2.0
       chokidar:
         specifier: ^6.0.0
         version: 6.0.0
@@ -4936,6 +4939,9 @@ packages:
 
   birpc@2.9.0:
     resolution: {integrity: sha512-KrayHS5pBi69Xi9JmvoqrIgYGDkD6mcSe/i6YKi3w5kekCLzrX4+nawcXqrj2tIp50Kw/mT/s3p+GVK0A0sKxw==}
+
+  birpc@4.2.0:
+    resolution: {integrity: sha512-KxgKcZPfrtzJDDALHPguGpGJUrzdgpymyiQQgzFjWreHMOpWrnFNVREr5J48x2DBh8ZVioscrV1SBkDipGiX+Q==}
 
   bl@4.1.0:
     resolution: {integrity: sha512-1W07cM9gS6DcLperZfFSj+bWLtaPGSOHWhPiGzXmvVJbRLdG82sH/Kn8EtW1VqWVA54AKf2h5k5BbnIbwF3h6w==}
@@ -10682,6 +10688,8 @@ snapshots:
   before-after-hook@4.0.0: {}
 
   birpc@2.9.0: {}
+
+  birpc@4.2.0: {}
 
   bl@4.1.0:
     dependencies:

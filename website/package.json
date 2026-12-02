@@ -28,6 +28,7 @@
         "@react-navigation/core": "^7.25.0",
         "@types/mdast": "^4.0.4",
         "@types/write-file-atomic": "^4.0.3",
+        "birpc": "^4.2.0",
         "chokidar": "^6.0.0",
         "es-toolkit": "^1.53.2",
         "mdast-util-from-markdown": "^2.1.0",

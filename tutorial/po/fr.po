@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 07:49+0100\n"
+"POT-Creation-Date: 2026-12-02 10:45+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -220,6 +220,10 @@ msgstr "Texte de la note"
 #: src/preview/markdown-preview.tsx:135
 msgid "Preview"
 msgstr "Aperçu"
+
+#: src/search/use-search-worker.ts:17
+msgid "Couldn’t search the notes"
+msgstr "Impossible de rechercher dans les notes"
 
 #: src/settings.tsx:8
 msgid "Follow System"

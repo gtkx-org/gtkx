@@ -576,6 +576,39 @@ describe("Notes", () => {
         ).toBeDefined();
     });
 
+    it("keeps search results in step with the notes", async () => {
+        await render(<App />, { container: rootElement });
+        const listed = (name: string) =>
+            screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name });
+
+        await userEvent.type(
+            await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX, {
+                name: "Search Notes",
+            }),
+            "lemons",
+        );
+        await waitFor(() => expect(listed("Reading list")).toBeNull());
+
+        writeFileSync(
+            join(notesFolder(), "Reading list.md"),
+            "# Reading list\n\nWhen life gives you lemons.\n",
+        );
+        writeFileSync(
+            join(notesFolder(), "Pesto.md"),
+            "# Pesto\n\nBasil, pine nuts, lemons.\n",
+        );
+        writeFileSync(
+            join(notesFolder(), "Groceries.md"),
+            "# Groceries\n\n- Bread\n",
+        );
+        await waitFor(() => {
+            expect(listed("Groceries")).toBeNull();
+            expect(listed("Reading list")).not.toBeNull();
+            expect(listed("Pesto")).not.toBeNull();
+        });
+        expect(screen.queryByText("Couldn’t search the notes")).toBeNull();
+    });
+
     it("focuses the search entry on Ctrl+F", async () => {
         await render(<App />, { container: rootElement });
 

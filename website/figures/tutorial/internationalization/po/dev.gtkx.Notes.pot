@@ -219,6 +219,10 @@ msgstr ""
 msgid "Preview"
 msgstr ""
 
+#: src/search/use-search-worker.ts:23
+msgid "Couldn’t search the notes"
+msgstr ""
+
 #: src/settings.tsx:16
 msgid "Follow System"
 msgstr ""

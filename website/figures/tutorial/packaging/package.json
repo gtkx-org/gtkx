@@ -26,6 +26,7 @@
         "@gtkx/react": "^2.0.0-beta.13",
         "@gtkx/runtime": "^2.0.0-beta.13",
         "@react-navigation/core": "^7.24.0",
+        "birpc": "^4.2.0",
         "chokidar": "^6.0.0",
         "es-toolkit": "^1.53.2",
         "mdast-util-from-markdown": "^2.1.0",

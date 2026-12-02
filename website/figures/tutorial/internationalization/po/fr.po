@@ -218,6 +218,10 @@ msgstr "Texte de la note"
 msgid "Preview"
 msgstr "Aperçu"
 
+#: src/search/use-search-worker.ts:23
+msgid "Couldn’t search the notes"
+msgstr "Impossible de rechercher dans les notes"
+
 #: src/settings.tsx:16
 msgid "Follow System"
 msgstr "Suivre le système"
