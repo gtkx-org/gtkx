@@ -28,6 +28,7 @@ type TypeInfo = {
     userEventSignals: Set<string>;
     controlledProps: Record<string, ControlledProp>;
     defaultProps: Record<string, string>;
+    childNamingProps: Set<string>;
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     createProps: Set<string>;
@@ -110,8 +111,12 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
         info.controlledProps[prop] ??= controlled;
     }
 
-    for (const prop of Object.keys(CONTROLLED_PROPS[ancestor] ?? {})) {
+    for (const [prop, { namesChild }] of Object.entries(CONTROLLED_PROPS[ancestor] ?? {})) {
         info.defaultProps[defaultPropName(prop)] ??= prop;
+
+        if (namesChild === true) {
+            info.childNamingProps.add(prop);
+        }
     }
 
     if (config?.props?.composition === "factory" && ancestor !== info.typeName) {
@@ -177,6 +182,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         userEventSignals: new Set(),
         controlledProps: {},
         defaultProps: {},
+        childNamingProps: new Set(),
         behaviors: [],
         omittedProps: new Set(),
         createProps: new Set(),

@@ -1,6 +1,7 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import type * as Adw from "@gtkx/gi/adw";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwComboRow,
@@ -18,7 +19,7 @@ import { GtkAdjustment, GtkLabel, GtkPaned, GtkStringList, GtkWindow } from "@gt
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 type Answer<V> = (proposed: V, current: V | undefined) => V | undefined;
 type FieldProps<V> = { value: V | undefined; onUserChange: (proposed: V) => void };
@@ -323,6 +324,28 @@ describe("controlled rows and panes", () => {
         it("shows the value a handler transforms the change into", async () => {
             expect(await changeField(testCase, testCase.initial, testCase.transform)).toBe(testCase.transformed);
         });
+    });
+
+    it("writes a preferences dialog's visiblePageName once the dialog holds its pages", async () => {
+        const warnings: string[] = [];
+        const handlerId = GLib.logSetHandler(
+            "Adwaita",
+            GLib.LogLevelFlags.LEVEL_WARNING,
+            (_domain, _level, message) => {
+                warnings.push(message);
+            },
+        );
+        onTestFinished(() => {
+            GLib.logRemoveHandler("Adwaita", handlerId);
+        });
+        await render(
+            <AdwPreferencesDialog ref={dialogRef} visiblePageName="second" onNotifyVisiblePageName={ignoreChange}>
+                <AdwPreferencesPage name="first" title="First" />
+                <AdwPreferencesPage name="second" title="Second" />
+            </AdwPreferencesDialog>,
+        );
+        expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
+        expect(warnings).toEqual([]);
     });
 
     it("settles a paned position above max-position on max-position", async () => {

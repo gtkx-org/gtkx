@@ -489,8 +489,10 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
 
     watchControlledProps(node, info, next, consumed);
     node.behaviorProps = new Set(consumed);
-    for (const name of Object.keys(initialized ?? {})) {
-        consumed.add(name);
+    if (initialized !== undefined) {
+        for (const name of [...Object.keys(initialized), ...info.childNamingProps]) {
+            consumed.add(name);
+        }
     }
 
     applyValueEntries(node, info, { prev, next }, consumed);
