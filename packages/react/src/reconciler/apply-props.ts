@@ -44,6 +44,7 @@ import {
     hasSameText,
     isContentPaintableProp,
     keepingBufferSelection,
+    keepingEditableSelection,
     markTextDirty,
     TEXT_PROP,
     writeEditableText,
@@ -226,6 +227,25 @@ const restoreBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
 const isBufferText = (node: ElementNode, name: string): node is ElementNode & { object: Gtk.TextBuffer } =>
     name === TEXT_PROP && node.contentKind === "buffer" && node.object instanceof Gtk.TextBuffer;
 
+/** Writes `text` to `buffer`, keeping the cursor and selection of `editable`, which shows it, within the new text. */
+const applyEntryBufferText = (buffer: Gtk.EntryBuffer, editable: Gtk.Editable, text: string): void => {
+    if (hasSameText(buffer, TEXT_PROP, text)) {
+        return;
+    }
+
+    applyWrite(TEXT_PROP, () => {
+        keepingEditableSelection(editable, () => {
+            buffer.setText(text, -1);
+        });
+    });
+};
+
+const isEntryBufferText = (
+    node: ElementNode,
+    name: string,
+): node is ElementNode & { object: Gtk.EntryBuffer; bufferEditable: Gtk.Editable } =>
+    name === TEXT_PROP && node.object instanceof Gtk.EntryBuffer && node.bufferEditable !== null;
+
 const propText = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
 const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consumed: Set<string>): void => {
@@ -233,6 +253,12 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
 
     if (value !== undefined && isBufferText(node, name)) {
         applyBufferText(node.object, propText(value));
+
+        return;
+    }
+
+    if (typeof value === "string" && isEntryBufferText(node, name)) {
+        applyEntryBufferText(node.object, node.bufferEditable, value);
 
         return;
     }

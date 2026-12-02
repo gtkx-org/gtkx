@@ -198,6 +198,12 @@ const wireBufferView = (node: PlaceableNode, parent: ElementNode): void => {
     }
 };
 
+const wireBufferEditable = (node: PlaceableNode, parent: ElementNode): void => {
+    if (node.kind === ELEMENT_KIND && node.object instanceof Gtk.EntryBuffer && parent.object instanceof Gtk.Editable) {
+        node.bufferEditable = parent.object;
+    }
+};
+
 const writeSlot = (parent: ElementNode, entry: PlacedChild, value: GObject.Object | null): void => {
     placeDependingProps(parent, () => {
         applyWrite(entry.slot, () => {
@@ -319,6 +325,7 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sib
         runAttach(parent, entry, index, sibling);
     });
     wireBufferView(entry.node, parent);
+    wireBufferEditable(entry.node, parent);
 };
 
 const detachInfo = (

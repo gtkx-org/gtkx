@@ -41,6 +41,7 @@ type ElementNode = SignalTarget & {
     content: ContentChild[];
     contentKind: ContentKind | null;
     bufferView: Gtk.TextView | null;
+    bufferEditable: Gtk.Editable | null;
 };
 
 type PropNode = {
@@ -125,6 +126,7 @@ const createElementNode = (
     content: [],
     contentKind,
     bufferView: null,
+    bufferEditable: null,
     dispatch,
 });
 

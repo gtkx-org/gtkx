@@ -78,6 +78,21 @@ const ENTRY_TEXT: ControlledCase<boolean | number | string> = {
     read: () => mounted(entryRef).getText(),
 };
 
+const ENTRY_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
+    name: "GtkEntryBuffer text",
+    initial: "ab",
+    changed: "abx",
+    field: ({ value, onUserChange }) => (
+        <GtkEntry
+            ref={entryRef}
+            buffer={<GtkEntryBuffer text={value as string} />}
+            onChanged={(entry) => onUserChange(entry.getText())}
+        />
+    ),
+    change: () => userEvent.type(mounted(entryRef), "x"),
+    read: () => mounted(entryRef).getText(),
+};
+
 const BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     name: "GtkTextBuffer text",
     initial: "ab",
@@ -244,12 +259,13 @@ const changeField = async <V,>(testCase: ControlledCase<V>, initial: V | undefin
 };
 
 const typeIntoEntry = async (
+    testCase: ControlledCase<boolean | number | string>,
     initial: string,
     answer: Answer<boolean | number | string> | null,
     text: string,
     options?: TypeOptions,
 ): Promise<Gtk.Entry> => {
-    await renderField(ENTRY_TEXT, initial, answer);
+    await renderField(testCase, initial, answer);
     await userEvent.type(mounted(entryRef), text, options);
 
     return mounted(entryRef);
@@ -342,29 +358,30 @@ describe("controlled props", () => {
         });
     });
 
-    describe("GtkEntry cursor", () => {
+    describe.each([ENTRY_TEXT, ENTRY_BUFFER_TEXT])("GtkEntry cursor across a write of $name", (testCase) => {
         it("stays after the text a handler transforms", async () => {
-            const entry = await typeIntoEntry("ab", upperCase, "xy");
+            const entry = await typeIntoEntry(testCase, "ab", upperCase, "xy");
             expect(entry.getText()).toBe("ABXY");
             expect(entry.getPosition()).toBe(4);
         });
 
         it("stays within the text a handler filters", async () => {
-            const entry = await typeIntoEntry("", digitsOnly, "1a2");
+            const entry = await typeIntoEntry(testCase, "", digitsOnly, "1a2");
             expect(entry.getText()).toBe("12");
             expect(entry.getPosition()).toBe(2);
         });
 
         it("stays where the user typed when the handler renders the typed text", async () => {
-            const entry = await typeIntoEntry("ac", accept, "b", { initialSelectionStart: 1 });
+            const entry = await typeIntoEntry(testCase, "ac", accept, "b", { initialSelectionStart: 1 });
             expect(entry.getText()).toBe("abc");
             expect(entry.getPosition()).toBe(2);
         });
 
         it("keeps a selection and its direction when the app renders new text", async () => {
-            const { rerender } = await render(<GtkEntry ref={entryRef} text="hello world" />);
+            const Field = testCase.field;
+            const { rerender } = await render(<Field value="hello world" onUserChange={ignoreChange} />);
             mounted(entryRef).selectRegion(5, 0);
-            await rerender(<GtkEntry ref={entryRef} text="HELLO WORLD" />);
+            await rerender(<Field value="HELLO WORLD" onUserChange={ignoreChange} />);
             expect(mounted(entryRef).cursorPosition).toBe(0);
             expect(mounted(entryRef).selectionBound).toBe(5);
         });
@@ -440,7 +457,7 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
     });
 
     it("keeps the cursor where the user left it when the handler ignores the change", async () => {
-        const entry = await typeIntoEntry("ab", null, "x");
+        const entry = await typeIntoEntry(ENTRY_TEXT, "ab", null, "x");
         expect(entry.getText()).toBe("ab");
         expect(entry.getPosition()).toBe(2);
     });
