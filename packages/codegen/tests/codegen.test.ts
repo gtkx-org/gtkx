@@ -80,13 +80,13 @@ const createProject = () => {
     return directory;
 };
 
-const sourceDiagnostics = (giStoreDir: string) => {
+const sourceDiagnostics = (giStoreDir: string, directory = "") => {
     const storeDir = realpathSync(giStoreDir);
-    const sources = ts.sys.readDirectory(storeDir, [".ts"]).filter((file) => !file.endsWith(".d.ts"));
+    const sources = ts.sys.readDirectory(join(storeDir, directory), [".ts"]).filter((file) => !file.endsWith(".d.ts"));
     const { options } = ts.convertCompilerOptionsFromJson(BASE_COMPILER_OPTIONS, storeDir);
     const program = ts.createProgram(sources, { ...options, noEmit: true });
-    return ts
-        .getPreEmitDiagnostics(program)
+    return sources
+        .flatMap((file) => ts.getPreEmitDiagnostics(program, program.getSourceFile(file)))
         .map(
             (diagnostic) =>
                 `${diagnostic.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
@@ -1336,6 +1336,91 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual([]);
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.namespaces()).toContainEqual({ name, importPath, symbols: 0, elements: 0 });
+    });
+
+    it("keeps a parameter that follows an optional one required like GJS", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Positional-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <include name="Pango" version="1.0"/>
+               <namespace name="Positional" version="1.0" shared-library="libpango-1.0.so.0,libglib-2.0.so.0"
+                 c:identifier-prefixes="Positional" c:symbol-prefixes="positional">
+                 <function name="extents_to_pixels" c:identifier="pango_extents_to_pixels">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="inclusive" direction="inout" caller-allocates="0" transfer-ownership="none"
+                       optional="1">
+                       <type name="Pango.Rectangle" c:type="PangoRectangle*"/>
+                     </parameter>
+                     <parameter name="nearest" direction="inout" caller-allocates="0" transfer-ownership="none">
+                       <type name="Pango.Rectangle" c:type="PangoRectangle*"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="propagate_error" c:identifier="g_propagate_error">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="dest" direction="inout" caller-allocates="0" transfer-ownership="full"
+                       optional="1" nullable="1">
+                       <type name="GLib.Error" c:type="GError**"/>
+                     </parameter>
+                     <parameter name="src" transfer-ownership="full"><type name="GLib.Error" c:type="GError*"/></parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Positional-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "positional")).toEqual([]);
+        const consumer = `import { Error as GLibError, FileError } from "@gtkx/gi/glib";
+            import { Rectangle } from "@gtkx/gi/pango";
+            import { extentsToPixels, propagateError } from "@gtkx/gi/positional";
+            const rounded = [undefined, null].map((inclusive) => {
+                const nearest = new Rectangle({ x: 2048, y: 1024, width: 3072, height: 4096 });
+                extentsToPixels(inclusive, nearest);
+                return [nearest.x, nearest.y, nearest.width, nearest.height];
+            });
+            const propagated = [undefined, null].map(
+                (dest) => propagateError(dest, new GLibError(FileError, FileError.NOENT, "missing"))?.message,
+            );
+            const rejected: boolean[] = [];
+            for (const call of [
+                // @ts-expect-error the rectangle rounded in place is required
+                () => extentsToPixels(undefined),
+                // @ts-expect-error the error to propagate is required
+                () => propagateError(null),
+            ]) {
+                try {
+                    call();
+                } catch (error) {
+                    rejected.push(error instanceof TypeError);
+                }
+            }
+            console.log(JSON.stringify({ rounded, propagated, rejected }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            rounded: [
+                [2, 1, 3, 4],
+                [2, 1, 3, 4],
+            ],
+            propagated: ["missing", "missing"],
+            rejected: [true, true],
+        });
     });
 
     it("emits sources that typecheck under the options the store compiles them with", async () => {
