@@ -241,8 +241,9 @@ const settledScreen = async (): Promise<void> => {
         .filter((window) => window.getMapped());
     const isActive = (): boolean => windows.some((window) => window.isActive());
     await Promise.all(windows.map((window) => settled(window, isActive)));
-    // With gtk-cursor-blink off, GtkText doesn't redraw when it gains has-focus without an is-focus
-    // change, as when its window activates after the text took focus, so its caret stays undrawn.
+    /* TODO: Redraw the focus until GTK redraws GtkText's caret when it gains focus with cursor blink off.
+     * https://github.com/gtkx-org/gtkx/issues/1177
+     */
     for (const window of windows) {
         window.getFocus()?.queueDraw();
     }
