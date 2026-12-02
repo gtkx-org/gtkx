@@ -10,7 +10,7 @@ import { runGiCodegen } from "./gi.js";
 import { Library } from "./gir/library.js";
 import { generateGlModules, type GlGenerationReport } from "./khronos/pipeline.js";
 import { acquireStoreLocks, sweepStagingDirs } from "./staging.js";
-import { resolvesStoreIn } from "./store/resolve-store.js";
+import { checkConsumers, resolvesStoreIn } from "./store/resolve-store.js";
 import { registerSharedProject, shareStore, type SharedProject } from "./store/shared-store.js";
 import {
     discardPreparedStore,
@@ -97,11 +97,19 @@ type GiStoreResult = { isRegenerated: boolean; namespaces: number; store: Prepar
  *
  * @param options Libraries, GIR paths, store locations, and generation settings.
  * @returns Regenerated outputs and elapsed time.
- * @throws If `girPath` is empty.
+ * @throws If `girPath` is empty, or a package of the store's owner that imports the bindings cannot
+ * import the store from its real path, as when it is installed above the store or linked from
+ * another directory.
  */
 const runCodegen = async (options: CodegenRunnerOptions): Promise<CodegenRunnerResult> => {
     const start = Date.now();
-    const stores = [options.gi.storeDir];
+    const { owner, storeDir } = options.gi;
+
+    if (owner !== undefined) {
+        checkConsumers(owner, dirname(dirname(storeDir)));
+    }
+
+    const stores = [storeDir];
 
     if (options.jsx !== undefined) {
         stores.push(options.jsx.storeDir);
