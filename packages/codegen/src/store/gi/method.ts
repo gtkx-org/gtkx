@@ -42,8 +42,6 @@ import {
     renderCallerOutInstance,
 } from "./param-marshal.js";
 
-type PromisifiedStep = { hasSeenOptional: boolean; expression: string | undefined };
-
 type InputParameterOptions = {
     shouldSkip: (parameter: GirParameter) => boolean;
     isOptionalExtra: (parameter: GirParameter) => boolean;
@@ -72,7 +70,6 @@ type MethodReturnTypeOptions = {
 
 type CallExpressionOptions = {
     fn: GirFunction;
-    isForcedNullable?: boolean | undefined;
 };
 
 type MarshalledArgumentOptions = {
@@ -92,7 +89,6 @@ type PromisifyContext = {
 
 type AdaptedPromisifyContext = PromisifyContext & {
     cancellableIndex: number;
-    inputIndices: Set<number>;
 };
 
 type WriteMethodBodyOptions = {
@@ -136,10 +132,12 @@ type PlanArgsContext = {
 const memberName = (girName: string): string => escapeIdentifierStart(camelCase(girName));
 const methodExportName = (fn: GirFunction): string => memberName(fn.name);
 
+const isNullableInput = (parameter: GirParameter): boolean => parameter.nullable || parameter.optional;
+
 const arrayLengthArgument = (source: GirParameter, sourceIndex: number): string => {
     const identifier = parameterIdentifier(source, sourceIndex);
 
-    return source.nullable || source.optional ? `(${identifier}?.length ?? 0)` : `${identifier}.length`;
+    return isNullableInput(source) ? `(${identifier}?.length ?? 0)` : `${identifier}.length`;
 };
 
 const withNullableReceiver = (context: ModuleContext, fn: GirFunction, parameters: string): string => {
@@ -212,35 +210,40 @@ const parameterAnnotation = (
     return requiresClosureAnnotation(context, fn, parameter) ? closureAnnotation(context, base) : base;
 };
 
-const isParameterOptional = (parameter: GirParameter, isOptionalExtra: (parameter: GirParameter) => boolean): boolean =>
-    parameter.optional || isOptionalExtra(parameter);
+const omittableParameters = (
+    parameters: GirParameter[],
+    isOptional: (parameter: GirParameter) => boolean,
+): Set<GirParameter> => {
+    const lastRequired = parameters.findLastIndex((parameter) => !isOptional(parameter) && !parameter.nullable);
+    const firstOmittable = parameters.findIndex((parameter, index) => index > lastRequired && isOptional(parameter));
 
-const formatParameterPart = (name: string, annotation: string, isOptional: boolean): string =>
-    isOptional ? `${name}?: ${annotation}` : `${name}: ${annotation}`;
+    return new Set(firstOmittable < 0 ? [] : parameters.slice(firstOmittable));
+};
 
 const renderInputParameters = (context: ModuleContext, fn: GirFunction, options: InputParameterOptions): string => {
-    const parts: string[] = [];
-    let hasSeenOptional = false;
+    const parameters = inputParameters(context.library, fn).filter(({ parameter }) => !options.shouldSkip(parameter));
+    const isOptional = (parameter: GirParameter): boolean => parameter.optional || options.isOptionalExtra(parameter);
+    const omittable = omittableParameters(
+        parameters.map(({ parameter }) => parameter),
+        isOptional,
+    );
 
-    for (const { parameter, index } of inputParameters(context.library, fn)) {
-        if (options.shouldSkip(parameter)) {
-            continue;
-        }
+    return parameters
+        .map(({ parameter, index }) => {
+            const name = parameterIdentifier(parameter, index);
+            const isPositionalOptional = isOptional(parameter) && !omittable.has(parameter);
+            const annotation = parameterAnnotation(context, fn, parameter, {
+                isForcedNullable: options.isNullableExtra(parameter) || isPositionalOptional,
+                direction: options.direction,
+            });
 
-        const name = parameterIdentifier(parameter, index);
+            if (omittable.has(parameter)) {
+                return `${name}?: ${annotation}`;
+            }
 
-        if (isParameterOptional(parameter, options.isOptionalExtra)) {
-            hasSeenOptional = true;
-        }
-
-        const annotation = parameterAnnotation(context, fn, parameter, {
-            isForcedNullable: options.isNullableExtra(parameter),
-            direction: options.direction,
-        });
-        parts.push(formatParameterPart(name, annotation, hasSeenOptional));
-    }
-
-    return parts.join(", ");
+            return isPositionalOptional ? `${name}: ${annotation} | undefined` : `${name}: ${annotation}`;
+        })
+        .join(", ");
 };
 
 const isInPlaceInout = (context: ModuleContext, parameter: GirParameter): boolean =>
@@ -355,48 +358,12 @@ const renderMethodReturnType = (
     return foldOutParamShape(primary, outTypes);
 };
 
-const classifyPromisifiedParameter = (
-    promisify: PromisifyContext,
-    parameter: GirParameter,
-    index: number,
-    state: { cancellableIndex: number; hasSeenOptional: boolean },
-): PromisifiedStep => {
-    if (parameter.isVarargs) {
-        return { hasSeenOptional: state.hasSeenOptional, expression: undefined };
-    }
-
-    if (index === state.cancellableIndex) {
-        return { hasSeenOptional: true, expression: undefined };
-    }
-
-    if (shouldSkipPromisifiedParameter(promisify, parameter, index)) {
-        return { hasSeenOptional: state.hasSeenOptional, expression: undefined };
-    }
-
-    const hasSeenOptional = state.hasSeenOptional || parameter.optional;
-
-    return { hasSeenOptional, expression: promisifiedArgument(promisify, parameter, index, hasSeenOptional) };
-};
-
-const collectPromisifiedArguments = (promisify: PromisifyContext, cancellableIndex: number): string[] => {
-    const expressions: string[] = [];
-    let hasSeenOptional = false;
-
-    for (const [index, parameter] of promisify.asyncFn.parameters.entries()) {
-        const step = classifyPromisifiedParameter(promisify, parameter, index, {
-            cancellableIndex,
-            hasSeenOptional,
-        });
-
-        hasSeenOptional = step.hasSeenOptional;
-
-        if (step.expression !== undefined) {
-            expressions.push(step.expression);
-        }
-    }
-
-    return expressions;
-};
+const collectPromisifiedArguments = (promisify: PromisifyContext, cancellableIndex: number): string[] =>
+    promisify.asyncFn.parameters.flatMap((parameter, index) =>
+        parameter.isVarargs || index === cancellableIndex || shouldSkipPromisifiedParameter(promisify, parameter, index)
+            ? []
+            : [promisifiedArgument(promisify, parameter, index)],
+    );
 
 const renderCancellableExpression = (parameters: GirParameter[], cancellableIndex: number): string => {
     if (cancellableIndex < 0) {
@@ -471,7 +438,6 @@ const adaptedArgument = (
     promisify: AdaptedPromisifyContext,
     parameter: GirParameter,
     index: number,
-    hasSeenOptional: boolean,
 ): string | undefined => {
     if (
         parameter.isVarargs ||
@@ -489,46 +455,15 @@ const adaptedArgument = (
         return "__cancellable";
     }
 
-    return promisifiedArgument(promisify, parameter, index, hasSeenOptional);
+    return promisifiedArgument(promisify, parameter, index);
 };
 
-const shouldMakeFollowingParametersOptional = (
-    promisify: AdaptedPromisifyContext,
-    parameter: GirParameter,
-    index: number,
-): boolean =>
-    promisify.inputIndices.has(index) &&
-    !isAsyncReadyCallback(promisify.context, parameter) &&
-    (index === promisify.cancellableIndex ||
-        parameter.optional ||
-        isSideCallbackParameter(promisify.context, parameter));
+const collectAdaptedArguments = (promisify: AdaptedPromisifyContext): string[] =>
+    promisify.asyncFn.parameters.flatMap((parameter, index) => {
+        const expression = adaptedArgument(promisify, parameter, index);
 
-const classifyAdaptedParameter = (
-    promisify: AdaptedPromisifyContext,
-    parameter: GirParameter,
-    index: number,
-    hasSeenOptional: boolean,
-): PromisifiedStep => {
-    const isOptional = hasSeenOptional || shouldMakeFollowingParametersOptional(promisify, parameter, index);
-
-    return { hasSeenOptional: isOptional, expression: adaptedArgument(promisify, parameter, index, isOptional) };
-};
-
-const collectAdaptedArguments = (promisify: AdaptedPromisifyContext): string[] => {
-    const expressions: string[] = [];
-    let hasSeenOptional = false;
-
-    for (const [index, parameter] of promisify.asyncFn.parameters.entries()) {
-        const step = classifyAdaptedParameter(promisify, parameter, index, hasSeenOptional);
-        hasSeenOptional = step.hasSeenOptional;
-
-        if (step.expression !== undefined) {
-            expressions.push(step.expression);
-        }
-    }
-
-    return expressions;
-};
+        return expression === undefined ? [] : [expression];
+    });
 
 const adaptedArguments = (context: ModuleContext, asyncFn: GirFunction, cancellableIndex: number): string[] => {
     const promisify: AdaptedPromisifyContext = {
@@ -536,7 +471,6 @@ const adaptedArguments = (context: ModuleContext, asyncFn: GirFunction, cancella
         asyncFn,
         cancellableIndex,
         closureIndices: closureAndDestroyIndices(asyncFn),
-        inputIndices: new Set(inputParameters(context.library, asyncFn).map(({ index }) => index)),
         lengthSources: arrayLengthSources(context.library, asyncFn),
     };
     const expressions = collectAdaptedArguments(promisify);
@@ -586,12 +520,7 @@ const sideCallbackArgument = (parameter: GirParameter, index: number): string =>
     return `${name} ?? (() => {})`;
 };
 
-const promisifiedArgument = (
-    promisify: PromisifyContext,
-    parameter: GirParameter,
-    index: number,
-    hasSeenOptional: boolean,
-): string => {
+const promisifiedArgument = (promisify: PromisifyContext, parameter: GirParameter, index: number): string => {
     const { context, asyncFn, lengthSources } = promisify;
     const sourceIndex = lengthSources.get(index);
     const source = sourceIndex === undefined ? undefined : asyncFn.parameters[sourceIndex];
@@ -604,7 +533,7 @@ const promisifiedArgument = (
         return sideCallbackArgument(parameter, index);
     }
 
-    return parameterCallExpression(context, parameter, index, { fn: asyncFn, isForcedNullable: hasSeenOptional });
+    return parameterCallExpression(context, parameter, index, { fn: asyncFn });
 };
 
 const findCancellableIndex = (context: ModuleContext, parameters: GirParameter[]): number =>
@@ -760,7 +689,7 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction): CallArgPlan[] =>
 const isSkippedPlanParameter = (parameter: GirParameter, index: number, closureIndices: Set<number>): boolean =>
     parameter.isVarargs || closureIndices.has(index);
 
-const isRequiredParameter = (parameter: GirParameter): boolean => !parameter.nullable && !parameter.optional;
+const isRequiredParameter = (parameter: GirParameter): boolean => !isNullableInput(parameter);
 
 const planParameter = (
     context: ModuleContext,
@@ -1069,7 +998,7 @@ const parameterCallExpression = (
     index: number,
     options: CallExpressionOptions,
 ): string => {
-    const { fn, isForcedNullable = false } = options;
+    const { fn } = options;
     const name = parameterIdentifier(parameter, index);
     const ref = parameter.type;
 
@@ -1077,7 +1006,7 @@ const parameterCallExpression = (
         return name;
     }
 
-    const isNullable = parameter.nullable || parameter.optional || isForcedNullable;
+    const isNullable = isNullableInput(parameter);
 
     if (requiresClosureMarshal(context, fn, ref)) {
         return closureArgument(context, name, isNullable);
