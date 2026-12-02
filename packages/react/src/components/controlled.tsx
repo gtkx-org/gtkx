@@ -148,7 +148,9 @@ const createOpenStateComponent = <P extends GObject.Object>(
         read,
         write,
         ...options,
-        dismissedThrough: `onNotify${prop.charAt(0).toUpperCase()}${prop.slice(1)}`,
+        ...(process.env.NODE_ENV === "production"
+            ? {}
+            : { dismissedThrough: `onNotify${prop.charAt(0).toUpperCase()}${prop.slice(1)}` }),
     });
 
 const createOverlaySplitViewComponent = (Component: ElementType): ((props: object) => ReactNode) =>

@@ -91,7 +91,10 @@ const useControlledValue = <P extends GObject.Object, V>(
         });
     }, [objectRef, valueRef, prop, operations]);
     const onChange = useCallback(() => {
-        isUserChange.current = true;
+        if (process.env.NODE_ENV !== "production") {
+            isUserChange.current = true;
+        }
+
         schedule();
     }, [schedule]);
 
