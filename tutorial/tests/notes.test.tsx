@@ -285,6 +285,15 @@ describe("Notes", () => {
         });
     });
 
+    it("completes a link from letters spread through a note's name", async () => {
+        await render(<App />, { container: rootElement });
+
+        const editor = await openNote("Groceries");
+        await userEvent.type(editor, "[[rdlst");
+
+        expect(await within(editor).findByText("Reading list")).toBeDefined();
+    });
+
     it("shows each note's first paragraph as plain text", async () => {
         await render(<App />, { container: rootElement });
 

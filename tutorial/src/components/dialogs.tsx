@@ -10,14 +10,9 @@ type Dialog =
     | { kind: "preferences" }
     | { kind: "rename"; name: string };
 
-type DialogsProps = {
-    dialog: Dialog;
-    onClose: () => void;
-    onRename: (from: string, to: string) => void;
-    onError: (error: unknown) => void;
-};
+type DialogsProps = { dialog: Dialog; onClose: () => void };
 
-const Dialogs = ({ dialog, onClose, onRename, onError }: DialogsProps) => {
+const Dialogs = ({ dialog, onClose }: DialogsProps) => {
     switch (dialog.kind) {
         case "about": {
             return <About onClose={onClose} />;
@@ -26,10 +21,10 @@ const Dialogs = ({ dialog, onClose, onRename, onError }: DialogsProps) => {
             return <Shortcuts onClose={onClose} />;
         }
         case "preferences": {
-            return <Preferences onClose={onClose} onError={onError} />;
+            return <Preferences onClose={onClose} />;
         }
         case "rename": {
-            return <RenameDialog name={dialog.name} onRename={(to) => onRename(dialog.name, to)} onClose={onClose} />;
+            return <RenameDialog name={dialog.name} onClose={onClose} />;
         }
         case "none": {
             return null;

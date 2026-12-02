@@ -5,30 +5,27 @@ import { useTranslation } from "@gtkx/i18n";
 import { GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { useProperty } from "@gtkx/react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { NoteLinkProvider } from "./note-link-provider.js";
 
 const markdown = GtkSource.LanguageManager.getDefault().getLanguage("markdown");
 
-const useLinkCompletion = (view: GtkSource.View | null, linkTargets: readonly string[]): void => {
-    const latestTargets = useRef(linkTargets);
+const useLinkCompletion = (viewRef: RefObject<GtkSource.View | null>, linkTargets: readonly string[]): void => {
+    const noteNames = useEffectEvent(() => linkTargets);
 
     useEffect(() => {
-        latestTargets.current = linkTargets;
-    }, [linkTargets]);
-
-    useEffect(() => {
+        const view = viewRef.current;
         if (view === null) {
             return;
         }
         const provider = new NoteLinkProvider();
-        provider.noteNames = () => latestTargets.current;
+        provider.noteNames = () => noteNames();
         const completion = view.getCompletion();
         completion.selectOnShow = true;
         completion.addProvider(provider);
 
         return () => completion.removeProvider(provider);
-    }, [view]);
+    }, [viewRef]);
 };
 
 type NoteEditorProps = { text: string; linkTargets: readonly string[]; onChange: (text: string) => void };
@@ -37,13 +34,13 @@ const NoteEditor = ({ text, linkTargets, onChange }: NoteEditorProps) => {
     const { t } = useTranslation();
     const isDark = useProperty(Adw.StyleManager.getDefault(), "dark");
     const styleScheme = GtkSource.StyleSchemeManager.getDefault().getScheme(isDark ? "Adwaita-dark" : "Adwaita");
-    const [view, setView] = useState<GtkSource.View | null>(null);
+    const view = useRef<GtkSource.View | null>(null);
     useLinkCompletion(view, linkTargets);
 
     return (
         <GtkScrolledWindow vexpand hscrollbarPolicy={Gtk.PolicyType.NEVER}>
             <GtkSourceView
-                ref={setView}
+                ref={view}
                 accessibleLabel={t("Note text")}
                 wrapMode={Gtk.WrapMode.WORD_CHAR}
                 topMargin={18}
