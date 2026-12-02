@@ -20,12 +20,12 @@
         "deploy": "gtkx deploy"
     },
     "dependencies": {
-        "@gtkx/components": "^2.0.0-beta.13",
-        "@gtkx/i18n": "^2.0.0-beta.13",
-        "@gtkx/navigation": "^2.0.0-beta.13",
-        "@gtkx/react": "^2.0.0-beta.13",
-        "@gtkx/runtime": "^2.0.0-beta.13",
-        "@react-navigation/core": "^7.24.0",
+        "@gtkx/components": "^2.0.0",
+        "@gtkx/i18n": "^2.0.0",
+        "@gtkx/navigation": "^2.0.0",
+        "@gtkx/react": "^2.0.0",
+        "@gtkx/runtime": "^2.0.0",
+        "@react-navigation/core": "^7.25.0",
         "birpc": "^4.2.0",
         "chokidar": "^6.0.0",
         "es-toolkit": "^1.53.2",
@@ -43,16 +43,18 @@
         "zustand": "^5.1.0"
     },
     "devDependencies": {
-        "@gtkx/cli": "^2.0.0-beta.13",
-        "@gtkx/config": "^2.0.0-beta.13",
-        "@gtkx/storybook": "^2.0.0-beta.13",
-        "@gtkx/testing": "^2.0.0-beta.13",
+        "@gtkx/cli": "^2.0.0",
+        "@gtkx/config": "^2.0.0",
+        "@gtkx/mcp": "^2.0.0",
+        "@gtkx/storybook": "^2.0.0",
+        "@gtkx/testing": "^2.0.0",
         "@types/mdast": "^4.0.4",
         "@types/node": "^26.6.6",
-        "@types/react": "^19.3.0",
+        "@types/react": "^19.3.3",
         "@types/write-file-atomic": "^4.0.3",
         "typescript": "^6.0.3",
-        "vitest": "^5.1.0"
+        "vite": "^8.3.7",
+        "vitest": "^5.1.2"
     },
     "allowScripts": {
         "@swc/core": true

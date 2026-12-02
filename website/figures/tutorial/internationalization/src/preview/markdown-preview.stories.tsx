@@ -11,8 +11,7 @@ const meta = {
         onActivateLink: () => true,
     },
     argTypes: {
-        text: { control: false },
-        onActivateLink: { action: "activate-link", control: false },
+        onActivateLink: { action: "activate-link" },
     },
     render: ({ text, onActivateLink }) => (
         <MarkdownPreview

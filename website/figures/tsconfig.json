@@ -11,6 +11,7 @@
         "${configDir}/**/*.tsx",
         "${configDir}/setup.ts",
         "${configDir}/recorder.ts",
+        "${configDir}/check-snapshots.ts",
         "${configDir}/guide/**/*.ts",
         "${configDir}/tutorial/**/*.ts",
         "${configDir}/tutorial/*/.storybook/*.ts",
