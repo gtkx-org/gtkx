@@ -17,7 +17,7 @@ import { GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { rootElement } from "@gtkx/react";
 import { StoryCatalog, Storybook } from "@gtkx/storybook/explorer";
-import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
+import { act, configure, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -204,6 +204,52 @@ const appWindow = (): Adw.ApplicationWindow => {
     return window;
 };
 
+const WAIT_TIMEOUT_MS = 10_000;
+
+configure({ asyncUtilTimeout: WAIT_TIMEOUT_MS });
+
+const settled = (widget: Gtk.Widget, isReady: () => boolean): Promise<void> =>
+    new Promise((resolve, reject) => {
+        let readyFrames = 0;
+        let tickId = 0;
+        const timeout = setTimeout(() => {
+            widget.removeTickCallback(tickId);
+            reject(new Error(`The window did not settle within ${String(WAIT_TIMEOUT_MS)} ms`));
+        }, WAIT_TIMEOUT_MS);
+        tickId = widget.addTickCallback(() => {
+            readyFrames = isReady() ? readyFrames + 1 : 0;
+            if (readyFrames < 2) {
+                return GLib.SOURCE_CONTINUE;
+            }
+            clearTimeout(timeout);
+            resolve();
+
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+
+const resizeAppWindow = (width: number, height: number): Promise<void> => {
+    const window = appWindow();
+    window.setDefaultSize(width, height);
+
+    return settled(window, () => window.getWidth() === width && window.getHeight() === height);
+};
+
+const settledScreen = async (): Promise<void> => {
+    const windows = Gtk.Window.listToplevels()
+        .filter((widget) => widget instanceof Gtk.Window)
+        .filter((window) => window.getMapped());
+    const isActive = (): boolean => windows.some((window) => window.isActive());
+    await Promise.all(windows.map((window) => settled(window, isActive)));
+    /* TODO: Redraw the focus until GTK redraws GtkText's caret when it gains focus with cursor blink off.
+     * https://github.com/gtkx-org/gtkx/issues/1177
+     */
+    for (const window of windows) {
+        window.getFocus()?.queueDraw();
+    }
+    await Promise.all(windows.map((window) => settled(window, isActive)));
+};
+
 const round = (value: number): number => Math.round(value * 2) / 2;
 
 const boundsOf = (widget: Gtk.Widget): Box => {
@@ -352,8 +398,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         {
             before: () => seedNotes(defaultFolder()),
             prepare: async () => {
-                const window = Gtk.Window.listToplevels().find((widget) => widget instanceof Adw.ApplicationWindow);
-                window?.setDefaultSize(360, 480);
+                await resizeAppWindow(360, 480);
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
@@ -492,8 +537,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                         },
                     ]),
                 );
-                const window = Gtk.Window.listToplevels().find((widget) => widget instanceof Adw.ApplicationWindow);
-                window?.setDefaultSize(880, 540);
+                await resizeAppWindow(880, 540);
                 await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Formatting" });
             },
         },
@@ -666,8 +710,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                         },
                     ]),
                 );
-                const window = Gtk.Window.listToplevels().find((widget) => widget instanceof Adw.ApplicationWindow);
-                window?.setDefaultSize(880, 540);
+                await resizeAppWindow(880, 540);
                 await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Disabled" });
                 await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
             },
@@ -904,6 +947,7 @@ describe("documentation figures", () => {
                 recordMeasurement(name, options.regions());
             }
 
+            await settledScreen();
             await screen.screenshot({ scale: 2, path: `${outputDir}${file}` });
         } finally {
             options?.after?.();
