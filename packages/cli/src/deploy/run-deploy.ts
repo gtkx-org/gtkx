@@ -1,6 +1,6 @@
 import { type ApplicationConfig, loadConfig } from "@gtkx/config";
 import { info, warn } from "@gtkx/utils";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type {
     DeployArchName,
@@ -25,6 +25,7 @@ import {
 } from "../i18n/catalogs.js";
 import { extractSourceCatalogTo } from "../i18n/source-messages.js";
 import { prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
+import { createStagingDirectory } from "../internal/output-directory.js";
 import { discoverSourceFilesIn } from "../internal/source-imports.js";
 import { uncoveredDebLibraries } from "./depends.js";
 import { renderDesktopEntry } from "./freedesktop/desktop-entry.js";
@@ -453,19 +454,15 @@ const synchronizeMetadataCatalogs = async (
     }
 
     const sourceFiles = discoverSourceFilesIn(project.sourceDirs);
-    const stagingDir = mkdtempSync(join(project.poDir, ".gtkx-deploy-i18n-"));
-    const stagedTemplate = join(stagingDir, `${project.domain}.pot`);
+    using stagingDir = createStagingDirectory(project.root, "deploy-i18n-");
+    const stagedTemplate = join(stagingDir.path, `${project.domain}.pot`);
     const template = join(project.poDir, `${project.domain}.pot`);
 
-    try {
-        await extractSourceCatalogTo(project, sourceFiles, stagedTemplate);
-        extractMetadataMessages(templates, project, stagedTemplate);
-        replaceCatalogTemplate(stagedTemplate, template);
-        synchronizeCatalogs(project);
-        compileCatalogs(project, join(settings.paths.dist, LOCALE_DIRNAME));
-    } finally {
-        rmSync(stagingDir, { recursive: true, force: true });
-    }
+    await extractSourceCatalogTo(project, sourceFiles, stagedTemplate);
+    extractMetadataMessages(templates, project, stagedTemplate);
+    replaceCatalogTemplate(stagedTemplate, template);
+    synchronizeCatalogs(project);
+    compileCatalogs(project, join(settings.paths.dist, LOCALE_DIRNAME));
 };
 
 const buildApplication = async ({

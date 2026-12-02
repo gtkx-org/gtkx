@@ -1,7 +1,17 @@
 import { runCommand } from "citty";
 import { po } from "gettext-parser";
-import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, symlinkSync, utimesSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import {
+    mkdirSync,
+    mkdtempDisposableSync,
+    readdirSync,
+    readFileSync,
+    statSync,
+    symlinkSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -17,6 +27,47 @@ const readMessages = (root: string) =>
     Object.values(po.parse(readFileSync(join(root, "po/org.gtkx.example.pot"))).translations)
         .flatMap((context) => Object.values(context))
         .filter((message) => message.msgid.length > 0);
+
+const CLI_PATH = fileURLToPath(new URL("../bin/gtkx.js", import.meta.url));
+const GETTEXT_TOOLS = ["msgcat", "msginit", "msgmerge"];
+const TRACKED_PO_ENTRY = /^(LINGUAS|POTFILES\.in|[^.].*\.pot?)$/;
+
+const untrackedPoEntries = (entries: string[]): string[] => entries.filter((entry) => !TRACKED_PO_ENTRY.test(entry));
+
+const interceptGettext = (root: string, directory: string) => {
+    const calls = join(directory, "calls");
+    const entries = join(directory, "po-entries");
+    const interruptedCall = join(directory, "interrupted-call");
+
+    for (const tool of GETTEXT_TOOLS) {
+        const executable = execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
+        writeFileSync(
+            join(directory, tool),
+            [
+                "#!/bin/sh",
+                `call=$(($(cat "${calls}") + 1))`,
+                `echo "$call" > "${calls}"`,
+                `ls -A "${join(root, "po")}" >> "${entries}"`,
+                `if [ "$call" = "$(cat "${interruptedCall}")" ]; then kill -KILL "$PPID"; exit 1; fi`,
+                `exec "${executable}" "$@"`,
+            ].join("\n"),
+            { mode: 0o755 },
+        );
+    }
+
+    return {
+        run: async (args: string[], interruptAt = 0): Promise<number> => {
+            writeFileSync(calls, "0");
+            writeFileSync(interruptedCall, String(interruptAt));
+            await promisify(execFile)(process.execPath, [CLI_PATH, ...args], {
+                env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}` },
+            });
+
+            return Number(readFileSync(calls, "utf8"));
+        },
+        poEntriesDuringRuns: (): string[] => readFileSync(entries, "utf8").split("\n").filter(Boolean),
+    };
+};
 
 const T_IMPORT = 'import { t } from "@gtkx/i18n";';
 const TRANS_IMPORT = 'import { Trans } from "@gtkx/i18n";';
@@ -620,6 +671,55 @@ function Local(t, Trans) {
             msgid_plural: "{{count}} installed",
             msgstr: ["", ""],
         });
+    });
+
+    it("keeps po to its tracked files while codegen updates the catalogs and after an interrupted run", async () => {
+        using project = createProject();
+        using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-gettext-tools-"));
+        project.write("po/LINGUAS", "de\n");
+        project.write("src/a.ts", `${T_IMPORT}\nt("Shared text");`);
+        const gettext = interceptGettext(project.root, tools.path);
+        const codegen = ["codegen", "--cwd", project.root];
+
+        await gettext.run(codegen);
+        const calls = await gettext.run(codegen);
+        for (const call of [1, calls]) {
+            await expect(gettext.run(codegen, call)).rejects.toThrow();
+        }
+
+        expect(untrackedPoEntries(gettext.poEntriesDuringRuns())).toEqual([]);
+        expect(untrackedPoEntries(readdirSync(join(project.root, "po")))).toEqual([]);
+    });
+
+    it("keeps po to its tracked files while deploy updates the catalogs and after an interrupted run", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "Example",
+                summary: "Exercises the catalog template",
+                categories: ["Utility"],
+                description: ["An example application whose metadata shares the template with its source messages."],
+                developer: { id: "dev.gtkx", name: "GTKX" },
+                license: "MIT",
+                node: { source: "host" },
+            },
+        });
+        using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-gettext-tools-"));
+        project.write("LICENSE", "MIT License\n");
+        project.write(
+            "icon.svg",
+            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
+        );
+        project.write("po/LINGUAS", "de\n");
+        project.write("src/messages.ts", `${T_IMPORT}\nt("Example");`);
+        const gettext = interceptGettext(project.root, tools.path);
+        const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"];
+
+        const calls = await gettext.run(deploy);
+        await expect(gettext.run(deploy, calls)).rejects.toThrow();
+
+        expect(untrackedPoEntries(gettext.poEntriesDuringRuns())).toEqual([]);
+        expect(untrackedPoEntries(readdirSync(join(project.root, "po")))).toEqual([]);
     });
 
     it("keeps a locale's catalog before the application has any messages", async () => {
