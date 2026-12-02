@@ -8,7 +8,7 @@ type PresentedProps<T> = {
 
 type PresentedOptions<T> = {
     usePresent: (props: Props) => (instance: T) => void;
-    dismiss: (instance: T) => void;
+    dismiss?: (instance: T) => void;
     wrap?: (element: ReactNode, instance: T | null) => ReactNode;
     useNativeProps?: (instance: T | null, props: Props) => Props;
 };
@@ -18,7 +18,7 @@ const useRenderedProps = (_instance: unknown, props: Props): Props => props;
 const usePresentedInstance = <T,>(
     ref: Ref<T | null> | undefined,
     present: (instance: T) => void,
-    dismiss: (instance: T) => void,
+    dismiss: ((instance: T) => void) | undefined,
 ): [T | null, Ref<T>] => {
     const [instance, setInstance] = useState<T | null>(null);
     const mergedRef = useMergedRef<T>(ref, setInstance);
@@ -31,7 +31,7 @@ const usePresentedInstance = <T,>(
         present(instance);
 
         return () => {
-            dismiss(instance);
+            dismiss?.(instance);
         };
     }, [instance, present, dismiss]);
 

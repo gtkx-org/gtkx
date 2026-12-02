@@ -9,7 +9,7 @@ Windows and Adwaita dialogs are JSX elements: rendering one opens it, and the ap
 
 ## Windows
 
-Window elements present themselves on mount and destroy the native window on unmount. Render a secondary window conditionally, and handle `onCloseRequest` by clearing the state that rendered it:
+Window elements present themselves on mount and destroy the native window on unmount. A hidden `Activity` only hides a window, and revealing it shows the same window as the app renders it: as it was when hidden, unless the app renders `visible`. Render a secondary window conditionally, and handle `onCloseRequest` by clearing the state that rendered it:
 
 ```tsx
 import {
@@ -42,7 +42,7 @@ const MirrorWindow = ({
 
 Returning `true` keeps the window until React unmounts it.
 
-A window that should keep its state while hidden, such as one with `hideOnClose`, can stay mounted and pass `visible` instead, setting it to `false` from `onCloseRequest`. Mounted with `visible={false}`, it stays hidden until `visible` becomes `true`.
+A window that should keep its state while hidden can stay mounted and pass `visible` instead, setting it to `false` from `onCloseRequest`. It also needs `hideOnClose`, or GTK destroys it when the user closes it; with `future.v3ControlledRestore`, GTKX refuses the close instead, as described in [Closing](#closing). Mounted with `visible={false}`, it stays hidden until `visible` becomes `true`. `defaultVisible={false}` mounts a window hidden without controlling it.
 
 `AdwApplicationWindow` registers with its nearest application element, normally `AdwApplication`, and throws without one. To associate it with another window, pass `transientFor` explicitly.
 
@@ -97,18 +97,20 @@ Libadwaita cannot remove these entries. Each array becomes fixed when its first 
 
 The app decides what is open by what it renders. A close button, Escape, a gesture or the window manager only asks to close, and the app answers by rendering something else. Until it answers, GTKX keeps the native state matching React as far as the toolkit allows:
 
-| Element                                                | Answered by                                                                                                                    | When nothing answers                                    |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Adwaita dialogs                                        | `onClosed` or `onCloseAttempt`; `onResponse` on `AdwAlertDialog`                                                               | The dialog stays open.                                  |
-| `AdwTabPage` in a JSX `AdwTabView`                     | A `close-page` handler on the view: `onClosePage` or one connected with [`useSignal`](/guide/native-state#connecting-a-signal) | The tab stays.                                          |
-| `AdwBottomSheet` given `open`                          | `onNotifyOpen` or `onCloseAttempt`                                                                                             | The sheet stays open.                                   |
-| Open-state props                                       | Rendering the new value, usually from the matching `onNotify…` handler                                                         | GTKX restores the rendered value before the next frame. |
-| Windows                                                | `onCloseRequest`                                                                                                               | The window closes, so the user can always close it.     |
-| `visible` on `GtkPopover`, `active` on `GtkMenuButton` | `onClosed`, `onNotifyActive`                                                                                                   | The popover closes.                                     |
+| Element                                                | Answered by                                                                                                                    | When nothing answers                                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Adwaita dialogs                                        | `onClosed` or `onCloseAttempt`; `onResponse` on `AdwAlertDialog`                                                               | The dialog stays open.                                                                                                       |
+| `AdwTabPage` in a JSX `AdwTabView`                     | A `close-page` handler on the view: `onClosePage` or one connected with [`useSignal`](/guide/native-state#connecting-a-signal) | The tab stays.                                                                                                               |
+| `AdwBottomSheet` given `open`                          | `onNotifyOpen` or `onCloseAttempt`                                                                                             | The sheet stays open.                                                                                                        |
+| Open-state props                                       | Rendering the new value, usually from the matching `onNotify…` handler                                                         | GTKX restores the rendered value before the next frame.                                                                      |
+| Windows                                                | `onCloseRequest`                                                                                                               | The window closes, so the user can always close it. Under `future.v3ControlledRestore`, a window given `visible` stays open. |
+| `visible` on `GtkPopover`, `active` on `GtkMenuButton` | `onClosed` or `onNotifyVisible`, `onNotifyActive`                                                                              | The popover closes. Under `future.v3ControlledRestore`, GTKX opens it again before the next frame.                           |
 
 Returning `false` from `onClosePage` lets libadwaita close the tab without the app answering.
 
 The open-state props are `showSidebar` on `AdwOverlaySplitView`, `showContent` on `AdwNavigationSplitView`, `open` on `AdwBottomSheet` and `AdwTabOverview`, and `searchModeEnabled` on `GtkSearchBar`. Like [`selectedIndex` on `GtkListBox`](/guide/components#gtklistbox), each one is controlled when given; omitting it leaves it to the widget.
+
+Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), `visible` on windows and popovers and `active` on `GtkMenuButton` follow the same rule. GTKX refuses every close request of a window given `visible`, including one from `close()`, once `onCloseRequest` has run, so the window stays open until the app renders `visible={false}`. That hides it without destroying it: it stays one of the application's windows and keeps the app running, and `visible={true}` shows it again. A handler that returns `true` still keeps the window as it is. GTKX refuses after GTK's default handler, so a handler connected to run after it, as `useSignal` does with `isAfter: true`, never sees the close; handle it in `onCloseRequest` or a handler connected without `isAfter`. With `hideOnClose`, GTK hides the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`. Removing the prop leaves the window, popover or menu as it is. Without the prop, windows, popovers and menus close as in the table.
 
 In development, GTKX warns once per element type when nothing answers, naming the handler to add. It also warns when a window other than the last one, a dialog or a popover closed while the app still renders it open, as when an `onClosed` handler only logs.
 

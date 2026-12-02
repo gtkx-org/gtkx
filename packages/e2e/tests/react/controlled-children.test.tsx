@@ -432,7 +432,9 @@ describe("popovers the user dismisses", () => {
         const { rerender } = await render(<Anchored isVisible={false} />);
         await rerender(<Anchored isVisible />);
         const popover = requireObject(ref);
-        expect(popover.getVisible()).toBe(true);
+        await waitFor(() => {
+            expect(popover.getVisible()).toBe(true);
+        });
         await act(() => {
             popover.popdown();
         });
@@ -455,7 +457,9 @@ describe("popovers the user dismisses", () => {
         const { rerender } = await render(<Menu isActive={false} />);
         await rerender(<Menu isActive />);
         const button = requireObject(ref);
-        expect(button.getActive()).toBe(true);
+        await waitFor(() => {
+            expect(button.getActive()).toBe(true);
+        });
         await act(() => {
             button.popdown();
         });

@@ -59,6 +59,7 @@ type PropEntryCollector = {
     objectPropNames: string[];
     acceptProperty: (property: GirProperty, declaring: GirClass) => void;
     acceptSignal: (signal: GirCallable) => void;
+    acceptDefaultProp: (property: GirProperty, jsName: string) => void;
 };
 
 type PropCollectorState = {
@@ -93,6 +94,35 @@ const notifyDoc = (property: GirProperty, jsName: string, spec: JsDocSpec): stri
 /** Whether `jsName` is a controlled prop of the type named `glibName`, which gives it a `default*` prop. */
 const isControlledProp = (glibName: string | undefined, jsName: string): boolean =>
     glibName !== undefined && CONTROLLED_PROPS[glibName]?.[jsName] !== undefined;
+
+/**
+ * The properties the controlled-prop table names for `klass` that `klass` inherits instead of declaring, such as a
+ * window's `visible`, paired with their prop names. Their `default*` props belong to `klass`.
+ */
+const inheritedControlledProperties = (
+    library: Library,
+    klass: GirClass,
+    namespace: GirNamespace,
+): [GirProperty, string][] => {
+    const names = new Set(Object.keys(CONTROLLED_PROPS[getGlibName(klass) ?? ""] ?? {}));
+    const inherited: [GirProperty, string][] = [];
+
+    for (const property of klass.properties) {
+        names.delete(toCamelIdentifier(property.name));
+    }
+
+    forEachAncestor({ library, namespace }, klass, (ancestor) => {
+        for (const property of ancestor.klass.properties) {
+            const jsName = toCamelIdentifier(property.name);
+
+            if (names.delete(jsName)) {
+                inherited.push([property, jsName]);
+            }
+        }
+    });
+
+    return inherited;
+};
 
 /** Describes the `default*` prop of the controlled prop `jsName`. */
 const defaultPropDoc = (jsName: string): string =>
@@ -145,14 +175,22 @@ const appendPropertyLines = (
     }
 
     if (isControlledProp(getGlibName(declaring), jsName)) {
-        const defaultDoc = renderJsDoc(defaultPropDoc(jsName), undefined, spec);
-        state.propLines.push(`${defaultDoc}${defaultPropName(jsName)}?: ${writeType} | undefined;`);
+        appendDefaultPropLine(state, property, jsName);
     }
 
     const handlerType = `((value: ${readType}, self: Self) => void) | null | undefined`;
 
     state.propLines.push(`${notifyDoc(property, jsName, spec)}onNotify${upperFirst(jsName)}?: ${handlerType};`);
 };
+
+function appendDefaultPropLine(state: PropCollectorState, property: GirProperty, jsName: string): void {
+    const writeType = renderReactPropType(state.types, property.type, {
+        isInput: true,
+        canAcceptTypedArrayViews: property.transferOwnership === "none",
+    });
+    const defaultDoc = renderJsDoc(defaultPropDoc(jsName), undefined, annotationSpec(property.annotations));
+    state.propLines.push(`${defaultDoc}${defaultPropName(jsName)}?: ${writeType} | undefined;`);
+}
 
 const acceptCollectorProperty = (state: PropCollectorState, property: GirProperty, declaring: GirClass): void => {
     const jsName = toCamelIdentifier(property.name);
@@ -210,6 +248,9 @@ const createPropEntryCollector = (owner: IntrinsicElementScope): PropEntryCollec
         acceptSignal: (signal) => {
             acceptCollectorSignal(state, signal);
         },
+        acceptDefaultProp: (property, jsName) => {
+            appendDefaultPropLine(state, property, jsName);
+        },
     };
 };
 
@@ -225,6 +266,10 @@ const buildElementPropsEntries = (options: IntrinsicElementPropsOptions): Intrin
         acceptProperty: collector.acceptProperty,
         acceptSignal: collector.acceptSignal,
     });
+
+    for (const [property, jsName] of inheritedControlledProperties(library, klass, namespace)) {
+        collector.acceptDefaultProp(property, jsName);
+    }
 
     return { propLines: collector.propLines, imports: collector.imports, objectPropNames: collector.objectPropNames };
 };
@@ -425,6 +470,7 @@ export {
     buildElementPropsEntries,
     buildInterfacePropsEntries,
     defaultPropDoc,
+    inheritedControlledProperties,
     isControlledProp,
     isParentOwnedProp,
     isReactElementProp,

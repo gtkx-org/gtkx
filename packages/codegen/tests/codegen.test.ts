@@ -1511,5 +1511,7 @@ describe("built-in element reference", () => {
         expect(block("gtk", "entry", "defaultText")).toContain("`string`");
         expect(block("gtk", "entry", "defaultText")).toContain("from `GtkEditable`");
         expect(page("adw", "spin-row")).toContain("### `defaultValue`");
+        expect(page("gtk", "window")).toContain("### `defaultVisible`");
+        expect(page("gtk", "popover")).toContain("### `defaultVisible`");
     });
 });

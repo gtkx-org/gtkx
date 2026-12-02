@@ -28,6 +28,19 @@ type ControlledProp = {
      * without `future.v3ControlledRestore`.
      */
     namesChild?: boolean;
+    /**
+     * Signal through which the user asks for a change that could not be undone, such as closing a window, which
+     * destroys it. Once the app's own handlers have run, GTKX stops the signal by returning `true`, so only the app
+     * makes the change, by rendering it.
+     */
+    refusedSignal?: string;
+    /**
+     * Whether writing the prop shows something anchored to the widget, such as a menu button's popover, which the
+     * compositor only places once the widget is mapped in a window that has painted a frame. With or without
+     * `future.v3ControlledRestore`, GTKX leaves the prop out of construction and writes `true` only then, and an
+     * `Activity` boundary that hides the widget closes it and opens it again on reveal.
+     */
+    isAnchored?: boolean;
 };
 
 /**
@@ -56,12 +69,15 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     GtkDropDown: { selected: { signal: "notify::selected", reportedBy: ["notify::selected-item"] } },
     GtkEditable: { text: { signal: "changed", enabledBy: "editable" } },
     GtkExpander: { expanded: { signal: "notify::expanded" } },
+    GtkMenuButton: { active: { signal: "notify::active", isAnchored: true } },
     GtkNotebook: { page: { signal: "notify::page", reportedBy: ["switch-page"] } },
     GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
+    GtkPopover: { visible: { signal: "notify::visible", reportedBy: ["closed"] } },
     GtkSpinButton: { value: { signal: "value-changed", reportedBy: ["changed"] } },
     GtkSwitch: { active: { signal: "notify::active", reportedBy: ["state-set"] } },
     GtkTextBuffer: { text: { signal: "changed", enabledBy: "editable" } },
     GtkToggleButton: { active: { signal: "toggled", reportedBy: ["clicked"] } },
+    GtkWindow: { visible: { signal: "notify::visible", refusedSignal: "close-request" } },
 };
 
 /**
