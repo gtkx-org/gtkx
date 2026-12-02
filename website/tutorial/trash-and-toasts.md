@@ -54,7 +54,7 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 `src/notes/files.ts` gains the file operations:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,80-117,143,149-150} [src/notes/files.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,80-117,143,148-149} [src/notes/files.ts]
 
 - Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first and fails instead. Unlike the `wx` flag in [Window actions](/tutorial/actions-menus-shortcuts#window-actions), the check and the rename are separate steps: a file that another program creates between them is still replaced. Node has no rename that refuses to replace.
 - `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files. GTKX turns GIO's async and finish pair into one method that returns a promise and rejects on failure. See [Async Operations](/guide/async-operations).
@@ -62,7 +62,7 @@ The `Dialog` union gains a `rename` kind that carries the note's name, and `Dial
 
 The store's `rename` and `trash` actions run these operations and update the list:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{12-13,25,40-41,72,79,93,104-107,147-151,176-202} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{10-11,24,39-40,70,75,89,100-103,143-147,172-198} [src/notes/notes-store.ts]
 
 - `settle` runs a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) at once, then waits for the note's latest write, which `write` now keeps in `writes`. Without it, that save would write the old name after the rename or trash and bring the file back.
 - `saved.delete` drops the text the app last wrote under the old name. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.

@@ -50,7 +50,7 @@ The window reads the color scheme and saves its size, and the navigation opens t
 
 A command can outlive its folder too: a note created, renamed or moved to the trash just before a switch finishes afterwards, and Undo can come later still. The store's actions keep working on the folder they started in, and change the list only while that folder is open:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{23,39,41-42,149,161,165-167,181,185-187,200,203,208-219} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{22,38,40-41,145,157,161-163,177,181-183,196,199,204-215} [src/notes/notes-store.ts]
 
 - `open` keeps the folder's abort signal in `folder`. Closing the folder aborts it, which the folder's own reads already check.
 - `create`, `rename` and `trash` check the signal after their file operations, so a folder that closed meanwhile leaves the new folder's list alone. `create` and `rename` resolve to the note's name, or to `null` once their folder has closed.

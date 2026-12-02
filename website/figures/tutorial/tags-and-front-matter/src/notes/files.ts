@@ -1,7 +1,7 @@
 import * as GLib from "@gtkx/gi/glib";
 import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { Writer } from "steno";
+import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
@@ -65,14 +65,14 @@ const readNotes = async (folder: string): Promise<Note[]> => {
     return notes.filter((note) => note !== null);
 };
 
-const noteWriter = (folder: string, name: string): Writer =>
-    new Writer(notePath(folder, name));
+const writeNote = (folder: string, name: string, text: string): Promise<void> =>
+    writeFileAtomic(notePath(folder, name), text);
 
 export {
     defaultFolder,
     linkedNoteName,
     noteName,
-    noteWriter,
     readNote,
     readNotes,
+    writeNote,
 };
