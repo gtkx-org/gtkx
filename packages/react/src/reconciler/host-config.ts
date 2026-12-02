@@ -19,6 +19,7 @@ import {
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
+    flushPlacedPositions,
     hasControlledChanges,
     isUncommitted,
     restoreControlledProps,
@@ -150,6 +151,7 @@ const hostConfig = {
     resetAfterCommit: (): void => {
         flushDependentProps();
         flushParentOwned();
+        flushPlacedPositions();
         flushControlledProps();
         flushTextHosts();
         flushAccessible();

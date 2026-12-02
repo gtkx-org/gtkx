@@ -1,8 +1,15 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import type * as Adw from "@gtkx/gi/adw";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwComboRow, AdwPreferencesGroup, AdwSwitchRow } from "@gtkx/jsx/adw";
+import {
+    AdwComboRow,
+    AdwPreferencesDialog,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwSwitchRow,
+} from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
@@ -47,6 +54,7 @@ const notebookRef = createRef<Gtk.Notebook>();
 const switchRowRef = createRef<Adw.SwitchRow>();
 const comboRowRef = createRef<Adw.ComboRow>();
 const panedRef = createRef<Gtk.Paned>();
+const dialogRef = createRef<Adw.PreferencesDialog>();
 const pending = new Promise<never>(() => undefined);
 
 const Suspended = (): ReactNode => use(pending);
@@ -316,6 +324,70 @@ describe("a default prop", () => {
         const stderr = observeStderr();
         await render(<GtkExpander label="More" defaultExpanded />);
         expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe("a default that refers to a child", () => {
+    const dialog = (names: string[]) => (
+        <AdwPreferencesDialog ref={dialogRef} defaultVisiblePageName="second">
+            {names.map((name) => (
+                <AdwPreferencesPage key={name} name={name} title={name} />
+            ))}
+        </AdwPreferencesDialog>
+    );
+
+    it("shows the page defaultVisiblePageName names once it arrives, without a warning", async () => {
+        const warnings: string[] = [];
+        const handlerId = GLib.logSetHandler(
+            "Adwaita",
+            GLib.LogLevelFlags.LEVEL_WARNING,
+            (_domain, _level, message) => {
+                warnings.push(message);
+            },
+        );
+        onTestFinished(() => {
+            GLib.logRemoveHandler("Adwaita", handlerId);
+        });
+        const { rerender } = await render(dialog([]));
+        await rerender(dialog(["first", "second"]));
+        expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
+        expect(warnings).toEqual([]);
+    });
+
+    it("shows the page defaultVisiblePageName names only once", async () => {
+        const { rerender } = await render(dialog([]));
+        await rerender(dialog(["first", "second"]));
+        await act(() => {
+            mounted(dialogRef).setVisiblePageName("first");
+        });
+        await rerender(dialog(["first"]));
+        await rerender(dialog(["first", "second"]));
+        expect(mounted(dialogRef).getVisiblePageName()).toBe("first");
+    });
+
+    const notebook = (tabs: string[], defaultPage: number) => (
+        <GtkNotebook ref={notebookRef} defaultPage={defaultPage}>
+            {tabs.map((tab) => (
+                <GtkNotebookPage key={tab} tabLabel={tab}>
+                    <GtkLabel label={tab} />
+                </GtkNotebookPage>
+            ))}
+        </GtkNotebook>
+    );
+
+    it("selects the page defaultPage holds once it arrives", async () => {
+        const { rerender } = await render(notebook([], 1));
+        await rerender(notebook(TABS, 1));
+        expect(mounted(notebookRef).getCurrentPage()).toBe(1);
+    });
+
+    it("leaves the page the user selects while defaultPage waits for its page", async () => {
+        const { rerender } = await render(notebook(TABS.slice(0, 2), 2));
+        await act(() => {
+            mounted(notebookRef).setCurrentPage(1);
+        });
+        await rerender(notebook(TABS, 2));
+        expect(mounted(notebookRef).getCurrentPage()).toBe(1);
     });
 });
 

@@ -1,5 +1,6 @@
 import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
+import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { coerceObjectProperty, getInstanceType, signalForHandlerName, TYPE_INVALID } from "@gtkx/runtime";
@@ -88,6 +89,8 @@ const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
 const pendingOpenings: WeakMap<ElementNode, Opening> = new WeakMap();
+const waitingDefaults: WeakMap<ElementNode, Set<string>> = new WeakMap();
+const placedPositions: Map<ElementNode, Set<string>> = new Map();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -245,25 +248,169 @@ const writeRendered = (node: ElementNode, info: TypeInfo, name: string, value: u
     }
 };
 
+/** The list model held by `property` of `node`, whose items are the children a prop holds the position of. */
+const childModel = (node: ElementNode, property: string): Gio.ListModel => {
+    const model: unknown = Reflect.get(node.object, property);
+
+    if (!(model instanceof Gio.ListModel)) {
+        throw new Error(`<${node.typeName}> holds no list model in '${property}'`);
+    }
+
+    return model;
+};
+
 /**
- * Writes the props of `node` that name the child `entry` placed, such as the page a preferences dialog shows, wherever
- * the widget holds another value, so a child placed after the prop was rendered is still the one it names.
+ * Whether `value`, given to `name`, refers to a child `node` does not hold: a name no child has, or a position past
+ * its last child.
+ */
+const refersToMissingChild = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean => {
+    const property = info.childPositionProps.get(name);
+
+    return property === undefined
+        ? namesMissingChild(node, info, name, value)
+        : typeof value === "number" && value >= childModel(node, property).getNItems();
+};
+
+const waitingHandlerKey = (prop: string): string => `waiting:${prop}`;
+
+const isWaitingDefault = (node: ElementNode, name: string): boolean =>
+    node.props[name] === undefined && waitingDefaults.get(node)?.has(name) === true;
+
+/**
+ * The value `node` asks `name` to hold: the rendered one, or the value of its `default*` prop while that default waits
+ * for the child it refers to.
+ */
+const referencedValue = (node: ElementNode, name: string): unknown =>
+    isWaitingDefault(node, name) ? node.props[defaultPropName(name)] : node.props[name];
+
+const stopWaiting = (node: ElementNode, name: string): void => {
+    waitingDefaults.get(node)?.delete(name);
+    disconnectHandler(node, waitingHandlerKey(name));
+};
+
+/**
+ * Leaves the `default*` value of `name` waiting for the child it refers to, until that child is placed or the user
+ * changes the prop, which the default then no longer starts.
+ */
+const waitForChild = (node: ElementNode, name: string): void => {
+    waitingDefaults.getOrInsertComputed(node, () => new Set()).add(name);
+    connectHandler(
+        node,
+        waitingHandlerKey(name),
+        `notify::${kebabCase(name)}`,
+        () => {
+            if (!isApplyingWrite()) {
+                stopWaiting(node, name);
+            }
+        },
+        false,
+    );
+};
+
+/**
+ * Writes the value `node` asks `name` to hold now that the child it refers to is placed, wherever the widget holds
+ * another value. A default that waited for that child is written this once.
+ */
+const writeReferencedChild = (node: ElementNode, name: string): void => {
+    const value = referencedValue(node, name);
+    stopWaiting(node, name);
+
+    if (value === undefined) {
+        return;
+    }
+
+    if (Reflect.get(node.object, name) === value) {
+        settleQueuedNotifies(node.object, name);
+    } else {
+        applyMutation(() => {
+            writeValue(node.object, name, value);
+        });
+    }
+};
+
+/**
+ * Writes the props of `node` that name the child `entry` placed, such as the page a preferences dialog shows, so a
+ * child placed after the prop was rendered is still the one it names.
  */
 const writeNamedChild = (node: ElementNode, entry: PlacedChild): void => {
     for (const name of typeInfoFor(node.typeName).childNamingProps) {
-        const value = node.props[name];
+        const value = referencedValue(node, name);
 
-        if (
-            typeof value === "string" &&
-            entry.slot === DEFAULT_SLOT &&
-            placedChildName(entry) === value &&
-            Reflect.get(node.object, name) !== value
-        ) {
-            applyMutation(() => {
-                writeValue(node.object, name, value);
-            });
+        if (typeof value === "string" && entry.slot === DEFAULT_SLOT && placedChildName(entry) === value) {
+            writeReferencedChild(node, name);
         }
     }
+};
+
+const positionHandlerKey = (prop: string): string => `position:${prop}`;
+
+/**
+ * Whether the renderer's change to `model`, which added `added` items at `position`, placed the child `name` of `node`
+ * refers to: the one at its position, or for a waiting default, any child at that position.
+ */
+const placesReferencedChild = (
+    node: ElementNode,
+    name: string,
+    model: Gio.ListModel,
+    [position, , added]: unknown[],
+): boolean => {
+    const value = referencedValue(node, name);
+
+    if (typeof value !== "number") {
+        return false;
+    }
+
+    if (isWaitingDefault(node, name)) {
+        return value < model.getNItems();
+    }
+
+    return typeof position === "number" && typeof added === "number" && value >= position && value < position + added;
+};
+
+/**
+ * Watches the models holding the children whose position a prop of `node` holds, such as a notebook's `pages`, while
+ * the element passes that prop or its `default*` prop, so the commit whose placement adds the child at that position
+ * writes it. Changes the renderer does not make, such as the user reordering tabs, write nothing.
+ */
+const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): void => {
+    for (const [name, property] of info.childPositionProps) {
+        if (next[name] === undefined && next[defaultPropName(name)] === undefined) {
+            disconnectHandler(node, positionHandlerKey(name));
+
+            continue;
+        }
+
+        const model = childModel(node, property);
+        connectHandler(
+            { object: model, handlers: node.handlers, typeName: node.typeName, dispatch: node.dispatch },
+            positionHandlerKey(name),
+            "items-changed",
+            (...args: unknown[]) => {
+                if (
+                    !uncommittedElements.has(node) &&
+                    isApplyingWrite() &&
+                    placesReferencedChild(node, name, model, args)
+                ) {
+                    placedPositions.getOrInsertComputed(node, () => new Set()).add(name);
+                }
+            },
+            false,
+        );
+    }
+};
+
+/**
+ * Writes the props whose child the commit placed at the position they hold, such as a notebook's `page`, wherever the
+ * widget holds another value.
+ */
+const flushPlacedPositions = (): void => {
+    for (const [node, names] of placedPositions) {
+        for (const name of names) {
+            writeReferencedChild(node, name);
+        }
+    }
+
+    placedPositions.clear();
 };
 
 const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
@@ -509,6 +656,7 @@ const flushAccessible = (): void => {
 const discardAccessible = (node: ElementNode): void => {
     accessibleDirty.delete(node);
     insertedElements.delete(node);
+    placedPositions.delete(node);
     dependentPropsDirty.delete(node);
     dependentValuesBefore.delete(node);
     committedControlled.delete(node);
@@ -617,6 +765,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     }
 
     watchControlledProps(node, info, next, consumed);
+    watchChildPositions(node, info, next);
     node.behaviorProps = new Set(consumed);
     if (initialized !== undefined) {
         for (const name of [...Object.keys(initialized), ...info.childNamingProps]) {
@@ -1060,6 +1209,8 @@ const writeDefaultProps = (node: ElementNode): void => {
                     if (!recordWhileHidden(object, prop, true)) {
                         writeOnScreen(node, object, prop, { isQuiet: true, isUncontrolled: true });
                     }
+                } else if (refersToMissingChild(node, info, prop, node.props[name])) {
+                    waitForChild(node, prop);
                 } else {
                     writeValue(object, prop, node.props[name]);
                     settleQueuedNotifies(object, prop);
@@ -1094,6 +1245,7 @@ export {
     commitElement,
     discardAccessible,
     flushAccessible,
+    flushPlacedPositions,
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
