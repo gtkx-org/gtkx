@@ -14,9 +14,12 @@ type WindowComponentProps = PresentedProps<Gtk.Window> & {
     transientFor?: Gtk.Window | null | undefined;
 };
 
+const mountedWindows: WeakSet<Gtk.Window> = new WeakSet();
+
 /**
- * Presents the window on mount, and again when an `Activity` boundary reveals it, unless the app renders it with
- * `visible={false}`, or without `visible` but with `defaultVisible={false}`, which keeps it hidden.
+ * Presents the window when it is first mounted, unless the app renders it with `visible={false}`, or without `visible`
+ * but with `defaultVisible={false}`. When an `Activity` boundary reveals it later, it is presented again only if the
+ * reveal left it visible.
  */
 const usePresentWindow = (props: Props): ((window: Gtk.Window) => void) => {
     const propsRef = useLatestRef(props);
@@ -24,8 +27,10 @@ const usePresentWindow = (props: Props): ((window: Gtk.Window) => void) => {
     return useCallback(
         (window: Gtk.Window) => {
             const { visible, defaultVisible } = propsRef.current;
+            const isMounting = !mountedWindows.has(window);
+            mountedWindows.add(window);
 
-            if ((visible ?? defaultVisible) !== false) {
+            if (isMounting ? (visible ?? defaultVisible) !== false : window.getVisible()) {
                 window.present();
             }
         },

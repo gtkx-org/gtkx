@@ -3,26 +3,52 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal, onSignal } from "@gtkx/runtime";
 
-const activityHidden: WeakMap<GObject.Object, boolean> = new WeakMap();
+/** What an object showed when an `Activity` boundary first hid it: its visibility and its anchored props. */
+type ActivityRecord = { isVisible: boolean; anchored: Map<string, unknown> };
+
+const activityHidden: WeakMap<GObject.Object, ActivityRecord> = new WeakMap();
+const revealing: WeakMap<GObject.Object, boolean> = new WeakMap();
 
 /**
- * Records that an `Activity` boundary hides `object`, which keeps it off screen whatever it renders, and whether it
- * was visible before.
+ * Records that an `Activity` boundary hides `object`, which keeps it off screen whatever it renders, with what it
+ * showed before. Only the first hide is recorded: React hides an already hidden object again when its subtree updates.
  */
-const setActivityHidden = (object: GObject.Object, wasVisible: boolean): void => {
-    activityHidden.set(object, wasVisible);
+const setActivityHidden = (object: GObject.Object, record: () => ActivityRecord): void => {
+    if (!activityHidden.has(object)) {
+        activityHidden.set(object, record());
+    }
 };
 
-/** Records that the `Activity` boundary hiding `object` reveals it, and returns whether it was visible before. */
-const takeActivityHidden = (object: GObject.Object): boolean => {
-    const wasVisible = activityHidden.get(object) === true;
+/**
+ * Records that the `Activity` boundary hiding `object` reveals it, and returns what it showed before, or `undefined`
+ * for an object the boundary never hid, such as one inserted in the revealing commit.
+ */
+const takeActivityHidden = (object: GObject.Object): ActivityRecord | undefined => {
+    const record = activityHidden.get(object);
     activityHidden.delete(object);
 
-    return wasVisible;
+    return record;
 };
 
 /** Whether an `Activity` boundary hides `object`. */
 const isActivityHidden = (object: GObject.Object): boolean => activityHidden.has(object);
+
+/** Runs `reveal` while {@link revealedVisibility} reports that `object` was visible or not before it was hidden. */
+const whileRevealing = <T>(object: GObject.Object, wasVisible: boolean, reveal: () => T): T => {
+    revealing.set(object, wasVisible);
+
+    try {
+        return reveal();
+    } finally {
+        revealing.delete(object);
+    }
+};
+
+/**
+ * While the reconciler reveals `object` without a rendered `visible`, whether it was visible when an `Activity`
+ * boundary first hid it; `undefined` otherwise.
+ */
+const revealedVisibility = (object: GObject.Object): boolean | undefined => revealing.get(object);
 
 const paintedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
 const watchedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
@@ -91,4 +117,12 @@ const showOnScreen = (widget: Gtk.Widget, show: () => void): void => {
     });
 };
 
-export { isActivityHidden, screenWait, setActivityHidden, showOnScreen, takeActivityHidden };
+export {
+    isActivityHidden,
+    revealedVisibility,
+    screenWait,
+    setActivityHidden,
+    showOnScreen,
+    takeActivityHidden,
+    whileRevealing,
+};

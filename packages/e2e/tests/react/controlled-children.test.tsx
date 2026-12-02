@@ -457,7 +457,9 @@ describe("popovers the user dismisses", () => {
         const { rerender } = await render(<Menu isActive={false} />);
         await rerender(<Menu isActive />);
         const button = requireObject(ref);
-        expect(button.getActive()).toBe(true);
+        await waitFor(() => {
+            expect(button.getActive()).toBe(true);
+        });
         await act(() => {
             button.popdown();
         });

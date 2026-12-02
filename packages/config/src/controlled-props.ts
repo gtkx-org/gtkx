@@ -36,8 +36,9 @@ type ControlledProp = {
     refusedSignal?: string;
     /**
      * Whether writing the prop shows something anchored to the widget, such as a menu button's popover, which the
-     * compositor only places once the widget is mapped in a window that has painted a frame. GTKX writes it only
-     * then, and waits for the widget to get there before checking it again.
+     * compositor only places once the widget is mapped in a window that has painted a frame. With or without
+     * `future.v3ControlledRestore`, GTKX leaves the prop out of construction and writes `true` only then, and an
+     * `Activity` boundary that hides the widget closes it and opens it again on reveal.
      */
     isAnchored?: boolean;
 };
