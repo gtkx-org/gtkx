@@ -3,13 +3,13 @@ import { AdwStatusPage } from "@gtkx/jsx/adw";
 import type { SplitViewScreenProps } from "@gtkx/navigation";
 import { NoteEditor } from "../editor/note-editor.js";
 import type { RootParamList } from "../navigation.js";
-import { useNotesStore } from "../notes/notes-store.js";
+import { useNotes } from "../notes/notes-store.js";
 
 const NoteScreen = ({ route }: SplitViewScreenProps<RootParamList, "Note">) => {
     const { t } = useTranslation();
-    const notes = useNotesStore((state) => state.notes);
+    const notes = useNotes((state) => state.notes);
     const { name } = route.params;
-    const note = notes?.get(name);
+    const note = notes.get(name);
 
     if (note === undefined) {
         return (

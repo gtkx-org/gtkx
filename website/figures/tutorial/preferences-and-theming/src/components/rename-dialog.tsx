@@ -14,7 +14,7 @@ type RenameDialogProps = {
 
 const RenameDialog = ({ name, onRename, onClose }: RenameDialogProps) => {
     const [draft, setDraft] = useState(name);
-    const isTaken = useNotesStore((state) => state.notes?.has(draft) === true);
+    const isTaken = useNotesStore((state) => state.notes.has(draft));
     const canRename = draft !== name && isValidName(draft) && !isTaken;
 
     return (

@@ -2,12 +2,12 @@ import { ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { useTranslation } from "@gtkx/i18n";
-import { AdwSpinner, AdwStatusPage } from "@gtkx/jsx/adw";
+import { AdwStatusPage } from "@gtkx/jsx/adw";
 import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import type { SplitViewScreenProps } from "@gtkx/navigation";
 import { type RootParamList, useOpenNoteName } from "../navigation.js";
 import type { Note } from "../notes/note.js";
-import { useNotesStore } from "../notes/notes-store.js";
+import { useNotes } from "../notes/notes-store.js";
 
 const NoteRow = ({ note }: { note: Note }) => (
     <GtkBox
@@ -36,12 +36,8 @@ const NotesScreen = ({
     navigation,
 }: SplitViewScreenProps<RootParamList, "Notes">) => {
     const { t } = useTranslation();
-    const notes = useNotesStore((state) => state.notes);
+    const notes = useNotes((state) => state.notes);
     const openName = useOpenNoteName();
-
-    if (notes === null) {
-        return <AdwSpinner />;
-    }
 
     if (notes.size === 0) {
         return (

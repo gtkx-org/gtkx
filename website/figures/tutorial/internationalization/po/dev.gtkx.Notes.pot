@@ -18,9 +18,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/components/about.tsx:8 src/components/notes-screen.tsx:106
-#: src/components/shortcuts.tsx:22 src/components/window.tsx:77
-#: src/components/window.tsx:134
+#: src/components/about.tsx:8 src/components/notes-screen.tsx:103
+#: src/components/shortcuts.tsx:22 src/components/window.tsx:78
+#: src/components/window.tsx:136
 msgid "Notes"
 msgstr ""
 
@@ -32,16 +32,24 @@ msgstr ""
 msgid "Markdown notes kept as plain files, built with GTKX."
 msgstr ""
 
+#: src/components/folder-boundary.tsx:31
+msgid "Can’t Open Folder"
+msgstr ""
+
+#: src/components/folder-boundary.tsx:32
+msgid "Choose another notes folder in Preferences"
+msgstr ""
+
 #: src/components/main-menu.tsx:9
 msgid "Main Menu"
 msgstr ""
 
-#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:135
+#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:128
 msgid "New Note"
 msgstr ""
 
-#: src/components/main-menu.tsx:21 src/components/preferences.tsx:113
-#: src/components/shortcuts.tsx:13
+#: src/components/folder-boundary.tsx:42 src/components/main-menu.tsx:21
+#: src/components/preferences.tsx:113 src/components/shortcuts.tsx:13
 msgid "Preferences"
 msgstr ""
 
@@ -81,29 +89,29 @@ msgstr ""
 msgid "All Notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:100
+#: src/components/notes-screen.tsx:97
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/components/notes-screen.tsx:130
+#: src/components/notes-screen.tsx:123
 msgid "No Notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:131
+#: src/components/notes-screen.tsx:124
 msgid "Notes are Markdown files in your notes folder"
 msgstr ""
 
-#: src/components/notes-screen.tsx:166
+#: src/components/notes-screen.tsx:159
 msgid "Search Notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:167 src/components/shortcuts.tsx:24
+#: src/components/notes-screen.tsx:160 src/components/shortcuts.tsx:24
 msgid "Search notes"
 msgstr ""
 
-#: src/components/notes-screen.tsx:183
+#: src/components/notes-screen.tsx:176
 msgid "No Results Found"
 msgstr ""
 
@@ -187,15 +195,15 @@ msgstr ""
 msgid "Undo"
 msgstr ""
 
-#: src/components/window.tsx:43
+#: src/components/window.tsx:44
 msgid "Couldn’t save “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:69
+#: src/components/window.tsx:70
 msgid "No Note Selected"
 msgstr ""
 
-#: src/components/window.tsx:82
+#: src/components/window.tsx:83
 msgid "New Note (Ctrl+N)"
 msgstr ""
 

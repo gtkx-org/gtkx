@@ -20,6 +20,7 @@ import { navigationRef, openNoteName, Split } from "../navigation.js";
 import { defaultFolder } from "../notes/files.js";
 import { useNotesStore } from "../notes/notes-store.js";
 import { type Dialog, Dialogs } from "./dialogs.js";
+import { FolderBoundary } from "./folder-boundary.js";
 import { MainMenu } from "./main-menu.js";
 import { NoteMenu, PreviewToggle } from "./note-menu.js";
 import { NoteScreen } from "./note-screen.js";
@@ -36,6 +37,7 @@ const NoteNavigation = ({
     const { t } = useTranslation();
     const { show } = useToast();
     const open = useNotesStore((state) => state.open);
+    const folder = defaultFolder();
     const showSaveError = useEffectEvent((name: string) => {
         show({
             useMarkup: false,
@@ -45,59 +47,61 @@ const NoteNavigation = ({
     });
 
     useEffect(
-        () => open(defaultFolder(), (name) => showSaveError(name)),
-        [open],
+        () => open(folder, (name) => showSaveError(name)),
+        [open, folder],
     );
 
     return (
-        <NavigationContainer
-            ref={navigationRef}
-            onStateChange={() => onOpenNameChange(openNoteName())}
-        >
-            <Split.Navigator
-                collapseCondition="max-width: 500sp"
-                sidebarWidthFraction={0.3}
-                minSidebarWidth={220}
-                maxSidebarWidth={320}
-                contentPlaceholder={
-                    <AdwStatusPage
-                        iconName="document-edit-symbolic"
-                        title={t("No Note Selected")}
-                    />
-                }
+        <FolderBoundary folder={folder}>
+            <NavigationContainer
+                ref={navigationRef}
+                onStateChange={() => onOpenNameChange(openNoteName())}
             >
-                <Split.Screen
-                    name="Notes"
-                    component={NotesScreen}
-                    options={{
-                        title: t("Notes"),
-                        headerTitle: <NotesTitle />,
-                        headerStart: (
-                            <GtkButton
-                                iconName="document-new-symbolic"
-                                tooltipText={t("New Note (Ctrl+N)")}
-                                actionName="win.new-note"
-                            />
-                        ),
-                        headerEnd: <MainMenu />,
-                    }}
-                />
-                <Split.Screen
-                    name="Note"
-                    options={({ route }) => ({
-                        title: route.params.name,
-                        headerEnd: (
-                            <>
-                                <NoteMenu />
-                                <PreviewToggle />
-                            </>
-                        ),
-                    })}
+                <Split.Navigator
+                    collapseCondition="max-width: 500sp"
+                    sidebarWidthFraction={0.3}
+                    minSidebarWidth={220}
+                    maxSidebarWidth={320}
+                    contentPlaceholder={
+                        <AdwStatusPage
+                            iconName="document-edit-symbolic"
+                            title={t("No Note Selected")}
+                        />
+                    }
                 >
-                    {(props) => <NoteScreen {...props} preview={preview} />}
-                </Split.Screen>
-            </Split.Navigator>
-        </NavigationContainer>
+                    <Split.Screen
+                        name="Notes"
+                        component={NotesScreen}
+                        options={{
+                            title: t("Notes"),
+                            headerTitle: <NotesTitle />,
+                            headerStart: (
+                                <GtkButton
+                                    iconName="document-new-symbolic"
+                                    tooltipText={t("New Note (Ctrl+N)")}
+                                    actionName="win.new-note"
+                                />
+                            ),
+                            headerEnd: <MainMenu />,
+                        }}
+                    />
+                    <Split.Screen
+                        name="Note"
+                        options={({ route }) => ({
+                            title: route.params.name,
+                            headerEnd: (
+                                <>
+                                    <NoteMenu />
+                                    <PreviewToggle />
+                                </>
+                            ),
+                        })}
+                    >
+                        {(props) => <NoteScreen {...props} preview={preview} />}
+                    </Split.Screen>
+                </Split.Navigator>
+            </NavigationContainer>
+        </FolderBoundary>
     );
 };
 

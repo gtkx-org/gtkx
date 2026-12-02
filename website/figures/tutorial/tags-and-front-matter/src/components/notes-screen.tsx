@@ -2,7 +2,7 @@ import { DropDown, ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { useTranslation } from "@gtkx/i18n";
-import { AdwSpinner, AdwStatusPage } from "@gtkx/jsx/adw";
+import { AdwStatusPage } from "@gtkx/jsx/adw";
 import {
     GtkBox,
     GtkCallbackAction,
@@ -17,7 +17,7 @@ import type { SplitViewScreenProps } from "@gtkx/navigation";
 import { useState } from "react";
 import { type RootParamList, useOpenNoteName } from "../navigation.js";
 import type { Note } from "../notes/note.js";
-import { useNotesStore } from "../notes/notes-store.js";
+import { useNotes } from "../notes/notes-store.js";
 import { useNoteSearch } from "../search/use-note-search.js";
 
 const ALL_NOTES = "";
@@ -94,7 +94,7 @@ const NotesScreen = ({
     navigation,
 }: SplitViewScreenProps<RootParamList, "Notes">) => {
     const { t } = useTranslation();
-    const notes = useNotesStore((state) => state.notes);
+    const notes = useNotes((state) => state.notes);
     const openName = useOpenNoteName();
     const [query, setQuery] = useState("");
     const [selectedTag, setSelectedTag] = useState(ALL_NOTES);
@@ -102,10 +102,6 @@ const NotesScreen = ({
         null,
     );
     const matches = useNoteSearch(notes, query.trim());
-
-    if (notes === null) {
-        return <AdwSpinner />;
-    }
 
     if (notes.size === 0) {
         return (

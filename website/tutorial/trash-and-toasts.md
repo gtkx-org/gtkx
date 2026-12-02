@@ -30,7 +30,7 @@ Both actions need the open note's name and are disabled while no note is open. `
 
 Reading the ref doesn't re-render anything, so the window keeps the name in state:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,24,27,29-35,53-56,90-93,111-112,125,133-136,141} [src/components/window.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{9,19,25,28,30-36,56-59,93-96,115-116,129,137-140,145} [src/components/window.tsx]
 
 - [`onStateChange`](https://reactnavigation.org/docs/navigation-container/#onstatechange) runs after every navigation, and stores `openNoteName()` in `openName`. It doesn't run for the initial state, which is the list, so `openName` starts as `null`.
 - `WindowActions` receives `openName`, so opening and closing a note enables and disables both actions, and their menu items with them.
@@ -64,7 +64,7 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 <<< @/figures/tutorial/trash-and-toasts/src/notes/note-saver.ts{31-35,54-58} [src/notes/note-saver.ts]
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{3-10,24-25,108-134} [src/notes/notes-store.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/notes-store.ts{4-11,26-27,107-133} [src/notes/notes-store.ts]
 
 - `settle` writes the note's pending save now and waits for it. Without it, a save still waiting out its delay from [Save and Watch Files](/tutorial/saving-and-watching) would write the old name after the rename or trash and bring the file back.
 - `forget` drops what the saver knows about the old name: the text it last wrote and whether its saves are failing. Otherwise a note restored from the Trash in Files would match that text, and the watcher would skip it as the app's own write.
@@ -75,7 +75,7 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 `useNoteCommands` gains the commands that the dialog and the actions run:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,14-15,26-42,46-48,53,60,66,75-92,114} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,14-15,26-42,46-48,53,60,65,71-88,109} [src/components/window-actions.tsx]
 
 - `renameNote` opens the note under its new name once the file is renamed. A failure, such as a name another program took after the dialog checked it, shows in a toast.
 - The `trashNote` command closes the note if it is open, so the editor can't save into a file that is gone, and moves the file to the trash.

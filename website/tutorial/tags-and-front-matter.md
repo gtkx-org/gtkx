@@ -27,7 +27,7 @@ npm install yaml
 
 `src/components/notes-screen.tsx` adds a drop-down of tags under the search entry:
 
-<<< @/figures/tutorial/tags-and-front-matter/src/components/notes-screen.tsx{1,23-53,100,121-122,124,133-135,140-156} [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/tags-and-front-matter/src/components/notes-screen.tsx{1,23-53,100,117-118,120,129-131,136-152} [src/components/notes-screen.tsx]
 
 - `allTags` collects the tags of every note once, sorted alphabetically.
 - `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The values are strings, so the drop-down shows them as labels without a `renderItem`. Selection works by item ID, and "All Notes" takes the empty string, which no tag can be because `toTags` drops empty ones. The tooltip says what the drop-down is for, since it shows only the current choice.

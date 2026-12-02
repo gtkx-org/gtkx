@@ -25,7 +25,7 @@ npm run codegen
 GTKX writes the template `po/dev.gtkx.Notes.pot`, named after the application ID, with every `t()` message and the summary and description of each settings key. It creates `po/fr.po` from the template with `msginit`, and lists the files it read in `po/POTFILES.in`. Each entry gives the source text as `msgid`, an empty `msgstr` for the translation, and a `#:` comment with the lines it comes from:
 
 ```po [po/dev.gtkx.Notes.pot]
-#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:135
+#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:128
 msgid "New Note"
 msgstr ""
 ```
@@ -61,7 +61,7 @@ Its catalog entry has both source forms and one translation per plural form of t
 ```po [po/fr.po]
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/components/notes-screen.tsx:100
+#: src/components/notes-screen.tsx:97
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] "{{count}} note"
