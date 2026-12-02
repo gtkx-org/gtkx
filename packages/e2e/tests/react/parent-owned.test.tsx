@@ -11,7 +11,7 @@ import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/
 import { createElementComponent, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render } from "@gtkx/testing";
-import { createRef } from "react";
+import { Activity, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 class SelectionHolderBase extends Gtk.Widget {
@@ -58,6 +58,18 @@ describe("parent-owned objects", () => {
         await rerender(app(8));
         expect(view.current?.getCompletion()).toBe(owned);
         expect(owned?.getPageSize()).toBe(8);
+    });
+
+    it("configures the object once an Activity reveals an element React committed while hidden", async () => {
+        const view = createRef<GtkSource.View>();
+        const app = (mode: "hidden" | "visible") => (
+            <Activity mode={mode}>
+                <GtkSourceView ref={view} completion={<GtkSourceCompletion pageSize={3} />} />
+            </Activity>
+        );
+        const { rerender } = await render(app("hidden"));
+        await rerender(app("visible"));
+        expect(view.current?.getCompletion().getPageSize()).toBe(3);
     });
 
     it("restores the default of a prop the element stops passing", async () => {

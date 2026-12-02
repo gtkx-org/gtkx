@@ -34,6 +34,7 @@ type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number; s
 const pendingAdoptions: Set<LazyNode> = new Set();
 const pendingParentOwned: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
+const committedParentOwned: Set<LazyNode> = new Set();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
 const log: Logger = createLogger("react");
@@ -493,10 +494,6 @@ const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: str
     }
 };
 
-/**
- * Applies the props and handlers of a parent-owned node to the object it adopted once React commits the node, so
- * a render React abandons leaves the parent's object untouched.
- */
 const mountParentOwned = (node: LazyNode): void => {
     mountedParentOwned.add(node);
     const entry = pendingParentOwned.get(node);
@@ -505,6 +502,19 @@ const mountParentOwned = (node: LazyNode): void => {
         pendingParentOwned.delete(node);
         applyLazyProps(entry);
     }
+};
+
+/** Queues `node`, a parent-owned node React commits, for {@link flushParentOwned}. */
+const commitParentOwned = (node: LazyNode): void => {
+    committedParentOwned.add(node);
+};
+
+/**
+ * Applies the props and handlers of the parent-owned nodes the commit inserted to the objects they adopted, after the
+ * commit's updates, so a render React abandons leaves the parent's object untouched.
+ */
+const flushParentOwned = (): void => {
+    drain(committedParentOwned, mountParentOwned);
 };
 
 const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, before: PlaceableNode | null): void => {
@@ -586,7 +596,8 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
 export {
     flushAdoptions,
     flushSlotChecks,
-    mountParentOwned,
+    commitParentOwned,
+    flushParentOwned,
     placeChild,
     recordConstructedSlots,
     teardownPlacements,

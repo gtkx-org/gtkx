@@ -9,6 +9,7 @@ const CONTROLLED_RESTORE_TESTS = [
     "tests/react/controlled-warnings.test.tsx",
     "tests/react/default-props.test.tsx",
     "tests/react/dependent-props.test.tsx",
+    "tests/react/parent-owned.test.tsx",
 ];
 
 const project = (name: string, include: string[], configFile?: string) =>

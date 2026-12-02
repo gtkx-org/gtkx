@@ -13,14 +13,14 @@ import {
     applyAdoptedProps,
     applyElementProps,
     assertPropsCanChange,
-    commitElements,
+    commitElement,
     discardAccessible,
     flushAccessible,
     flushControlledProps,
+    flushDefaultProps,
     flushDependentProps,
     hasControlledChanges,
-    hasMountProps,
-    mountElementProps,
+    isUncommitted,
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
@@ -41,13 +41,15 @@ import {
     lazyTarget,
     nodeObject,
     type PropNode,
+    renderedChildren,
     TEXT_KIND,
     type TextNode,
 } from "./node.js";
 import {
     flushAdoptions,
     flushSlotChecks,
-    mountParentOwned,
+    commitParentOwned,
+    flushParentOwned,
     recordConstructedSlots,
     teardownPlacements,
 } from "./placement.js";
@@ -134,19 +136,11 @@ const hostConfig = {
     finalizeInitialChildren: (instance: Instance, _type: string, props: Props): boolean => {
         if (instance.kind === ELEMENT_KIND) {
             validateContentMix(instance, props);
-
-            return hasMountProps(instance);
         }
 
-        return instance.kind === LAZY_KIND && instance.isParentOwned;
+        return false;
     },
-    commitMount: (instance: Instance): void => {
-        if (instance.kind === LAZY_KIND) {
-            mountParentOwned(instance);
-        } else if (instance.kind === ELEMENT_KIND) {
-            mountElementProps(instance);
-        }
-    },
+    commitMount: (): void => undefined,
     shouldSetTextContent: (): boolean => false,
     getRootHostContext: (): HostContext => HOST_CONTEXT,
     getChildHostContext: (_parent: HostContext, type: string): HostContext =>
@@ -155,6 +149,7 @@ const hostConfig = {
     prepareForCommit: (): null => null,
     resetAfterCommit: (): void => {
         flushDependentProps();
+        flushParentOwned();
         flushControlledProps();
         flushTextHosts();
         flushAccessible();
@@ -165,19 +160,21 @@ const hostConfig = {
             flushSlotChecks();
         }
 
+        flushDefaultProps();
+        flushControlledProps();
         scheduleQueuedNotifies();
     },
     preparePortalMount: (): void => undefined,
     clearContainer: (): void => undefined,
     appendChild: (parent: Instance, child: AnyNode): void => {
-        commitElements(child);
+        commitInserted(child);
         attachChild(parent, child, null);
     },
     appendChildToContainer: (container: Container, child: AnyNode): void => {
         attachToContainer(container, child, null);
     },
     insertBefore: (parent: Instance, child: AnyNode, before: AnyNode): void => {
-        commitElements(child);
+        commitInserted(child);
         attachChild(parent, child, before);
     },
     insertInContainerBefore: (container: Container, child: AnyNode, before: AnyNode): void => {
@@ -345,6 +342,27 @@ const detachSubtree = (instance: AnyNode): void => {
     }
 };
 
+/**
+ * Commits the instances React commits for the first time by inserting `node`, children first: each element and each
+ * parent-owned node queues the work the end of the commit does for it. An element React committed before, and the
+ * instances below it, are left alone.
+ */
+const commitInserted = (node: AnyNode): void => {
+    if (node.kind === ELEMENT_KIND && !isUncommitted(node)) {
+        return;
+    }
+
+    for (const child of renderedChildren(node)) {
+        commitInserted(child);
+    }
+
+    if (node.kind === ELEMENT_KIND) {
+        commitElement(node);
+    } else if (node.kind === LAZY_KIND && node.isParentOwned) {
+        commitParentOwned(node);
+    }
+};
+
 const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
     if (instance.kind === ELEMENT_KIND) {
         assertPropsCanChange(instance.typeName, prev, next);
@@ -364,7 +382,7 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
 };
 
 const attachToContainer = (container: Container, child: AnyNode, before: AnyNode | null): void => {
-    commitElements(child);
+    commitInserted(child);
 
     if (!isRootElement(container)) {
         const parent = getOrCreateContainerNode(container);
