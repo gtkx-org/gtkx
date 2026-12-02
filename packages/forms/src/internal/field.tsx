@@ -137,13 +137,12 @@ const useCoercedValue = <Widget, Value>(
         const isMismatch = !Object.is(shownValue, shown.value);
         setIsCoerced(isMismatch);
 
-        if (!isMismatch || Object.is(warnedValue.current?.value, shown.value)) {
-            return;
-        }
-
-        warnedValue.current = { value: shown.value };
-
-        if (process.env.NODE_ENV !== "production") {
+        if (
+            process.env.NODE_ENV !== "production" &&
+            isMismatch &&
+            !Object.is(warnedValue.current?.value, shown.value)
+        ) {
+            warnedValue.current = { value: shown.value };
             log.warn(
                 `Form field "${name}" holds a value its row cannot show; the row is marked invalid until an edit replaces the value`,
             );

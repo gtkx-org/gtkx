@@ -7,8 +7,6 @@ import { isApplyingWrite } from "../reconciler/signals.js";
 const log: Logger = createLogger("react");
 const warned: Set<string> = new Set();
 
-const isDevelopment = (): boolean => process.env.NODE_ENV !== "production";
-
 const warnDismissal = (key: string, message: string): void => {
     if (warned.has(key)) {
         return;
@@ -62,4 +60,4 @@ const watchDismissal = (
     };
 };
 
-export { describeElement, isDevelopment, typeNameOf, warnDismissal, watchDismissal };
+export { describeElement, typeNameOf, warnDismissal, watchDismissal };

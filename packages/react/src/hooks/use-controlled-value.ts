@@ -3,7 +3,7 @@ import type * as GObject from "@gtkx/gi/gobject";
 import { offSignal, onSignal } from "@gtkx/runtime";
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 import { applyWrite, settleQueuedNotifies } from "../reconciler/signals.js";
-import { describeElement, isDevelopment, typeNameOf, warnDismissal } from "../utils/dismissal.js";
+import { describeElement, typeNameOf, warnDismissal } from "../utils/dismissal.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
 type ControlledValue<P extends GObject.Object, V> = {
@@ -77,13 +77,14 @@ const useControlledValue = <P extends GObject.Object, V>(
             const isRestore = isUserChange.current;
             scheduled.current = false;
             isUserChange.current = false;
+            const isApplied = applyControlledValue(object, valueRef.current, prop, operations);
 
             if (
-                applyControlledValue(object, valueRef.current, prop, operations) &&
+                process.env.NODE_ENV !== "production" &&
+                isApplied &&
                 isRestore &&
                 object !== null &&
-                operations.dismissedThrough !== undefined &&
-                isDevelopment()
+                operations.dismissedThrough !== undefined
             ) {
                 warnRestored(object, prop, valueRef.current, operations.dismissedThrough);
             }

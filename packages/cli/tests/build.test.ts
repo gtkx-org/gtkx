@@ -116,6 +116,24 @@ describe("gtkx build", () => {
         expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(MAX_BUNDLE_LINE_LENGTH);
     });
 
+    it("leaves development warnings out of production bundles", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.ts",
+            'import * as Adw from "@gtkx/jsx/adw";\nimport * as Gtk from "@gtkx/jsx/gtk";\nimport * as GtkxReact from "@gtkx/react";\nprocess.stdout.write(String(Object.keys({ ...Adw, ...Gtk, ...GtkxReact }).length));',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const dist = join(project.root, "dist");
+        const bundle = readdirSync(dist, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
+            .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"))
+            .join("\n");
+
+        expect(bundle).not.toMatch(/\bwarn(Dismissal|HiddenChildren)\b/);
+    });
+
     it("requires the native addon by its path relative to each chunk, so bun compile can embed it", async () => {
         using project = createProject();
         project.write(

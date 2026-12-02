@@ -199,6 +199,31 @@ const createSearchBarComponent = (Component: ElementType): ((props: object) => R
         },
     );
 
+const isSheetClosing = (props: Props): boolean => props.open === undefined || typeof props.onNotifyOpen === "function";
+
+const useSheetCloseRequests = (props: Props): Props => ({
+    ...props,
+    canClose: props.canClose !== false && isSheetClosing(props),
+});
+
+const useSheetCloseWarnings = (props: Props): Props => {
+    const [sheet, setSheet] = useState<Adw.BottomSheet | null>(null);
+    const ref = useMergedRef(props.ref as Ref<Adw.BottomSheet> | undefined, setSheet);
+    const isAnswered = isSheetClosing(props) || typeof props.onCloseAttempt === "function";
+
+    useRefusedCloseWarning(
+        sheet,
+        props.canClose !== false && !isAnswered,
+        "AdwBottomSheet:close-attempt",
+        () =>
+            "<AdwBottomSheet> was asked to close (a swipe, Escape or a click outside the sheet), but nothing " +
+            "handles onNotifyOpen, so it stays open. Update open from onNotifyOpen, or leave open out to let " +
+            "the sheet manage it.",
+    );
+
+    return { ...useSheetCloseRequests(props), ref };
+};
+
 const createBottomSheetComponent = (Component: ElementType): ((props: object) => ReactNode) => {
     const ControlledSheet: ElementType = createOpenStateComponent<Adw.BottomSheet>(
         Component,
@@ -209,26 +234,12 @@ const createBottomSheetComponent = (Component: ElementType): ((props: object) =>
             sheet.setOpen(open);
         },
     );
+    const useSheetProps = process.env.NODE_ENV === "production" ? useSheetCloseRequests : useSheetCloseWarnings;
 
     return (props: object): ReactNode => {
-        const sheetProps: Props = { ...props };
-        const [sheet, setSheet] = useState<Adw.BottomSheet | null>(null);
-        const ref = useMergedRef(sheetProps.ref as Ref<Adw.BottomSheet> | undefined, setSheet);
-        const isClosing = sheetProps.open === undefined || typeof sheetProps.onNotifyOpen === "function";
-        const isAnswered = isClosing || typeof sheetProps.onCloseAttempt === "function";
-        const isAllowed = sheetProps.canClose !== false;
+        const sheetProps = useSheetProps({ ...props });
 
-        useRefusedCloseWarning(
-            sheet,
-            isAllowed && !isAnswered,
-            "AdwBottomSheet:close-attempt",
-            () =>
-                "<AdwBottomSheet> was asked to close (a swipe, Escape or a click outside the sheet), but nothing " +
-                "handles onNotifyOpen, so it stays open. Update open from onNotifyOpen, or leave open out to let " +
-                "the sheet manage it.",
-        );
-
-        return <ControlledSheet {...sheetProps} ref={ref} canClose={isAllowed && isClosing} />;
+        return <ControlledSheet {...sheetProps} />;
     };
 };
 
