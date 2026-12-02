@@ -1,5 +1,6 @@
+import { watch } from "chokidar";
 import { debounce, type DebouncedFunction } from "es-toolkit";
-import { watch } from "node:fs";
+import { basename } from "node:path";
 import { use } from "react";
 import { create } from "zustand";
 import {
@@ -128,12 +129,19 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             if (signal.aborted) {
                 return;
             }
-            watch(path, { signal }, (_event, fileName) => {
-                const name = fileName === null ? null : noteName(fileName);
+            const watcher = watch(path, {
+                ignoreInitial: true,
+                depth: 0,
+                ignored: (file, stats) =>
+                    stats?.isFile() === true &&
+                    noteName(basename(file)) === null,
+            }).on("all", (_event, file) => {
+                const name = noteName(basename(file));
                 if (name !== null) {
                     void refresh(name);
                 }
             });
+            signal.addEventListener("abort", () => void watcher.close());
             for (const note of list) {
                 saved.set(note.name, note.text);
             }
