@@ -56,6 +56,19 @@ const createProject = () => {
     return directory;
 };
 
+const sourceDiagnostics = (giStoreDir: string) => {
+    const storeDir = realpathSync(giStoreDir);
+    const sources = ts.sys.readDirectory(storeDir, [".ts"]).filter((file) => !file.endsWith(".d.ts"));
+    const { options } = ts.convertCompilerOptionsFromJson(BASE_COMPILER_OPTIONS, storeDir);
+    const program = ts.createProgram(sources, { ...options, noEmit: true });
+    return ts
+        .getPreEmitDiagnostics(program)
+        .map(
+            (diagnostic) =>
+                `${diagnostic.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
+        );
+};
+
 const diagnostics = (root: string, source: string, options: ts.CompilerOptions = {}) => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
@@ -1230,6 +1243,53 @@ describe("generated bindings", () => {
         expect(JSON.parse(initialized)).toEqual([true, "function"]);
     });
 
+    it.each([
+        {
+            name: "Omitted",
+            members: `<function name="get_resource" c:identifier="g_omitted_get_resource" introspectable="0">
+                       <return-value transfer-ownership="none"><type name="gint" c:type="gint"/></return-value>
+                       <parameters>
+                         <parameter name="resource" direction="out" caller-allocates="0" transfer-ownership="full">
+                           <type name="GObject.Object" c:type="GObject**"/>
+                         </parameter>
+                       </parameters>
+                     </function>`,
+        },
+        { name: "Hollow", members: "" },
+    ])("generates the $name namespace that exposes no members like GJS", async ({ name, members }) => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, `${name}-1.0.gir`),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="${name}" version="1.0" shared-library="libgobject-2.0.so.0" c:identifier-prefixes="G"
+                 c:symbol-prefixes="g">${members}</namespace>
+             </repository>`,
+        );
+        const libraries = [`${name}-1.0`];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi: { ...gi, shouldKeepSources: true } });
+        expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
+        const importPath = `@gtkx/gi/${name.toLowerCase()}`;
+        const consumer = `import * as Namespace from "${importPath}";
+            // @ts-expect-error the namespace exports nothing
+            export const getResource = Namespace.getResource;
+            console.log(JSON.stringify(Object.keys(Namespace)));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([]);
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(reference.namespaces()).toContainEqual({ name, importPath, symbols: 0, elements: 0 });
+    });
+
     it("emits sources that typecheck under the options the store compiles them with", async () => {
         using directory = createProject();
         writeFileSync(
@@ -1284,17 +1344,7 @@ describe("generated bindings", () => {
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
-        const storeDir = realpathSync(gi.storeDir);
-        const sources = ts.sys.readDirectory(storeDir, [".ts"]).filter((file) => !file.endsWith(".d.ts"));
-        const { options } = ts.convertCompilerOptionsFromJson(BASE_COMPILER_OPTIONS, storeDir);
-        const program = ts.createProgram(sources, { ...options, noEmit: true });
-        const sourceDiagnostics = ts
-            .getPreEmitDiagnostics(program)
-            .map(
-                (diagnostic) =>
-                    `${diagnostic.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
-            );
-        expect(sourceDiagnostics).toEqual([]);
+        expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
         const consumer = `import type { Dialer, Node, Sizes } from "@gtkx/gi/probe";
             declare const dialer: Dialer;
             declare const node: Node;

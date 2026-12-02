@@ -132,10 +132,6 @@ class ModuleBuilder {
         this.declarations.push(declaration.code);
     }
 
-    hasExports(): boolean {
-        return this.declaredNames.size > 0;
-    }
-
     toSource(): string {
         const sections: string[] = [];
         const importsBlock = this.imports.toSource();
@@ -150,6 +146,10 @@ class ModuleBuilder {
 
         if (this.bindings.length > 0) {
             sections.push(this.bindings.join("\n\n"));
+        }
+
+        if (this.declaredNames.size === 0) {
+            sections.push("export {};");
         }
 
         return `${sections.join("\n\n")}\n`;
