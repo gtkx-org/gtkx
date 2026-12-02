@@ -5,6 +5,7 @@ import { sourceResolveConfig } from "../../vitest.config.base.js";
 const CONTROLLED_RESTORE_TESTS = [
     "tests/react/controlled-restore.test.tsx",
     "tests/react/controlled-rows.test.tsx",
+    "tests/react/controlled-visible.test.tsx",
     "tests/react/controlled-warnings.test.tsx",
     "tests/react/default-props.test.tsx",
 ];

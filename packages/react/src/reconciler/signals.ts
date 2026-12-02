@@ -204,6 +204,7 @@ const wrapHandler =
 /**
  * Connects `handler` to `signal` under the key `prop`, reusing the native connection while the signal and object stay
  * the same. A blockable handler, the default for configured user-event signals, stays quiet while the renderer writes.
+ * With `isAfter`, the handler runs after the signal's default handler and every handler connected without it.
  */
 const connectHandler = (
     target: SignalTarget,
@@ -211,6 +212,7 @@ const connectHandler = (
     signal: string,
     handler: SignalHandler,
     isBlockable: boolean = isBlockableSignal(typeInfoFor(target.typeName), signal),
+    isAfter = false,
 ): void => {
     const existing = target.handlers.get(prop);
 
@@ -234,7 +236,7 @@ const connectHandler = (
     };
 
     record.wrapped = wrapHandler(new WeakRef(record), target.dispatch, notifyBindingFor(signal));
-    onSignal(target.object, signal, record.wrapped);
+    onSignal(target.object, signal, record.wrapped, isAfter);
     target.handlers.set(prop, record);
 };
 

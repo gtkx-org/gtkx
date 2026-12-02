@@ -432,7 +432,9 @@ describe("popovers the user dismisses", () => {
         const { rerender } = await render(<Anchored isVisible={false} />);
         await rerender(<Anchored isVisible />);
         const popover = requireObject(ref);
-        expect(popover.getVisible()).toBe(true);
+        await waitFor(() => {
+            expect(popover.getVisible()).toBe(true);
+        });
         await act(() => {
             popover.popdown();
         });

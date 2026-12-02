@@ -24,7 +24,13 @@ import {
     signalHandlerName,
 } from "../store/jsx/intrinsic-elements.js";
 import { isOmittedProp, omittedPropKeysFor, omittedPropNamesFor } from "../store/jsx/omitted-props.js";
-import { defaultPropDoc, isControlledProp, isParentOwnedProp, isReactElementProp } from "../store/jsx/props.js";
+import {
+    defaultPropDoc,
+    inheritedControlledProperties,
+    isControlledProp,
+    isParentOwnedProp,
+    isReactElementProp,
+} from "../store/jsx/props.js";
 import {
     annotationNotes,
     classMethodEntries,
@@ -129,8 +135,15 @@ const hasDescriptorFreeGetter = (accessor: ResolvedAccessor | undefined): boolea
 const hasDescriptorFreeSetter = (accessor: ResolvedAccessor | undefined): boolean =>
     accessor?.supportsDescriptorFreeAccess === true && accessor.isWritable;
 
+const elementOwner = (entry: GlibNamedClass): MemberOwner => ({
+    klass: entry.klass,
+    namespace: entry.namespace,
+    origin: undefined,
+    glibName: entry.glibName,
+});
+
 const memberOwners = (entry: GlibNamedClass, context: ElementPageContext): MemberOwner[] => [
-    { klass: entry.klass, namespace: entry.namespace, origin: undefined, glibName: entry.glibName },
+    elementOwner(entry),
     ...newlyImplementedInterfaces(
         entry.klass,
         entry.namespace,
@@ -376,7 +389,7 @@ const inheritedChildrenEntries = (
     }
 
     seen.add(children.name);
-    const owner = { klass: entry.klass, namespace: entry.namespace, origin: undefined, glibName: entry.glibName };
+    const owner = elementOwner(entry);
 
     return [handwrittenPropEntry(context, owner, children, [])];
 };
@@ -386,6 +399,10 @@ const propertyEntries = (entry: GlibNamedClass, context: ElementPageContext, see
 
     for (const owner of memberOwners(entry, context)) {
         entries.push(...ownerPropEntries(context, owner, seen, entry.glibName));
+    }
+
+    for (const [property, jsName] of inheritedControlledProperties(context.library, entry.klass, entry.namespace)) {
+        entries.push(defaultPropEntry(context, elementOwner(entry), property, jsName));
     }
 
     entries.push(...inheritedChildrenEntries(entry, context, seen));

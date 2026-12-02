@@ -2,7 +2,7 @@ import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { coerceObjectProperty, getInstanceType, signalForHandlerName, TYPE_INVALID } from "@gtkx/runtime";
+import { coerceObjectProperty, getInstanceType, onceSignal, signalForHandlerName, TYPE_INVALID } from "@gtkx/runtime";
 import { getObjectPropertyDefault } from "@gtkx/runtime/internal";
 import {
     camelCase,
@@ -29,6 +29,7 @@ import {
     typeInfoFor,
 } from "./metadata.js";
 import { type ElementNode, type SignalTarget } from "./node.js";
+import { isActivityHidden, screenWait, setActivityHidden, showOnScreen, takeActivityHidden } from "./on-screen.js";
 import {
     applyMutation,
     applyPlacement,
@@ -58,11 +59,13 @@ const REACT_RESERVED_PROPS = new Set(["children", "ref", "key"]);
 const NOTIFY_PREFIX = "onNotify";
 const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
+const VISIBLE_PROP = "visible";
 const accessibleDirty: Map<ElementNode, Props> = new Map();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
+const awaitingScreen: WeakSet<ElementNode> = new WeakSet();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -157,7 +160,7 @@ const isSkippedValueName = (name: string, info: TypeInfo, consumed: Set<string>)
     isReservedName(name, info) || consumed.has(name);
 
 const writeValue = (object: GObject.Object, name: string, value: unknown): void => {
-    if (hasSameText(object, name, value)) {
+    if (hasSameText(object, name, value) || (name === VISIBLE_PROP && value !== false && isActivityHidden(object))) {
         return;
     }
 
@@ -447,6 +450,8 @@ const discardAccessible = (node: ElementNode): void => {
 };
 
 const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
+const refusedHandlerKey = (prop: string): string => `refused:${prop}`;
+const refuse = (): boolean => true;
 
 const watchedSignals = (prop: string, { signal, range }: ControlledProp): [string, string][] => [
     [prop, signal],
@@ -456,6 +461,12 @@ const watchedSignals = (prop: string, { signal, range }: ControlledProp): [strin
 const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
     for (const [prop, controlled] of Object.entries(info.controlledProps)) {
         consumed.add(prop);
+
+        if (next[prop] === undefined) {
+            disconnectHandler(node, refusedHandlerKey(prop));
+        } else if (controlled.refusedSignal !== undefined) {
+            connectHandler(node, refusedHandlerKey(prop), controlled.refusedSignal, refuse, false, true);
+        }
 
         for (const [name, signal] of watchedSignals(prop, controlled)) {
             if (next[prop] === undefined) {
@@ -626,23 +637,109 @@ const reachableValue = (object: GObject.Object, value: unknown, { range }: Contr
     return Math.min(Math.max(Number(value), Number(Reflect.get(object, min))), Number(Reflect.get(object, max)));
 };
 
+const controlledValue = (node: ElementNode, name: string, controlled: ControlledProp): unknown =>
+    name === VISIBLE_PROP && isActivityHidden(node.object)
+        ? false
+        : reachableValue(node.object, node.props[name], controlled);
+
 const controlledValues = (node: ElementNode): [string, unknown][] =>
     Object.entries(typeInfoFor(node.typeName).controlledProps)
         .filter(([name]) => node.props[name] !== undefined)
-        .map(([name, controlled]): [string, unknown] => [
-            name,
-            reachableValue(node.object, node.props[name], controlled),
-        ]);
+        .map(([name, controlled]): [string, unknown] => [name, controlledValue(node, name, controlled)]);
 
+/**
+ * Whether writing `true` to `name`, a prop that shows something anchored to the widget, has to wait until the widget
+ * is on screen; writing `false` never waits. The element is then checked again once the widget gets there, unless
+ * the prop is no longer controlled by then.
+ */
+const isAwaitingScreen = (node: ElementNode, info: TypeInfo, change: Omit<PropDelta, "prevValue">): boolean => {
+    const { name, value } = change;
+
+    if (value !== true || !info.anchoredProps.has(name) || !(node.object instanceof Gtk.Widget)) {
+        return false;
+    }
+
+    if (awaitingScreen.has(node)) {
+        return true;
+    }
+
+    const wait = screenWait(node.object);
+
+    if (wait === null) {
+        return false;
+    }
+
+    awaitingScreen.add(node);
+    onceSignal(...wait, () => {
+        awaitingScreen.delete(node);
+
+        if (node.handlers.has(controlledHandlerKey(name))) {
+            node.dispatch(() => changedControlled.add(node));
+        }
+    });
+
+    return true;
+};
+
+const isAppliedByBehavior = (node: ElementNode, info: TypeInfo, change: PropDelta): boolean =>
+    runBehaviorUpdates(
+        node,
+        info,
+        { ...node.props, [change.name]: change.prevValue },
+        { ...node.props, [change.name]: change.value },
+    ).has(change.name);
+
+const writeControlledValue = (node: ElementNode, name: string, value: unknown): void => {
+    if (isBufferText(node, name)) {
+        const write = changedControlled.has(node) ? restoreBufferText : applyBufferText;
+        write(node.object, propText(value));
+    } else {
+        writeValue(node.object, name, value);
+    }
+};
+
+/**
+ * Hides `node` while an `Activity` boundary hides it, then applies the visibility it renders once the boundary reveals
+ * it. A `visible` an element behavior consumes, such as a popover's, is applied by that behavior. Both are renderer
+ * writes, so the handlers of the user's changes stay quiet.
+ */
+const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
+    if (isHidden) {
+        const wasVisible = Reflect.get(node.object, VISIBLE_PROP) === true;
+        writeValue(node.object, VISIBLE_PROP, false);
+        setActivityHidden(node.object, wasVisible);
+
+        return;
+    }
+
+    const wasVisible = takeActivityHidden(node.object);
+    const { visible } = node.props;
+
+    if (
+        !isAppliedByBehavior(node, typeInfoFor(node.typeName), { name: VISIBLE_PROP, value: visible, prevValue: false })
+    ) {
+        writeValue(node.object, VISIBLE_PROP, visible ?? wasVisible);
+    }
+};
+
+/**
+ * Writes the controlled props of `node` that the widget holds at another value. A prop an element behavior consumes is
+ * applied by that behavior, as when the prop changes from the widget's value to the rendered one, and a prop that
+ * shows something anchored to the widget waits until the widget is on screen.
+ */
 const settleControlledProps = (node: ElementNode): void => {
+    const info = typeInfoFor(node.typeName);
+
     for (const [name, value] of controlledValues(node)) {
-        if (Object.is(Reflect.get(node.object, name), value)) {
+        const prevValue: unknown = Reflect.get(node.object, name);
+
+        if (Object.is(prevValue, value)) {
             settleQueuedNotifies(node.object, name);
-        } else if (isBufferText(node, name)) {
-            const write = changedControlled.has(node) ? restoreBufferText : applyBufferText;
-            write(node.object, propText(value));
-        } else {
-            writeValue(node.object, name, value);
+        } else if (
+            !isAwaitingScreen(node, info, { name, value }) &&
+            !isAppliedByBehavior(node, info, { name, value, prevValue })
+        ) {
+            writeControlledValue(node, name, value);
         }
     }
 };
@@ -676,8 +773,12 @@ const handlerNameFor = (signal: string): string =>
         ? `${NOTIFY_PREFIX}${upperFirst(toCamelIdentifier(signal.slice(NOTIFY_SIGNAL_PREFIX.length)))}`
         : `on${upperFirst(toCamelIdentifier(signal))}`;
 
-const changeHandlerNames = (prop: string, { signal, reportedBy = [] }: ControlledProp): string[] => [
-    ...new Set([`${NOTIFY_PREFIX}${upperFirst(prop)}`, ...[signal, ...reportedBy].map(handlerNameFor), NOTIFY_PREFIX]),
+const changeHandlerNames = (prop: string, { signal, reportedBy = [], refusedSignal }: ControlledProp): string[] => [
+    ...new Set([
+        `${NOTIFY_PREFIX}${upperFirst(prop)}`,
+        ...[signal, ...reportedBy, ...(refusedSignal === undefined ? [] : [refusedSignal])].map(handlerNameFor),
+        NOTIFY_PREFIX,
+    ]),
 ];
 
 const editingWidget = (node: ElementNode): Gtk.Widget | null =>
@@ -710,6 +811,18 @@ const warnUnreportedProps = (node: ElementNode, info: TypeInfo): void => {
 const hasGivenProp = (names: Record<string, unknown>, props: Props): boolean =>
     Object.keys(names).some((name) => props[name] !== undefined);
 
+const writeDefaultOnScreen = (node: ElementNode, widget: Gtk.Widget, prop: string): void => {
+    queueMicrotask(() => {
+        showOnScreen(widget, () => {
+            if (node.props[prop] === undefined) {
+                applyMutation(() => {
+                    writeValue(widget, prop, true);
+                });
+            }
+        });
+    });
+};
+
 /** Whether `node` passes props that {@link mountElementProps} handles once React commits it. */
 const hasMountProps = (node: ElementNode): boolean => {
     const info = typeInfoFor(node.typeName);
@@ -725,16 +838,25 @@ const hasMountProps = (node: ElementNode): boolean => {
  * place, so a render React abandons leaves its widget alone. Each value is written even when the widget already
  * reports it, which pins values the widget otherwise picks itself, such as an unset paned position. Controlled props
  * those writes change elsewhere, such as the value of a spin button whose adjustment takes a default, return to their
- * rendered value. In development, it also warns about a prop given with its default, and about controlled props passed
- * without a handler that reports the user's change, unless the user cannot change them where they are. Objects that no
- * known widget edits, such as an adjustment, are left out of that check: the widget that uses one reports its changes.
+ * rendered value. A default an element behavior consumes, such as a popover's `defaultVisible`, is applied by that
+ * behavior, and a default of `true` for a prop that shows something anchored to the widget, such as a menu button's
+ * `defaultActive`, is written once the widget is on screen. In development, it also warns about a prop given with its
+ * default, and about controlled props passed without a handler that reports the user's change, unless the user cannot
+ * change them where they are. Objects that no known widget edits, such as an adjustment, are left out of that check:
+ * the widget that uses one reports its changes.
  */
 const mountElementProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
 
     applyMutation(() => {
         for (const [name, prop] of Object.entries(info.defaultProps)) {
-            if (node.props[name] !== undefined && node.props[prop] === undefined) {
+            if (node.props[name] === undefined || node.props[prop] !== undefined || node.behaviorProps.has(name)) {
+                continue;
+            }
+
+            if (info.anchoredProps.has(prop) && node.props[name] === true && node.object instanceof Gtk.Widget) {
+                writeDefaultOnScreen(node, node.object, prop);
+            } else {
                 writeValue(node.object, prop, node.props[name]);
                 settleQueuedNotifies(node.object, prop);
             }
@@ -761,6 +883,7 @@ const restoreControlledProps = (): void => {
 };
 
 export {
+    applyActivityVisibility,
     discardAccessible,
     flushAccessible,
     flushControlledProps,

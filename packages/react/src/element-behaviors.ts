@@ -24,6 +24,7 @@ import {
     SINGLE_CHILD_TYPES,
 } from "@gtkx/config/elements";
 import { onceSignal, type SignalHandlerId } from "@gtkx/runtime";
+import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import {
     applicationCreator,
@@ -51,6 +52,7 @@ import {
     forTypes,
     registerElements,
 } from "./reconciler/registry.js";
+import { isActivityHidden, screenWait } from "./reconciler/on-screen.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { describeElement, isDevelopment, typeNameOf, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 
@@ -591,25 +593,22 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
 
 const openPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 const waitingPopovers: WeakSet<Gtk.Popover> = new WeakSet();
+const mountedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 
 const showOnceOnScreen = (popover: Gtk.Popover): void => {
-    if (!openPopovers.has(popover) || waitingPopovers.has(popover)) {
+    if (!openPopovers.has(popover) || waitingPopovers.has(popover) || isActivityHidden(popover)) {
         return;
     }
 
     const parent = popover.getParent();
-    const clock = parent?.getMapped() === true ? parent.getFrameClock() : null;
+    const wait: [GObject.Object, string] | null = parent === null ? [popover, "notify::parent"] : screenWait(parent);
 
-    if (parent === null) {
-        showAfter(popover, popover, "notify::parent");
-    } else if (clock === null) {
-        showAfter(popover, parent, "map");
-    } else if (clock.getFrameCounter() < 0n) {
-        showAfter(popover, clock, "after-paint");
-    } else {
+    if (wait === null) {
         applyWrite("visible", () => {
             popover.setVisible(true);
         });
+    } else {
+        showAfter(popover, ...wait);
     }
 };
 
@@ -629,22 +628,34 @@ function showAfter(popover: Gtk.Popover, instance: GObject.Object, signal: strin
 
 /**
  * GTK can only show a popover whose parent's window is on screen: a popover shown without a parent crashes, and one
- * shown before its window has painted a frame never gets placed by the compositor. A popover also closes when its
- * content outgrows the size it was placed at, so it opens after the commit has applied its content.
+ * shown before the compositor has shown its window blocks the application, waiting for a placement that never comes.
+ * A popover also closes when its content outgrows the size it was placed at, so it opens after the commit has applied
+ * its content, and not while an `Activity` boundary hides it. `defaultVisible` opens it the same way when it is
+ * created. Under `future.v3ControlledRestore`, removing `visible` leaves the popover as it is.
  */
+const opensByDefault = (popover: Gtk.Popover, next: Props): boolean => {
+    const isMounting = !mountedPopovers.has(popover);
+    mountedPopovers.add(popover);
+
+    return isMounting && next.visible === undefined && next.defaultVisible === true;
+};
+
 const popoverVisibility: ElementBehavior<Gtk.Popover> = {
     update: (popover, prev, next) => {
-        if (next.visible === true && prev.visible !== true) {
+        if (opensByDefault(popover, next) || (next.visible === true && prev.visible !== true)) {
             openPopovers.add(popover);
             showAfterCommit(popover);
         } else if (next.visible !== true && prev.visible !== undefined) {
             openPopovers.delete(popover);
-            applyWrite("visible", () => {
-                popover.setVisible(false);
-            });
+
+            if (next.visible === false || !future.v3ControlledRestore) {
+                applyWrite("visible", () => {
+                    popover.setVisible(false);
+                });
+            }
         }
 
-        return ["visible"];
+        return ["visible", "defaultVisible"];
     },
 };
 

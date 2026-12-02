@@ -1,11 +1,11 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { type ElementType, type ReactNode, use, useCallback, useState } from "react";
+import { type ElementType, type ReactNode, use, useCallback } from "react";
 import { ApplicationContext } from "../hooks/use-application.js";
 import { useDismissalWatch } from "../hooks/use-dismissal.js";
+import { useLatestRef } from "../hooks/use-latest-ref.js";
 import { ParentWindowContext } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import type { Props } from "../reconciler/registry.js";
-import { applyMutation } from "../reconciler/signals.js";
 import { describeElement, typeNameOf } from "../utils/dismissal.js";
 import { createPortaledComponent } from "./portaled.js";
 
@@ -15,29 +15,21 @@ type WindowComponentProps = PresentedProps<Gtk.Window> & {
 };
 
 /**
- * Destroys the window once the commit that unmounts it has removed its content, so that content leaves a realized
- * window: libadwaita renders the thumbnail of a closing tab page with the window's renderer, which a destroyed
- * window no longer has.
+ * Presents the window on mount, and again when an `Activity` boundary reveals it, unless the app renders it with
+ * `visible={false}`, or without `visible` but with `defaultVisible={false}`, which keeps it hidden.
  */
-const destroyWindow = (window: Gtk.Window): void => {
-    queueMicrotask(() => {
-        applyMutation(() => {
-            window.destroy();
-        });
-    });
-};
-
-/** Presents the window on mount unless the app renders it with `visible={false}`, which keeps it hidden. */
 const usePresentWindow = (props: Props): ((window: Gtk.Window) => void) => {
-    const [isMountedHidden] = useState(props.visible === false);
+    const propsRef = useLatestRef(props);
 
     return useCallback(
         (window: Gtk.Window) => {
-            if (!isMountedHidden) {
+            const { visible, defaultVisible } = propsRef.current;
+
+            if ((visible ?? defaultVisible) !== false) {
                 window.present();
             }
         },
-        [isMountedHidden],
+        [propsRef],
     );
 };
 
@@ -83,7 +75,6 @@ const useWindowCloseRequests = (window: Gtk.Window | null, props: Props): Props 
 const createPresentedWindowComponent = (Component: ElementType): ((props: PresentedProps<Gtk.Window>) => ReactNode) =>
     createPresentedComponent<Gtk.Window>(Component, {
         usePresent: usePresentWindow,
-        dismiss: destroyWindow,
         useNativeProps: useWindowCloseRequests,
         wrap: (element, window) => (
             <ParentWindowContext.Provider value={window}>{element}</ParentWindowContext.Provider>

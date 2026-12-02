@@ -9,8 +9,10 @@ import {
     GtkEntry,
     GtkExpander,
     GtkLabel,
+    GtkMenuButton,
     GtkNotebook,
     GtkNotebookPage,
+    GtkPopover,
     GtkScale,
     GtkSpinButton,
     GtkStringList,
@@ -18,8 +20,10 @@ import {
     GtkTextBuffer,
     GtkTextView,
     GtkToggleButton,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
+import { rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
 import { Suspense, use } from "react";
 import { future } from "virtual:gtkx-config";
@@ -186,5 +190,100 @@ describe("a controlled prop without a change handler", () => {
         const stderr = observeStderr();
         await render(<GtkScale adjustment={<GtkAdjustment upper={100} value={50} />} onValueChanged={ignoreChange} />);
         expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe("a controlled window, popover or menu without a change handler", () => {
+    it("does not warn about a window with onCloseRequest", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkWindow title="Main">
+                <GtkWindow title="Statistics" visible onCloseRequest={() => false} />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("warns about a window without onCloseRequest", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkWindow title="Main">
+                <GtkWindow title="Statistics" visible />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expectWarned(stderr);
+    });
+
+    it("does not warn about a popover with onClosed", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkEntry>
+                <GtkPopover visible onClosed={ignoreChange}>
+                    <GtkLabel>Popover</GtkLabel>
+                </GtkPopover>
+            </GtkEntry>,
+        );
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("warns about a popover without onClosed or onNotifyVisible", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkEntry>
+                <GtkPopover visible>
+                    <GtkLabel>Popover</GtkLabel>
+                </GtkPopover>
+            </GtkEntry>,
+        );
+        expectWarned(stderr);
+    });
+
+    it("does not warn about a menu button with onNotifyActive", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkMenuButton active={false} onNotifyActive={ignoreChange}>
+                <GtkPopover>
+                    <GtkLabel>Menu</GtkLabel>
+                </GtkPopover>
+            </GtkMenuButton>,
+        );
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("warns about a menu button without onNotifyActive", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkMenuButton active={false}>
+                <GtkPopover>
+                    <GtkLabel>Menu</GtkLabel>
+                </GtkPopover>
+            </GtkMenuButton>,
+        );
+        expectWarned(stderr);
+    });
+
+    it("warns about a window given both visible and defaultVisible", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkWindow title="Main">
+                <GtkWindow title="Statistics" visible defaultVisible onCloseRequest={() => false} />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+        expect(stderr).toHaveBeenCalled();
+    });
+
+    it("warns about a menu button given both active and defaultActive", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkMenuButton active={false} defaultActive onNotifyActive={ignoreChange}>
+                <GtkPopover>
+                    <GtkLabel>Menu</GtkLabel>
+                </GtkPopover>
+            </GtkMenuButton>,
+        );
+        expect(stderr).toHaveBeenCalled();
     });
 });

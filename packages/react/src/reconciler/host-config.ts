@@ -9,6 +9,7 @@ import type { Props } from "./registry.js";
 import packageManifest from "../../package.json" with { type: "json" };
 import { ParentOwnedProp, Prop, routedPropElements } from "../components/element.js";
 import {
+    applyActivityVisibility,
     applyAdoptedProps,
     applyElementProps,
     assertPropsCanChange,
@@ -50,7 +51,7 @@ import {
     teardownPlacements,
 } from "./placement.js";
 import { isRootElement, type RootElement } from "./root-element.js";
-import { disconnectAllHandlers, scheduleQueuedNotifies } from "./signals.js";
+import { applyMutation, disconnectAllHandlers, scheduleQueuedNotifies } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
 import {
     didUpdateTextSurgically,
@@ -195,10 +196,10 @@ const hostConfig = {
         updateInstance(instance, prevProps, nextProps);
     },
     hideInstance: (instance: Instance): void => {
-        setWidgetVisible(instance, false);
+        setActivityVisibility(instance, true);
     },
-    unhideInstance: (instance: Instance, props: Props): void => {
-        setWidgetVisible(instance, props.visible !== false);
+    unhideInstance: (instance: Instance): void => {
+        setActivityVisibility(instance, false);
     },
     hideTextInstance: (): void => undefined,
     unhideTextInstance: (): void => undefined,
@@ -278,6 +279,20 @@ const dispatchEvent: Dispatch = (fn) => {
 const isRunningApplication = (object: GObject.Object): boolean =>
     object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote();
 
+/**
+ * Destroys a removed window once the commit has removed its content, so that content leaves a realized window:
+ * libadwaita renders the thumbnail of a closing tab page with the window's renderer, which a destroyed window no
+ * longer has. GTK keeps a window until it is destroyed, so this is how a window leaves the tree; hiding it, as an
+ * `Activity` boundary does, keeps it.
+ */
+const destroyWindow = (window: Gtk.Window): void => {
+    queueMicrotask(() => {
+        applyMutation(() => {
+            window.destroy();
+        });
+    });
+};
+
 const detachElement = (instance: ElementNode): void => {
     disconnectAllHandlers(instance, isRunningApplication(instance.object));
     discardAccessible(instance);
@@ -296,6 +311,10 @@ const detachElement = (instance: ElementNode): void => {
     if (instance.object instanceof Gtk.Widget) {
         releaseCssClasses(instance.object, instance);
         releaseStyle(instance.object);
+    }
+
+    if (instance.object instanceof Gtk.Window) {
+        destroyWindow(instance.object);
     }
 };
 
@@ -368,9 +387,9 @@ const getPublicInstance = (instance: Instance): object | null => {
     return instance;
 };
 
-const setWidgetVisible = (instance: Instance, isVisible: boolean): void => {
+const setActivityVisibility = (instance: Instance, isHidden: boolean): void => {
     if (instance.kind === ELEMENT_KIND && instance.object instanceof Gtk.Widget) {
-        instance.object.setVisible(isVisible);
+        applyActivityVisibility(instance, isHidden);
     }
 };
 
