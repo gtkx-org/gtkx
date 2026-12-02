@@ -101,9 +101,10 @@ const installPackages = (root: string) => {
 };
 
 /**
- * A project whose configuration enables codegen gets the GTKX packages installed as pnpm installs them, so they
- * resolve the bindings it generates. With `codegen: false`, the default, it links the workspace packages instead,
- * and `linkWorkspaceBindings` gives it the bindings they resolve.
+ * A project that generates its own bindings gets a real install layout: the GTKX packages are copied as pnpm installs
+ * them, so they and the dev runner of its own CLI import the bindings it generates. A project that does not generate,
+ * with `codegen: false`, the default, links the workspace packages and, through `linkWorkspaceBindings`, shares the
+ * workspace's store with the runner. Generate only when the test is about generation or needs the project's own store.
  */
 const createProject = (config: Record<string, unknown> = {}) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-test-"));

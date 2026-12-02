@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { stdout, stderr } from "test-console";
 import { expect, onTestFinished, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
-import type { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 const invoke = async (args: string[], selected = createCommand()) => {
     let output = "";
@@ -106,6 +106,7 @@ const callTool = async (client: Client, name: string, args: Record<string, unkno
 };
 
 const writeWidgetApp = (project: ReturnType<typeof createProject>, readyPath: string, content: string) => {
+    linkWorkspaceBindings(project.root);
     project.write("src/content.tsx", content);
     project.write(
         "src/index.tsx",

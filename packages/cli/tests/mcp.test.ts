@@ -11,7 +11,7 @@ afterEach(() => {
 
 describe("gtkx mcp", () => {
     it("summarizes widgets by their accessible name and effective sensitivity and reads boxed properties as text", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -55,7 +55,7 @@ describe("gtkx mcp", () => {
     });
 
     it("keeps the dev session up when an MCP click makes the application throw", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         const content = (shouldThrow: boolean) =>
             `import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
@@ -90,7 +90,7 @@ describe("gtkx mcp", () => {
     });
 
     it("reports a signal handler's error from an MCP click like one from a real click, but not a misused tool", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -132,7 +132,7 @@ describe("gtkx mcp", () => {
     });
 
     it("names the widget ID a pointer reaches when an MCP click targets a widget it cannot", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -164,7 +164,7 @@ describe("gtkx mcp", () => {
     });
 
     it("presses keys through MCP on a widget or the focused widget", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -233,7 +233,7 @@ describe("gtkx mcp", () => {
     });
 
     it("names the focusable ancestor when MCP keys target a widget that cannot take focus", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -302,7 +302,7 @@ describe("gtkx mcp", () => {
     });
 
     it("names modifiers MCP keys leave held and refuses to type while they are", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -339,7 +339,7 @@ describe("gtkx mcp", () => {
     });
 
     it("picks a color chooser swatch with keys through MCP and says when a click or key did nothing", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -374,7 +374,7 @@ describe("gtkx mcp", () => {
     });
 
     it("says an MCP click on the label of a check button or menu item was handled", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -428,7 +428,7 @@ describe("gtkx mcp", () => {
     });
 
     it("presses right and middle pointer buttons through MCP on the gestures listening for them", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,

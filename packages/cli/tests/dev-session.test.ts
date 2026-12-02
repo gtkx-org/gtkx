@@ -16,7 +16,8 @@ afterEach(() => {
 
 describe("gtkx dev sessions", () => {
     it("preserves arguments, configuration, translations and MCP across headless dev restarts", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "ready.txt");
         const argumentsPath = join(project.root, "arguments.json");
         const resourcesPath = join(project.root, "resources.json");
@@ -351,7 +352,7 @@ describe("gtkx dev sessions", () => {
     });
 
     it("waits once for a change after the application fails while starting", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
@@ -391,7 +392,7 @@ describe("gtkx dev sessions", () => {
     });
 
     it("points application errors in development at the source line that threw", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         writeWidgetApp(
             project,
             join(project.root, "ready.txt"),
@@ -474,7 +475,7 @@ describe("gtkx dev sessions", () => {
     });
 
     it("ends the application like Node when a native callback throws, unless the app handles it", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         const failPath = join(project.root, ".gtkx", "fail");
         const handledPath = join(project.root, "handled.txt");

@@ -23,7 +23,7 @@ import { isDeepStrictEqual, promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
-import { createPnpmWorkspace, createProject } from "./project.js";
+import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke, withSession, withMcpClient, queryWidgets } from "./invoke.js";
 
 const stringTable = ([, , size, ...rest]: [number, number, number, ...number[]]): string[] => {
@@ -1174,7 +1174,8 @@ describe("gtkx dev", () => {
     });
 
     it("outlines and picks widgets for React DevTools under gtkx dev --devtools", async () => {
-        using project = createProject({ codegen: true });
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
         await using frontend = await startDevToolsFrontend();
         vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
         frontend.open();
