@@ -1,5 +1,6 @@
 import { watch } from "chokidar";
 import { debounce, type DebouncedFunction } from "es-toolkit";
+import { once } from "node:events";
 import { basename } from "node:path";
 import { use } from "react";
 import { create } from "zustand";
@@ -129,6 +130,10 @@ const useNotesStore = create<NotesState>()((set, get) => ({
             if (signal.aborted) {
                 return;
             }
+            for (const note of list) {
+                saved.set(note.name, note.text);
+            }
+            set({ notes: new Map(list.map((note) => [note.name, note])) });
             const watcher = watch(path, {
                 ignoreInitial: true,
                 depth: 0,
@@ -142,10 +147,7 @@ const useNotesStore = create<NotesState>()((set, get) => ({
                 }
             });
             signal.addEventListener("abort", () => void watcher.close());
-            for (const note of list) {
-                saved.set(note.name, note.text);
-            }
-            set({ notes: new Map(list.map((note) => [note.name, note])) });
+            await once(watcher, "ready");
         };
 
         set({
