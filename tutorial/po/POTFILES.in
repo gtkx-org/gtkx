@@ -2,6 +2,7 @@ data/dev.gtkx.Notes.gschema.xml
 src/app.tsx
 src/components/about.tsx
 src/components/dialogs.tsx
+src/components/folder-boundary.tsx
 src/components/main-menu.tsx
 src/components/note-menu.tsx
 src/components/note-screen.tsx

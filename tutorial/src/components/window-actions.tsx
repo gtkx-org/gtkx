@@ -61,13 +61,12 @@ type WindowActionsProps = {
 };
 
 const WindowActions = ({ openName, onShowDialog }: WindowActionsProps) => {
-    const isLoaded = useNotesStore((state) => state.notes !== null);
     const { newNote, trashNote } = useNoteCommands();
     const [preview, setPreview] = useSetting(schema, "preview");
 
     return (
         <>
-            <GSimpleAction name="new-note" enabled={isLoaded} onActivate={() => void newNote()} />
+            <GSimpleAction name="new-note" onActivate={() => void newNote()} />
             <GSimpleAction
                 name="rename-note"
                 enabled={openName !== null}

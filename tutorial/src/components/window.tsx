@@ -11,6 +11,7 @@ import { defaultFolder } from "../notes/files.js";
 import { useNotesStore } from "../notes/notes-store.js";
 import { COLOR_SCHEMES, schema } from "../settings.js";
 import { type Dialog, Dialogs } from "./dialogs.js";
+import { FolderBoundary } from "./folder-boundary.js";
 import { MainMenu } from "./main-menu.js";
 import { NoteMenu, PreviewToggle } from "./note-menu.js";
 import { NoteScreen } from "./note-screen.js";
@@ -31,45 +32,49 @@ const NoteNavigation = ({ onOpenNameChange }: { onOpenNameChange: (name: string 
     useEffect(() => open(folder, (name) => showSaveError(name)), [open, folder]);
 
     return (
-        <NavigationContainer key={folder} ref={navigationRef} onReady={reportOpenName} onStateChange={reportOpenName}>
-            <Split.Navigator
-                collapseCondition="max-width: 500sp"
-                sidebarWidthFraction={0.3}
-                minSidebarWidth={220}
-                maxSidebarWidth={320}
-                contentPlaceholder={<AdwStatusPage iconName="document-edit-symbolic" title={t("No Note Selected")} />}
-            >
-                <Split.Screen
-                    name="Notes"
-                    component={NotesScreen}
-                    options={{
-                        title: t("Notes"),
-                        headerTitle: <NotesTitle />,
-                        headerStart: (
-                            <GtkButton
-                                iconName="document-new-symbolic"
-                                tooltipText={t("New Note (Ctrl+N)")}
-                                actionName="win.new-note"
-                            />
-                        ),
-                        headerEnd: <MainMenu />,
-                    }}
-                />
-                <Split.Screen
-                    name="Note"
-                    component={NoteScreen}
-                    options={({ route }) => ({
-                        title: route.params.name,
-                        headerEnd: (
-                            <>
-                                <NoteMenu />
-                                <PreviewToggle />
-                            </>
-                        ),
-                    })}
-                />
-            </Split.Navigator>
-        </NavigationContainer>
+        <FolderBoundary folder={folder}>
+            <NavigationContainer ref={navigationRef} onReady={reportOpenName} onStateChange={reportOpenName}>
+                <Split.Navigator
+                    collapseCondition="max-width: 500sp"
+                    sidebarWidthFraction={0.3}
+                    minSidebarWidth={220}
+                    maxSidebarWidth={320}
+                    contentPlaceholder={
+                        <AdwStatusPage iconName="document-edit-symbolic" title={t("No Note Selected")} />
+                    }
+                >
+                    <Split.Screen
+                        name="Notes"
+                        component={NotesScreen}
+                        options={{
+                            title: t("Notes"),
+                            headerTitle: <NotesTitle />,
+                            headerStart: (
+                                <GtkButton
+                                    iconName="document-new-symbolic"
+                                    tooltipText={t("New Note (Ctrl+N)")}
+                                    actionName="win.new-note"
+                                />
+                            ),
+                            headerEnd: <MainMenu />,
+                        }}
+                    />
+                    <Split.Screen
+                        name="Note"
+                        component={NoteScreen}
+                        options={({ route }) => ({
+                            title: route.params.name,
+                            headerEnd: (
+                                <>
+                                    <NoteMenu />
+                                    <PreviewToggle />
+                                </>
+                            ),
+                        })}
+                    />
+                </Split.Navigator>
+            </NavigationContainer>
+        </FolderBoundary>
     );
 };
 
