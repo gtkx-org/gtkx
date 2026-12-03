@@ -86,9 +86,9 @@ Configure the context through JSX before realization. `allowedApis` selects GL o
 
 ## Request another frame
 
-Changing React state does not itself repaint the GL scene. Obtain the area through its `ref` and call `queueRender()` when the scene needs drawing again.
+Changing `onRender` requests a new frame, including when a render supplies a new handler. Do not update React state from `onRender`: the update supplies a new handler, which requests another frame. If the scene changes without replacing the handler, for example through a ref, call `queueRender()` on the area obtained through its `ref`.
 
-With the default `autoRender`, GTK emits the render signal whenever the widget draws. With `autoRender={false}`, ordinary redraws reuse the previous frame; resizing the area or calling `queueRender()` requests a new one.
+With the default `autoRender`, GTK emits the render signal whenever the widget draws. With `autoRender={false}`, ordinary redraws reuse the previous frame; resizing the area, changing `onRender` or calling `queueRender()` requests a new one.
 
 For continuous animation, advance the scene and call `queueRender()` from a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html), registered while the area is mounted:
 

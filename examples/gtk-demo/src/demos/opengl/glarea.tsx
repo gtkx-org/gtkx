@@ -25,7 +25,6 @@ type RenderGLAreaArgs = {
 };
 
 type UseGLAreaHandlersArgs = {
-    glAreaRef: React.RefObject<Gtk.GLArea | null>;
     glStateRef: React.RefObject<GLState | null>;
     rotationX: number;
     rotationY: number;
@@ -190,7 +189,7 @@ const AxisScale = ({ label, onValueChanged }: { label: string; onValueChanged: (
 };
 
 const useGLAreaHandlers = (args: UseGLAreaHandlersArgs) => {
-    const { glAreaRef, glStateRef, rotationX, rotationY, rotationZ } = args;
+    const { glStateRef, rotationX, rotationY, rotationZ } = args;
 
     const handleRealize = (area: Gtk.GLArea) => {
         realizeGLArea(area, glStateRef);
@@ -202,21 +201,15 @@ const useGLAreaHandlers = (args: UseGLAreaHandlersArgs) => {
 
     const renderFrame = (): EventResult => renderGLArea({ glStateRef, rotationX, rotationY, rotationZ });
 
-    const createAxisHandler = (axisSetter: (v: number) => void) => (value: number) => {
-        axisSetter(value);
-        glAreaRef.current?.queueRender();
-    };
-
-    return { handleRealize, handleUnrealize, renderFrame, createAxisHandler };
+    return { handleRealize, handleUnrealize, renderFrame };
 };
 
 function GLAreaDemo({ onClose }: DemoProps) {
-    const glAreaRef = useRef<Gtk.GLArea | null>(null);
     const glStateRef = useRef<GLState | null>(null);
     const [rotationX, setRotationX] = useState(0);
     const [rotationY, setRotationY] = useState(0);
     const [rotationZ, setRotationZ] = useState(0);
-    const handlers = useGLAreaHandlers({ glAreaRef, glStateRef, rotationX, rotationY, rotationZ });
+    const handlers = useGLAreaHandlers({ glStateRef, rotationX, rotationY, rotationZ });
 
     return (
         <GtkBox
@@ -232,7 +225,6 @@ function GLAreaDemo({ onClose }: DemoProps) {
             <GtkGLArea
                 name="gl-area"
                 accessibleLabel="Rotating triangle"
-                ref={glAreaRef}
                 vexpand
                 hexpand
                 widthRequest={100}
@@ -244,9 +236,9 @@ function GLAreaDemo({ onClose }: DemoProps) {
                 }}
             />
             <GtkBox orientation={Gtk.Orientation.VERTICAL} spacing={8}>
-                <AxisScale label="X axis" onValueChanged={handlers.createAxisHandler(setRotationX)} />
-                <AxisScale label="Y axis" onValueChanged={handlers.createAxisHandler(setRotationY)} />
-                <AxisScale label="Z axis" onValueChanged={handlers.createAxisHandler(setRotationZ)} />
+                <AxisScale label="X axis" onValueChanged={setRotationX} />
+                <AxisScale label="Y axis" onValueChanged={setRotationY} />
+                <AxisScale label="Z axis" onValueChanged={setRotationZ} />
                 <GtkButton label="Quit" hexpand onClicked={onClose} />
             </GtkBox>
         </GtkBox>
