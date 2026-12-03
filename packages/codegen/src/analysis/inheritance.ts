@@ -4,6 +4,7 @@ import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { GirParameter } from "../gir/parameter.js";
 import type { GirProperty } from "../gir/property.js";
+import type { GirRecord } from "../gir/record.js";
 import type { TypeId } from "../gir/type-id.js";
 import type { ModuleContext } from "../writer/context.js";
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../gir/ancestry.js";
@@ -369,13 +370,23 @@ const collectInheritedMethods = (context: ModuleContext, klass: GirClass): Inher
         }
     }
 
+    const typeInstance = context.library.resolveType("GObject", "TypeInstance");
+
+    if (typeInstance?.kind === "record") {
+        absorbInheritedMethods(context, typeInstance.value, accumulator);
+    }
+
     return accumulator;
 };
 
-const absorbInheritedMethods = (context: ModuleContext, klass: GirClass, accumulator: InheritedMethods): void => {
-    const scope = instanceScope(klass.name, klass);
+const absorbInheritedMethods = (
+    context: ModuleContext,
+    owner: GirClass | GirRecord,
+    accumulator: InheritedMethods,
+): void => {
+    const scope = instanceScope(owner.name, owner);
 
-    for (const method of klass.methods) {
+    for (const method of owner.methods) {
         if (!isEmittableCallable(context, method)) {
             continue;
         }
