@@ -10,7 +10,7 @@ thread_local! {
     static NODE_ENV: Cell<sys::napi_env> = const { Cell::new(std::ptr::null_mut()) };
     static ASYNC_CONTEXT: Cell<sys::napi_async_context> = const { Cell::new(std::ptr::null_mut()) };
     static RESOURCE_REF: Cell<sys::napi_ref> = const { Cell::new(std::ptr::null_mut()) };
-    static CLEANUP_HOOKS_OUTLIVE_V8: Cell<bool> = const { Cell::new(false) };
+    static ASYNC_DESTROY_ABORTS_IN_CLEANUP: Cell<bool> = const { Cell::new(false) };
 }
 
 fn check(status: sys::napi_status, what: &str) -> napi::Result<()> {
@@ -66,11 +66,11 @@ pub fn install(env: Env) -> napi::Result<()> {
         return Ok(());
     }
 
-    let cleanup_hooks_outlive_v8 = env.get_global()?.has_named_property("Deno")?;
+    let async_destroy_aborts_in_cleanup = env.get_global()?.has_named_property("Deno")?;
     let raw = env.raw();
     unsafe { install_dispatch_context(raw) }?;
     NODE_ENV.set(raw);
-    CLEANUP_HOOKS_OUTLIVE_V8.set(cleanup_hooks_outlive_v8);
+    ASYNC_DESTROY_ABORTS_IN_CLEANUP.set(async_destroy_aborts_in_cleanup);
 
     // Registered before the runloop's own hook and therefore, since Node drains them
     // last-registered-first, run after it: nothing may reach the async context or the resource
@@ -93,16 +93,17 @@ fn uninstall() {
     crate::value::wrapper::retire_borrows();
     let async_context = ASYNC_CONTEXT.replace(std::ptr::null_mut());
     let resource_ref = RESOURCE_REF.replace(std::ptr::null_mut());
-    // TODO: Deno runs Node-API cleanup hooks after V8 has shut down, where these calls abort the
-    // process (https://github.com/gtkx-org/gtkx/issues/1094). Remove the check once Deno runs
-    // cleanup hooks while V8 is still alive.
-    if !CLEANUP_HOOKS_OUTLIVE_V8.get() {
-        // SAFETY: `raw` is this thread's environment, which created the context and reference that
-        // were just taken out of their slots, so each is released once.
-        unsafe {
+    // SAFETY: `raw` is this thread's environment, which created the context and reference that
+    // were just taken out of their slots, so each is released once.
+    unsafe {
+        // TODO: Deno's `napi_async_destroy` calls into JavaScript, which aborts the process inside
+        // a cleanup hook, where no handle scope is open
+        // (https://github.com/gtkx-org/gtkx/issues/1094). Remove the check once a Deno release
+        // can destroy an async context from a cleanup hook.
+        if !ASYNC_DESTROY_ABORTS_IN_CLEANUP.get() {
             sys::napi_async_destroy(raw, async_context);
-            sys::napi_delete_reference(raw, resource_ref);
         }
+        sys::napi_delete_reference(raw, resource_ref);
     }
     NODE_ENV.set(std::ptr::null_mut());
 }
