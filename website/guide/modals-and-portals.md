@@ -93,6 +93,20 @@ The tutorial builds dialogs in [Mount the dialogs](/tutorial/actions-menus-short
 
 Libadwaita cannot remove these entries. Each array becomes fixed when its first nonempty value is applied; equivalent arrays on later renders are accepted, and a different one throws. To change or remove a populated list, give the dialog a new React `key`. Legal-section copyright and custom license text accept Pango markup, so escape externally supplied plain text with `GLib.markupEscapeText`.
 
+## Popovers
+
+A `GtkPopover` rendered as a child of a widget is anchored to that widget. Open it with `visible`, or with `defaultVisible` when it only starts open. A `GtkMenuButton` opens its popover with `active` or `defaultActive`:
+
+```tsx
+<GtkButton label="Details" onClicked={() => setOpen(true)}>
+    <GtkPopover visible={open} onClosed={() => setOpen(false)}>
+        <GtkLabel>Button details</GtkLabel>
+    </GtkPopover>
+</GtkButton>
+```
+
+GTKX applies these props once the window has painted a frame, so a popover can be open from the first render. A direct call to `popup()` or `setVisible(true)` on the popover does not wait. GTK blocks until the compositor answers a popup, and some compositors, sway among them, never answer one for a window they have not shown yet: the popup does not appear, timers stop firing and the window stops repainting. Call `popup()` only from something that happens once the window is on screen, such as a click.
+
 ## Closing
 
 The app decides what is open by what it renders. A close button, Escape, a gesture or the window manager only asks to close, and the app answers by rendering something else. Until it answers, GTKX keeps the native state matching React as far as the toolkit allows:
