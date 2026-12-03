@@ -11,7 +11,7 @@ type SearchWorker = {
     indexed: Map<string, string>;
 };
 
-const useSearchWorker = (
+export const useSearchWorker = (
     notes: ReadonlyMap<string, Note>,
     query: string,
 ): ReadonlySet<string> | null => {
@@ -92,5 +92,3 @@ const useSearchWorker = (
 
     return query === "" ? null : result;
 };
-
-export { useSearchWorker };

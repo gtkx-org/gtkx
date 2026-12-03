@@ -41,12 +41,8 @@ const NotesApplication = () => {
     );
 };
 
-function App() {
-    return (
-        <SettingsProvider schema={schema}>
-            <NotesApplication />
-        </SettingsProvider>
-    );
-}
-
-export { App };
+export const App = () => (
+    <SettingsProvider schema={schema}>
+        <NotesApplication />
+    </SettingsProvider>
+);

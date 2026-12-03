@@ -10,7 +10,7 @@ const markdown = GtkSource.LanguageManager.getDefault().getLanguage("markdown");
 
 type NoteEditorProps = { text: string; onChange: (text: string) => void };
 
-const NoteEditor = ({ text, onChange }: NoteEditorProps) => {
+export const NoteEditor = ({ text, onChange }: NoteEditorProps) => {
     const { t } = useTranslation();
     const isDark = useProperty(Adw.StyleManager.getDefault(), "dark");
     const styleScheme = GtkSource.StyleSchemeManager.getDefault().getScheme(
@@ -46,5 +46,3 @@ const NoteEditor = ({ text, onChange }: NoteEditorProps) => {
         </GtkScrolledWindow>
     );
 };
-
-export { NoteEditor };

@@ -45,7 +45,7 @@ data/icons/hicolor/symbolic/apps/dev.gtkx.Notes-symbolic.svg
 
 The About dialog shows the icon and the version. `virtual:gtkx-config` is a module GTKX generates from `gtkx.config.ts`, and its `applicationId` names the icon; the version is read from `package.json`:
 
-<<< @/figures/tutorial/packaging/src/components/about.tsx{4-5,14-15} [src/components/about.tsx]
+<<< @/figures/tutorial/packaging/src/dialogs/about.tsx{4-5,14-15} [src/dialogs/about.tsx]
 
 `screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial/assets). Software centers download each one over the network, so the metadata gives its URL: the file's path under `screenshotBaseUrl`. Without `screenshotBaseUrl`, GTKX builds the URL from the project's GitHub or GitLab remote and default branch; Notes points at the copies in the GTKX repository. Push the screenshots before you publish a package.
 
@@ -93,5 +93,5 @@ Open the main menu and choose **About Notes**.
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-packaging-light.png" width="720" height="480" loading="lazy" alt="The Notes window with the About dialog open: the yellow Notes icon with a Markdown heading mark, the name Notes, the developer GTKX, the version 1.0.0, and Details and Report an Issue rows." />
     <img class="result-dark" src="/figures/tutorial-packaging-dark.png" width="720" height="480" loading="lazy" alt="The Notes window with the About dialog open in the dark style: the yellow Notes icon with a Markdown heading mark, the name Notes, the developer GTKX, the version 1.0.0, and Details and Report an Issue rows." />
-    <figcaption>Captured from <a href="#icons-and-screenshots"><code>src/components/about.tsx</code></a> above, after choosing About Notes.</figcaption>
+    <figcaption>Captured from <a href="#icons-and-screenshots"><code>src/dialogs/about.tsx</code></a> above, after choosing About Notes.</figcaption>
 </figure>

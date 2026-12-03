@@ -17,7 +17,7 @@ npm install --save-dev @types/write-file-atomic
 
 `files.ts` gains `writeNote`, which saves a note's text with write-file-atomic, and `readNote` returns `null` for a file that no longer exists, which is how the watcher learns that a note was deleted:
 
-<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{4,21-25,28-41,57-60} [src/notes/files.ts]
+<<< @/figures/tutorial/saving-and-watching/src/notes/files.ts{4,16,21-25,27-44,60-64} [src/notes/files.ts]
 
 - `writeFileAtomic` writes the text to a temporary file beside the note, named after it with a number added, such as `Groceries.md.2669376862`, then renames it over the note, so the file holds either the old text or the new one, never part of it.
 - Writes of the same file wait for each other and run in the order they started. Writes of different notes run side by side.
@@ -31,7 +31,7 @@ The editor reports each change to its buffer:
 
 The note screen passes each change to the store's `edit` action:
 
-<<< @/figures/tutorial/saving-and-watching/src/components/note-screen.tsx{6,11,24-30} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/saving-and-watching/src/screens/note-screen.tsx{6,13,26-32} [src/screens/note-screen.tsx]
 
 ## Watch the folder
 

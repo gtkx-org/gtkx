@@ -122,7 +122,7 @@ type MarkdownPreviewProps = {
     onActivateLink?: (uri: string) => boolean;
 };
 
-const MarkdownPreview = ({ note, onActivateLink = () => false }: MarkdownPreviewProps) => {
+export const MarkdownPreview = ({ note, onActivateLink = () => false }: MarkdownPreviewProps) => {
     const { t } = useTranslation();
 
     return (
@@ -155,5 +155,3 @@ const MarkdownPreview = ({ note, onActivateLink = () => false }: MarkdownPreview
         </GtkScrolledWindow>
     );
 };
-
-export { MarkdownPreview };

@@ -20,7 +20,7 @@ A command that a menu item, a button and a key all run is a GIO action: a named 
 
 New Note writes an empty `Untitled.md` and opens it. `createNote`, in `src/notes/files.ts`, tries `Untitled`, then `Untitled 2`, `Untitled 3` and so on:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/files.ts{2,71-92,94} [src/notes/files.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/notes/files.ts{2,77-97} [src/notes/files.ts]
 
 - The `wx` [flag](https://nodejs.org/api/fs.html#file-system-flags) makes `writeFile` fail with `EEXIST` when the file already exists instead of replacing it, so a new note never overwrites another, even one that another program created a moment before. Checking for the file and then writing it would leave a gap for that to happen.
 - `isTaken` recognizes that error and moves on to the next name. Any other error, such as a folder the app can't write to, ends the loop and reaches the toast.
@@ -35,7 +35,7 @@ The store's `create` action adds the note to the list at once and records its te
 
 An action runs outside any screen, so it has no screen's `navigation` prop to open the note with. `src/navigation.ts` creates a navigation container ref, which the window passes to `NavigationContainer` below, and `openNote` navigates through it:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/navigation.ts{1-5,14-15,29-33} [src/navigation.ts]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/navigation.ts{1-5,14-15,29-31} [src/navigation.ts]
 
 See React Navigation's [Navigation ref](https://reactnavigation.org/docs/navigation-ref).
 
@@ -60,9 +60,9 @@ The window moves from `src/app.tsx` into `src/components/window.tsx`, and its si
 - The tooltips name each button's key, since a header bar button has nowhere else to show it.
 - `Window` keeps the `preview` state, which `WindowActions` and `NoteNavigation` share, and the `dialog` state for [Mount the dialogs](#mount-the-dialogs).
 
-`NotesTitle`, in `src/components/notes-screen.tsx`, shows the note count under the title, and the empty folder's status page gets a New Note button:
+`NotesTitle`, in `src/screens/notes-screen.tsx`, shows the note count under the title, and the empty folder's status page gets a New Note button:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/notes-screen.tsx{5,8,98-108,128-135,212} [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/screens/notes-screen.tsx{5,8,98-108,128-135} [src/screens/notes-screen.tsx]
 
 - [`AdwWindowTitle`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.WindowTitle.html) shows a title with a subtitle under it. `NotesTitle` reads the count with `useNotes`, so the header waits for the folder with the rest of the window.
 - `NotesTitle` selects only the number of notes, so it re-renders when a note is added or removed, not on every edit.
@@ -73,15 +73,15 @@ The window moves from `src/app.tsx` into `src/components/window.tsx`, and its si
 
 `actionAccels` on the application element binds keys to actions by their prefixed names. The application element declares `quit` in its own `actions` prop, so its name is `app.quit`. `src/app.tsx` now holds only the application element:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/app.tsx{1-2,4,8-23} [src/app.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/app.tsx{1-2,4,6-24} [src/app.tsx]
 
 - Ctrl+N, Ctrl+? and Ctrl+Q are the [standard GNOME keys](https://developer.gnome.org/hig/reference/keyboard.html) for New, Keyboard Shortcuts and Quit. `<Control>question` is GTK's name for Ctrl+?.
 - A key for a `win.` action works in every window that has the action. Menus read the same table and show each key beside its item. See [Keyboard accelerators](/guide/actions#keyboard-accelerators).
 - `quit()` from `@gtkx/react` ends the app, as closing the window does.
 
-`src/components/shortcuts.tsx` lists the keys in an `AdwShortcutsDialog`:
+`src/dialogs/shortcuts.tsx` lists the keys in an `AdwShortcutsDialog`:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/shortcuts.tsx [src/components/shortcuts.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/dialogs/shortcuts.tsx [src/dialogs/shortcuts.tsx]
 
 - An item with an `actionName` shows that action's keys from `actionAccels`, so changing a key in `src/app.tsx` updates the dialog too.
 - Ctrl+F belongs to no action: the `FocusShortcut` controller from [Focus search with Ctrl+F](/tutorial/search-in-a-worker#focus-search-with-ctrl-f) handles it. Its item names the keys with `accelerator`.
@@ -89,11 +89,11 @@ The window moves from `src/app.tsx` into `src/components/window.tsx`, and its si
 
 ## Mount the dialogs
 
-Which dialog is open is React state. `Window` keeps a `dialog` value that the Keyboard Shortcuts and About actions set, and `src/components/dialogs.tsx` renders the matching dialog:
+Which dialog is open is React state. `Window` keeps a `dialog` value that the Keyboard Shortcuts and About actions set, and `src/dialogs/dialogs.tsx` renders the matching dialog:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/dialogs.tsx [src/components/dialogs.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/dialogs/dialogs.tsx [src/dialogs/dialogs.tsx]
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/about.tsx [src/components/about.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/dialogs/about.tsx [src/dialogs/about.tsx]
 
 - A dialog presents itself over the window when it mounts and closes when it unmounts. Its close button and Escape call `onClosed`, which sets `dialog` back to `none`. Without `onClosed` the dialog would stay open. See [Dialogs](/guide/modals-and-portals#dialogs).
 - `Dialog` is a union keyed by `kind`, so a dialog can carry data: [Rename, Trash, and Undo](/tutorial/trash-and-toasts) adds one that carries the name of the note to rename.

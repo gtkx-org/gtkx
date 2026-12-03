@@ -28,7 +28,7 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 `SettingsProvider` from `@gtkx/react` wraps the application in `src/app.tsx`. It owns the schema's `Gio.Settings` instance and renders its children once the instance exists. See [The settings instance](/guide/native-state#the-settings-instance). The application element moves into `NotesApplication`, below the provider, where it reads the color scheme and sets it on the application's style manager. Ctrl+, runs the `win.preferences` action from [The preferences dialog](#the-preferences-dialog), the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html)'s shortcut for Preferences:
 
-<<< @/figures/tutorial/preferences-and-theming/src/app.tsx{1,3,5,7-8,12-16,24-27,39,41-47} [src/app.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/app.tsx{1,3,5,7-8,12-16,24-27,39,41-45} [src/app.tsx]
 
 - `NotesApplication` reads `color-scheme` with `useSetting`. The hook takes the schema and a key, finds the instance in the provider above, and re-renders when the key changes. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
 - The application creates and keeps its [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html), so the `styleManager` prop takes an `AdwStyleManager` element that sets props on that object instead of creating one. See [Objects a parent owns](/guide/jsx-elements#objects-a-parent-owns).
@@ -38,7 +38,7 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 The window saves its size, and the navigation opens the folder the settings name:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,7,12,21,24,26,95,105,114,117-128,133,138,141} [src/components/window.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,7,15,21,24,26,95,105,114-115,118-129,134,139,142} [src/components/window.tsx]
 
 - `NoteNavigation` reads `folder` with `useSetting`, and falls back to the default folder while the key is empty.
 - The `useBindSetting` calls keep `window-width` and `window-height` in step with the window's `defaultWidth` and `defaultHeight`, which GTK updates as the window is resized. They replace the fixed 720 by 480 from [Two screens in a split view](/tutorial/the-note-editor#two-screens-in-a-split-view): the window opens at the size it had when it closed, and at 960 by 640 the first time. GNOME's [Saving and Loading Window State](https://developer.gnome.org/documentation/tutorials/save-state.html) describes the same bind. See [Binding a key to a property](/guide/native-state#binding-a-key-to-a-property).
@@ -66,9 +66,9 @@ The button runs `win.preferences` from [The preferences dialog](#the-preferences
 
 The preview state moves from the window to the `preview` key, so a note opens the way the last one was shown, even after a restart. `NoteScreen` and the `preview` action read the key with `useSetting`:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/note-screen.tsx{6,12,14,16,20} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/screens/note-screen.tsx{6,12,14,16,20} [src/screens/note-screen.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{4,7,24-28,31,35,46,56,60,62,65,91,93-96} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window-actions.tsx{4,8,24-28,31,35,46,56,60,62,65,91,93-96} [src/components/window-actions.tsx]
 
 - `onStateChange` writes the key instead of the window's state, and the toggle button follows the action as before.
 - With no state left to pass down, `NoteScreen` becomes the screen's `component` instead of a render callback, which keeps the optimizations that React Navigation [drops for render callbacks](https://reactnavigation.org/docs/hello-react-navigation/#passing-additional-data).
@@ -81,15 +81,15 @@ The `win.preferences` action shows the preferences dialog. The main menu and the
 
 <<< @/figures/tutorial/preferences-and-theming/src/components/main-menu.tsx{26-29} [src/components/main-menu.tsx]
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/shortcuts.tsx{17-20} [src/components/shortcuts.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/dialogs/shortcuts.tsx{17-20} [src/dialogs/shortcuts.tsx]
 
 The `Dialog` union gains a `preferences` kind:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/dialogs.tsx{2,10,26-28} [src/components/dialogs.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/dialogs/dialogs.tsx{2,10,26-28} [src/dialogs/dialogs.tsx]
 
-`src/components/preferences.tsx` holds the dialog:
+`src/dialogs/preferences.tsx` holds the dialog:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/preferences.tsx [src/components/preferences.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/dialogs/preferences.tsx [src/dialogs/preferences.tsx]
 
 - [`AdwPreferencesDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.PreferencesDialog.html) holds pages of grouped rows. Notes has one page, with an Appearance group and a Storage group. `onClosed` clears the dialog state, as for the other dialogs. See [Dialogs](/guide/modals-and-portals#dialogs).
 - `ComboRow` from `@gtkx/components` renders the Style row. `selectedId` shows the key's value, and `onSelectionChanged` writes the chosen one, which the application's style manager then follows. The row takes its ID type from the items, so the ID arrives as `ColorScheme | null`, and it is `null` only for a row without items. See [DropDown](/guide/components#dropdown).
@@ -98,7 +98,7 @@ The `Dialog` union gains a `preferences` kind:
 - Once a folder is chosen, a second button sets the key back to empty, which returns to the default folder.
 - The row's subtitle shows the folder in use. `displayFolder`, a new function in `src/notes/files.ts`, writes the home folder as `~`:
 
-<<< @/figures/tutorial/preferences-and-theming/src/notes/files.ts{25-30,149} [src/notes/files.ts]
+<<< @/figures/tutorial/preferences-and-theming/src/notes/files.ts{25-30} [src/notes/files.ts]
 
 ## Run it
 
@@ -107,5 +107,5 @@ Open Preferences with Ctrl+, and choose Dark: the window turns dark at once. Cho
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-preferences-and-theming-light.png" width="720" height="480" loading="lazy" alt="The Notes window with the Preferences dialog open: an Appearance group with a Style row set to Light, and a Storage group with a Notes Folder row showing ~/Notes and a folder button." />
     <img class="result-dark" src="/figures/tutorial-preferences-and-theming-dark.png" width="720" height="480" loading="lazy" alt="The Notes window with the Preferences dialog open: an Appearance group with a Style row set to Dark, and a Storage group with a Notes Folder row showing ~/Notes and a folder button." />
-    <figcaption>Captured from <a href="#the-preferences-dialog"><code>src/components/preferences.tsx</code></a> above, opened from the main menu.</figcaption>
+    <figcaption>Captured from <a href="#the-preferences-dialog"><code>src/dialogs/preferences.tsx</code></a> above, opened from the main menu.</figcaption>
 </figure>

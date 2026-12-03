@@ -48,9 +48,9 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 
 ## Switch between editor and preview
 
-The note screen, `src/components/note-screen.tsx`, puts the editor and the preview in a [`GtkStack`](https://docs.gtk.org/gtk4/class.Stack.html), which shows one child at a time:
+The note screen, `src/screens/note-screen.tsx`, puts the editor and the preview in a [`GtkStack`](https://docs.gtk.org/gtk4/class.Stack.html), which shows one child at a time:
 
-<<< @/figures/tutorial/the-markdown-preview/src/components/note-screen.tsx{1,4,8,10,12-16,23-31,43-57} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/the-markdown-preview/src/screens/note-screen.tsx{1,4,8,10,12-16,23-31,43-57} [src/screens/note-screen.tsx]
 
 - Each child sits in a [`GtkStackPage`](/guide/components#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`. The crossfade animates the switch.
 - Both pages stay mounted, so the editor keeps its cursor and undo history while the preview shows, and the preview follows every edit.
@@ -68,7 +68,7 @@ The toggle button that sets `preview` belongs in the note's header bar, which th
 
 Website relaunch links to another note with `[kickoff](<Meeting notes.md>)`. A link like that should open the note in the app. `src/notes/files.ts` gains `linkedNoteName`, which turns a link into a note name:
 
-<<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31,71-78} [src/notes/files.ts]
+<<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31} [src/notes/files.ts]
 
 - [`GLib.Uri.peekScheme`](https://docs.gtk.org/glib/type_func.Uri.peek_scheme.html) returns `null` for a relative link, one without a scheme such as `https:`.
 - [`GLib.Uri.unescapeString`](https://docs.gtk.org/glib/type_func.Uri.unescape_string.html) decodes escapes such as `%20`, and returns `null` when the link escapes a `/`.

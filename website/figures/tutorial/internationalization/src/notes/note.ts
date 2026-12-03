@@ -7,7 +7,7 @@ import { EXIT, visit } from "unist-util-visit";
 import { parseDocument } from "yaml";
 import { z } from "zod";
 
-type Note = {
+export type Note = {
     name: string;
     text: string;
     modified: number;
@@ -65,7 +65,7 @@ const excerptOf = (tree: Root): string => {
     return excerpt;
 };
 
-const toNote = (name: string, text: string, modified: number): Note => {
+export const toNote = (name: string, text: string, modified: number): Note => {
     const tree = fromMarkdown(text, {
         extensions: [frontmatter()],
         mdastExtensions: [frontmatterFromMarkdown()],
@@ -80,5 +80,3 @@ const toNote = (name: string, text: string, modified: number): Note => {
         excerpt: excerptOf(tree),
     };
 };
-
-export { type Note, toNote };

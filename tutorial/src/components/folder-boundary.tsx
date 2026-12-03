@@ -36,7 +36,7 @@ const FolderError = ({ error }: FallbackProps) => {
     );
 };
 
-const FolderBoundary = ({ folder, children }: { folder: string; children: ReactNode }) => {
+export const FolderBoundary = ({ folder, children }: { folder: string; children: ReactNode }) => {
     const isOpen = useNotesStore((state) => state.folder?.path === folder);
 
     if (!isOpen) {
@@ -49,5 +49,3 @@ const FolderBoundary = ({ folder, children }: { folder: string; children: ReactN
         </ErrorBoundary>
     );
 };
-
-export { FolderBoundary };

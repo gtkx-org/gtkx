@@ -8,7 +8,7 @@ import type { IndexedNote, SearchFunctions } from "./search-worker.js";
 
 type SearchWorker = { rpc: BirpcReturn<SearchFunctions>; indexed: Map<string, string> };
 
-const useSearchWorker = (notes: ReadonlyMap<string, Note>, query: string): ReadonlySet<string> | null => {
+export const useSearchWorker = (notes: ReadonlyMap<string, Note>, query: string): ReadonlySet<string> | null => {
     const { t } = useTranslation();
     const { show } = useToast();
     const worker = useRef<SearchWorker | null>(null);
@@ -80,5 +80,3 @@ const useSearchWorker = (notes: ReadonlyMap<string, Note>, query: string): Reado
 
     return query === "" ? null : result;
 };
-
-export { useSearchWorker };

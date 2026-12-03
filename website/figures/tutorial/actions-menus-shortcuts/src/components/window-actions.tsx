@@ -1,9 +1,9 @@
 import { StatefulAction, useToast } from "@gtkx/components";
 import { useTranslation } from "@gtkx/i18n";
 import { GSimpleAction } from "@gtkx/jsx/gio";
+import type { Dialog } from "../dialogs/dialogs.js";
 import { openNote } from "../navigation.js";
 import { useNotesStore } from "../notes/notes-store.js";
-import type { Dialog } from "./dialogs.js";
 
 const message = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
@@ -32,7 +32,7 @@ type WindowActionsProps = {
     onShowDialog: (dialog: Dialog) => void;
 };
 
-const WindowActions = ({
+export const WindowActions = ({
     preview,
     onPreviewChange,
     onShowDialog,
@@ -58,5 +58,3 @@ const WindowActions = ({
         </>
     );
 };
-
-export { WindowActions };

@@ -7,19 +7,19 @@ import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
 
-const defaultFolder = (): string =>
+export const defaultFolder = (): string =>
     join(GLib.getUserSpecialDir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) ?? GLib.getHomeDir(), "Notes");
 
-const displayFolder = (path: string): string => {
+export const displayFolder = (path: string): string => {
     const home = GLib.getHomeDir();
 
     return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 };
 
-const noteName = (fileName: string): string | null =>
+export const noteName = (fileName: string): string | null =>
     fileName.endsWith(EXTENSION) && !fileName.startsWith(".") ? fileName.slice(0, -EXTENSION.length) : null;
 
-const linkedNoteName = (uri: string): string | null => {
+export const linkedNoteName = (uri: string): string | null => {
     const fileName = GLib.Uri.peekScheme(uri) === null ? GLib.Uri.unescapeString(uri, "/") : null;
 
     return fileName === null || fileName.includes("/") ? null : noteName(fileName);
@@ -29,7 +29,7 @@ const notePath = (folder: string, name: string): string => join(folder, `${name}
 
 const isMissing = (error: unknown): boolean => error instanceof Error && "code" in error && error.code === "ENOENT";
 
-const readNote = async (folder: string, name: string): Promise<Note | null> => {
+export const readNote = async (folder: string, name: string): Promise<Note | null> => {
     const path = notePath(folder, name);
     try {
         const info = await stat(path);
@@ -47,7 +47,7 @@ const readNote = async (folder: string, name: string): Promise<Note | null> => {
     }
 };
 
-const readNotes = async (folder: string): Promise<Note[]> => {
+export const readNotes = async (folder: string): Promise<Note[]> => {
     await mkdir(folder, { recursive: true });
     const names = (await readdir(folder)).map(noteName).filter((name) => name !== null);
     const notes = await Promise.all(names.map((name) => readNote(folder, name)));
@@ -55,7 +55,7 @@ const readNotes = async (folder: string): Promise<Note[]> => {
     return notes.filter((note) => note !== null);
 };
 
-const writeNote = (folder: string, name: string, text: string): Promise<void> =>
+export const writeNote = (folder: string, name: string, text: string): Promise<void> =>
     writeFileAtomic(notePath(folder, name), text);
 
 const exists = async (path: string): Promise<boolean> => {
@@ -72,7 +72,7 @@ const exists = async (path: string): Promise<boolean> => {
     }
 };
 
-const renameNote = async (folder: string, from: string, to: string): Promise<void> => {
+export const renameNote = async (folder: string, from: string, to: string): Promise<void> => {
     const target = notePath(folder, to);
     if (await exists(target)) {
         throw new Error(`${target} already exists`);
@@ -80,16 +80,16 @@ const renameNote = async (folder: string, from: string, to: string): Promise<voi
     await rename(notePath(folder, from), target);
 };
 
-const trashNote = async (folder: string, name: string): Promise<void> => {
+export const trashNote = async (folder: string, name: string): Promise<void> => {
     await Gio.File.newForPath(notePath(folder, name)).trashAsync(GLib.PRIORITY_DEFAULT);
 };
 
-const isValidName = (name: string): boolean =>
+export const isValidName = (name: string): boolean =>
     name.trim() === name && name !== "" && !name.startsWith(".") && !name.includes("/");
 
 const isTaken = (error: unknown): boolean => error instanceof Error && "code" in error && error.code === "EEXIST";
 
-const createNote = async (folder: string, base: string, text: string): Promise<string> => {
+export const createNote = async (folder: string, base: string, text: string): Promise<string> => {
     for (let number = 1; ; number++) {
         const name = number === 1 ? base : `${base} ${number}`;
         try {
@@ -102,18 +102,4 @@ const createNote = async (folder: string, base: string, text: string): Promise<s
             }
         }
     }
-};
-
-export {
-    createNote,
-    defaultFolder,
-    displayFolder,
-    isValidName,
-    linkedNoteName,
-    noteName,
-    readNote,
-    readNotes,
-    renameNote,
-    trashNote,
-    writeNote,
 };

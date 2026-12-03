@@ -35,11 +35,11 @@ As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and
 
 `NoteScreen` passes the names of the other notes to the editor as `linkTargets`. `useMemo` builds the list again only when the notes or the open note change. `openLinkedNote` moves out of the component and calls `openNote` from [Window actions](/tutorial/actions-menus-shortcuts#window-actions), so the screen no longer needs its `navigation` prop:
 
-<<< @/figures/tutorial/note-links/src/components/note-screen.tsx{7-8,13-20,22-23,25,32-35,55} [src/components/note-screen.tsx]
+<<< @/figures/tutorial/note-links/src/screens/note-screen.tsx{7,9,15-23,25-27,34-37,57} [src/screens/note-screen.tsx]
 
 A source view creates and keeps its [`GtkSource.Completion`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/class.Completion.html), so the view's `completion` prop takes a `GtkSourceCompletion` element that sets props on that object, as [Objects a parent owns](/guide/jsx-elements#objects-a-parent-owns) describes. `NoteEditor` keeps the completion in state through the element's callback ref and passes it to `useLinkCompletion`:
 
-<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{6-10,12-13,17-41,47-50,61-63} [src/editor/note-editor.tsx]
+<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{6-10,12-13,17-45,51-54,65-67} [src/editor/note-editor.tsx]
 
 - [`selectOnShow`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/property.Completion.select-on-show.html) selects the first proposal when the popup opens, so Enter inserts it.
 - A completion takes its providers through [`addProvider`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/method.Completion.add_provider.html) instead of a property. Once the completion is in state, the effect adds a provider to it, and its cleanup removes the provider when the editor unmounts.

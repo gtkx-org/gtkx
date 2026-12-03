@@ -2,7 +2,7 @@ import { useTranslation } from "@gtkx/i18n";
 import { GMenu } from "@gtkx/jsx/gio";
 import { GtkMenuButton } from "@gtkx/jsx/gtk";
 
-const MainMenu = () => {
+export const MainMenu = () => {
     const { t } = useTranslation();
 
     return (
@@ -39,5 +39,3 @@ const MainMenu = () => {
         />
     );
 };
-
-export { MainMenu };
