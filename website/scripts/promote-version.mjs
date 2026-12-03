@@ -111,7 +111,7 @@ const pinSourceLinks = (directory, ref) => {
 
 const stageSections = (version) => {
     const from = versionDirectory(version.prefix);
-    const to = join(staging, version.id);
+    const to = join(staging, version.status);
     mkdirSync(to, { recursive: true });
 
     for (const section of SECTIONS) {
@@ -124,7 +124,7 @@ const stageSections = (version) => {
 };
 
 const unstageSections = (version, prefix) => {
-    const from = join(staging, version.id);
+    const from = join(staging, version.status);
     const to = versionDirectory(prefix);
     mkdirSync(to, { recursive: true });
 
@@ -258,7 +258,7 @@ writeFileSync(manifestPath, `${JSON.stringify(manifest, undefined, 4)}\n`);
 syncReferenceOutputs(manifest.versions);
 rmSync(staging, { force: true, recursive: true });
 
-console.log(`Promoted GTKX ${incoming.id} to the site root and moved ${outgoing.id} to ${values.to}.`);
+console.log(`Promoted the prerelease to the site root and moved GTKX ${outgoing.id} to ${values.to}.`);
 console.log(`Rewrote documentation links in ${changed} files.`);
 console.log(`Pinned source links on main to ${values["examples-ref"]} in ${pinned} files.`);
 console.log("Regenerate the API references, then rebuild the site.");
