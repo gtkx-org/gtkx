@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 15:19+0100\n"
+"POT-Creation-Date: 2026-12-02 22:59+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -18,8 +18,8 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #: src/components/about.tsx:11 src/components/notes-screen.tsx:107
-#: src/components/shortcuts.tsx:28 src/components/window.tsx:100
-#: src/components/window.tsx:157
+#: src/components/shortcuts.tsx:28 src/components/window.tsx:81
+#: src/components/window.tsx:134
 msgid "Notes"
 msgstr "Notes"
 
@@ -142,7 +142,7 @@ msgstr "Apparence"
 msgid "Style"
 msgstr "Style"
 
-#: src/components/preferences.tsx:121
+#: src/components/preferences.tsx:120
 msgid "Storage"
 msgstr "Stockage"
 
@@ -182,39 +182,39 @@ msgstr "Renommer la note"
 msgid "Show preview"
 msgstr "Afficher l’aperçu"
 
-#: src/components/window-actions.tsx:32
+#: src/components/window-actions.tsx:31
 msgid "Untitled"
 msgstr "Sans titre"
 
-#: src/components/window-actions.tsx:44
+#: src/components/window-actions.tsx:43
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 
-#: src/components/window-actions.tsx:45
+#: src/components/window-actions.tsx:44
 msgid "Undo"
 msgstr "Annuler"
 
-#: src/components/window.tsx:44
+#: src/components/window.tsx:30
 msgid "Couldn’t save “{{name}}”"
 msgstr "Impossible d’enregistrer « {{name}} »"
 
-#: src/components/window.tsx:52
+#: src/components/window.tsx:38
 msgid "Another program replaced your unsaved edits to “{{name}}”"
 msgstr "Un autre programme a remplacé vos modifications non enregistrées de « {{name}} »"
 
-#: src/components/window.tsx:61
+#: src/components/window.tsx:47
 msgid "Couldn’t read “{{name}}”"
 msgstr "Impossible de lire « {{name}} »"
 
-#: src/components/window.tsx:92
+#: src/components/window.tsx:73
 msgid "No Note Selected"
 msgstr "Aucune note sélectionnée"
 
-#: src/components/window.tsx:105
+#: src/components/window.tsx:86
 msgid "New Note (Ctrl+N)"
 msgstr "Nouvelle note (Ctrl+N)"
 
-#: src/editor/note-editor.tsx:52
+#: src/editor/note-editor.tsx:55
 msgid "Note text"
 msgstr "Texte de la note"
 

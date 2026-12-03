@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 14:20+0100\n"
+"POT-Creation-Date: 2026-12-02 22:56+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,8 +19,8 @@ msgstr ""
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #: src/components/about.tsx:13 src/components/notes-screen.tsx:76
-#: src/components/shortcuts.tsx:15 src/components/window.tsx:68
-#: src/components/window.tsx:111
+#: src/components/shortcuts.tsx:15 src/components/window.tsx:67
+#: src/components/window.tsx:110
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
@@ -146,7 +146,7 @@ msgstr ""
 msgid "Style"
 msgstr ""
 
-#: src/components/preferences.tsx:99
+#: src/components/preferences.tsx:98
 msgid "Storage"
 msgstr ""
 
@@ -186,15 +186,15 @@ msgstr ""
 msgid "Show preview"
 msgstr ""
 
-#: src/components/window-actions.tsx:31
+#: src/components/window-actions.tsx:30
 msgid "Untitled"
 msgstr ""
 
-#: src/components/window-actions.tsx:43
+#: src/components/window-actions.tsx:42
 msgid "“{{name}}” moved to Trash"
 msgstr ""
 
-#: src/components/window-actions.tsx:44
+#: src/components/window-actions.tsx:43
 msgid "Undo"
 msgstr ""
 
@@ -210,15 +210,15 @@ msgstr ""
 msgid "Couldn’t read “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:61
+#: src/components/window.tsx:60
 msgid "No Note Selected"
 msgstr ""
 
-#: src/components/window.tsx:73
+#: src/components/window.tsx:72
 msgid "New Note (Ctrl+N)"
 msgstr ""
 
-#: src/editor/note-editor.tsx:43
+#: src/editor/note-editor.tsx:40
 msgid "Note text"
 msgstr ""
 

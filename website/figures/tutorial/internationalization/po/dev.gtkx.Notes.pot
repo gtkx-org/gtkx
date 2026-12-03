@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 15:19+0100\n"
+"POT-Creation-Date: 2026-12-02 22:59+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,8 +19,8 @@ msgstr ""
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #: src/components/about.tsx:11 src/components/notes-screen.tsx:107
-#: src/components/shortcuts.tsx:28 src/components/window.tsx:100
-#: src/components/window.tsx:157
+#: src/components/shortcuts.tsx:28 src/components/window.tsx:81
+#: src/components/window.tsx:134
 msgid "Notes"
 msgstr ""
 
@@ -143,7 +143,7 @@ msgstr ""
 msgid "Style"
 msgstr ""
 
-#: src/components/preferences.tsx:121
+#: src/components/preferences.tsx:120
 msgid "Storage"
 msgstr ""
 
@@ -183,39 +183,39 @@ msgstr ""
 msgid "Show preview"
 msgstr ""
 
-#: src/components/window-actions.tsx:32
+#: src/components/window-actions.tsx:31
 msgid "Untitled"
 msgstr ""
 
-#: src/components/window-actions.tsx:44
+#: src/components/window-actions.tsx:43
 msgid "“{{name}}” moved to Trash"
 msgstr ""
 
-#: src/components/window-actions.tsx:45
+#: src/components/window-actions.tsx:44
 msgid "Undo"
 msgstr ""
 
-#: src/components/window.tsx:44
+#: src/components/window.tsx:30
 msgid "Couldn’t save “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:52
+#: src/components/window.tsx:38
 msgid "Another program replaced your unsaved edits to “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:61
+#: src/components/window.tsx:47
 msgid "Couldn’t read “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:92
+#: src/components/window.tsx:73
 msgid "No Note Selected"
 msgstr ""
 
-#: src/components/window.tsx:105
+#: src/components/window.tsx:86
 msgid "New Note (Ctrl+N)"
 msgstr ""
 
-#: src/editor/note-editor.tsx:52
+#: src/editor/note-editor.tsx:55
 msgid "Note text"
 msgstr ""
 

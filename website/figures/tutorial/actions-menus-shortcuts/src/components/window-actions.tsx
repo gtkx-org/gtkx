@@ -1,5 +1,4 @@
-import { useToast } from "@gtkx/components";
-import * as GLib from "@gtkx/gi/glib";
+import { StatefulAction, useToast } from "@gtkx/components";
 import { useTranslation } from "@gtkx/i18n";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import { openNote } from "../navigation.js";
@@ -43,14 +42,10 @@ const WindowActions = ({
     return (
         <>
             <GSimpleAction name="new-note" onActivate={() => void newNote()} />
-            <GSimpleAction
+            <StatefulAction
                 name="preview"
-                state={GLib.Variant.newBoolean(preview)}
-                onChangeState={(value) => {
-                    if (value !== null) {
-                        onPreviewChange(value.getBoolean());
-                    }
-                }}
+                state={preview}
+                onStateChange={onPreviewChange}
             />
             <GSimpleAction
                 name="shortcuts"

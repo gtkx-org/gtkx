@@ -30,7 +30,7 @@ GTKX takes the version, license and homepage from `package.json`, and the develo
 
 Notes runs as a single instance: opening it from the launcher while it runs activates the running instance instead of starting a second one. Present the window there, or the launcher appears to do nothing, as [The application element](/guide/application-lifecycle#the-application-element) explains:
 
-<<< @/figures/tutorial/packaging/src/app.tsx{10-12} [src/app.tsx]
+<<< @/figures/tutorial/packaging/src/app.tsx{17-19} [src/app.tsx]
 
 Notes is translated, so its metadata needs French text too. The next `npm run deploy` adds the name, summary, description, keywords, screenshot captions and release notes to the template and to `po/fr.po`. Translate them as in [Translate the App](/tutorial/internationalization#add-a-translation), and the packages carry them in both the desktop entry and the AppStream metadata; see [Translate package metadata](/guide/internationalization#translate-package-metadata).
 

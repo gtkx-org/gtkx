@@ -8,13 +8,13 @@ Add New Note, Keyboard Shortcuts and About as GIO actions, move the preview togg
 
 ## Window actions
 
-A command that a menu item, a button and a key all run is a GIO action: a named command that each of them activates by its name. Declaring it once keeps them in step, so disabling the action greys out its menu item and button and stops its key. `src/components/window-actions.tsx` declares the window's actions as `GSimpleAction` elements:
+A command that a menu item, a button and a key all run is a GIO action: a named command that each of them activates by its name. Declaring it once keeps them in step, so disabling the action greys out its menu item and button and stops its key. `src/components/window-actions.tsx` declares the window's actions as elements, `GSimpleAction` for a plain command and `StatefulAction` for the preview toggle:
 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/components/window-actions.tsx [src/components/window-actions.tsx]
 
 - The window takes these elements in its `actions` prop, and each becomes an action named `win.` followed by its `name`, such as `win.new-note`. See [Declaring actions](/guide/actions#declaring-actions).
 - The New Note action is always enabled. While the folder loads, `FolderBoundary` shows its spinner in place of the header bar with the New Note button and the main menu, and Ctrl+N waits for the folder, since `create` waits for its read before writing. If the folder can't be read, `create` fails with the read's error, which the toast shows.
-- Preview is a stateful action. Its state is a boolean `GLib.Variant` made from the window's `preview` state, and `onChangeState` stores the value it is asked to change to. Activating a boolean action that has no `onActivate` requests the opposite state, so the action toggles without one. See [Parameters and state](/guide/actions#parameters-and-state).
+- Preview is a stateful action. `StatefulAction` from `@gtkx/components` takes the window's `preview` state as a plain boolean, and `onStateChange` stores the value the action is asked to change to. Activating a boolean action without a parameter requests the opposite state, so the action toggles without an `onActivate`. See [Parameters and state](/guide/actions#parameters-and-state).
 - Keyboard Shortcuts and About pass the dialog to show to `onShowDialog`. [Mount the dialogs](#mount-the-dialogs) renders it.
 - `useNoteCommands` holds the note commands that actions run, so far New Note. A command that fails shows its error in a toast. `useMarkup: false` shows the message as plain text, since an error message can contain characters such as `<` and `&` that markup would misread.
 
@@ -51,14 +51,14 @@ The main menu sits at the end of the sidebar's header bar. `GMenu` describes it 
 
 The window moves from `src/app.tsx` into `src/components/window.tsx`, and its sidebar header gains a New Note button, the note count and the main menu:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{29,71,89-97,104-110,127-128,138-144,149-152} [src/components/window.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{18,60,78-86,93-99,112-113,116,124-130,135-138,140} [src/components/window.tsx]
 
-- `WindowActions` calls `useToast`, so it must render inside `ToastProvider`. It is a prop of the window, so the provider now wraps the window instead of sitting inside it. `Window` creates the toast overlay's ref for `ToastProvider`, and `NotesWindow` renders the overlay with it. The store needs no provider, so `WindowActions` reads it like the screens do.
+- `WindowActions` calls `useToast`, so it must render inside `ToastProvider`. It is a prop of the window, so the provider now wraps the window instead of sitting inside it, and `ToastOverlay` stays around the navigator. The store needs no provider, so `WindowActions` reads it like the screens do.
 - `NavigationContainer` takes `navigationRef`, which `openNote` navigates through.
 - The Notes screen's options fill its header bar: `headerTitle` replaces the plain title with `NotesTitle`, `headerStart` adds the New Note button, and `headerEnd` holds the main menu. See [Headers](/guide/navigation#headers).
 - Both header buttons run actions through `actionName`, and follow them: the toggle button shows the preview action's state. The toggle no longer sets `preview` with `active` and `onNotifyActive`. Clicking it activates `win.preview`, which toggles the state as Ctrl+Shift+P does. See [Buttons](/guide/actions#buttons).
 - The tooltips name each button's key, since a header bar button has nowhere else to show it.
-- `NotesWindow` keeps the `preview` state, which `WindowActions` and `NoteNavigation` share, and the `dialog` state for [Mount the dialogs](#mount-the-dialogs).
+- `Window` keeps the `preview` state, which `WindowActions` and `NoteNavigation` share, and the `dialog` state for [Mount the dialogs](#mount-the-dialogs).
 
 `NotesTitle`, in `src/components/notes-screen.tsx`, shows the note count under the title, and the empty folder's status page gets a New Note button:
 
@@ -89,7 +89,7 @@ The window moves from `src/app.tsx` into `src/components/window.tsx`, and its si
 
 ## Mount the dialogs
 
-Which dialog is open is React state. `NotesWindow` keeps a `dialog` value that the Keyboard Shortcuts and About actions set, and `src/components/dialogs.tsx` renders the matching dialog:
+Which dialog is open is React state. `Window` keeps a `dialog` value that the Keyboard Shortcuts and About actions set, and `src/components/dialogs.tsx` renders the matching dialog:
 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/components/dialogs.tsx [src/components/dialogs.tsx]
 

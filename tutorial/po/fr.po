@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 14:20+0100\n"
+"POT-Creation-Date: 2026-12-02 22:56+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -18,8 +18,8 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 #: src/components/about.tsx:13 src/components/notes-screen.tsx:76
-#: src/components/shortcuts.tsx:15 src/components/window.tsx:68
-#: src/components/window.tsx:111
+#: src/components/shortcuts.tsx:15 src/components/window.tsx:67
+#: src/components/window.tsx:110
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
@@ -145,7 +145,7 @@ msgstr "Apparence"
 msgid "Style"
 msgstr "Style"
 
-#: src/components/preferences.tsx:99
+#: src/components/preferences.tsx:98
 msgid "Storage"
 msgstr "Stockage"
 
@@ -185,15 +185,15 @@ msgstr "Renommer la note"
 msgid "Show preview"
 msgstr "Afficher l’aperçu"
 
-#: src/components/window-actions.tsx:31
+#: src/components/window-actions.tsx:30
 msgid "Untitled"
 msgstr "Sans titre"
 
-#: src/components/window-actions.tsx:43
+#: src/components/window-actions.tsx:42
 msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 
-#: src/components/window-actions.tsx:44
+#: src/components/window-actions.tsx:43
 msgid "Undo"
 msgstr "Annuler"
 
@@ -209,15 +209,15 @@ msgstr "Un autre programme a remplacé vos modifications non enregistrées de «
 msgid "Couldn’t read “{{name}}”"
 msgstr "Impossible de lire « {{name}} »"
 
-#: src/components/window.tsx:61
+#: src/components/window.tsx:60
 msgid "No Note Selected"
 msgstr "Aucune note sélectionnée"
 
-#: src/components/window.tsx:73
+#: src/components/window.tsx:72
 msgid "New Note (Ctrl+N)"
 msgstr "Nouvelle note (Ctrl+N)"
 
-#: src/editor/note-editor.tsx:43
+#: src/editor/note-editor.tsx:40
 msgid "Note text"
 msgstr "Texte de la note"
 

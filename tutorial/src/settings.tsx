@@ -13,7 +13,4 @@ const COLOR_SCHEMES: Record<ColorScheme, { label: () => string; value: Adw.Color
 const colorSchemeItems = (): { id: ColorScheme; value: string }[] =>
     schema.values["color-scheme"].map((id) => ({ id, value: COLOR_SCHEMES[id].label() }));
 
-const toColorScheme = (id: string | null): ColorScheme | undefined =>
-    schema.values["color-scheme"].find((scheme) => scheme === id);
-
-export { COLOR_SCHEMES, type ColorScheme, colorSchemeItems, schema, toColorScheme };
+export { COLOR_SCHEMES, type ColorScheme, colorSchemeItems, schema };

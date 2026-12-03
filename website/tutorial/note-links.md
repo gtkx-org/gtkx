@@ -37,13 +37,13 @@ As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and
 
 <<< @/figures/tutorial/note-links/src/components/note-screen.tsx{7-8,13-20,22-23,25,32-35,55} [src/components/note-screen.tsx]
 
-`NoteEditor` keeps the `GtkSourceView` in state through its callback ref, as [Objects that JSX creates](/guide/native-state#objects-that-jsx-creates) shows, and passes it to `useLinkCompletion`:
+A source view creates and keeps its [`GtkSource.Completion`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/class.Completion.html), so the view's `completion` prop takes a `GtkSourceCompletion` element that sets props on that object, as [Objects a parent owns](/guide/jsx-elements#objects-a-parent-owns) describes. `NoteEditor` keeps the completion in state through the element's callback ref and passes it to `useLinkCompletion`:
 
-<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{8-9,13-17,19-39,45-46,51} [src/editor/note-editor.tsx]
+<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{6-10,12-13,17-41,47-50,61-63} [src/editor/note-editor.tsx]
 
-- Once the view exists, the effect adds a provider to the view's completion, and its cleanup removes the provider when the editor unmounts.
-- The provider reads the names through `noteNames`, an [Effect Event](https://react.dev/reference/react/useEffectEvent) that returns the current `linkTargets` whenever it runs. A new list of notes reaches the provider without replacing it, and `linkTargets` isn't a dependency of the effect.
 - [`selectOnShow`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/property.Completion.select-on-show.html) selects the first proposal when the popup opens, so Enter inserts it.
+- A completion takes its providers through [`addProvider`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/method.Completion.add_provider.html) instead of a property. Once the completion is in state, the effect adds a provider to it, and its cleanup removes the provider when the editor unmounts.
+- The provider reads the names through `noteNames`, an [Effect Event](https://react.dev/reference/react/useEffectEvent) that returns the current `linkTargets` whenever it runs. A new list of notes reaches the provider without replacing it, and `linkTargets` isn't a dependency of the effect.
 
 ## Run it
 

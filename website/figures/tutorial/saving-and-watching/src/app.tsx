@@ -1,15 +1,13 @@
-import { ToastProvider, useToast } from "@gtkx/components";
-import type * as Adw from "@gtkx/gi/adw";
+import { ToastOverlay, ToastProvider, useToast } from "@gtkx/components";
 import { useTranslation } from "@gtkx/i18n";
 import {
     AdwApplication,
     AdwApplicationWindow,
     AdwStatusPage,
-    AdwToastOverlay,
 } from "@gtkx/jsx/adw";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { FolderBoundary } from "./components/folder-boundary.js";
 import { NoteScreen } from "./components/note-screen.js";
 import { NotesScreen } from "./components/notes-screen.js";
@@ -88,7 +86,6 @@ const NoteNavigation = () => {
 
 function App() {
     const { t } = useTranslation();
-    const toastOverlayRef = useRef<Adw.ToastOverlay | null>(null);
 
     return (
         <AdwApplication>
@@ -100,10 +97,10 @@ function App() {
                 heightRequest={294}
                 onCloseRequest={() => quit()}
             >
-                <ToastProvider overlayRef={toastOverlayRef}>
-                    <AdwToastOverlay ref={toastOverlayRef}>
+                <ToastProvider>
+                    <ToastOverlay>
                         <NoteNavigation />
-                    </AdwToastOverlay>
+                    </ToastOverlay>
                 </ToastProvider>
             </AdwApplicationWindow>
         </AdwApplication>

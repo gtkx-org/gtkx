@@ -1,7 +1,7 @@
 import {
     createNavigationContainerRef,
     createSplitViewNavigator,
-    useNavigationState,
+    useRootNavigationState,
 } from "@gtkx/navigation";
 
 type RootParamList = {
@@ -38,11 +38,11 @@ const closeNoteIfOpen = (name: string): void => {
 };
 
 const useOpenNoteName = (): string | null =>
-    useNavigationState<RootParamList, string | null>((state) => {
+    useRootNavigationState(navigationRef, (state) => {
         const route = state.routes.at(-1);
 
         return route?.name === "Note" ? (route.params?.name ?? null) : null;
-    });
+    }) ?? null;
 
 export {
     closeNoteIfOpen,

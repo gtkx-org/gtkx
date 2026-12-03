@@ -1,8 +1,7 @@
-import { useToast } from "@gtkx/components";
-import * as GLib from "@gtkx/gi/glib";
+import { StatefulAction, useToast } from "@gtkx/components";
 import { useTranslation } from "@gtkx/i18n";
 import { GSimpleAction } from "@gtkx/jsx/gio";
-import { closeNoteIfOpen, openNote } from "../navigation.js";
+import { closeNoteIfOpen, openNote, useOpenNoteName } from "../navigation.js";
 import { useNotesStore } from "../notes/notes-store.js";
 import type { Dialog } from "./dialogs.js";
 
@@ -51,19 +50,18 @@ const useNoteCommands = () => {
 };
 
 type WindowActionsProps = {
-    openName: string | null;
     preview: boolean;
     onPreviewChange: (preview: boolean) => void;
     onShowDialog: (dialog: Dialog) => void;
 };
 
 const WindowActions = ({
-    openName,
     preview,
     onPreviewChange,
     onShowDialog,
 }: WindowActionsProps) => {
     const { newNote, trashNote } = useNoteCommands();
+    const openName = useOpenNoteName();
 
     return (
         <>
@@ -86,14 +84,10 @@ const WindowActions = ({
                     }
                 }}
             />
-            <GSimpleAction
+            <StatefulAction
                 name="preview"
-                state={GLib.Variant.newBoolean(preview)}
-                onChangeState={(value) => {
-                    if (value !== null) {
-                        onPreviewChange(value.getBoolean());
-                    }
-                }}
+                state={preview}
+                onStateChange={onPreviewChange}
             />
             <GSimpleAction
                 name="shortcuts"
