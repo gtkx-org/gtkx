@@ -145,7 +145,7 @@ const generateNamespaceFunction = (context: ModuleContext, fn: GirFunction): voi
         return;
     }
 
-    const bindingName = namespaceBindingName(cIdentifier, exportName);
+    const bindingName = nativeBindingName(cIdentifier);
     context.module.appendBinding(`const ${bindingName} = ${expression};`, cIdentifier);
     const finish = matchNamespaceFinish(context, fn);
     const declaration = renderNamespaceFunctionDeclaration({ context, fn, finish, exportName, bindingName });
@@ -154,11 +154,11 @@ const generateNamespaceFunction = (context: ModuleContext, fn: GirFunction): voi
     appendBootstrapRegistration(context, fn, exportName);
 };
 
-const namespaceBindingName = (cIdentifier: string, exportName: string): string => {
-    const bindingName = toCamelIdentifier(cIdentifier);
-
-    return bindingName === exportName ? `_${bindingName}` : bindingName;
-};
+/**
+ * Name of the module-private constant holding the native binding of a C function. The underscore
+ * keeps it apart from the namespace's exports, which may carry the C identifier unprefixed.
+ */
+const nativeBindingName = (cIdentifier: string): string => `_${toCamelIdentifier(cIdentifier)}`;
 
 const matchNamespaceFinish = (context: ModuleContext, fn: GirFunction): NamespaceFinish | undefined => {
     const finishFn = matchAsyncFinish(context.library, fn, context.namespace.functions);
@@ -245,4 +245,5 @@ export {
     generateNamespaceFunction,
     isEmittableNamespaceFunction,
     namespaceFunctionExportName,
+    nativeBindingName,
 };

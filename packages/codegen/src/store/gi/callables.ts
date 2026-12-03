@@ -1,4 +1,4 @@
-import { toCamelIdentifier, uniqBy } from "@gtkx/utils";
+import { uniqBy } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
@@ -6,7 +6,7 @@ import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
 import { callableDoc, callableNote, callableSpec } from "./callable-doc.js";
-import { renderFnExpression } from "./function.js";
+import { nativeBindingName, renderFnExpression } from "./function.js";
 import { gtypeMemberDeclaration } from "./gtype-binding.js";
 import {
     finishCallExpression,
@@ -180,7 +180,7 @@ const renderBinding = (
         return undefined;
     }
 
-    return { text: `const ${toCamelIdentifier(cIdentifier)} = ${expression};`, cIdentifier };
+    return { text: `const ${nativeBindingName(cIdentifier)} = ${expression};`, cIdentifier };
 };
 
 const generateBindings = (context: ModuleContext, callables: Callables): void => {
@@ -257,7 +257,7 @@ const renderCallableMember = (
     const returnType = options.returnTypeOverride ?? renderMethodReturnType(context, callable);
 
     const methodBody = renderMethodBody(context, callable, {
-        bindingExpression: toCamelIdentifier(cIdentifier),
+        bindingExpression: nativeBindingName(cIdentifier),
         returnTypeOverride: options.returnTypeOverride,
     });
     const body = cIdentifier === "g_object_newv" ? `${NEWV_GUARD}\n${methodBody}` : methodBody;
@@ -443,7 +443,7 @@ const renderPromisifiedCallable = (
         context,
         callable,
         { fn: finishFn, expression: finishCallExpression(callable, finishFn, member.ownerName) },
-        toCamelIdentifier(cIdentifier),
+        nativeBindingName(cIdentifier),
     );
 
     const prefix = member.isStatic ? "static " : "";
