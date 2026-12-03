@@ -1273,6 +1273,52 @@ describe("generated bindings", () => {
         expect(JSON.parse(cancelled)).toEqual([false, true]);
     });
 
+    it("types a method named like a GObject.TypeInstance method with its own signature", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Shadowing-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Shadowing" version="1.0" shared-library="libgio-2.0.so.0" c:prefix="G">
+                 <class name="Cancellable" parent="GObject.Object" glib:type-name="GCancellable"
+                   glib:get-type="g_cancellable_get_type">
+                   <constructor name="new" c:identifier="g_cancellable_new">
+                     <return-value transfer-ownership="full"><type name="Cancellable"/></return-value>
+                   </constructor>
+                   <method name="cancel" c:identifier="g_cancellable_cancel">
+                     <return-value transfer-ownership="none"><type name="none"/></return-value>
+                   </method>
+                   <method name="get_private" c:identifier="g_cancellable_is_cancelled">
+                     <return-value transfer-ownership="none"><type name="gboolean"/></return-value>
+                   </method>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Shadowing-1.0"],
+            girPath: resolveGirPath([directory.path]),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "shadowing")).toEqual([]);
+        const consumer = `import { Cancellable } from "@gtkx/gi/shadowing";
+            const cancellable = Cancellable.new();
+            const before: boolean = cancellable.getPrivate();
+            cancellable.cancel();
+            console.log(JSON.stringify([before, cancellable.getPrivate()]));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([false, true]);
+    });
+
     it("binds a function exported under its C identifier beside the static it moved to", async () => {
         using directory = createProject();
         const processors = `<return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>`;
