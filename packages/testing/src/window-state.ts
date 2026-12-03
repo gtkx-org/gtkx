@@ -12,8 +12,8 @@ const mappedToplevels = (): Gtk.Window[] =>
         .filter(isWindow)
         .filter((window) => window.getMapped());
 
-const isWindowAllocated = (window: Gtk.Window): boolean => {
-    const [isComputed, allocation] = window.computeBounds(window);
+const isAllocated = (widget: Gtk.Widget): boolean => {
+    const [isComputed, allocation] = widget.computeBounds(widget);
 
     return isComputed && allocation.getWidth() > 0;
 };
@@ -45,7 +45,7 @@ const isWindowBlockedByModal = (window: Gtk.Window): boolean =>
     mappedToplevels().some((toplevel) => isModalGrabHeldOver(toplevel, window));
 
 const findPresentedWindowFailure = (window: Gtk.Window): string | null => {
-    if (!isWindowAllocated(window)) {
+    if (!isAllocated(window)) {
         return WINDOW_NOT_ALLOCATED;
     }
 
@@ -53,7 +53,7 @@ const findPresentedWindowFailure = (window: Gtk.Window): string | null => {
 };
 
 const findRenderedWindowFailure = (window: Gtk.Window): string | null => {
-    if (!isWindowAllocated(window)) {
+    if (!isAllocated(window)) {
         return WINDOW_NOT_ALLOCATED;
     }
 
@@ -65,7 +65,7 @@ export {
     findPresentedWindowFailure,
     findRenderedWindowFailure,
     isWindowActivated,
-    isWindowAllocated,
+    isAllocated,
     isWindowBlockedByModal,
     mappedToplevels,
 };
