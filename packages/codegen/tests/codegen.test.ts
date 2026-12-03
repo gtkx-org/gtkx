@@ -1273,6 +1273,41 @@ describe("generated bindings", () => {
         expect(JSON.parse(cancelled)).toEqual([false, true]);
     });
 
+    it("binds a function exported under its C identifier beside the static it moved to", async () => {
+        using directory = createProject();
+        const processors = `<return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>`;
+        writeFileSync(
+            join(directory.path, "Unprefixed-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Unprefixed" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Unprefixed" c:symbol-prefixes="unprefixed">
+                 <record name="Host" c:type="UnprefixedHost">
+                   <field name="flags" writable="1"><type name="guint" c:type="guint"/></field>
+                   <function name="processors" c:identifier="g_get_num_processors">${processors}</function>
+                 </record>
+                 <function name="g_get_num_processors" c:identifier="g_get_num_processors"
+                   moved-to="Host.processors">${processors}</function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Unprefixed-1.0"], girPath: resolveGirPath([directory.path]), gi });
+        const counted = execFileSync(
+            process.execPath,
+            [
+                "--input-type=module",
+                "-e",
+                `import { Host, gGetNumProcessors } from "@gtkx/gi/unprefixed";
+                console.log(JSON.stringify([Host.processors() > 0, gGetNumProcessors() === Host.processors()]));`,
+            ],
+            { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
+        );
+        expect(JSON.parse(counted)).toEqual([true, true]);
+    });
+
     it("initializes a library whose GIR declares an init function when its namespace is imported", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

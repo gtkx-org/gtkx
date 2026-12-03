@@ -19,6 +19,7 @@ import {
     staticMembers,
 } from "./callables.js";
 import { getDoc } from "./doc-spec.js";
+import { nativeBindingName } from "./function.js";
 import { renderMethodSignature, returnedOutParameters } from "./method.js";
 import {
     emitFieldWrite,
@@ -204,7 +205,7 @@ const renderUnconstructibleGuard = (context: ModuleContext, spec: RecordConstruc
 const defaultConstructorCall = (context: ModuleContext, spec: RecordConstructorSpec): string | undefined => {
     const constructor = defaultRecordConstructor(context, context.namespace.name, spec.record);
 
-    return constructor?.cIdentifier === undefined ? undefined : `${toCamelIdentifier(constructor.cIdentifier)}()`;
+    return constructor?.cIdentifier === undefined ? undefined : `${nativeBindingName(constructor.cIdentifier)}()`;
 };
 
 const renderEmptyConstructor = (className: string, isErrorSubclass: boolean): string =>
