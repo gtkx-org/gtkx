@@ -1356,6 +1356,10 @@ describe("gtkx dev", () => {
             import { Root } from "./probe.tsx";
             createRoot().render(<Root />);`,
         );
+        const press = (label: string) => {
+            project.write("press.tmp", label);
+            renameSync(`${pressPath}.tmp`, pressPath);
+        };
         const status = () =>
             JSON.parse(readFileSync(statusPath, "utf8")) as {
                 captures: number;
@@ -1414,7 +1418,7 @@ describe("gtkx dev", () => {
             const picks = frontend.payloads("stopInspectingHost").length;
             frontend.send("startInspectingHost", false);
             await expect.poll(() => status().captures).toBeGreaterThan(0);
-            project.write("press", label);
+            press(label);
             await expect.poll(() => frontend.payloads("stopInspectingHost")).toHaveLength(picks + 1);
             await expect.poll(() => status().captures).toBe(0);
             expect(frontend.payloads("selectElement")).toHaveLength(picks + 1);
@@ -1456,7 +1460,7 @@ describe("gtkx dev", () => {
                 const popped = await pick("Popped");
                 expect(popped.map(({ displayName }) => displayName).join(" ")).toContain("Popped");
                 expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
-                project.write("press", "Popped");
+                press("Popped");
                 await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
 
                 const paged = await pick("PageA");
@@ -1495,7 +1499,7 @@ describe("gtkx dev", () => {
                     .poll(() => status().edge)
                     .toSatisfy((edge: number[] | null) => edge !== null && !isDeepStrictEqual(edge, outlineColor));
 
-                project.write("press", "Second");
+                press("Second");
                 await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
 
                 highlight(ownerID(owners, "Second"));
