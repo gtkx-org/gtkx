@@ -27,9 +27,9 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 
 ## Filter the list
 
-`src/components/notes-screen.tsx` adds a drop-down of tags under the search entry:
+`src/screens/notes-screen.tsx` adds a drop-down of tags under the search entry:
 
-<<< @/figures/tutorial/tags-and-front-matter/src/components/notes-screen.tsx{1,23-53,104,119-120,122,131-133,138-154} [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,23-53,104,119-120,122,131-133,138-154} [src/screens/notes-screen.tsx]
 
 - `allTags` collects the tags of every note once, sorted alphabetically.
 - `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The values are strings, so the drop-down shows them as labels without a `renderItem`. Selection works by item ID, and "All Notes" takes the empty string, which no tag can be because `FrontMatter` drops empty ones. The tooltip says what the drop-down is for, since it shows only the current choice.
@@ -73,5 +73,5 @@ The drop-down appears under the search entry. Choose **#home**, and the list nar
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-tags-and-front-matter-light.png" width="720" height="480" loading="lazy" alt="The Notes window with #home chosen in the tag drop-down, the sidebar listing Book club and Recipes, and Book club's preview showing #home and #reading above its heading." />
     <img class="result-dark" src="/figures/tutorial-tags-and-front-matter-dark.png" width="720" height="480" loading="lazy" alt="The Notes window with #home chosen in the tag drop-down, the sidebar listing Book club and Recipes, and Book club's preview showing #home and #reading above its heading." />
-    <figcaption>Captured from <a href="#filter-the-list"><code>src/components/notes-screen.tsx</code></a> and <a href="#show-tags-in-the-preview"><code>src/preview/markdown-preview.tsx</code></a> above, with #home chosen and Book club open in the preview.</figcaption>
+    <figcaption>Captured from <a href="#filter-the-list"><code>src/screens/notes-screen.tsx</code></a> and <a href="#show-tags-in-the-preview"><code>src/preview/markdown-preview.tsx</code></a> above, with #home chosen and Book club open in the preview.</figcaption>
 </figure>

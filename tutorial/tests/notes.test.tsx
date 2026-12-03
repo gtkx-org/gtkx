@@ -197,7 +197,7 @@ describe("Notes", () => {
         mkdirSync(otherFolder, { recursive: true });
         writeFileSync(join(otherFolder, "Ideas.md"), IDEAS);
         await render(<App />, { container: rootElement });
-        const window = (await openNote("Groceries")).getRoot();
+        const root = (await openNote("Groceries")).getRoot();
 
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Main Menu" }));
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Preferences" }));
@@ -206,7 +206,7 @@ describe("Notes", () => {
         });
 
         const ideas = await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Ideas" });
-        expect(ideas.getRoot()).toBe(window);
+        expect(ideas.getRoot()).toBe(root);
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" })).toBeNull();
         expect(screen.queryByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" })).toBeNull();
         expect(await screen.findByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Style" })).toBeDefined();

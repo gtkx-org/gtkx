@@ -2,7 +2,7 @@ import { useTranslation } from "@gtkx/i18n";
 import { GMenu } from "@gtkx/jsx/gio";
 import { GtkMenuButton, GtkToggleButton } from "@gtkx/jsx/gtk";
 
-const PreviewToggle = () => {
+export const PreviewToggle = () => {
     const { t } = useTranslation();
 
     return (
@@ -14,7 +14,7 @@ const PreviewToggle = () => {
     );
 };
 
-const NoteMenu = () => {
+export const NoteMenu = () => {
     const { t } = useTranslation();
 
     return (
@@ -36,5 +36,3 @@ const NoteMenu = () => {
         />
     );
 };
-
-export { NoteMenu, PreviewToggle };

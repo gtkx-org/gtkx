@@ -40,7 +40,7 @@ const FolderError = ({ error }: FallbackProps) => {
     );
 };
 
-const FolderBoundary = ({
+export const FolderBoundary = ({
     folder,
     children,
 }: {
@@ -59,5 +59,3 @@ const FolderBoundary = ({
         </ErrorBoundary>
     );
 };
-
-export { FolderBoundary };

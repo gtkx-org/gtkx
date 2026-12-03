@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 22:56+0100\n"
+"POT-Creation-Date: 2026-12-03 01:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,23 +17,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
-
-#: src/components/about.tsx:13 src/components/notes-screen.tsx:76
-#: src/components/shortcuts.tsx:15 src/components/window.tsx:67
-#: src/components/window.tsx:110
-#: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
-#: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
-#: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
-msgid "Notes"
-msgstr ""
-
-#: src/components/about.tsx:21
-msgid "GTKX Contributors"
-msgstr ""
-
-#: src/components/about.tsx:22
-msgid "Markdown notes kept as plain files, built with GTKX."
-msgstr ""
 
 #: src/components/folder-boundary.tsx:22
 msgid "Can’t Open Folder"
@@ -44,7 +27,7 @@ msgid "Choose another notes folder in Preferences"
 msgstr ""
 
 #: src/components/folder-boundary.tsx:28 src/components/main-menu.tsx:19
-#: src/components/preferences.tsx:84 src/components/shortcuts.tsx:11
+#: src/dialogs/preferences.tsx:84 src/dialogs/shortcuts.tsx:11
 msgid "Preferences"
 msgstr ""
 
@@ -52,7 +35,7 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: src/components/main-menu.tsx:16 src/components/notes-screen.tsx:97
+#: src/components/main-menu.tsx:16 src/screens/notes-screen.tsx:97
 msgid "New Note"
 msgstr ""
 
@@ -78,112 +61,6 @@ msgstr ""
 
 #: src/components/note-menu.tsx:30
 msgid "Move to Trash"
-msgstr ""
-
-#: src/components/note-screen.tsx:35
-msgid "Note Not Found"
-msgstr ""
-
-#: src/components/notes-screen.tsx:34
-msgid "Filter by Tag"
-msgstr ""
-
-#: src/components/notes-screen.tsx:35
-msgid "All Notes"
-msgstr ""
-
-#: src/components/notes-screen.tsx:70
-msgid "{{count}} note"
-msgid_plural "{{count}} notes"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/components/notes-screen.tsx:92
-msgid "No Notes"
-msgstr ""
-
-#: src/components/notes-screen.tsx:93
-msgid "Notes are Markdown files in your notes folder"
-msgstr ""
-
-#: src/components/notes-screen.tsx:125
-msgid "Search Notes"
-msgstr ""
-
-#: src/components/notes-screen.tsx:126 src/components/shortcuts.tsx:16
-msgid "Search notes"
-msgstr ""
-
-#: src/components/notes-screen.tsx:136
-msgid "No Results Found"
-msgstr ""
-
-#: src/components/preferences.tsx:43
-msgid "Choose a Notes Folder"
-msgstr ""
-
-#: src/components/preferences.tsx:45
-msgid "Notes Folder"
-msgstr ""
-
-#: src/components/preferences.tsx:52
-msgid "Use the Default Folder"
-msgstr ""
-
-#: src/components/preferences.tsx:60
-msgid "Choose Folder"
-msgstr ""
-
-#: src/components/preferences.tsx:85 src/components/shortcuts.tsx:9
-msgid "General"
-msgstr ""
-
-#: src/components/preferences.tsx:86
-msgid "Appearance"
-msgstr ""
-
-#: src/components/preferences.tsx:88
-msgid "Style"
-msgstr ""
-
-#: src/components/preferences.tsx:98
-msgid "Storage"
-msgstr ""
-
-#: src/components/rename-dialog.tsx:21
-msgid "Rename Note"
-msgstr ""
-
-#: src/components/rename-dialog.tsx:25
-msgid "Cancel"
-msgstr ""
-
-#: src/components/rename-dialog.tsx:28
-msgid "Rename"
-msgstr ""
-
-#: src/components/rename-dialog.tsx:42
-msgid "Note name"
-msgstr ""
-
-#: src/components/shortcuts.tsx:10
-msgid "New note"
-msgstr ""
-
-#: src/components/shortcuts.tsx:12
-msgid "Keyboard shortcuts"
-msgstr ""
-
-#: src/components/shortcuts.tsx:13
-msgid "Quit"
-msgstr ""
-
-#: src/components/shortcuts.tsx:17
-msgid "Rename note"
-msgstr ""
-
-#: src/components/shortcuts.tsx:18
-msgid "Show preview"
 msgstr ""
 
 #: src/components/window-actions.tsx:30
@@ -214,8 +91,97 @@ msgstr ""
 msgid "No Note Selected"
 msgstr ""
 
+#: src/components/window.tsx:67 src/components/window.tsx:110
+#: src/dialogs/about.tsx:13 src/dialogs/shortcuts.tsx:15
+#: src/screens/notes-screen.tsx:76
+#: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
+#: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
+#: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
+msgid "Notes"
+msgstr ""
+
 #: src/components/window.tsx:72
 msgid "New Note (Ctrl+N)"
+msgstr ""
+
+#: src/dialogs/about.tsx:21
+msgid "GTKX Contributors"
+msgstr ""
+
+#: src/dialogs/about.tsx:22
+msgid "Markdown notes kept as plain files, built with GTKX."
+msgstr ""
+
+#: src/dialogs/preferences.tsx:43
+msgid "Choose a Notes Folder"
+msgstr ""
+
+#: src/dialogs/preferences.tsx:45
+msgid "Notes Folder"
+msgstr ""
+
+#: src/dialogs/preferences.tsx:52
+msgid "Use the Default Folder"
+msgstr ""
+
+#: src/dialogs/preferences.tsx:60
+msgid "Choose Folder"
+msgstr ""
+
+#: src/dialogs/preferences.tsx:85 src/dialogs/shortcuts.tsx:9
+msgid "General"
+msgstr ""
+
+#: src/dialogs/preferences.tsx:86
+msgid "Appearance"
+msgstr ""
+
+#: src/dialogs/preferences.tsx:88
+msgid "Style"
+msgstr ""
+
+#: src/dialogs/preferences.tsx:98
+msgid "Storage"
+msgstr ""
+
+#: src/dialogs/rename-dialog.tsx:21
+msgid "Rename Note"
+msgstr ""
+
+#: src/dialogs/rename-dialog.tsx:25
+msgid "Cancel"
+msgstr ""
+
+#: src/dialogs/rename-dialog.tsx:28
+msgid "Rename"
+msgstr ""
+
+#: src/dialogs/rename-dialog.tsx:42
+msgid "Note name"
+msgstr ""
+
+#: src/dialogs/shortcuts.tsx:10
+msgid "New note"
+msgstr ""
+
+#: src/dialogs/shortcuts.tsx:12
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/dialogs/shortcuts.tsx:13
+msgid "Quit"
+msgstr ""
+
+#: src/dialogs/shortcuts.tsx:16 src/screens/notes-screen.tsx:126
+msgid "Search notes"
+msgstr ""
+
+#: src/dialogs/shortcuts.tsx:17
+msgid "Rename note"
+msgstr ""
+
+#: src/dialogs/shortcuts.tsx:18
+msgid "Show preview"
 msgstr ""
 
 #: src/editor/note-editor.tsx:40
@@ -230,19 +196,53 @@ msgstr ""
 msgid "Couldn’t read the tags: {{error}}"
 msgstr ""
 
+#: src/screens/note-screen.tsx:35
+msgid "Note Not Found"
+msgstr ""
+
+#: src/screens/notes-screen.tsx:34
+msgid "Filter by Tag"
+msgstr ""
+
+#: src/screens/notes-screen.tsx:35
+msgid "All Notes"
+msgstr ""
+
+#: src/screens/notes-screen.tsx:70
+msgid "{{count}} note"
+msgid_plural "{{count}} notes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/screens/notes-screen.tsx:92
+msgid "No Notes"
+msgstr ""
+
+#: src/screens/notes-screen.tsx:93
+msgid "Notes are Markdown files in your notes folder"
+msgstr ""
+
+#: src/screens/notes-screen.tsx:125
+msgid "Search Notes"
+msgstr ""
+
+#: src/screens/notes-screen.tsx:136
+msgid "No Results Found"
+msgstr ""
+
 #: src/search/use-search-worker.ts:17
 msgid "Couldn’t search the notes"
 msgstr ""
 
-#: src/settings.tsx:8
+#: src/settings.tsx:10
 msgid "Follow System"
 msgstr ""
 
-#: src/settings.tsx:9
+#: src/settings.tsx:11
 msgid "Light"
 msgstr ""
 
-#: src/settings.tsx:10
+#: src/settings.tsx:12
 msgid "Dark"
 msgstr ""
 

@@ -2,7 +2,7 @@ import { createBirpc } from "birpc";
 import MiniSearch from "minisearch";
 import { parentPort } from "node:worker_threads";
 
-type IndexedNote = { name: string; text: string };
+export type IndexedNote = { name: string; text: string };
 
 if (parentPort === null) {
     throw new Error("search-worker must run in a worker thread");
@@ -34,6 +34,4 @@ createBirpc(searchFunctions, {
     on: (listener) => port.on("message", listener),
 });
 
-type SearchFunctions = typeof searchFunctions;
-
-export type { IndexedNote, SearchFunctions };
+export type SearchFunctions = typeof searchFunctions;

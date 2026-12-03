@@ -2,9 +2,11 @@ import * as Adw from "@gtkx/gi/adw";
 import { t } from "@gtkx/i18n";
 import schema from "../data/dev.gtkx.Notes.gschema.xml";
 
-type ColorScheme = (typeof schema.values)["color-scheme"][number];
+export { schema };
 
-const COLOR_SCHEMES: Record<
+export type ColorScheme = (typeof schema.values)["color-scheme"][number];
+
+export const COLOR_SCHEMES: Record<
     ColorScheme,
     { label: () => string; value: Adw.ColorScheme }
 > = {
@@ -16,10 +18,8 @@ const COLOR_SCHEMES: Record<
     dark: { label: () => t("Dark"), value: Adw.ColorScheme.FORCE_DARK },
 };
 
-const colorSchemeItems = (): { id: ColorScheme; value: string }[] =>
+export const colorSchemeItems = (): { id: ColorScheme; value: string }[] =>
     schema.values["color-scheme"].map((id) => ({
         id,
         value: COLOR_SCHEMES[id].label(),
     }));
-
-export { COLOR_SCHEMES, type ColorScheme, colorSchemeItems, schema };

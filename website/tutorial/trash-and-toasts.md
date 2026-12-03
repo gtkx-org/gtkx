@@ -17,13 +17,13 @@ A note menu joins the preview toggle at the end of the note's header bar. `src/c
 
 F2 renames the open note, and the shortcuts dialog lists the key:
 
-<<< @/figures/tutorial/trash-and-toasts/src/app.tsx{11} [src/app.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/app.tsx{10} [src/app.tsx]
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/shortcuts.tsx{29-32} [src/components/shortcuts.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/dialogs/shortcuts.tsx{29-32} [src/dialogs/shortcuts.tsx]
 
 Both actions need the open note's name and are disabled while no note is open. `useOpenNoteName` from [Select the open note](/tutorial/the-note-editor#select-the-open-note) can't provide it yet: `useNavigationState` works only inside a navigator, and `WindowActions` renders outside `NavigationContainer`. In `src/navigation.ts`, the hook switches to `useRootNavigationState`, and two new functions read the route through the container ref:
 
-<<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,22-39,41,45,47-54} [src/navigation.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,22-39,41,45} [src/navigation.ts]
 
 - `useRootNavigationState` takes the container ref and a selector, and re-renders its component after every navigation, wherever that component renders. It returns `undefined` until the container is ready, which the hook turns into `null`. The note list calls `useOpenNoteName` as before. See [Hooks](/guide/navigation#hooks).
 - `openNoteName` reads the name when a command runs instead of when a component renders. It returns `null` while the list shows or before the container is ready. See the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref).
@@ -31,11 +31,11 @@ Both actions need the open note's name and are disabled while no note is open. `
 
 The note screen's `headerEnd` holds both buttons from `note-menu.tsx`:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{4,14,95-98} [src/components/window.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{4,16,95-98} [src/components/window.tsx]
 
 Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/rename-dialog.tsx [src/components/rename-dialog.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/dialogs/rename-dialog.tsx [src/dialogs/rename-dialog.tsx]
 
 - `draft` holds the entry's text and starts as the current name. `onChanged` updates it on every keystroke.
 - `canRename` enables the Rename response only for a name that is new, valid and not taken by another note. `isTaken` selects from the store whether a note already has the draft name, and `isValidName` is in [Move to the trash](#move-to-the-trash).
@@ -45,13 +45,13 @@ Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 
 The `Dialog` union gains a `rename` kind that carries the note's name, and `Dialogs` renders `RenameDialog` for it:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/dialogs.tsx{2,5-9,24-26} [src/components/dialogs.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/dialogs/dialogs.tsx{2,8-9,24-26} [src/dialogs/dialogs.tsx]
 
 ## Move to the trash
 
 `src/notes/files.ts` gains the file operations:
 
-<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,80-117,143,148-149} [src/notes/files.ts]
+<<< @/figures/tutorial/trash-and-toasts/src/notes/files.ts{1,3-11,86-126} [src/notes/files.ts]
 
 - Node's [`rename`](https://nodejs.org/api/fs.html#fspromisesrenameoldpath-newpath) replaces a file that already has the new name, so `renameNote` checks for one first and fails instead. Unlike the `wx` flag in [Window actions](/tutorial/actions-menus-shortcuts#window-actions), the check and the rename are separate steps: a file that another program creates between them is still replaced. Node has no rename that refuses to replace.
 - `trashNote` moves the file to the desktop trash with [`Gio.File.trashAsync`](https://docs.gtk.org/gio/method.File.trash_async.html), so a mistaken trash can also be undone from the Trash in Files. GTKX turns GIO's async and finish pair into one method that returns a promise and rejects on failure. See [Async Operations](/guide/async-operations).
@@ -70,7 +70,7 @@ The store's `rename` and `trash` actions run these operations and update the lis
 
 `useNoteCommands` gains the commands that the dialog and the actions run:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{4,14-15,26-42,46-48,63-64,69-86,104} [src/components/window-actions.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window-actions.tsx{5,11,14-15,26-42,46-48,63-64,69-86} [src/components/window-actions.tsx]
 
 - `WindowActions` calls `useOpenNoteName`, so opening and closing a note enables and disables `rename-note` and `trash-note`, and their menu items with them.
 - `renameNote` opens the note under its new name once the file is renamed. A failure, such as a name another program took after the dialog checked it, shows in a toast.

@@ -14,7 +14,7 @@ type NotesState = {
     open: (path: string) => () => void;
 };
 
-const useNotesStore = create<NotesState>()((set) => ({
+export const useNotesStore = create<NotesState>()((set) => ({
     folder: null,
     read: Promise.resolve(),
     notes: new Map(),
@@ -37,10 +37,8 @@ const useNotesStore = create<NotesState>()((set) => ({
     },
 }));
 
-const useNotes = <T>(select: (state: NotesState) => T): T => {
+export const useNotes = <T>(select: (state: NotesState) => T): T => {
     use(useNotesStore((state) => state.read));
 
     return useNotesStore(select);
 };
-
-export { useNotes, useNotesStore };

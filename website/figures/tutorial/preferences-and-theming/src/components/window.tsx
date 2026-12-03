@@ -6,16 +6,16 @@ import { GtkButton } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit, useBindSetting, useSetting } from "@gtkx/react";
 import { useEffect, useEffectEvent, useState } from "react";
+import { type Dialog, Dialogs } from "../dialogs/dialogs.js";
 import { navigationRef, Split } from "../navigation.js";
 import { defaultFolder } from "../notes/files.js";
 import { useNotesStore } from "../notes/notes-store.js";
+import { NoteScreen } from "../screens/note-screen.js";
+import { NotesScreen, NotesTitle } from "../screens/notes-screen.js";
 import { schema } from "../settings.js";
-import { type Dialog, Dialogs } from "./dialogs.js";
 import { FolderBoundary } from "./folder-boundary.js";
 import { MainMenu } from "./main-menu.js";
 import { NoteMenu, PreviewToggle } from "./note-menu.js";
-import { NoteScreen } from "./note-screen.js";
-import { NotesScreen, NotesTitle } from "./notes-screen.js";
 import { WindowActions } from "./window-actions.js";
 
 const NoteNavigation = () => {
@@ -109,28 +109,29 @@ const NoteNavigation = () => {
     );
 };
 
-const Window = () => {
+export const Window = () => {
     const { t } = useTranslation();
-    const [window, setWindow] = useState<Adw.ApplicationWindow | null>(null);
+    const [applicationWindow, setApplicationWindow] =
+        useState<Adw.ApplicationWindow | null>(null);
     const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
 
     useBindSetting({
         schema,
         key: "window-width",
-        object: window,
+        object: applicationWindow,
         property: "defaultWidth",
     });
     useBindSetting({
         schema,
         key: "window-height",
-        object: window,
+        object: applicationWindow,
         property: "defaultHeight",
     });
 
     return (
         <ToastProvider>
             <AdwApplicationWindow
-                ref={setWindow}
+                ref={setApplicationWindow}
                 title={t("Notes")}
                 widthRequest={360}
                 heightRequest={294}
@@ -148,5 +149,3 @@ const Window = () => {
         </ToastProvider>
     );
 };
-
-export { Window };

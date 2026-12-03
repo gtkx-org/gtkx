@@ -21,15 +21,17 @@ const meta = {
     ),
 } satisfies Meta<PreviewArgs>;
 
+export default meta;
+
 type Story = StoryObj<typeof meta>;
 
-const Headings = {
+export const Headings = {
     args: {
         text: "# Heading 1\n\n## Heading 2\n\n### Heading 3\n\n#### Heading 4\n\n##### Heading 5\n\n###### Heading 6\n",
     },
 } satisfies Story;
 
-const Formatting = {
+export const Formatting = {
     args: {
         text: "Text can be **bold**, *italic* or `inline code`.",
     },
@@ -38,13 +40,13 @@ const Formatting = {
     },
 } satisfies Story;
 
-const Links = {
+export const Links = {
     args: {
         text: "[Reading list](<Reading list.md>) links to another note.\n\n[GTKX](https://gtkx.dev) links to a website.\n",
     },
 } satisfies Story;
 
-const Lists = {
+export const Lists = {
     args: {
         text: [
             "- Oat milk",
@@ -59,7 +61,7 @@ const Lists = {
     },
 } satisfies Story;
 
-const Blocks = {
+export const Blocks = {
     args: {
         text: [
             "> Simplicity is prerequisite for reliability.",
@@ -78,11 +80,8 @@ const Blocks = {
     },
 } satisfies Story;
 
-const Tagged = {
+export const Tagged = {
     args: {
         text: "---\ntags: [work, ideas]\n---\n# Ideas\n\nA notes app over **plain files**.\n",
     },
 } satisfies Story;
-
-export default meta;
-export { Blocks, Formatting, Headings, Links, Lists, Tagged };

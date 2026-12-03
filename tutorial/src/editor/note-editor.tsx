@@ -27,7 +27,7 @@ const useLinkCompletion = (completion: GtkSource.Completion | null, linkTargets:
 
 type NoteEditorProps = { text: string; linkTargets: readonly string[]; onChange: (text: string) => void };
 
-const NoteEditor = ({ text, linkTargets, onChange }: NoteEditorProps) => {
+export const NoteEditor = ({ text, linkTargets, onChange }: NoteEditorProps) => {
     const { t } = useTranslation();
     const isDark = useProperty(Adw.StyleManager.getDefault(), "dark");
     const styleScheme = GtkSource.StyleSchemeManager.getDefault().getScheme(isDark ? "Adwaita-dark" : "Adwaita");
@@ -58,5 +58,3 @@ const NoteEditor = ({ text, linkTargets, onChange }: NoteEditorProps) => {
         </GtkScrolledWindow>
     );
 };
-
-export { NoteEditor };

@@ -10,11 +10,11 @@ import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { FolderBoundary } from "./components/folder-boundary.js";
-import { NoteScreen } from "./components/note-screen.js";
-import { NotesScreen } from "./components/notes-screen.js";
 import { Split } from "./navigation.js";
 import { defaultFolder } from "./notes/files.js";
 import { useNotesStore } from "./notes/notes-store.js";
+import { NoteScreen } from "./screens/note-screen.js";
+import { NotesScreen } from "./screens/notes-screen.js";
 
 const NoteNavigation = () => {
     const { t } = useTranslation();
@@ -99,7 +99,7 @@ const NoteNavigation = () => {
     );
 };
 
-function App() {
+export const App = () => {
     const { t } = useTranslation();
 
     return (
@@ -120,6 +120,4 @@ function App() {
             </AdwApplicationWindow>
         </AdwApplication>
     );
-}
-
-export { App };
+};

@@ -25,7 +25,7 @@ npm run codegen
 GTKX writes the template `po/dev.gtkx.Notes.pot`, named after the application ID, with every `t()` message and the summary and description of each settings key. It creates `po/fr.po` from the template with `msginit`, and lists the files it read in `po/POTFILES.in`. Each entry gives the source text as `msgid`, an empty `msgstr` for the translation, and a `#:` comment with the lines it comes from:
 
 ```po [po/dev.gtkx.Notes.pot]
-#: src/components/main-menu.tsx:15 src/components/notes-screen.tsx:128
+#: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:130
 msgid "New Note"
 msgstr ""
 ```
@@ -48,7 +48,7 @@ The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.1.0/tutori
 
 The note count under the sidebar title is a plural message. `t()` takes the singular as its key, the number as `count`, and both English forms as `defaultValue_one` and `defaultValue_other`:
 
-```tsx [src/components/notes-screen.tsx]
+```tsx [src/screens/notes-screen.tsx]
 t("{{count}} note", {
     count,
     defaultValue_one: "{{count}} note",
@@ -61,7 +61,7 @@ Its catalog entry has both source forms and one translation per plural form of t
 ```po [po/fr.po]
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/components/notes-screen.tsx:97
+#: src/screens/notes-screen.tsx:101
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] "{{count}} note"

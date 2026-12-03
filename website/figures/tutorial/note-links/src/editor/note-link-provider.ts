@@ -186,11 +186,9 @@ class NoteLinkProviderBase
     }
 }
 
-const NoteLinkProvider = registerClass(NoteLinkProviderBase, {
+export const NoteLinkProvider = registerClass(NoteLinkProviderBase, {
     typeName: "NotesNoteLinkProvider",
     implements: [GtkSource.CompletionProvider],
 });
 
-type NoteLinkProvider = InstanceType<typeof NoteLinkProvider>;
-
-export { NoteLinkProvider };
+export type NoteLinkProvider = InstanceType<typeof NoteLinkProvider>;

@@ -1,4 +1,4 @@
-type Note = {
+export type Note = {
     name: string;
     text: string;
     modified: number;
@@ -11,11 +11,9 @@ const firstLine = (text: string): string =>
         .map((line) => line.trim())
         .find((line) => line !== "" && !line.startsWith("#")) ?? "";
 
-const toNote = (name: string, text: string, modified: number): Note => ({
+export const toNote = (name: string, text: string, modified: number): Note => ({
     name,
     text,
     modified,
     excerpt: firstLine(text),
 });
-
-export { type Note, toNote };

@@ -150,7 +150,7 @@ type MarkdownPreviewProps = {
     onActivateLink?: (uri: string) => boolean;
 };
 
-const MarkdownPreview = ({
+export const MarkdownPreview = ({
     note,
     onActivateLink = () => false,
 }: MarkdownPreviewProps) => {
@@ -177,5 +177,3 @@ const MarkdownPreview = ({
         </GtkScrolledWindow>
     );
 };
-
-export { MarkdownPreview };

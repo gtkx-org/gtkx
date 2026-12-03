@@ -5,7 +5,7 @@ import { type Note, toNote } from "./note.js";
 
 const EXTENSION = ".md";
 
-const defaultFolder = (): string =>
+export const defaultFolder = (): string =>
     join(
         GLib.getUserSpecialDir(GLib.UserDirectory.DIRECTORY_DOCUMENTS) ??
             GLib.getHomeDir(),
@@ -27,7 +27,7 @@ const readNote = async (folder: string, name: string): Promise<Note | null> => {
     return toNote(name, await readFile(path, "utf8"), info.mtimeMs);
 };
 
-const readNotes = async (folder: string): Promise<Note[]> => {
+export const readNotes = async (folder: string): Promise<Note[]> => {
     await mkdir(folder, { recursive: true });
     const names = (await readdir(folder))
         .map(noteName)
@@ -38,5 +38,3 @@ const readNotes = async (folder: string): Promise<Note[]> => {
 
     return notes.filter((note) => note !== null);
 };
-
-export { defaultFolder, readNotes };

@@ -3,7 +3,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { toString } from "mdast-util-to-string";
 import { EXIT, visit } from "unist-util-visit";
 
-type Note = {
+export type Note = {
     name: string;
     text: string;
     modified: number;
@@ -22,10 +22,8 @@ const excerptOf = (tree: Root): string => {
     return excerpt;
 };
 
-const toNote = (name: string, text: string, modified: number): Note => {
+export const toNote = (name: string, text: string, modified: number): Note => {
     const tree = fromMarkdown(text);
 
     return { name, text, modified, tree, excerpt: excerptOf(tree) };
 };
-
-export { type Note, toNote };

@@ -41,9 +41,9 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 ## The search entry
 
-`src/components/notes-screen.tsx` puts a `GtkSearchEntry` above the list:
+`src/screens/notes-screen.tsx` puts a `GtkSearchEntry` above the list:
 
-<<< @/figures/tutorial/search-in-a-worker/src/components/notes-screen.tsx{6-15,17,21,46-64,72-74,87-89,92-106,108-141} [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/search-in-a-worker/src/screens/notes-screen.tsx{6-15,17,21,46-64,72-74,87-89,92-106,108-141} [src/screens/notes-screen.tsx]
 
 - The entry emits [`search-changed`](https://docs.gtk.org/gtk4/signal.SearchEntry.search-changed.html) once typing pauses for 150 milliseconds rather than on every key, so `query` and the worker see one query per pause. `onSearchChanged` stores the entry's text, trimmed before it reaches the hook.
 - Escape emits [`stop-search`](https://docs.gtk.org/gtk4/signal.SearchEntry.stop-search.html), and `onStopSearch` empties the query. The `text` prop then clears the entry; GTKX writes it only when it differs from the entry's text, so typing never fights it ([The JSX prop model](/guide/jsx-elements#the-jsx-prop-model)).
@@ -61,5 +61,5 @@ Type "kickoff" in the search entry. The list narrows to the two notes whose text
 <figure class="result">
     <img class="result-light" src="/figures/tutorial-search-in-a-worker-light.png" width="720" height="480" loading="lazy" alt="The Notes window with kickoff typed in the search entry above the sidebar, which lists only Website relaunch and Meeting notes." />
     <img class="result-dark" src="/figures/tutorial-search-in-a-worker-dark.png" width="720" height="480" loading="lazy" alt="The Notes window with kickoff typed in the search entry above the sidebar, which lists only Website relaunch and Meeting notes." />
-    <figcaption>Captured from <a href="#the-search-entry"><code>src/components/notes-screen.tsx</code></a> above, after typing kickoff in the search entry.</figcaption>
+    <figcaption>Captured from <a href="#the-search-entry"><code>src/screens/notes-screen.tsx</code></a> above, after typing kickoff in the search entry.</figcaption>
 </figure>

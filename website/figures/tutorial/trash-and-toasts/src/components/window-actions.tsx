@@ -1,14 +1,14 @@
 import { StatefulAction, useToast } from "@gtkx/components";
 import { useTranslation } from "@gtkx/i18n";
 import { GSimpleAction } from "@gtkx/jsx/gio";
+import type { Dialog } from "../dialogs/dialogs.js";
 import { closeNoteIfOpen, openNote, useOpenNoteName } from "../navigation.js";
 import { useNotesStore } from "../notes/notes-store.js";
-import type { Dialog } from "./dialogs.js";
 
 const message = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
 
-const useNoteCommands = () => {
+export const useNoteCommands = () => {
     const { t } = useTranslation();
     const create = useNotesStore((state) => state.create);
     const rename = useNotesStore((state) => state.rename);
@@ -55,7 +55,7 @@ type WindowActionsProps = {
     onShowDialog: (dialog: Dialog) => void;
 };
 
-const WindowActions = ({
+export const WindowActions = ({
     preview,
     onPreviewChange,
     onShowDialog,
@@ -100,5 +100,3 @@ const WindowActions = ({
         </>
     );
 };
-
-export { useNoteCommands, WindowActions };

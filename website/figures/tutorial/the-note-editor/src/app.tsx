@@ -8,13 +8,13 @@ import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
 import { useEffect } from "react";
 import { FolderBoundary } from "./components/folder-boundary.js";
-import { NoteScreen } from "./components/note-screen.js";
-import { NotesScreen } from "./components/notes-screen.js";
 import { Split } from "./navigation.js";
 import { defaultFolder } from "./notes/files.js";
 import { useNotesStore } from "./notes/notes-store.js";
+import { NoteScreen } from "./screens/note-screen.js";
+import { NotesScreen } from "./screens/notes-screen.js";
 
-function App() {
+export const App = () => {
     const { t } = useTranslation();
     const open = useNotesStore((state) => state.open);
     const folder = defaultFolder();
@@ -59,6 +59,4 @@ function App() {
             </AdwApplicationWindow>
         </AdwApplication>
     );
-}
-
-export { App };
+};

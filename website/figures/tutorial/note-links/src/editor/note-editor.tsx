@@ -38,7 +38,11 @@ type NoteEditorProps = {
     onChange: (text: string) => void;
 };
 
-const NoteEditor = ({ text, linkTargets, onChange }: NoteEditorProps) => {
+export const NoteEditor = ({
+    text,
+    linkTargets,
+    onChange,
+}: NoteEditorProps) => {
     const { t } = useTranslation();
     const isDark = useProperty(Adw.StyleManager.getDefault(), "dark");
     const styleScheme = GtkSource.StyleSchemeManager.getDefault().getScheme(
@@ -81,5 +85,3 @@ const NoteEditor = ({ text, linkTargets, onChange }: NoteEditorProps) => {
         </GtkScrolledWindow>
     );
 };
-
-export { NoteEditor };

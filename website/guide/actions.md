@@ -223,7 +223,7 @@ Add it as `controllers={<SearchShortcut onToggleSearch={toggleSearch} />}` on th
 
 `AdwShortcutsDialog` lists the app's shortcuts. Give an item the `actionName` of an action with an accelerator, and it shows the keys from `actionAccels`; give it an `accelerator` for keys that no action owns:
 
-<<< @/figures/guide/actions-shortcuts.tsx [src/components/shortcuts.tsx]
+<<< @/figures/guide/actions-shortcuts.tsx [src/dialogs/shortcuts.tsx]
 
 <figure class="result">
     <img class="result-light" src="/figures/guide-actions-shortcuts-light.png" width="480" height="520" loading="lazy" alt="A shortcuts dialog over a window titled Notes, with a search entry and a General group listing New note Ctrl N, Search notes Ctrl F, Keyboard shortcuts Ctrl ?, and Quit Ctrl Q." />

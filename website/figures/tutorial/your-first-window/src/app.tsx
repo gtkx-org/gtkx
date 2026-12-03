@@ -8,7 +8,7 @@ import {
 } from "@gtkx/jsx/adw";
 import { quit } from "@gtkx/react";
 
-function App() {
+export const App = () => {
     const { t } = useTranslation();
 
     return (
@@ -31,6 +31,4 @@ function App() {
             </AdwApplicationWindow>
         </AdwApplication>
     );
-}
-
-export { App };
+};

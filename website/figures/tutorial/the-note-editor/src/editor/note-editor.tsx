@@ -8,7 +8,7 @@ import { useProperty } from "@gtkx/react";
 
 const markdown = GtkSource.LanguageManager.getDefault().getLanguage("markdown");
 
-const NoteEditor = ({ text }: { text: string }) => {
+export const NoteEditor = ({ text }: { text: string }) => {
     const { t } = useTranslation();
     const isDark = useProperty(Adw.StyleManager.getDefault(), "dark");
     const styleScheme = GtkSource.StyleSchemeManager.getDefault().getScheme(
@@ -35,5 +35,3 @@ const NoteEditor = ({ text }: { text: string }) => {
         </GtkScrolledWindow>
     );
 };
-
-export { NoteEditor };

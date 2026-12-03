@@ -68,7 +68,7 @@ npm install @gtkx/components
 
 The notes screen reads the notes with `useNotes`, so it renders only once the folder has been read. It shows the empty state from [Create a Window](/tutorial/your-first-window) when the folder has no notes, and otherwise a list of every note, newest first:
 
-<<< @/figures/tutorial/the-notes-folder/src/components/notes-screen.tsx [src/components/notes-screen.tsx]
+<<< @/figures/tutorial/the-notes-folder/src/screens/notes-screen.tsx [src/screens/notes-screen.tsx]
 
 - `ListView` takes `items` as `{ id, value }` pairs and a `renderItem` for each row. The note's name is its ID, which is unique within a folder. [List components](/guide/components#list-components) covers selection and how IDs keep rows' state.
 - `isFlat` says no item has children, so the list skips looking for a tree.

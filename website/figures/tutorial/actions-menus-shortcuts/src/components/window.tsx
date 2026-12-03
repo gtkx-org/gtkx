@@ -5,14 +5,14 @@ import { GtkButton, GtkToggleButton } from "@gtkx/jsx/gtk";
 import { NavigationContainer } from "@gtkx/navigation";
 import { quit } from "@gtkx/react";
 import { useEffect, useEffectEvent, useState } from "react";
+import { type Dialog, Dialogs } from "../dialogs/dialogs.js";
 import { navigationRef, Split } from "../navigation.js";
 import { defaultFolder } from "../notes/files.js";
 import { useNotesStore } from "../notes/notes-store.js";
-import { type Dialog, Dialogs } from "./dialogs.js";
+import { NoteScreen } from "../screens/note-screen.js";
+import { NotesScreen, NotesTitle } from "../screens/notes-screen.js";
 import { FolderBoundary } from "./folder-boundary.js";
 import { MainMenu } from "./main-menu.js";
-import { NoteScreen } from "./note-screen.js";
-import { NotesScreen, NotesTitle } from "./notes-screen.js";
 import { WindowActions } from "./window-actions.js";
 
 const NoteNavigation = ({ preview }: { preview: boolean }) => {
@@ -107,7 +107,7 @@ const NoteNavigation = ({ preview }: { preview: boolean }) => {
     );
 };
 
-const Window = () => {
+export const Window = () => {
     const { t } = useTranslation();
     const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
     const [preview, setPreview] = useState(false);
@@ -140,5 +140,3 @@ const Window = () => {
         </ToastProvider>
     );
 };
-
-export { Window };

@@ -55,7 +55,7 @@ const currentFolder = ({ folder }: NotesState): OpenFolder => {
     return folder;
 };
 
-const useNotesStore = create<NotesState>()((set, get) => ({
+export const useNotesStore = create<NotesState>()((set, get) => ({
     folder: null,
     read: Promise.resolve(),
     notes: new Map(),
@@ -219,10 +219,8 @@ const useNotesStore = create<NotesState>()((set, get) => ({
     },
 }));
 
-const useNotes = <T>(select: (state: NotesState) => T): T => {
+export const useNotes = <T>(select: (state: NotesState) => T): T => {
     use(useNotesStore((state) => state.read));
 
     return useNotesStore(select);
 };
-
-export { useNotes, useNotesStore };

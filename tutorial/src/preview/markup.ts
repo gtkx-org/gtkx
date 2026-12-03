@@ -3,7 +3,7 @@ import type { PhrasingContent } from "mdast";
 
 const escape = (text: string): string => GLib.markupEscapeText(text, -1);
 
-const toMarkup = (nodes: PhrasingContent[]): string => nodes.map(nodeMarkup).join("");
+export const toMarkup = (nodes: PhrasingContent[]): string => nodes.map(nodeMarkup).join("");
 
 const nodeMarkup = (node: PhrasingContent): string => {
     switch (node.type) {
@@ -31,5 +31,3 @@ const nodeMarkup = (node: PhrasingContent): string => {
             return `<sup>${escape(node.label ?? node.identifier)}</sup>`;
     }
 };
-
-export { toMarkup };
