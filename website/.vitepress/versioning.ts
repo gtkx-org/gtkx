@@ -210,6 +210,8 @@ const toAliases = (value: unknown): string[] => {
     });
 };
 
+const versionId = (version: string): string => version.split(".", 2).join(".");
+
 const versionLabel = (version: string): string => {
     const at = version.indexOf("-");
     const core = at === -1 ? version : version.slice(0, at);
@@ -262,15 +264,22 @@ const packageVersion = packageManifest.version;
 
 const readVersions = (): readonly DocumentationVersion[] => {
     if (packageVersion === "") {
-        throw new Error("create-gtkx must declare the package version the working-tree label derives from.");
+        throw new Error("create-gtkx must declare the package version the working-tree id and label derive from.");
     }
 
     const parsed = manifest.versions.map((version) => {
         const reference = toReference(version.reference);
+        const isWorktree = reference.source === "worktree";
+
+        if (isWorktree && (version.id !== "" || version.label !== "")) {
+            throw new Error(
+                "versions.json must leave the working-tree version's id and label empty: both derive from the create-gtkx version.",
+            );
+        }
 
         return {
-            id: version.id,
-            label: reference.source === "worktree" ? versionLabel(packageVersion) : version.label,
+            id: isWorktree ? versionId(packageVersion) : version.id,
+            label: isWorktree ? versionLabel(packageVersion) : version.label,
             prefix: toPrefix(version.prefix),
             aliases: toAliases("aliases" in version ? version.aliases : undefined),
             status: toStatus(version.status),

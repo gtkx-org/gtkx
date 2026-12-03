@@ -2,7 +2,7 @@
     "retention": "gtkx.dev documents the current release, the release it replaced, and any pre-release in progress. Promoting a pre-release retires the older of the two published releases, so no more than one superseded release is ever online.",
     "versions": [
         {
-            "id": "2.0",
+            "id": "",
             "label": "",
             "prefix": "",
             "status": "current",
