@@ -44,7 +44,7 @@ const parseArchList = (value: string): string[] =>
 
 const archesFor = (names: string[]): [DeployArchName, ...DeployArchName[]] => {
     const requested = sortStrings(new Set(names.map((name) => assertKnownArch(name.trim()))));
-    const [first, ...rest] = requested.map((name) => assertKnownArch(name));
+    const [first, ...rest] = requested.map(assertKnownArch);
 
     if (first === undefined) {
         throw new Error(`Cannot deploy without an architecture; choose from ${KNOWN_ARCH_NAMES}`);

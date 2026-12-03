@@ -38,7 +38,7 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 
 The window saves its size, and the navigation opens the folder the settings name:
 
-<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,7,15,21,24,26,95,105,114-115,118-129,134,139,142} [src/components/window.tsx]
+<<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,7,15,21,24,26,101,111,120-121,124-135,140,145,148} [src/components/window.tsx]
 
 - `NoteNavigation` reads `folder` with `useSetting`, and falls back to the default folder while the key is empty.
 - The `useBindSetting` calls keep `window-width` and `window-height` in step with the window's `defaultWidth` and `defaultHeight`, which GTK updates as the window is resized. They replace the fixed 720 by 480 from [Two screens in a split view](/tutorial/the-note-editor#two-screens-in-a-split-view): the window opens at the size it had when it closed, and at 960 by 640 the first time. GNOME's [Saving and Loading Window State](https://developer.gnome.org/documentation/tutorials/save-state.html) describes the same bind. See [Binding a key to a property](/guide/native-state#binding-a-key-to-a-property).

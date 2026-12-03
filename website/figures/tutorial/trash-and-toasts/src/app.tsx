@@ -18,7 +18,7 @@ export const App = () => (
             },
             { detailedActionName: "app.quit", accels: ["<Control>q"] },
         ]}
-        actions={<GSimpleAction name="quit" onActivate={() => quit()} />}
+        actions={<GSimpleAction name="quit" onActivate={quit} />}
     >
         <Window />
     </AdwApplication>

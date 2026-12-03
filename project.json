@@ -149,7 +149,7 @@
             ]
         },
         "lint-eslint": {
-            "command": "eslint packages/native/tools",
+            "command": "eslint packages/native/tools scripts",
             "cache": true,
             "dependsOn": ["@gtkx/utils:build"],
             "inputs": [
@@ -157,6 +157,7 @@
                 "^production",
                 "sharedGlobals",
                 "{workspaceRoot}/packages/native/tools/**/*",
+                "{workspaceRoot}/scripts/**/*",
                 "{workspaceRoot}/eslint.config.ts",
                 "{workspaceRoot}/pnpm-lock.yaml"
             ],

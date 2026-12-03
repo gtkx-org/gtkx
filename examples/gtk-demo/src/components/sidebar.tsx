@@ -28,7 +28,7 @@ function treeItemToData(item: TreeItem): ListItem<TreeItem> {
     return {
         id: `category-${item.title}`,
         value: item,
-        children: item.children.map((child) => treeItemToData(child)),
+        children: item.children.map(treeItemToData),
     };
 }
 
@@ -76,7 +76,7 @@ function selectedDemo(ids: string[], demos: Demo[]): Demo | undefined {
 
 const Sidebar = ({ isSearchActive, onDemoActivated, onSearchActiveChange, onSearchChanged }: SidebarProps) => {
     const { filteredTreeItems, currentDemo, setCurrentDemo, searchQuery, demos } = useDemo();
-    const items = filteredTreeItems.map((item) => treeItemToData(item));
+    const items = filteredTreeItems.map(treeItemToData);
     const [expandedIds, setExpandedIds] = useState(() => collectExpandableIds(items));
     const visibleExpandedIds = searchQuery.trim() ? collectExpandableIds(items) : expandedIds;
     const selected = currentDemo ? [`demo-${currentDemo.id}`] : EMPTY_SELECTION;

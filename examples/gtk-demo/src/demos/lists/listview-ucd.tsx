@@ -351,7 +351,7 @@ function addToScriptGroup(grouping: ScriptGrouping, entry: UcdEntry) {
 
 function groupByScript(entries: UcdEntry[]): UcdSection[] {
     const grouping: ScriptGrouping = { sections: [], script: "", entries: [] };
-    const sorted = entries.toSorted((a, b) => compareByScript(a, b));
+    const sorted = entries.toSorted(compareByScript);
 
     for (const entry of sorted) {
         addToScriptGroup(grouping, entry);

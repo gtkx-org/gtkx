@@ -48,7 +48,7 @@ function getReadableNames(prototype: object): string[] {
 }
 
 function readablePropertyNames(widget: Gtk.Widget): string[] {
-    const names = prototypesFor(widget).flatMap((prototype) => getReadableNames(prototype));
+    const names = prototypesFor(widget).flatMap(getReadableNames);
 
     return [...new Set(names)].toSorted(byName);
 }

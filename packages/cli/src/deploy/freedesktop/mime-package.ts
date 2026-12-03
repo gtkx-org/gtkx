@@ -16,11 +16,7 @@ const renderMimePackage = (settings: DeploySettings): string | null => {
     }
 
     return renderDocument(
-        element(
-            "mime-info",
-            { xmlns: MIME_INFO_NAMESPACE },
-            settings.fileAssociations.map((entry) => mimeTypeNode(entry)),
-        ),
+        element("mime-info", { xmlns: MIME_INFO_NAMESPACE }, settings.fileAssociations.map(mimeTypeNode)),
     );
 };
 

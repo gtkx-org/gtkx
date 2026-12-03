@@ -98,7 +98,7 @@ function checkExistingSignals(signals: PreparedSignal[], type: bigint): void {
 }
 
 function prepareClassSignals(signals: ClassSignal[], parent: bigint, interfaces: bigint[]): (type: bigint) => void {
-    const prepared = signals.map((signal) => prepareSignal(signal));
+    const prepared = signals.map(prepareSignal);
     if (new Set(prepared.map((signal) => signal.name)).size !== prepared.length) {
         throw new TypeError("Signal names must be unique");
     }

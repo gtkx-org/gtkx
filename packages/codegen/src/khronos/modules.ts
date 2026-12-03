@@ -23,7 +23,7 @@ const TS_PRIMITIVES: Set<string> = new Set(["boolean", "string", "void", "number
 const attributionLine = (line: string): string => (line.length === 0 ? " *" : ` * ${line}`);
 
 const attributionLines = (registryComment: string | undefined): string[] =>
-    registryComment === undefined ? [] : [" *", ...registryComment.split("\n").map((line) => attributionLine(line))];
+    registryComment === undefined ? [] : [" *", ...registryComment.split("\n").map(attributionLine)];
 
 const generatedHeader = (docs: GlDocContext): string =>
     [

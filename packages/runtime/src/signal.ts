@@ -328,8 +328,7 @@ function hasSignalListener(instance: object, signals?: string[]): boolean {
         return false;
     }
 
-    const names =
-        signals === undefined ? bySignal.keys().toArray() : signals.map((signal) => canonicalSignalName(signal));
+    const names = signals === undefined ? bySignal.keys().toArray() : signals.map(canonicalSignalName);
 
     return names.some((name) => {
         const handlerIds = bySignal.get(name);
@@ -624,14 +623,12 @@ const emitDispatcherFor = (instance: object, signal: string): SignalEmitter => {
     return dispatch.emit;
 };
 
-function signalConnect<T extends object, K extends SignalName<NoInfer<T>>>(
+const signalConnect: <T extends object, K extends SignalName<NoInfer<T>>>(
     instance: T,
     signal: K,
     handler: SignalHandlerFor<NoInfer<T>, K>,
     isAfter?: boolean,
-): SignalHandlerId {
-    return connectSignalByName(instance, signal, handler, isAfter);
-}
+) => SignalHandlerId = connectSignalByName;
 
 function connectSignalByName(instance: object, signal: string, handler: unknown, isAfter?: boolean): SignalHandlerId {
     if (!isSignalHandler(handler)) {

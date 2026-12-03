@@ -126,7 +126,7 @@ const isTargetRemoved = (target: RemovalTarget): boolean => {
     }
 
     if (Array.isArray(target)) {
-        return target.every((widget) => isWidgetRemoved(widget));
+        return target.every(isWidgetRemoved);
     }
 
     return isWidgetRemoved(target);

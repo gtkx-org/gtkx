@@ -122,7 +122,7 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     "widget.fireEvent": targeted(
         ServerRequestParamsSchemas["widget.fireEvent"],
         async (ctx, { testing, widget }, params) => {
-            const signalArgs = (params.args ?? []).map((arg) => extractSignalArg(arg));
+            const signalArgs = (params.args ?? []).map(extractSignalArg);
             const isRealized = widget.getRealized();
             const isMapped = widget.getMapped();
             const isSensitive = widget.isSensitive();
@@ -277,7 +277,7 @@ const interact = async <T>(ctx: HandlerContext, testing: TestingModule, run: () 
             throw cause;
         }
 
-        throw new Error(errors.map((error) => errorMessage(error)).join("\n"), { cause });
+        throw new Error(errors.map(errorMessage).join("\n"), { cause });
     }
 };
 

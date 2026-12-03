@@ -112,7 +112,7 @@ const rejectMissingLocalConfig = (source: string, options: ConfigResolutionOptio
         addConfigSource(path);
     }
 
-    if (paths.length > 0 && !paths.some((path) => existsSync(path))) {
+    if (paths.length > 0 && !paths.some(existsSync)) {
         throw new Error(`Extended configuration ${source} does not exist in ${options.cwd ?? process.cwd()}`);
     }
 };
@@ -144,7 +144,7 @@ const selectedConfigFile = (root: string, configured: string | undefined): strin
 };
 
 const explicitConfigFile = (root: string, selected: string | undefined): string | undefined =>
-    selected !== undefined && configCandidatePaths(root).find((path) => existsSync(path)) === resolve(root, selected)
+    selected !== undefined && configCandidatePaths(root).find(existsSync) === resolve(root, selected)
         ? undefined
         : selected;
 

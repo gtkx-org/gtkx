@@ -31,7 +31,7 @@ Both actions need the open note's name and are disabled while no note is open. `
 
 The note screen's `headerEnd` holds both buttons from `note-menu.tsx`:
 
-<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{4,16,95-98} [src/components/window.tsx]
+<<< @/figures/tutorial/trash-and-toasts/src/components/window.tsx{4,16,101-104} [src/components/window.tsx]
 
 Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 

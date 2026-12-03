@@ -147,10 +147,10 @@ const hasRefOutParamArg = (descriptor: Descriptor | undefined): boolean =>
     descriptor?.kind === "ref" && descriptor.inout !== true;
 
 const haveOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean =>
-    effectiveTypes.slice(start).some((descriptor) => hasOutParamArg(descriptor));
+    effectiveTypes.slice(start).some(hasOutParamArg);
 
 const haveRefOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean =>
-    effectiveTypes.slice(start).some((descriptor) => hasRefOutParamArg(descriptor));
+    effectiveTypes.slice(start).some(hasRefOutParamArg);
 
 const groupOutParams = (outParams: OutParam[], lengthSources: LengthSources): OutParamGroups => {
     const groups: OutParamGroups = { lengthLinks: [], valueParams: [] };

@@ -15,7 +15,7 @@ Start the worker from the application and send its results back as messages:
 import { Worker } from "node:worker_threads";
 
 const worker = new Worker(new URL("./indexer.ts", import.meta.url));
-worker.on("message", (rows) => setRows(rows));
+worker.on("message", setRows);
 ```
 
 Only one thread in a process can own GTKX's GLib integration, and in an application that is the main thread. A worker uses Node APIs and posts plain data to the main thread; it cannot import generated GI modules or make GTKX native calls.

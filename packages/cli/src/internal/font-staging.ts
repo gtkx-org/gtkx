@@ -62,8 +62,8 @@ const hasFontImportMention = (filePath: string): boolean => {
 
 const projectFontFiles = (root: string): string[] => {
     const files = discoverSourceFiles(root)
-        .filter((path) => hasFontImportMention(path))
-        .flatMap((path) => importsIn(path))
+        .filter(hasFontImportMention)
+        .flatMap(importsIn)
         .map((entry) => fontFileFor(root, entry))
         .filter((path): path is string => path !== null);
 

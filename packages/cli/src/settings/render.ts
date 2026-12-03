@@ -30,12 +30,7 @@ const ID_SEPARATOR = /[._]/;
 const NAME_SEPARATOR = "_";
 
 const getExportName = (schemaId: string): string =>
-    sanitizeIdentifier(
-        schemaId
-            .split(ID_SEPARATOR)
-            .map((part) => camelCase(part))
-            .join(NAME_SEPARATOR),
-    );
+    sanitizeIdentifier(schemaId.split(ID_SEPARATOR).map(camelCase).join(NAME_SEPARATOR));
 
 const collisionError = (file: ParsedSchemaFile, taken: string, schemaId: string, name: string): Error =>
     new Error(
@@ -68,7 +63,7 @@ const getRuntimeKeys = (schema: ParsedSchema): string => {
 
 const renderKeyValues = (values: NonNullable<ParsedSchema["keys"][number]["values"]>, isType: boolean): string => {
     if (Array.isArray(values)) {
-        const literal = `[${values.map((value) => sourceStringLiteral(value)).join(", ")}]`;
+        const literal = `[${values.map(sourceStringLiteral).join(", ")}]`;
 
         return isType ? `readonly ${literal}` : literal;
     }
@@ -129,7 +124,7 @@ const allocateInterfaceName = (schemaId: string, usedNames: Set<string>): string
     const base = `${schemaId
         .split(/[^a-zA-Z0-9]+/)
         .filter((part) => part.length > 0)
-        .map((part) => upperFirst(part))
+        .map(upperFirst)
         .join("")}Keys`;
 
     let name = base;
@@ -266,9 +261,9 @@ const renderBlockedAssetModule = (specifier: string): string =>
     ].join("\n");
 
 const renderEnvModule = (assets: EnvAssetDeclarations, options: EnvModuleOptions = {}): string => {
-    const blocked = assets.blocked.map((specifier) => renderBlockedAssetModule(specifier));
-    const icons = assets.icons.map((specifier) => renderIconModule(specifier));
-    const resources = assets.resources.map((specifier) => renderResourceModule(specifier));
+    const blocked = assets.blocked.map(renderBlockedAssetModule);
+    const icons = assets.icons.map(renderIconModule);
+    const resources = assets.resources.map(renderResourceModule);
     const references = (options.references ?? []).map((path) => `/// <reference path=${JSON.stringify(path)} />`);
 
     return `${[GTKX_ENV_MODULE_HEADER, ...references, ...blocked, ...icons, ...resources].join("\n\n")}\n`;

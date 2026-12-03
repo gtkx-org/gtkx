@@ -182,7 +182,7 @@ const hiddenChildAdvice = (parent: ElementNode, slot: string, group: readonly Pl
 
 const warnHiddenChildren = (parent: ElementNode, slot: string, entries: readonly PlacedChild[]): void => {
     for (const group of singleChildGroups(entries)) {
-        const shown = group.filter((entry) => isShownWidget(entry));
+        const shown = group.filter(isShownWidget);
         const last = shown.at(-1);
 
         if (shown.length > 1 && last !== undefined) {

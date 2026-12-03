@@ -249,7 +249,7 @@ const isMonitorReady = (monitor: ChildMonitor): boolean => monitor.isRunning() &
 const pendingMonitors = (monitors: ChildMonitor[]): ChildMonitor[] =>
     monitors.filter((monitor) => !isMonitorReady(monitor));
 
-const isEveryMonitorReady = (monitors: ChildMonitor[]): boolean => monitors.every((monitor) => isMonitorReady(monitor));
+const isEveryMonitorReady = (monitors: ChildMonitor[]): boolean => monitors.every(isMonitorReady);
 
 const firstFailure = (monitors: ChildMonitor[]): string | undefined => {
     for (const monitor of monitors) {

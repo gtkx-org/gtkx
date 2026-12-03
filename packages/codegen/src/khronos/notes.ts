@@ -15,14 +15,14 @@ const commandExportName = (name: string): string =>
     toCamelIdentifier(name.startsWith("gl") ? lowerFirst(name.slice(2)) : name);
 
 const backtick = (text: string): string => `\`${text}\``;
-const backtickList = (values: string[]): string => values.map((value) => backtick(value)).join(", ");
+const backtickList = (values: string[]): string => values.map(backtick).join(", ");
 const asSentence = (text: string): string => (text.endsWith(".") ? text : `${text}.`);
 
 const removalPhrase = (removal: GlRemoval): string =>
     removal.comment === undefined ? backtick(removal.feature) : `${backtick(removal.feature)} (${removal.comment})`;
 
 const removalLine = (provenance: GlSymbolProvenance): string => {
-    const phrases = provenance.removals.map((removal) => removalPhrase(removal)).join(", ");
+    const phrases = provenance.removals.map(removalPhrase).join(", ");
 
     return ` * Removed from the core profile by ${phrases}, then restored by ${backtick(provenance.feature)}.`;
 };

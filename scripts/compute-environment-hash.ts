@@ -55,7 +55,7 @@ const addLibrary = (pkg: string, filename: string): void => {
     query("pkg-config", ["--modversion", pkg]);
     const libdir = query("pkg-config", ["--variable=libdir", pkg]);
     const directories = [...(process.env.LD_LIBRARY_PATH ?? "").split(":"), libdir].filter(Boolean);
-    const path = directories.map((directory) => join(directory, filename)).find((entry) => existsSync(entry));
+    const path = directories.map((directory) => join(directory, filename)).find(existsSync);
     add([pkg, filename, path]);
 
     if (path !== undefined) {
@@ -89,7 +89,7 @@ const addRuntime = (): void => {
         pkgConfigLibPath === "" ? "" : join(pkgConfigLibPath, "gir-1.0"),
     ];
 
-    const directories = new Set(paths.filter(Boolean).map((entry) => resolve(entry)));
+    const directories = new Set(paths.filter(Boolean).map((entry) => resolve(process.cwd(), entry)));
 
     for (const path of directories) {
         addGirDirectory(path);

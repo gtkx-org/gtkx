@@ -52,7 +52,7 @@ const readDependency = (file: string): [string, string] => {
 
 const hasFreshPropsDependencies = (dependencies: PropsDependencies): boolean => {
     try {
-        if (dependencyHash(dependencies.files.map((file) => readDependency(file))) !== dependencies.value) {
+        if (dependencyHash(dependencies.files.map(readDependency)) !== dependencies.value) {
             return false;
         }
 

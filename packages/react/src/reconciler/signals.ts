@@ -35,7 +35,7 @@ const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
     }
 };
 
-const applyWrite = <T>(property: string, write: () => T): T => runWrite(property, write);
+const applyWrite: <T>(property: string, write: () => T) => T = runWrite;
 const applyMutation = <T>(write: () => T): T => runWrite(null, write);
 
 /**

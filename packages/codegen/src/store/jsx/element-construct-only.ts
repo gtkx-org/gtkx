@@ -55,7 +55,7 @@ const namedPropsConstructOnlyPropNames = (context: GirIndex, entry: GlibNamedCla
     );
 
 const renderConstructOnlyUnion = (constructOnly: string[]): string =>
-    constructOnly.map((name) => sourceStringLiteral(name)).join(" | ");
+    constructOnly.map(sourceStringLiteral).join(" | ");
 
 const renderGeneratedElementProps = (props: string, constructOnly: string[]): string =>
     constructOnly.length === 0 ? props : `GeneratedElementProps<${props}, ${renderConstructOnlyUnion(constructOnly)}>`;

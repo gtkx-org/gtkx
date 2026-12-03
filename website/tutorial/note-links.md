@@ -39,11 +39,11 @@ As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and
 
 A source view creates and keeps its [`GtkSource.Completion`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/class.Completion.html), so the view's `completion` prop takes a `GtkSourceCompletion` element that sets props on that object, as [Objects a parent owns](/guide/jsx-elements#objects-a-parent-owns) describes. `NoteEditor` keeps the completion in state through the element's callback ref and passes it to `useLinkCompletion`:
 
-<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{6-10,12-13,17-45,51-54,65-67} [src/editor/note-editor.tsx]
+<<< @/figures/tutorial/note-links/src/editor/note-editor.tsx{6-10,12-13,17-49,55-58,69-71} [src/editor/note-editor.tsx]
 
 - [`selectOnShow`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/property.Completion.select-on-show.html) selects the first proposal when the popup opens, so Enter inserts it.
 - A completion takes its providers through [`addProvider`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/method.Completion.add_provider.html) instead of a property. Once the completion is in state, the effect adds a provider to it, and its cleanup removes the provider when the editor unmounts.
-- The provider reads the names through `noteNames`, an [Effect Event](https://react.dev/reference/react/useEffectEvent) that returns the current `linkTargets` whenever it runs. A new list of notes reaches the provider without replacing it, and `linkTargets` isn't a dependency of the effect.
+- The provider reads the names through `noteNames`, which returns the list the `names` ref holds, and another effect stores each new `linkTargets` in that ref. A new list of notes reaches the provider without replacing it, and `linkTargets` isn't a dependency of the effect that adds it.
 
 ## Run it
 

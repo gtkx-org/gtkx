@@ -680,7 +680,7 @@ describe("render - ContainerProp", () => {
             const { rerender } = await render(<App count={3} />);
             const row = mountedRef(rowRef);
             const first = mountedRef(firstRef);
-            const labels = labelRefs.map((labelRef) => mountedRef(labelRef));
+            const labels = labelRefs.map(mountedRef);
             for (const label of labels) {
                 expect(row).toContainElement(label);
             }

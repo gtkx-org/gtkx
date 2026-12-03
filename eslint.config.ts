@@ -1,5 +1,6 @@
 import vitest from "@vitest/eslint-plugin";
 import { defineConfig, includeIgnoreFile } from "eslint/config";
+import functional from "eslint-plugin-functional";
 import reactHooks from "eslint-plugin-react-hooks";
 import vue from "eslint-plugin-vue";
 import { join } from "node:path";
@@ -14,17 +15,21 @@ export default defineConfig(
     ),
     { ignores: [".codescythe-*/**", "**/*.{js,jsx,mjs}"] },
     {
-        files: ["**/tests/**/*.{ts,tsx}", "**/*.{test,spec,bench}.{ts,tsx}"],
+        files: ["**/*.{ts,tsx}"],
         languageOptions: {
             parser: tseslint.parser,
             parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
         },
+        plugins: { functional },
+        rules: { "functional/prefer-tacit": "error" },
+    },
+    {
+        files: ["**/tests/**/*.{ts,tsx}", "**/*.{test,spec,bench}.{ts,tsx}"],
         plugins: { vitest },
         rules: { "vitest/unbound-method": "error" },
     },
     {
         files: ["packages/react/src/components/controlled.tsx", "packages/e2e/tests/react/layout-effects.test.tsx"],
-        languageOptions: { parser: tseslint.parser },
         plugins: { "react-hooks": { rules: reactHooks.rules, meta: reactHooks.meta } },
     },
     {

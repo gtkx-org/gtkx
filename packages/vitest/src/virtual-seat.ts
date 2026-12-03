@@ -50,7 +50,7 @@ const encodeArgument = (argument: number | string): Buffer => {
 };
 
 const sendRequest = (state: WireState, objectId: number, opcode: number, args: (number | string)[]): void => {
-    const body = Buffer.concat(args.map((argument) => encodeArgument(argument)));
+    const body = Buffer.concat(args.map(encodeArgument));
     const header = Buffer.alloc(HEADER_SIZE);
     header.writeUInt32LE(objectId, 0);
     header.writeUInt32LE(((body.length + HEADER_SIZE) << 16) | opcode, WORD_SIZE);

@@ -50,7 +50,7 @@ const isCoolingDown = (widget: Gtk.Widget): boolean => {
 };
 
 const findDriverWidget = (): Gtk.Widget | null => {
-    const candidates = Gtk.Window.listToplevels().filter((widget) => hasClock(widget));
+    const candidates = Gtk.Window.listToplevels().filter(hasClock);
 
     return (
         candidates.find((widget) => !scheduler.stalledUntil.has(widget)) ??

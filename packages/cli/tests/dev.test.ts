@@ -1043,7 +1043,7 @@ describe("gtkx dev", () => {
                 snippetSource: string;
             };
         await withSession("dev", project.root, readyPath, async () => {
-            await expect.poll(() => observation()).toMatchObject({ global: 231, sheet: 237 });
+            await expect.poll(observation).toMatchObject({ global: 231, sheet: 237 });
             expect(observation().snippet).toBeLessThan(263);
             const { pid, token } = observation();
 

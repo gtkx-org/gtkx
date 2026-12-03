@@ -5,7 +5,7 @@ import { createRoot } from "@gtkx/react";
 import { isRootElement, ParentWindowContext, settleAccessible } from "@gtkx/react/internal";
 import { type ErrorInfo, type ReactNode, StrictMode } from "react";
 import type { RenderResult } from "./bound-queries.js";
-import type { QueryMap, RenderOptions, ScreenshotOptions } from "./types.js";
+import type { QueryMap, RenderOptions } from "./types.js";
 import { runInAct, runWithActEnvironment } from "./act.js";
 import { addToCleanupQueue, runCleanup, runCleanupCallbacks } from "./cleanup-registry.js";
 import { getConfig } from "./config.js";
@@ -286,7 +286,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
         logRoles: () => {
             logRoles(baseElement);
         },
-        screenshot: (screenshotOptions?: ScreenshotOptions) => captureScreen(screenshotOptions),
+        screenshot: captureScreen,
     };
 
     setScreen(result);

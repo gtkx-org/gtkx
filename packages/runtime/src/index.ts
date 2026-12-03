@@ -13,10 +13,11 @@ export { onExit, quit } from "./lifecycle.js";
  * disable it only after the last operation finishes. Application elements manage
  * this automatically.
  */
+export { toHashTableEntries } from "./hash-table.js";
 export { keepAlive } from "./keep-alive.js";
 export { offSignal, onceSignal, onSignal } from "./listeners.js";
 export { installMixins, type Mixin } from "./mixin.js";
-export { fromNative, toHashTableEntries, toNative } from "./native-value.js";
+export { fromNative, toNative } from "./native-value.js";
 export {
     type ConstructBinding,
     type ConstructBindings,

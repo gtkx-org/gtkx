@@ -41,7 +41,7 @@ function LinksDemo() {
                 marginEnd={20}
                 marginTop={20}
                 marginBottom={20}
-                onActivateLink={(uri) => handleActivateLink(uri)}
+                onActivateLink={handleActivateLink}
             >
                 {'Some <a href="https://en.wikipedia.org/wiki/Text" title="plain text">text</a> may be marked up ' +
                     "as hyperlinks, which can be clicked " +

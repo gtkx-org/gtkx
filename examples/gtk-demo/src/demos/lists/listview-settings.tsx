@@ -241,7 +241,7 @@ function schemaNodeToItem(node: SchemaTreeNode): ListItem<string> {
     return {
         id: node.nodeId,
         value: node.nodeId,
-        children: node.children.map((child) => schemaNodeToItem(child)),
+        children: node.children.map(schemaNodeToItem),
     };
 }
 
@@ -424,7 +424,7 @@ const SchemaSidebar = ({
     schemaTree: SchemaTreeNode[];
     onSelectionChanged: (ids: string[]) => void;
 }) => {
-    const items = schemaTree.map((node) => schemaNodeToItem(node));
+    const items = schemaTree.map(schemaNodeToItem);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [collapsedIds, setCollapsedIds] = useState<string[]>([]);
     const expandableIds = collectExpandableIds(items);

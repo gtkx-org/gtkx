@@ -289,7 +289,7 @@ const omitInheritedProps = (parents: string[], omitted: string[], imports: Impor
     }
 
     imports.addNamed("@gtkx/react/internal", "DistributedOmit", true);
-    const keys = omitted.map((name) => sourceStringLiteral(name)).join(" | ");
+    const keys = omitted.map(sourceStringLiteral).join(" | ");
 
     return parents.map((parent) => `DistributedOmit<${parent}, (${keys}) & keyof ${parent}>`);
 };

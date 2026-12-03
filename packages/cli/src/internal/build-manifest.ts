@@ -35,7 +35,7 @@ const buildManifestSchema = z.object({
 
 const canonicalConfig = (value: unknown): unknown => {
     if (Array.isArray(value)) {
-        return value.map((entry) => canonicalConfig(entry));
+        return value.map(canonicalConfig);
     }
 
     if (typeof value !== "object" || value === null) {

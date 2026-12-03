@@ -13,7 +13,8 @@ import { type GirProperty, isConstructableProperty } from "../../gir/property.js
 import { renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { type Callables, staticMembers } from "./callables.js";
 import { parentCompanionRef } from "./companion.js";
-import { isNullableProperty, propertyDoc } from "./property-accessor.js";
+import { getDoc } from "./doc-spec.js";
+import { isNullableProperty } from "./property-accessor.js";
 
 type ClassConstructorSpec = {
     klass: GirClass;
@@ -70,7 +71,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
             canAcceptTypedArrayViews: property.transferOwnership === "none",
         });
 
-        return `${propertyDoc(property)}${name}: ${type}${isRequired ? "" : " | undefined"};`;
+        return `${getDoc(property)}${name}: ${type}${isRequired ? "" : " | undefined"};`;
     });
 
     return renderBracedOrEmpty(`export interface ${className}ConstructorProps${extendsClause}`, lines.join("\n"));

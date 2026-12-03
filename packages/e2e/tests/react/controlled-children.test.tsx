@@ -337,11 +337,7 @@ describe("open-state props after the user dismisses what they open", () => {
             const [isSearching, setIsSearching] = useState(true);
 
             return (
-                <GtkSearchBar
-                    ref={ref}
-                    searchModeEnabled={isSearching}
-                    onNotifySearchModeEnabled={(enabled) => setIsSearching(enabled)}
-                >
+                <GtkSearchBar ref={ref} searchModeEnabled={isSearching} onNotifySearchModeEnabled={setIsSearching}>
                     <GtkSearchEntry />
                 </GtkSearchBar>
             );
@@ -399,12 +395,7 @@ describe("open-state props after the user dismisses what they open", () => {
             const [isOpen, setIsOpen] = useState(true);
 
             return (
-                <AdwBottomSheet
-                    ref={ref}
-                    open={isOpen}
-                    onNotifyOpen={(open) => setIsOpen(open)}
-                    sheet={<GtkLabel>Sheet</GtkLabel>}
-                >
+                <AdwBottomSheet ref={ref} open={isOpen} onNotifyOpen={setIsOpen} sheet={<GtkLabel>Sheet</GtkLabel>}>
                     <GtkLabel>Content</GtkLabel>
                 </AdwBottomSheet>
             );

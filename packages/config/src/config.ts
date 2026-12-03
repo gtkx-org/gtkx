@@ -321,6 +321,9 @@ const librariesSchema = z
     .array(librarySchema, { error: "must be a non-empty string array or omitted" })
     .min(1, { error: "must be a non-empty string array or omitted" });
 
+const isValidApplicationId = (applicationId: string): boolean =>
+    applicationId.length <= APPLICATION_ID_MAX_LENGTH && APPLICATION_ID_PATTERN.test(applicationId);
+
 const applicationIdSchema = z
     .string({
         error: (issue) =>
@@ -328,7 +331,7 @@ const applicationIdSchema = z
                 ? 'is required to run, build or deploy an application, such as "org.example.MyApp"'
                 : "must satisfy g_application_id_is_valid",
     })
-    .refine((value) => isValidApplicationId(value), {
+    .refine(isValidApplicationId, {
         error: 'must satisfy g_application_id_is_valid, such as "org.example.MyApp"',
     });
 
@@ -448,9 +451,6 @@ const validationSchema = configSchema.extend({
     applicationId: applicationIdSchema,
     future: graduatedFutureSchema.optional(),
 });
-
-const isValidApplicationId = (applicationId: string): boolean =>
-    applicationId.length <= APPLICATION_ID_MAX_LENGTH && APPLICATION_ID_PATTERN.test(applicationId);
 
 const resolveReactCompilerOptions = (setting: Config["reactCompiler"]): ResolvedReactCompilerOptions | null => {
     if (setting === false) {

@@ -92,7 +92,7 @@ const iconThemeDir = (file: string, extension: string): string => {
 
     const size = basename(file)
         .split(SIZE_SEPARATORS)
-        .map((token) => squareSize(token))
+        .map(squareSize)
         .find((value) => value !== null);
 
     return size === undefined ? SCALABLE_DIR : `hicolor/${String(size)}x${String(size)}/apps`;

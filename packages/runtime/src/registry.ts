@@ -378,7 +378,7 @@ function resolveWrapperType(instance: object): bigint {
         return TYPE_INVALID;
     }
 
-    return walkClassChain(cls, (ancestor) => resolveAncestorType(ancestor)) ?? TYPE_INVALID;
+    return walkClassChain(cls, resolveAncestorType) ?? TYPE_INVALID;
 }
 
 /**

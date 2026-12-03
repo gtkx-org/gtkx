@@ -82,7 +82,7 @@ const optionalLiteralEntry = (key: string, value: string | undefined): string | 
 const optionalTrueEntry = (key: string, value: boolean | undefined): string | undefined =>
     value === true ? `${key}: true` : undefined;
 
-const tScalar = (name: ScalarDescriptorName): string => descriptorName(name);
+const tScalar: (name: ScalarDescriptorName) => string = descriptorName;
 
 const tString = (ownership: Ownership, length?: string, hasOwnedStorage = false): string =>
     call("string", [

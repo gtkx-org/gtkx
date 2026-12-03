@@ -136,7 +136,7 @@ const parseCreateArguments = (rawArgs: string[]): CreateCommandArgs => {
     }
 
     return {
-        ...Object.fromEntries(tokens.filter((token) => token.kind === "option").map((token) => canonicalOption(token))),
+        ...Object.fromEntries(tokens.filter((token) => token.kind === "option").map(canonicalOption)),
         name: positionals[0],
     } as CreateCommandArgs;
 };

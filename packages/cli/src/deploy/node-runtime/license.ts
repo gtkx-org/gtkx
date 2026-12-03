@@ -16,7 +16,6 @@ const licenseCandidates = (binary: string): string[] =>
 
 const isNodeLicense = (path: string): boolean => readLicenseText(path)?.includes(NODE_MARKER) === true;
 
-const licenseBesideNode = (binary: string): string | null =>
-    licenseCandidates(binary).find((candidate) => isNodeLicense(candidate)) ?? null;
+const licenseBesideNode = (binary: string): string | null => licenseCandidates(binary).find(isNodeLicense) ?? null;
 
 export { LICENSE_FILENAME, licenseBesideNode };

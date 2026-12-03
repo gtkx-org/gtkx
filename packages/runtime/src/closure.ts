@@ -80,7 +80,7 @@ const fromParamValue = (param: ExternalObject<Handle>): unknown =>
 function marshalFor(callback: ClosureCallback, kind: ClosureKind): (...args: unknown[]) => void {
     return (_closure: unknown, returnValue: unknown, _count: unknown, paramValues: unknown): void => {
         const values = paramValues as ExternalObject<Handle>[];
-        const args = values.map((value) => fromParamValue(value));
+        const args = values.map(fromParamValue);
         const result = (callback as (...values: unknown[]) => unknown)(...(args as never[]));
 
         if (returnValue === null) {

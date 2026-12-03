@@ -42,11 +42,11 @@ const guardLoop = <T extends LoopingUpdate>(update: T): T => {
  * synchronously under `skipAnimation`, which GTKX derives from `gtk-enable-animations`.
  * https://github.com/pmndrs/react-spring/issues/2409
  */
-/* eslint-disable @typescript-eslint/unbound-method -- the overrides call the originals on their own instance */
+/* oxlint-disable @typescript-eslint/unbound-method -- the overrides call the originals on their own instance */
 const startController = Controller.prototype.start;
 const startSpringValue: (this: SpringValue, props?: SpringUpdate) => AsyncResult<SpringValue> =
     SpringValue.prototype.start;
-/* eslint-enable @typescript-eslint/unbound-method */
+/* oxlint-enable @typescript-eslint/unbound-method */
 
 Controller.prototype.start = function start(this: Controller, props?: ControllerUpdate | ControllerUpdate[] | null) {
     if (!props) {

@@ -82,7 +82,7 @@ describe.each(ROWS)("$name forwarded refs", (row) => {
         const attached: Row[] = [];
         const detached: Row[] = [];
         const nullCalls: null[] = [];
-        const firstRef: RefCallback<Row> = (widget) => {
+        const trackingRef = (): RefCallback<Row> => (widget) => {
             if (widget === null) {
                 nullCalls.push(widget);
 
@@ -95,7 +95,8 @@ describe.each(ROWS)("$name forwarded refs", (row) => {
                 detached.push(widget);
             };
         };
-        const secondRef: RefCallback<Row> = (widget) => firstRef(widget);
+        const firstRef = trackingRef();
+        const secondRef = trackingRef();
         const { rerender, unmount } = await render(<RowForm row={row} rowRef={firstRef} />);
         expect(attached).toHaveLength(1);
         expect(detached).toHaveLength(0);

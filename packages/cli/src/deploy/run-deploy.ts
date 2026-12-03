@@ -299,7 +299,7 @@ const stripToolsFor = (settings: DeploySettings, arches: DeployArchName[]): Depl
         return [];
     }
 
-    return arches.some((arch) => isHostArch(arch)) ? [STRIP] : [];
+    return arches.some(isHostArch) ? [STRIP] : [];
 };
 
 const runtimeToolsFor = (targets: DeployTarget[], settings: DeploySettings, arches: DeployArchName[]): DeployTool[] => {
@@ -310,8 +310,7 @@ const runtimeToolsFor = (targets: DeployTarget[], settings: DeploySettings, arch
     return [...archiveToolsFor(settings), ...stripToolsFor(settings, arches)];
 };
 
-const crossBuildToolsFor = (arches: DeployArchName[]): DeployTool[] =>
-    arches.every((arch) => isHostArch(arch)) ? [] : [TAR];
+const crossBuildToolsFor = (arches: DeployArchName[]): DeployTool[] => (arches.every(isHostArch) ? [] : [TAR]);
 
 const mutableCatalogTools = (project: CatalogProject): DeployTool[] => {
     if (project.catalogs.length === 0) {

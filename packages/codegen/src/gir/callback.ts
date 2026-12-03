@@ -5,7 +5,7 @@ import type { RawNode } from "./parse.js";
 
 type GirCallback = GirCallable;
 
-const callbackFromNode = (node: RawNode, context: ParseContext): GirCallback => parseCallable(node, context);
+const callbackFromNode: (node: RawNode, context: ParseContext) => GirCallback = parseCallable;
 
 const callbackAsFunction = (callback: GirCallback): GirFunction => ({
     name: callback.name,

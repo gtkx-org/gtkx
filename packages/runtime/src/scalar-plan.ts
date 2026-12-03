@@ -19,7 +19,7 @@ import { numericPlan } from "./numeric-plan.js";
 import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
 import { callbackFailure } from "./callback-error.js";
 import { isGtypeDescriptor } from "./descriptors.js";
-import { normalizeHashTableEntries } from "./hash-table.js";
+import { toHashTableEntries } from "./hash-table.js";
 import { LIB } from "./library.js";
 import {
     compileOutputStorage,
@@ -219,13 +219,7 @@ const mapCollection = (convert: Conversion): Conversion => {
         return identity;
     }
 
-    return (value) =>
-        value == null
-            ? value
-            : (value as readonly unknown[])
-                  .values()
-                  .map((item) => convert(item))
-                  .toArray();
+    return (value) => (value == null ? value : (value as readonly unknown[]).values().map(convert).toArray());
 };
 
 const byteOutputLayouts: Set<Extract<Descriptor, { kind: "array" }>["arrayKind"]> = new Set([
@@ -430,7 +424,7 @@ type NestedDescriptor = Extract<Descriptor, { kind: "array" | "hashtable" | "ref
 
 const mapEntries = (key: Conversion, item: Conversion): Conversion => {
     return (value) => {
-        const entries = normalizeHashTableEntries(value);
+        const entries = toHashTableEntries(value);
 
         return entries === null ? null : entries.map(([entryKey, entryValue]) => [key(entryKey), item(entryValue)]);
     };
@@ -645,7 +639,7 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
                     isCallerAllocated: descriptor.isCallerAllocated ?? false,
                     isInline: descriptor.isInline ?? false,
                     isValueSafe: descriptor.isValueSafe ?? false,
-                    ...(abiFields === undefined ? {} : { abiFields: abiFields.map((field) => toAbi(field)) }),
+                    ...(abiFields === undefined ? {} : { abiFields: abiFields.map(toAbi) }),
                 },
                 encode: identity,
                 decode: identity,
@@ -673,7 +667,7 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
                     isCallerAllocated: descriptor.isCallerAllocated ?? false,
                     isInline: descriptor.isInline ?? false,
                     isValueSafe: descriptor.isValueSafe ?? false,
-                    ...(abiFields === undefined ? {} : { abiFields: abiFields.map((field) => toAbi(field)) }),
+                    ...(abiFields === undefined ? {} : { abiFields: abiFields.map(toAbi) }),
                 },
                 encode: identity,
                 decode: identity,
@@ -725,7 +719,7 @@ const compileDescriptor = (descriptor: Descriptor): ScalarPlan => {
 const toAbi = (descriptor: Descriptor): NativeDescriptor => compileDescriptor(descriptor).abi;
 
 const compileDescriptors = (args: Descriptor[], returns: Descriptor): DescriptorPlans => ({
-    args: args.map((descriptor) => compileDescriptor(descriptor)),
+    args: args.map(compileDescriptor),
     returns: compileDescriptor(returns),
 });
 

@@ -27,7 +27,7 @@ type ParentItem = ListItem & { children: ListItem[] };
 const hasChildren = (item: ListItem): item is ParentItem => item.children !== undefined && item.children.length > 0;
 
 function newLevel(state: IndexState, path: string, items: ListItem[]): Level {
-    const expandableFlags = state.isTree ? items.map((item) => hasChildren(item)) : [];
+    const expandableFlags = state.isTree ? items.map(hasChildren) : [];
     const level: Level = { path, items, expandableFlags };
     state.levels.set(path, level);
 
@@ -107,10 +107,10 @@ function isTreeSource(source: ListItem[], sections: ListSection[] | undefined, i
     }
 
     if (sections === undefined) {
-        return source.some((item) => hasChildren(item));
+        return source.some(hasChildren);
     }
 
-    return sections.some((section) => section.data.some((item) => hasChildren(item)));
+    return sections.some((section) => section.data.some(hasChildren));
 }
 
 function createCollectionIndex(

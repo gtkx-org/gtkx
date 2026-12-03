@@ -42,11 +42,10 @@ const renderSection = (section: NoticeSection): string[] => [
     ...headerFor(section),
     ...section.summary,
     "",
-    ...section.notices.flatMap((notice) => renderNotice(notice)),
+    ...section.notices.flatMap(renderNotice),
 ];
 
-const renderNoticeSections = (sections: NoticeSection[]): string =>
-    [...sections.flatMap((section) => renderSection(section)), ""].join("\n");
+const renderNoticeSections = (sections: NoticeSection[]): string => [...sections.flatMap(renderSection), ""].join("\n");
 
 const renderNotices = (settings: DeploySettings, sections: NoticeSection[]): string =>
     [...introFor(settings), "", renderNoticeSections(sections)].join("\n");

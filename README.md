@@ -58,7 +58,7 @@ import { createRoot, quit } from "@gtkx/react";
 
 const App = () => (
   <AdwApplication>
-    <AdwApplicationWindow title="My App" onCloseRequest={() => quit()}>
+    <AdwApplicationWindow title="My App" onCloseRequest={quit}>
       <AdwToolbarView top={<AdwHeaderBar />}>
         <GtkLabel>Hello from GTKX</GtkLabel>
       </AdwToolbarView>

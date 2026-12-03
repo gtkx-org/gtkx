@@ -8,7 +8,8 @@ import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredTypeNames, type GirNamespace } from "../../gir/namespace.js";
 import { renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
-import { propertyDoc, type ResolvedAccessor, resolvePropertyMetadata } from "./property-accessor.js";
+import { getDoc } from "./doc-spec.js";
+import { type ResolvedAccessor, resolvePropertyMetadata } from "./property-accessor.js";
 
 const PROPERTIES_SUFFIX = "Properties";
 const WRITABLE_PROPERTIES_SUFFIX = "WritableProperties";
@@ -43,7 +44,7 @@ const PROPERTY_MAP_SPECS: PropertyMapSpec[] = [
 ];
 
 const propertyEntry = (accessor: ResolvedAccessor, spec: PropertyMapSpec): string =>
-    `${propertyDoc(accessor.property)}${accessor.jsName}: ${spec.valueType(accessor)};`;
+    `${getDoc(accessor.property)}${accessor.jsName}: ${spec.valueType(accessor)};`;
 
 const isPropertyMatch = (context: ModuleContext, property: GirProperty, spec: PropertyMapSpec): boolean => {
     const accessor = resolvePropertyMetadata(context, property);
@@ -93,7 +94,7 @@ const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration =
     const unavailableKeys = klass.properties
         .map((property) => toCamelIdentifier(property.name))
         .filter((name) => !acceptedNames.has(name))
-        .map((name) => sourceStringLiteral(name));
+        .map(sourceStringLiteral);
     const bases = omitted === undefined ? [] : [omitted];
 
     if (parentRef !== undefined && unavailableKeys.length > 0) {

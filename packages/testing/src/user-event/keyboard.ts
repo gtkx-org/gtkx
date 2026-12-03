@@ -775,7 +775,7 @@ const keyboard = async (state: UserEventState, widget: Gtk.Widget, input: string
         unhandled = await applyKeyActions(widget, state, parseKeyboardInput(input));
     });
 
-    return [...new Set(unhandled.map((keyval) => keyLabel(keyval)))];
+    return [...new Set(unhandled.map(keyLabel))];
 };
 
 const focusedKeyWidget = (): Gtk.Widget => {

@@ -111,7 +111,7 @@ const COMBO_ROW: TransformedCase<number> = {
                 title="Color"
                 model={<GtkStringList strings={STRINGS} />}
                 selected={value}
-                onNotifySelected={(selected) => onUserChange(selected)}
+                onNotifySelected={onUserChange}
             />
         </AdwPreferencesGroup>
     ),
@@ -132,7 +132,7 @@ const SPIN_ROW: TransformedCase<number> = {
                 title="Copies"
                 adjustment={<GtkAdjustment lower={0} upper={10} stepIncrement={1} />}
                 value={value}
-                onNotifyValue={(spinValue) => onUserChange(spinValue)}
+                onNotifyValue={onUserChange}
             />
         </AdwPreferencesGroup>
     ),
@@ -147,7 +147,7 @@ const SIDEBAR: TransformedCase<number> = {
     transform: (proposed) => proposed - 1,
     transformed: 1,
     field: ({ value, onUserChange }) => (
-        <AdwSidebar ref={sidebarRef} selected={value} onNotifySelected={(selected) => onUserChange(selected)}>
+        <AdwSidebar ref={sidebarRef} selected={value} onNotifySelected={onUserChange}>
             <AdwSidebarSection title="Places">
                 <AdwSidebarItem title="Files" />
                 <AdwSidebarItem title="Music" />
@@ -171,7 +171,7 @@ const PANED: TransformedCase<number> = {
             position={value}
             startChild={<GtkLabel label="Start" />}
             endChild={<GtkLabel label="End" />}
-            onNotifyPosition={(position) => onUserChange(position)}
+            onNotifyPosition={onUserChange}
         />
     ),
     change: () => userEvent.keyboard(mounted(panedRef), "{ArrowRight}"),
@@ -191,7 +191,7 @@ const CASES: ControlledCase<boolean | number | string>[] = [
                     ref={switchRowRef}
                     title="Wi-Fi"
                     active={value as boolean}
-                    onNotifyActive={(active) => onUserChange(active)}
+                    onNotifyActive={onUserChange}
                 />
             </AdwPreferencesGroup>
         ),
@@ -208,7 +208,7 @@ const CASES: ControlledCase<boolean | number | string>[] = [
                     ref={expanderRowRef}
                     title="Advanced"
                     expanded={value as boolean}
-                    onNotifyExpanded={(expanded) => onUserChange(expanded)}
+                    onNotifyExpanded={onUserChange}
                 />
             </AdwPreferencesGroup>
         ),
@@ -226,7 +226,7 @@ const CASES: ControlledCase<boolean | number | string>[] = [
                     title="Advanced"
                     showEnableSwitch
                     enableExpansion={value as boolean}
-                    onNotifyEnableExpansion={(enabled) => onUserChange(enabled)}
+                    onNotifyEnableExpansion={onUserChange}
                 />
             </AdwPreferencesGroup>
         ),

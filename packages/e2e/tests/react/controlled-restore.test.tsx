@@ -145,7 +145,7 @@ const CASES: ControlledCase<boolean | number | string>[] = [
         initial: false,
         changed: true,
         field: ({ value, onUserChange }) => (
-            <GtkSwitch ref={switchRef} active={value as boolean} onNotifyActive={(active) => onUserChange(active)} />
+            <GtkSwitch ref={switchRef} active={value as boolean} onNotifyActive={onUserChange} />
         ),
         change: () => userEvent.click(mounted(switchRef)),
         read: () => mounted(switchRef).getActive(),
@@ -194,7 +194,7 @@ const CASES: ControlledCase<boolean | number | string>[] = [
                 ref={dropDownRef}
                 model={<GtkStringList strings={STRINGS} />}
                 selected={value as number}
-                onNotifySelected={(selected) => onUserChange(selected)}
+                onNotifySelected={onUserChange}
             />
         ),
         change: () => userEvent.selectOptions(mounted(dropDownRef), 2),
@@ -205,12 +205,7 @@ const CASES: ControlledCase<boolean | number | string>[] = [
         initial: false,
         changed: true,
         field: ({ value, onUserChange }) => (
-            <GtkExpander
-                ref={expanderRef}
-                label="More"
-                expanded={value as boolean}
-                onNotifyExpanded={(expanded) => onUserChange(expanded)}
-            >
+            <GtkExpander ref={expanderRef} label="More" expanded={value as boolean} onNotifyExpanded={onUserChange}>
                 <GtkLabel>Details</GtkLabel>
             </GtkExpander>
         ),

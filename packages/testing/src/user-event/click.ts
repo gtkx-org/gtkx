@@ -169,7 +169,7 @@ const clickGestures = (widget: Gtk.Widget, clicked: Gtk.Widget): Gtk.GestureClic
     );
 
 const getAuthoredClickGestures = (widget: Gtk.Widget, clicked: Gtk.Widget): Gtk.GestureClick[] =>
-    clickGestures(widget, clicked).filter((gesture) => hasClickHandlers(gesture));
+    clickGestures(widget, clicked).filter(hasClickHandlers);
 
 const authoredTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget): ClickTarget | null => {
     const gestures = getAuthoredClickGestures(widget, clicked);
@@ -200,7 +200,7 @@ const gestureTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget, isInternalAll
         return {
             widget,
             container,
-            gestures: gestures.filter((gesture) => hasClickHandlers(gesture)),
+            gestures: gestures.filter(hasClickHandlers),
             isClaiming: true,
             native: null,
         };
@@ -212,7 +212,7 @@ const gestureTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget, isInternalAll
         return authored;
     }
 
-    if (isInternalAllowed && gestures.some((gesture) => isInternalGesture(gesture))) {
+    if (isInternalAllowed && gestures.some(isInternalGesture)) {
         return { widget, container: null, gestures, isClaiming: true, native: null };
     }
 
@@ -408,7 +408,7 @@ const isHandlingTarget = (target: ClickTarget): boolean =>
     target.native !== null ||
     target.container !== null ||
     isButtonLike(target.widget) ||
-    target.gestures.some((gesture) => hasClickHandlers(gesture));
+    target.gestures.some(hasClickHandlers);
 
 const deliverClick = async (state: UserEventState, widget: Gtk.Widget, nPress: number): Promise<boolean> => {
     let isHandled = false;
@@ -424,7 +424,7 @@ const deliverClick = async (state: UserEventState, widget: Gtk.Widget, nPress: n
             .filter(({ sites }) => sites.every((site) => reached.has(site)))
             .map(({ target }) => target);
         applyClickOutcomes(targets, nPress, state.modifierState);
-        isHandled = targets.some((target) => isHandlingTarget(target));
+        isHandled = targets.some(isHandlingTarget);
     });
 
     return isHandled;

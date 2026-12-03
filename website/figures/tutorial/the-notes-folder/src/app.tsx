@@ -25,7 +25,7 @@ export const App = () => {
                 title={t("Notes")}
                 widthRequest={360}
                 heightRequest={294}
-                onCloseRequest={() => quit()}
+                onCloseRequest={quit}
             >
                 <FolderBoundary folder={folder}>
                     <AdwToolbarView top={<AdwHeaderBar />}>

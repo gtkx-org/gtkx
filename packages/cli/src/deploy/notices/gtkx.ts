@@ -66,7 +66,7 @@ const cratesNotice = (packages: RecordedPackage[]): Notice => ({
 });
 
 const gtkxNotices = (bundleFile: string, addonFile: string, packages: RecordedPackage[]): NoticeSection => {
-    const own = packages.filter((entry) => isGtkxPackage(entry));
+    const own = packages.filter(isGtkxPackage);
 
     return {
         title: TITLE,

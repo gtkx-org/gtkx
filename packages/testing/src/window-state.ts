@@ -9,7 +9,7 @@ const isWindow = (widget: Gtk.Widget): widget is Gtk.Window => widget instanceof
 
 const mappedToplevels = (): Gtk.Window[] =>
     Gtk.Window.listToplevels()
-        .filter((widget) => isWindow(widget))
+        .filter(isWindow)
         .filter((window) => window.getMapped());
 
 const isWindowAllocated = (window: Gtk.Window): boolean => {

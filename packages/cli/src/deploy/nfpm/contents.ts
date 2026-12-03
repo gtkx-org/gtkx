@@ -81,7 +81,7 @@ const nfpmContents = (prefix: string, files: StagedFile[], shouldOwnDirectories:
         return contents;
     }
 
-    return [...ownedDirectories(contents).map((directory) => directoryContent(directory)), ...contents];
+    return [...ownedDirectories(contents).map(directoryContent), ...contents];
 };
 
 export { nfpmContents };

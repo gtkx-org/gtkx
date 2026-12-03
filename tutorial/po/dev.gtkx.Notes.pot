@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-03 01:07+0100\n"
+"POT-Creation-Date: 2026-12-03 02:10+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -87,11 +87,11 @@ msgstr ""
 msgid "Couldn’t read “{{name}}”"
 msgstr ""
 
-#: src/components/window.tsx:60
+#: src/components/window.tsx:66
 msgid "No Note Selected"
 msgstr ""
 
-#: src/components/window.tsx:67 src/components/window.tsx:110
+#: src/components/window.tsx:73 src/components/window.tsx:116
 #: src/dialogs/about.tsx:13 src/dialogs/shortcuts.tsx:15
 #: src/screens/notes-screen.tsx:76
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
@@ -100,7 +100,7 @@ msgstr ""
 msgid "Notes"
 msgstr ""
 
-#: src/components/window.tsx:72
+#: src/components/window.tsx:78
 msgid "New Note (Ctrl+N)"
 msgstr ""
 
@@ -184,7 +184,7 @@ msgstr ""
 msgid "Show preview"
 msgstr ""
 
-#: src/editor/note-editor.tsx:40
+#: src/editor/note-editor.tsx:44
 msgid "Note text"
 msgstr ""
 

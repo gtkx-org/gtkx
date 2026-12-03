@@ -120,7 +120,7 @@ const runWithActEnvironment = <T>(isForced: boolean, fn: () => T | PromiseLike<T
 
 function withGlobalActEnvironment(actImplementation: ActImplementation): ActImplementation {
     return <T>(callback: ActCallback<T>): PromiseLike<T> => {
-        const settled = runWithActEnvironment(true, () => actImplementation(() => callback()));
+        const settled = runWithActEnvironment(true, () => actImplementation(callback));
 
         return Promise.resolve(settled);
     };

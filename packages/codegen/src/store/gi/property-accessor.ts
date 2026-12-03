@@ -192,10 +192,8 @@ const renderResolvedPropertyAccessor = (
         blocks.push(renderBlock(`set ${jsName}(value: ${writeType})`, renderGenericSetBody(context, property)));
     }
 
-    return `${propertyDoc(property)}${blocks.join("\n\n")}`;
+    return `${getDoc(property)}${blocks.join("\n\n")}`;
 };
-
-const propertyDoc = (property: GirProperty): string => getDoc(property);
 
 const renderPropertyAccessor = (args: PropertyAccessorArgs): string | undefined =>
     withAccessor(args, (accessor) => renderResolvedPropertyAccessor(args.context, args.property, accessor));
@@ -219,7 +217,7 @@ const renderAccessorPairSignature = (accessor: ResolvedAccessor): string => {
 };
 
 const renderPropertyAccessorSignature = (args: PropertyAccessorArgs): string | undefined =>
-    withAccessor(args, (accessor) => `${propertyDoc(args.property)}${renderAccessorPairSignature(accessor)}`);
+    withAccessor(args, (accessor) => `${getDoc(args.property)}${renderAccessorPairSignature(accessor)}`);
 
 const renderPropertyDescriptor = (context: ModuleContext, property: GirProperty): string => {
     const descriptor = renderDescriptor(context, property.type, property.transferOwnership, { isReceived: true });
@@ -252,7 +250,6 @@ const renderGenericSetBody = (context: ModuleContext, property: GirProperty): st
 
 export {
     isNullableProperty,
-    propertyDoc,
     resolveAccessor,
     resolvePropertyMetadata,
     resolveAccessorTypes,

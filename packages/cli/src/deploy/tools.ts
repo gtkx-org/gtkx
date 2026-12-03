@@ -52,7 +52,7 @@ const FLATPAK_NODE_GENERATOR: DeployTool = {
 
 const FLATPAK_NODE_GENERATOR_PNPM: DeployTool = {
     ...FLATPAK_NODE_GENERATOR,
-    isPresent: () => hasGeneratorPnpmSupport(),
+    isPresent: hasGeneratorPnpmSupport,
 };
 
 const MSGCAT: DeployTool = {
@@ -120,7 +120,7 @@ const isFlatpakRefInstalled = (ref: string): boolean => {
     return spawnSync(flatpak, ["info", ref], { stdio: "ignore" }).status === 0;
 };
 
-const hasGeneratorPnpmSupport = (): boolean => {
+function hasGeneratorPnpmSupport(): boolean {
     const generator = tryResolveExecutable(FLATPAK_NODE_GENERATOR_COMMAND);
 
     if (generator === undefined) {
@@ -130,7 +130,7 @@ const hasGeneratorPnpmSupport = (): boolean => {
     const help = spawnSync(generator, ["--help"], { encoding: "utf8" });
 
     return help.error === undefined && help.output.join("").includes(GENERATOR_PNPM_OPTION);
-};
+}
 
 const isToolPresent = (tool: DeployTool): boolean =>
     tool.isPresent === undefined ? tryResolveExecutable(tool.command) !== undefined : tool.isPresent();

@@ -163,7 +163,7 @@ const isFresh = (loaded: LoadedReference): boolean =>
         return current.mtimeMs === file.mtimeMs && current.size === file.size;
     }) && loaded.reference.hasFreshInputs();
 
-const hasConfigFile = (directory: string): boolean => configCandidatePaths(directory).some((path) => existsSync(path));
+const hasConfigFile = (directory: string): boolean => configCandidatePaths(directory).some(existsSync);
 
 const findProjectRoot = (start: string): string | undefined => {
     const current = resolve(start);
@@ -242,7 +242,7 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
 
     const watched = [
         ...new Set([...configDependenciesFor(loaded), ...configCandidatePaths(root), ...reference.inputFiles]),
-    ].map((file) => watchFile(file));
+    ].map(watchFile);
 
     return { reference, root, watched };
 };
