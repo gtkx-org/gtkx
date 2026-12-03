@@ -683,6 +683,16 @@ const popoverVisibility: ElementBehavior<Gtk.Popover> = {
     },
 };
 
+const glAreaRender: ElementBehavior<Gtk.GLArea> = {
+    update: (area, prev, next) => {
+        if (!Object.is(prev.onRender, next.onRender)) {
+            area.queueRender();
+        }
+
+        return undefined;
+    },
+};
+
 const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     ...forTypes(
         SINGLE_CHILD_TYPES.filter((type) => type !== "GtkListBoxRow"),
@@ -1127,6 +1137,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 null,
             ),
         ],
+    },
+    GtkGLArea: {
+        behaviors: [glAreaRender],
     },
     GtkDragSource: {
         behaviors: [
