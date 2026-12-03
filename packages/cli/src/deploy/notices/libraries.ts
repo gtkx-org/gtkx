@@ -68,7 +68,7 @@ const libraryNotices = (settings: DeploySettings): NoticeSection => {
         title: TITLE,
         files: [],
         summary: [...SUMMARY, ...otherSummary(settings)],
-        notices: [GLIB, ...libraries].map((library) => noticeFor(library)),
+        notices: [GLIB, ...libraries].map(noticeFor),
     };
 };
 

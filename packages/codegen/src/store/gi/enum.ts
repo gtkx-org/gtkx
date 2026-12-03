@@ -16,10 +16,6 @@ type EnumCompanion = {
     gtype: string | undefined;
 };
 
-const memberDoc = (member: KeyedMember): string => getDoc(member);
-
-const enumDoc = (enumeration: GirEnum): string => getDoc(enumeration);
-
 const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
     if (!isEmittableEntity(enumeration)) {
         return;
@@ -102,11 +98,11 @@ const appendErrorDomain = (
     companion: EnumCompanion,
 ): void => {
     const memberEntries = members.map((member) => `${member.key}: ${member.value}`);
-    const typeFields = members.map((member) => `${memberDoc(member)}${member.key}: number;`);
+    const typeFields = members.map((member) => `${getDoc(member)}${member.key}: number;`);
     context.addRuntimeImport("createErrorDomain");
     context.addRuntimeImport("ErrorDomain");
     const quarkExpression = renderQuarkExpression(context, errorDomain);
-    const doc = enumDoc(enumeration);
+    const doc = getDoc(enumeration);
     const shape = typeFields.length === 0 ? "{}" : `{\n${indent(typeFields.join("\n"), 1)}\n}`;
     const name = sanitizeTypeIdentifier(enumeration.name);
 
@@ -129,11 +125,11 @@ const isMemberDocumented = (member: KeyedMember): boolean =>
     member.doc !== undefined || hasAnnotations(member.annotations);
 
 const appendEnumDeclaration = (context: ModuleContext, enumeration: GirEnum, members: KeyedMember[]): void => {
-    const doc = enumDoc(enumeration);
+    const doc = getDoc(enumeration);
     const name = sanitizeTypeIdentifier(enumeration.name);
 
-    if (members.some((member) => isMemberDocumented(member))) {
-        const blocks = members.map((member) => `${memberDoc(member)}${member.key} = ${member.value},`);
+    if (members.some(isMemberDocumented)) {
+        const blocks = members.map((member) => `${getDoc(member)}${member.key} = ${member.value},`);
 
         context.declare({
             name,
@@ -159,10 +155,10 @@ const appendEnumWithCompanion = (
     members: KeyedMember[],
     companion: EnumCompanion,
 ): void => {
-    const doc = enumDoc(enumeration);
+    const doc = getDoc(enumeration);
     const name = sanitizeTypeIdentifier(enumeration.name);
     const localName = `_${name}`;
-    const blocks = members.map((member) => `${memberDoc(member)}${member.key} = ${member.value},`);
+    const blocks = members.map((member) => `${getDoc(member)}${member.key} = ${member.value},`);
     const memberTypes = members.map((member) => `type ${member.key} = ${localName}.${member.key};`);
 
     context.module.appendDeclaration({

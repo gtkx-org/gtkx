@@ -57,7 +57,7 @@ const renderGeneratedClasses = (context: ModuleContext, directory: string): stri
     const names = classes.map(({ className, glibTypeName }) =>
         prefix + className === glibTypeName ? className : `${className}:${glibTypeName}`,
     );
-    const args = [context.namespace.name, directory, prefix, names.join(" ")].map((arg) => sourceStringLiteral(arg));
+    const args = [context.namespace.name, directory, prefix, names.join(" ")].map(sourceStringLiteral);
 
     return [`registerGeneratedClasses(${args.join(", ")});`];
 };

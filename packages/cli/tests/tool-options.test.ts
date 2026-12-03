@@ -98,7 +98,7 @@ writeFileSync(target, JSON.stringify({
 
         const output = join(project.root, "build/out");
         const packages = readdirSync(output);
-        expect(packages.map((filename) => extname(filename)).toSorted()).toEqual([".deb", ".rpm"]);
+        expect(packages.map(extname).toSorted()).toEqual([".deb", ".rpm"]);
 
         for (const filename of packages) {
             const artifact: unknown = JSON.parse(readFileSync(join(output, filename), "utf8"));

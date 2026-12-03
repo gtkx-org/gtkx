@@ -161,9 +161,7 @@ function gtkxFont(staging: RetainedStagingDir = createRetainedStagingDir("fonts"
         transform: {
             filter: { id: SOURCE_ID_RE, code: FONT_QUERY },
 
-            handler(code, id) {
-                return retainSideEffectFontImport(code, id);
-            },
+            handler: retainSideEffectFontImport,
         },
 
         outputOptions(options) {

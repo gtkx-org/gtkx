@@ -328,7 +328,7 @@ const versionSidebars = (version: DocumentationVersion): [string, DefaultTheme.S
 ];
 
 const sidebar: DefaultTheme.Sidebar = {
-    ...Object.fromEntries(versions.flatMap((version) => versionSidebars(version))),
+    ...Object.fromEntries(versions.flatMap(versionSidebars)),
     [`/${CONTRIBUTING_ROOT}`]: contributingSidebar,
     "/blog/": blogSidebar,
 };
@@ -363,7 +363,7 @@ const searchLocale = (version: DocumentationVersion): [string, DefaultTheme.Loca
 
 const locales: Record<string, LocaleEntry> = {
     root: { label: "Documentation", lang: "en" },
-    ...Object.fromEntries(prefixedVersions.map((version) => prefixedLocale(version))),
+    ...Object.fromEntries(prefixedVersions.map(prefixedLocale)),
 };
 
 const isProdBuild = process.argv.includes("build");
@@ -783,7 +783,7 @@ export default defineConfig({
                         boostDocument: (id: string) => (/^\/(blog|contributing)\//.test(id) ? 0.5 : 1),
                     },
                 },
-                locales: Object.fromEntries(versions.map((version) => searchLocale(version))),
+                locales: Object.fromEntries(versions.map(searchLocale)),
             },
         },
         nav: navigation(rootVersion),

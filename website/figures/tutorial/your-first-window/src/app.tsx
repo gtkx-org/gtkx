@@ -17,7 +17,7 @@ export const App = () => {
                 title={t("Notes")}
                 widthRequest={360}
                 heightRequest={294}
-                onCloseRequest={() => quit()}
+                onCloseRequest={quit}
             >
                 <AdwToolbarView top={<AdwHeaderBar />}>
                     <AdwStatusPage

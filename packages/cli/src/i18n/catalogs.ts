@@ -223,7 +223,7 @@ const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {
         prepareCatalog(catalog, index, project.template, stagingDir.path),
     );
 
-    return merged.filter((catalog) => catalog.isChanged).map((catalog) => replaceCatalog(catalog));
+    return merged.filter((catalog) => catalog.isChanged).map(replaceCatalog);
 };
 
 const isCatalogSource = (root: string, path: string): boolean => {

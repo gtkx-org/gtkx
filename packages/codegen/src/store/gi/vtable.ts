@@ -412,7 +412,7 @@ const renderVfuncMetadata = (context: ModuleContext, klass: GirClass): string | 
 const slotIdentity = (slot: VtableSlot): string => `${slot.key}:${String(slot.byteOffset)}`;
 
 const inheritedSlotIdentities = (context: ModuleContext, namespaceName: string, klass: GirClass): Set<string> =>
-    new Set(ancestorSlots(context, namespaceName, klass).map((slot) => slotIdentity(slot)));
+    new Set(ancestorSlots(context, namespaceName, klass).map(slotIdentity));
 
 const addInterfaceSlotKeys = (
     context: ModuleContext,
@@ -636,7 +636,7 @@ const renderVfuncMember = (options: VfuncMemberOptions): string => {
         return `${doc}${declaration};`;
     }
 
-    const inputs = vfuncInputParameters(context, slot).map((parameter, index) => parameterIdentifier(parameter, index));
+    const inputs = vfuncInputParameters(context, slot).map(parameterIdentifier);
 
     const call = `callVfunc(${ownerRef}, ${sourceStringLiteral(slot.key)}, this, [${inputs.join(", ")}])`;
     const body = returnType === "void" ? `${call};` : `return ${call} as ${returnType};`;

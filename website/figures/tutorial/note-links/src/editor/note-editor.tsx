@@ -9,7 +9,7 @@ import {
     GtkSourceView,
 } from "@gtkx/jsx/gtksource";
 import { useProperty } from "@gtkx/react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NoteLinkProvider } from "./note-link-provider.js";
 
 const markdown = GtkSource.LanguageManager.getDefault().getLanguage("markdown");
@@ -18,14 +18,18 @@ const useLinkCompletion = (
     completion: GtkSource.Completion | null,
     linkTargets: readonly string[],
 ): void => {
-    const noteNames = useEffectEvent(() => linkTargets);
+    const names = useRef(linkTargets);
+
+    useEffect(() => {
+        names.current = linkTargets;
+    }, [linkTargets]);
 
     useEffect(() => {
         if (completion === null) {
             return;
         }
         const provider = new NoteLinkProvider();
-        provider.noteNames = () => noteNames();
+        provider.noteNames = () => names.current;
         completion.addProvider(provider);
 
         return () => completion.removeProvider(provider);

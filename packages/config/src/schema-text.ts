@@ -29,10 +29,10 @@ const fileExtension = (message: string): z.ZodString =>
     z.string({ error: message }).refine((value) => FILE_EXTENSION.test(value), { error: message });
 
 const girLibrary = (message: string): z.ZodString =>
-    z.string({ error: message }).refine((value) => isGirLibrary(value), { error: message });
+    z.string({ error: message }).refine(isGirLibrary, { error: message });
 
 const relativePath = (message: string): z.ZodString =>
-    z.string({ error: message }).refine((value) => isRelativePath(value), { error: message });
+    z.string({ error: message }).refine(isRelativePath, { error: message });
 
 const relativePathRecord = <Value extends z.ZodType>(
     keyMessage: string,

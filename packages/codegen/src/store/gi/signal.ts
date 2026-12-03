@@ -290,8 +290,7 @@ const classSignalMemberNames = (context: ModuleContext, klass: GirClass): string
     return [...names];
 };
 
-const renderMemberRecord = (names: string[]): string =>
-    `Record<${names.map((name) => sourceStringLiteral(name)).join(" | ")}, true>`;
+const renderMemberRecord = (names: string[]): string => `Record<${names.map(sourceStringLiteral).join(" | ")}, true>`;
 
 const appendSignalMemberMetadata = (options: SignalMemberMetadataOptions): void => {
     const { context, klass, map, emitMap, lines } = options;

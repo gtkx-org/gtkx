@@ -134,7 +134,7 @@ const hostConfig = {
     },
     createInstance: (type: string, props: Props, _container: Container, context: HostContext): Instance =>
         whileRendering(() => createNode(type, props, context.isParentOwned)),
-    createTextInstance: (text: string): TextNode => createTextNode(text),
+    createTextInstance: createTextNode,
     appendInitialChild: (parent: Instance, child: AnyNode): void => {
         whileRendering(() => {
             attachChild(parent, child, null);
@@ -152,7 +152,7 @@ const hostConfig = {
     getRootHostContext: (): HostContext => HOST_CONTEXT,
     getChildHostContext: (_parent: HostContext, type: string): HostContext =>
         type === ParentOwnedProp ? PARENT_OWNED_CONTEXT : HOST_CONTEXT,
-    getPublicInstance: (instance: Instance): object | null => getPublicInstance(instance),
+    getPublicInstance,
     prepareForCommit: (): null => null,
     resetAfterCommit: (): void => {
         countCommit();
@@ -417,7 +417,7 @@ const detachFromContainer = (container: Container, child: AnyNode): void => {
     }
 };
 
-const getPublicInstance = (instance: Instance): object | null => {
+function getPublicInstance(instance: Instance): object | null {
     if (instance.kind === ELEMENT_KIND) {
         return instance.object;
     }
@@ -427,7 +427,7 @@ const getPublicInstance = (instance: Instance): object | null => {
     }
 
     return instance;
-};
+}
 
 const setActivityVisibility = (instance: Instance, isHidden: boolean): void => {
     if (instance.kind === ELEMENT_KIND && instance.object instanceof Gtk.Widget) {

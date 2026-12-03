@@ -70,7 +70,7 @@ const schemaFileFor = ({ importer, source }: SourceImport): string | null =>
     isRelativeImport(source) && source.endsWith(SCHEMA_SUFFIX) ? resolve(dirname(importer), source) : null;
 
 const findImportedSchemaFiles = (imports: SourceImport[]): string[] => {
-    const files = imports.map((entry) => schemaFileFor(entry)).filter((path): path is string => path !== null);
+    const files = imports.map(schemaFileFor).filter((path): path is string => path !== null);
 
     return sortStrings(new Set(files));
 };
@@ -159,7 +159,7 @@ const canonicalPath = (path: string): string => {
 
 const uniqueSchemaFiles = (schemaFiles: string[]): string[] => {
     const owners: Map<string, string> = new Map();
-    const canonicalFiles = sortStrings(new Set(schemaFiles.map((path) => canonicalPath(path))));
+    const canonicalFiles = sortStrings(new Set(schemaFiles.map(canonicalPath)));
 
     for (const filePath of canonicalFiles) {
         const name = basename(filePath);
@@ -246,7 +246,7 @@ const findProjectFiles = (root: string, suffix: string): string[] =>
     );
 
 const typedSchemaFiles = (root: string, imports: SourceImport[]): string[] => {
-    const imported = findImportedSchemaFiles(imports).filter((path) => existsSync(path));
+    const imported = findImportedSchemaFiles(imports).filter(existsSync);
     uniqueSchemaFiles(imported);
 
     return sortStrings(new Set([...findProjectFiles(root, SCHEMA_SUFFIX), ...imported]));

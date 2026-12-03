@@ -126,7 +126,7 @@ const displayNameFromDirectory = (directoryName: string): string =>
     directoryName
         .split(/[\s._-]+/)
         .filter((part) => part.length > 0)
-        .map((part) => upperFirst(part))
+        .map(upperFirst)
         .join(" ");
 
 const gitConfigValue = (key: string): string | null => {
@@ -157,7 +157,7 @@ const suggestApplicationId = (directoryName: string, name: string): string =>
 
 const HOME_PREFIX = /^~(?=$|\/)/;
 
-const expandHome = (target: string): string => target.replace(HOME_PREFIX, () => homedir());
+const expandHome = (target: string): string => target.replace(HOME_PREFIX, homedir);
 
 const directoryNameOf = (target: string): string => basename(resolve(process.cwd(), target));
 

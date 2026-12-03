@@ -321,7 +321,7 @@ const versions = readVersions();
 const retentionPolicy: string = manifest.retention;
 
 const findVersion = (isMatch: (version: DocumentationVersion) => boolean): DocumentationVersion => {
-    const found = versions.find((version) => isMatch(version));
+    const found = versions.find(isMatch);
 
     if (!found) {
         throw new Error("versions.json must declare a version matching the requested criteria.");

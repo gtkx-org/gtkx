@@ -25,7 +25,7 @@ const indentLine = (line: string): string => (line.trim().length === 0 ? CONTINU
 const foldedField = (name: string, lines: string[]): string[] => {
     const [first, ...rest] = lines;
 
-    return first === undefined ? [] : [`${name}: ${first}`, ...rest.map((line) => indentLine(line))];
+    return first === undefined ? [] : [`${name}: ${first}`, ...rest.map(indentLine)];
 };
 
 const customName = (license: string): string =>
@@ -111,7 +111,7 @@ const sectionComment = (section: NoticeSection): string[] => [
     "",
     ...section.summary,
     "",
-    ...section.notices.map((notice) => compactNotice(notice)),
+    ...section.notices.map(compactNotice),
 ];
 
 const bundlePath = (settings: DeploySettings): string => `lib/${settings.binaryName}/${BUNDLE_FILENAME}`;
@@ -151,7 +151,7 @@ const sectionsFor = (sections: NoticeSection[], files: string): NoticeSection[] 
     sections.filter((section) => section.files.includes(files));
 
 const headerComment = (sections: NoticeSection[]): string[] =>
-    sections.filter((section) => section.files.length === 0).flatMap((section) => sectionComment(section));
+    sections.filter((section) => section.files.length === 0).flatMap(sectionComment);
 
 const headerLines = (settings: DeploySettings, sections: NoticeSection[]): string[] => [
     `Format: ${FORMAT_URL}`,

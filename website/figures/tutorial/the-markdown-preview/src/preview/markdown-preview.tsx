@@ -53,7 +53,7 @@ const TextBlock = ({
             wrapMode={Pango.WrapMode.WORD_CHAR}
             xalign={0}
             cssClasses={cssClasses}
-            onActivateLink={(uri) => onLink(uri)}
+            onActivateLink={onLink}
         />
     );
 };

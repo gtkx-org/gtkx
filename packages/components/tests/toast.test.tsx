@@ -235,7 +235,7 @@ describe("render - toast", () => {
     });
 
     it("returns an unattached toast and permits dismissal without a mounted overlay", async () => {
-        const { result } = await renderHook(() => useToast(), {
+        const { result } = await renderHook(useToast, {
             wrapper: ({ children }) => <ToastProvider>{children}</ToastProvider>,
         });
 
@@ -246,6 +246,6 @@ describe("render - toast", () => {
     });
 
     it("throws when useToast is used outside a ToastProvider", async () => {
-        await expect(renderHook(() => useToast())).rejects.toThrow();
+        await expect(renderHook(useToast)).rejects.toThrow();
     });
 });

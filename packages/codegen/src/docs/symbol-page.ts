@@ -517,7 +517,7 @@ const classPage = (entry: ClassPageSymbol, options: SymbolPageOptions): string =
         ...pageHeader(entry, entry.kind),
         ...elementNote(entry, options),
         ...(entry.kind === "interface" ? prerequisitesLine(entry, library) : hierarchySection(entry, library)),
-        ...classMemberSections(entry, library).flatMap((section) => sectionBlocks(section)),
+        ...classMemberSections(entry, library).flatMap(sectionBlocks),
         ...implementingSection(entry, library),
     ]);
 };
@@ -655,7 +655,7 @@ const recordKindLabel = (entry: RecordPageSymbol): string => (entry.record.isUni
 const recordPage = (entry: RecordPageSymbol, library: Library): string =>
     joinSections([
         ...pageHeader(entry, recordKindLabel(entry)),
-        ...recordMemberSections(entry, library).flatMap((section) => sectionBlocks(section)),
+        ...recordMemberSections(entry, library).flatMap(sectionBlocks),
     ]);
 
 const fieldMeta = (field: ResolvedRecordField): string =>

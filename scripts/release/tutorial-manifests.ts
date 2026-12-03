@@ -18,7 +18,7 @@ const manifestPaths = (root: string): string[] => {
         join(root, "tutorial/package.json"),
         ...readdirSync(snapshots)
             .map((chapter) => join(snapshots, chapter, "package.json"))
-            .filter((path) => existsSync(path)),
+            .filter(existsSync),
     ];
 };
 

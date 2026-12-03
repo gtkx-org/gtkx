@@ -31,7 +31,7 @@ const warnUndeclared = (entries: RecordedPackage[]): void => {
     }
 
     warn(
-        `The third-party notices list ${undeclared.map((entry) => subjectFor(entry)).join(", ")} without any ` +
+        `The third-party notices list ${undeclared.map(subjectFor).join(", ")} without any ` +
             "license: the package declares no SPDX identifier and ships no license file. Check what the terms are " +
             "before you publish this build, and ask upstream to record them.",
     );
@@ -45,7 +45,7 @@ const dependencyNotices = (bundleFile: string, packages: RecordedPackage[]): Not
         title: TITLE,
         files: [bundleFile],
         summary: SUMMARY,
-        notices: bundled.map((entry) => noticeFor(entry)),
+        notices: bundled.map(noticeFor),
     };
 };
 

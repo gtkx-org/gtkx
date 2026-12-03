@@ -495,7 +495,7 @@ const shadowedInstanceMemberName = (
 const naturalSignalMemberNames = (context: ModuleContext, klass: GirClass): string[] =>
     klass.methods
         .filter((method) => isEmittableCallable(context, method))
-        .map((method) => methodExportName(method))
+        .map(methodExportName)
         .filter((name) => RESERVED_SIGNAL_MEMBERS.has(name));
 
 const hasOwnNaturalMember = (context: ModuleContext, klass: GirClass, name: string): boolean =>

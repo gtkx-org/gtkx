@@ -7,7 +7,7 @@ const fontFamilyNames = (content: Buffer): string[] => {
     try {
         const opened = create(content);
         const fonts = "fonts" in opened ? opened.fonts : [opened];
-        const names = fonts.map((font) => familyName(font)).filter((name) => name !== null);
+        const names = fonts.map(familyName).filter((name) => name !== null);
 
         return [...new Set(names)];
     } catch {

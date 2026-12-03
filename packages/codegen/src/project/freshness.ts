@@ -33,11 +33,7 @@ const namespaceExport = (library: string): string => {
 };
 
 const targetFiles = (target: ExportTarget): string[] =>
-    target === null
-        ? []
-        : typeof target === "string"
-          ? [target]
-          : Object.values(target).flatMap((nested) => targetFiles(nested));
+    target === null ? [] : typeof target === "string" ? [target] : Object.values(target).flatMap(targetFiles);
 
 const indexExtension = (target: string): string | undefined => {
     if (target.endsWith("/index.d.ts")) {
@@ -61,7 +57,7 @@ const implementationFile = (target: string): string | undefined => {
 
 const generatedFiles = (exports: StoreExports): string[] =>
     Object.values(exports)
-        .flatMap((target) => targetFiles(target))
+        .flatMap(targetFiles)
         .flatMap((target) => {
             const implementation = implementationFile(target);
 
@@ -94,7 +90,7 @@ const hasStoreExports = (storeDir: string, required: string[], forbidden: string
 };
 
 const isGiStoreStale = (store: CodegenStore, libraries: string[]): boolean => {
-    const required = [PACKAGE_EXPORT, ...resolveBoundLibraries(libraries).map((library) => namespaceExport(library))];
+    const required = [PACKAGE_EXPORT, ...resolveBoundLibraries(libraries).map(namespaceExport)];
 
     return !hasStoreExports(store.giStoreDir, required);
 };

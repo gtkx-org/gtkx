@@ -118,9 +118,7 @@ function gtkxRefreshRuntime(): Plugin {
         transform: {
             filter: { id: REFRESH_ID_FILTER, code: { include: [REFRESH_REG, REFRESH_SIG] } },
 
-            handler(code, id, transformOptions) {
-                return injectRefreshRegistration(code, id, transformOptions);
-            },
+            handler: injectRefreshRegistration,
         },
     };
 }

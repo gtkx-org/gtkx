@@ -63,12 +63,10 @@ const hasExpander = (cell: Gtk.Widget): boolean =>
     within(cell).queryAllByRole(Gtk.AccessibleRole.BUTTON, { as: Gtk.TreeExpander }).length > 0;
 
 const getExpanderColumn = (row: Gtk.Widget): number =>
-    within(row)
-        .getAllByRole(Gtk.AccessibleRole.GRID_CELL)
-        .findIndex((cell) => hasExpander(cell));
+    within(row).getAllByRole(Gtk.AccessibleRole.GRID_CELL).findIndex(hasExpander);
 
 const expanderColumns = (ref: RefObject<Gtk.ColumnView | null>): number[] =>
-    dataRows(columnView(ref)).map((row) => getExpanderColumn(row));
+    dataRows(columnView(ref)).map(getExpanderColumn);
 
 const cellLabelLeft = (row: Gtk.Widget, index: number, view: Gtk.ColumnView): number => {
     const cells = within(row).getAllByRole(Gtk.AccessibleRole.GRID_CELL);

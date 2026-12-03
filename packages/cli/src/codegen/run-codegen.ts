@@ -210,7 +210,7 @@ const LOCKFILE_NAMES = packageManagers.flatMap(({ lockFile }) => lockFile ?? [])
 
 const findLockfiles = (cwd: string): string[] => {
     const directory = resolve(cwd);
-    const found = LOCKFILE_NAMES.map((name) => join(directory, name)).filter((path) => existsSync(path));
+    const found = LOCKFILE_NAMES.map((name) => join(directory, name)).filter(existsSync);
     const parent = dirname(directory);
 
     return found.length > 0 || parent === directory ? found : findLockfiles(parent);

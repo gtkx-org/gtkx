@@ -100,7 +100,7 @@ const readOsRelease = (): Record<string, string> =>
     Object.fromEntries(
         readOsReleaseText()
             .split("\n")
-            .map((line) => osReleaseEntry(line))
+            .map(osReleaseEntry)
             .filter((entry) => entry !== null),
     );
 

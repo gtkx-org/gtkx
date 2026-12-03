@@ -1094,7 +1094,7 @@ describe.each(TEARDOWNS)("quit after $name", (teardown) => {
         expect(probe.cleanups.count).toBe(1);
         await probe.mount();
         probe.cleanups.count = 0;
-        expect(await act(() => quit())).toBe(Gdk.EVENT_STOP);
+        expect(await act(quit)).toBe(Gdk.EVENT_STOP);
         expect(probe.cleanups.count).toBe(1);
     });
 });
@@ -1103,7 +1103,7 @@ describe("quit", () => {
     it("lets the originating signal propagate when nothing is mounted", async () => {
         const probe = createProbeRoot();
         await probe.mount();
-        expect(await act(() => quit())).toBe(Gdk.EVENT_STOP);
-        expect(await act(() => quit())).toBe(Gdk.EVENT_PROPAGATE);
+        expect(await act(quit)).toBe(Gdk.EVENT_STOP);
+        expect(await act(quit)).toBe(Gdk.EVENT_PROPAGATE);
     });
 });

@@ -25,7 +25,7 @@ const flatpakTarget: DeployTarget = {
     prefix: PREFIX,
     isHostOnly: true,
     tools: [FLATPAK, FLATPAK_BUILDER, DESKTOP_FILE_VALIDATE, APPSTREAMCLI],
-    render: (payload) => renderManifests(payload),
+    render: renderManifests,
     pack: (payload) => Promise.try(() => packFlatpak(payload)),
 };
 
@@ -44,7 +44,7 @@ const resolveBuilder = (): BuilderInvocation => {
 
 const isSourceMode = (settings: DeploySettings): boolean => settings.deploy.flatpak?.mode === "source";
 
-const renderManifests = async (payload: DeployPayload): Promise<DeployManifest[]> => {
+async function renderManifests(payload: DeployPayload): Promise<DeployManifest[]> {
     const settings = payload.settings;
 
     if (isSourceMode(settings)) {
@@ -60,7 +60,7 @@ const renderManifests = async (payload: DeployPayload): Promise<DeployManifest[]
             contents: stringify(await renderFlatpakManifest(payload), { lineWidth: 0 }),
         },
     ];
-};
+}
 
 const signingArgsFor = (settings: DeploySettings): string[] => {
     const signing = settings.deploy.signing?.flatpak;

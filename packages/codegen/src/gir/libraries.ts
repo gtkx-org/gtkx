@@ -37,14 +37,14 @@ const locateGirFile = (identifier: string, girPath: string[]): string => {
  */
 const resolveLibraries = (libraries: LibrarySelection): string[] => {
     const selected = libraries ?? [];
-    const named: Set<string> = new Set(selected.map((entry) => getNamespace(entry)));
+    const named: Set<string> = new Set(selected.map(getNamespace));
     const missing = DEFAULT_LIBRARIES.filter((library) => !named.has(getNamespace(library)));
 
     return [...new Set([...missing, ...selected])];
 };
 
 const resolveBoundLibraries = (libraries: string[]): string[] => {
-    const namespaces = new Set(libraries.map((library) => getNamespace(library)));
+    const namespaces = new Set(libraries.map(getNamespace));
 
     return namespaces.has("Adw") && !namespaces.has("Gtk")
         ? libraries.flatMap((library) =>

@@ -32,7 +32,7 @@ const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false
 const isMdx = (path: string): boolean => extname(path) === MDX_EXTENSION;
 
 const findConfigFile = (root: string, base: string, extensions: string[]): string | undefined =>
-    extensions.map((extension) => resolve(root, `${base}${extension}`)).find((path) => isFile(path));
+    extensions.map((extension) => resolve(root, `${base}${extension}`)).find(isFile);
 
 const projectPath = (root: string, path: string): string => {
     const absolute = resolve(root, path);

@@ -382,7 +382,7 @@ function useDndRefs() {
 }
 
 function useDndState() {
-    const [items, setItems] = useState<CanvasItem[]>(() => createInitialItems());
+    const [items, setItems] = useState<CanvasItem[]>(createInitialItems);
     const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
     const [editState, setEditState] = useState<EditState | null>(null);
     const [isTrashHovering, setIsTrashHovering] = useState(false);

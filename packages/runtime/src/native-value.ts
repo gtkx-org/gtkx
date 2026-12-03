@@ -24,7 +24,7 @@ import {
     type StructDescriptor,
 } from "./descriptors.js";
 import { checkError } from "./error.js";
-import { normalizeHashTableEntries } from "./hash-table.js";
+import { toHashTableEntries } from "./hash-table.js";
 import { LIB } from "./library.js";
 import {
     coerceGType,
@@ -246,18 +246,8 @@ function collectionToNative(descriptor: ArrayDescriptor, value: unknown): unknow
     return value == null ? null : mapCollection(descriptor, value, toNative);
 }
 
-/**
- * Converts a `Map` or other iterable of pairs to hash-table entries. Rejects other values,
- * including plain objects, which `Array.from` would silently turn into empty tables.
- *
- * @param value The JavaScript value passed for a hash table argument.
- */
-function toHashTableEntries(value: unknown): [unknown, unknown][] | null {
-    return normalizeHashTableEntries(value);
-}
-
 function hashTableToNative(descriptor: HashTableDescriptor, value: unknown): unknown {
-    const entries = normalizeHashTableEntries(value);
+    const entries = toHashTableEntries(value);
 
     if (entries === null) {
         return null;
@@ -306,4 +296,4 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
     }
 }
 
-export { fromNative, toHashTableEntries, toNative };
+export { fromNative, toNative };

@@ -62,7 +62,7 @@ const assertInstalledVersion = (workspace: Workspace, version: string): void => 
     const stale = [
         ...new Set(
             workspace.members
-                .flatMap((member) => installedGtkxPackages(member))
+                .flatMap(installedGtkxPackages)
                 .filter((installed) => installed.version !== version)
                 .map((installed) => `${installed.name} ${installed.version}`),
         ),

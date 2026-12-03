@@ -27,7 +27,7 @@ const quoteExecToken = (token: string): string => {
 };
 
 const execLine = (settings: DeploySettings): string =>
-    [...[settings.binaryName, ...settings.execArgs].map((part) => quoteExecToken(part)), settings.execToken ?? ""]
+    [...[settings.binaryName, ...settings.execArgs].map(quoteExecToken), settings.execToken ?? ""]
         .filter((part) => part.length > 0)
         .join(" ");
 
@@ -69,7 +69,7 @@ const actionGroup = (settings: DeploySettings, action: DeployDesktopAction): Ini
     name: `Desktop Action ${action.id}`,
     entries: [
         ["Name", action.name],
-        ["Exec", [settings.binaryName, ...action.args].map((part) => quoteExecToken(part)).join(" ")],
+        ["Exec", [settings.binaryName, ...action.args].map(quoteExecToken).join(" ")],
         ...optionalEntry("Icon", action.icon),
     ],
 });

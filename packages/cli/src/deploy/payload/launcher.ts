@@ -22,7 +22,7 @@ const launcherEnvLines = (settings: DeploySettings): string[] =>
 const launcherCommand = (settings: DeploySettings, libDir: string): string =>
     [
         `"${libDir}/${NODE_FILENAME}"`,
-        ...(settings.deploy.nodeFlags ?? []).map((flag) => shellQuote(flag)),
+        ...(settings.deploy.nodeFlags ?? []).map(shellQuote),
         `"${libDir}/${BUNDLE_FILENAME}"`,
         '"$@"',
     ].join(" ");

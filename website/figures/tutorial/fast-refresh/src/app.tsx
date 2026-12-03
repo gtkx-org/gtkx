@@ -50,9 +50,15 @@ const NoteNavigation = () => {
     useEffect(
         () =>
             open(folder, {
-                onSaveError: (name) => showSaveError(name),
-                onReplaced: (name) => showReplaced(name),
-                onReadError: (name) => showReadError(name),
+                onSaveError: (name) => {
+                    showSaveError(name);
+                },
+                onReplaced: (name) => {
+                    showReplaced(name);
+                },
+                onReadError: (name) => {
+                    showReadError(name);
+                },
             }),
         [open, folder],
     );
@@ -106,7 +112,7 @@ export const App = () => {
                 defaultHeight={480}
                 widthRequest={360}
                 heightRequest={294}
-                onCloseRequest={() => quit()}
+                onCloseRequest={quit}
             >
                 <ToastProvider>
                     <ToastOverlay>

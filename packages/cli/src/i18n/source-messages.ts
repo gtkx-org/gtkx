@@ -953,12 +953,8 @@ const registerSourceMask = (node: types.Node, references: TranslationReferences)
 
 const sourceLocationKey = (line: number, column: number): string => `${String(line)}:${String(column)}`;
 
-const sourcePoint = (node: types.Node): SourcePoint | null => {
-    return locatablePoint(node);
-};
-
 const registerSourceLocation = (node: types.Node, references: TranslationReferences): SourcePoint | null => {
-    const point = sourcePoint(node);
+    const point = locatablePoint(node);
 
     if (point !== null) {
         references.locations.set(sourceLocationKey(point.line, point.column), point);
@@ -1298,7 +1294,7 @@ const codeTokens = (
     const commentStarts = new Set(comments.map((comment) => comment.start));
 
     return tokens
-        .map((token) => sourceSpan(token))
+        .map(sourceSpan)
         .filter(
             (span): span is SourceSpan =>
                 span !== null &&
@@ -1311,7 +1307,7 @@ const codeTokens = (
 
 const translationKeyword = (expression: TranslationExpression): TranslationKeyword | null => {
     const keyword = types.isCallExpression(expression) ? expression.callee : expression;
-    const point = sourcePoint(
+    const point = locatablePoint(
         types.isCallExpression(expression) ? (expression.arguments[0] ?? expression) : expression,
     );
     const span = sourceSpan(keyword);

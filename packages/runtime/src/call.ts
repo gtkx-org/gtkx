@@ -17,7 +17,7 @@ const isCompletionCallback = (descriptor: Descriptor): boolean =>
     descriptor.argDescriptors[1]?.kind === "object";
 
 const compileCallPlan = (argDescriptors: Descriptor[], returnDescriptor: Descriptor): CallPlan => {
-    const index = argDescriptors.findIndex((arg) => isCompletionCallback(arg));
+    const index = argDescriptors.findIndex(isCompletionCallback);
     return {
         ...compileDescriptors(argDescriptors, returnDescriptor),
         completionIndex: index === -1 ? undefined : index,

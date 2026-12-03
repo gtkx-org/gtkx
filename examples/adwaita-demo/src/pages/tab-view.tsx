@@ -134,7 +134,7 @@ const Shortcut = ({ trigger, onActivate }: ShortcutProps) => (
 const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
     const { key, view, populate } = entry;
     const application = useApplication();
-    const [container] = useState(() => createNavigationContainerRef<TabParams>());
+    const [container] = useState(createNavigationContainerRef<TabParams>);
     const [state, setState] = useState<TabState | undefined>(undefined);
     const [initialTab] = useState(() => newTabData(view));
     const [narrow, setNarrow] = useState(false);

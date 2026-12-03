@@ -1,4 +1,10 @@
-const normalizeHashTableEntries = (value: unknown): [unknown, unknown][] | null => {
+/**
+ * Converts a `Map` or other iterable of pairs to hash-table entries. Rejects other values,
+ * including plain objects, which `Array.from` would silently turn into empty tables.
+ *
+ * @param value The JavaScript value passed for a hash table argument.
+ */
+const toHashTableEntries = (value: unknown): [unknown, unknown][] | null => {
     if (value == null) {
         return null;
     }
@@ -11,4 +17,4 @@ const normalizeHashTableEntries = (value: unknown): [unknown, unknown][] | null 
     });
 };
 
-export { normalizeHashTableEntries };
+export { toHashTableEntries };

@@ -49,9 +49,15 @@ const NoteNavigation = ({ preview }: { preview: boolean }) => {
     useEffect(
         () =>
             open(folder, {
-                onSaveError: (name) => showSaveError(name),
-                onReplaced: (name) => showReplaced(name),
-                onReadError: (name) => showReadError(name),
+                onSaveError: (name) => {
+                    showSaveError(name);
+                },
+                onReplaced: (name) => {
+                    showReplaced(name);
+                },
+                onReadError: (name) => {
+                    showReadError(name);
+                },
             }),
         [open, folder],
     );
@@ -120,7 +126,7 @@ export const Window = () => {
                 defaultHeight={480}
                 widthRequest={360}
                 heightRequest={294}
-                onCloseRequest={() => quit()}
+                onCloseRequest={quit}
                 actions={
                     <WindowActions
                         preview={preview}

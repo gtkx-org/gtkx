@@ -24,7 +24,7 @@ describe("getRoles", () => {
         );
 
         const roles = getRoles(container);
-        expect(roles.get("button")?.map((widget) => getWidgetText(widget))).toEqual(["Submit", "Cancel"]);
+        expect(roles.get("button")?.map(getWidgetText)).toEqual(["Submit", "Cancel"]);
         expect(roles.has("label")).toBe(true);
         expect(getWidgetText(getByRole(container, Gtk.AccessibleRole.BUTTON, { name: "Submit" }))).toBe("Submit");
     });

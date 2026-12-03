@@ -267,7 +267,7 @@ function fromNativeCallable(
     const hasPrimary = hasSurfacedPrimary(returnDescriptor, spec.isReturnSkipped);
     const plans = buildArgSpecs(args);
     const outPlans = plans.filter((plan) => plan.isOutParam);
-    const arePassThrough = plans.every((plan, index) => isPassThroughPlan(plan, index));
+    const arePassThrough = plans.every(isPassThroughPlan);
     const readReturn = returnReader(spec);
     const invoke = createCall(descriptor, callPlan);
 

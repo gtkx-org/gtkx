@@ -695,7 +695,7 @@ class ApiReference {
     }
 
     private scoreMembers(query: string, namespaceFilter: string | undefined, kinds: KindSet | undefined): ScoredItem[] {
-        if (kinds !== undefined && ![...kinds].some((kind) => isApiMemberKind(kind))) {
+        if (kinds !== undefined && ![...kinds].some(isApiMemberKind)) {
             return [];
         }
 
@@ -798,7 +798,7 @@ class ApiReference {
         if (matches.length > 1) {
             return {
                 outcome: "ambiguous",
-                candidates: matches.map((candidate) => matchSymbol(candidate)),
+                candidates: matches.map(matchSymbol),
             };
         }
 

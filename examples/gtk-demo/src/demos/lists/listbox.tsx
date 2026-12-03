@@ -97,7 +97,7 @@ function parseMessages(raw: string): Message[] {
     return raw
         .split("\n")
         .filter((line) => line.length > 0)
-        .map((line) => parseMessage(line));
+        .map(parseMessage);
 }
 
 function formatShortTime(timestamp: number): string {

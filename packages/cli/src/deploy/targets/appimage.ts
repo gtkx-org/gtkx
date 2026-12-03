@@ -33,7 +33,7 @@ const appimageTarget: DeployTarget = {
     isHostOnly: true,
     tools: [FILE_TOOL],
     render: (payload) => Promise.try(() => renderManifests(payload)),
-    pack: (payload) => packAppImage(payload),
+    pack: packAppImage,
 };
 
 const appimageDir = (settings: DeploySettings): string => join(settings.paths.targets, TARGET_DIR);
@@ -136,7 +136,7 @@ const toolArgsFor = (settings: DeploySettings, runtime: string, appDir: string, 
     ];
 };
 
-const packAppImage = async (payload: DeployPayload): Promise<DeployArtifact[]> => {
+async function packAppImage(payload: DeployPayload): Promise<DeployArtifact[]> {
     const settings = payload.settings;
     const tooling = await resolveAppimageTooling(settings.arch.appimage);
     const appDir = buildAppDir(payload);
@@ -159,6 +159,6 @@ const packAppImage = async (payload: DeployPayload): Promise<DeployArtifact[]> =
     const zsync = `${target}${ZSYNC_EXTENSION}`;
 
     return [target, ...(existsSync(zsync) ? [zsync] : [])].map((path) => ({ path, size: statSync(path).size }));
-};
+}
 
 export { appimageTarget };

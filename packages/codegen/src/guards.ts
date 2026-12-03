@@ -9,7 +9,7 @@ const isString = (value: unknown): value is string => typeof value === "string";
 const arrayGuard =
     <T>(isEntry: Guard<T>): Guard<T[]> =>
     (value: unknown): value is T[] =>
-        Array.isArray(value) && value.every((entry: unknown) => isEntry(entry));
+        Array.isArray(value) && value.every(isEntry);
 
 const hasFields = <T extends object>(value: unknown, guards: FieldGuards<T>): value is T =>
     isRecord(value) && Object.entries(guards).every(([name, guard]) => (guard as Guard<unknown>)(value[name]));

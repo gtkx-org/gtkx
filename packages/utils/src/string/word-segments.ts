@@ -9,7 +9,7 @@ function mapWordSegments(input: string, mapSegment: (part: string, index: number
         return input;
     }
 
-    return parts.map((part, index) => mapSegment(part, index)).join("");
+    return parts.map(mapSegment).join("");
 }
 
 export { mapWordSegments };

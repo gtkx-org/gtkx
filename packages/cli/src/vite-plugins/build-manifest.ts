@@ -57,7 +57,7 @@ const isInstalled = ({ dir }: PackageSource): boolean => realpathSync(dir).split
 
 const packagesFor = (ids: string[]): RecordedPackage[] => {
     const found = ids
-        .map((id) => packageForModule(id))
+        .map(packageForModule)
         .filter((entry) => entry !== null)
         .filter(isInstalled);
     const unique = new Map(found.map((entry) => [packageKey(entry), entry]));

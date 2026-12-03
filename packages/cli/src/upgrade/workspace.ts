@@ -40,7 +40,7 @@ const memberDirectories = (root: string, patterns: string[]): string[] => {
         .filter((pattern) => !pattern.startsWith("!"))
         .map((pattern) => posix.join(pattern, MANIFEST_FILE));
     const members = globSync(included, { cwd: root, exclude: ["**/node_modules/**"] })
-        .map((path) => dirname(path))
+        .map(dirname)
         .filter((member) => !excluded.some((pattern) => matchesGlob(member, pattern)))
         .map((member) => resolve(root, member));
 

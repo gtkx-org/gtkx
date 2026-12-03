@@ -51,7 +51,7 @@ The main menu sits at the end of the sidebar's header bar. `GMenu` describes it 
 
 The window moves from `src/app.tsx` into `src/components/window.tsx`, and its sidebar header gains a New Note button, the note count and the main menu:
 
-<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{18,60,78-86,93-99,112-113,116,124-130,135-138,140} [src/components/window.tsx]
+<<< @/figures/tutorial/actions-menus-shortcuts/src/components/window.tsx{18,66,84-92,99-105,118-119,122,130-136,141-144,146} [src/components/window.tsx]
 
 - `WindowActions` calls `useToast`, so it must render inside `ToastProvider`. It is a prop of the window, so the provider now wraps the window instead of sitting inside it, and `ToastOverlay` stays around the navigator. The store needs no provider, so `WindowActions` reads it like the screens do.
 - `NavigationContainer` takes `navigationRef`, which `openNote` navigates through.

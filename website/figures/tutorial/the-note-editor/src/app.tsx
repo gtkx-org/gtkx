@@ -29,7 +29,7 @@ export const App = () => {
                 defaultHeight={480}
                 widthRequest={360}
                 heightRequest={294}
-                onCloseRequest={() => quit()}
+                onCloseRequest={quit}
             >
                 <FolderBoundary folder={folder}>
                     <NavigationContainer>

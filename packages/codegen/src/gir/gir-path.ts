@@ -28,7 +28,7 @@ const resolveGirPath = (configGirPath: string[] | undefined, root: string = proc
     }
 
     const systemPaths = [SYSTEM_GIR_PATH, ...queryPkgConfigGirDirs()];
-    paths.push(...systemPaths.filter((path) => existsSync(path)));
+    paths.push(...systemPaths.filter(existsSync));
 
     return [...new Set(paths)];
 };

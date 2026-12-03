@@ -119,9 +119,7 @@ const playGameSound = (didWin: boolean, soundStreamRef: React.RefObject<Gtk.Medi
     const dataDirs = (process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share").split(":");
     const sound = didWin ? "complete.oga" : "suspend-error.oga";
 
-    const path = dataDirs
-        .map((dir) => `${dir}/sounds/freedesktop/stereo/${sound}`)
-        .find((candidate) => existsSync(candidate));
+    const path = dataDirs.map((dir) => `${dir}/sounds/freedesktop/stereo/${sound}`).find(existsSync);
 
     if (!path) {
         return;

@@ -7,7 +7,7 @@ const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
     }
 
     if (node.kind === PROP_KIND) {
-        return node.children.flatMap((child) => removedWidgets(child));
+        return node.children.flatMap(removedWidgets);
     }
 
     const object = nodeObject(node);

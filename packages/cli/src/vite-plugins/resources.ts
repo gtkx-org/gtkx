@@ -824,9 +824,7 @@ const createResourcesPlugin = (state: PluginState, loadConfig: ConfigLoader): Pl
         },
     },
 
-    transform(code, id) {
-        return retainSideEffectIconImport(code, id);
-    },
+    transform: retainSideEffectIconImport,
 
     generateBundle(_options, bundle) {
         finalizeBuildBundle(this, bundle, state);

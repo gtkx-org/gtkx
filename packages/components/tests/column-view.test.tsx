@@ -74,9 +74,7 @@ const cellText = (cell: Gtk.Widget): string => {
 };
 
 const rowCellTexts = (row: Gtk.Widget): string[] =>
-    within(row)
-        .getAllByRole(Gtk.AccessibleRole.GRID_CELL)
-        .map((cell) => cellText(cell));
+    within(row).getAllByRole(Gtk.AccessibleRole.GRID_CELL).map(cellText);
 
 const firstRowTexts = (columnView: Gtk.ColumnView): string[] => {
     const [firstRow] = dataRows(columnView);

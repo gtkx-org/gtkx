@@ -37,7 +37,7 @@ const isBlock = (value: unknown): value is Lookup =>
     typeof value === "object" && value !== null && Object.getPrototypeOf(value) === Object.prototype;
 
 function isFluidArray(value: unknown): value is unknown[] {
-    return Array.isArray(value) && value.some((item) => isFluidProp(item));
+    return Array.isArray(value) && value.some(isFluidProp);
 }
 
 function isFluidStyle(value: unknown): value is Lookup {
@@ -57,7 +57,7 @@ function resolveStyle(style: Lookup): Lookup {
 }
 
 function resolveValue(value: unknown): unknown {
-    return isFluidArray(value) ? value.map((item) => resolveValue(item)) : getFluidValue(value);
+    return isFluidArray(value) ? value.map(resolveValue) : getFluidValue(value);
 }
 
 const isFluidNamed = (name: string, value: unknown): boolean =>

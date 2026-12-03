@@ -26,7 +26,7 @@ const NO_PROP_CHILDREN: ReactNode[] = [];
 type RoutedPropProps = { propName: string; children: ReactNode };
 
 const hasElement = (value: unknown): boolean =>
-    isValidElement(value) || (Array.isArray(value) && value.some((item: unknown) => hasElement(item)));
+    isValidElement(value) || (Array.isArray(value) && value.some(hasElement));
 
 const isRoutedProp = (key: string, value: unknown): boolean => key !== "children" && key !== "ref" && hasElement(value);
 

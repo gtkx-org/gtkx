@@ -586,7 +586,7 @@ function readErrorMessageText(widget: Gtk.Widget): string | null {
         return null;
     }
 
-    const texts = targets.map((target) => getWidgetAccessibleName(target)).filter((text) => text !== null);
+    const texts = targets.map(getWidgetAccessibleName).filter((text) => text !== null);
 
     return texts.length > 0 ? texts.join(" ") : null;
 }
@@ -607,7 +607,7 @@ function parseClassArguments(args: unknown[]): ClassArguments {
     const isExact = isOptions && Reflect.get(last, "exact") === true;
     const entries = isOptions ? args.slice(0, -1) : args;
 
-    return { expected: entries.flatMap((entry) => classEntries(entry)), isExact };
+    return { expected: entries.flatMap(classEntries), isExact };
 }
 
 function exactClassResult(widget: Gtk.Widget, actual: string[], expected: ClassExpectation[]): MatcherResult {
@@ -1029,7 +1029,7 @@ const registerMatchers = (): void => {
 };
 
 declare module "vitest" {
-    /* eslint-disable @typescript-eslint/no-unused-vars --
+    /* oxlint-disable @typescript-eslint/no-unused-vars --
        declaration merging requires vitest's exact type parameters */
     interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown> {
         toHaveDisplayValue(expected?: TextExpectation): R;
@@ -1081,7 +1081,7 @@ declare module "vitest" {
         toHaveClass(...args: (ClassExpectation | { exact: boolean })[]): R;
         toHaveObjectProperty(name: string, expected?: unknown): R;
     }
-    /* eslint-enable @typescript-eslint/no-unused-vars */
+    /* oxlint-enable @typescript-eslint/no-unused-vars */
 }
 
 export { matchers, registerMatchers, type ClassExpectation, type TextContentOptions, type TextExpectation };

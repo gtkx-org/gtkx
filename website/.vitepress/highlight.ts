@@ -100,7 +100,7 @@ const highlight = async ([id, snippet]: [string, Snippet]): Promise<[string, { c
 };
 
 const loadSnippets = async (): Promise<string> => {
-    const entries = await Promise.all(Object.entries(SNIPPETS).map((entry) => highlight(entry)));
+    const entries = await Promise.all(Object.entries(SNIPPETS).map(highlight));
 
     return `export default ${JSON.stringify(Object.fromEntries(entries))};`;
 };

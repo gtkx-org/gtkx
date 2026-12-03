@@ -49,7 +49,7 @@ const boundName = (entry: BindingEntry): string | null => {
 
 const importBindings = (statement: ImportStatement): NamedBinding[] =>
     statement.entries
-        .map((entry) => boundName(entry))
+        .map(boundName)
         .filter((name) => name !== null)
         .map((name) => ({ name, source: statement.moduleRequest.value }));
 
@@ -72,7 +72,7 @@ const bindings = (parsed: ParsedModule): NamedBinding[] => {
     const importedRequests = new Set(parsed.staticImports.map((statement) => statement.moduleRequest.start));
 
     return [
-        ...parsed.staticImports.flatMap((statement) => importBindings(statement)),
+        ...parsed.staticImports.flatMap(importBindings),
         ...parsed.staticExports.flatMap((statement) => exportBindings(statement, importedRequests)),
     ];
 };

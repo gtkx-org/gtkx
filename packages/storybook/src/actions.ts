@@ -108,7 +108,7 @@ class ActionStore {
         const entry: ActionEntry = {
             id: this.nextId++,
             name,
-            args: args.slice(0, 8).map((value) => formatArgument(value)),
+            args: args.slice(0, 8).map(formatArgument),
             ...(error !== undefined && { error: error.message.slice(0, MAX_ARGUMENT_LENGTH) }),
         };
         this.publish([...this.entries, entry].slice(-DEFAULT_HISTORY_LIMIT));

@@ -61,7 +61,7 @@ const createConfigPlugin = (options: {
         },
         resolveId: {
             filter: { id: VIRTUAL_ID_RE },
-            handler: (id: string) => resolveVirtualId(id),
+            handler: resolveVirtualId,
         },
         load: {
             filter: { id: RESOLVED_VIRTUAL_ID_RE },

@@ -47,7 +47,7 @@ const hiddenLinkCandidate = (segments: string[]): string | undefined => {
         return undefined;
     }
 
-    return [prefix, ...rest.map((segment) => cSymbolSegment(segment))].join("_");
+    return [prefix, ...rest.map(cSymbolSegment)].join("_");
 };
 
 const hiddenCIdentifier = (kind: string, target: string, segments: string[]): string | undefined => {
@@ -183,8 +183,8 @@ const gtkDocToMarkdown = (raw: string, identifiers?: Map<string, string>): strin
     };
 
     let text = protectCodeBlocks(docBookToMarkdown(raw), protect);
-    text = text.replaceAll(FENCED_BLOCK_PATTERN, (block) => protect(block));
-    text = text.replaceAll(INLINE_CODE_PATTERN, (span) => protect(span));
+    text = text.replaceAll(FENCED_BLOCK_PATTERN, protect);
+    text = text.replaceAll(INLINE_CODE_PATTERN, protect);
     text = text.replaceAll(LINK_PATTERN, (_match, kind: string, target: string) => protect(renderLink(kind, target)));
     text = text.replaceAll(CONSTANT_PATTERN, (_match, name: string) => protect(`\`${CONSTANT_MAP[name] ?? name}\``));
     text = text.replaceAll(ESCAPED_CONSTANT_PATTERN, "%");

@@ -37,7 +37,7 @@ const enumFromNode = (node: RawNode, kind: EnumKind): GirEnum => ({
     glibGetType: attr(node, "glib:get-type"),
     errorDomain: attr(node, "glib:error-domain"),
     introspectable: isAttrTrue(node, "introspectable", true),
-    members: getChildren(node, "member").map((member) => enumMemberFromNode(member)),
+    members: getChildren(node, "member").map(enumMemberFromNode),
 });
 
 const enumMemberKey = (name: string): string => escapeIdentifierStart(name.toUpperCase().replaceAll("-", "_"));

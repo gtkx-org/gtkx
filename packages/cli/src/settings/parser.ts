@@ -66,7 +66,7 @@ const elementNode = (value: unknown): RawNode => {
 const children = (node: RawNode, name: string): RawNode[] => {
     const value = node[name];
 
-    return Array.isArray(value) ? value.map((child) => elementNode(child)) : [];
+    return Array.isArray(value) ? value.map(elementNode) : [];
 };
 
 const keyKind = (key: RawNode, fileName: string): string => {
