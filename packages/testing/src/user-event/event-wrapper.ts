@@ -7,7 +7,7 @@ import { delay, now } from "../timers.js";
 import { ancestors } from "../traversal.js";
 import { getWidgetAccessibleName } from "../widget-accessible-properties.js";
 import { getTypeTag, isDefaultWidgetName } from "../widget-getters.js";
-import { isWindowAllocated, isWindowBlockedByModal } from "../window-state.js";
+import { isAllocated, isWindowBlockedByModal } from "../window-state.js";
 import { usageError } from "../usage-error.js";
 
 const NOT_SENSITIVE = "it is not sensitive (the widget or one of its ancestors is disabled)";
@@ -15,6 +15,7 @@ const NOT_ROOTED = "it is not inside a toplevel (it was removed from the widget 
 const WINDOW_NOT_VISIBLE = "its window is not visible (it was hidden, or it was never shown)";
 const WINDOW_NOT_ALLOCATED = "its window has not been allocated a size";
 const NOT_MAPPED = "it is not mapped (it is not shown on screen, e.g. it is hidden or on a non-visible page)";
+const POPUP_NOT_ALLOCATED = "the popover it is in has not been allocated a size";
 const BLOCKED_BY_MODAL = "its window is blocked by a modal window holding the grab";
 const NOT_TARGETABLE = "it cannot receive pointer input (its can-target property is off)";
 const ACTIONABLE_HOP_MS = 1;
@@ -29,7 +30,7 @@ const findWindowActionabilityFailure = (window: Gtk.Window): string | null => {
         return WINDOW_NOT_VISIBLE;
     }
 
-    if (!isWindowAllocated(window)) {
+    if (!isAllocated(window)) {
         return WINDOW_NOT_ALLOCATED;
     }
 
@@ -60,7 +61,17 @@ const findActionabilityFailure = (widget: Gtk.Widget): string | null => {
         return rootFailure;
     }
 
-    return widget.getMapped() ? findDialogFailure(widget) : NOT_MAPPED;
+    if (!widget.getMapped()) {
+        return NOT_MAPPED;
+    }
+
+    const native = widget.getNative();
+
+    if (native instanceof Gtk.Widget && !isAllocated(native)) {
+        return POPUP_NOT_ALLOCATED;
+    }
+
+    return findDialogFailure(widget);
 };
 
 const attribute = (key: string, value: string | null): string => (value === null ? "" : ` ${key}="${value}"`);

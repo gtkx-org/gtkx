@@ -719,6 +719,40 @@ describe("userEvent.click", () => {
         ]);
     });
 
+    it("waits for a popover that has just opened to be laid out before pressing inside it", async () => {
+        const presses: [number, number][] = [];
+        const popoverRef = createRef<Gtk.Popover>();
+        const { findByName } = await renderScoped(
+            <GtkBox
+                name="canvas"
+                controllers={[
+                    <GtkGestureClick
+                        key="outside"
+                        propagationLimit={Gtk.PropagationLimit.NONE}
+                        onPressed={(_nPress, x, y) => presses.push([x, y])}
+                    />,
+                ]}
+            >
+                <GtkMenuButton
+                    label="Menu"
+                    popover={
+                        <GtkPopover ref={popoverRef}>
+                            <GtkLabel label="Inside" />
+                        </GtkPopover>
+                    }
+                />
+            </GtkBox>,
+        );
+
+        popoverRef.current?.popup();
+        const inside = screen.getByText("Inside");
+        await userEvent.click(inside);
+
+        const [, bounds] = inside.computeBounds(await findByName("canvas", { as: Gtk.Box }));
+        expect(bounds.getWidth()).toBeGreaterThan(0);
+        expect(presses).toEqual([[bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2]]);
+    });
+
     it("rejects a pointer input it does not know", async () => {
         const { button } = await renderClickButton();
         const input: string = "[MouseBack]";
