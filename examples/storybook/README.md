@@ -2,7 +2,7 @@
 
 Component stories for counters, dialogs, and windows, with editable props and integration tests.
 
-Complete the [workspace setup](../../CONTRIBUTING.md#set-up-the-workspace), then run from the repository root:
+Complete the [workspace setup](https://gtkx.dev/contributing/development), then run from the repository root:
 
 ```sh
 pnpm nx dev storybook-example

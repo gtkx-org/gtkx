@@ -13,7 +13,7 @@ Every page under the guide, the tutorial and the API reference belongs to one GT
 
 Each version has its own guides, tutorial, and package API reference. Archived references use their release's source; documentation for the active development version follows the working tree. Contributor pages always follow `main`.
 
-See [Maintaining Documentation](/contributing/documentation#documentation-versions) for source pinning and release promotion.
+See [Publishing Releases](/contributing/releases#documentation-versions) for source pinning and release promotion.
 
 ## Machine-readable documentation
 

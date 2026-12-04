@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { type DefaultTheme, defineConfig, type HeadConfig } from "vitepress";
 import { groupIconMdPlugin, groupIconVitePlugin } from "vitepress-plugin-group-icons";
 import { BLOG_FEED, BLOG_TITLE, readBlogFeed, readBlogPosts, unpublishedBlogFiles } from "./blog.js";
-import { CONTRIBUTING_ROOT, contributingItems } from "./contributing.js";
+import { CONTRIBUTING_ROOT, contributingGroups, contributingPointerPaths } from "./contributing.js";
 import { highlightPlugin } from "./highlight.js";
 import { figureLinks, optionTables } from "./markdown.js";
 import {
@@ -283,9 +283,12 @@ const tutorialSidebar = (version: DocumentationVersion): DefaultTheme.SidebarIte
     { text: "Tutorial", items: sidebarItems(version, versionTutorialItems(version)) },
 ];
 
-const contributingLinks = contributingItems.map((item) => ({ text: item.text, link: `/${item.path}` }));
+const contributingSidebar = contributingGroups.map((group) => ({
+    text: group.text,
+    items: group.items.map((item) => ({ text: item.text, link: `/${item.path}` })),
+}));
 
-const contributingSidebar: DefaultTheme.SidebarItem[] = [{ text: "Contributing", items: contributingLinks }];
+const contributingLinks = contributingSidebar.flatMap((group) => group.items);
 
 const blogSidebar: DefaultTheme.SidebarItem[] = [
     {
@@ -396,6 +399,8 @@ const isTutorialPointer = (route: string): boolean => {
 
     return tutorialPointerPaths.includes(path) && !chapters.some((item) => item.path === path);
 };
+
+const isPointer = (route: string): boolean => isTutorialPointer(route) || contributingPointerPaths.includes(route);
 
 const snippetImport = /^([ \t]*)<<< @\/(.+?)(\{[^}]*\})?(?:[ \t]*\[([^\]]+)\])?[ \t]*$/gm;
 
@@ -661,7 +666,7 @@ export default defineConfig({
         hostname: url,
         transformItems: (items) =>
             items
-                .filter(({ url: itemUrl }) => canonicalRoute(itemUrl) === itemUrl && !isTutorialPointer(itemUrl))
+                .filter(({ url: itemUrl }) => canonicalRoute(itemUrl) === itemUrl && !isPointer(itemUrl))
                 .map(({ url: itemUrl, lastmod }) => ({ url: itemUrl, lastmod })),
     },
     vite: {
@@ -721,7 +726,7 @@ export default defineConfig({
             head.push(["link", { rel: "alternate", type: "text/markdown", href: `/${docFile(`/${route}`)}` }]);
         }
 
-        if (isTutorialPointer(route)) {
+        if (isPointer(route)) {
             head.push(["meta", { name: "robots", content: "noindex" }]);
         }
 

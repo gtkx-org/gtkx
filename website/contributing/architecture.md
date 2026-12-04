@@ -1,6 +1,6 @@
 ---
 title: "Architecture"
-description: "How GTKX's generated bindings, React renderer, TypeScript runtime, and Rust native bridge fit together."
+description: "How GTKX's packages, generated bindings, React renderer, TypeScript runtime, and Rust native bridge fit together, and the tools that build them."
 ---
 
 # Architecture
@@ -9,7 +9,7 @@ GTKX runs React in Node.js and renders through native Adwaita and GTK4 objects. 
 
 ## The core layers
 
-The [package map](/contributing/tech-stack#package-map) lists package responsibilities. At runtime, a JSX update follows this path:
+[Packages](#packages) lists package responsibilities, and [Tools](#tools) the tools that build, lint, test, and document them. At runtime, a JSX update follows this path:
 
 ```text
 Application components
@@ -30,6 +30,48 @@ Native libraries
 The [renderer](https://github.com/gtkx-org/gtkx/tree/main/packages/react) translates React commits into native operations. Generated methods supply signatures to the [runtime](https://github.com/gtkx-org/gtkx/tree/main/packages/runtime), which converts values and calls the [native bridge](https://github.com/gtkx-org/gtkx/tree/main/packages/native).
 
 GI bindings also work without React: generated functions and classes call the runtime themselves, and GObject subclasses register through `registerClass` from `@gtkx/runtime` (see [Subclassing](/guide/subclassing)). Component libraries build on JSX and GI APIs and do not depend on how native pointers are represented.
+
+## Packages
+
+All paths below are relative to the repository root. Package names normally match their directory under `packages/`; `packages/create-gtkx` publishes as `create-gtkx`. The map describes current package contents; [Development Principles](/contributing/principles) defines their required boundaries. Dependency ranges live in [package manifests](https://github.com/gtkx-org/gtkx/tree/main/packages) and the shared [pnpm catalog](https://github.com/gtkx-org/gtkx/blob/main/pnpm-workspace.yaml). The pnpm and Cargo lockfiles record the resolved dependency versions.
+
+### Core and generation
+
+| Package         | Responsibility                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `@gtkx/native`  | Rust addon and JavaScript bootstrap for calls into native libraries, object lifetimes, callbacks, and main-context integration. |
+| `@gtkx/runtime` | Object wrappers, value conversion, signals, and GObject class registration for generated bindings.                              |
+| `@gtkx/codegen` | Parses GIR and Khronos metadata and generates bindings, JSX definitions, and reference documentation.                           |
+| `@gtkx/config`  | Loads and validates project configuration and supplies element and prop mappings.                                               |
+| `@gtkx/react`   | React renderer, native element tree, application roots, portals, and integration with GTKX configuration and runtime.           |
+| `@gtkx/utils`   | Shared utilities used across the runtime and toolchain.                                                                         |
+
+### Application libraries
+
+| Package            | Responsibility and upstream foundation                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `@gtkx/components` | Collection views, dropdowns, combo rows, and toast helpers built on the GTKX renderer.                                      |
+| `@gtkx/navigation` | Stack, tab, tab view, drawer, and split-view navigators, using React Navigation's core and routers with Adwaita containers. |
+| `@gtkx/forms`      | React Hook Form integration for native controls.                                                                            |
+| `@gtkx/animated`   | React Spring integration with the native frame clock.                                                                       |
+| `@gtkx/css`        | CSS-in-JS using Emotion serialization and PostCSS, installed into GTK's CSS system.                                         |
+| `@gtkx/i18n`       | i18next and react-i18next integration with GNU gettext catalogs.                                                            |
+| `@gtkx/cairo`      | Typed wrappers around Cairo drawing APIs.                                                                                   |
+| `@gtkx/gl`         | Generated OpenGL 4.6 core bindings and shader diagnostics.                                                                  |
+
+### Development and verification
+
+| Package           | Responsibility                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@gtkx/cli`       | The [`gtkx` commands](/guide/cli) for development, builds, code generation, deployment, and upgrades; integrates Vite with the native runtime. |
+| `create-gtkx`     | Interactive and noninteractive project scaffolding and starter templates.                                                                      |
+| `@gtkx/storybook` | Native story explorer, controls, actions, and reusable Component Story Format fixtures.                                                        |
+| `@gtkx/mcp`       | MCP server for generated references, live widget inspection, and application interaction.                                                      |
+| `@gtkx/testing`   | Rendering, accessible widget queries, user input, assertions, and screenshots for tests.                                                       |
+| `@gtkx/vitest`    | Worker preload and isolated headless display and session-bus infrastructure.                                                                   |
+| `@gtkx/e2e`       | Private integration suite spanning the renderer, generated bindings, runtime, native bridge, and testing APIs.                                 |
+
+[`examples/`](https://github.com/gtkx-org/gtkx/tree/main/examples) contains runnable applications, the GTK and Adwaita demos, and native stories. Examples consume workspace packages. `tutorial/` lives outside the pnpm workspace so the tutorial can also verify installation and execution as an external consumer.
 
 ## Generation and execution
 
@@ -72,6 +114,8 @@ The generated GIO application override invokes GLib's local command-line handlin
 
 The owning-thread requirement extends to native wrappers and widget operations. Worker threads are useful for computation with plain data, which can be sent back to the owning thread. Details and source links are in [Native Runtime](/contributing/native-runtime).
 
+The CLI supervises its application runner, forwards shutdown signals, and forces termination if shutdown times out. The runner exits when its IPC connection to the CLI closes. [Native UI integration](/contributing/testing#native-ui-integration) covers how headless sessions are released and reclaimed.
+
 ## State and ownership
 
 Component, wrapper, and native allocation lifetimes have separate owners:
@@ -85,6 +129,31 @@ Component, wrapper, and native allocation lifetimes have separate owners:
 Unmounting a component removes its placement and renderer-managed connections. Other JavaScript or native references can keep the object alive. When investigating a memory bug, check both the React lifetime and the native ownership contract.
 
 A controlled prop and a native widget property represent the same application state. Writing a prop can itself emit a native signal. The renderer tracks its own mutations and suppresses configured user-event signals caused by those writes so they do not become feedback loops. User input continues through the connected handler.
+
+## Tools
+
+GTKX is built from these languages and runtimes:
+
+| Technology                      | Role in GTKX                                                                                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript 7                    | Native compiler for workspace builds, typechecking, and CLI consumer checks. TypeScript 6 supplies the compiler API to code generation, Vue tooling, and tests. |
+| Oxc transformer                 | Emits generated GI and JSX store JavaScript and declarations; codegen falls back to TypeScript 6 without it.                                                    |
+| React 19                        | Supplies components, hooks, state, context, and scheduling. `react-reconciler` connects React commits to GTKX's native element tree.                            |
+| Node.js 26.7 or later           | Runs application JavaScript, loads the native addon, and provides the Node APIs used by applications and tooling.                                               |
+| Rust, edition 2024              | Implements the native bridge, native value conversion, object lifetime handling, callbacks, and integration with the GLib main context.                         |
+| C ABI and GObject Introspection | Describe the native functions, types, properties, signals, and ownership information that code generation translates into JavaScript and TypeScript.            |
+
+Workspace `tsc` commands use the native TypeScript 7 compiler through the `@typescript/native` dependency alias. The `typescript` catalog entry aliases the TypeScript 6 compatibility package so code generation, Vue tooling, and batched semantic tests keep the stable compiler API. `pnpm exec tsc --version` reports the native compiler and `pnpm exec tsc6 --version` the compatibility compiler. Application templates and the tutorial declare their own TypeScript dependency.
+
+pnpm manages the workspace and its shared dependency catalog. Nx discovers TypeScript, Oxlint, scoped ESLint, and Vitest targets, combines them with explicit package targets, orders their dependencies, and caches eligible results. [Testing](/contributing/testing#ci-verification-and-failure-reproduction) describes the targets CI runs.
+
+The CLI uses Vite for application development and bundling. Its plugin stack integrates generated bindings, native assets, styles, settings, localization, and the application runtime. SWC transforms TypeScript and JSX for Fast Refresh during development; the React Compiler runs through Babel, and React Fast Refresh updates components in a running development session.
+
+Vitest runs the JavaScript test suites. GTKX's plugin gives workers real headless Wayland displays, while the testing package works with native widgets and accessibility information. Upstream native fixtures are built with Meson and Ninja; local C fixtures use GCC. The native `test-asan` target uses AddressSanitizer and LeakSanitizer.
+
+Oxlint runs JavaScript, typed TypeScript, React, and Vitest rules from `.oxlintrc.json`. The compiler and linter are pinned separately because Oxlint ships its own native type checker. `eslint.config.ts` covers what Oxlint does not: Vue files, the typed Vitest `unbound-method` rule, and React Hooks rules scoped to files that Oxlint misclassifies.
+
+Oxfmt checks handwritten source and configuration formatting. Codescythe checks unused files and exports, and Rust uses rustfmt and Clippy. Shared target defaults are declared in [nx.json](https://github.com/gtkx-org/gtkx/blob/main/nx.json), project targets and overrides in `project.json`, and package scripts in `package.json`.
 
 ## Finding the responsible layer
 

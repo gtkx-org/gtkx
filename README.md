@@ -119,7 +119,7 @@ Apps created with `create-gtkx` already depend on the packages they need to run 
 
 ## Contribute
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and checks, the [Code of Conduct](CODE_OF_CONDUCT.md), and the [security policy](SECURITY.md). Architecture and maintainer procedures are in the [contributor docs](https://gtkx.dev/contributing/).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request rules, the [Code of Conduct](CODE_OF_CONDUCT.md), and the [security policy](SECURITY.md). Architecture and maintainer procedures are in the [contributor docs](https://gtkx.dev/contributing/).
 
 ## Support GTKX
 

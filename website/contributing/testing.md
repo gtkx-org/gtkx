@@ -1,6 +1,6 @@
 ---
 title: "Testing"
-description: "Run GTKX tests, reproduce CI failures, and check native bindings with memory sanitizers."
+description: "Run GTKX tests, reproduce CI failures, maintain the CI environment, and check native bindings with memory sanitizers."
 ---
 
 # Testing
@@ -36,7 +36,7 @@ The JavaScript suites use Vitest. The `packages/e2e` directory and Nx `e2e` targ
 
 Prefer one clear scenario for each distinct contract. Consolidate historical bug cases into that coverage instead of growing a separate regression suite. Upstream libraries own their generic algorithms; GTKX tests cover how GTKX integrates with them. Test counts and file counts are not coverage goals.
 
-The React suite covers the `GtkDragSource` `icon` prop but has no case for a live drag session.
+Examples demonstrate application development; retain example tests only when they teach testing. Framework regression coverage belongs in package integration suites. The Storybook example demonstrates `composeStories`.
 
 ## CI verification and failure reproduction
 
@@ -52,13 +52,31 @@ pnpm exec nx run @gtkx/components:test -- tests/drop-down.test.tsx
 
 Nx and Vitest run with their default concurrency.
 
+## CI environment
+
+CI uses the Nx [affected graph](https://nx.dev/docs/features/ci-features/affected) to select projects. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit.
+
+On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end job runs as root because WebKit's Bubblewrap sandbox needs to create nested namespaces. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
+
+The `image` job creates the versioned GHCR image named by `CI_IMAGE` in `.github/workflows/ci.yml` if it does not exist, then resolves its digest for the other jobs. Published image tags are never overwritten. Bump the image version in `ci.yml` whenever the Dockerfile, its Node, Go, Bun or Deno pins, the root package manager pin, or either Rust toolchain changes. Bump it also when refreshing distribution packages.
+
+The first publication creates a private GHCR package: make the `gtkx-ci` package public in its package settings, then rerun CI so the jobs can pull it. Image publication uses the repository's GitHub token and runs only for trusted checkouts. No separate registry credential is required.
+
+Fork pull requests run the same jobs directly on Ubuntu 26.04 runners. The shared `.github/actions/setup-ci` action installs that fallback environment, selects Node.js from `engines.node` in the root `package.json`, and restores package and Rust caches. The Bun and Deno job also installs the versions the image pins with their official setup actions. The publishing workflow selects Node.js the same way. With an Nx Cloud token, jobs restore task results from the [remote cache](https://nx.dev/docs/features/ci-features/remote-cache), which only runs on `main` write to; no tasks are distributed to Nx agents. Fork pull requests run without the cache. Runtime and native environment fingerprints are included in cache inputs so system library and toolchain changes invalidate the relevant tasks.
+
+The native package's TypeScript project holds only `main.d.ts` and has no `tsc` build of its own, so the first dependent build or typecheck that reaches it writes its build info. It sets `emitDeclarationOnly` so that file is identical whichever task writes it; otherwise the typecheck tasks that hash it would miss the cache depending on task order.
+
+Typed Oxlint and scoped ESLint checks depend on built package declarations. Their cache inputs include dependent declarations and the lockfile; the shared compiler-version input also invalidates tasks when the native TypeScript compiler changes.
+
+Nx's standard TypeScript, Oxlint, ESLint, and Vitest plugins infer package targets. Other project commands run directly and declare their dependencies and cache outputs in `project.json`.
+
+The `Lint` job also checks release plans on pull requests and runs the Rust advisory audit. Publication, Pages deployment, and release management remain in their own GitHub Actions workflows.
+
 ## Native fixtures and sanitizers
 
-The native integration suite generates bindings from a pinned checkout of GNOME's `gobject-introspection-tests`. `GIMarshallingTests` supplies marshalling cases; `Regress` supplies general binding cases. Exercise the generated APIs with inputs and assertions appropriate to their upstream contracts, including ownership, callbacks, containers, fields, properties, signals and vfuncs.
+The native integration suite generates bindings from a pinned checkout of GNOME's `gobject-introspection-tests`. `GIMarshallingTests` supplies marshalling cases; `Regress` supplies general binding cases. Exercise the generated APIs with inputs and assertions appropriate to their upstream contracts, including ownership, callbacks, containers, fields, properties, signals and vfuncs. Signals are asserted through their generated emitters and listeners, including zero, one and multiple listeners for transferred arguments.
 
-A complete `@gtkx/native:test-asan` run collects V8 execution coverage of both generated namespaces. It checks every exported function, concrete constructor, class/interface method, getter and setter by its receiver and source range. The gate rejects untested APIs and obsolete exclusions. Filtered runs support diagnosis without enforcing whole-suite coverage. Signals are asserted through their generated emitters and listeners, including zero, one and multiple listeners for transferred arguments.
-
-The checked-in `packages/e2e/tests/native/coverage-inventory.json` records the coverage summary and precise exclusions. An independent raw GIR audit requires bindings for every introspectable callable, signal, property access mode and virtual method in both namespaces. Lifecycle-only vfuncs require metadata but have no generated call proxy. The audit lists declarations explicitly disabled by the upstream scanner separately. A few scanner declarations have no C implementation: their tests assert that symbol resolution fails. Other exclusions are fields on abstract records with no upstream factory and unsafe writes to private ownership bookkeeping.
+A complete `@gtkx/native:test-asan` run collects V8 execution coverage of both generated namespaces. The gate rejects untested APIs and obsolete exclusions. Filtered runs support diagnosis without enforcing whole-suite coverage. The checked-in `packages/e2e/tests/native/coverage-inventory.json` records the coverage summary, the audit of each namespace's upstream surface, and the precise exclusions.
 
 After reviewing a deliberate API or suite change, refresh the summary from a complete run:
 
