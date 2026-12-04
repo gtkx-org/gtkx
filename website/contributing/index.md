@@ -24,6 +24,6 @@ This section follows `main` and is shared across documentation versions. To buil
 
 ## Work with the project
 
-Use [issues](https://github.com/gtkx-org/gtkx/issues) for bugs and [Discussions](https://github.com/gtkx-org/gtkx/discussions) for questions and design conversations. The [contribution guide](https://github.com/gtkx-org/gtkx/blob/main/CONTRIBUTING.md) sets the commit, pull request, and version plan requirements for a change.
+Use [issues](https://github.com/gtkx-org/gtkx/issues) for bugs and [Discussions](https://github.com/gtkx-org/gtkx/discussions) for questions and design conversations. The [contribution guide](https://github.com/gtkx-org/gtkx/blob/main/CONTRIBUTING.md) says which issues are open to outside work and sets the commit, pull request, and version plan requirements for a change.
 
 Participation follows the [Code of Conduct](https://github.com/gtkx-org/gtkx/blob/main/CODE_OF_CONDUCT.md). Report vulnerabilities privately through the [security policy](https://github.com/gtkx-org/gtkx/blob/main/SECURITY.md).
