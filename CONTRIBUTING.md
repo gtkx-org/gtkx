@@ -10,6 +10,8 @@ Maintainers fix the open issues. An issue is open to outside work only when it c
 
 Run what you submit. Before opening a pull request, build the change and see it work: run every code sample a documentation change adds, and the tests a code change touches. This holds however the change was written, AI tools included, and a pull request whose author has not run it is closed.
 
+Name the AI tool. In a pull request from an outside contributor, every commit an AI tool wrote carries that tool's `Co-Authored-By` trailer, which most tools add by default. A pull request whose AI-written commits lack it is closed without review.
+
 ## Submit a focused change
 
 Use a short imperative commit subject of at most ten words. CI's `Verify workspace` check builds, tests, typechecks, and lints the affected projects; [Testing](https://gtkx.dev/contributing/testing#ci-verification-and-failure-reproduction) describes what it runs and how to reproduce a failing target. `pnpm build` emits JavaScript and declarations without checking types, so run a project's `typecheck` target to catch type errors before CI does.

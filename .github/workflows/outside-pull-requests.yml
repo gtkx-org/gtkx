@@ -1,0 +1,44 @@
+name: Outside pull requests
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  close-unsolicited:
+    name: Close a pull request for an issue without help wanted
+    if: ${{ github.event.pull_request.user.type != 'Bot' && !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: write
+
+    steps:
+      - name: Close unless a linked issue carries help wanted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          NAME: ${{ github.event.repository.name }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          QUERY: |
+            query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $number) {
+                  closingIssuesReferences(first: 50) {
+                    nodes { labels(first: 100) { nodes { name } } }
+                  }
+                }
+              }
+            }
+          VERDICT: >-
+            .data.repository.pullRequest.closingIssuesReferences.nodes
+            | if length == 0 or any(.[]; any(.labels.nodes[]; .name == "help wanted")) then "keep" else "close" end
+        run: |
+          verdict=$(gh api graphql -f query="$QUERY" -f owner="$OWNER" -f name="$NAME" -F number="$NUMBER" --jq "$VERDICT")
+
+          if [ "$verdict" = close ]; then
+            gh pr close "$NUMBER" --repo "$OWNER/$NAME" --comment "Maintainers fix the open issues unless one carries the \`help wanted\` label, and the issue this pull request links does not carry it, so it is closed without review. To take an issue that lacks the label, ask on it first. See [Choose what to work on](https://github.com/$OWNER/$NAME/blob/main/CONTRIBUTING.md#choose-what-to-work-on)."
+          fi
