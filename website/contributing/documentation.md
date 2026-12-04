@@ -5,8 +5,6 @@ description: "Edit and verify the GTKX website, maintain versioned references, a
 
 # Maintaining Documentation
 
-This page covers editing and checking the gtkx.dev website, its pictured samples and brand assets, and the versioned documentation, including promoting a prerelease to stable.
-
 ## Edit and preview
 
 The VitePress site lives in `website/`. Run these commands from the repository root:
@@ -26,7 +24,7 @@ The [documentation principles](/contributing/principles#write-focused-consistent
 
 Keep the main navigation focused on the Guide, Config, Tutorial, API Reference, and Examples. Project resources belong in the Project menu. Add a guide to the sidebar group that matches the reader's task, and keep the tutorial in chapter order.
 
-Use the [React documentation](https://react.dev/learn) as a reference for separating learning from API lookup, the [Vue guide](https://vuejs.org/guide/introduction.html) for topic grouping and learning paths, and [Electron's documentation](https://www.electronjs.org/docs/latest/) for the desktop workflow from setup to distribution. GTKX examples must still use this project's generated APIs; upstream GTK or Adwaita examples describe native concepts, not GTKX syntax.
+GTKX examples must use this project's generated APIs; upstream GTK or Adwaita examples describe native concepts, not GTKX syntax.
 
 Start a page with its purpose and prerequisites. Explain the GTKX-specific steps and link to reference details. Every page ends with a pager to the previous and next sidebar entries, so add a `## Next` section only when the reader's next step leaves the sidebar order, such as Getting Started pointing to the tutorial. Prefer complete, small examples over repeated API inventories. Package READMEs should identify the package, show installation or its intended entry point, and link to the matching guide and reference. Package descriptions and keywords should describe that package's role and relevant integrations.
 
@@ -34,7 +32,7 @@ Describe observable behavior and explain its limits. Avoid unsupported performan
 
 List command or tool options in a table whose first header is `Option` or `Tool`, with the default or a short attribute next and the description last. On phones the site stacks each row of such a table into an entry.
 
-Keep code sample lines within 80 columns. A desktop code block shows about 76, so longer lines scroll sideways. The formatter wraps pictured samples in `website/figures/` at 80 columns but leaves code inside Markdown alone, so wrap inline samples by hand.
+Keep code sample lines within 80 columns. The formatter wraps pictured samples in `website/figures/` at 80 columns but leaves code inside Markdown alone, so wrap inline samples by hand.
 
 Check commands, imports, exported names, defaults, and requirements against the version being documented. The working tree is authoritative for the development docs; use the pinned release for stable docs. Preserve historical release announcements and changelogs as records of those releases.
 
@@ -91,7 +89,7 @@ Regenerate the clips after changing a recorded sample:
 pnpm nx run @gtkx/website:clips
 ```
 
-The target records each clip on the test worker's headless display, in Adwaita's light and dark styles, with the same isolated directories and pinned font as the figures. It sizes the display to the window at scale 2, captures frames with `grim`, and encodes them as VP9 with `ffmpeg`. Each clip is written to `website/public/clips/` as `<name>-light.webm` and `<name>-dark.webm`, with its last frame as a `.png` poster. Besides the fonts the figures need, install `grim` and an `ffmpeg` built with `libvpx-vp9`. Commit the files: the site build reads them and needs none of these tools.
+The target records each clip on the test worker's headless display, in Adwaita's light and dark styles, with the same isolated directories and pinned font as the figures. Each clip is written to `website/public/clips/` as `<name>-light.webm` and `<name>-dark.webm`, with its last frame as a `.png` poster. Besides the fonts the figures need, install `grim` and an `ffmpeg` built with `libvpx-vp9`. Commit the files: the site build reads them and needs none of these tools.
 
 A take fails when the machine captures fewer than 30 frames a second or the clip is larger than 400 KB. Shorten the clip before lowering its quality. Two recordings never have the same bytes, so commit new ones only when a recorded sample changed, and play them before committing.
 
@@ -106,7 +104,7 @@ Show a clip with the `WindowClip` component in place of the two images:
 </figure>
 ```
 
-Set `width` and `height` to the window size given in `record.test.tsx`. The component plays the clip for the current theme once it scrolls into view, muted and looping, with a button that pauses it. Readers who prefer reduced motion get the poster with playback controls instead.
+Set `width` and `height` to the window size given in `record.test.tsx`.
 
 ## Brand assets
 
@@ -155,7 +153,7 @@ Guide and tutorial pages live under their version's prefix: `website/guide` for 
 
 Contributor pages follow `main` independently of releases. Register them in `website/.vitepress/contributing.ts`. They appear in every version's navigation, search, and `llms.txt` exports, and remain at `/contributing/` during promotion.
 
-Keep existing heading anchors when reorganizing a page, or leave links to the moved material. Check links in both rendered pages and generated reference output.
+Check links in both rendered pages and generated reference output.
 
 ## Promote a prerelease
 
@@ -188,6 +186,4 @@ The script moves each version's `guide`, `tutorial`, and `reference` directories
 
 Promotion keeps the new current reference on `worktree`. Pinning it now would leave no working-tree version; wait until adding the next prerelease, as described above.
 
-Promotion records the former prerelease prefix in the version's `aliases`. The production build emits static redirects for its guide, tutorial, and reference pages, preserving URL queries and heading fragments. It also copies Markdown downloads and `llms` exports under that prefix. Aliases stay out of navigation, search, and the sitemap; their canonical URLs point to the version's current pages. They follow the version when it is archived and disappear when its manifest entry is retired.
-
-An old page uses the current version's corresponding page as its canonical URL when that page exists. Otherwise it keeps its own canonical URL, including reference pages for removed symbols.
+Promotion records the former prerelease prefix in the version's `aliases`. They follow the version when it is archived and disappear when its manifest entry is retired.

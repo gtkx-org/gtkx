@@ -24,7 +24,7 @@ The renderer defines its node kinds in [`reconciler/node.ts`](https://github.com
 | Lazy    | A declaration for an object created by its parent, adopted after placement.           |
 | Text    | Text content associated with a supported text host.                                   |
 
-Function components and React context providers are reconciled by React itself. They do not add GObjects. The widget tree visible in an inspector therefore omits these React-only nodes.
+Function components and React context providers are reconciled by React itself. They do not add GObjects.
 
 ## Metadata and element behaviors
 
@@ -51,7 +51,7 @@ After tree mutations, the host configuration's `resetAfterCommit` writes back th
 
 ## Child placement and parent-created objects
 
-GObject containers expose different APIs. A box has ordered children, an application owns windows, a menu owns items, and a named widget prop may hold exactly one child. GIR describes native types and methods, but the renderer's element behaviors supply the React attachment semantics.
+GObject containers expose different APIs. GIR describes native types and methods, but the renderer's element behaviors supply the React attachment semantics.
 
 [`child-routing.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/child-routing.ts) routes changes according to the parent node kind and named slot. [`placement.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/placement.ts) resolves the matching behavior, tracks actual placements, and performs attachment, removal, or reordering. Reordering may use a native reorder operation or a detach-and-attach path depending on the container. Writing a native object into a slot or an object prop, such as a model or an adjustment, can reset other properties of the parent; after the commit, the renderer writes back each declared prop that the write changed and leaves the ones it did not change, so a value the user set natively, such as a moved `GtkPaned` divider, survives.
 
@@ -65,7 +65,7 @@ When adding container support, check both generated prop configuration and runti
 
 Text nodes are accepted by specific content hosts, including labels and text buffers. They are not automatically turned into labels wherever a string appears. [`reconciler/text.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/text.ts) tracks text content and supports text tags and child anchors, with targeted text updates where possible and a deferred flush when rebuilding a host's content is needed. Replacing an editable's text moves GTK's cursor to the start, and replacing a text buffer's moves it to the end, so every write of their `text` reads the cursor and selection bound first and selects the same range afterwards, clamped to the new length. An entry buffer has no cursor of its own: replacing its text moves the cursor of each entry showing it to the start. Placement records the editable whose `buffer` prop holds an entry buffer element, and a write of that element's `text` keeps the editable's range the same way. Another entry given the buffer's object, such as through a ref, is not recorded and still moves its cursor.
 
-Styles and accessibility are also native operations. [`reconciler/style.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/style.ts) manages renderer style resources, and [`utils/accessible-props.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/utils/accessible-props.ts) maps accessibility props to GTK's accessible API. A visible style or accessibility failure may arise after placement, so checking only initial prop assignment can miss the relevant path.
+[`reconciler/style.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/reconciler/style.ts) manages renderer style resources, and [`utils/accessible-props.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/react/src/utils/accessible-props.ts) maps accessibility props to GTK's accessible API. A visible style or accessibility failure may arise after placement, so checking only initial prop assignment can miss the relevant path.
 
 ## Signals and controlled state
 
