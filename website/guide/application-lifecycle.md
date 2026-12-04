@@ -5,7 +5,7 @@ description: "Start the application from the entry point, know when it ends, end
 
 # Application Lifecycle
 
-A GTKX app is a GTK application that React renders: the application element starts it, its windows keep it running, and it ends when they are gone. An app should also leave no work running when it quits, save its data when it receives `SIGTERM`, and answer when it is launched again from the command line. GTKX handles part of each; this page covers what your code does.
+A GTKX app is a GTK application that React renders: the application element starts it, its windows keep it running, and it ends when they are gone.
 
 ## The application element
 
@@ -203,7 +203,7 @@ During development, `gtkx dev` passes the arguments after `--` to the applicatio
 
 A GTKX app needs a display even for `--help` and other options that exit before a window opens. The generated `@gtkx/gi/gtk` and `@gtkx/gi/adw` modules initialize GTK when they are imported, before the application parses its command line, so without a Wayland or X11 display the process prints `Failed to open display` and exits with status 1. Run command-line checks of a packaged app, such as a smoke test in a container or CI, inside a desktop session or a virtual display such as `xvfb-run`.
 
-GTKX sets the program name to the last segment of the production application ID before the entry module runs, as GJS does before an app's code. `--help` prints it as the usage line, and GTK's X11 backend uses it as the window class, even when a library such as GStreamer initializes while the app's modules load. A development ID such as `$development: { applicationId: "com.example.Tasks.Devel" }` keeps the name `Tasks` under `gtkx dev`. To choose another name, call `GLib.setPrgname()` before the application starts.
+GTKX sets the program name to the last segment of the production application ID before the entry module runs, as GJS does before an app's code. `--help` prints it as the usage line, and GTK's X11 backend uses it as the window class, even when a library such as GStreamer initializes while the app's modules load. To choose another name, call `GLib.setPrgname()` before the application starts.
 
 ## Running without React
 
@@ -230,7 +230,7 @@ process.exitCode = await application.runAsync([
 ]);
 ```
 
-`runAsync()` takes the command line, starting with the program name, or `null` for none. It parses GLib's options, registers the application, and activates it or hands the launch to the running instance. Node keeps running its event loop the whole time, so timers, `fetch` and `await` work as usual. The returned promise resolves with the exit status once the run has ended, and rejects if startup or shutdown throws.
+`runAsync()` takes the command line, starting with the program name, or `null` for none. The returned promise resolves with the exit status once the run has ended, and rejects if startup or shutdown throws.
 
 A primary instance runs while it has application windows or JavaScript `hold()` calls without a matching `release()`. Holds that native code takes don't count:
 

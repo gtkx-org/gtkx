@@ -90,7 +90,7 @@ Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. `Gtk.DialogErro
 
 ## Cancellation with Gio.Cancellable
 
-Promisified methods retain their `Gio.Cancellable` argument. The example renders `GCancellable` from `@gtkx/jsx/gio` in the root portal, captures it with a state callback ref, and passes that instance into `open`.
+Promisified methods retain their `Gio.Cancellable` argument.
 
 Cancellation rejects the promise. GIO operations report `Gio.IOErrorEnum.CANCELLED`; GTK dialogs use `Gtk.DialogError.CANCELLED`.
 

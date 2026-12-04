@@ -5,7 +5,7 @@ description: "Pass GTypes, GValues and integers to native methods and read gener
 
 # Native Values
 
-Most generated methods take and return plain JavaScript values. This page covers the cases that differ: GTypes, `GObject.Value`, integers, byte arrays and records.
+Most generated methods take and return plain JavaScript values.
 
 ## Passing a GType
 

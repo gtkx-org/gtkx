@@ -5,7 +5,7 @@ description: "Animate native widget properties and GTK styles with React Spring.
 
 # Animations
 
-`@gtkx/animated` adapts [React Spring](https://www.react-spring.dev) to GTKX. Learn how to create and control springs in the React Spring docs; this guide covers how those values reach native GTKX elements. Install the package separately:
+`@gtkx/animated` adapts [React Spring](https://www.react-spring.dev) to GTKX. Install the package separately:
 
 ```bash
 npm install @gtkx/animated
@@ -30,7 +30,7 @@ export const FadeIn = () => {
 
 Wrap generated elements, non-widget objects such as `GtkAdjustment`, or your own components. There is no `animated.div`-style element map as in `@react-spring/web`; pass `animated` the element you import.
 
-For writable GObject props, each frame updates the native object through its `ref` without re-rendering the component. This includes `opacity`, margins, size requests, and adjustment values. Construct-only props remain static, and TypeScript rejects springs passed to them. A label's text children also accept animated values, alone or next to static text:
+For writable GObject props, each frame updates the native object through its `ref` without re-rendering the component. Construct-only props remain static, and TypeScript rejects springs passed to them. A label's text children also accept animated values, alone or next to static text:
 
 ```tsx
 const { count } = useSpring({ from: { count: 0 }, to: { count: 100 } });
@@ -56,7 +56,7 @@ The [`style` prop](/guide/css#style-one-widget) accepts springs too. GTKX writes
     <figcaption>Recorded from <a href="#animated-styles">the sample</a> above while <code>isOverdue</code> turns on, then off.</figcaption>
 </figure>
 
-The spring carries a number and the interpolation builds the declaration around it. A spring returned by `useSpring` can also be passed directly as the style object or placed on one declaration:
+A spring returned by `useSpring` can also be passed directly as the style object or placed on one declaration:
 
 ```tsx
 const styles = useSpring({ from: { color: "red" }, to: { color: "blue" } });
@@ -88,10 +88,6 @@ Elsewhere, animate the margins, the size requests, a `Gtk.Paned`'s `position`, o
 ## React Spring APIs
 
 `@gtkx/animated` re-exports React Spring's platform-neutral APIs, so import hooks such as `useSpring` and `useTransition` from it rather than from `@react-spring/web`. DOM hooks such as [`useScroll`](https://www.react-spring.dev/docs/utilities/use-scroll) and [`useInView`](https://www.react-spring.dev/docs/utilities/use-in-view) have no GTK counterpart and are not exported.
-
-## The frame clock
-
-Frames advance during the update phase of a mapped window's GTK frame clock, before layout and painting. GTKX keeps using that window while it can supply frames, switching to another mapped window or a timer when necessary.
 
 ## Reduced motion
 

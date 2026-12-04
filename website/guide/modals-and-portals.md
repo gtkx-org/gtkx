@@ -77,8 +77,6 @@ Without `onClosed`, the close button and Escape do nothing and the dialog stays 
     <figcaption>Captured from the sample above. <code>SUGGESTED</code> colors the Rename response.</figcaption>
 </figure>
 
-The tutorial builds dialogs in [Mount the dialogs](/tutorial/actions-menus-shortcuts#mount-the-dialogs) and [Rename a note](/tutorial/trash-and-toasts#rename-a-note).
-
 ### About dialog metadata
 
 `AdwAboutDialog` accepts `links`, `creditSections`, `acknowledgementSections`, `legalSections`, and `otherApps` as arrays:
@@ -124,7 +122,7 @@ Returning `false` from `onClosePage` lets libadwaita close the tab without the a
 
 The open-state props are `showSidebar` on `AdwOverlaySplitView`, `showContent` on `AdwNavigationSplitView`, `open` on `AdwBottomSheet` and `AdwTabOverview`, and `searchModeEnabled` on `GtkSearchBar`. Like [`selectedIndex` on `GtkListBox`](/guide/components#gtklistbox), each one is controlled when given; omitting it leaves it to the widget.
 
-Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), `visible` on windows and popovers and `active` on `GtkMenuButton` follow the same rule. GTKX refuses every close request of a window given `visible`, including one from `close()`, once `onCloseRequest` has run, so the window stays open until the app renders `visible={false}`. That hides it without destroying it: it stays one of the application's windows and keeps the app running, and `visible={true}` shows it again. A handler that returns `true` still keeps the window as it is. GTKX refuses after GTK's default handler, so a handler connected to run after it, as `useSignal` does with `isAfter: true`, never sees the close; handle it in `onCloseRequest` or a handler connected without `isAfter`. With `hideOnClose`, GTK hides the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`. Removing the prop leaves the window, popover or menu as it is. Without the prop, windows, popovers and menus close as in the table.
+Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), `visible` on windows and popovers and `active` on `GtkMenuButton` follow the same rule. GTKX refuses every close request of a window given `visible`, including one from `close()`, once `onCloseRequest` has run, so the window stays open until the app renders `visible={false}`. That hides it without destroying it: it stays one of the application's windows and keeps the app running, and `visible={true}` shows it again. A handler that returns `true` still keeps the window as it is. GTKX refuses after GTK's default handler, so a handler connected to run after it, as `useSignal` does with `isAfter: true`, never sees the close; handle it in `onCloseRequest` or a handler connected without `isAfter`. With `hideOnClose`, GTK hides the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`. Removing the prop leaves the window, popover or menu as it is.
 
 In development, GTKX warns once per element type when nothing answers, naming the handler to add. It also warns when a window other than the last one, a dialog or a popover closed while the app still renders it open, as when an `onClosed` handler only logs.
 
