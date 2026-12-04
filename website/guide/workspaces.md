@@ -5,7 +5,7 @@ description: "Run GTKX apps in pnpm, npm and Yarn workspaces, and build, test an
 
 # Workspaces
 
-A workspace holds several GTKX apps and the packages of components they share. This page covers how they share generated bindings and sources, and how to package components as a library that apps install. Each app's own settings are described in [Configuration and Codegen](/guide/configuration-and-codegen).
+A workspace holds several GTKX apps and the packages of components they share. Each app's own settings are described in [Configuration and Codegen](/guide/configuration-and-codegen).
 
 ## Monorepos
 
@@ -13,7 +13,7 @@ GTKX apps and shared packages of components work in pnpm and npm workspaces with
 
 ### Shared bindings
 
-Codegen writes the bindings into the `node_modules` directory the GTKX packages are installed in. In a workspace this is usually the root: pnpm keeps every package under the root `node_modules/.pnpm`, and npm and Yarn hoist them there. The bindings link `@gtkx/runtime`, `@gtkx/cairo`, `@gtkx/react`, `react` and `@types/react` from the app, so they use the same copies the app does.
+Codegen writes the bindings into the `node_modules` directory the GTKX packages are installed in. In a workspace this is usually the root: pnpm keeps every package under the root `node_modules/.pnpm`, and npm and Yarn hoist them there.
 
 Apps that resolve the same directory share one set of bindings, generated for the union of their `libraries`. Codegen stops with an error naming the other app when apps sharing bindings differ in anything else:
 
@@ -26,7 +26,7 @@ Keep these aligned across the workspace, for example with a [pnpm catalog](https
 
 ### Namespaces per app
 
-Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system. Codegen gives an app that shares bindings its own `@gtkx/gi` and `@gtkx/jsx` packages, which expose those namespaces and link them to the shared bindings. They live in the app's `node_modules/.gtkx`, as a single project's bindings do, so the scaffold's `tsconfig.json` paths and editors keep finding them after any package install. An app at the workspace root, where the bindings are written, sees every namespace.
+Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system. An app at the workspace root, where the bindings are written, sees every namespace.
 
 Importing a namespace that only another app declared fails:
 
@@ -104,7 +104,7 @@ Build it with `tsc` into JavaScript and declarations. Start from a scaffolded ap
 }
 ```
 
-The output keeps its `@gtkx/gi` and `@gtkx/jsx` imports, in the JavaScript and in the declarations, so the app's own bindings resolve them when it builds and typechecks. `gtkx dev`, `gtkx build` and the Vitest plugin load an installed package that depends on `@gtkx/react` through Vite, so the app needs no extra configuration, and `gtkx build` bundles the package and lists it in `BUNDLED-NOTICES`. Publish the package with your package manager after building it, for example `npm publish`.
+`gtkx dev`, `gtkx build` and the Vitest plugin load an installed package that depends on `@gtkx/react` through Vite, so the app needs no extra configuration, and `gtkx build` bundles the package and lists it in `BUNDLED-NOTICES`. Publish the package with your package manager after building it, for example `npm publish`.
 
 Test the components with `@gtkx/testing` and the Vitest plugin, as in an app:
 

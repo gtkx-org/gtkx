@@ -71,9 +71,7 @@ yarn create gtkx@latest
 
 :::
 
-The scaffolder asks for a project directory, a display name, an application ID such as `com.example.MyApp`, and a package manager, then whether to use TypeScript and include the Vitest setup. It preselects the package manager that ran it and recommends pnpm. Keep TypeScript and Vitest for typed components and native widget tests.
-
-The directory can be a path, such as `~/Projects/my-app`, and any name works. `Unit Converter` gets the display name Unit Converter; because it is not a valid package name, the scaffolder also asks for one and suggests `unit-converter`.
+The scaffolder asks for a project directory, a display name, an application ID such as `com.example.MyApp`, and a package manager, then whether to use TypeScript and include the Vitest setup. Keep TypeScript and Vitest for typed components and native widget tests.
 
 The `yarn` command needs Yarn 2 or later. With Yarn 1, start the project with npm or pnpm and choose Yarn as the package manager. Yarn projects get `nodeLinker: node-modules` in `.yarnrc.yml`, because GTKX generates its bindings into `node_modules` and does not support Plug'n'Play.
 
@@ -113,7 +111,7 @@ For noninteractive creation and existing directories, see [Scaffold Options](/gu
 
 With pnpm, run the last one as `pnpm run deploy`, because `pnpm deploy` is pnpm's built-in command.
 
-The production bundle still needs the native runtime libraries. Packaging can supply a Node.js runtime and desktop integration files.
+The production bundle still needs the native runtime libraries.
 
 ## Project structure
 

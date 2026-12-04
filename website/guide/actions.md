@@ -5,7 +5,7 @@ description: "Declare application and window actions, and reach them from menus,
 
 # Actions and Shortcuts
 
-A command that a menu item, a button and a keyboard shortcut all run is a GTK [action](https://docs.gtk.org/gtk4/actions.html): a named `Gio.Action` that each of them activates by its prefixed name, such as `win.new`. This page declares actions in JSX and connects menus, buttons, accelerators and the shortcuts dialog to them.
+A command that a menu item, a button and a keyboard shortcut all run is a GTK [action](https://docs.gtk.org/gtk4/actions.html): a named `Gio.Action` that each of them activates by its prefixed name, such as `win.new`.
 
 ## Declaring actions
 
@@ -45,7 +45,7 @@ export const Window = () => {
 };
 ```
 
-The `actions` prop belongs to every element whose class implements `Gio.ActionMap`. An action is added when its element mounts and removed when it unmounts. `enabled={false}` greys out every menu item and button that points at the action and stops its accelerators.
+The `actions` prop belongs to every element whose class implements `Gio.ActionMap`. `enabled={false}` greys out every menu item and button that points at the action and stops its accelerators.
 
 ### Parameters and state
 
@@ -178,7 +178,7 @@ export const App = () => (
 );
 ```
 
-The keys work in every window that has the action, and menus show them beside the item. Removing an entry clears its accelerators. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
+The keys work in every window that has the action, and menus show them beside the item. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
 ### Shortcuts without an action
 

@@ -63,7 +63,7 @@ Use `style` for values specific to one widget, such as a color computed from pro
     <figcaption>Captured from the sample above. The label takes the theme's error color in each color scheme.</figcaption>
 </figure>
 
-Identical styles reuse the same class and are inserted once. Interpolating a generated class into another `css` call includes its declarations. Use these classes for styles shared by several widgets, or for rules such as `@media` and `@keyframes` that the `style` prop does not expose. Keyframe names are global, so give them an application or component prefix.
+Interpolating a generated class into another `css` call includes its declarations. Use these classes for styles shared by several widgets, or for rules such as `@media` and `@keyframes` that the `style` prop does not expose. Keyframe names are global, so give them an application or component prefix.
 
 ## Combine classes
 
@@ -134,7 +134,7 @@ const paper = css`
 `;
 ```
 
-During `gtkx dev`, editing a stylesheet replaces the rules that file installed, so removed rules stop applying, and the app keeps its state. Editing a module's `injectGlobal` rules re-runs the module, which adds the edited rules after the earlier ones, as Emotion does: a changed value takes effect, but a removed rule or a selector you moved keeps applying until the app restarts.
+During `gtkx dev`, editing a stylesheet replaces the rules that file installed, so removed rules stop applying, and the app keeps its state. Editing a module's `injectGlobal` rules re-runs the module, which adds the edited rules after the earlier ones: a changed value takes effect, but a removed rule or a selector you moved keeps applying until the app restarts.
 
 ### Load Adwaita's `style.css`
 

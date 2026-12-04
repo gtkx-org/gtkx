@@ -5,7 +5,7 @@ description: "Inspect the components, props and hooks of a running GTKX app and 
 
 # React DevTools
 
-[React DevTools](https://react.dev/learn/react-developer-tools) inspects a running GTKX app during development. An app has no browser to host the DevTools extension, so GTKX connects to the standalone version instead.
+[React DevTools](https://react.dev/learn/react-developer-tools) inspects a running GTKX app during development.
 
 ## Start DevTools
 
@@ -38,6 +38,6 @@ The **Profiler** tab records renders. Start recording, use the app, then stop to
 
 ## Locate widgets
 
-Hovering a component in the tree outlines the widgets it renders. The outline does not change the layout, and it disappears when the pointer leaves the tree, when DevTools disconnects or when the widget is removed.
+Hovering a component in the tree outlines the widgets it renders.
 
 To find the component behind a widget, press the button for selecting an element at the top left of the **Components** tab, then click the widget in the app. DevTools selects the element that created it, such as `GtkButton`, and the click does not reach the app. Picking ends after that click, or when you press the button again. It covers the windows and popovers that are open when it starts.
