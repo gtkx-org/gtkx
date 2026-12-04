@@ -1069,7 +1069,7 @@ type DeployOptions = {
      * @defaultValue `{}`
      * @example
      * ```ts
-     * launcherEnv: { GSK_RENDERER: "ngl" },
+     * launcherEnv: { GSK_RENDERER: "gl" },
      * ```
      */
     launcherEnv?: Record<string, string> | undefined;
