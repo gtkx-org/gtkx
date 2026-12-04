@@ -40,7 +40,7 @@ The React suite covers the `GtkDragSource` `icon` prop but has no case for a liv
 
 ## CI verification and failure reproduction
 
-Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint`, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, and the [Bun and Deno smoke run](#bun-and-deno). The job containers allow nested namespaces and mounts needed by WebKit's Bubblewrap sandbox. A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
+Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint`, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, and the [Bun and Deno smoke run](#bun-and-deno). A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
 
 Package `test` targets run integration and unit tests. The `@gtkx/e2e:e2e` target runs the React suite and depends on `@gtkx/native:test-asan`, which runs the sanitized native suite once. Native tests have no ordinary unsanitized test target. Nx prepares prerequisite builds and generated bindings and caches each suite.
 
@@ -85,7 +85,7 @@ ASan uses the nightly Rust toolchain pinned in `packages/native/tools/rust-toolc
 
 Native test setup requires ASan and exposed garbage collection. After each test it drains pending cleanup and collects garbage before calling LeakSanitizer. Test-specific teardown must release retained references first. Cases in one process run sequentially so allocations and cleanup are attributable to the active test. Sanitizer errors and leak reports fail the suite; an absent sanitizer must not silently pass.
 
-Review leak suppressions narrowly. Some upstream signal emitters leak their original argument storage even without listeners; their exact allocation stacks are suppressed and documented in `lsan.supp`. The tests still exercise every ownership variant and check for other leaks after each case. Reachable objects can still be retained incorrectly, so assertions about observable ownership or finalization remain useful where the upstream fixtures expose them.
+Review leak suppressions narrowly. Some upstream signal emitters leak their original argument storage even without listeners; their exact allocation stacks are suppressed and documented in `lsan.supp`. Reachable objects can still be retained incorrectly, so assertions about observable ownership or finalization remain useful where the upstream fixtures expose them.
 
 ## Native UI integration
 
@@ -111,7 +111,7 @@ The `tutorial/` application consumes registry packages outside the workspace. Ru
 
 ## Other checks
 
-CI builds, typechecking and static analysis complement tests. Lint includes formatting, unused-code checks, workflow checks, rustfmt and Clippy. The root Vitest suite covers release tooling, native artifact restoration and the CI environment hash.
+Lint includes formatting, unused-code checks, workflow checks, rustfmt and Clippy. The root Vitest suite covers release tooling, native artifact restoration and the CI environment hash.
 
 CI builds the website for documentation changes. Inspect affected pages when changing layout or navigation. For a visible widget or application change, run the affected example and inspect its live widget tree, interactions and screenshots.
 

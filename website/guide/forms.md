@@ -5,15 +5,13 @@ description: "Connect React Hook Form to native Adwaita rows, focus and validati
 
 # Forms
 
-`@gtkx/forms` connects [React Hook Form](https://react-hook-form.com) to native Adwaita rows. This page covers what is GTKX-specific: native input, focus and validation feedback. For form state, validation rules and submission, see the [React Hook Form documentation](https://react-hook-form.com/docs).
+`@gtkx/forms` connects [React Hook Form](https://react-hook-form.com) to native Adwaita rows. For form state, validation rules and submission, see the [React Hook Form documentation](https://react-hook-form.com/docs).
 
 Install the package:
 
 ```bash
 npm install @gtkx/forms
 ```
-
-The rows use the generated `@gtkx/jsx/adw` bindings included in GTKX 2 projects.
 
 ## Connect a form
 
@@ -133,6 +131,6 @@ export const TermsForm = () => {
 };
 ```
 
-`field.ref` needs a handle with a no-argument `focus()` method. Passing the widget directly does not work, because GTK's `focus` method expects a direction. `GtkEventControllerFocus` reports when focus leaves the control, which marks the field touched.
+`field.ref` needs a handle with a no-argument `focus()` method. Passing the widget directly does not work, because GTK's `focus` method expects a direction.
 
 See the [forms reference](/reference/@gtkx/forms/) for GTKX prop types and the [testing guide](/guide/testing) for driving native controls.

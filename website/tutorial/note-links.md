@@ -20,9 +20,9 @@ GtkSourceView asks completion providers for suggestions, called proposals. A pro
 
 GtkSourceView calls `vfuncIsTrigger` when you type a character that can't be part of a word, such as `[`, and the provider opens the popup when that character is the second `[` of `[[`. `openLinkAt` finds the last `[[` before the cursor on its line and returns where it starts and the query typed after it, or `null` once a `]` closes it.
 
-`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts: the query's characters must appear in the name in order, but not side by side, so `rdl` finds Reading list. The function compares against a casefolded query, which `linkQuery` makes with `GLib.utf8Casefold`, and gives each match a score, lower for a closer match. The names sort by score, then alphabetically. Right after `[[` the query is empty and every name scores by its length, so the names stay in alphabetical order. The `Gio.ListStore` that holds them is created for the registered `NoteLinkProposal` type.
+`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts: the query's characters must appear in the name in order, but not side by side, so `rdl` finds Reading list. The function compares against a casefolded query, which `linkQuery` makes with `GLib.utf8Casefold`, and gives each match a score, lower for a closer match. The names sort by score, then alphabetically.
 
-GtkSourceView requests proposals asynchronously: it calls `vfuncPopulateAsync` with a callback, and `vfuncPopulateFinish` once the callback runs. The names are already in memory, so `vfuncPopulateAsync` completes a [`Gio.Task`](https://docs.gtk.org/gio/class.Task.html) at once. The task's `returnValue` takes the model in a `GObject.Value` initialized for `Gio.ListStore`, as [Passing a GValue](/guide/native-values#passing-a-gvalue) describes. `propagateValue` unpacks it typed as `unknown`, so `vfuncPopulateFinish` checks that it is a `Gio.ListStore` before returning it.
+GtkSourceView requests proposals asynchronously: it calls `vfuncPopulateAsync` with a callback, and `vfuncPopulateFinish` once the callback runs. The names are already in memory, so `vfuncPopulateAsync` completes a [`Gio.Task`](https://docs.gtk.org/gio/class.Task.html) at once. The task's `returnValue` takes the model in a `GObject.Value` initialized for `Gio.ListStore`, as [Passing a GValue](/guide/native-values#passing-a-gvalue) describes.
 
 As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and the provider replaces its contents with the proposals for the longer query.
 
@@ -33,7 +33,7 @@ As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and
 
 ## Attach it to the editor
 
-`NoteScreen` passes the names of the other notes to the editor as `linkTargets`. `useMemo` builds the list again only when the notes or the open note change. `openLinkedNote` moves out of the component and calls `openNote` from [Window actions](/tutorial/actions-menus-shortcuts#window-actions), so the screen no longer needs its `navigation` prop:
+`NoteScreen` passes the names of the other notes to the editor as `linkTargets`. `openLinkedNote` moves out of the component and calls `openNote` from [Window actions](/tutorial/actions-menus-shortcuts#window-actions), so the screen no longer needs its `navigation` prop:
 
 <<< @/figures/tutorial/note-links/src/screens/note-screen.tsx{7,9,15-23,25-27,34-37,57} [src/screens/note-screen.tsx]
 
@@ -43,7 +43,7 @@ A source view creates and keeps its [`GtkSource.Completion`](https://gnome.pages
 
 - [`selectOnShow`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/property.Completion.select-on-show.html) selects the first proposal when the popup opens, so Enter inserts it.
 - A completion takes its providers through [`addProvider`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/method.Completion.add_provider.html) instead of a property. Once the completion is in state, the effect adds a provider to it, and its cleanup removes the provider when the editor unmounts.
-- The provider reads the names through `noteNames`, which returns the list the `names` ref holds, and another effect stores each new `linkTargets` in that ref. A new list of notes reaches the provider without replacing it, and `linkTargets` isn't a dependency of the effect that adds it.
+- The provider reads the names through `noteNames`, which returns the list the `names` ref holds, and another effect stores each new `linkTargets` in that ref.
 
 ## Run it
 

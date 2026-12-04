@@ -54,8 +54,6 @@ pnpm install
 pnpm build
 ```
 
-`pnpm install` links workspace dependencies, prepares the generated binding aliases, and builds the Vitest plugin's TypeScript output through the root postinstall script. `pnpm build` runs Nx's build targets with their dependencies. This includes the native addon, generated bindings, TypeScript libraries, application bundles, and website build where those targets exist.
-
 The first full build compiles native code, generates OpenGL bindings, and generates the website API references. Building references for a pinned documentation version may also need network access to retrieve that release's source and dependencies.
 
 For subsequent work, use the target for the package you are changing:
@@ -73,21 +71,21 @@ pnpm nx show project @gtkx/react
 
 Use `pnpm format` to apply [Oxfmt](https://oxc.rs/docs/guide/usage/formatter) to handwritten JavaScript, TypeScript, Vue, styles, configuration, and Markdown files. CI checks the same files as part of linting. To format only files changed from `main`, run `pnpm nx format:write --base=origin/main`; Nx detects the root `.oxfmtrc.json` configuration.
 
-The formatter preserves import and package manifest ordering. Generated outputs, test fixtures, changelogs, and generated agent instructions are excluded. Embedded code formatting is disabled so tutorial code fences and their patches remain unchanged. Rust formatting uses the pinned nightly rustfmt described below.
+Generated outputs, test fixtures, changelogs, and generated agent instructions are excluded. Rust formatting uses the pinned nightly rustfmt described below.
 
 ## CI environment
 
-[Testing](/contributing/testing#ci-verification-and-failure-reproduction) describes which targets CI runs, the `Verify workspace` check, and how to reproduce a failure. This section covers the environment those checks run in.
+[Testing](/contributing/testing#ci-verification-and-failure-reproduction) describes which targets CI runs, the `Verify workspace` check, and how to reproduce a failure.
 
 CI uses the Nx [affected graph](https://nx.dev/docs/features/ci-features/affected) to select projects. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit.
 
-The `checks` job runs each target group as a separate GitHub-hosted job: `build` with `typecheck`, `lint`, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, and `smoke-bun-deno`, which runs the built example on Bun and Deno. On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end job runs as root because WebKit's Bubblewrap sandbox needs to create nested namespaces. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
+On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end job runs as root because WebKit's Bubblewrap sandbox needs to create nested namespaces. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
 
 The `image` job creates the versioned GHCR image named by `CI_IMAGE` in `.github/workflows/ci.yml` if it does not exist, then resolves its digest for the other jobs. Published image tags are never overwritten. Bump the image version in `ci.yml` whenever the Dockerfile, its Node, Go, Bun or Deno pins, the root package manager pin, or either Rust toolchain changes. Bump it also when refreshing distribution packages.
 
 The first publication creates a private GHCR package: make the `gtkx-ci` package public in its package settings, then rerun CI so the jobs can pull it. Image publication uses the repository's GitHub token and runs only for trusted checkouts. No separate registry credential is required.
 
-Fork pull requests run the same jobs directly on Ubuntu 26.04 runners. The shared `.github/actions/setup-ci` action installs that fallback environment, selects Node.js from `engines.node` in the root `package.json`, and restores package and Rust caches. The Bun and Deno job also installs the versions the image pins with their official setup actions. The publishing workflow selects Node.js the same way. Nx schedules independent tasks in parallel within each job. With an Nx Cloud token, jobs restore task results from the [remote cache](https://nx.dev/docs/features/ci-features/remote-cache), which only runs on `main` write to; no tasks are distributed to Nx agents. Fork pull requests run without the cache. Runtime and native environment fingerprints are included in cache inputs so system library and toolchain changes invalidate the relevant tasks.
+Fork pull requests run the same jobs directly on Ubuntu 26.04 runners. The shared `.github/actions/setup-ci` action installs that fallback environment, selects Node.js from `engines.node` in the root `package.json`, and restores package and Rust caches. The Bun and Deno job also installs the versions the image pins with their official setup actions. The publishing workflow selects Node.js the same way. With an Nx Cloud token, jobs restore task results from the [remote cache](https://nx.dev/docs/features/ci-features/remote-cache), which only runs on `main` write to; no tasks are distributed to Nx agents. Fork pull requests run without the cache. Runtime and native environment fingerprints are included in cache inputs so system library and toolchain changes invalidate the relevant tasks.
 
 The native package's TypeScript project holds only `main.d.ts` and has no `tsc` build of its own, so the first dependent build or typecheck that reaches it writes its build info. It sets `emitDeclarationOnly` so that file is identical whichever task writes it; otherwise the typecheck tasks that hash it would miss the cache depending on task order.
 
@@ -137,7 +135,7 @@ pnpm nx run adwaita-demo:dev
 pnpm nx run storybook-example:dev
 ```
 
-Run these separately as needed. The development target builds dependencies, refreshes generated declarations, and starts the CLI. Changes to application components participate in Fast Refresh. When editing framework packages, rebuild the affected package and restart the example as needed so it loads the changed output.
+Changes to application components participate in Fast Refresh. When editing framework packages, rebuild the affected package and restart the example as needed so it loads the changed output.
 
 After the initial dependency build, the example's local CLI can also start a headless session:
 
@@ -161,7 +159,7 @@ Rebuild after changing native code, then start a fresh app or test process to lo
 pnpm nx run @gtkx/native:build
 ```
 
-The build invokes `napi build` in release mode and produces the platform-specific `.node` file and generated addon declarations. CI runs the pinned nightly rustfmt check, Clippy with warnings treated as errors, and cargo-audit against the current RustSec advisories. Changes that affect ownership, callbacks, marshalling, or teardown also belong in the native integration coverage described in [Testing](/contributing/testing#native-fixtures-and-sanitizers).
+CI runs the pinned nightly rustfmt check, Clippy with warnings treated as errors, and cargo-audit against the current RustSec advisories. Changes that affect ownership, callbacks, marshalling, or teardown also belong in the native integration coverage described in [Testing](/contributing/testing#native-fixtures-and-sanitizers).
 
 ## Work on the website
 
@@ -171,7 +169,7 @@ Start the site from the repository root:
 pnpm nx run @gtkx/website:dev
 ```
 
-`@gtkx/website:preview` builds the site and serves the production output. Prose lives in Markdown; navigation, versioning, and theme behavior live in `website/.vitepress`. The Contributing section is shared at `/contributing/`, while Guide, Tutorial, and API Reference pages follow the prefixes declared in `website/versions.json`. [Maintaining Documentation](/contributing/documentation) covers style, generated API pages, page registration, version manifests, and promotion.
+`@gtkx/website:preview` builds the site and serves the production output. Prose lives in Markdown; navigation, versioning, and theme behavior live in `website/.vitepress`. [Maintaining Documentation](/contributing/documentation) covers style, generated API pages, page registration, version manifests, and promotion.
 
 ## Prepare a change for review
 

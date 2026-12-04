@@ -37,7 +37,7 @@ npx gtkx mcp init --client claude
 
 ### Other clients
 
-Configure a stdio server that runs `npx --no gtkx mcp`. Clients start servers without a terminal, where plain `npx` would install and run an unrelated `gtkx` package from the npm registry when `@gtkx/cli` is missing; `--no` makes it fail instead. The standalone `gtkx-mcp` command is also available when `@gtkx/mcp` is installed directly.
+Configure a stdio server that runs `npx --no gtkx mcp`. Clients start servers without a terminal, where plain `npx` would install and run an unrelated `gtkx` package from the npm registry when `@gtkx/cli` is missing; `--no` makes it fail instead.
 
 Start the server in the app's directory. It reads the configuration and generated bindings of the directory it starts in, and pnpm installs the CLI only in the app, not at a workspace root. The first app scaffolded into a workspace adds an entry to the root's `.mcp.json` that does this through the package manager, such as `pnpm --dir apps/my-app exec gtkx mcp`; see [Scaffold Options](/guide/scaffold-options#workspaces).
 
@@ -78,17 +78,14 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |
 | `gtkx_get_api_docs`     | Yes       | Read the reference for one symbol or member                            |
 
-Your client shows the agent each tool's parameters and description. Widget summaries report the GTK type as `type` and the accessible name as `name`, so an icon-only button reads as its tooltip. For a large window, request a subtree or limit the depth rather than reading the whole tree again. Widget IDs last only while their widgets are mounted, so query again after the UI they belong to is replaced.
+For a large window, request a subtree or limit the depth rather than reading the whole tree again. Widget IDs last only while their widgets are mounted, so query again after the UI they belong to is replaced.
 
 ### Simulated input
 
 The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), not a real keyboard or mouse. In practice:
 
 - `gtkx_type` replaces selected text, as typing does. GTK selects an entry's text when focus moves into it, as when a dialog opens, so the agent passes `clear: true` with the full text to set a value.
-- `gtkx_press_keys` focuses the widget first when it can take focus. A widget that cannot, such as the switch inside an `AdwSwitchRow`, leaves the focus where it is, and the result names the ancestor to press the keys on instead.
-- A modifier pressed without release, such as `{Control>}`, stays held for later calls until `{/Control}`, which is how an agent Control-clicks several rows. `gtkx_type` refuses while one is held.
-- `gtkx_pointer` takes one token, such as `[MouseRight]` for a right click that opens a context menu, `[MouseRight>]` to hold the button and `[/MouseRight]` to release it.
-- `gtkx_click` and `gtkx_press_keys` say in their result when nothing on the widget or its ancestors handled the input. Some GTK widgets, such as the swatches of a color dialog, react only to a real pointer event, so the result suggests pressing `{Space}` or `{Enter}` on them instead. In tests, `userEvent` stays silent about unhandled input, as Testing Library does.
+- `gtkx_click` and `gtkx_press_keys` say in their result when nothing on the widget or its ancestors handled the input. Some GTK widgets, such as the swatches of a color dialog, react only to a real pointer event, so the result suggests pressing `{Space}` or `{Enter}` on them instead.
 
 ### Errors
 
@@ -104,9 +101,9 @@ The [Storybook explorer](/guide/storybook) registers under the project's applica
 
 The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` modules. They use the same GIR files as code generation and work without a running app.
 
-Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. Search matches the names of symbols and of their members, so `replaceContentsAsync` finds `Gio.File.replaceContentsAsync`. Results are ranked with exact names first and limited to 20 unless you pass `limit`. Include the owner to list its members, such as `Gio.File.replace`, or a JSX element's props, such as `GtkButton.icon`.
+Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. Search matches the names of symbols and of their members, so `replaceContentsAsync` finds `Gio.File.replaceContentsAsync`. Include the owner to list its members, such as `Gio.File.replace`, or a JSX element's props, such as `GtkButton.icon`.
 
-`gtkx_get_api_docs` accepts qualified names such as `Adw.Toast`, JSX names such as `AdwToast`, and member names such as `Gio.File.replaceContentsAsync` or `GtkWindow.close-request`. A member name returns only that member's section, which is much shorter than a class page, and an inherited member such as `Gtk.Button.setVisible` resolves to the ancestor that documents it. Pass `kind` when a signal and a method share a name. [`gtkx docs`](/guide/configuration-and-codegen#generating-element-reference-docs) writes static reference pages from the same bindings.
+`gtkx_get_api_docs` accepts qualified names such as `Adw.Toast`, JSX names such as `AdwToast`, and member names such as `Gio.File.replaceContentsAsync` or `GtkWindow.close-request`. Pass `kind` when a signal and a method share a name. [`gtkx docs`](/guide/configuration-and-codegen#generating-element-reference-docs) writes static reference pages from the same bindings.
 
 The server documents the project containing its working directory, falling back to a connected app's project. Pass `projectRoot` to select another project. Clients that browse MCP resources can read the reference there too. A project with `codegen: false` has no generated bindings to document.
 

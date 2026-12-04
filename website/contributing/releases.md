@@ -57,9 +57,9 @@ Both native binaries and their generated JavaScript and type declarations are bu
 
 Every Publish run shares a single queue, including different versions and retries. Each package is published directly to its stable or prerelease channel with `pnpm publish --tag`, and its exact version and channel tag must become visible before publication continues. The channel can only move forward. npm cannot publish multiple packages atomically, so channel tags advance package by package.
 
-The final job runs `node scripts/release/publish-release.ts --verify-only` to freshly check every exact package version and channel before publishing the GitHub draft, preserving its notes, and dispatching Website for that tag. A retry of that job fails if a newer release has advanced any package channel. This dispatch is needed because releases published with the workflow token do not trigger Website themselves.
+The final job runs `node scripts/release/publish-release.ts --verify-only` to freshly check every exact package version and channel before publishing the GitHub draft, preserving its notes, and dispatching Website for that tag. A retry of that job fails if a newer release has advanced any package channel.
 
-The publication job uses the `npm-release` GitHub environment. Configure each npm trusted publisher to allow `npm publish` and require that environment and `publish.yml`, limit the environment's deployment tags to `v*`, and enable immutable releases. Environment reviewers are optional. The publishing client authenticates through [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and sets the channel tag as part of publication. The workflow does not use separate `npm dist-tag` updates or `npm stage publish`.
+The publication job uses the `npm-release` GitHub environment. Configure each npm trusted publisher to allow `npm publish` and require that environment and `publish.yml`, limit the environment's deployment tags to `v*`, and enable immutable releases. Environment reviewers are optional. The publishing client authenticates through [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and sets the channel tag as part of publication.
 
 ## Retry a failed publish
 

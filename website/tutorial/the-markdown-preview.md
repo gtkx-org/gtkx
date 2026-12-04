@@ -15,13 +15,13 @@ npm install mdast-util-from-markdown mdast-util-to-string unist-util-visit
 npm install -D @types/mdast
 ```
 
-`fromMarkdown` turns a note's text into an [mdast](https://github.com/syntax-tree/mdast) syntax tree: a root node whose children are blocks, such as headings, paragraphs and lists, which hold inline nodes, such as text, emphasis and links. It is an ordinary npm package, running in the app's Node.js process like the file APIs.
+`fromMarkdown` turns a note's text into an [mdast](https://github.com/syntax-tree/mdast) syntax tree: a root node whose children are blocks, such as headings, paragraphs and lists, which hold inline nodes, such as text, emphasis and links.
 
-The list's excerpt has been the first line that isn't a heading, as written, so Book club reads `Next up: *Piranesi*` with its asterisks. Removing the syntax with regular expressions would miss links, escapes and nested formatting, while the tree holds the text without it. `src/notes/note.ts` now parses each note into a tree and takes the excerpt from it:
+`src/notes/note.ts` now parses each note into a tree and takes the excerpt from it:
 
 <<< @/figures/tutorial/the-markdown-preview/src/notes/note.ts{1-4,10,14-29} [src/notes/note.ts]
 
-- `toNote` parses the text once and keeps the tree on the note as `tree`. The preview below renders the same tree, so a note's Markdown is parsed once each time its text changes.
+- `toNote` parses the text once and keeps the tree on the note as `tree`.
 - `excerptOf` walks the tree depth first with `visit` from [unist-util-visit](https://github.com/syntax-tree/unist-util-visit) to the first paragraph, including one inside a list item or a block quote, and returning `EXIT` ends the walk there. Headings, which usually repeat the note's name, and code blocks aren't paragraphs.
 - `toString` from [mdast-util-to-string](https://github.com/syntax-tree/mdast-util-to-string) joins the paragraph's text: emphasis and links give their children's text, inline code its code and an image its description.
 
@@ -33,7 +33,7 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 
 - [`GLib.markupEscapeText`](https://docs.gtk.org/glib/func.markup_escape_text.html) escapes the note's own text, so a `<` or `&` in a note shows as written instead of breaking the markup. Inline HTML shows as text too.
 - A link becomes an `<a href>` tag, which the label underlines and makes clickable.
-- `fromMarkdown` follows [CommonMark](https://spec.commonmark.org/), so GitHub's strikethrough, tables and task lists stay as text. `@types/mdast` also types the nodes of those extensions, such as `delete` and `footnoteReference`. The `switch` handles every inline type `@types/mdast` lists, and the `string` return type makes TypeScript report any it misses.
+- `fromMarkdown` follows [CommonMark](https://spec.commonmark.org/), so GitHub's strikethrough, tables and task lists stay as text.
 
 `src/preview/markdown-preview.tsx` renders the blocks:
 
@@ -41,9 +41,9 @@ Inline formatting becomes [Pango markup](https://docs.gtk.org/Pango/pango_markup
 
 - `MarkdownPreview` takes the note and renders the children of its `tree`, which `toNote` has already parsed.
 - `Block` picks a widget for each block node. Headings, paragraphs and HTML blocks are labels with markup, and a code block is a monospace label the user can select. A block quote and each list item render their own children, so lists and quotes nest. Other nodes, such as link definitions, render nothing.
-- The labels take their look from libadwaita [style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html): `title-1` to `title-4` and `heading` size the headings, `monospace` sets code in a fixed-width font, and `dimmed` lowers a quote's contrast. They follow the system's light and dark styles without any CSS.
+- The labels take their look from libadwaita [style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html): `title-1` to `title-4` and `heading` size the headings, `monospace` sets code in a fixed-width font, and `dimmed` lowers a quote's contrast.
 - `AdwClamp` keeps lines a readable length in a wide window, and the scrolled window scrolls only vertically, since the labels wrap.
-- `accessibleRole` tells screen readers what each widget is: the preview is a document named Preview, and headings are headings rather than plain labels. [Test the App](/tutorial/testing) finds them by these roles.
+- `accessibleRole` tells screen readers what each widget is: the preview is a document named Preview, and headings are headings rather than plain labels.
 - Every label reports an activated link through `onActivateLink`. Blocks nest to any depth, so `LinkContext` hands the handler down rather than passing it through every block's props; see React's [`createContext`](https://react.dev/reference/react/createContext).
 
 ## Switch between editor and preview
@@ -54,7 +54,6 @@ The note screen, `src/screens/note-screen.tsx`, puts the editor and the preview 
 
 - Each child sits in a [`GtkStackPage`](/guide/components#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`. The crossfade animates the switch.
 - Both pages stay mounted, so the editor keeps its cursor and undo history while the preview shows, and the preview follows every edit.
-- `preview` arrives as a prop, next to the navigator's `route` and `navigation`.
 
 The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state lives in `NoteNavigation`, in `src/app.tsx`:
 
@@ -62,7 +61,7 @@ The toggle button that sets `preview` belongs in the note's header bar, which th
 
 - `headerEnd` puts the button at the end of the content pane's header bar; [Headers](/guide/navigation#headers) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#the-jsx-prop-model).
 - The `Note` screen takes a function as its child instead of `component`, so it can pass `preview` along with the navigator's props; see React Navigation's [Passing additional data](https://reactnavigation.org/docs/hello-react-navigation#passing-additional-data).
-- The state outlives each note, so the preview stays on when another note opens. [Add Menus and Shortcuts](/tutorial/actions-menus-shortcuts) turns the button into a window action with a keyboard shortcut.
+- The state outlives each note, so the preview stays on when another note opens.
 
 ## Follow links
 

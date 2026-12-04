@@ -5,7 +5,7 @@ description: "Fix common problems creating, generating, running, refreshing, and
 
 # Troubleshooting
 
-Each heading names a symptom. For errors your app reports at runtime, see [Error Handling](/guide/error-handling).
+For errors your app reports at runtime, see [Error Handling](/guide/error-handling).
 
 ## The create command runs an older scaffolder {#the-create-command-finds-no-version}
 

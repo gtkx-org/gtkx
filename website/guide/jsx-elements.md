@@ -5,7 +5,7 @@ description: "How GTKX JSX elements map props, signals, notifications, child slo
 
 # JSX Elements
 
-Codegen generates a JSX element for each GObject class in the configured libraries, named after its GLib type, such as `<GtkButton>` or `<AdwHeaderBar>`. This page describes how element props map to the native API. [Components](/guide/components) covers the higher-level components built on them.
+Codegen generates a JSX element for each GObject class in the configured libraries, named after its GLib type, such as `<GtkButton>` or `<AdwHeaderBar>`. [Components](/guide/components) covers the higher-level components built on them.
 
 ## The JSX prop model
 
@@ -60,7 +60,7 @@ export const SearchPane = () => {
 - `GtkHeaderBar`, `AdwHeaderBar` and `GtkActionBar` pack their `children` at the start, and `AdwActionRow` and `AdwEntryRow` add theirs as suffixes, as GtkBuilder does with an untyped `<child>`. Their `children` fill the same box as `start` or `suffix`: each prop keeps its own order, but the order of one prop's widgets relative to the other's is not defined, so pass widgets whose order matters through only one of them.
 - Refs expose the corresponding GI instance for imperative APIs.
 
-A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written only when it differs from the widget's current text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection across that write, moved back within the new text when it is shorter, so a handler can uppercase or filter what the user types. Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), the props listed there, such as `text` on an editable widget or `active` on a check button, return to their rendered value after each change the user makes unless a handler renders the new value. Development builds warn when such a prop has no handler that reports the user's change, or switches between given and left out while the element is mounted.
+A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written only when it differs from the widget's current text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection across that write, moved back within the new text when it is shorter, so a handler can uppercase or filter what the user types. Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), the props listed there, such as `text` on an editable widget or `active` on a check button, return to their rendered value after each change the user makes unless a handler renders the new value.
 
 Each of those props has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM. GTKX writes it when it creates the element, once its children and object props are in place, and ignores later changes to it; give the element a new `key` to start over with another value. It works with or without the flag. Pass either the prop or its default: when both are given, the prop wins and development builds warn.
 
@@ -101,7 +101,7 @@ export const App = ({ dark }: { dark: boolean }) => (
 );
 ```
 
-The element's ref receives the parent's instance. Removing a prop from the element restores that property's default, as on any element. Removing the element, or unmounting the parent, disconnects its handlers and leaves the object to the parent with the values the element set, as a GtkBuilder `internal-child` does. Objects that JSX created for the element's props belong to React rather than to the parent, so they go with their elements: the property that held one is cleared, as when the element stops passing that prop.
+The element's ref receives the parent's instance. Removing the element, or unmounting the parent, disconnects its handlers and leaves the object to the parent with the values the element set, as a GtkBuilder `internal-child` does. Objects that JSX created for the element's props belong to React rather than to the parent, so they go with their elements: the property that held one is cleared, as when the element stops passing that prop.
 
 The object already exists, so passing a construct-only prop throws, and so does an element of a class the property does not hold. The element reference describes which props take a parent-owned object.
 

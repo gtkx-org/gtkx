@@ -6,7 +6,7 @@ description: "Extract the app's messages into a gettext template and add a Frenc
 
 Extract the messages marked since the first chapter into a gettext template, add a French translation, and check it in a test.
 
-GTK apps are translated with [GNU gettext](https://www.gnu.org/software/gettext/manual/gettext.html): a template lists the messages, and translators fill in one [PO file](https://www.gnu.org/software/gettext/manual/html_node/PO-Files.html) per language. `@gtkx/i18n` keeps i18next's `t()` in the components and lets gettext look up each translation, so the catalogs follow the format GNOME translators already work with. [Internationalization](/guide/internationalization) covers it in full.
+GTK apps are translated with [GNU gettext](https://www.gnu.org/software/gettext/manual/gettext.html): a template lists the messages, and translators fill in one [PO file](https://www.gnu.org/software/gettext/manual/html_node/PO-Files.html) per language. [Internationalization](/guide/internationalization) covers it in full.
 
 ## Extract the messages
 
@@ -72,7 +72,7 @@ See [Plurals and context](/guide/internationalization#plurals-and-context).
 
 ## Test the translation
 
-The tests from [Test the App](/tutorial/testing) still render the English source text: the Vitest plugin compiles no catalogs, and the main configuration sets an English locale. gettext reads the locale once, when the process starts, so the French checks run in their own Vitest configuration with a French environment for its workers. `localeDir` points the plugin at the catalogs that `gtkx build` compiles into `dist/locale`:
+gettext reads the locale once, when the process starts, so the French checks run in their own Vitest configuration with a French environment for its workers. `localeDir` points the plugin at the catalogs that `gtkx build` compiles into `dist/locale`:
 
 <<< @/figures/tutorial/internationalization/vitest.i18n.config.ts [vitest.i18n.config.ts]
 

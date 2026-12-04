@@ -23,7 +23,7 @@ pnpm dlx @gtkx/cli@latest upgrade
 
 :::
 
-The 1.x CLI has no `upgrade` command, so this runs the 2.0 CLI without installing it first. It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`.
+It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`.
 
 On the day of a release, the package manager's [release-age gate](/guide/scaffold-options#release-age-gates) also applies to downloading the CLI, and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest release older than the gate, which can be the 1.x CLI without an `upgrade` command. Exempt GTKX for that one command:
 
@@ -44,7 +44,7 @@ Yarn's gate does not apply to `npx`.
 
 Use ESM `import` and `export` in application code, configuration files, and their local helpers. Convert `.cjs` and `.cts` files to ESM. Configuration runs through Node's native loader, so TypeScript configuration must use erasable syntax. Storybook main configuration uses `.ts`, `.mts`, `.js`, or `.mjs`; keep JSX in previews and stories. External CommonJS dependencies remain supported through ESM imports.
 
-Stop running apps and dev sessions before the first [`gtkx codegen --force`](/guide/cli#gtkx-codegen) after upgrading. Codegen replaces older generated-store layouts with a new snapshot. GI-only generation removes obsolete JSX bindings owned by the project; installing React again regenerates them.
+Stop running apps and dev sessions before the first [`gtkx codegen --force`](/guide/cli#gtkx-codegen) after upgrading. GI-only generation removes obsolete JSX bindings owned by the project; installing React again regenerates them.
 
 ## Clean up the configuration
 
@@ -61,7 +61,7 @@ export default defineConfig({
 });
 ```
 
-The `"*"` wildcard is gone, and explicitly listing `Adw-1` or `Gtk-4.0` is rejected. Explicit additional roots keep generated bindings stable across machines.
+The `"*"` wildcard is gone, and explicitly listing `Adw-1` or `Gtk-4.0` is rejected.
 
 ## Check the behavior changes
 
@@ -131,8 +131,6 @@ The bare `@gtkx/jsx` entry point is removed. Import each element from the subpat
 import { AdwHeaderBar } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
 ```
-
-Namespace subpaths are the public JSX surface and keep unrelated generated libraries out of the module graph.
 
 ## Drop the Adwaita subpaths
 

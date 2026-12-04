@@ -10,7 +10,7 @@ Restyle the preview while a note stays open, and see what Fast Refresh keeps and
 
 `npm run dev` watches the project's source files. When you save a component module, Fast Refresh runs the new code and renders its components again in the open window. Everything else stays as it was: React state such as the navigator's open note and the preview toggle in `NoteNavigation`, and the GTK widgets the edit didn't change, such as the editor with its cursor and undo history.
 
-`src/preview/markdown-preview.tsx` exports only `MarkdownPreview`, and its other components are private to the module, so a save refreshes it in place. Saving a module that exports something other than components, such as `toMarkup` in `markup.ts`, refreshes the components that import it. The terminal prints `Running Fast Refresh...` and `Fast Refresh complete` for each save.
+`src/preview/markdown-preview.tsx` exports only `MarkdownPreview`, and its other components are private to the module, so a save refreshes it in place. The terminal prints `Running Fast Refresh...` and `Fast Refresh complete` for each save.
 
 Fast Refresh also runs the refreshed components' effects again. Saving `src/app.tsx`, where `NoteNavigation` opens the notes folder in an effect, opens the folder again: `FolderBoundary` shows its spinner until the notes are read again, then the open note returns with its editor as it was. Saving `src/notes/notes-store.ts` creates a new store, so the window starts over at the list once the folder has loaded.
 
@@ -42,9 +42,7 @@ The preview renders the quote as dimmed text and the code block as a plain monos
 
 ## When the app restarts
 
-Some edits can't be applied to the running app, so `gtkx dev` relaunches it, and its state starts over: no note is open and the preview is off. The most common one is a change to which modules a file imports. Importing a module the file didn't import before, or dropping one, prints `Module imports changed: <path>` and `Full restart (process restart)`. Adding a name to an import the file already has, such as another element from `@gtkx/jsx/gtk`, refreshes as usual.
-
-A component whose hook calls change, for example one that gains a `useState`, is mounted again with the components inside it, and they lose their state while the rest of the window keeps its own. [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists every edit that restarts the app.
+Some edits can't be applied to the running app, so `gtkx dev` relaunches it, and its state starts over: no note is open and the preview is off. The most common one is a change to which modules a file imports. Importing a module the file didn't import before, or dropping one, prints `Module imports changed: <path>` and `Full restart (process restart)`. Adding a name to an import the file already has, such as another element from `@gtkx/jsx/gtk`, refreshes as usual. [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists every edit that restarts the app.
 
 ## Run it
 

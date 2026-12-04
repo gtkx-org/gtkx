@@ -21,11 +21,11 @@ export default defineConfig({
 
 List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Codegen starts from `Adw-1` and follows its GIR dependencies, including `Gtk-4.0`. Omit these two entries from `libraries`; listing them explicitly is an error.
 
-`defineConfig` provides editor completion. The CLI validates the configuration when it loads it. An application's ID uses a reverse-DNS name such as `com.example.Tasks`; `gtkx dev`, `gtkx build` and `gtkx deploy` stop when it is missing. Only a package that is not an application, such as a [component library](/guide/workspaces#component-libraries), leaves it out.
+`defineConfig` provides editor completion. An application's ID uses a reverse-DNS name such as `com.example.Tasks`; `gtkx dev`, `gtkx build` and `gtkx deploy` stop when it is missing. Only a package that is not an application, such as a [component library](/guide/workspaces#component-libraries), leaves it out.
 
 Configuration modules and their local imports use ESM. Use `.ts`, `.mts`, `.js`, or `.mjs` files with `import` and `export`; TypeScript configuration runs through Node's native type stripping and must use erasable syntax. JSON, JSONC, JSON5, YAML, and TOML configuration files are also supported.
 
-`gtkx dev` watches the config and the local dependencies it loads, including shared config layers and imported data, and the GIR files the bindings were generated from, such as a library built alongside the app into a `girPath` directory. Changes regenerate bindings and restart the app. If a reload fails, the current app keeps running until the configuration is fixed; creating a missing imported file also triggers another attempt.
+`gtkx dev` watches the config and the local dependencies it loads, including shared config layers and imported data, and the GIR files the bindings were generated from, such as a library built alongside the app into a `girPath` directory. Changes regenerate bindings and restart the app.
 
 Install the corresponding GIR files before generating bindings. Use `girPath` when they live outside the standard search directories; relative paths start at the project root. Supplying a newer GIR file changes the declarations, not the library that runs your app.
 
@@ -63,7 +63,7 @@ gtkx build --config gtkx.enterprise.config.ts
 
 The path is relative to the project root selected by [`--cwd`](/guide/cli#gtkx-dev) and must stay inside it. For tests, pass the same path as `gtkx({ configFile: "gtkx.enterprise.config.ts" })` in `vitest.config.ts`.
 
-Builds use the selected configuration throughout generation and bundling. `gtkx deploy --skip-build --config ...` rejects a bundle created with another config file or different production settings.
+`gtkx deploy --skip-build --config ...` rejects a bundle created with another config file or different production settings.
 
 ### Environment files
 
@@ -85,7 +85,7 @@ interface ImportMetaEnv {
 }
 ```
 
-Only the project directory is read. A `.env` at the root of a workspace does not apply to the apps in it, and no setting moves the directory; keep each app's files next to its `gtkx.config.ts`. Editing them restarts the app under `gtkx dev`.
+Only the project directory is read. A `.env` at the root of a workspace does not apply to the apps in it, and no setting moves the directory; keep each app's files next to its `gtkx.config.ts`.
 
 `gtkx build` writes each value into `dist/bundle.mjs` as text, so it ships in every package `gtkx deploy` makes and cannot be changed on an installed app. Never put secrets in these files: anyone with the package can read them. Read settings that differ per machine or per run from `process.env` when the app runs.
 
@@ -104,13 +104,13 @@ export default defineConfig({
 
   The flag covers `text` on editable widgets such as `GtkEntry` and `AdwEntryRow` and on text buffers such as `GtkTextBuffer` and `GtkSourceBuffer`, `active` on `GtkCheckButton`, `GtkToggleButton`, `GtkSwitch` and `AdwSwitchRow`, `value` on `GtkSpinButton`, `GtkAdjustment` and `AdwSpinRow`, `selected` on `GtkDropDown`, `AdwComboRow` and `AdwSidebar`, `expanded` on `GtkExpander` and `AdwExpanderRow`, `enableExpansion` on `AdwExpanderRow`, `page` on `GtkNotebook`, `visiblePageName` on `AdwPreferencesDialog` and `AdwPreferencesWindow`, and `position` on `GtkPaned`. A `value` on the adjustment of a scrolled window therefore fixes its scroll position. A pane's `position` stays within the range its size allows: a position out of reach settles on the nearest one the pane accepts, and the pane returns to the rendered position once it has room. Without the flag, these props are written only when their rendered value changes, so a change the handler ignores stays, and leaving a prop out resets some of them to their default.
 
-  The flag also covers `visible` on windows and popovers and `active` on `GtkMenuButton`. When the user closes a window rendered with `visible`, GTKX refuses the close once `onCloseRequest` has run, so the window stays open until the app renders `visible={false}`, which hides it without destroying it. A popover or menu the user dismisses opens again unless a handler renders it closed. [Closing](/guide/modals-and-portals#closing) describes both. Without the flag, the user's close destroys a window even while the app renders it, and a dismissed popover stays closed.
+  The flag also covers `visible` on windows and popovers and `active` on `GtkMenuButton`. [Closing](/guide/modals-and-portals#closing) describes both.
 
   Render the new value while the handler runs. An update made later, after an `await`, inside `startTransition`, or from a signal GTK delays, comes after the restore, so the widget shows the old value until it commits. On a `GtkSearchEntry`, update `text` from `onChanged`: `onSearchChanged` runs after GTK's search delay, so every keystroke is restored before it arrives.
 
   A text buffer keeps its undo history: the text GTKX writes back after an edit, whether it restores the old text or shows text the handler transformed, is recorded as an edit instead of clearing the history. Text the app renders on its own, such as a newly opened file, still replaces the history. A handler that rewrites or rejects text blocks Undo at that edit, as a controlled input that rewrites its value does in a browser.
 
-  Development builds warn about two mistakes the flag exposes. An element that passes one of these props without a handler that reports its change, such as `onChanged` or `onNotifyText` for `text`, ignores the user; elements the user cannot change anyway stay quiet, such as an insensitive widget, an entry or text view rendered `editable={false}` or an expander row without its enable switch, and so do adjustments, whose changes the widget using them reports. An element that switches one of these props between given and left out while it stays mounted changes between controlled and uncontrolled. A window that passes `visible` without setting it to `false` from `onCloseRequest` can no longer be closed by the user. Update the value from the handler, pass a starting value through the prop's `default*` counterpart, such as `defaultText`, or leave the prop out.
+  A window that passes `visible` without setting it to `false` from `onCloseRequest` can no longer be closed by the user.
 
 ## What codegen emits
 
@@ -124,7 +124,7 @@ GTKX generates modules under `node_modules/.gtkx` and links them as `@gtkx/gi` a
 
 Codegen writes them into the `node_modules` the GTKX packages are installed in. Node resolves the imports of each GTKX package from its real location, so codegen stops with an error when a GTKX package that imports the bindings cannot reach them from there: when it is linked from another directory, as `npm link`, `pnpm link` and npm `file:` dependencies on a directory install it, or installed in an ancestor directory's `node_modules`. Install the GTKX packages with the package manager's default layout instead, from a registry or from packed tarballs.
 
-Both packages always describe the same libraries. A project without `@gtkx/react` gets only `@gtkx/gi`, and its `@gtkx/jsx` comes back once `@gtkx/react` is installed again. Projects that resolve the same dependency directory share their generated bindings, as described in [Shared bindings](/guide/workspaces#shared-bindings).
+A project without `@gtkx/react` gets only `@gtkx/gi`, and its `@gtkx/jsx` comes back once `@gtkx/react` is installed again. Projects that resolve the same dependency directory share their generated bindings, as described in [Shared bindings](/guide/workspaces#shared-bindings).
 
 Import classes, enums, and functions from GI modules, and elements from JSX modules:
 
@@ -178,7 +178,7 @@ When a production build receives such an object through a closure and has droppe
 because the production build dropped Adw.EnumListItem, ...
 ```
 
-The object is still wrapped as its nearest retained ancestor, so the warning usually comes right before the error it explains. Objects returned from typed functions, methods and properties keep at least their declared class and never trigger it, nor do private library classes that have no generated class. Development and tests load every class and never print it.
+The object is still wrapped as its nearest retained ancestor, so the warning usually comes right before the error it explains. Objects returned from typed functions, methods and properties keep at least their declared class and never trigger it, nor do private library classes that have no generated class.
 
 A type assertion is erased too, so it does not keep a more derived class than the declared one. `Gst.parseLaunch` declares a `Gst.Element`, so `(pipeline as Gst.Bin).getByName("sink")` throws `getByName is not a function` in a production build unless the app references `Gst.Bin` as a value. No warning precedes these errors. Narrow with `instanceof` instead of a cast:
 
@@ -222,7 +222,7 @@ For most `GValue` inputs, pass a JavaScript value directly. See [Native Values](
 gtkx docs
 ```
 
-[`--out`](/guide/cli#gtkx-docs) chooses another directory and [`--base-path`](/guide/cli#gtkx-docs) the URL root of the links between pages. The pages describe the project's configured libraries and element props, including props imported through `elements.config`. Rerun the command after changing those inputs. The [MCP](/guide/mcp) reference tools read the current configuration and need no rerun.
+[`--out`](/guide/cli#gtkx-docs) chooses another directory and [`--base-path`](/guide/cli#gtkx-docs) the URL root of the links between pages. The pages describe the project's configured libraries and element props, including props imported through `elements.config`. Rerun the command after changing those inputs.
 
 ## What agents are given
 

@@ -26,7 +26,7 @@ npm create gtkx@latest -- my-app --yes --application-id com.example.MyApp \
 | `-f`, `--overwrite`       | Refuses a directory that is not empty. See [Existing directories](#existing-directories).                                                                                     |
 | `--skip-install`          | Installs dependencies. With it, run your package manager's install command in the project afterward.                                                                          |
 
-The package name is the directory name when that is a valid npm package name. Otherwise the scaffold lowercases it, removes accents and replaces other characters with hyphens, so `Unit Converter` becomes `unit-converter` and `café` becomes `cafe`. `--no-interactive` is the same as `--yes`, and `--typescript` and `--vitest` request the defaults explicitly. `npm create gtkx@latest -- --help` prints every option.
+The package name is the directory name when that is a valid npm package name. Otherwise the scaffold lowercases it, removes accents and replaces other characters with hyphens, so `Unit Converter` becomes `unit-converter` and `café` becomes `cafe`. `npm create gtkx@latest -- --help` prints every option.
 
 The new project depends on the major versions this GTKX release supports, not the newest ones: React, `@types/react` and Vitest within the ranges GTKX declares as peers, the Vite range `@gtkx/cli` depends on, TypeScript 6, and the `@types/node` major of the oldest Node.js GTKX supports. When a later GTKX release supports a new major, run `gtkx upgrade` first, then move those packages with your package manager.
 
@@ -36,7 +36,7 @@ With Yarn 2 or newer, the new `package.json` pins the installing Yarn release in
 
 Without prompts, a directory that holds anything other than `.git` stops the command before it changes anything, and the error lists the scaffold files it would replace. `--overwrite` replaces those files and leaves every other file in place. Interactive runs ask before replacing them. The command refuses a destination reached through a symbolic link.
 
-The package manager's own settings are added to rather than replaced. An existing `.yarnrc.yml` keeps its registry, authentication and other settings and gains `nodeLinker: node-modules` and the [release-age exemptions](#release-age-gates). An existing `pnpm-workspace.yaml` keeps its settings and `packages` and gains `allowBuilds` entries for the scaffold's native dependencies and the exemptions. An existing `.npmrc` keeps its lines and gains the exemptions at the end. A `packageManager` field naming the chosen package manager stays in the new `package.json`, so the project keeps its pinned version.
+The package manager's own settings are added to rather than replaced. A `packageManager` field naming the chosen package manager stays in the new `package.json`, so the project keeps its pinned version.
 
 The scaffold initializes a Git repository with an initial commit only in a new or empty directory outside an existing repository.
 
@@ -96,4 +96,4 @@ The app gets its own `.mcp.json`, and the scaffold also adds a server named `gtk
 | Yarn 2 or newer | `yarn workspace my-app exec gtkx mcp`               |
 | Yarn 1          | `yarn --silent --cwd apps/my-app gtkx mcp`          |
 
-Other servers in the file and its indentation stay. When the root `.mcp.json` already has a GTKX server, such as an earlier app's, the scaffold adds none, because [one server drives every running GTKX app](/guide/mcp#several-apps). When the file is not a valid MCP configuration, the scaffold leaves it unchanged and prints the entry to add.
+When the root `.mcp.json` already has a GTKX server, such as an earlier app's, the scaffold adds none, because [one server drives every running GTKX app](/guide/mcp#several-apps). When the file is not a valid MCP configuration, the scaffold leaves it unchanged and prints the entry to add.

@@ -5,7 +5,7 @@ description: "Follow GObject properties and signals from components, reach the a
 
 # Native State
 
-Some state lives in native objects rather than in React: the dark style in `Adw.StyleManager`, the clipboard's contents, the user's preferences in GSettings. The hooks on this page connect a component to that state, re-render it on changes and disconnect when it unmounts. Props cover the objects JSX renders; these hooks cover everything else and the objects you hold through a ref.
+Some state lives in native objects rather than in React: the dark style in `Adw.StyleManager`, the clipboard's contents, the user's preferences in GSettings. Props cover the objects JSX renders; these hooks cover everything else and the objects you hold through a ref.
 
 ## Following a property
 
@@ -29,7 +29,7 @@ export const ThemeIcon = () => {
 };
 ```
 
-`dark` is a `boolean`, typed from the property. To style by the color scheme, prefer the media queries in [CSS](/guide/css#follow-appearance-preferences); follow the property when the component's output changes.
+To style by the color scheme, prefer the media queries in [CSS](/guide/css#follow-appearance-preferences); follow the property when the component's output changes.
 
 ### Objects that JSX creates
 
@@ -54,7 +54,7 @@ export const EntryLength = () => {
 };
 ```
 
-The hook returns `undefined` while its target is absent, and its type includes `undefined` only when the target's type allows `null` or `undefined`. React state keeps the subscription aligned when the element mounts, is replaced or unmounts. `useSignal` and `useBindSetting` take instances the same way; mutable ref objects are not subscription targets. Properties that a [registered class](/guide/subclassing#properties) declares work the same, with their declared types.
+The hook returns `undefined` while its target is absent, and its type includes `undefined` only when the target's type allows `null` or `undefined`. `useSignal` and `useBindSetting` take instances the same way; mutable ref objects are not subscription targets. Properties that a [registered class](/guide/subclassing#properties) declares work the same, with their declared types.
 
 ## Connecting a signal
 
@@ -116,7 +116,7 @@ Use it for the application's own methods: notifications, its D-Bus connection ([
 
 ## Settings
 
-GSettings stores preferences outside the app, where they survive restarts and are shared by every running instance. The [GSettings reference](https://docs.gtk.org/gio/class.Settings.html) covers schemas and their native storage; GTKX compiles your schema, types its keys, and provides hooks to read, write and bind them.
+The [GSettings reference](https://docs.gtk.org/gio/class.Settings.html) covers schemas and their native storage; GTKX compiles your schema, types its keys, and provides hooks to read, write and bind them.
 
 ### Your app's schema
 
@@ -174,7 +174,7 @@ export const App = () => (
 );
 ```
 
-The provider renders its children once the instance exists. `useSetting` and `useBindSetting` find the instance by the schema they are given, and throw when no provider for that schema is rendered above them. An app that reads several schemas, or several paths of a relocatable one, nests a provider for each.
+`useSetting` and `useBindSetting` find the instance by the schema they are given, and throw when no provider for that schema is rendered above them. An app that reads several schemas, or several paths of a relocatable one, nests a provider for each.
 
 The provider's `ref` receives the instance, for calls the hooks do not cover, such as `reset` and `createAction`. Changing `schema` to another id or path creates another instance and remounts the children.
 
@@ -232,7 +232,7 @@ export const Window = () => {
 };
 ```
 
-The bind waits for the mounted window, restores the saved width, and writes changes back. `flags` takes [`Gio.SettingsBindFlags`](https://docs.gtk.org/gio/flags.SettingsBindFlags.html), such as `GET` to only read the key.
+`flags` takes [`Gio.SettingsBindFlags`](https://docs.gtk.org/gio/flags.SettingsBindFlags.html), such as `GET` to only read the key.
 
 ### System schemas
 

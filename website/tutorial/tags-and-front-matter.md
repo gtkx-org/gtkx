@@ -23,7 +23,6 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 - `FrontMatter` is a zod schema for what the block may hold. `tags` accepts a list (`tags: [home, reading]`) or a single tag (`tags: home`), and the `transform` trims each tag, drops a leading `#`, so `home` and `#home` are the same tag, and removes duplicates and empty ones. A `#` after a space starts a YAML comment, so a tag written with one must be quoted: `tags: "#home"`. `default` gives a block without `tags` an empty list, and zod ignores other keys.
 - `safeParse` returns a failure instead of throwing. A value that isn't a name or a list of names, such as `tags: 2026`, which YAML reads as a number, fails with the message given to `union`, and the messages of all the failures are joined.
 - A YAML or schema problem leaves the note without tags and puts the message in `tagsError`. The note still loads and shows in the list, and the preview shows the message.
-- The excerpt, the tags and the preview all read the one tree, while the editor, the saves and the search keep using the whole `text`.
 
 ## Filter the list
 
@@ -32,14 +31,14 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 <<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,23-53,104,119-120,122,131-133,138-154} [src/screens/notes-screen.tsx]
 
 - `allTags` collects the tags of every note once, sorted alphabetically.
-- `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The values are strings, so the drop-down shows them as labels without a `renderItem`. Selection works by item ID, and "All Notes" takes the empty string, which no tag can be because `FrontMatter` drops empty ones. The tooltip says what the drop-down is for, since it shows only the current choice.
+- `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The values are strings, so the drop-down shows them as labels without a `renderItem`. The tooltip says what the drop-down is for, since it shows only the current choice.
 - `selectedTag` is what the user chose, and `tag` is what the list uses. When the chosen tag no longer exists, for example after you edit it out of the last note that had it, `tag` falls back to all notes, and passing it as `selectedId` moves the drop-down back to "All Notes".
 - The tag and the search apply together: a note shows when it has the tag and matches the query. The search indexes each note's whole text, front matter included, so searching for a tag name also finds its notes.
-- The drop-down renders only when some note has a tag, so a folder without front matter looks as before. The search entry and the drop-down share a box, which takes over the entry's margins.
+- The drop-down renders only when some note has a tag, so a folder without front matter looks as before.
 
 ## Show tags in the preview
 
-Until now the preview rendered the whole file, so a front matter block showed as a horizontal rule above a heading made of the YAML. Now the block is a `yaml` node, and `Block` renders nothing for a node it has no case for. The editor still gets `note.text`, so the front matter stays editable.
+Now the block is a `yaml` node, and `Block` renders nothing for a node it has no case for. The editor still gets `note.text`, so the front matter stays editable.
 
 `MarkdownPreview`, in `src/preview/markdown-preview.tsx`, shows the tags above the note, or the reason they couldn't be read:
 

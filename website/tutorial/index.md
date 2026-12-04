@@ -7,9 +7,9 @@ description: "Build a Markdown notes app for Linux with React and Adwaita, then 
 <img class="result-light" src="/figures/landing-notes-preview-light.png" width="720" height="480" loading="lazy" alt="The Notes app: an Adwaita window with a list of notes on the left and a note rendered as Markdown on the right." />
 <img class="result-dark" src="/figures/landing-notes-preview-dark.png" width="720" height="480" loading="lazy" alt="The Notes app: an Adwaita window with a list of notes on the left and a note rendered as Markdown on the right." />
 
-Build **Notes**, a Markdown notes app that keeps each note as a plain file in a folder, from an empty directory, then test, translate, and package it as a Flatpak, deb, rpm, and AppImage. You will use npm packages, Node's file APIs and a worker thread, GtkSourceView (a library outside the default bindings), a GObject interface written in TypeScript, and Fast Refresh, Storybook and MCP, then prepare the app for Flathub.
+Build **Notes**, a Markdown notes app that keeps each note as a plain file in a folder, from an empty directory, then test, translate, and package it as a Flatpak, deb, rpm, and AppImage.
 
-The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). It focuses on using GTKX with libadwaita and GTK 4. You need Linux, the native development libraries, and Node.js 26.7 or later; [Getting Started](/guide/getting-started) covers installation. Notes also needs GtkSourceView 5 with its GObject introspection data, and the gettext tools.
+The tutorial assumes familiarity with [React](https://react.dev/learn) and [TypeScript](https://www.typescriptlang.org/docs/handbook/2/basic-types.html). You need Linux, the native development libraries, and Node.js 26.7 or later; [Getting Started](/guide/getting-started) covers installation. Notes also needs GtkSourceView 5 with its GObject introspection data, and the gettext tools.
 
 This tutorial uses GTKX 2.1. Keep GTKX packages on the same version; [`gtkx upgrade`](/guide/updating) moves them together. For GTKX 1.x, use the [1.6 tutorial](/v1/tutorial/), which builds a task manager.
 
@@ -46,9 +46,9 @@ cd notes
 npm run dev
 ```
 
-This opens an Adwaita window with a counter. The next chapter replaces it with the Notes window.
+This opens an Adwaita window with a counter.
 
-Leave `npm run dev` running as you work. It applies saved edits to the open window and relaunches the app when an edit needs a restart; saving `gtkx.config.ts` also regenerates the bindings. [Develop with Fast Refresh](/tutorial/fast-refresh) shows which edits keep the app's state.
+Leave `npm run dev` running as you work. It applies saved edits to the open window and relaunches the app when an edit needs a restart; saving `gtkx.config.ts` also regenerates the bindings.
 
 ## How this tutorial works
 

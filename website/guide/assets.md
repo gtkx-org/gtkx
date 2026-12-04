@@ -23,7 +23,7 @@ import schema from "../data/com.example.Tasks.gschema.xml";
 
 `?resource` bundles a file of any type, such as an image, text, JSON or a shader, and returns its GResource path; `?resource=/org/example/exact.png` selects an exact path. Convert it to a `resource://` URI only when an API requires one.
 
-GTKX derives resource paths from the configured application ID: `com.example.Tasks` becomes `/com/example/Tasks`. Overriding an application's `applicationId` prop alone does not move bundled resources; supply a matching `resourceBasePath` when using another resource tree. Production builds load their `gtkx.gresource` file automatically.
+GTKX derives resource paths from the configured application ID: `com.example.Tasks` becomes `/com/example/Tasks`. Overriding an application's `applicationId` prop alone does not move bundled resources; supply a matching `resourceBasePath` when using another resource tree.
 
 ### Icons
 
@@ -51,7 +51,7 @@ The scaffold's `src/gtkx-env.d.ts` types the queries above and stylesheet import
 
 ### Development restarts
 
-During development, changing, removing, or restoring an imported resource or icon restarts the app. Changing the imports that select those assets also restarts it, so resources from removed imports are released.
+During development, changing, removing, or restoring an imported resource or icon restarts the app.
 
 ## Read system settings schemas
 

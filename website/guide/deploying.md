@@ -5,8 +5,7 @@ description: "Package a GTKX application as a Flatpak, Debian package, RPM, or A
 # Deploying
 
 `gtkx deploy` builds your application and packages it for Linux. GTKX generates the launcher, desktop entry,
-AppStream metadata, and package manifests from `gtkx.config.ts`. Start with one package for your own
-distribution, then add other targets or a [source Flatpak build](#publishing-on-flathub).
+AppStream metadata, and package manifests from `gtkx.config.ts`.
 
 ## Configure your application
 
@@ -35,7 +34,6 @@ its exported types.
 
 The example expects an icon such as `data/icons/hicolor/scalable/apps/com.example.Tasks.svg`. A theme
 directory must contain an application icon named after `applicationId` under `hicolor/<size>/apps`.
-GTKX preserves the directory's other sizes and variants.
 
 You can also point `applicationIcon` at a single SVG, PNG, or XPM file. When the option is omitted, GTKX looks
 for exactly one `<applicationId>.svg`, `.png`, or `.xpm` in the project root. Deployment requires an icon.
@@ -71,7 +69,6 @@ for the catalog workflow.
 
 Flatpak needs `flatpak` and either `flatpak-builder` or the `org.flatpak.Builder` Flatpak. AppImage needs
 `file`. GTKX downloads and verifies `nfpm` for Debian/RPM packaging and `appimagetool` for AppImage packaging.
-The command reports missing tools with installation hints.
 
 Flatpak builds install the GNOME runtime and SDK from a remote named `flathub` in your user installation; a
 system-wide `flathub` remote is not used. Add it once:
@@ -81,7 +78,7 @@ flatpak remote-add --user --if-not-exists flathub \
     https://dl.flathub.org/repo/flathub.flatpakrepo
 ```
 
-To use a local nFPM installation, set `deploy.tools.nfpm` to an executable name such as `"nfpm"` or a path such as `"./tools/nfpm"`. Relative paths start at the project root. This skips the pinned nFPM download for Debian and RPM packages.
+To use a local nFPM installation, set `deploy.tools.nfpm` to an executable name such as `"nfpm"` or a path such as `"./tools/nfpm"`. Relative paths start at the project root.
 
 ## Preview and build
 
@@ -95,8 +92,7 @@ With pnpm, run `pnpm run deploy --target rpm --print-manifests`; `pnpm deploy` i
 
 Use `--target deb` on Debian or Ubuntu. The preview builds and stages the application, writes the generated
 metadata to `build/<arch>/metadata/` and the package manifests to `build/<arch>/targets/`, and stops before
-creating packages. It skips Node.js and packaging-tool downloads; cross-architecture addon downloads and source
-Flatpak dependency preparation may still need network access.
+creating packages.
 
 GTKX validates the desktop entry and AppStream metadata. AppStream errors and unsupported tags fail every
 target. Other AppStream warnings are fatal when source-mode Flatpak is selected, including previews.
@@ -165,10 +161,6 @@ bun dist/bundle.mjs
 deno run --allow-all dist/bundle.mjs
 ```
 
-On Node.js, GTKX runs GLib's main loop inside Node's libuv event loop. Bun and Deno have no libuv for GTKX to use,
-so a helper thread waits for GLib's file descriptors and timeouts and wakes the main thread. The main thread still
-dispatches every GLib source and runs all GTK code.
-
 ### Standalone executables with Bun
 
 `bun compile`, which Bun's canary builds provide from 1.4.6, compiles the bundle and GTKX's native addon into one executable:
@@ -233,7 +225,7 @@ const addon = require(addonPath) as { open(path: string): unknown };
 Choose a prebuild matching the deployment architecture and Node.js ABI. Import the `.node` file itself, not
 the package that loads it: `gtkx build` cannot bundle a package whose entry point requires its `.node` file
 and stops with an error naming that package, and a loader that searches its original `node_modules` directory will not find that directory after bundling.
-GTKX's own addon uses the emitted asset path in the same way. For prebuilds published as one package per
+For prebuilds published as one package per
 platform, such as `@node-rs/xxhash-linux-x64-gnu`, add that package as a dependency and import its `.node` file.
 
 Every package of one deployment contains the same build. When `deploy.architectures` or `--arch` selects more
@@ -264,8 +256,7 @@ fonts, and translations. GTKX also installs desktop integration files and licens
 not need an installed `node_modules` tree.
 
 The notices cover bundled Node.js, GTKX, and bundled JavaScript dependencies, and identify the platform
-libraries used by the application. `gtkx build` records dependency names, versions, source links, and license
-terms, so replacing or removing an installed dependency does not change the notices for an existing bundle.
+libraries used by the application.
 Dependencies with neither a license declaration nor license text remain listed with a warning.
 
 Debian packages install the notices at `/usr/share/doc/<binaryName>/copyright`. Other targets use
@@ -412,16 +403,10 @@ publish it from source.
 Install [`flatpak-node-generator`](https://github.com/flatpak/flatpak-builder-tools/blob/master/node/README.md)
 for dependency preparation, including previews. GTKX detects npm, pnpm, or yarn from the lockfile. A pnpm
 project needs a generator with `--pnpm-store-version`. Explicit pnpm pins support major versions 10, 11
-(11.3.0 or later), and 12. The `packageManager` field must include an integrity digest. For pnpm 12, which
-runs as a native binary, the manifest also vendors that binary for each architecture, with checksums read from
-the npm registry when the manifest is generated.
+(11.3.0 or later), and 12. The `packageManager` field must include an integrity digest.
 
 A Yarn 2 or later project, recognized by its `yarn.lock` format, installs with the release its `packageManager`
-field names instead of the SDK's Yarn 1, so that field is required. The manifest vendors that release, checked
-against the field's sha512 digest when it carries one, as `corepack use yarn@<version>` writes it, or against the
-checksum the npm registry publishes for `@yarnpkg/cli-dist` otherwise. The offline install follows
-flatpak-node-generator's recipe for these lockfiles: its Yarn plugin turns the vendored package tarballs into
-Yarn's cache before `yarn install --immutable`.
+field names instead of the SDK's Yarn 1, so that field is required.
 
 Keep the generated Flatpak manifest and `generated-sources.json` together, and regenerate them after dependency
 changes. When the pinned commit is in the local checkout, `generated-sources.json` comes from the lockfile

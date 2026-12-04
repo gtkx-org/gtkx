@@ -5,7 +5,7 @@ description: "Why each GTKX native addon operation stays in Rust, and how runtim
 
 # Native Ownership Boundaries
 
-This page records why each part of the addon's interface stays native and what runtime keeps in TypeScript. Read [Native Runtime](/contributing/native-runtime) first; its [Native operations](/contributing/native-runtime#export-dispositions) table lists the operations these sections refer to. The rule they apply: JavaScript binding behavior belongs in runtime, and native lifetime mechanics belong in the addon.
+Read [Native Runtime](/contributing/native-runtime) first; its [Native operations](/contributing/native-runtime#export-dispositions) table lists the operations these sections refer to. The rule they apply: JavaScript binding behavior belongs in runtime, and native lifetime mechanics belong in the addon.
 
 ## Properties and wrapper dependencies
 

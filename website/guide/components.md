@@ -5,7 +5,7 @@ description: "Render lists, tables, dropdowns, grid cells, stack pages, tabs, me
 
 # Components
 
-`@gtkx/components` renders native collections from data and render functions, managing their GTK models and factories, and shares toasts through a provider. Its `StatefulAction` declares an [action with state](/guide/actions#parameters-and-state) from a plain value. This page also covers the JSX elements these components sit beside: `GtkListBox`, tabs, grid cells, stack pages and widgets in menus.
+`@gtkx/components` renders native collections from data and render functions, managing their GTK models and factories, and shares toasts through a provider. Its `StatefulAction` declares an [action with state](/guide/actions#parameters-and-state) from a plain value.
 
 `@gtkx/components` is a separate install:
 
@@ -13,7 +13,7 @@ description: "Render lists, tables, dropdowns, grid cells, stack pages, tabs, me
 npm install @gtkx/components
 ```
 
-See the [component reference](/reference/@gtkx/components/) for props. Hooks that connect GObject state to React come from [`@gtkx/react`](/reference/@gtkx/react/).
+See the [component reference](/reference/@gtkx/components/) for props.
 
 ## List components
 
@@ -41,8 +41,6 @@ const schemes: ListItem<string, Scheme>[] = [
     <img class="result-dark" src="/figures/guide-components-list-view-dark.png" width="360" height="260" loading="lazy" alt="A window titled ListView with four task rows; Buy oat milk and Book the dentist are selected." />
     <figcaption>Captured from the <a href="#listview"><code>ListView</code> sample</a> above, with two tasks selected.</figcaption>
 </figure>
-
-The tutorial's [note list](/tutorial/the-note-editor#select-the-open-note) derives `selectedIds` from the current route.
 
 Nesting `ListItem.children` turns the same component into an acyclic tree, with `expandedIds` and `onExpandedChange` driving expansion the same way. Keep item IDs stable and unique across the collection, including nested items, since selection and expansion name rows by ID. Section IDs must be unique among sections.
 
@@ -81,7 +79,7 @@ A row's content is not the row a screen reader announces: GTK names a list row o
     <figcaption>Captured from the <a href="#columnview"><code>ColumnView</code> sample</a> above, sorted by the Name column.</figcaption>
 </figure>
 
-`ColumnView` also supports trees through `ListItem.children`, `expandedIds`, and `onExpandedChange`. The first visible column draws the expander and indentation; the other columns stay aligned at each depth. Hiding that column with `visible: false` moves the expander to the next visible column. Set `hasExpander` on a column to draw them there instead, such as the subject column of a message list whose status icons come first.
+`ColumnView` also supports trees through `ListItem.children`, `expandedIds`, and `onExpandedChange`. The first visible column draws the expander and indentation; the other columns stay aligned at each depth. Set `hasExpander` on a column to draw them there instead, such as the subject column of a message list whose status icons come first.
 
 ### DropDown
 
@@ -157,7 +155,7 @@ A JSX tab stays open while React renders it. To let the user close tabs with the
 
 ### Native tab configuration
 
-`AdwTabPage` accepts `pinned` in ordinary JSX. Updating it pins or unpins the page through its current native view. Reordering keyed JSX pages preserves the requested relative order within each pin group. Pinning a page follows libadwaita’s insertion order.
+`AdwTabPage` accepts `pinned` in ordinary JSX. Reordering keyed JSX pages preserves the requested relative order within each pin group. Pinning a page follows libadwaita’s insertion order.
 
 Both `AdwTabBar` and `AdwTabOverview` accept `extraDropTarget`, so supported drag actions and data types can follow React state:
 
@@ -181,11 +179,11 @@ import { AdwTabBar } from "@gtkx/jsx/adw";
 />
 ```
 
-Here `renameTab` updates the state the page's `title` prop comes from. Removing `extraDropTarget` disables the additional drop target. Types can be GType values or generated classes. Use explicit `null` when clearing nullable object props such as a tab's `icon`.
+Here `renameTab` updates the state the page's `title` prop comes from. Types can be GType values or generated classes. Use explicit `null` when clearing nullable object props such as a tab's `icon`.
 
 ## Grid cells
 
-GTK places a widget in a `GtkGrid` through the layout manager's child object, which GtkBuilder writes as a `<layout>` element and C code sets with `gtk_grid_attach`. Wrap each child of the grid in `GtkGridLayoutChild` and give it the cell's `column` and `row`, plus `columnSpan` or `rowSpan` to cover several cells:
+Wrap each child of the grid in `GtkGridLayoutChild` and give it the cell's `column` and `row`, plus `columnSpan` or `rowSpan` to cover several cells:
 
 <<< @/figures/guide/components-grid.tsx [src/name-grid.tsx]
 
@@ -195,11 +193,11 @@ GTK places a widget in a `GtkGrid` through the layout manager's child object, wh
     <figcaption>Captured from the <a href="#grid-cells">grid sample</a> above.</figcaption>
 </figure>
 
-The grid creates the layout child for the widget, and changing `column` or `row` moves it. A child without the wrapper sits in the first cell. Other layout managers' child objects work the same way, such as `GtkFixedLayoutChild` for a widget's `transform` inside a `GtkFixed`, which [Animations](/guide/animations#moving-widgets) animates.
+A child without the wrapper sits in the first cell. Other layout managers' child objects work the same way, such as `GtkFixedLayoutChild` for a widget's `transform` inside a `GtkFixed`, which [Animations](/guide/animations#moving-widgets) animates.
 
 ## Stack pages
 
-`GtkStack`, `AdwViewStack` and `GtkNotebook` keep a page object for each child, which holds the child's name, title and icon, or its tab label. Wrap each child in the matching page element, `GtkStackPage`, `AdwViewStackPage` or `GtkNotebookPage`, and set those properties on it. The container creates the page object when the child is added, as a grid does for its layout children:
+`GtkStack`, `AdwViewStack` and `GtkNotebook` keep a page object for each child, which holds the child's name, title and icon, or its tab label. Wrap each child in the matching page element, `GtkStackPage`, `AdwViewStackPage` or `GtkNotebookPage`, and set those properties on it:
 
 <<< @/figures/guide/components-stack.tsx [src/editor.tsx]
 
@@ -209,7 +207,7 @@ The grid creates the layout child for the widget, and changing `column` or `row`
     <figcaption>Captured from the sample above. The switcher takes its buttons from the page titles.</figcaption>
 </figure>
 
-The switcher shows a button for each page `title`. To switch pages from state instead, set `visibleChildName` to a page's `name`, as the tutorial's [Markdown preview](/tutorial/the-markdown-preview#switch-between-editor-and-preview) does. For a few peer sections with a view switcher in the header bar, the [tab navigator](/guide/navigation#tab-navigator) renders the `AdwViewStack` for you.
+To switch pages from state instead, set `visibleChildName` to a page's `name`, as the tutorial's [Markdown preview](/tutorial/the-markdown-preview#switch-between-editor-and-preview) does. For a few peer sections with a view switcher in the header bar, the [tab navigator](/guide/navigation#tab-navigator) renders the `AdwViewStack` for you.
 
 A notebook tab can show any widget, such as a label with a close button: pass it to the page's `tab` prop instead of setting `tabLabel`.
 
@@ -239,7 +237,7 @@ Render a `ToastProvider`, and wrap the window's content in `ToastOverlay` inside
     <figcaption>Captured from the sample above after clicking the button.</figcaption>
 </figure>
 
-Render `Notifications` inside an application window. Clicking the button shows a toast over the content. Use `useMarkup: false` for titles that should display literally, including user text.
+Render `Notifications` inside an application window. Use `useMarkup: false` for titles that should display literally, including user text.
 
 `show()` returns the native `Adw.Toast`. Pass `buttonLabel` and `onButtonClicked` to add an action, and `onDismissed` when cleanup depends on its dismissal. Call `dismiss()` on the returned toast to close it, or the controller's `dismissAll()` to clear the overlay.
 

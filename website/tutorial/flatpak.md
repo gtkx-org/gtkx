@@ -8,7 +8,7 @@ Give the sandboxed Notes access to its notes folder, build and lint the Flatpak,
 
 ## The notes folder in the sandbox
 
-A Flatpak runs in a sandbox that sees only the files its permissions grant. Notes reads the `Notes` folder in Documents, so grant that folder. Add a `flatpak` block to `deploy` in `gtkx.config.ts`:
+Notes reads the `Notes` folder in Documents, so grant that folder. Add a `flatpak` block to `deploy` in `gtkx.config.ts`:
 
 ```ts [gtkx.config.ts]
 flatpak: {

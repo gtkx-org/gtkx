@@ -4,17 +4,11 @@ description: "Replace the starter counter with an Adwaita window whose strings a
 
 # Create a Window
 
-Replace the starter counter with the Notes window: an Adwaita window with a header bar and an empty state. Its strings go through `t()` from the start, so translating the app later needs no changes to the components.
+Replace the starter counter with the Notes window: an Adwaita window with a header bar and an empty state.
 
 ## The project
 
-The project from [Check your setup](/tutorial/#check-your-setup) has these files to start from:
-
-- `gtkx.config.ts` holds the application ID, `dev.gtkx.Notes`, and the packaging metadata. GTKX reads it for codegen, development and builds.
-- `src/index.tsx` creates a React root without a DOM container and renders `<App />` into it. It stays the same throughout the tutorial.
-- `src/app.tsx` holds the counter. This chapter replaces it.
-
-[Project structure](/guide/getting-started#project-structure) describes the other files.
+[Project structure](/guide/getting-started#project-structure) describes the project's files.
 
 The scaffold's starter test, `tests/app.test.tsx`, looks for the counter's Increment button and imports a default export that the new `src/app.tsx` doesn't have, so `npm run typecheck` would fail. Delete it; [Test the App](/tutorial/testing) writes the app's tests.
 
@@ -30,7 +24,7 @@ Install `@gtkx/i18n`:
 npm install @gtkx/i18n
 ```
 
-`useTranslation()` from `@gtkx/i18n` returns `t`, which looks up the translation of its source string and falls back to the string itself. Until [Translate the App](/tutorial/internationalization) adds catalogs, every `t("…")` shows its source text. Pass `t` a string literal, as every chapter does, so that GTKX can extract the message; [Keep messages extractable](/guide/internationalization#keep-messages-extractable) lists the forms it reads.
+Until [Translate the App](/tutorial/internationalization) adds catalogs, every `t("…")` shows its source text. Pass `t` a string literal, as every chapter does, so that GTKX can extract the message; [Keep messages extractable](/guide/internationalization#keep-messages-extractable) lists the forms it reads.
 
 ## The application window
 
@@ -40,10 +34,10 @@ Replace `src/app.tsx`:
 
 Elements come from `@gtkx/jsx/<namespace>`, one module per library, and take the native class's properties and signals as camelCase props; [JSX Elements](/guide/jsx-elements) has the rules.
 
-- `AdwApplication` creates the application with the ID from `gtkx.config.ts` and renders its children once it activates. [The application element](/guide/application-lifecycle#the-application-element) explains when the app ends.
+- `AdwApplication` creates the application with the ID from `gtkx.config.ts` and renders its children once it activates.
 - `AdwApplicationWindow` is the main window. `widthRequest` and `heightRequest` set the smallest size it shrinks to, 360 by 294, the size the [GNOME HIG](https://developer.gnome.org/hig/guidelines/adaptive.html) asks phone-friendly apps to support. `quit()` from `@gtkx/react` unmounts the app and quits when the window closes.
 - `AdwToolbarView` places bars around its content. Its `top` slot holds an `AdwHeaderBar`, which shows the window title and the close button.
-- `AdwStatusPage` is the empty state, a [placeholder page](https://developer.gnome.org/hig/patterns/feedback/placeholders.html) with a symbolic icon, a title and a description. [List the Notes](/tutorial/the-notes-folder) shows it only while the folder has no notes.
+- `AdwStatusPage` is the empty state, a [placeholder page](https://developer.gnome.org/hig/patterns/feedback/placeholders.html) with a symbolic icon, a title and a description.
 
 ## Run it
 
