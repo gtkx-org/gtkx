@@ -22,7 +22,10 @@ import type { ReactNode, RefObject } from "react";
 type ListItem<T = unknown, I extends string = string> = {
     /**
      * Stable identifier that names the item in selection and expansion, so keep it unique across the collection.
-     * A row keeps its component state while its id stays among the same siblings.
+     * A row keeps its component state while its id stays among the same siblings, also when it moves in a flat
+     * list, grid, table or section. A tree row that moves among its siblings remounts instead, because GTK rebuilds
+     * its tree node. A reorder that moves more than about a thousand rows at once updates rows in place, and the
+     * rows that move there remount. An id repeated among siblings pairs rows by their order.
      */
     id: I;
     /** Payload handed to the cell renderer as `ListItemRenderArgs.item`. */

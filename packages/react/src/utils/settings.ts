@@ -37,7 +37,12 @@ type SettingsSchema<
     path: string | null;
     /** Kind of every key the schema declares, which types reads and writes of that key. */
     keys: K;
-    /** Value of each nick of an `enum` key, or the allowed strings of a key with `<choices>`. */
+    /**
+     * For an `enum` or `flags` key, which reads as a number, the number of each nick; for a key with `<choices>`, the
+     * allowed strings as a readonly tuple. For a `color-scheme` key with choices,
+     * `(typeof schema.values)["color-scheme"][number]` names their type and `schema.values["color-scheme"]` lists
+     * them at runtime.
+     */
     values?: V;
 };
 

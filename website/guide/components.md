@@ -46,7 +46,7 @@ const schemes: ListItem<string, Scheme>[] = [
 
 Nesting `ListItem.children` turns the same component into an acyclic tree, with `expandedIds` and `onExpandedChange` driving expansion the same way. Keep item IDs stable and unique across the collection, including nested items, since selection and expansion name rows by ID. Section IDs must be unique among sections.
 
-IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. A moved tree row, or a row in a reorder of more than about a thousand rows, remounts instead; the [`items` reference](/reference/@gtkx/components/type-aliases/ListViewProps) lists these cases.
+IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. A moved tree row, or a row in a reorder of more than about a thousand rows, remounts instead; the [`ListItem.id` reference](/reference/@gtkx/components/type-aliases/ListItem#id) lists these cases.
 
 When every item is known to be a leaf, pass `isFlat` to `ListView` or `ColumnView`. This skips tree discovery when synchronizing large collections. Leave it out when any item has children: those items would render as plain rows that never expand.
 

@@ -337,7 +337,8 @@ class Context implements Disposable {
      *
      * Every later call on the context throws. Calling it again does nothing, and on the context a
      * draw callback receives it only ends that context early, because GTKX releases it when the
-     * callback returns anyway.
+     * callback returns anyway. If a native call is still drawing with the context, for example when
+     * it is released in a callback that call invoked, the release throws and leaves the context usable.
      */
     [Symbol.dispose](): void {
         releaseHandle(getHandle(this));
@@ -652,7 +653,10 @@ class Context implements Disposable {
         cairoCopyPage(getHandle(this));
     }
 
-    /** Returns the surface the context was created for, wrapped as its concrete class. */
+    /**
+     * Returns the surface the context was created for, wrapped as its concrete class. Check
+     * `surface instanceof ImageSurface` before reading image pixels from it.
+     */
     getTarget(): Surface {
         return wrapHandle(cairoGetTarget(getHandle(this)) as ExternalObject<Handle>, Surface);
     }
@@ -872,12 +876,28 @@ class Context implements Disposable {
         return readTextExtents(extents);
     }
 
-    /** Returns a copy of the current path; `toData()` reads its segments. */
+    /**
+     * Returns a copy of the current path, which `appendPath` and bindings such as `Gsk.PathBuilder.addCairoPath`
+     * accept as is; `toData()` reads its segments.
+     */
     copyPath(): Path {
         return wrapPath(cairoCopyPath(getHandle(this)) as ExternalObject<Handle>);
     }
 
-    /** Returns a copy of the current path with curves flattened into line segments. */
+    /**
+     * Returns a copy of the current path with curves flattened into line segments, which `appendPath` and bindings
+     * such as `Gsk.PathBuilder.addCairoPath` accept as is. This turns text into a `GskPath`, for example:
+     *
+     * ```ts
+     * import * as Gsk from "@gtkx/gi/gsk";
+     * import * as PangoCairo from "@gtkx/gi/pangocairo";
+     *
+     * PangoCairo.layoutPath(cr, layout);
+     * const builder = Gsk.PathBuilder.new();
+     * builder.addCairoPath(cr.copyPathFlat());
+     * const textPath = builder.toPath();
+     * ```
+     */
     copyPathFlat(): Path {
         return wrapPath(cairoCopyPathFlat(getHandle(this)) as ExternalObject<Handle>);
     }

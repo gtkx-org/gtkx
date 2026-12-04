@@ -21,7 +21,12 @@ type UserEventOptions = {
 type UserEvent = {
     /** Creates an instance with shared keyboard and pointer state. */
     setup: (options?: UserEventOptions) => UserEvent;
-    /** Activates or presses and releases a widget. */
+    /**
+     * Activates or presses and releases a widget. The click reaches GTK's own pointer handling of a widget only where
+     * `@gtkx/testing` knows its outcome, as for buttons, rows and tabs. A click on a color swatch or a completion
+     * proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a proposal with
+     * the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is not an error.
+     */
     click: (widget: Gtk.Accessible) => Promise<void>;
     /** Delivers a double-click gesture. */
     dblClick: (widget: Gtk.Accessible) => Promise<void>;
@@ -58,9 +63,17 @@ type UserEvent = {
         widget: Gtk.Accessible,
         ...args: Parameters<typeof paste> extends [Gtk.Widget, ...infer Args] ? Args : never
     ) => Promise<void>;
-    /** Selects positions without activating them. */
+    /**
+     * Selects positions without activating them. It takes positions rather than option values or labels, because
+     * GTK drop-downs, lists and grids have no option values: `selectOptions(dropDown, 2)` selects the third item, and
+     * an array selects several positions in a multiple-selection list. A position past the last item rejects with the
+     * range of valid positions, an option label rejects too, and neither changes the selection.
+     */
     selectOptions: typeof selectOptions;
-    /** Unselects positions without activating them. */
+    /**
+     * Unselects positions without activating them. It takes positions as `selectOptions` does, and a position past
+     * the last item or an option label rejects without changing the selection.
+     */
     deselectOptions: typeof deselectOptions;
     /** Emits a motion `enter` on the widget, adding a motion controller when it has none. */
     hover: (
@@ -125,15 +138,43 @@ type UserEvent = {
         ...args: Parameters<typeof scroll> extends [Gtk.Widget, ...infer Args] ? Args : never
     ) => Promise<void>;
     /**
-     * Sends a key sequence through GTK's propagation chain, to the given widget or, without one, to the focused widget
-     * of the active window. A given widget that can take focus, or passes it to a child as a menu button does to its
-     * button, is focused first unless the focus is already inside it.
+     * Sends a key sequence through GTK's propagation chain. With a widget, the keys go to the focused widget inside
+     * it, or to the widget itself. A given widget that can take focus, or passes it to a child as a menu button does
+     * to its button, is focused first unless the focus is already inside it, as a user would before typing. Without a
+     * widget, the keys go to the focused widget of the active window, as in Testing Library, or to the window itself
+     * while its focus widget is not on screen.
+     *
+     * Keys go through GTK's key bindings and key controllers, including the ones GTK's own widgets add, so `{Space}`
+     * or `{Enter}` selects a swatch in a `GtkColorChooserWidget`. Keys no widget handles reach the window's bindings,
+     * so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys move focus. Key controllers the app adds always receive the
+     * keys. As in Testing Library, input that nothing handles is not an error.
+     *
+     * Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
+     *
+     * - GtkSourceView's own key handling, such as auto-indent and bracket completion. Keys in a `GtkSourceView`
+     *   behave as in a plain `GtkTextView`, except that its completion list takes them while it shows: arrow keys
+     *   move the selection, `{Enter}` chooses the selected proposal and `{Escape}` hides the list.
+     * - The key capture of a `GtkSearchEntry` or `GtkSearchBar` that has a key capture widget.
+     * - A file chooser's key forwarding.
+     * - The interactive search of the deprecated `GtkTreeView`.
+     * - A WebKit web view.
      */
     keyboard: {
         (input: string): Promise<void>;
         (widget: Gtk.Accessible, input: string): Promise<void>;
     };
-    /** Applies a pointer token, such as `[MouseLeft]` or `[MouseRight>]`, while preserving held-button state. */
+    /**
+     * Applies a pointer token, such as `[MouseLeft]` or `[MouseRight>]`, while preserving held-button state. It takes
+     * Testing Library's [button tokens](https://testing-library.com/docs/user-event/pointer). `[MouseLeft]` clicks the
+     * widget as `click` does, and `[MouseRight]` and `[MouseMiddle]` press and release the other buttons for the click
+     * gestures on the widget and its ancestors that listen for them, so `pointer(cell, "[MouseRight]")` opens a
+     * context menu that a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` shows. A trailing `>` only presses a
+     * button, as in `[MouseRight>]`, and a leading `/` releases it.
+     *
+     * A gesture's handlers read the pressed button with `getCurrentButton()` and the held modifiers with
+     * `getCurrentEventState()`. No real pointer event exists, so `getCurrentEvent()` returns `null`: port upstream
+     * code that reads the button from the event, such as `event.get_button()`, to `getCurrentButton()`.
+     */
     pointer: (widget: Gtk.Accessible, input: PointerInput) => Promise<void>;
 };
 
