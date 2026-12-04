@@ -14,13 +14,13 @@ This section follows `main` and is shared across documentation versions. To buil
 | Task                                                       | Start here                                                               |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------ |
 | Find the layer responsible for a bug                       | [Architecture](/contributing/architecture#finding-the-responsible-layer) |
-| Find a package, example, or dependency                     | [Tech Stack](/contributing/tech-stack)                                   |
+| Find a package, example, tool, or dependency               | [Architecture](/contributing/architecture#packages)                      |
 | Change generated bindings or JSX                           | [Code Generation](/contributing/code-generation)                         |
 | Investigate calls, ownership, callbacks, or the event loop | [Native Runtime](/contributing/native-runtime)                           |
 | Change props, child placement, signals, or presentation    | [React Renderer](/contributing/react-renderer)                           |
 | Choose and run checks                                      | [Testing](/contributing/testing)                                         |
-| Edit the website or promote documentation                  | [Maintaining Documentation](/contributing/documentation)                 |
-| Prepare and publish a release                              | [Publishing Releases](/contributing/releases)                            |
+| Edit the website                                           | [Maintaining Documentation](/contributing/documentation)                 |
+| Prepare and publish a release, or promote documentation    | [Publishing Releases](/contributing/releases)                            |
 
 ## Work with the project
 

@@ -4,10 +4,6 @@ Start with [Development Setup](https://gtkx.dev/contributing/development) to bui
 
 Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report conduct concerns to eugeniodepalo@gmail.com.
 
-## Set up the workspace
-
-The workspace needs Linux, Node.js 26.7 or later, pnpm, the pinned Rust toolchains, and native development libraries. Follow [Development Setup](https://gtkx.dev/contributing/development) for prerequisites, cloning, building, and running examples. [The CI setup action](.github/actions/setup-ci/action.yml) installs the complete CI environment.
-
 ## Submit a focused change
 
 Use a short imperative commit subject of at most ten words. CI's `Verify workspace` check builds, tests, typechecks, and lints the affected projects; [Testing](https://gtkx.dev/contributing/testing#ci-verification-and-failure-reproduction) describes what it runs and how to reproduce a failing target. `pnpm build` emits JavaScript and declarations without checking types, so run a project's `typecheck` target to catch type errors before CI does.
@@ -32,19 +28,7 @@ Choose `major` for a breaking change, `minor` for a feature, or `patch` for a fi
 
 Documentation, repository tests, benchmarks, test configuration, Nx targets, private native implementation, and files outside published packages need no plan. Other shipped source, application templates (including their tests), package manifests, and package build logic remain checked.
 
-PR CI runs `nx release plan:check` against the PR commit range using only plans added or updated by that PR. Bot pull requests and the repository's `release/next` PR are exempt; release preparation consumes the existing plans. The exclusions live in `release.versionPlans.ignorePatternsForPlanCheck` in `nx.json`.
-
-## Publish a release
-
-Maintainers follow [Publishing Releases](https://gtkx.dev/contributing/releases) to prepare, review, tag, publish, and retry a release.
-
-## Documentation and examples
-
-[Maintaining Documentation](https://gtkx.dev/contributing/documentation) covers the website workflow. Examples demonstrate application development; retain example tests only when they teach testing. Framework regression coverage belongs in package integration suites. The Storybook example demonstrates `composeStories`, and `tutorial` consumes registry packages outside the workspace. Run its application tests from the tutorial directory.
-
-### Documentation versions
-
-Version manifests, pinned references, and promotion procedures live in [Maintaining Documentation](https://gtkx.dev/contributing/documentation#documentation-versions).
+CI fails a pull request that changes checked files without adding or updating a plan.
 
 ## Get help
 

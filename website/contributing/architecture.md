@@ -132,6 +132,8 @@ A controlled prop and a native widget property represent the same application st
 
 ## Tools
 
+GTKX is built from these languages and runtimes:
+
 | Technology                      | Role in GTKX                                                                                                                                                    |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TypeScript 7                    | Native compiler for workspace builds, typechecking, and CLI consumer checks. TypeScript 6 supplies the compiler API to code generation, Vue tooling, and tests. |
