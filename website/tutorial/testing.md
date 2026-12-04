@@ -35,7 +35,7 @@ And `tests/fixtures/Reading list.md`:
 
 ## Find widgets by role and name
 
-Create `tests/notes.test.tsx` with the suite below. It covers each feature from the earlier chapters, one test per workflow; the rest of this chapter explains how its tests work.
+Create `tests/notes.test.tsx` with the suite below.
 
 ::: details The complete `tests/notes.test.tsx`
 
@@ -61,7 +61,6 @@ describe("Notes", () => {
 
 - `render` with `container: rootElement` renders `App` as `src/index.tsx` does, with its application element and window, instead of inside a test window. See [Rendering a component](/guide/testing#rendering-a-component).
 - `screen` searches every open window, including dialogs and popovers. Queries take a `Gtk.AccessibleRole` and an accessible name: the names that earlier chapters gave the rows (the note's name), the editor (Note text) and the search entry (Search Notes). An icon button has no label, so its tooltip names it, as in `{ name: "Note Menu" }`. See [Finding widgets](/guide/testing#finding-widgets).
-- `findBy` and `findAllBy` queries wait for the widget to appear, here for the notes to load. `getBy` queries expect the widget to be there already, and `queryBy` queries return `null` when it isn't, to check that something is gone.
 - `toHaveAccessibleName`, `toBeVisible` and the other widget matchers are available once the file imports `@gtkx/testing`. See [Assertions and debugging](/guide/testing#assertions-and-debugging).
 
 The `as` option in `openNote` keeps only a `Gtk.TextView` and types the result as one, so `editorText` can read its buffer.
@@ -87,10 +86,7 @@ it("saves what is typed to the note's file", async () => {
 
 - `userEvent` helpers act as a user does and wait until React has applied the result. Await each one. See [Interacting and waiting](/guide/testing#interacting-and-waiting).
 - The app saves 400 milliseconds after the last edit, so `waitFor` retries the assertion until the file has the new text, for up to a second.
-- "shows notes added and removed outside the app" and "reloads an open note changed outside the app" write and delete files with `node:fs` and wait for the list and the editor to follow, which tests the file watching from [Save and Watch Files](/tutorial/saving-and-watching).
-- "keeps search results in step with the notes" searches, then rewrites and adds notes from outside, and waits for the list to show the new matches, which tests that the worker's index follows the notes from [Search in a Worker](/tutorial/search-in-a-worker).
 - "moves a note to the trash and undoes it" finds the moved file under `Trash/files` in the temporary `XDG_DATA_HOME`.
-- "takes another program's change over edits still waiting to be saved" writes the file right after typing, before the save's delay runs out, and expects the toast and the editor to show the other program's text.
 - "says the folder can't be read when it loses read permission while open" and "leaves out a note it can't read until the note can be read again" take read permission away with `chmodSync` while the app runs and expect the folder's error page or a toast, not a crash.
 - "says when a note can't be saved" makes the folder read-only with `chmodSync` and waits for the error toast. A read-only file isn't enough, because write-file-atomic replaces the file instead of writing into it. Vitest's [`onTestFinished`](https://vitest.dev/api/#ontestfinished) makes the folder writable again, so the setup can delete it before the next test.
 
@@ -106,15 +102,11 @@ await act(() => {
 });
 ```
 
-`act` applies the updates before the test continues; without it, React warns that an update was not wrapped in `act(...)`. The test then checks that the window it started with now lists the other folder, and that Preferences stayed open. Last, it closes Preferences with Escape, since the list takes no keys behind a modal dialog, and presses F2. No note is open in the new folder, so Rename must stay unavailable. A dialog would appear asynchronously, so the test waits for one with `findByRole` and expects the query to reject.
-
-"says when the notes folder can't be opened, until another one is chosen" points `folder` at a file before rendering and finds Can’t Open Folder. It then writes the readable folder inside `act` and expects its notes in place of the error.
-
-"restores a trashed note into its own folder after a switch" switches folders the same way while the Undo toast still shows. Undo must write the note back to the first folder and leave the second folder's list alone, and switching back must list the note again.
+`act` applies the updates before the test continues; without it, React warns that an update was not wrapped in `act(...)`.
 
 ## Type into the editor
 
-"completes a link to another note after [[" tests the completion provider from [Complete Note Links](/tutorial/note-links). `userEvent.type(editor, "[[read")` inserts one character per edit, as typing does, so GtkSourceView sees the second `[` and opens its popup. `read` narrows the popup to Reading list. The popup belongs to the editor, so `within(editor)` waits for the proposal there and not for the Reading list row in the sidebar. `selectOnShow` has selected it, and while the popup shows, the keys that `keyboard` sends go to its list (see [Keyboard](/guide/testing#keyboard)), so `{Enter}` inserts the link as it does for a user. The test then finds the link in the editor and in the file.
+"completes a link to another note after [[" tests the completion provider from [Complete Note Links](/tutorial/note-links). `userEvent.type(editor, "[[read")` inserts one character per edit, as typing does, so GtkSourceView sees the second `[` and opens its popup. The popup belongs to the editor, so `within(editor)` waits for the proposal there and not for the Reading list row in the sidebar. `selectOnShow` has selected it, and while the popup shows, the keys that `keyboard` sends go to its list (see [Keyboard](/guide/testing#keyboard)), so `{Enter}` inserts the link as it does for a user.
 
 ## Test the stories
 
@@ -134,7 +126,7 @@ The tests run in a private headless display and session bus, which need Sway and
 npm test
 ```
 
-Each test starts from the fixtures and the default settings, so any test also runs on its own. To run only the tests whose names contain "trash":
+To run only the tests whose names contain "trash":
 
 ```bash
 npx vitest run -t trash

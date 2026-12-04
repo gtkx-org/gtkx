@@ -14,7 +14,7 @@ The scaffold's `deploy` block holds placeholders. Replace it with Notes' own met
 
 <<< @/figures/tutorial/packaging/gtkx.config.ts{9-10,12-14,16-45} [gtkx.config.ts]
 
-`name`, `genericName`, `summary`, `keywords` and `categories` go into the desktop entry; the categories come from the freedesktop [category registry](https://specifications.freedesktop.org/menu-spec/latest/category-registry.html). The description paragraphs, `urls`, `screenshots`, `releases` and the `branding` colors are for software centers. List each new version in `releases`, newest first, with its notes. Without the list, GTKX writes a single release for the current version, dated the day of the build.
+`name`, `genericName`, `summary`, `keywords` and `categories` go into the desktop entry; the categories come from the freedesktop [category registry](https://specifications.freedesktop.org/menu-spec/latest/category-registry.html). The description paragraphs, `urls`, `screenshots`, `releases` and the `branding` colors are for software centers. List each new version in `releases`, newest first, with its notes.
 
 `isDbusActivatable` makes the launcher start Notes through the session bus instead of running its command, and GTKX installs the D-Bus service file this needs. `targets` lists the formats `npm run deploy` builds. The RPM package already requires GtkSourceView's shared library, which RPM resolves to whichever package ships it. A Debian package can depend only on package names, so `depends.deb` names the one that ships the library. Without it, the `.deb` installs on a system that lacks GtkSourceView and Notes fails to start; see [Runtime and library requirements](/guide/deploying#runtime-and-library-requirements).
 

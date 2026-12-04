@@ -6,7 +6,7 @@ description: "Let an AI coding agent inspect and drive the running app through t
 
 Connect an AI coding agent to the running app through the GTKX MCP server, and let it inspect the widget tree and take screenshots.
 
-An agent that edits the app's code sees only the source, not the window it produces. The GTKX MCP server, a [Model Context Protocol](https://modelcontextprotocol.io/docs/learn/server-concepts) server, connects the agent to the app that `npm run dev` runs: it finds widgets, reads their state, clicks and types, and captures the window. [App Inspection (MCP)](/guide/mcp) covers it in full.
+The GTKX MCP server, a [Model Context Protocol](https://modelcontextprotocol.io/docs/learn/server-concepts) server, connects the agent to the app that `npm run dev` runs: it finds widgets, reads their state, clicks and types, and captures the window. [App Inspection (MCP)](/guide/mcp) covers it in full.
 
 ## Connect an agent
 

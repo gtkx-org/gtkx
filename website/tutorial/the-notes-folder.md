@@ -4,7 +4,7 @@ description: "Read Markdown files from a folder with Node's file APIs and list t
 
 # List the Notes
 
-Read the `.md` files in the notes folder with Node's `fs/promises` and list them, newest first, in a GTK list view. Each note is a plain file, so any editor or sync tool can change it.
+Read the `.md` files in the notes folder with Node's `fs/promises` and list them, newest first, in a GTK list view.
 
 ## Find the notes folder
 
@@ -12,9 +12,9 @@ Notes keeps its files in a `Notes` folder inside the user's Documents folder:
 
 <<< @/figures/tutorial/the-notes-folder/src/notes/files.ts [src/notes/files.ts]
 
-[`GLib.getUserSpecialDir`](https://docs.gtk.org/glib/func.get_user_special_dir.html) returns the Documents folder set in `user-dirs.dirs`, which the desktop may have localized or moved, or `null` when there is none; Notes then uses the home folder. `@gtkx/gi/glib` holds the GLib bindings, generated like the elements in `@gtkx/jsx`.
+[`GLib.getUserSpecialDir`](https://docs.gtk.org/glib/func.get_user_special_dir.html) returns the Documents folder set in `user-dirs.dirs`, which the desktop may have localized or moved, or `null` when there is none; Notes then uses the home folder.
 
-The rest is ordinary Node.js code, since a GTKX app is a Node.js program ([Why Node.js](/guide/why-gtkx#why-node-js)). `readNotes` creates the folder on first launch, keeps the visible `.md` files, and reads them in parallel. `readNote` calls `stat` before reading a file, which gives its modification time and skips anything that isn't a file, such as a folder named `something.md`.
+`readNotes` creates the folder on first launch, keeps the visible `.md` files, and reads them in parallel. `readNote` calls `stat` before reading a file, which gives its modification time and skips anything that isn't a file, such as a folder named `something.md`.
 
 ## Read the notes
 
@@ -22,11 +22,11 @@ A `Note` is the file's name without `.md`, its text, its modification time in mi
 
 <<< @/figures/tutorial/the-notes-folder/src/notes/note.ts [src/notes/note.ts]
 
-The excerpt is the first line that is neither empty nor a heading, as written, so Markdown such as `**bold**` shows its asterisks. [Render the Preview](/tutorial/the-markdown-preview) parses the Markdown and takes the excerpt from the parsed text instead.
+The excerpt is the first line that is neither empty nor a heading, as written, so Markdown such as `**bold**` shows its asterisks.
 
 ## Share the notes
 
-The list, and later the editor and search, need the same notes. Install [Zustand](https://zustand.docs.pmnd.rs/learn/getting-started/introduction), a store library whose stores are hooks that any component can read, with no provider around them:
+Install [Zustand](https://zustand.docs.pmnd.rs/learn/getting-started/introduction), a store library whose stores are hooks that any component can read, with no provider around them:
 
 ```bash
 npm install zustand
@@ -55,8 +55,7 @@ npm install react-error-boundary
 
 - `FolderBoundary` renders its children only once the store has opened `folder`. The effect that opens it runs after the first render, so until then there is no read to wait for, and the boundary shows `FolderLoading` itself.
 - `Suspense` shows `FolderLoading`, a spinner under a header bar, while the folder is read.
-- `ErrorBoundary` catches the error that `use` throws and shows `FolderError` in place of its children. Reading fails when the path names a file rather than a folder, or a folder you aren't allowed to read. [Save and Watch Files](/tutorial/saving-and-watching#watch-the-folder) sends failures that happen while the folder is open here too. `getErrorMessage` from react-error-boundary gives the error's message, which says why.
-- Both fallbacks fill the window, so each brings its own header bar, with the window's title and close button.
+- `ErrorBoundary` catches the error that `use` throws and shows `FolderError` in place of its children. Reading fails when the path names a file rather than a folder, or a folder you aren't allowed to read. `getErrorMessage` from react-error-boundary gives the error's message, which says why.
 
 ## List the notes
 
@@ -72,14 +71,14 @@ The notes screen reads the notes with `useNotes`, so it renders only once the fo
 
 - `ListView` takes `items` as `{ id, value }` pairs and a `renderItem` for each row. The note's name is its ID, which is unique within a folder. [List components](/guide/components#list-components) covers selection and how IDs keep rows' state.
 - `isFlat` says no item has children, so the list skips looking for a tree.
-- GTK names a list row from its own accessible label, not from its content, so `rowProps` labels each row with the note's name. Screen readers announce it, and [Test the App](/tutorial/testing) finds rows by it.
+- GTK names a list row from its own accessible label, not from its content, so `rowProps` labels each row with the note's name.
 - The `navigation-sidebar` style class gives the rows Adwaita's sidebar look, and the `heading`, `dimmed` and `caption` classes style the labels; see [Style classes](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html). Both labels end in an ellipsis when the window is too narrow, and the scrolled window never scrolls sideways.
 
 The app opens the notes folder and shows the screen, inside `FolderBoundary`, in place of the status page:
 
 <<< @/figures/tutorial/the-notes-folder/src/app.tsx{9-13,17-20,30-34} [src/app.tsx]
 
-Reading the folder is a side effect, so `App` opens it in an effect, which React runs once the window has mounted. The effect returns the function `open` returned, so React closes the folder when the app unmounts; see [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects). Actions keep their identity for as long as the store exists, so listing `open` as a dependency doesn't reopen the folder when the app renders again.
+The effect returns the function `open` returned, so React closes the folder when the app unmounts; see [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects).
 
 ## Run it
 
