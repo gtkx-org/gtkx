@@ -65,17 +65,17 @@ The toggle button that sets `preview` belongs in the note's header bar, which th
 
 ## Follow links
 
-Website relaunch links to another note with `[kickoff](<Meeting notes.md>)`. A link like that should open the note in the app. `src/notes/files.ts` gains `linkedNoteName`, which turns a link into a note name:
+A link to another note, such as `[kickoff](<Meeting notes.md>)` in Website relaunch, should open that note. `src/notes/files.ts` gains `linkedNoteName`, which turns a link into a note name:
 
 <<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31} [src/notes/files.ts]
 
-`linkedNoteName` accepts a relative link, one without a scheme such as `https:` ([`GLib.Uri.peekScheme`](https://docs.gtk.org/glib/type_func.Uri.peek_scheme.html)), to a visible `.md` file in the notes folder, and decodes escapes such as `%20` with [`GLib.Uri.unescapeString`](https://docs.gtk.org/glib/type_func.Uri.unescape_string.html). Any other link gives `null`, including one into another folder or one that escapes a `/`.
+`linkedNoteName` accepts only a relative link, one without a scheme ([`GLib.Uri.peekScheme`](https://docs.gtk.org/glib/type_func.Uri.peek_scheme.html)), to a visible `.md` file in the notes folder, and decodes escapes such as `%20` with [`GLib.Uri.unescapeString`](https://docs.gtk.org/glib/type_func.Uri.unescape_string.html). Any other link gives `null`, including one that escapes a `/`.
 
-`openLinkedNote` in the note screen above navigates to the linked note and returns `true`, which tells the label the link is handled. For any other link it returns `false`, and the label's default handler for [`activate-link`](https://docs.gtk.org/gtk4/signal.Label.activate-link.html) opens it in the app the system uses for it, such as the web browser. A link to a note the folder doesn't have shows Note Not Found.
+`openLinkedNote` in the note screen above navigates to the linked note and returns `true`, which tells the label the link is handled. For any other link it returns `false`, and the label's default handler for [`activate-link`](https://docs.gtk.org/gtk4/signal.Label.activate-link.html) opens it in the system's app for it, such as the web browser. A link to a note the folder doesn't have shows Note Not Found.
 
 ## Restyle it while it runs
 
-`npm run dev` applies each saved component to the open window with Fast Refresh. React state, such as the open note, and the widgets the edit didn't change, such as the editor with its cursor and undo history, stay as they were, and the refreshed components' effects run again. [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists the edits that restart the app instead.
+`npm run dev` applies each saved component to the open window with Fast Refresh: React state, such as the open note, and the widgets the edit didn't change stay as they were, and the refreshed components' effects run again. [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists the edits that restart the app.
 
 Open a note with a quote and a code block. If your folder has none, save this as `Meeting notes.md` in it:
 
@@ -113,7 +113,7 @@ Open a note and press the eye button in its header bar: the note shows as headin
     <figcaption>Captured from <a href="#switch-between-editor-and-preview"><code>src/app.tsx</code></a> above, after opening Website relaunch and turning on the preview.</figcaption>
 </figure>
 
-With Meeting notes open in the preview, save each change to `markdown-preview.tsx`: the code block moves into a card, the quote gets its bar, and the note stays open.
+Save each change to `markdown-preview.tsx` with Meeting notes in the preview: the code block moves into a card, the quote gets its bar, and the note stays open.
 
 <figure class="result">
     <WindowClip name="tutorial-fast-refresh" :width="720" :height="480" alt="The Notes window showing Meeting notes as a rendered preview while two edits are saved: the code block moves into a card, then the quote gets a bar beside it." />

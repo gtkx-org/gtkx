@@ -54,7 +54,7 @@ To let an AI coding agent inspect the running app, see [App Inspection (MCP)](/g
 
 ## How this tutorial works
 
-Follow the chapters in order: each builds on every one before it, leaves the app runnable, and ends with **Run it** checks to try in the running app. Build Notes ends with a working app, and you can stop there or after any later chapter.
+Follow the chapters in order: each builds on every one before it, leaves the app runnable, and ends with **Run it** checks. Build Notes ends with a working app, and you can stop there or after any later chapter.
 
 | Group                                                  | What you build                                                         |
 | ------------------------------------------------------ | ---------------------------------------------------------------------- |
@@ -66,4 +66,4 @@ Examples you apply are titled with their file. Most show the whole file: create 
 
 Commit your project with its lockfile after each chapter's **Run it** checks pass, so `git diff` shows the next chapter's changes.
 
-The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial) is a reference for the complete app. It includes later features, so copy only the change a chapter describes when following along.
+The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial) is a reference for the complete app. It includes later features, so copy only what each chapter describes.

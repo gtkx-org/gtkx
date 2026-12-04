@@ -18,7 +18,7 @@ The worker, in a new file `src/search/search-worker.ts`, holds the index and ans
 
 <<< @/figures/tutorial/search-in-a-worker/src/search/search-worker.ts [src/search/search-worker.ts]
 
-- `searchFunctions` holds the functions the main thread can call. `update` takes the notes that changed and the names of those that were removed, and adds, replaces or drops them in the index. `search` returns the names of the notes that match the query.
+- `searchFunctions` holds the functions the main thread can call: `update` adds, replaces or drops notes in the index, and `search` returns the names of the notes that match a query.
 - `createBirpc` runs each call that arrives through `parentPort` and posts back its result or error. `SearchFunctions` exports the functions' type for the main thread.
 - The options make the note name the document ID, since file names are unique, and let "kick" and "kikoff" find "kickoff"; see MiniSearch's [search options](https://lucaong.github.io/minisearch/types/MiniSearch.SearchOptions.html).
 
@@ -30,9 +30,9 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 <<< @/figures/tutorial/search-in-a-worker/src/search/use-search-worker.ts [src/search/use-search-worker.ts]
 
-- The first effect starts a worker when the screen mounts and terminates it when the screen unmounts. `createBirpc` connects to the worker's messages through `post`, `on` and `off`, and returns an `rpc` whose `update` and `search` post a call and return a promise of the answer.
-- `createBirpc<SearchFunctions>` types those calls from the worker's functions. The file imports `SearchFunctions` with `import type`, which is removed when the file is compiled, so the main thread never loads the worker's module.
-- `indexed` keeps the text last sent for each note. The second effect runs whenever the notes or the query change: it sends only the notes whose text differs and the names that disappeared, so after a save the worker re-indexes one note rather than the folder, and then it searches if the query isn't empty.
+- The first effect starts a worker when the screen mounts and terminates it on unmount. `createBirpc` connects to its messages through `post`, `on` and `off`, and returns an `rpc` whose `update` and `search` return a promise of the answer.
+- `createBirpc<SearchFunctions>` types those calls. `import type` brings in only the type, which compilation removes, so the main thread never loads the worker's module.
+- The second effect runs whenever the notes or the query change. It sends only the notes whose text differs from `indexed`, the text last sent, and the names that disappeared, so a save re-indexes one note, then it searches if the query isn't empty.
 - The hook returns the set of matching names, or `null` while the query is empty, which means "show every note". The effect's cleanup sets `latest` to `false`, so an answer that arrives after the query or the notes changed is dropped.
 - When a call fails, such as after the worker throws, `fail` stops using the worker, shows every note again, and shows a toast that search stopped working.
 
