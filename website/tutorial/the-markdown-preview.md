@@ -52,14 +52,14 @@ The note screen, `src/screens/note-screen.tsx`, puts the editor and the preview 
 
 <<< @/figures/tutorial/the-markdown-preview/src/screens/note-screen.tsx{1,4,8,10,12-16,23-31,43-57} [src/screens/note-screen.tsx]
 
-- Each child sits in a [`GtkStackPage`](/guide/components#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`. The crossfade animates the switch.
+- Each child sits in a [`GtkStackPage`](/guide/jsx-elements#stack-pages), the object the stack keeps for it, and `visibleChildName` shows the page with that `name`. The crossfade animates the switch.
 - Both pages stay mounted, so the editor keeps its cursor and undo history while the preview shows, and the preview follows every edit.
 
 The toggle button that sets `preview` belongs in the note's header bar, which the navigator builds from the screen's `options`, so the state lives in `NoteNavigation`, in `src/app.tsx`:
 
 <<< @/figures/tutorial/the-markdown-preview/src/app.tsx{8,11,24,86-93,95-97} [src/app.tsx]
 
-- `headerEnd` puts the button at the end of the content pane's header bar; [Headers](/guide/navigation#headers) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#the-jsx-prop-model).
+- `headerEnd` puts the button at the end of the content pane's header bar; [Headers](/guide/navigation#headers) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications).
 - The `Note` screen takes a function as its child instead of `component`, so it can pass `preview` along with the navigator's props; see React Navigation's [Passing additional data](https://reactnavigation.org/docs/hello-react-navigation#passing-additional-data).
 - The state outlives each note, so the preview stays on when another note opens.
 

@@ -22,7 +22,7 @@ GtkSourceView calls `vfuncIsTrigger` when you type a character that can't be par
 
 `proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts for the query, such as Reading list for `rdl`, closest match first.
 
-GtkSourceView requests proposals asynchronously: it calls `vfuncPopulateAsync` with a callback, and `vfuncPopulateFinish` once the callback runs. The names are already in memory, so `vfuncPopulateAsync` completes a [`Gio.Task`](https://docs.gtk.org/gio/class.Task.html) at once. The task's `returnValue` takes the model in a `GObject.Value` initialized for `Gio.ListStore`, as [Passing a GValue](/guide/native-values#passing-a-gvalue) describes.
+GtkSourceView requests proposals asynchronously: it calls `vfuncPopulateAsync` with a callback, and `vfuncPopulateFinish` once the callback runs. The names are already in memory, so `vfuncPopulateAsync` completes a [`Gio.Task`](https://docs.gtk.org/gio/class.Task.html) at once. The task's `returnValue` takes the model in a `GObject.Value` initialized for `Gio.ListStore`, as [Passing a GValue](/guide/calling-native-apis#passing-a-gvalue) describes.
 
 As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and the provider replaces its contents with the proposals for the longer query.
 

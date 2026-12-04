@@ -62,7 +62,7 @@ The list now selects a row, and the selection follows the route:
 <<< @/figures/tutorial/the-note-editor/src/screens/notes-screen.tsx{7-8,35-37,40,48,61-67} [src/screens/notes-screen.tsx]
 
 - `selectedIds` holds the open note's name, so the highlighted row matches the content pane however the note was opened.
-- `onSelectionChanged` reports the row the user picks, and `navigate` opens that note. In a split view, `navigate` replaces the open note rather than stacking another page above it; see [Split view navigator](/guide/navigation#split-view-navigator).
+- `onSelectionChanged` reports the row the user picks, and `navigate` opens that note. In a split view, `navigate` replaces the open note rather than stacking another page above it; see [Split view navigator](/guide/split-view-navigator).
 - The empty state's `compact` style class fits the status page into the narrow sidebar, as libadwaita's [`AdwStatusPage`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.StatusPage.html) recommends.
 
 ## The editor
@@ -71,7 +71,7 @@ The editor shows a note's text in a [`GtkSourceView`](https://gnome.pages.gitlab
 
 <<< @/figures/tutorial/the-note-editor/src/editor/note-editor.tsx [src/editor/note-editor.tsx]
 
-- The view's `buffer` prop takes a `GtkSourceBuffer` element, which holds the text, its language and its colors. Object properties accept elements, as [The JSX prop model](/guide/jsx-elements#the-jsx-prop-model) describes.
+- The view's `buffer` prop takes a `GtkSourceBuffer` element, which holds the text, its language and its colors. Object properties accept elements, as [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications) describes.
 - `getLanguage("markdown")` loads GtkSourceView's Markdown definition once, when the module loads.
 - GtkSourceView includes `Adwaita` and `Adwaita-dark` style schemes, which match the app's light and dark styles. `useProperty` follows the style manager's `dark` property and re-renders when it changes, so the buffer switches scheme with the system; see [Following a property](/guide/native-state#following-a-property).
 - `accessibleLabel` names the text view for screen readers.
