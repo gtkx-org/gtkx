@@ -42,7 +42,6 @@ const guideGroups: DocumentationGroup[] = [
         items: [
             { text: "Getting Started", path: GUIDE_ROOT },
             { text: "Why GTKX", path: "guide/why-gtkx" },
-            { text: "Tutorial", path: TUTORIAL_ROOT },
         ],
     },
     {
