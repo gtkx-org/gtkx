@@ -4,7 +4,7 @@ description: "Parse Markdown with an npm package and render the syntax tree as n
 
 # Render the Preview
 
-Parse each note with `mdast-util-from-markdown` and render its syntax tree as GTK widgets, so the preview is native text that follows the system style.
+Parse each note with `mdast-util-from-markdown` and render its syntax tree as GTK widgets, so the preview is native text that follows the system style, then restyle it while the app runs.
 
 ## Parse Markdown
 
@@ -65,15 +65,41 @@ The toggle button that sets `preview` belongs in the note's header bar, which th
 
 ## Follow links
 
-Website relaunch links to another note with `[kickoff](<Meeting notes.md>)`. A link like that should open the note in the app. `src/notes/files.ts` gains `linkedNoteName`, which turns a link into a note name:
+A link to another note, such as `[kickoff](<Meeting notes.md>)` in Website relaunch, should open that note. `src/notes/files.ts` gains `linkedNoteName`, which turns a link into a note name:
 
 <<< @/figures/tutorial/the-markdown-preview/src/notes/files.ts{21-31} [src/notes/files.ts]
 
-- [`GLib.Uri.peekScheme`](https://docs.gtk.org/glib/type_func.Uri.peek_scheme.html) returns `null` for a relative link, one without a scheme such as `https:`.
-- [`GLib.Uri.unescapeString`](https://docs.gtk.org/glib/type_func.Uri.unescape_string.html) decodes escapes such as `%20`, and returns `null` when the link escapes a `/`.
-- A link into another folder gives `null`, and `noteName`, which the folder listing uses, accepts only a visible `.md` file.
+`linkedNoteName` accepts only a relative link, one without a scheme ([`GLib.Uri.peekScheme`](https://docs.gtk.org/glib/type_func.Uri.peek_scheme.html)), to a visible `.md` file in the notes folder, and decodes escapes such as `%20` with [`GLib.Uri.unescapeString`](https://docs.gtk.org/glib/type_func.Uri.unescape_string.html). Any other link gives `null`, including one that escapes a `/`.
 
-`openLinkedNote` in the note screen above navigates to the linked note and returns `true`, which tells the label the link is handled. For any other link it returns `false`, and the label's default handler for [`activate-link`](https://docs.gtk.org/gtk4/signal.Label.activate-link.html) opens it in the app the system uses for it, such as the web browser. A link to a note the folder doesn't have shows Note Not Found.
+`openLinkedNote` in the note screen above navigates to the linked note and returns `true`, which tells the label the link is handled. For any other link it returns `false`, and the label's default handler for [`activate-link`](https://docs.gtk.org/gtk4/signal.Label.activate-link.html) opens it in the system's app for it, such as the web browser. A link to a note the folder doesn't have shows Note Not Found.
+
+## Restyle it while it runs
+
+`npm run dev` applies each saved component to the open window with Fast Refresh: React state, such as the open note, and the widgets the edit didn't change stay as they were, and the refreshed components' effects run again. [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists the edits that restart the app.
+
+Open a note with a quote and a code block. If your folder has none, save this as `Meeting notes.md` in it:
+
+````md
+# Meeting notes
+
+Kickoff with design and docs, Tuesday 10:00.
+
+> Launch when the content is ready, not before.
+
+Preview the new site locally:
+
+```sh
+npm install
+npm run docs:dev
+```
+````
+
+The preview renders the quote as dimmed text and the code block as a plain monospace label. Change `CodeBlock` and `QuoteBlock` in `src/preview/markdown-preview.tsx`, saving after each:
+
+<<< @/figures/tutorial/fast-refresh/src/preview/markdown-preview.tsx{74-88,92-101} [src/preview/markdown-preview.tsx]
+
+- `CodeBlock` puts the label in a box with the [`card`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/style-classes.html#boxed-lists-cards) style class, which gives it the rounded background of a boxed list. The margins keep the code clear of the card's edge, and `hexpand` stretches the label across the card.
+- `QuoteBlock` sets a vertical [`GtkSeparator`](https://docs.gtk.org/gtk4/class.Separator.html) beside the quote's blocks, as a bar. The module already imports `GtkSeparator` for thematic breaks.
 
 ## Run it
 
@@ -85,4 +111,11 @@ Open a note and press the eye button in its header bar: the note shows as headin
     <img class="result-light" src="/figures/tutorial-the-markdown-preview-light.png" width="720" height="480" loading="lazy" alt="The Notes window with Website relaunch shown as a rendered preview: a large title, a paragraph with bold text and a kickoff link, a Milestones heading and a numbered list." />
     <img class="result-dark" src="/figures/tutorial-the-markdown-preview-dark.png" width="720" height="480" loading="lazy" alt="The Notes window with Website relaunch shown as a rendered preview: a large title, a paragraph with bold text and a kickoff link, a Milestones heading and a numbered list." />
     <figcaption>Captured from <a href="#switch-between-editor-and-preview"><code>src/app.tsx</code></a> above, after opening Website relaunch and turning on the preview.</figcaption>
+</figure>
+
+Save each change to `markdown-preview.tsx` with Meeting notes in the preview: the code block moves into a card, the quote gets its bar, and the note stays open.
+
+<figure class="result">
+    <WindowClip name="tutorial-fast-refresh" :width="720" :height="480" alt="The Notes window showing Meeting notes as a rendered preview while two edits are saved: the code block moves into a card, then the quote gets a bar beside it." />
+    <figcaption>Recorded under <code>npm run dev</code> while saving each change to <a href="#restyle-it-while-it-runs"><code>src/preview/markdown-preview.tsx</code></a> above.</figcaption>
 </figure>

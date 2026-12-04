@@ -42,18 +42,11 @@ The window saves its size, and the navigation opens the folder the settings name
 - The `useBindSetting` calls keep `window-width` and `window-height` in step with the window's `defaultWidth` and `defaultHeight`, which GTK updates as the window is resized. They replace the fixed 720 by 480 from [Two screens in a split view](/tutorial/the-note-editor#two-screens-in-a-split-view): the window opens at the size it had when it closed, and at 960 by 640 the first time. See [Binding a key to a property](/guide/native-state#binding-a-key-to-a-property).
 - The `ref` stores the window in state, so the binds wait until it exists.
 
-`NoteNavigation` now opens a folder that can change, and switches to the new one in place, so the window and the Preferences dialog stay open:
+`NoteNavigation` now opens a folder that can change, and switches to the new one in place, so the window and the Preferences dialog stay open. When `folder` changes, the effect's cleanup closes the old folder and writes its pending edits, and `FolderBoundary` shows its spinner until the new folder opens with a new navigator at the list, so the screens never render one folder's notes under another.
 
-- The effect depends on `folder`. When the folder changes, its cleanup closes the old folder, which stops watching it and writes its pending edits to it, and the effect then opens the new folder.
-- The open note belongs to the old folder. `FolderBoundary` shows its spinner until the store has opened the new folder, so the old folder's navigation unmounts first. The new folder gets a new error boundary and a new `NavigationContainer`, which starts at the list with no note open, and the screens never render one folder's notes under another.
-
-The store's actions keep working on the folder they started in, and change the list only while that folder is open:
+The store's actions keep working on the folder they started in, and change the list only while that folder is open: `create`, `rename` and `trash` check the folder's abort signal after their file operations, `create` and `rename` resolve to `null` once it has closed, and Undo restores a trashed note into the folder it came from:
 
 <<< @/figures/tutorial/preferences-and-theming/src/notes/notes-store.ts{24,41,43-44,179,191,195-197,211,215-217,230,233,238-249} [src/notes/notes-store.ts]
-
-- `open` keeps the folder's abort signal in `folder`. Closing the folder aborts it, which the folder's own reads already check.
-- `create`, `rename` and `trash` check the signal after their file operations, so a folder that closed meanwhile leaves the new folder's list alone. `create` and `rename` resolve to the note's name, or to `null` once their folder has closed.
-- The function that `trash` returns restores the note into the folder it came from: through `create` while that folder is open, and otherwise by writing the file back, which the folder lists when it opens again.
 
 Preferences is also the way out of a folder the app can't read. `FolderError` says so, and its button opens the dialog:
 
@@ -69,7 +62,7 @@ The preview state moves from the window to the `preview` key, so a note opens th
 
 - `onStateChange` writes the key instead of the window's state, and the toggle button follows the action as before.
 - `useNoteCommands` returns `showError` along with the commands.
-- `openIfShown` opens a note only when the action resolved to its name, so a command that finished after a folder switch doesn't open a note in the folder that replaced it.
+- `openIfShown` opens a note only when the action resolved to its name, not to `null` after a folder switch.
 
 ## The preferences dialog
 

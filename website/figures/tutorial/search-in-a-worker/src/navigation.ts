@@ -1,4 +1,8 @@
-import { createSplitViewNavigator, useNavigationState } from "@gtkx/navigation";
+import {
+    createNavigationContainerRef,
+    createSplitViewNavigator,
+    useNavigationState,
+} from "@gtkx/navigation";
 
 export type RootParamList = {
     Notes: undefined;
@@ -6,6 +10,8 @@ export type RootParamList = {
 };
 
 export const Split = createSplitViewNavigator<RootParamList>();
+
+export const navigationRef = createNavigationContainerRef<RootParamList>();
 
 type RootNavigatorType = typeof Split;
 
@@ -19,3 +25,7 @@ export const useOpenNoteName = (): string | null =>
 
         return route?.name === "Note" ? (route.params?.name ?? null) : null;
     });
+
+export const openNote = (name: string): void => {
+    navigationRef.navigate("Note", { name });
+};

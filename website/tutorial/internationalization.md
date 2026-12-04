@@ -76,7 +76,7 @@ gettext reads the locale once, when the process starts, so the French checks run
 
 <<< @/figures/tutorial/internationalization/vitest.i18n.config.ts [vitest.i18n.config.ts]
 
-It runs the files ending in `.i18n.tsx`, which the main configuration's `tests/**/*.test.{ts,tsx}` pattern skips, and reuses the setup file, so each test starts from the same two fixture notes. The tests find the New Note button by its French tooltip and the search entry by its placeholder, delete notes until the count reads "0 note", and check the toast that names a trashed note:
+It runs the files ending in `.i18n.tsx`, which the main configuration's `tests/**/*.test.{ts,tsx}` pattern skips, and reuses the setup file. Create the French tests:
 
 <<< @/figures/tutorial/internationalization/tests/localization.i18n.tsx [tests/localization.i18n.tsx]
 

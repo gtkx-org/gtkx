@@ -56,9 +56,9 @@ import { App as NotesFolder } from "./tutorial/the-notes-folder/src/app.js";
 import { App as SavingAndWatching } from "./tutorial/saving-and-watching/src/app.js";
 import { App as MarkdownPreview } from "./tutorial/the-markdown-preview/src/app.js";
 import { App as AdaptiveLayout } from "./tutorial/an-adaptive-layout/src/app.js";
+import { App as ActionsMenusShortcuts } from "./tutorial/actions-menus-shortcuts/src/app.js";
 import { App as SearchInAWorker } from "./tutorial/search-in-a-worker/src/app.js";
 import { App as TagsAndFrontMatter } from "./tutorial/tags-and-front-matter/src/app.js";
-import { App as ActionsMenusShortcuts } from "./tutorial/actions-menus-shortcuts/src/app.js";
 import { App as TrashAndToasts } from "./tutorial/trash-and-toasts/src/app.js";
 import { App as PreferencesAndTheming } from "./tutorial/preferences-and-theming/src/app.js";
 import { App as NoteLinks } from "./tutorial/note-links/src/app.js";
@@ -408,6 +408,20 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         },
     ],
     [
+        "tutorial-actions-menus-shortcuts",
+        <ActionsMenusShortcuts />,
+        {
+            before: () => seedNotes(defaultFolder()),
+            prepare: async () => {
+                const recipes = await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Recipes" });
+                await userEvent.keyboard(recipes, "{Control>}n{/Control}");
+                await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Untitled" });
+                await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Main Menu" }));
+                await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Keyboard Shortcuts" });
+            },
+        },
+    ],
+    [
         "tutorial-search-in-a-worker",
         <SearchInAWorker />,
         {
@@ -439,23 +453,11 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 });
                 expect(screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM)).toHaveLength(2);
                 await userEvent.click(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Book club" }));
-                await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Preview" }));
+                await userEvent.click(
+                    await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Preview (Ctrl+Shift+P)" }),
+                );
                 const preview = within(await screen.findByRole(Gtk.AccessibleRole.DOCUMENT, { name: "Preview" }));
                 await preview.findByText("#reading");
-            },
-        },
-    ],
-    [
-        "tutorial-actions-menus-shortcuts",
-        <ActionsMenusShortcuts />,
-        {
-            before: () => seedNotes(defaultFolder(), taggedNotes),
-            prepare: async () => {
-                const recipes = await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Recipes" });
-                await userEvent.keyboard(recipes, "{Control>}n{/Control}");
-                await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Untitled" });
-                await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Main Menu" }));
-                await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Keyboard Shortcuts" });
             },
         },
     ],

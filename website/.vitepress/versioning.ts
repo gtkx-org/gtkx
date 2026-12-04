@@ -106,27 +106,40 @@ const guideGroups: DocumentationGroup[] = [
 
 const guideItems: DocumentationItem[] = guideGroups.flatMap((group) => group.items);
 
-const tutorialItems: DocumentationItem[] = [
-    { text: "Introduction", path: TUTORIAL_ROOT },
-    { text: "Create a Window", path: "tutorial/your-first-window" },
-    { text: "List the Notes", path: "tutorial/the-notes-folder" },
-    { text: "Edit a Note", path: "tutorial/the-note-editor" },
-    { text: "Save and Watch Files", path: "tutorial/saving-and-watching" },
-    { text: "Render the Preview", path: "tutorial/the-markdown-preview" },
-    { text: "Develop with Fast Refresh", path: "tutorial/fast-refresh" },
-    { text: "Adapt the Layout", path: "tutorial/an-adaptive-layout" },
-    { text: "Search in a Worker", path: "tutorial/search-in-a-worker" },
-    { text: "Filter by Tag", path: "tutorial/tags-and-front-matter" },
-    { text: "Add Menus and Shortcuts", path: "tutorial/actions-menus-shortcuts" },
-    { text: "Rename, Trash, and Undo", path: "tutorial/trash-and-toasts" },
-    { text: "Add Preferences", path: "tutorial/preferences-and-theming" },
-    { text: "Complete Note Links", path: "tutorial/note-links" },
-    { text: "Develop the Preview in Storybook", path: "tutorial/storybook" },
-    { text: "Test the App", path: "tutorial/testing" },
-    { text: "Inspect with MCP", path: "tutorial/mcp" },
-    { text: "Translate the App", path: "tutorial/internationalization" },
-    { text: "Package the App", path: "tutorial/packaging" },
-    { text: "Prepare for Flathub", path: "tutorial/flatpak" },
+const tutorialGroups: DocumentationGroup[] = [
+    {
+        text: "Build Notes",
+        items: [
+            { text: "Introduction", path: TUTORIAL_ROOT },
+            { text: "Create a Window", path: "tutorial/your-first-window" },
+            { text: "List the Notes", path: "tutorial/the-notes-folder" },
+            { text: "Edit a Note", path: "tutorial/the-note-editor" },
+            { text: "Save and Watch Files", path: "tutorial/saving-and-watching" },
+            { text: "Render the Preview", path: "tutorial/the-markdown-preview" },
+            { text: "Adapt the Layout", path: "tutorial/an-adaptive-layout" },
+            { text: "Add Menus and Shortcuts", path: "tutorial/actions-menus-shortcuts" },
+        ],
+    },
+    {
+        text: "Extend Notes",
+        items: [
+            { text: "Search in a Worker", path: "tutorial/search-in-a-worker" },
+            { text: "Filter by Tag", path: "tutorial/tags-and-front-matter" },
+            { text: "Rename, Trash, and Undo", path: "tutorial/trash-and-toasts" },
+            { text: "Add Preferences", path: "tutorial/preferences-and-theming" },
+            { text: "Complete Note Links", path: "tutorial/note-links" },
+        ],
+    },
+    {
+        text: "Test and Ship",
+        items: [
+            { text: "Develop the Preview in Storybook", path: "tutorial/storybook" },
+            { text: "Test the App", path: "tutorial/testing" },
+            { text: "Translate the App", path: "tutorial/internationalization" },
+            { text: "Package the App", path: "tutorial/packaging" },
+            { text: "Prepare for Flathub", path: "tutorial/flatpak" },
+        ],
+    },
 ];
 
 const tasksTutorialItems: DocumentationItem[] = [
@@ -151,7 +164,9 @@ const tasksTutorialItems: DocumentationItem[] = [
     { text: "Prepare for Flathub", path: "tutorial/flatpak" },
 ];
 
-const tutorialItemsByVersion = new Map<string, DocumentationItem[]>([["1.6", tasksTutorialItems]]);
+const tutorialGroupsByVersion = new Map<string, DocumentationGroup[]>([
+    ["1.6", [{ text: "Tutorial", items: tasksTutorialItems }]],
+]);
 
 const tutorialPointerPaths: string[] = [
     "tutorial/a-list-of-tasks",
@@ -163,10 +178,15 @@ const tutorialPointerPaths: string[] = [
     "tutorial/the-task-editor",
     "tutorial/drag-to-reorder",
     "tutorial/reminders",
+    "tutorial/fast-refresh",
+    "tutorial/mcp",
 ];
 
+const versionTutorialGroups = (version: DocumentationVersion): DocumentationGroup[] =>
+    tutorialGroupsByVersion.get(version.id) ?? tutorialGroups;
+
 const versionTutorialItems = (version: DocumentationVersion): DocumentationItem[] =>
-    tutorialItemsByVersion.get(version.id) ?? tutorialItems;
+    versionTutorialGroups(version).flatMap((group) => group.items);
 
 const versionDocumentationItems = (version: DocumentationVersion): DocumentationItem[] => [
     ...guideItems,
@@ -426,5 +446,6 @@ export {
     versionForPath,
     type VersionLink,
     versions,
+    versionTutorialGroups,
     versionTutorialItems,
 };

@@ -50,18 +50,20 @@ This opens an Adwaita window with a counter.
 
 Leave `npm run dev` running as you work. It applies saved edits to the open window and relaunches the app when an edit needs a restart; saving `gtkx.config.ts` also regenerates the bindings.
 
+To let an AI coding agent inspect the running app, see [App Inspection (MCP)](/guide/mcp).
+
 ## How this tutorial works
 
-Follow the chapters in order. Each one leaves the app runnable and ends with **Run it** checks to try in the running app.
+Follow the chapters in order: each builds on every one before it, leaves the app runnable, and ends with **Run it** checks. Build Notes ends with a working app, and you can stop there or after any later chapter.
 
-| Stage                   | Chapters                                                                                                   | What you build                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Foundation              | [Create a Window](/tutorial/your-first-window) through [Develop with Fast Refresh](/tutorial/fast-refresh) | A Markdown editor and preview over a folder of plain files                     |
-| Desktop features        | [Adapt the Layout](/tutorial/an-adaptive-layout) through [Complete Note Links](/tutorial/note-links)       | An adaptive layout, search, tags, menus, dialogs, preferences, link completion |
-| Develop, test, and ship | [Develop the Preview in Storybook](/tutorial/storybook) through [Prepare for Flathub](/tutorial/flatpak)   | Stories, integration tests, MCP, translations, and installable packages        |
+| Group                                                  | What you build                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- |
+| [Build Notes](/tutorial/your-first-window)             | A notes app that creates, edits, saves and previews Markdown files     |
+| [Extend Notes](/tutorial/search-in-a-worker), optional | Search, tags, rename and trash with undo, preferences, link completion |
+| [Test and Ship](/tutorial/storybook), optional         | Stories, integration tests, translations, and installable packages     |
 
 Examples you apply are titled with their file. Most show the whole file: create it or replace yours with it, and the highlighted lines are the ones the chapter adds or changes. A short block, such as a few `package.json` fields or one `gtkx.config.ts` option, shows only what to add; keep the rest of the file. Run `npm run typecheck` after each chapter and `npm test` once [Test the App](/tutorial/testing) adds the suite.
 
-After the **Run it** checks pass, save a commit in your project so you can review the next chapter's changes with `git diff` or return to a working state. Keep the lockfile with that commit.
+Commit your project with its lockfile after each chapter's **Run it** checks pass, so `git diff` shows the next chapter's changes.
 
-The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial) is a reference for the complete app. It includes later features, so copy only the change a chapter describes when following along.
+The [finished source](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial) is a reference for the complete app. It includes later features, so copy only what each chapter describes.

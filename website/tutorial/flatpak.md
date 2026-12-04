@@ -69,13 +69,7 @@ filesystems=xdg-documents/Notes:create;
 
 ## Submit to Flathub
 
-Flathub builds open-source apps from source, so it takes a source-mode manifest, not the prebuilt one above. Push Notes to its own public repository with `package-lock.json` committed, tag a release, and set `deploy.flatpak.mode` to `"source"` with the repository's URL and tag, as [Source Flatpak builds](/guide/deploying#publishing-on-flathub) explains. Install `flatpak-node-generator`, which lists the npm dependencies for Flathub's offline build, then write the manifest and `generated-sources.json` to `build/x64/targets/flatpak/` without building:
-
-```bash
-npm run deploy -- --target flatpak --print-manifests
-```
-
-Flathub verifies that the application ID belongs to you, so replace `dev.gtkx.Notes` with an ID under a domain or repository you control; see [Flathub's requirements](https://docs.flathub.org/docs/for-app-authors/requirements#control-over-domain-or-repository). Then follow [Flathub's submission guide](https://docs.flathub.org/docs/for-app-authors/submission): test the source manifest with its build command and open the pull request with both generated files. Explain the `xdg-documents` permission there, because reviewers check every static permission.
+Flathub builds open-source apps from source, so it takes a source-mode manifest, not the prebuilt one above; [Source Flatpak builds](/guide/deploying#publishing-on-flathub) explains how to write it. Flathub verifies that the application ID belongs to you, so replace `dev.gtkx.Notes` with an ID under a domain or repository you control; see [Flathub's requirements](https://docs.flathub.org/docs/for-app-authors/requirements#control-over-domain-or-repository). Then follow [Flathub's submission guide](https://docs.flathub.org/docs/for-app-authors/submission), and explain the `xdg-documents` permission in the pull request, because reviewers check every static permission.
 
 ## Next
 

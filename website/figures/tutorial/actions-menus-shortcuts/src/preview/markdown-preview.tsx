@@ -156,18 +156,6 @@ const Block = ({ node }: { node: RootContent }) => {
 const Blocks = ({ nodes }: { nodes: RootContent[] }) =>
     nodes.map((node, index) => <Block key={index} node={node} />);
 
-const Tags = ({ tags }: { tags: string[] }) => (
-    <GtkBox spacing={12}>
-        {tags.map((tag) => (
-            <GtkLabel
-                key={tag}
-                label={`#${tag}`}
-                cssClasses={["caption-heading", "accent"]}
-            />
-        ))}
-    </GtkBox>
-);
-
 type MarkdownPreviewProps = {
     note: Note;
     onActivateLink?: (uri: string) => boolean;
@@ -192,17 +180,6 @@ export const MarkdownPreview = ({
                     marginStart={18}
                     marginEnd={18}
                 >
-                    {note.tagsError !== null && (
-                        <GtkLabel
-                            label={t("Couldn’t read the tags: {{error}}", {
-                                error: note.tagsError,
-                            })}
-                            wrap
-                            xalign={0}
-                            cssClasses={["warning"]}
-                        />
-                    )}
-                    {note.tags.length > 0 && <Tags tags={note.tags} />}
                     <LinkContext value={onActivateLink}>
                         <Blocks nodes={note.tree.children} />
                     </LinkContext>

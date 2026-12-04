@@ -23,10 +23,6 @@ export const Shortcuts = ({ onClose }: { onClose: () => void }) => {
             </AdwShortcutsSection>
             <AdwShortcutsSection title={t("Notes")}>
                 <AdwShortcutsItem
-                    title={t("Search notes")}
-                    accelerator="<Control>f"
-                />
-                <AdwShortcutsItem
                     title={t("Show preview")}
                     actionName="win.preview"
                 />
