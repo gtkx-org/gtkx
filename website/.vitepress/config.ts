@@ -674,9 +674,6 @@ export default defineConfig({
                 },
             ],
         },
-        server: {
-            allowedHosts: ["workstation"],
-        },
         build: {
             chunkSizeWarningLimit: 700,
         },
