@@ -12,7 +12,7 @@ These applications use the GTKX packages in this workspace. Start with [Hello Wo
 | [Adwaita Demo](adwaita-demo/) | Adwaita widgets, adaptive layouts, and application patterns.                 |
 | [GTK Demo](gtk-demo/)         | GTK widgets, collections, graphics, media, and input.                        |
 
-Complete the [workspace setup](../CONTRIBUTING.md#set-up-the-workspace), then run an example from the repository root:
+Complete the [workspace setup](https://gtkx.dev/contributing/development), then run an example from the repository root:
 
 ```sh
 pnpm nx run hello-world:dev

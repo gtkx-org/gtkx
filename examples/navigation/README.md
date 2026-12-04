@@ -2,7 +2,7 @@
 
 A mail interface with nested drawer, stack, and tab navigators, Back controls, unsaved-change confirmation, and theme selection.
 
-Complete the [workspace setup](../../CONTRIBUTING.md#set-up-the-workspace), then run from the repository root:
+Complete the [workspace setup](https://gtkx.dev/contributing/development), then run from the repository root:
 
 ```bash
 pnpm --filter navigation dev
