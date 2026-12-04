@@ -33,7 +33,7 @@ From the project root, register the server with your client. A scaffolded projec
 npx gtkx mcp init --client claude
 ```
 
-[`--client`](/guide/cli#gtkx-mcp-init) accepts `claude`, `cursor`, `vscode`, `opencode`, and `codex`. The command adds a `gtkx` entry to the client's project configuration file, replacing an older one and keeping the file's other entries and indentation. When it cannot edit the file safely, such as a JSON file with comments or a Codex file that already declares `gtkx` as an inline table, it leaves the file unchanged and prints the entry to add. For Codex it writes a `[mcp_servers.gtkx]` table to `.codex/config.toml`, which Codex reads only in a [trusted project](https://developers.openai.com/codex/mcp).
+[`--client`](/guide/cli#gtkx-mcp-init) accepts `claude`, `cursor`, `vscode`, `opencode`, and `codex`, and the command adds a `gtkx` entry to that client's project configuration file.
 
 ### Other clients
 
@@ -89,16 +89,9 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 
 For a large window, request a subtree or limit the depth rather than reading the whole tree again. Widget IDs last only while their widgets are mounted, so query again after the UI they belong to is replaced.
 
-### Simulated input
+<span id="simulated-input"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse.
 
-The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), not a real keyboard or mouse. In practice:
-
-- `gtkx_type` replaces selected text, as typing does. GTK selects an entry's text when focus moves into it, as when a dialog opens, so the agent passes `clear: true` with the full text to set a value.
-- `gtkx_click` and `gtkx_press_keys` say in their result when nothing on the widget or its ancestors handled the input. Some GTK widgets, such as the swatches of a color dialog, react only to a real pointer event, so the result suggests pressing `{Space}` or `{Enter}` on them instead.
-
-### Errors
-
-An error the app raises while handling an interaction, such as a render error or an exception from a signal handler, comes back in the tool result. `gtkx dev` also handles it as it does any uncaught error: it ends the app and starts it again after a saved fix, as [Error Handling](/guide/error-handling#uncaught-exceptions) describes. An error from using a tool on the wrong widget, such as typing into a button or clicking one behind an open dialog, comes back only in the tool result, which names what blocks it or the widget to target instead.
+<span id="errors"></span>An error the app raises while handling an interaction comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as it does for any [uncaught error](/guide/error-handling#uncaught-exceptions).
 
 ### Several apps
 
@@ -110,9 +103,7 @@ The [Storybook explorer](/guide/storybook) registers under the project's applica
 
 The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` modules. They use the same GIR files as code generation and work without a running app.
 
-Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. Search matches the names of symbols and of their members, so `replaceContentsAsync` finds `Gio.File.replaceContentsAsync`. Include the owner to list its members, such as `Gio.File.replace`, or a JSX element's props, such as `GtkButton.icon`.
-
-`gtkx_get_api_docs` accepts qualified names such as `Adw.Toast`, JSX names such as `AdwToast`, and member names such as `Gio.File.replaceContentsAsync` or `GtkWindow.close-request`. Pass `kind` when a signal and a method share a name. [`gtkx docs`](/guide/configuration-and-codegen#generating-element-reference-docs) writes static reference pages from the same bindings.
+Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. [`gtkx docs`](/guide/jsx-elements#element-reference) writes static reference pages from the same bindings.
 
 The server documents the project containing its working directory, falling back to a connected app's project. Pass `projectRoot` to select another project. Clients that browse MCP resources can read the reference there too. A project with `codegen: false` has no generated bindings to document.
 

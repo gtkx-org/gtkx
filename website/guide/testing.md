@@ -49,7 +49,7 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 ### Test environment
 
-Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. Vitest's `isolate: false` would reuse that worker for the next file, so the run stops before any test starts when it is set.
+Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish.
 
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
@@ -171,9 +171,7 @@ await user.click(saveButton);
 
 `type` inserts text into an editable widget one character at a time, each as its own edit, and presses the keys named in braces, as in Testing Library's [`keyboard`](https://testing-library.com/docs/user-event/keyboard) syntax, so `type(entry, "Ada{Enter}")` types "Ada" and then activates the entry. Type a literal `{` as <span v-pre>`{{`</span>.
 
-`keyboard(widget, keys)` sends the keys to the focused widget inside `widget`, or to `widget` itself. A widget that can take focus, or passes it to a child as a `GtkMenuButton` does to its button, is focused first unless the focus is already inside it, as a user would before typing. Keys go through GTK's key bindings and key controllers, including the ones GTK's own widgets add, so `{Space}` or `{Enter}` selects a swatch in a `GtkColorChooserWidget`.
-
-`keyboard(keys)` without a widget sends the keys to the focused widget of the active window, as Testing Library does, or to the window itself while its focus widget is not on screen. Keys no widget handles reach the window's bindings, so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys move focus.
+`keyboard` sends keys through GTK's key bindings and key controllers, to the focused widget inside the widget you pass or, without one, of the active window; see [its reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard).
 
 Some key handlers read the real key event, which `keyboard` cannot create, and a click reaches GTK's own pointer handling of a widget only where `@gtkx/testing` knows its outcome; the [`keyboard` reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard) lists the widgets this affects. As in Testing Library, input that nothing handles is not an error.
 

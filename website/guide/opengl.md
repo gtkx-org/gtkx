@@ -25,15 +25,15 @@ Place a `GtkGLArea` inside your application's JSX tree. Its `onRender` handler r
     <figcaption>Captured from the sample above. The handler clears the framebuffer to gray, and GTK draws it below the header bar.</figcaption>
 </figure>
 
-Returning `Gdk.EVENT_STOP` marks the render signal as handled. Like every signal handler, `onRender` also receives the area as its last argument (see the [JSX prop model](/guide/jsx-elements#the-jsx-prop-model)).
+Returning `Gdk.EVENT_STOP` marks the render signal as handled. Like every signal handler, `onRender` also receives the area as its last argument (see [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications)).
 
 For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples/gtk-demo/src/demos/opengl).
 
 ## Use the bindings
 
-The bindings are generated from the OpenGL 4.6 core registry. Commands omit the `gl` prefix and start with a lowercase letter; constants omit `GL_`. For example, use `gl.compileShader` and `gl.TRIANGLES`.
+The [`@gtkx/gl` reference](/reference/@gtkx/gl/) gives the naming of commands and constants, as in `gl.compileShader` and `gl.TRIANGLES`, and the types of 64-bit values.
 
-Object creation and deletion also have singular helpers: `gl.genBuffer()` returns one name, while `gl.genBuffers(count)` returns an array. Pass typed-array views directly, with their byte length where the command takes a size, as in `gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, vertices, gl.STATIC_DRAW)`. `GLint64` and `GLuint64` values are `bigint`.
+Object creation and deletion also have singular helpers: `gl.genBuffer()` returns one name, while `gl.genBuffers(count)` returns an array. Pass typed-array views directly, with their byte length where the command takes a size, as in `gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, vertices, gl.STATIC_DRAW)`.
 
 Pass `null` as the lengths of `shaderSource` to read each source to its end, as `NULL` does in C:
 

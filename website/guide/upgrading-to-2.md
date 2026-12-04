@@ -5,11 +5,19 @@ description: "Migrate a GTKX 1.x application to GTKX 2, including configuration,
 
 # Upgrading to 2.0
 
-GTKX 2.0 makes the behaviors previewed in 1.6 unconditional and removes their compatibility APIs. [Prepare on 1.6](/v1/guide/upgrading-to-2#prepare-on-1-6), then move every `@gtkx/*` package to the same 2.0 version and work through this checklist. The [changelog](https://github.com/gtkx-org/gtkx/releases) lists each 2.0 prerelease's changes. Do not install `@gtkx/gi` or `@gtkx/jsx`; codegen creates them for the project. Security updates for 1.x end on 1 December 2026, as the [security policy](https://github.com/gtkx-org/gtkx/security/policy) states.
+GTKX 2.0 makes the behaviors previewed in 1.6 unconditional and removes their compatibility APIs. [Prepare on 1.6](/v1/guide/upgrading-to-2#prepare-on-1-6), then move every `@gtkx/*` package to the same 2.0 version and work through this checklist. The [changelog](https://github.com/gtkx-org/gtkx/releases) lists each 2.0 prerelease's changes. Do not install `@gtkx/gi` or `@gtkx/jsx`; codegen creates them for the project. Security updates for 1.x ended on 1 December 2026, as the [security policy](https://github.com/gtkx-org/gtkx/security/policy) states.
+
+## Before you upgrade
 
 Upgrade to Node.js 26.7 or newer and set `"type": "module"` in `package.json`; GTKX packages are ESM-only and explicitly reject `require()`. Localized projects also need GNU gettext 0.23 or newer; see [Internationalization](/guide/internationalization).
 
-The 2.0 packages require React 19.3 or newer, and `@gtkx/testing` requires Vitest 5. Upgrade `react`, `@types/react`, and `vitest` first, then run the 2.0 upgrade command from the project directory:
+The 2.0 packages require React 19.3 or newer, and `@gtkx/testing` requires Vitest 5.
+
+Use ESM `import` and `export` in application code, configuration files, and their local helpers. Convert `.cjs` and `.cts` files to ESM. Configuration runs through Node's native loader, so TypeScript configuration must use erasable syntax. Storybook main configuration uses `.ts`, `.mts`, `.js`, or `.mjs`; keep JSX in previews and stories. External CommonJS dependencies remain supported through ESM imports.
+
+## Run the upgrade command
+
+Upgrade `react`, `@types/react`, and `vitest` first, then run the 2.0 upgrade command from the project directory:
 
 ::: code-group
 
@@ -23,26 +31,7 @@ pnpm dlx @gtkx/cli@latest upgrade
 
 :::
 
-It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`.
-
-On the day of a release, the package manager's [release-age gate](/guide/cli#release-age-gates) also applies to downloading the CLI, and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest release older than the gate, which can be the 1.x CLI without an `upgrade` command. Exempt GTKX for that one command:
-
-::: code-group
-
-```bash [npm]
-npx --min-release-age=0 @gtkx/cli@latest upgrade
-```
-
-```bash [pnpm]
-pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
-    pnpm dlx @gtkx/cli@latest upgrade
-```
-
-:::
-
-Yarn's gate does not apply to `npx`.
-
-Use ESM `import` and `export` in application code, configuration files, and their local helpers. Convert `.cjs` and `.cts` files to ESM. Configuration runs through Node's native loader, so TypeScript configuration must use erasable syntax. Storybook main configuration uses `.ts`, `.mts`, `.js`, or `.mjs`; keep JSX in previews and stories. External CommonJS dependencies remain supported through ESM imports.
+It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`. On a release day, the package manager's release-age gate can make the command run an older CLI; [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) shows how to run it past the gate.
 
 Stop running apps and dev sessions before the first [`gtkx codegen --force`](/guide/cli#gtkx-codegen) after upgrading. GI-only generation removes obsolete JSX bindings owned by the project; installing React again regenerates them.
 
@@ -63,67 +52,30 @@ export default defineConfig({
 
 The `"*"` wildcard is gone, and explicitly listing `Adw-1` or `Gtk-4.0` is rejected.
 
-## Check the behavior changes
+## Behavior changes
 
-Work through the changes that apply to the project, then run `tsc --noEmit`. The typechecker catches the value and tuple changes; `gtkx build` catches stale resource imports.
+<span id="check-the-behavior-changes"></span>Work through the changes that apply to the project, then run `tsc --noEmit`. The typechecker catches the value and tuple changes; `gtkx build` catches stale resource imports.
 
-### Byte sequences are `Uint8Array`
+| Change                                                                                          | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| <span id="byte-sequences-are-uint8array"></span>Byte sequences are `Uint8Array`                 | Check code using array mutation, `Array.isArray`, or JSON serialization.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| <span id="a-returned-gobject-value-is-unwrapped"></span>A returned `GObject.Value` is unwrapped | A returned `GObject.Value` is unwrapped and typed `unknown`; narrow it at the call site.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| <span id="async-results-drop-the-success-boolean"></span>Async results drop the success boolean | Promisified methods omit a leading success boolean from multi-value finish results when failure already rejects. `loadContentsAsync` resolves to `[Uint8Array, string \| null]`.                                                                                                                                                                                                                                                                                                                                                                 |
+| <span id="inout-records-are-updated-in-place"></span>Inout records are updated in place         | Inout records and boxed values mutate the object passed in instead of repeating it in the return value.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| <span id="assets-use-query-imports"></span>Assets use query imports                             | Assets use relative `?resource`, `?icon`, `?font`, or `?url` imports. Settings schemas use query-free relative imports, typed by files [generated beside each schema](#type-settings-schema-imports).                                                                                                                                                                                                                                                                                                                                            |
+| <span id="import-changes-restart-the-app"></span>Import changes restart the app                 | Development apps restart and reset their state when a module starts or stops importing or re-exporting a module, or when an imported resource or icon changes. Adding a name to an existing import, editing type-only imports and editing component bodies still use Fast Refresh; [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists every cause.                                                                                                                                    |
+| <span id="builds-keep-only-reached-classes"></span>Builds keep only reached classes             | Generated classes register with their own definitions, so production builds retain only reached bindings. Import a class if `GObject.typeFromName` must find it.                                                                                                                                                                                                                                                                                                                                                                                 |
+| <span id="an-app-without-a-window-quits"></span>An app without a window quits                   | An application ends when its first render shows no window and nothing holds it. An app that rendered `null` until saved data loaded, as React Navigation's state persistence example does, now quits at once and `gtkx dev` prints `Application quit`. Render the window first and show a placeholder inside it; see [When the app ends](/guide/application-lifecycle#when-the-app-ends).                                                                                                                                                        |
+| <span id="unknown-construct-properties-throw"></span>Unknown construct properties throw         | Constructing an object with a key that is not one of its properties throws a `TypeError`, as in GJS, instead of skipping the key: `new Gio.Notification({ title: "Done" })` fails with "No property title on GNotification". Pass such values to the type's constructor function or setters, as in `Gio.Notification.new("Done")`.                                                                                                                                                                                                               |
+| <span id="glib-criticals-are-logged"></span>GLib criticals are logged                           | GLib criticals are logged by GLib, as in C and GJS applications, instead of becoming uncaught exceptions. They no longer end the application or fail tests; see [Error Handling](/guide/error-handling#glib-criticals-and-warnings).                                                                                                                                                                                                                                                                                                             |
+| <span id="unanswered-closes-are-undone"></span>Unanswered closes are undone                     | A close the app does not answer no longer leaves React and the toolkit out of step. Adwaita dialogs without `onClosed` or `onCloseAttempt`, and JSX tab pages whose view has no `onClosePage`, stay open when the user closes them; `showSidebar`, `showContent`, `searchModeEnabled` and the `open` of bottom sheets and tab overviews are restored when the app passes them without taking the user's change. Development builds warn with the handler to add; see [Closing](/guide/modals-and-portals#closing).                               |
+| <span id="binding-transforms-take-the-gjs-shape"></span>Binding transforms take the GJS shape   | `bindPropertyFull` and `BindingGroup.bindFull` take transforms shaped as in GJS: `(binding, value) => [success, value]` receives the value read from one property and returns the value to write to the other, and `null` selects the default conversion. Rewrite functions taking GLib's closure arguments, `(binding, fromValue, toValue) => boolean`, to return the converted value instead of filling `toValue`. A `GObject.Closure` still receives the closure arguments. See [Binding properties](/guide/native-state#binding-properties). |
+| <span id="gtkx-rejects-unknown-options"></span>`gtkx` rejects unknown options                   | `gtkx` commands stop with an error on an option they do not define instead of ignoring it, naming the option and listing the ones the command takes. Remove options GTKX never read from package scripts and CI, and put options meant for the application after `--`, as in `gtkx dev -- --verbose`.                                                                                                                                                                                                                                            |
+| <span id="userevent-type-parses-key-names"></span>`userEvent.type` parses key names             | `userEvent.type` presses keys named in braces, so `type(entry, "Ada{Enter}")` activates the entry. Text with a literal `{`, such as JSON, fails with "Unclosed key descriptor"; write it as <span v-pre>`{{`</span>. See [Testing](/guide/testing).                                                                                                                                                                                                                                                                                              |
 
-GIR byte sequences are `Uint8Array`. Check code using array mutation, `Array.isArray`, or JSON serialization.
+## Update imports
 
-### A returned `GObject.Value` is unwrapped
-
-A returned `GObject.Value` is unwrapped and typed `unknown`; narrow it at the call site.
-
-### Async results drop the success boolean
-
-Promisified methods omit a leading success boolean from multi-value finish results when failure already rejects. `loadContentsAsync` resolves to `[Uint8Array, string | null]`.
-
-### Inout records are updated in place
-
-Inout records and boxed values mutate the object passed in instead of repeating it in the return value.
-
-### Assets use query imports
-
-Assets use relative `?resource`, `?icon`, `?font`, or `?url` imports. Settings schemas use query-free relative imports, typed by files [generated beside each schema](#type-settings-schema-imports).
-
-### Import changes restart the app
-
-Development apps restart and reset their state when a module starts or stops importing or re-exporting a module, or when an imported resource or icon changes. Adding a name to an existing import, editing type-only imports and editing component bodies still use Fast Refresh; [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists every cause.
-
-### Builds keep only reached classes
-
-Generated classes register with their own definitions, so production builds retain only reached bindings. Import a class if `GObject.typeFromName` must find it.
-
-### An app without a window quits
-
-An application ends when its first render shows no window and nothing holds it. An app that rendered `null` until saved data loaded, as React Navigation's state persistence example does, now quits at once and `gtkx dev` prints `Application quit`. Render the window first and show a placeholder inside it; see [When the app ends](/guide/application-lifecycle#when-the-app-ends).
-
-### Unknown construct properties throw
-
-Constructing an object with a key that is not one of its properties throws a `TypeError`, as in GJS, instead of skipping the key: `new Gio.Notification({ title: "Done" })` fails with "No property title on GNotification". Pass such values to the type's constructor function or setters, as in `Gio.Notification.new("Done")`.
-
-### GLib criticals are logged
-
-GLib criticals are logged by GLib, as in C and GJS applications, instead of becoming uncaught exceptions. They no longer end the application or fail tests; see [Error Handling](/guide/error-handling#glib-criticals-and-warnings).
-
-### Unanswered closes are undone
-
-A close the app does not answer no longer leaves React and the toolkit out of step. Adwaita dialogs without `onClosed` or `onCloseAttempt`, and JSX tab pages whose view has no `onClosePage`, stay open when the user closes them; `showSidebar`, `showContent`, `searchModeEnabled` and the `open` of bottom sheets and tab overviews are restored when the app passes them without taking the user's change. Development builds warn with the handler to add; see [Closing](/guide/modals-and-portals#closing).
-
-### Binding transforms take the GJS shape
-
-`bindPropertyFull` and `BindingGroup.bindFull` take transforms shaped as in GJS: `(binding, value) => [success, value]` receives the value read from one property and returns the value to write to the other, and `null` selects the default conversion. Rewrite functions taking GLib's closure arguments, `(binding, fromValue, toValue) => boolean`, to return the converted value instead of filling `toValue`. A `GObject.Closure` still receives the closure arguments. See [Binding properties](/guide/native-state#binding-properties).
-
-### `gtkx` rejects unknown options
-
-`gtkx` commands stop with an error on an option they do not define instead of ignoring it, naming the option and listing the ones the command takes. Remove options GTKX never read from package scripts and CI, and put options meant for the application after `--`, as in `gtkx dev -- --verbose`.
-
-### `userEvent.type` parses key names
-
-`userEvent.type` presses keys named in braces, so `type(entry, "Ada{Enter}")` activates the entry. Text with a literal `{`, such as JSON, fails with "Unclosed key descriptor"; write it as <span v-pre>`{{`</span>. See [Testing](/guide/testing).
-
-## Split JSX imports by namespace
+### Split JSX imports by namespace
 
 The bare `@gtkx/jsx` entry point is removed. Import each element from the subpath for the namespace that declares it:
 
@@ -132,7 +84,7 @@ import { AdwHeaderBar } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
 ```
 
-## Drop the Adwaita subpaths
+### Drop the Adwaita subpaths
 
 Adwaita is part of the core packages. `ComboRow`, `ToastProvider`, and `useToast` moved from `@gtkx/components/adw` to `@gtkx/components`, and the internal `@gtkx/react/adw` entry point is gone:
 
@@ -144,7 +96,7 @@ import { ComboRow, ToastProvider, useToast } from "@gtkx/components";
 
 Use `useToast().dismissAll()` in place of `useToastOverlay().dismissAll()`. `show()` returns the native `Adw.Toast`; call its `dismiss()` method to dismiss that toast. The forwarding `useToast().dismiss(toast)` method and `ToastOverlayController` type are removed.
 
-## Update runtime imports
+### Update runtime imports
 
 Import `createElementComponent` from `@gtkx/react` instead of `@gtkx/react/config`. The config subpath remains for renderer behavior and element registration APIs.
 
@@ -154,7 +106,9 @@ The generated wrapper-retention helper `retainWrapperClasses` now belongs to `@g
 
 Use generated APIs instead of the removed runtime backing exports: `GObject.getProperty` and `GObject.setProperty`, ParamSpec accessors such as `spec.flags`, a `GObject.Value` instance's `getBoxed()` and `setBoxed()` methods, `GLib.Regex` matching methods, and generated class-structure methods. Replace `GObject.paramSpecOverride(name, source)` with `GObject.ParamSpec.override(name, source)`.
 
-## Update application lifecycle code
+## Update code by area
+
+### Update application lifecycle code
 
 React applications should keep rendering `AdwApplication` and `AdwApplicationWindow` through JSX; [When the app ends](/guide/application-lifecycle#when-the-app-ends) describes how they end. The replacements below apply to code that manages an application lifecycle directly.
 
@@ -164,7 +118,7 @@ The `ApplicationInstance`, `ApplicationRegistrationState`, `ApplicationClass`, a
 
 Replace `runApplication(application, argv)` with `application.runAsync(argv): Promise<number>` and `quitApplication(application)` with `application.quit()`. Pass an array beginning with the program name, or `null` or `[]` for no arguments; omitting the argument is an error. `RunApplicationResult` is removed. [Running without React](/guide/application-lifecycle#running-without-react) describes when a run ends, how holds keep it running, and what `quit()` does.
 
-## Update Variant values
+### Update Variant values
 
 Import `Variant` from `@gtkx/gi/glib`; its `ByteArray` type is now `VariantByteArray` in that namespace.
 
@@ -172,17 +126,17 @@ The `toVariant` and `fromVariant` helpers are removed. Replace `toVariant(signat
 
 Variant dictionaries now use objects for every key type; replace `Map` inputs and reads with object properties. GTKX continues to use exact `bigint` values for 64-bit integers. See [GVariant values](/guide/calling-native-apis#gvariant-values) for the unpacking modes and GJS compatibility aliases.
 
-## Move GObject ownership into JSX
+### Move GObject ownership into JSX
 
 The settings hooks no longer create a `Gio.Settings` instance. Wrap the components that call them in `<SettingsProvider schema={schema}>` from `@gtkx/react`, which owns the instance and renders its children once it exists. `useSetting(schema, key)` and `useBindSetting({ schema, key, object, property })` keep their arguments and take the instance from the provider. [The settings instance](/guide/settings#the-settings-instance) shows the provider.
 
 `useProperty`, `useSignal`, and `useBindSetting` now take a mounted instance rather than a mutable ref object. Store callback-ref values in state and pass the value to the hook so subscriptions follow replacement and unmounting. Remove imports of the deleted `RefProp` type. See [Objects that JSX creates](/guide/native-state#objects-that-jsx-creates) for the pattern.
 
-## Give form choices explicit values
+### Give form choices explicit values
 
 A form `ComboRow` now controls a non-nullable string field. Replace `null` or `undefined` defaults with an item ID that exists in the choices. GTKX preserves that ID while an asynchronous source is empty, so reloading choices does not alter the form value or dirty state. See [Choose a row](/guide/forms#choose-a-row).
 
-## Update internationalization
+### Update internationalization
 
 GTKX now delegates extraction and resource typing to `i18next-cli`. Keep catalog declarations in ESM files and use the exact names `t`, `useTranslation`, `Trans`, or `TransWithoutContext`; replace imported aliases, `i18n.t` member calls, dynamic keys, and CommonJS declarations with those static forms. Extraction also no longer follows a `t` received through `withTranslation`, the `Translation` render prop or a function parameter, as 1.6 did: codegen leaves those messages out without an error and keeps their translations as obsolete PO entries, and `tsc` then rejects their keys. Import `t` from `@gtkx/i18n` or call `useTranslation()` in those modules; the next codegen run restores the obsolete translations.
 
@@ -206,7 +160,7 @@ plugins: [gtkx({ localeDir: resolve(import.meta.dirname, "dist/locale") })],
 
 See [Test translations](/guide/internationalization#test-translations).
 
-## Type settings schema imports
+### Type settings schema imports
 
 Codegen, `gtkx dev` and `gtkx build` write the types of each GSettings schema beside it, as `<name>.gschema.d.xml.ts`, instead of declaring schemas in `node_modules/.gtkx/env.d.ts`. TypeScript reads these files only with [`allowArbitraryExtensions`](https://www.typescriptlang.org/tsconfig/#allowArbitraryExtensions), so enable it and keep the generated files out of version control:
 
@@ -224,23 +178,23 @@ Codegen, `gtkx dev` and `gtkx build` write the types of each GSettings schema be
 
 A schema import with a wrong path now fails `tsc`, and schemas with the same file name in different directories get their own types. Codegen warns while a project with schemas lacks the option.
 
-## Replace removed APIs
+## Replace removed and renamed APIs
 
-| Replace                                     | With                                                           |
+<span id="replace-removed-apis"></span>| Replace | With |
 | ------------------------------------------- | -------------------------------------------------------------- |
-| `object.addEventListener(name, handler)`    | `object.on(name, handler)`                                     |
-| `object.removeEventListener(name, handler)` | `object.off(name, handler)`                                    |
-| `Gdk.RGBA.create(css)`                      | `new Gdk.RGBA()` followed by a checked `parse(css)`            |
-| `Graphene.Point.create(x, y)`               | `new Graphene.Point({ x, y })`                                 |
-| `Graphene.Rect.create(x, y, width, height)` | `new Graphene.Rect().init(x, y, width, height)`                |
-| `Graphene.Size.create(width, height)`       | `new Graphene.Size({ width, height })`                         |
-| `GObject.buildValue(...)`                   | Pass the JavaScript value, or initialize `new GObject.Value()` |
-| `getObjectProperty(...)`                    | `getProperty(...)`                                             |
-| `setObjectProperty(...)`                    | `setProperty(...)`                                             |
-| `@gtkx/gi/cairo`                            | `@gtkx/cairo`                                                  |
-| `@gtkx/components/adw`                      | `@gtkx/components`                                             |
-| `animated.GtkLabel`                         | `animated(GtkLabel)`                                           |
-| `AnimatedElements`                          | `AnimatedElementMap`                                           |
+| `object.addEventListener(name, handler)` | `object.on(name, handler)` |
+| `object.removeEventListener(name, handler)` | `object.off(name, handler)` |
+| `Gdk.RGBA.create(css)` | `new Gdk.RGBA()` followed by a checked `parse(css)` |
+| `Graphene.Point.create(x, y)` | `new Graphene.Point({ x, y })` |
+| `Graphene.Rect.create(x, y, width, height)` | `new Graphene.Rect().init(x, y, width, height)` |
+| `Graphene.Size.create(width, height)` | `new Graphene.Size({ width, height })` |
+| `GObject.buildValue(...)` | Pass the JavaScript value, or initialize `new GObject.Value()` |
+| `getObjectProperty(...)` | `getProperty(...)` |
+| `setObjectProperty(...)` | `setProperty(...)` |
+| `@gtkx/gi/cairo` | `@gtkx/cairo` |
+| `@gtkx/components/adw` | `@gtkx/components` |
+| `animated.GtkLabel` | `animated(GtkLabel)` |
+| `AnimatedElements` | `AnimatedElementMap` |
 
 The cairo stub-constructor `*ConstructorProps` aliases have no replacement because their constructors no longer exist.
 
@@ -274,7 +228,7 @@ _Only affects test setups that chose a compositor other than the default, Sway._
 
 Headless displays always run Sway, so the Vitest plugin no longer accepts a `compositor` option and `@gtkx/vitest` no longer exports `CompositorId`. Delete the option and any `CompositorId` imports; tests need Sway, as described in the [testing setup](/guide/testing#setup).
 
-## Rename slot props
+### Rename slot props
 
 Child slots now use their GtkBuilder child type names. Rename `topBar` and `bottomBar` on `AdwToolbarView` to `top` and `bottom`, and `overlays` on `GtkOverlay` to `overlay`. `AdwExpanderRow` takes its nested rows as children instead of the `rows` prop:
 

@@ -124,6 +124,8 @@ gtkx build [entry] [options]
 | `--config <file>` | `gtkx.config.*`                                    | Configuration file, relative to the project root         |
 | `--out <dir>`     | `dist`                                             | Output directory below the project root, outside `.gtkx` |
 
+For `--out`, choose a directory below the project root that is empty or contains an earlier GTKX build, and add it to `.gitignore`, which scaffolded projects set up only for `dist/` and `build/`. GTKX rejects unrelated files, symlinked paths, output inside `.gtkx`, which it reserves for generated files, output nested inside another build, and output inside the deploy output directory (`build/` unless `deploy.outDir` says otherwise), which every deployment replaces. The bundle also runs on Bun and Deno; see [Advanced Packaging](/guide/advanced-packaging#run-with-bun-or-deno).
+
 ## `gtkx deploy`
 
 Builds the app and packages it for distribution. See [Deploying](/guide/deploying).
@@ -143,9 +145,11 @@ gtkx deploy [entry] [options]
 | `--print-manifests` | `false`                                            | Write the generated manifests and metadata, then stop without packaging                                                              |
 | `--skip-build`      | `false`                                            | Package the existing `dist/` instead of building. Rejects a bundle created with another config file or different production settings |
 
+Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"` or `gtkx deploy --out packages` changes this deployment directory to `packages`, with finished artifacts in `packages/out`. The deployment directory must be below the project root and outside `.gtkx`, which GTKX reserves for generated files. Each deployment replaces its managed output directory. Choose an empty directory or an earlier GTKX deploy directory below the project root, outside `dist/`; symlinked output paths and unrelated files are rejected.
+
 ## `gtkx codegen`
 
-Generates the project's bindings, translation catalogs and TypeScript declarations. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date. See [What codegen emits](/guide/configuration-and-codegen#what-codegen-emits).
+Generates the project's bindings, translation catalogs and TypeScript declarations. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date. See [Generated bindings](/guide/configuration-and-codegen#generated-bindings).
 
 ```bash
 gtkx codegen [options]
@@ -160,7 +164,7 @@ gtkx codegen [options]
 
 ## `gtkx docs`
 
-Writes Markdown reference pages for the JSX elements of the libraries in `gtkx.config.ts`. See [Generating element reference docs](/guide/configuration-and-codegen#generating-element-reference-docs).
+Writes Markdown reference pages for the JSX elements of the libraries in `gtkx.config.ts`. See [Element reference](/guide/jsx-elements#element-reference).
 
 ```bash
 gtkx docs [options]
@@ -215,6 +219,8 @@ gtkx mcp init --client <name> [options]
 | ----------------- | ----------------- | ---------------------------------------------------------------------------- |
 | `--client <name>` | Required          | The client to configure: `claude`, `cursor`, `vscode`, `opencode` or `codex` |
 | `--cwd <dir>`     | Current directory | Project root                                                                 |
+
+The command adds a `gtkx` entry to the client's project configuration file, replacing an older one and keeping the file's other entries and indentation. When it cannot edit the file safely, such as a JSON file with comments or a Codex file that already declares `gtkx` as an inline table, it leaves the file unchanged and prints the entry to add. For Codex it writes a `[mcp_servers.gtkx]` table to `.codex/config.toml`, which Codex reads only in a [trusted project](https://developers.openai.com/codex/mcp).
 
 ## `gtkx upgrade`
 

@@ -58,13 +58,13 @@ export const SearchPane = () => {
 
 Handlers don't report what GTKX writes for you. Writing a prop doesn't call that property's `onNotifyX` handler, and signal handlers such as `onChanged`, `onRowSelected` or `onClosePage` stay quiet while a commit changes props or children.
 
-Properties the widget changes in reaction still notify. When adding or removing children changes a property, such as the selected page after the selected tab is removed, its `onNotifyX` handler runs once the commit and its layout effects have finished, with the value at that point. The handler doesn't run when the commit writes that property itself, as a controlled `visibleChildName` does, when the property ends at the value its prop asks for, as a `GtkDropDown`'s `selected={0}` does once its model is placed, or when it ends at the value it had before the children changed.
+Properties the widget changes in reaction still notify. When adding or removing children changes a property, such as the selected page after the selected tab is removed, its `onNotifyX` handler runs once the commit and its layout effects have finished, with the value at that point. It doesn't run when the property ends at the value the commit wrote, the value its prop asks for, or the value it had before the children changed.
 
 ## Child slots
 
 - Elements that show one child, such as `GtkScrolledWindow`, `AdwClamp`, window content or `AdwToolbarView` content, show the last one passed. Development builds warn when such an element holds more than one visible child; wrap them in a `GtkBox`.
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
-- `GtkHeaderBar`, `AdwHeaderBar` and `GtkActionBar` pack their `children` at the start, and `AdwActionRow` and `AdwEntryRow` add theirs as suffixes, as GtkBuilder does with an untyped `<child>`. Pass widgets whose order matters through only one of `children` and `start` or `suffix`.
+- `GtkHeaderBar`, `AdwHeaderBar` and `GtkActionBar` pack `children` at the start, and `AdwActionRow` and `AdwEntryRow` add them as suffixes; pass widgets whose relative order matters through only one of `children` and `start` or `suffix`.
 
 ## Refs
 

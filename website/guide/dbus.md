@@ -189,7 +189,7 @@ export const exportCounter = (
 };
 ```
 
-The method-call handler's parameters are annotated for the same reason as the watcher's. The `instanceof` check keeps `Gio.DBusMethodInvocation` in production builds, which would otherwise pass the invocation as a plain `GObject.Object`; see [Production bindings](/guide/configuration-and-codegen#production-bindings).
+The method-call handler's parameters are annotated for the same reason as the watcher's. The `instanceof` check keeps `Gio.DBusMethodInvocation` in production builds, which would otherwise pass the invocation as a plain `GObject.Object`; see [An object lacks its class in a production build](/guide/troubleshooting#an-object-lacks-its-class-in-a-production-build).
 
 Export from an effect and return the cleanup. [`useApplication()`](/guide/native-state#the-application) returns the application, so render this component inside the [application element](/guide/application-lifecycle#the-application-element):
 

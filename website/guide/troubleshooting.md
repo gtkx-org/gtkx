@@ -27,6 +27,23 @@ Yarn releases before 4.10 refuse to run with a setting they do not know, so the 
 
 A project created by `create-gtkx` 2.0.0-beta.12 or earlier has no release-age exemption for GTKX, so on the day of a release its package manager's gate holds back the new packages. [`gtkx upgrade`](/guide/updating) adds the exemption to a project that lacks it before installing. To install on a release day without upgrading, add the [entries](/guide/cli#release-age-gates) yourself, or install again a day later.
 
+On the day of a release, the package manager's release-age gate also applies to downloading the CLI for `npx @gtkx/cli@latest upgrade`, as when [upgrading to 2.0](/guide/upgrading-to-2#run-the-upgrade-command), and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest release older than the gate, which can be the 1.x CLI without an `upgrade` command. Exempt GTKX for that one command:
+
+::: code-group
+
+```bash [npm]
+npx --min-release-age=0 @gtkx/cli@latest upgrade
+```
+
+```bash [pnpm]
+pnpm_config_minimum_release_age_exclude='["@gtkx/*","create-gtkx"]' \
+    pnpm dlx @gtkx/cli@latest upgrade
+```
+
+:::
+
+Yarn's gate does not apply to `npx`.
+
 ### Dependency installation fails while scaffolding
 
 The generated files remain in the project directory, but the scaffolder stops before initializing Git. Resolve the package manager's error, rerun its install command there, and run `git init` if you want the project under version control.
@@ -144,6 +161,10 @@ These changes restart the app and reset its state. The terminal usually names th
 
 Fedora may install Sway with the `CAP_SYS_NICE` file capability. A rootless container that excludes that capability can fail to start Sway with exit status 126, before a test runs. Check the container capability policy. For a disposable test container, removing the capability with `sudo setcap -r "$(command -v sway)"` allows Sway to run without it. This is a container workaround, not a desktop setup step.
 
+### Tests stop before they start with `isolate: false`
+
+Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. Vitest's `isolate: false` would reuse that worker for the next file, so the run stops before any test starts when it is set. Remove the setting.
+
 ### Tests fail after `vi.resetModules()`
 
 The GTKX plugin loads GTKX's packages through Vitest's module graph, so `vi.resetModules()` resets them along with your modules. Importing the app again afterwards would evaluate a second copy of GTKX beside the one `@gtkx/testing` uses, and GTKX throws an error naming `vi.resetModules()` instead. To give each test fresh state, create it in a function and pass it in as a prop rather than holding it at module level:
@@ -168,4 +189,16 @@ The entry point does the same with `createRoot().render(<App state={loadState()}
 
 ### The CLI has no upgrade command
 
-The CLI of 2.0.0-beta.12 and earlier releases has no `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`; on a release day, [Upgrading to 2.0](/guide/upgrading-to-2) shows how to run it past a release-age gate.
+The CLI of 2.0.0-beta.12 and earlier releases has no `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`; on a release day, [the release-day entry](#the-create-command-finds-no-version) shows how to run it past a release-age gate.
+
+## Packaging
+
+### Flatpak stops at `rofiles-fuse`
+
+If Flatpak stops while spawning `rofiles-fuse`, set `deploy.flatpak.shouldUseRofilesFuse: false` in `gtkx.config.ts` and retry. This applies to both prebuilt and source builds when the container cannot provide FUSE.
+
+The failed build can leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.
+
+### Deployment refuses its output directory
+
+If a failed deployment leaves an output directory that GTKX refuses to replace, keep it for diagnosis and choose a fresh directory, for example `npm run deploy -- --target flatpak --out build-flatpak-retry`. [`gtkx deploy`](/guide/cli#gtkx-deploy) lists the directories a deployment accepts.
