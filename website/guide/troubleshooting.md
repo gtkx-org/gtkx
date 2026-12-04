@@ -1,6 +1,6 @@
 ---
 title: "Troubleshooting"
-description: "Fix common problems creating, generating, running, refreshing, and updating a GTKX app."
+description: "Fix common problems creating, generating, running, developing, testing, updating and packaging a GTKX app."
 ---
 
 # Troubleshooting
@@ -58,7 +58,7 @@ Codegen reports `GIR file Adw-1.gir not found on girPath`, or that no GIR search
 
 ### Codegen stops on a linked GTKX package
 
-Codegen writes them into the `node_modules` the GTKX packages are installed in. Node resolves the imports of each GTKX package from its real location, so codegen stops with an error when a GTKX package that imports the bindings cannot reach them from there: when it is linked from another directory, as `npm link`, `pnpm link` and npm `file:` dependencies on a directory install it, or installed in an ancestor directory's `node_modules`. Install the GTKX packages with the package manager's default layout instead, from a registry or from packed tarballs.
+Codegen writes the bindings into the `node_modules` the GTKX packages are installed in. Node resolves the imports of each GTKX package from its real location, so codegen stops with an error when a GTKX package that imports the bindings cannot reach them from there: when it is linked from another directory, as `npm link`, `pnpm link` and npm `file:` dependencies on a directory install it, or installed in an ancestor directory's `node_modules`. Install the GTKX packages with the package manager's default layout instead, from a registry or from packed tarballs.
 
 ### Native versions are too old
 

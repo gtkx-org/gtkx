@@ -9,7 +9,7 @@ The `v3ControlledRestore` [future flag](/guide/configuration-and-codegen#future-
 
 ## Restoring the rendered value
 
-When the user, or GTK itself, changes one of these values, GTKX restores the rendered value before the next frame, unless a handler renders the new value or another one, such as uppercased text. Rendering the element again also resets a widget that holds another value. Leaving the prop out, or passing `undefined`, leaves the value to the widget; removing the prop keeps the value the widget holds.
+When the user, or GTK itself, changes the value of a covered prop, GTKX restores the rendered value before the next frame, unless a handler renders the new value or another one, such as uppercased text. Rendering the element again also resets a widget that holds another value. Leaving the prop out, or passing `undefined`, leaves the value to the widget; removing the prop keeps the value the widget holds.
 
 ## Covered props
 
