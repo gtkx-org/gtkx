@@ -29,7 +29,7 @@ type ArgTypes<TArgs extends object = Args> = Partial<StorybookArgTypes<TArgs>>;
 /** Composed story identity, args, and annotations available to render functions and decorators. */
 type StoryContext<TArgs extends object = Args> = Pick<
     StorybookContext<NativeRenderer<TArgs>, TArgs>,
-    "id" | "name" | "title" | "args" | "initialArgs" | "argTypes" | "viewMode"
+    "id" | "name" | "title" | "args" | "initialArgs" | "viewMode"
 > & {
     /** Parameters merged from preview, component metadata, and the story. */
     parameters: Args;
