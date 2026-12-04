@@ -9,7 +9,7 @@ Windows and Adwaita dialogs are JSX elements: rendering one opens it, and the ap
 
 ## Windows
 
-Window elements present themselves on mount and destroy the native window on unmount. A hidden `Activity` only hides a window, and revealing it shows the same window as it would be had the `Activity` never hidden it. Popovers and menus inside a window or widget an `Activity` hides are closed by GTK, and the reveal opens them again only when they are given `visible` or `active` under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags); others stay closed. Render a secondary window conditionally, and handle `onCloseRequest` by clearing the state that rendered it:
+Window elements present themselves on mount and destroy the native window on unmount. A hidden `Activity` only hides a window, and its reveal shows the same window, though GTK closes the popovers and menus inside it and the reveal reopens only those given `visible` or `active` under [`future.v3ControlledRestore`](/guide/controlled-props#windows-popovers-and-menus). Render a secondary window conditionally, and handle `onCloseRequest` by clearing the state that rendered it:
 
 ```tsx
 import {
@@ -42,7 +42,7 @@ const MirrorWindow = ({
 
 Returning `true` keeps the window until React unmounts it.
 
-A window that should keep its state while hidden can stay mounted and pass `visible` instead, setting it to `false` from `onCloseRequest`. It also needs `hideOnClose`, or GTK destroys it when the user closes it; with `future.v3ControlledRestore`, GTKX refuses the close instead, as described in [Closing](#closing). Mounted with `visible={false}`, it stays hidden until `visible` becomes `true`. `defaultVisible={false}` mounts a window hidden without controlling it.
+A window that should keep its state while hidden can stay mounted and pass `visible` instead, setting it to `false` from `onCloseRequest`. It also needs `hideOnClose`, or GTK destroys it when the user closes it; with `future.v3ControlledRestore`, GTKX refuses the close instead, as described in [Controlled Props](/guide/controlled-props#windows-popovers-and-menus). Mounted with `visible={false}`, it stays hidden until `visible` becomes `true`. `defaultVisible={false}` mounts a window hidden without controlling it.
 
 `AdwApplicationWindow` registers with its nearest application element, normally `AdwApplication`, and throws without one. To associate it with another window, pass `transientFor` explicitly.
 
@@ -122,7 +122,7 @@ Returning `false` from `onClosePage` lets libadwaita close the tab without the a
 
 The open-state props are `showSidebar` on `AdwOverlaySplitView`, `showContent` on `AdwNavigationSplitView`, `open` on `AdwBottomSheet` and `AdwTabOverview`, and `searchModeEnabled` on `GtkSearchBar`. Like [`selectedIndex` on `GtkListBox`](/guide/components#gtklistbox), each one is controlled when given; omitting it leaves it to the widget.
 
-Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), `visible` on windows and popovers and `active` on `GtkMenuButton` follow the same rule. GTKX refuses every close request of a window given `visible`, including one from `close()`, once `onCloseRequest` has run, so the window stays open until the app renders `visible={false}`. That hides it without destroying it: it stays one of the application's windows and keeps the app running, and `visible={true}` shows it again. A handler that returns `true` still keeps the window as it is. GTKX refuses after GTK's default handler, so a handler connected to run after it, as `useSignal` does with `isAfter: true`, never sees the close; handle it in `onCloseRequest` or a handler connected without `isAfter`. With `hideOnClose`, GTK hides the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`. Removing the prop leaves the window, popover or menu as it is.
+[Controlled Props](/guide/controlled-props#windows-popovers-and-menus) describes how the `v3ControlledRestore` future flag treats `visible` on windows and popovers and `active` on `GtkMenuButton`.
 
 In development, GTKX warns once per element type when nothing answers, naming the handler to add. It also warns when a window other than the last one, a dialog or a popover closed while the app still renders it open, as when an `onClosed` handler only logs.
 
@@ -151,7 +151,7 @@ const StatusArea = () => {
 };
 ```
 
-Pass `rootElement` from `@gtkx/react` as the target when the object needs React ownership without a native parent. The [async operations example](/guide/async-operations#awaiting-async-operations) uses this for a file dialog.
+Pass `rootElement` from `@gtkx/react` as the target when the object needs React ownership without a native parent. The [async operations example](/guide/calling-native-apis#awaiting-async-operations) uses this for a file dialog.
 
 See the [`createPortal` reference](/reference/@gtkx/react/index/functions/createPortal) for GTKX's arguments, and React's [portal documentation](https://react.dev/reference/react-dom/createPortal) for context and component lifetime.
 
@@ -159,8 +159,8 @@ See the [`createPortal` reference](/reference/@gtkx/react/index/functions/create
 
 Some native signals need an object returned before their handler finishes. For example, `AdwTabOverview.onCreateTab` returns the new `Adw.TabPage`, and `AdwTabView.onCreateWindow` returns the destination `Adw.TabView`.
 
-React commits asynchronously, so JSX rendered in response to the signal is not ready in time. Create the native object in the handler, keep it in state, and render into it with `createPortal` once React commits. For a new tab, append an `Adw.Bin` to the view and return its page; for a new window, construct the `Adw.TabView` and mount the window around it. The [tab view navigator](/guide/navigation#tab-view-navigator) packages this pattern for tabs, and the list components use it for their cells.
+React commits asynchronously, so JSX rendered in response to the signal is not ready in time. Create the native object in the handler, keep it in state, and render into it with `createPortal` once React commits. For a new tab, append an `Adw.Bin` to the view and return its page; for a new window, construct the `Adw.TabView` and mount the window around it. The [tab view navigator](/guide/tab-view-navigator) packages this pattern for tabs, and the list components use it for their cells.
 
-An independent `createRoot(container)` owns its rendered children separately from the component that created the container, until you call its `unmount()`. A tab rendered into an `Adw.TabView` this way keeps its native widget and React state after libadwaita transfers it to another window and the original view unmounts. The tab view navigator remounts a transferred screen instead; see [Windows and transfers](/guide/navigation#windows-and-transfers).
+[`createRoot`](/reference/@gtkx/react/index/functions/createRoot) describes independent roots, which keep a tab's widget and state when libadwaita transfers the tab to another window.
 
 The exported API is in the [@gtkx/react reference](/reference/@gtkx/react/).

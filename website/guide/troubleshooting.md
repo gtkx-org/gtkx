@@ -7,9 +7,11 @@ description: "Fix common problems creating, generating, running, refreshing, and
 
 For errors your app reports at runtime, see [Error Handling](/guide/error-handling).
 
-## The create command runs an older scaffolder {#the-create-command-finds-no-version}
+## Creating a project
 
-On the day of a GTKX release, a package manager's release-age gate holds back the new `create-gtkx`, and the create command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release, as npm does when `min-release-age` is set. Yarn 4.15 and newer gate by default and stop instead, reporting that every version of a `@gtkx` dependency is quarantined. The scaffolder exempts GTKX's own packages in the project it creates (see [Scaffold Options](/guide/scaffold-options#release-age-gates)), but the gate still applies to downloading the scaffolder.
+### A new release is held back on its release day {#the-create-command-finds-no-version}
+
+<span id="a-new-gtkx-release-does-not-install"></span>On the day of a GTKX release, a package manager's release-age gate holds back the new `create-gtkx`, and the create command quietly runs an older one. pnpm 11 and newer gate packages published within the last day by default ([`minimumReleaseAge`](https://pnpm.io/settings/dependency-resolution#minimumreleaseage)) and run the previous release, as npm does when [`min-release-age`](https://docs.npmjs.com/cli/v11/using-npm/config#min-release-age) is set. Yarn 4.15 and newer gate by default ([`npmMinimalAgeGate`](https://yarnpkg.com/configuration/yarnrc#npmMinimalAgeGate)) and stop instead, reporting that every version of a `@gtkx` dependency is quarantined. The scaffolder exempts GTKX's own packages in the project it creates (see [Release-age gates](/guide/cli#release-age-gates)), but the gate still applies to downloading the scaffolder.
 
 Exempt GTKX for that one command. npm ignores `min-release-age-exclude` when it downloads the scaffolder, so lift its gate for the download with `--min-release-age=0`; the scaffolder's own install still applies the gate:
 
@@ -21,25 +23,101 @@ YARN_NPM_PREAPPROVED_PACKAGES='@gtkx/*,create-gtkx' \
     yarn create gtkx@latest
 ```
 
-## Dependency installation fails while scaffolding
+Yarn releases before 4.10 refuse to run with a setting they do not know, so the scaffold writes `npmPreapprovedPackages` to `.yarnrc.yml` only when the project's Yarn is 4.10 or newer: the release its `yarnPath` or `packageManager` field selects, otherwise the Yarn running the scaffold.
+
+A project created by `create-gtkx` 2.0.0-beta.12 or earlier has no release-age exemption for GTKX, so on the day of a release its package manager's gate holds back the new packages. [`gtkx upgrade`](/guide/updating) adds the exemption to a project that lacks it before installing. To install on a release day without upgrading, add the [entries](/guide/cli#release-age-gates) yourself, or install again a day later.
+
+### Dependency installation fails while scaffolding
 
 The generated files remain in the project directory, but the scaffolder stops before initializing Git. Resolve the package manager's error, rerun its install command there, and run `git init` if you want the project under version control.
 
-When the app was added to an existing [workspace](/guide/scaffold-options#workspaces), the command first prints the root settings the app needs. Add them to the workspace root before installing again.
+When the app was added to an existing [workspace](/guide/workspaces#add-an-app), the command first prints the root settings the app needs. Add them to the workspace root before installing again.
 
-## Missing GIR file
+## Generating bindings
+
+### Missing GIR file
 
 Codegen reports `GIR file Adw-1.gir not found on girPath`, or that no GIR search paths are available. Install the library's development package, which supplies its GIR file, then run `npx gtkx codegen` from the project. For libraries outside the standard directories, set [`girPath`](/guide/configuration-and-codegen#the-config-file).
 
-## Native versions are too old
+### Codegen stops on a linked GTKX package
+
+Codegen writes them into the `node_modules` the GTKX packages are installed in. Node resolves the imports of each GTKX package from its real location, so codegen stops with an error when a GTKX package that imports the bindings cannot reach them from there: when it is linked from another directory, as `npm link`, `pnpm link` and npm `file:` dependencies on a directory install it, or installed in an ancestor directory's `node_modules`. Install the GTKX packages with the package manager's default layout instead, from a registry or from packed tarballs.
+
+### Native versions are too old
 
 A call fails with `Failed to find symbol '…'`, or the generated bindings lack a widget, property or method that the docs use. Compare `pkg-config --modversion gtk4 libadwaita-1` with the [minimum versions](/guide/getting-started#what-you-need), and use a distribution or development container that meets them. Installing newer npm packages does not upgrade GTK or libadwaita.
 
-## No display connection
+## Running
+
+### No display connection
 
 GTK prints `Failed to open display` and the app exits. Run the app from a terminal in a graphical desktop session. In a development container, give the container access to the session's display and D-Bus; installing the libraries alone does not provide that connection. Tests run without a desktop and have a separate [headless setup](/guide/testing#setup).
 
-## The app restarts instead of refreshing
+A GTKX app needs a display even for `--help` and other options that exit before a window opens. The generated `@gtkx/gi/gtk` and `@gtkx/gi/adw` modules initialize GTK when they are imported, before the application parses its command line, so without a Wayland or X11 display the process prints `Failed to open display` and exits with status 1. Run command-line checks of a packaged app, such as a smoke test in a container or CI, inside a desktop session or a virtual display such as `xvfb-run`.
+
+### An object lacks its class in a production build
+
+Production builds remove unused generated classes. Import a class as a runtime value when the app needs its type registration, including when using `GObject.typeFromName`. A side-effect-only namespace import initializes the namespace but does not retain every class. Development and tests do not bundle.
+
+An object that first reaches JavaScript through a callback GIR types only as a `GObject.Closure` loses its class in a production build unless the app references that class as a value. A type annotation is erased, so the object arrives as its nearest retained ancestor, often a plain `GObject.Object`. For example, the `invocation` that `Gio.DBusConnection.registerObjectWithClosures2` passes to a method-call handler lacks `returnValue`, and the first D-Bus call fails, although the same code works in `gtkx dev` and tests. The handlers given to `Gio.busOwnName` and other closure-typed functions behave the same way. Check the class in the handler to keep it in the bundle:
+
+```ts
+if (!(invocation instanceof Gio.DBusMethodInvocation)) {
+    throw new TypeError("Expected a D-Bus method invocation");
+}
+```
+
+`Gtk.ClosureExpression` callbacks follow the same rule. An `AdwComboRow` whose `expression` names the items of an `AdwEnumListModel` receives `Adw.EnumListItem` objects; without a value reference to that class, the bundle passes plain objects and `item.getValue()` throws when the row first renders:
+
+```ts
+const easingName = Gtk.ClosureExpression.new(
+    GObject.TYPE_STRING,
+    (item: unknown) => {
+        if (!(item instanceof Adw.EnumListItem)) {
+            throw new TypeError("Expected an enum list item");
+        }
+        return item.getName();
+    },
+    null,
+);
+```
+
+When a production build receives such an object through a closure and has dropped its class, it prints a warning once for that class, naming the class to reference and the module to import it from:
+
+```text
+[gtkx:runtime] warn AdwEnumListItem objects reach JavaScript as GObject
+because the production build dropped Adw.EnumListItem, ...
+```
+
+The object is still wrapped as its nearest retained ancestor, so the warning usually comes right before the error it explains. Objects returned from typed functions, methods and properties keep at least their declared class and never trigger it, nor do private library classes that have no generated class.
+
+A type assertion is erased too, so it does not keep a more derived class than the declared one. `Gst.parseLaunch` declares a `Gst.Element`, so `(pipeline as Gst.Bin).getByName("sink")` throws `getByName is not a function` in a production build unless the app references `Gst.Bin` as a value. No warning precedes these errors. Narrow with `instanceof` instead of a cast:
+
+```ts
+const pipeline = Gst.parseLaunch(
+    "videotestsrc ! videoconvert ! appsink name=sink",
+);
+if (!(pipeline instanceof Gst.Bin)) throw new TypeError("Expected a bin");
+const sink = pipeline.getByName("sink");
+```
+
+### A navigation guard blocks leaving a screen
+
+React Navigation 7 depends on `use-latest-callback` 0.2, which outside a browser updates the guard's callback in a passive effect. A passive effect that leaves the screen, such as `useEffect(() => { if (sent) navigation.goBack(); }, [sent])`, and runs before that update still sees the old `preventRemove` value, so the guard blocks a leave it should allow. Version 0.3 fixes this. Until React Navigation 7 accepts it, override the version: with npm, add it to `"overrides"` in `package.json`; with Yarn, to `"resolutions"`; with pnpm, to `overrides` in `pnpm-workspace.yaml`. For npm:
+
+```json
+{
+    "overrides": {
+        "use-latest-callback": "^0.3.5"
+    }
+}
+```
+
+Otherwise, call `usePreventRemove` before the effect that leaves the screen, so its callback updates first.
+
+## Developing
+
+### The app restarts instead of refreshing
 
 `gtkx dev` applies most edits to the open window with Fast Refresh and keeps its state:
 
@@ -60,6 +138,34 @@ These changes restart the app and reset its state. The terminal usually names th
 - a lockfile change from installing or updating dependencies
 - any other change that Fast Refresh cannot patch
 
-## A new GTKX release does not install
+## Testing
 
-A project created by `create-gtkx` 2.0.0-beta.12 or earlier has no release-age exemption for GTKX, so on the day of a release its package manager's gate holds back the new packages. [`gtkx upgrade`](/guide/updating) adds the exemption before installing. To install on a release day without upgrading, add the [entries](/guide/scaffold-options#release-age-gates) yourself, or install again a day later.
+### Sway does not start in a container
+
+Fedora may install Sway with the `CAP_SYS_NICE` file capability. A rootless container that excludes that capability can fail to start Sway with exit status 126, before a test runs. Check the container capability policy. For a disposable test container, removing the capability with `sudo setcap -r "$(command -v sway)"` allows Sway to run without it. This is a container workaround, not a desktop setup step.
+
+### Tests fail after `vi.resetModules()`
+
+The GTKX plugin loads GTKX's packages through Vitest's module graph, so `vi.resetModules()` resets them along with your modules. Importing the app again afterwards would evaluate a second copy of GTKX beside the one `@gtkx/testing` uses, and GTKX throws an error naming `vi.resetModules()` instead. To give each test fresh state, create it in a function and pass it in as a prop rather than holding it at module level:
+
+```tsx
+import { rootElement } from "@gtkx/react";
+import { render, screen } from "@gtkx/testing";
+import { expect, it } from "vitest";
+import { App } from "../src/app.js";
+import { loadState } from "../src/store.js";
+
+it("restores the saved feeds", async () => {
+    await render(<App state={loadState()} />, { container: rootElement });
+
+    expect(await screen.findByText("Planet GNOME")).toBeVisible();
+});
+```
+
+The entry point does the same with `createRoot().render(<App state={loadState()} />)`.
+
+## Updating
+
+### The CLI has no upgrade command
+
+The CLI of 2.0.0-beta.12 and earlier releases has no `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`; on a release day, [Upgrading to 2.0](/guide/upgrading-to-2) shows how to run it past a release-age gate.

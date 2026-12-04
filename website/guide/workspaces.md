@@ -9,7 +9,29 @@ A workspace holds several GTKX apps and the packages of components they share. E
 
 ## Monorepos
 
-GTKX apps and shared packages of components work in pnpm and npm workspaces with the package manager's default `node_modules` layout, and in Yarn workspaces whose root `.yarnrc.yml` sets `nodeLinker: node-modules`. Scaffolding into a directory the workspace lists, as in `pnpm create gtkx@latest apps/my-app`, adds the app to the workspace and prints the settings the root needs; see [Scaffold Options](/guide/scaffold-options#workspaces).
+GTKX apps and shared packages of components work in pnpm and npm workspaces with the package manager's default `node_modules` layout, and in Yarn workspaces whose root `.yarnrc.yml` sets `nodeLinker: node-modules`.
+
+### Add an app
+
+Inside a workspace whose root lists the target directory, in the `packages` of `pnpm-workspace.yaml` for pnpm or the `workspaces` of the root `package.json` for npm and Yarn, the scaffold adds the app to that workspace:
+
+```bash
+pnpm create gtkx@latest apps/my-app
+```
+
+The app installs through the workspace and gets no lockfile or package manager configuration of its own, so `pnpm add`, `gtkx upgrade` and other commands run from the app act on the whole workspace. Its dependencies get their own version ranges rather than `catalog:` references, so a workspace catalog that pins another major version of `react` or `vitest` neither changes nor applies to the app.
+
+The package managers read these settings only from the workspace root. The scaffold does not edit the root; when the root lacks an entry, the command prints it, and you add it and run the workspace's install command:
+
+| Package manager | Root settings the app needs                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pnpm            | `allowBuilds` for `@swc/core` and `esbuild`, and the `minimumReleaseAgeExclude` exemptions, in `pnpm-workspace.yaml`                                                                  |
+| npm             | `allowScripts` for `@swc/core` and `esbuild` in `package.json`, and the `min-release-age-exclude[]` lines in `.npmrc`                                                                 |
+| Yarn            | `nodeLinker: node-modules` and, with Yarn 4.10 or newer, the `npmPreapprovedPackages` exemptions in `.yarnrc.yml`; `dependenciesMeta` for `@swc/core` and `esbuild` in `package.json` |
+
+Until the root has them, pnpm skips the build scripts of `@swc/core` and `esbuild`, Yarn installs the workspace with Plug'n'Play, which GTKX does not support, and a release-age gate holds back a GTKX release published that day. When the install fails, the command prints the missing entries first; [Troubleshooting](/guide/troubleshooting#dependency-installation-fails-while-scaffolding) covers recovery.
+
+The app gets its own `.mcp.json`, and the scaffold also adds a server named `gtkx` to the `.mcp.json` at the workspace root; [Other clients](/guide/mcp#other-clients) lists the command it runs.
 
 ### Shared bindings
 
@@ -45,7 +67,7 @@ An app's [Storybook](/guide/storybook#stories-from-a-shared-package) configurati
 GTKX treats the sources of the workspace packages an app uses as part of the app. These are the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the app's dependencies, directly or through other such packages, link from outside `node_modules`: workspace packages and `link:` or `file:` directories. Codegen, `gtkx dev`, `gtkx build` and `gtkx deploy` read their `src` directories as they read the app's:
 
 - Their [messages](/guide/internationalization) go into the app's gettext template, `po/POTFILES.in` and translation types, at locations relative to the app such as `../../packages/ui/src/rating.tsx:18`, so the app's catalogs translate them. Their stories stay out of the catalogs.
-- Their `?icon=<name>` and `?resource=<path>` [imports](/guide/assets) are declared in the app's `node_modules/.gtkx/env.d.ts`, and their GSettings schemas get [types beside each schema](/guide/native-state#your-app-s-schema), so the app's `tsc` accepts them. The app bundles and installs those schemas, and `gtkx deploy` requires a schema's file name to start with the app's ID, as for the app's own. Copies of a schema file in several packages, or reached through symlinks, are installed once; files with the same name and different contents stop with an error naming both.
+- Their `?icon=<name>` and `?resource=<path>` [imports](/guide/assets) are declared in the app's `node_modules/.gtkx/env.d.ts`, and their GSettings schemas get [types beside each schema](/guide/settings#your-app-s-schema), so the app's `tsc` accepts them. The app bundles and installs those schemas, and `gtkx deploy` requires a schema's file name to start with the app's ID, as for the app's own. Copies of a schema file in several packages, or reached through symlinks, are installed once; files with the same name and different contents stop with an error naming both.
 - Saving one of their files in `gtkx dev` updates the app's template and declarations, as saving one of the app's does.
 
 Packages installed from a registry stay outside: their messages are not extracted, so a published [component library](#component-libraries) takes translated text from the app, for example as props.

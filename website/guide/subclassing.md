@@ -75,26 +75,6 @@ Some interface properties are read through a virtual function, such as `Gtk.Edit
 
 A ParamSpec exposes `name`, `nick`, `blurb`, `flags`, `valueType` and `ownerType` as fields, and its default through `getDefaultValue()`. To look a property up on a class, use the class-struct wrapper: `GObject.ObjectClass.peek(TaggedScale).findProperty("tag")`.
 
-### Binding properties
-
-`bindProperty` keeps a property of one object in step with a property of another. `bindPropertyFull` and `BindingGroup.bindFull` also convert the value on the way, as in GJS: a transform receives the binding and the value read from one end, and returns whether the conversion succeeded with the value to write to the other end. Pass `null` for a direction that should use the default conversion.
-
-```ts
-import * as GObject from "@gtkx/gi/gobject";
-
-scale.bindPropertyFull(
-    "tag",
-    label,
-    "label",
-    GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.BIDIRECTIONAL,
-    (_binding, tag) => [true, `#${tag}`],
-    (_binding, text) =>
-        text.startsWith("#") ? [true, text.slice(1)] : [false, null],
-);
-```
-
-The transform's value types come from the named properties when the objects declare them, so `tag` is a `string` here. A transform that returns `[false, value]` leaves the other end unchanged. A `GObject.Closure` passed in place of a function receives GLib's closure arguments: the binding and the two `GObject.Value`s, the second of which it fills in.
-
 ### Properties and the hooks
 
 `useProperty`, `useSignal` and `useBindSetting` accept registered classes like any other object, typed from their declared properties and signals. See [Native State](/guide/native-state#objects-that-jsx-creates) for passing an instance that JSX created.
@@ -206,7 +186,7 @@ registerClass(PaddedLabel, { typeName: "ExamplePaddedLabel" });
 
 Output parameters become return values, grouped into a tuple when there are several. Follow the [native operation's contract](https://docs.gtk.org/gtk4/vfunc.Widget.measure.html) when changing those values.
 
-Return whole numbers where the slot takes an integer, as `vfuncMeasure` does. GJS truncates a fractional result silently; GTKX rejects it with an error that names the vfunc, such as `TypeError: PaddedLabel.vfuncMeasure returned a value its native caller cannot take: Value 99.5 is not an integer, int32 expects a whole number`. Round sizes computed from fractional values, such as Pango units divided by `Pango.SCALE`, with `Math.round`, `Math.floor` or `Math.ceil` before returning them. See [Passing integers](/guide/native-values#passing-integers).
+Return whole numbers where the slot takes an integer, as `vfuncMeasure` does. GJS truncates a fractional result silently; GTKX rejects it with an error that names the vfunc, such as `TypeError: PaddedLabel.vfuncMeasure returned a value its native caller cannot take: Value 99.5 is not an integer, int32 expects a whole number`. Round sizes computed from fractional values, such as Pango units divided by `Pango.SCALE`, with `Math.round`, `Math.floor` or `Math.ceil` before returning them. See [Passing integers](/guide/calling-native-apis#passing-integers).
 
 ### Draw with Cairo in `vfuncSnapshot`
 

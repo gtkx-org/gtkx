@@ -98,10 +98,7 @@ const name = t("Recording {{index}}", { index });
 />;
 ```
 
-- The comment belongs to the next `t` call or `Trans` element when only whitespace and other comments come between them, so it can sit on the lines above or earlier on the same line.
-- Before an element in JSX children, write it as `{/* Translators: ... */}`.
-- Code between the comment and the line of the call, such as `setTitle(` on a line of its own, detaches it.
-- A comment goes only to the first message after it. A message used in several places collects the comment from each place.
+The comment must come right before the call: it belongs to the next `t` call or `Trans` element when only whitespace and other comments come between them, so code such as `setTitle(` on a line of its own detaches it. Before an element in JSX children, write it as `{/* Translators: ... */}`; a comment goes only to the first message after it, and a message used in several places collects the comment from each place.
 
 ## Use translations in components
 
@@ -130,8 +127,6 @@ Use ESM and the original names `t`, `useTranslation`, `Trans`, or `TransWithoutC
 Extraction rejects aliases and member calls such as `i18n.t(...)`. CommonJS, tagged templates, and ICU MessageFormat are not extraction forms.
 
 Extraction follows `t` from its import or from a `useTranslation()` call in the same module. A `t` received in any other way, such as a function parameter, a prop, `withTranslation`, or the `Translation` render prop, is not extracted, and the generated declarations then reject its keys. Helpers outside components can import `t` from `@gtkx/i18n` instead, since gettext uses one language for the whole process.
-
-[Storybook](/guide/storybook) stories stay out of the catalogs. Files matched by the `stories` patterns in `.storybook/main.ts`, or by `src/**/*.stories.*` without that file, are left out of `po/POTFILES.in` and the template, so translators never see story fixture text.
 
 Generated declarations under `node_modules/.gtkx` extend the upstream translation types. They check message keys and contexts, and the interpolation values of an options object. As in i18next, they do not require the options object itself or a plural message's `count`: <span v-pre>`t("Hello, {{name}}!")`</span> compiles and renders the placeholder unchanged. Run codegen after adding messages; do not edit the declarations.
 
@@ -209,7 +204,7 @@ Removing `textDirection`, passing `null`, or using `Gtk.TextDirection.NONE` rest
 
 ## Translate settings schemas
 
-Codegen, development, and builds also extract the `<summary>` and `<description>` of every [GSettings schema](/guide/native-state#your-app-s-schema) your application imports, as a Meson project does by listing the schema in `po/POTFILES.in`. xgettext reads them with the ITS rules GLib installs with its development files (`glib2-devel` on Fedora), so a `<!-- Translators: -->` comment before an element reaches translators as well.
+Codegen, development, and builds also extract the `<summary>` and `<description>` of every [GSettings schema](/guide/settings#your-app-s-schema) your application imports, as a Meson project does by listing the schema in `po/POTFILES.in`. xgettext reads them with the ITS rules GLib installs with its development files (`glib2-devel` on Fedora), so a `<!-- Translators: -->` comment before an element reaches translators as well.
 
 GLib translates the schema text shown by tools such as `gsettings describe` and dconf Editor from the domain named by the schema list's `gettext-domain` attribute. Set it to your production `applicationId`, the application's gettext domain:
 

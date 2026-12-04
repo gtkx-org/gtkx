@@ -30,6 +30,11 @@ Without a `deploy` block, the command stops and suggests a starter configuration
 completion for packaging settings; the [configuration API reference](/reference/@gtkx/config/) describes
 its exported types.
 
+GTKX sets the program name to the last segment of the production application ID before the entry module runs,
+as GJS does before an app's code. `--help` prints it as the usage line, and GTK's X11 backend uses it as the
+window class, even when a library such as GStreamer initializes while the app's modules load. To choose
+another name, call `GLib.setPrgname()` before the application starts.
+
 ### Application icons
 
 The example expects an icon such as `data/icons/hicolor/scalable/apps/com.example.Tasks.svg`. A theme

@@ -21,12 +21,8 @@ The command rewrites every GTKX package version in the project, or in each packa
 
 When the install leaves some GTKX packages on another version, for example through a Yarn catalog, `overrides` or `resolutions`, or a peer range it cannot rewrite still excludes the new version, the command fails and names them. Change those and install again.
 
+<span id="release-days"></span>Before installing, the command exempts GTKX's own packages from the package manager's [release-age gate](/guide/cli#release-age-gates) at the project or workspace root, so a release published that day installs. If the install still fails, it restores each `package.json`, the lockfile and those settings, so the project stays on its previous release.
+
 `gtkx dev`, `gtkx build` and the other project commands warn when the installed GTKX packages are not all on one version.
 
-## Release days
-
-Before installing, the command exempts GTKX's own packages from the package manager's [release-age gate](/guide/scaffold-options#release-age-gates) at the project or workspace root, so a release published that day installs. If the install still fails, it restores each `package.json`, the lockfile and those settings, so the project stays on its previous release.
-
-## Projects on 2.0.0-beta.12 or earlier
-
-The CLI of 2.0.0-beta.12 and earlier releases has no `upgrade` command. Run the newer one once with `npx @gtkx/cli@latest upgrade`; on a release day, [Upgrading to 2.0](/guide/upgrading-to-2) shows how to run it past a release-age gate.
+<span id="projects-on-2-0-0-beta-12-or-earlier"></span>A project on 2.0.0-beta.12 or earlier has a CLI without the `upgrade` command; see [Troubleshooting](/guide/troubleshooting#the-cli-has-no-upgrade-command).

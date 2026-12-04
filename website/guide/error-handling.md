@@ -5,7 +5,7 @@ description: "Match native errors by domain and code, and see how GLib criticals
 
 # Error Handling
 
-GTKX turns a native `GError` into a thrown `GLib.Error`, which extends JavaScript's `Error`. Generated signatures omit the error output parameter. Promisified methods reject with the same errors; see [Async Operations](/guide/async-operations).
+GTKX turns a native `GError` into a thrown `GLib.Error`, which extends JavaScript's `Error`. Generated signatures omit the error output parameter. Promisified methods reject with the same errors; see [Async operations](/guide/calling-native-apis#async-operations).
 
 ## Matching errors by domain and code
 
@@ -67,13 +67,11 @@ A function that native code calls, such as a signal handler, a draw function or 
 
 Use Node's [`uncaughtExceptionMonitor`](https://nodejs.org/api/process.html#event-uncaughtexceptionmonitor) to report crashes without changing that exit. An application that registers its own `uncaughtException` listener replaces the exit and keeps running, as any Node program does, although Node advises against resuming normal work after an uncaught exception.
 
-`gtkx dev` behaves like the built application: it prints the error with a stack that points at your source, ends the application and keeps the dev server running, then starts the application again on the next save. Until then, [MCP](/guide/mcp) tools answer with the error that stopped it. An application's own `uncaughtException` listener keeps it running under `gtkx dev` as well. `gtkx storybook` prints the error and keeps the explorer open.
+`gtkx dev` behaves like the built application, ends it and starts it again on the next save, while `gtkx storybook` prints the error and keeps the explorer open.
 
 ## Addon panics
 
-A panic in the GTKX native addon while it handles a binding call throws an ordinary `Error` from that call. It has no native domain or code.
-
-A panic while native code calls back into JavaScript, or on another thread, cannot reach the `try`/`catch` that started the work. GTKX reports it as an [uncaught exception](#uncaught-exceptions), which ends the process unless the application handles it. Native state may already be invalid, so do not resume normal application work after a panic. An unhandled panic fails the test suite as well; see [Testing](/guide/testing).
+A panic in the GTKX native addon while it handles a binding call throws an ordinary `Error` from that call, with no native domain or code. A panic while native code calls back into JavaScript, or on another thread, is an [uncaught exception](#uncaught-exceptions), and native state may already be invalid, so do not resume normal application work after it.
 
 ## React error boundaries
 

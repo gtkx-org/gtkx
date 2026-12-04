@@ -25,7 +25,7 @@ pnpm dlx @gtkx/cli@latest upgrade
 
 It moves every GTKX package in the project or its workspace to the newest 2.x release and installs it; [Updating GTKX](/guide/updating) describes what it changes. Later releases need only `npx gtkx upgrade`.
 
-On the day of a release, the package manager's [release-age gate](/guide/scaffold-options#release-age-gates) also applies to downloading the CLI, and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest release older than the gate, which can be the 1.x CLI without an `upgrade` command. Exempt GTKX for that one command:
+On the day of a release, the package manager's [release-age gate](/guide/cli#release-age-gates) also applies to downloading the CLI, and the command quietly runs an older one. pnpm 11 and newer gate by default and run the previous release. npm gates only when `min-release-age` is set, and then runs the newest release older than the gate, which can be the 1.x CLI without an `upgrade` command. Exempt GTKX for that one command:
 
 ::: code-group
 
@@ -113,7 +113,7 @@ A close the app does not answer no longer leaves React and the toolkit out of st
 
 ### Binding transforms take the GJS shape
 
-`bindPropertyFull` and `BindingGroup.bindFull` take transforms shaped as in GJS: `(binding, value) => [success, value]` receives the value read from one property and returns the value to write to the other, and `null` selects the default conversion. Rewrite functions taking GLib's closure arguments, `(binding, fromValue, toValue) => boolean`, to return the converted value instead of filling `toValue`. A `GObject.Closure` still receives the closure arguments. See [Binding properties](/guide/subclassing#binding-properties).
+`bindPropertyFull` and `BindingGroup.bindFull` take transforms shaped as in GJS: `(binding, value) => [success, value]` receives the value read from one property and returns the value to write to the other, and `null` selects the default conversion. Rewrite functions taking GLib's closure arguments, `(binding, fromValue, toValue) => boolean`, to return the converted value instead of filling `toValue`. A `GObject.Closure` still receives the closure arguments. See [Binding properties](/guide/native-state#binding-properties).
 
 ### `gtkx` rejects unknown options
 
@@ -170,11 +170,11 @@ Import `Variant` from `@gtkx/gi/glib`; its `ByteArray` type is now `VariantByteA
 
 The `toVariant` and `fromVariant` helpers are removed. Replace `toVariant(signature, value)` with `new GLib.Variant(signature, value)`, `fromVariant(value)` with `value.deepUnpack()`, and recursive `fromVariant` calls with `value.recursiveUnpack()`. For native replies, `fromVariant("(s)", reply)` becomes `reply.deepUnpack<"(s)">()`. `FromVariantOptions` and `RecursiveFromVariantOptions` are removed too.
 
-Variant dictionaries now use objects for every key type; replace `Map` inputs and reads with object properties. GTKX continues to use exact `bigint` values for 64-bit integers. See [GVariant packing and unpacking](/guide/dbus#gvariant-packing-and-unpacking) for the unpacking modes and GJS compatibility aliases.
+Variant dictionaries now use objects for every key type; replace `Map` inputs and reads with object properties. GTKX continues to use exact `bigint` values for 64-bit integers. See [GVariant values](/guide/calling-native-apis#gvariant-values) for the unpacking modes and GJS compatibility aliases.
 
 ## Move GObject ownership into JSX
 
-The settings hooks no longer create a `Gio.Settings` instance. Wrap the components that call them in `<SettingsProvider schema={schema}>` from `@gtkx/react`, which owns the instance and renders its children once it exists. `useSetting(schema, key)` and `useBindSetting({ schema, key, object, property })` keep their arguments and take the instance from the provider. [The settings instance](/guide/native-state#the-settings-instance) shows the provider.
+The settings hooks no longer create a `Gio.Settings` instance. Wrap the components that call them in `<SettingsProvider schema={schema}>` from `@gtkx/react`, which owns the instance and renders its children once it exists. `useSetting(schema, key)` and `useBindSetting({ schema, key, object, property })` keep their arguments and take the instance from the provider. [The settings instance](/guide/settings#the-settings-instance) shows the provider.
 
 `useProperty`, `useSignal`, and `useBindSetting` now take a mounted instance rather than a mutable ref object. Store callback-ref values in state and pass the value to the hook so subscriptions follow replacement and unmounting. Remove imports of the deleted `RefProp` type. See [Objects that JSX creates](/guide/native-state#objects-that-jsx-creates) for the pattern.
 

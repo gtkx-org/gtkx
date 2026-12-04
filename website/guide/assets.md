@@ -43,7 +43,7 @@ A workspace package the app uses from source can import its icons the same way, 
 
 ### Settings schemas
 
-Import the application's own `.gschema.xml` without a query. GTKX compiles and bundles the schema and generates its types beside it, and the import returns the module the settings hooks read keys through; see [Your app's schema](/guide/native-state#your-app-s-schema).
+Import the application's own `.gschema.xml` without a query. GTKX compiles and bundles the schema and generates its types beside it, and the import returns the module the settings hooks read keys through; see [Your app's schema](/guide/settings#your-app-s-schema).
 
 ### Types
 
@@ -55,7 +55,7 @@ During development, changing, removing, or restoring an imported resource or ico
 
 ## Read system settings schemas
 
-A schema installed on the system, such as `org.gnome.desktop.interface`, is described by hand rather than imported; see [System schemas](/guide/native-state#system-schemas).
+A schema installed on the system, such as `org.gnome.desktop.interface`, is described by hand rather than imported; see [System schemas](/guide/settings#system-schemas).
 
 ## Production build output
 

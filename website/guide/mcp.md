@@ -39,7 +39,16 @@ npx gtkx mcp init --client claude
 
 Configure a stdio server that runs `npx --no gtkx mcp`. Clients start servers without a terminal, where plain `npx` would install and run an unrelated `gtkx` package from the npm registry when `@gtkx/cli` is missing; `--no` makes it fail instead.
 
-Start the server in the app's directory. It reads the configuration and generated bindings of the directory it starts in, and pnpm installs the CLI only in the app, not at a workspace root. The first app scaffolded into a workspace adds an entry to the root's `.mcp.json` that does this through the package manager, such as `pnpm --dir apps/my-app exec gtkx mcp`; see [Scaffold Options](/guide/scaffold-options#workspaces).
+Start the server in the app's directory. It reads the configuration and generated bindings of the directory it starts in, and pnpm installs the CLI only in the app, not at a workspace root. An app scaffolded into a [workspace](/guide/workspaces#add-an-app) gets its own `.mcp.json`, and the scaffold also adds a server named `gtkx` to the `.mcp.json` at the workspace root, where AI clients are usually opened. That server starts the app's MCP server through the workspace's package manager:
+
+| Workspace       | Command                                             |
+| --------------- | --------------------------------------------------- |
+| pnpm            | `pnpm --dir apps/my-app exec gtkx mcp`              |
+| npm             | `npm exec --no --workspace apps/my-app -- gtkx mcp` |
+| Yarn 2 or newer | `yarn workspace my-app exec gtkx mcp`               |
+| Yarn 1          | `yarn --silent --cwd apps/my-app gtkx mcp`          |
+
+When the root `.mcp.json` already has a GTKX server, such as an earlier app's, the scaffold adds none, because [one server drives every running GTKX app](#several-apps). When the file is not a valid MCP configuration, the scaffold leaves it unchanged and prints the entry to add.
 
 ### Start the app
 
@@ -47,7 +56,7 @@ Start the server in the app's directory. It reads the configuration and generate
 npx gtkx dev
 ```
 
-The app connects automatically, and either side can start first. The connection exists only during development; production builds exclude it. For a session without a display, run [`npx gtkx dev --headless`](/guide/cli#gtkx-dev) and stop it with Ctrl+C. See [headless development](/guide/testing#headless-development) for display options.
+The app connects automatically, and either side can start first. The connection exists only during development; production builds exclude it. For a session without a display, run [`npx gtkx dev --headless`](/guide/cli#gtkx-dev) and stop it with Ctrl+C. See [Headless sessions](/guide/cli#headless-sessions) for display options.
 
 ## Inspect and verify changes
 
@@ -106,6 +115,14 @@ Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to re
 `gtkx_get_api_docs` accepts qualified names such as `Adw.Toast`, JSX names such as `AdwToast`, and member names such as `Gio.File.replaceContentsAsync` or `GtkWindow.close-request`. Pass `kind` when a signal and a method share a name. [`gtkx docs`](/guide/configuration-and-codegen#generating-element-reference-docs) writes static reference pages from the same bindings.
 
 The server documents the project containing its working directory, falling back to a connected app's project. Pass `projectRoot` to select another project. Clients that browse MCP resources can read the reference there too. A project with `codegen: false` has no generated bindings to document.
+
+### What agents are given
+
+In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. Text outside that section is preserved, and so is a section that a Markdown formatter has only rewrapped or realigned. It creates a `CLAUDE.md` import only when that file does not already exist.
+
+Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output. Disabling the rules removes the GTKX section from `AGENTS.md`, and deletes that file and the `CLAUDE.md` import when nothing else remains in them. Disabling the reference also removes `.gtkx/reference` and its mention from the rules.
+
+The reference covers the project's bindings. To give an agent the GTKX guide as well, see [Point the agent to the guide](#point-the-agent-to-the-guide).
 
 ## Point the agent to the guide
 

@@ -96,7 +96,7 @@ The starter uses an Adwaita application window with a counter. Click the button 
 
 :::
 
-For noninteractive creation and existing directories, see [Scaffold Options](/guide/scaffold-options).
+For noninteractive creation and existing directories, see [`gtkx create`](/guide/cli#gtkx-create).
 
 ## The dev loop
 

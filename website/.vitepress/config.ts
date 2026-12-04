@@ -14,7 +14,7 @@ import {
     documentationLink,
     type DocumentationVersion,
     GUIDE_ROOT,
-    guideGroups,
+    guidePointerPaths,
     isDocumentationPath,
     normalizeDocumentationPath,
     REFERENCE_ROOT,
@@ -25,6 +25,8 @@ import {
     tutorialPointerPaths,
     versionDocumentationItems,
     versionForPath,
+    versionGuideGroups,
+    versionGuideItems,
     type VersionLink,
     versions,
     versionTutorialGroups,
@@ -39,8 +41,7 @@ const ogImage = `${url}/og.png`;
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const referencePath = `/${REFERENCE_ROOT.replace(/\/$/, "")}`;
 const sectionDirectories = ["guide", "tutorial"];
-const configTypes = "@gtkx/config/index/type-aliases/";
-const configPage = `${REFERENCE_ROOT}${configTypes}Config`;
+const configPage = `${REFERENCE_ROOT}@gtkx/config/index/type-aliases/Config`;
 
 type LinkedDocumentationItem = {
     text: string;
@@ -95,7 +96,11 @@ const codeBlockTitles = (): string[] =>
 
 const versionRoutes = (version: DocumentationVersion): Set<string> => {
     const routes = sectionDirectories.flatMap((section) => sectionRoutes(version, section));
-    const known = new Set([...versionDocumentationItems(version).map((item) => item.path), ...tutorialPointerPaths]);
+    const known = new Set([
+        ...versionDocumentationItems(version).map((item) => item.path),
+        ...tutorialPointerPaths,
+        ...guidePointerPaths,
+    ]);
     const unlisted = routes.filter((route) => !known.has(route));
 
     if (unlisted.length > 0) {
@@ -273,7 +278,7 @@ const configLinks = (version: DocumentationVersion, text: string): LinkedDocumen
     hasCanonicalPage(version, configPage) ? [{ text, link: documentationLink(version, configPage) }] : [];
 
 const guideSidebar = (version: DocumentationVersion): DefaultTheme.SidebarItem[] => [
-    ...guideGroups
+    ...versionGuideGroups(version)
         .map((group) => ({ text: group.text, items: sidebarItems(version, group.items) }))
         .filter((group) => group.items.length > 0),
     ...configLinks(version, "Config Reference"),
@@ -299,15 +304,15 @@ const blogSidebar: DefaultTheme.SidebarItem[] = [
 
 const navigation = (version: DocumentationVersion): DefaultTheme.NavItem[] => [
     { text: "Guide", link: documentationLink(version, GUIDE_ROOT), activeMatch: `${version.prefix}/guide/` },
-    ...configLinks(version, "Config").map((item) => ({
-        ...item,
-        activeMatch: `${version.prefix}/${REFERENCE_ROOT}${configTypes}`,
-    })),
     { text: "Tutorial", link: documentationLink(version, TUTORIAL_ROOT), activeMatch: `${version.prefix}/tutorial/` },
     {
-        text: "API Reference",
-        link: documentationLink(version, REFERENCE_ROOT),
-        activeMatch: `${version.prefix}/${REFERENCE_ROOT}(?!${configTypes})`,
+        text: "Reference",
+        activeMatch: `${version.prefix}/${REFERENCE_ROOT}`,
+        items: [
+            { text: "API Reference", link: documentationLink(version, REFERENCE_ROOT) },
+            ...configLinks(version, "Config"),
+            ...sidebarItems(version, [{ text: "CLI", path: "guide/cli" }]),
+        ],
     },
     { text: "Examples", link: `https://github.com/gtkx-org/gtkx/tree/${version.examplesRef}/examples` },
     {
@@ -400,7 +405,15 @@ const isTutorialPointer = (route: string): boolean => {
     return tutorialPointerPaths.includes(path) && !chapters.some((item) => item.path === path);
 };
 
-const isPointer = (route: string): boolean => isTutorialPointer(route) || contributingPointerPaths.includes(route);
+const isGuidePointer = (route: string): boolean => {
+    const path = normalizeDocumentationPath(`/${route}`);
+    const pages = versionGuideItems(versionForPath(`/${route}`));
+
+    return guidePointerPaths.includes(path) && !pages.some((item) => item.path === path);
+};
+
+const isPointer = (route: string): boolean =>
+    isTutorialPointer(route) || isGuidePointer(route) || contributingPointerPaths.includes(route);
 
 const snippetImport = /^([ \t]*)<<< @\/(.+?)(\{[^}]*\})?(?:[ \t]*\[([^\]]+)\])?[ \t]*$/gm;
 
@@ -466,7 +479,7 @@ const canonicalRoute = (route: string): string => {
     const path = normalizeDocumentationPath(`/${route}`);
     const counterpart = documentationLink(currentVersion, path).replace(/^\//, "");
 
-    return hasCanonicalPage(currentVersion, path) && !isTutorialPointer(counterpart) ? counterpart : route;
+    return hasCanonicalPage(currentVersion, path) && !isPointer(counterpart) ? counterpart : route;
 };
 
 const loadDocumentationSources = async (
