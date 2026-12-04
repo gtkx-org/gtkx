@@ -349,6 +349,51 @@ Express native object relationships through JSX props and supported child slots.
 
 Objects created by native code do not run the JavaScript constructor or its field initializers. Initialize state needed by those instances in `vfuncConstructed`, chaining to the parent. Keep ordinary component setup in React.
 
+### ⚠️ Construct properties run before field initializers
+
+When `super()` runs, GObject writes **construct properties** (e.g., `Gtk.Scrollable`'s `hadjustment`/`vadjustment`) via the class's setters **before** any JavaScript field initializers run. If a construct property has a custom setter that writes to a private field, that private field will not yet be initialized, causing a `TypeError: Cannot write private member #field to an object whose class did not declare it`.
+
+```ts
+class CanvasBase extends Gtk.Widget {
+    #hadjustment: Gtk.Adjustment | null = null;  // initializer has NOT run yet
+    declare vadjustment: Gtk.Adjustment | null;
+
+    get hadjustment(): Gtk.Adjustment | null {
+        return this.#hadjustment;
+    }
+
+    set hadjustment(adjustment: Gtk.Adjustment | null) {
+        this.#hadjustment = adjustment;  // throws: private field not initialized yet
+    }
+}
+
+const Canvas = registerClass(CanvasBase, { typeName: "ExampleCanvas", implements: [Gtk.Scrollable] });
+new Canvas();  // throws during super() before field initializers run
+```
+
+**Workarounds:**
+
+1. **Use a public field with a default value instead of a private field with an initializer.** The field exists before `super()` runs.
+   ```ts
+   hadjustment: Gtk.Adjustment | null = null;  // public field, initialized before super()
+   ```
+
+2. **Guard the setter against an uninitialized private field.**
+   ```ts
+   set hadjustment(adjustment: Gtk.Adjustment | null) {
+       if (this.#hadjustment === undefined) {
+           this.#hadjustment = adjustment;
+       } else {
+           this.#hadjustment = adjustment;
+       }
+   }
+   ```
+   Or declare the field without an initializer and check for `undefined` in the setter.
+
+3. **Move initialization to `vfuncConstructed`** where all construct properties are already set and the object is fully initialized.
+
+The guide warns about private fields only for `vfuncConstructed`; this caveat applies equally to property accessors for construct properties.
+
 ## GtkBuilder and `.ui` files
 
 GTKX applications define their interface in JSX, where signal handlers are props; port a `.ui` file or a `Gtk.Template` to JSX rather than loading it. `Gtk.Builder` can still create instances of registered classes from XML, initialized in `vfuncConstructed` as above, but `<signal>` handlers in a `.ui` file are not supported. GTKX has no built-in JavaScript `Gtk.BuilderScope` like GJS's, and a scope implemented with `registerClass` cannot return a closure from `vfuncCreateClosure`, so such a file fails to load.
