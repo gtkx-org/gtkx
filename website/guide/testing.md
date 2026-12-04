@@ -49,9 +49,9 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 ### Test environment
 
-Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. Vitest's `isolate: false` would reuse that worker for the next file, so the run stops before any test starts when it is set.
+Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish.
 
-A package that is not an application, such as a [component library](/guide/workspaces#component-libraries), runs its tests the same way without an `applicationId`, as the application `org.gtkx.Test`.
+<span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
 The private session bus contains GTKX's minimal notifications service. Other desktop services, such as portals and keyrings, are absent; provide any D-Bus services the component under test needs on that bus.
 
@@ -87,20 +87,6 @@ beforeEach(() => {
     for (const key of Object.keys(schema.keys)) settings.reset(key);
 });
 ```
-
-### Headless development
-
-[`gtkx dev --headless`](/guide/cli#gtkx-dev) runs the app in the same environment as a test worker, with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops. `--size` sets the display size, which defaults to `1024x768`:
-
-```bash
-gtkx dev --headless --size 1280x720
-```
-
-Use Ctrl+C to stop the session and release its display. Later development or test runs reclaim sessions left by interrupted runs; [`gtkx cleanup --dry-run`](/guide/cli#gtkx-cleanup) lists them and `gtkx cleanup` removes them.
-
-### Sway in a restricted container
-
-Fedora may install Sway with the `CAP_SYS_NICE` file capability. A rootless container that excludes that capability can fail to start Sway with exit status 126, before a test runs. Check the container capability policy. For a disposable test container, removing the capability with `sudo setcap -r "$(command -v sway)"` allows Sway to run without it. This is a container workaround, not a desktop setup step.
 
 ## Rendering a component
 
@@ -139,25 +125,7 @@ An application window such as `AdwApplicationWindow` must render inside an appli
 
 `rerender` updates the rendered component and `unmount` removes it. Automatic cleanup unmounts rendered trees after each test. Animations are disabled unless the `areAnimationsEnabled` render option is set. For hooks, use `renderHook` and assert on `result.current`.
 
-### Module-level state
-
-The GTKX plugin loads GTKX's packages through Vitest's module graph, so `vi.resetModules()` resets them along with your modules. Importing the app again afterwards would evaluate a second copy of GTKX beside the one `@gtkx/testing` uses, and GTKX throws an error naming `vi.resetModules()` instead. To give each test fresh state, create it in a function and pass it in as a prop rather than holding it at module level:
-
-```tsx
-import { rootElement } from "@gtkx/react";
-import { render, screen } from "@gtkx/testing";
-import { expect, it } from "vitest";
-import { App } from "../src/app.js";
-import { loadState } from "../src/store.js";
-
-it("restores the saved feeds", async () => {
-    await render(<App state={loadState()} />, { container: rootElement });
-
-    expect(await screen.findByText("Planet GNOME")).toBeVisible();
-});
-```
-
-The entry point does the same with `createRoot().render(<App state={loadState()} />)`.
+<span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop; [Troubleshooting](/guide/troubleshooting#tests-fail-after-vi-resetmodules) explains why `vi.resetModules()` cannot reset it.
 
 ## Finding widgets
 
@@ -203,27 +171,13 @@ await user.click(saveButton);
 
 `type` inserts text into an editable widget one character at a time, each as its own edit, and presses the keys named in braces, as in Testing Library's [`keyboard`](https://testing-library.com/docs/user-event/keyboard) syntax, so `type(entry, "Ada{Enter}")` types "Ada" and then activates the entry. Type a literal `{` as <span v-pre>`{{`</span>.
 
-`keyboard(widget, keys)` sends the keys to the focused widget inside `widget`, or to `widget` itself. A widget that can take focus, or passes it to a child as a `GtkMenuButton` does to its button, is focused first unless the focus is already inside it, as a user would before typing. Keys go through GTK's key bindings and key controllers, including the ones GTK's own widgets add, so `{Space}` or `{Enter}` selects a swatch in a `GtkColorChooserWidget`.
+`keyboard` sends keys through GTK's key bindings and key controllers, to the focused widget inside the widget you pass or, without one, of the active window; see [its reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard).
 
-`keyboard(keys)` without a widget sends the keys to the focused widget of the active window, as Testing Library does, or to the window itself while its focus widget is not on screen. Keys no widget handles reach the window's bindings, so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys move focus.
+Some key handlers read the real key event, which `keyboard` cannot create, and a click reaches GTK's own pointer handling of a widget only where `@gtkx/testing` knows its outcome; the [`keyboard` reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard) lists the widgets this affects. As in Testing Library, input that nothing handles is not an error.
 
-Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
+### Pointer buttons and selection
 
-- GtkSourceView's own key handling, such as auto-indent and bracket completion. Keys in a `GtkSourceView` behave as in a plain `GtkTextView`, except that its completion list takes them while it shows: arrow keys move the selection, `{Enter}` chooses the selected proposal and `{Escape}` hides the list.
-- The key capture of a `GtkSearchEntry` or `GtkSearchBar` that has a key capture widget.
-- A file chooser's key forwarding.
-- The interactive search of the deprecated `GtkTreeView`.
-- A WebKit web view.
-
-Key controllers the app adds always receive the keys. In the same way, a click reaches GTK's own pointer handling of a widget only where `@gtkx/testing` knows its outcome, as for buttons, rows and tabs. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch, and choose a proposal with the arrow keys and `{Enter}`. As in Testing Library, input that nothing handles is not an error.
-
-### Pointer buttons
-
-`pointer` takes Testing Library's [button tokens](https://testing-library.com/docs/user-event/pointer). `[MouseLeft]` clicks the widget as `click` does, and `[MouseRight]` and `[MouseMiddle]` press and release the other buttons for the click gestures on the widget and its ancestors that listen for them, so `pointer(cell, "[MouseRight]")` opens a context menu that a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` shows. Add `>` to only press a button, as in `[MouseRight>]`, and a leading `/` to release it. A gesture's handlers read the pressed button with `getCurrentButton()` and the held modifiers with `getCurrentEventState()`. No real pointer event exists, so `getCurrentEvent()` returns `null`: port upstream code that reads the button from the event, such as `event.get_button()`, to `getCurrentButton()`.
-
-### Selection
-
-`selectOptions` and `deselectOptions` take positions rather than option values or labels, because GTK drop-downs, lists and grids have no option values: `selectOptions(dropDown, 2)` selects the third item, and an array selects several positions in a multiple-selection list. A position past the last item, or an option label, rejects with the range of valid positions and leaves the selection unchanged.
+<span id="pointer-buttons"></span><span id="selection"></span>[`pointer`](/reference/@gtkx/testing/type-aliases/UserEvent#pointer) presses and releases mouse buttons with Testing Library's button tokens, so `pointer(cell, "[MouseRight]")` opens a context menu. [`selectOptions`](/reference/@gtkx/testing/type-aliases/UserEvent#selectoptions) and `deselectOptions` take item positions rather than option values or labels.
 
 ### Sliders and drag and drop
 

@@ -21,40 +21,6 @@ Pass `control={form.control}` to infer the row's field names from your form type
 
 You can also import `FormProvider` from `@gtkx/forms` to supply the control to rows below it. When a row relies on the provider, give it the form type explicitly, such as `<EntryRow<Preferences> name="displayName" />`, to check its field name.
 
-## React Compiler
-
-GTKX compiles components with the React Compiler [by default](/guide/configuration-and-codegen#every-option), so read a field with `useWatch` rather than `form.watch`. As [React Hook Form documents](https://react-hook-form.com/docs/useform/watch), the compiler can cache what `watch` returns, and the component keeps showing a stale value after `setValue`:
-
-```tsx
-import { useWatch } from "@gtkx/forms";
-
-const theme = useWatch({ control: form.control, name: "theme" });
-```
-
-React Hook Form also updates nested `formState.errors` objects in place, so the compiler can keep rendering an old result for a message read below a field array or a nested object. For example, once `errors.stops` holds an error for an empty row, a field array `validate` rule that fails on submit adds `root` to that same object, and a label showing `errors.stops?.root?.message` never appears. Add the [`"use no memo"`](https://react.dev/reference/react-compiler/directives/use-no-memo) directive at the top of a component that renders such messages:
-
-```tsx
-import { useFieldArray, useForm } from "@gtkx/forms";
-import { GtkLabel } from "@gtkx/jsx/gtk";
-
-type Trip = { stops: { city: string; nights: number }[] };
-
-const StopsError = () => {
-    "use no memo";
-    const form = useForm<Trip>({ defaultValues: { stops: [] } });
-    useFieldArray({
-        control: form.control,
-        name: "stops",
-        rules: {
-            validate: (stops) => stops.length <= 6 || "Plan at most six stops",
-        },
-    });
-    const message = form.formState.errors.stops?.root?.message;
-
-    return message ? <GtkLabel cssClasses={["error"]} label={message} /> : null;
-};
-```
-
 ## Choose a row
 
 | Row                            | Stored value |
@@ -134,3 +100,37 @@ export const TermsForm = () => {
 `field.ref` needs a handle with a no-argument `focus()` method. Passing the widget directly does not work, because GTK's `focus` method expects a direction.
 
 See the [forms reference](/reference/@gtkx/forms/) for GTKX prop types and the [testing guide](/guide/testing) for driving native controls.
+
+## React Compiler
+
+GTKX compiles components with the React Compiler [by default](/guide/configuration-and-codegen#every-option), so read a field with `useWatch` rather than `form.watch`. As [React Hook Form documents](https://react-hook-form.com/docs/useform/watch), the compiler can cache what `watch` returns, and the component keeps showing a stale value after `setValue`:
+
+```tsx
+import { useWatch } from "@gtkx/forms";
+
+const theme = useWatch({ control: form.control, name: "theme" });
+```
+
+React Hook Form also updates nested `formState.errors` objects in place, so the compiler can keep rendering an old result for a message read below a field array or a nested object. For example, once `errors.stops` holds an error for an empty row, a field array `validate` rule that fails on submit adds `root` to that same object, and a label showing `errors.stops?.root?.message` never appears. Add the [`"use no memo"`](https://react.dev/reference/react-compiler/directives/use-no-memo) directive at the top of a component that renders such messages:
+
+```tsx
+import { useFieldArray, useForm } from "@gtkx/forms";
+import { GtkLabel } from "@gtkx/jsx/gtk";
+
+type Trip = { stops: { city: string; nights: number }[] };
+
+const StopsError = () => {
+    "use no memo";
+    const form = useForm<Trip>({ defaultValues: { stops: [] } });
+    useFieldArray({
+        control: form.control,
+        name: "stops",
+        rules: {
+            validate: (stops) => stops.length <= 6 || "Plan at most six stops",
+        },
+    });
+    const message = form.formState.errors.stops?.root?.message;
+
+    return message ? <GtkLabel cssClasses={["error"]} label={message} /> : null;
+};
+```

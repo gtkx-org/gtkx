@@ -637,7 +637,7 @@ describe("gtkx build", () => {
 
         project.write("src/index.ts", 'import { xxh64 } from "@studio/hash";\nprocess.stdout.write(String(xxh64));');
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow(
-            /@studio\/hash loads the native addon .*hash\.linux-x64-gnu\.node.*Additional native addons.*https:\/\/gtkx\.dev\/v2\/guide\/deploying#additional-native-addons/s,
+            /@studio\/hash loads the native addon .*hash\.linux-x64-gnu\.node.*Additional native addons.*https:\/\/gtkx\.dev\/v2\/guide\/advanced-packaging#additional-native-addons/s,
         );
     });
 

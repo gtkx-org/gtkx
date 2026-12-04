@@ -133,9 +133,23 @@ export const NoteTab = ({
     <figcaption>Captured from the sample above, in a window that declares its actions and their accelerators. The check mark is the state of <code>win.preview</code>.</figcaption>
 </figure>
 
-`section` groups items between separators, and `submenu` opens a nested menu. An item for an action with a parameter names its target in the action string, as in `win.open('todo.md')`. The menu rebuilds when `items` changes. Items also take GTK's other [menu attributes](https://docs.gtk.org/gtk4/class.PopoverMenu.html#menu-models) in camelCase, such as `icon`, and [Widgets in menus](/guide/components#widgets-in-menus) puts a widget in place of an item.
+`section` groups items between separators, and `submenu` opens a nested menu. An item for an action with a parameter names its target in the action string, as in `win.open('todo.md')`. The menu rebuilds when `items` changes. Items also take GTK's other [menu attributes](https://docs.gtk.org/gtk4/class.PopoverMenu.html#menu-models) in camelCase, such as `icon`, and [Widgets in menus](#widgets-in-menus) puts a widget in place of an item.
 
 An item whose action is disabled is greyed out; `hiddenWhen: "action-disabled"` hides it instead. `primary` makes F10 open the main menu, as the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html) expects.
+
+### Widgets in menus
+
+A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the `GtkMenuButton`, `GtkPopoverMenu` or `GtkPopoverMenuBar` showing the menu, as GtkBuilder's `<child type="ID">` does:
+
+<<< @/figures/guide/components-menu-widget.tsx [src/components/app-menu.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-components-menu-widget-light.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
+    <img class="result-dark" src="/figures/guide-components-menu-widget-dark.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
+    <figcaption>Captured from the sample above with the menu open, in a window that declares <code>win.preferences</code>.</figcaption>
+</figure>
+
+The widget stays in its item when the model or its items change. An ID with no matching item leaves its widget out of the menu.
 
 ## Buttons
 
@@ -235,7 +249,7 @@ The items describe shortcuts; they do not register them. Render the dialog from 
 
 ## Actions in a registered class
 
-A [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, adds a table of actions with `addActionEntries`, GJS's `add_action_entries` and C's `g_action_map_add_action_entries`. Every `Gio.ActionMap` has it, including `Gio.SimpleActionGroup`, `Gtk.Application`, `Adw.Application`, `Gtk.ApplicationWindow` and the classes registered from them:
+A [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, adds a table of actions with `addActionEntries`, GJS's `add_action_entries` and C's `g_action_map_add_action_entries`, which every `Gio.ActionMap` has. Each entry is a `Gio.ActionEntryObj` with GJS's fields in camelCase, whose documentation in the generated bindings lists the fields and the errors `addActionEntries` throws:
 
 ```ts
 import * as Gio from "@gtkx/gi/gio";
@@ -252,20 +266,11 @@ class ChartBase extends Gtk.Widget {
         this.chartActions = new Gio.SimpleActionGroup();
         this.chartActions.addActionEntries([
             { name: "zoom-in", activate: () => this.setDepth(this.depth - 1) },
-            { name: "zoom-out", activate: () => this.setDepth(this.depth + 1) },
             {
                 name: "set-depth",
                 parameterType: "i",
                 activate: (_action, depth) =>
                     this.setDepth(depth?.getInt32() ?? 5),
-            },
-            {
-                name: "show-hidden",
-                state: "false",
-                changeState: (action, value) => {
-                    if (value !== null) action.setState(value);
-                    this.queueDraw();
-                },
             },
         ]);
         this.insertActionGroup("chart", this.chartActions);
@@ -280,12 +285,4 @@ class ChartBase extends Gtk.Widget {
 export const Chart = registerClass(ChartBase, { typeName: "ExampleChart" });
 ```
 
-A menu item with the action `chart.zoom-in` then activates the first entry. Each entry, typed as `Gio.ActionEntryObj`, takes GJS's fields in camelCase:
-
-- `name`, the action's name.
-- `activate(action, parameter)`, connected to the action's `activate` signal.
-- `parameterType`, a GVariant type string such as `"s"` or a `GLib.VariantType`. Without it, the action takes no parameter.
-- `state`, the initial state in GVariant text such as `"'large'"` or `"true"`, a boolean or a `GLib.Variant`. Without it, the action is stateless.
-- `changeState(action, value)`, connected to `change-state`. Without it, a change request sets the state directly.
-
-As in GJS and C, both callbacks receive the action first and run with `this` set to it; a handler passed to `connect` receives only the signal's arguments. An entry without a string name, an invalid `parameterType` or a `state` that does not parse throws, and the entries before it stay added. `removeActionEntries` takes the same entries and removes the actions they name.
+A menu item with the action `chart.zoom-in` then activates the first entry.

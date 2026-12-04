@@ -18,7 +18,10 @@ type StackTransitionData = {
     closing: boolean;
 };
 
-/** Events the stack navigator emits on top of React Navigation's core events. */
+/**
+ * Events the stack navigator emits on top of React Navigation's core events. Each stack screen emits them from its
+ * native page's signals, and screen `listeners` receive them whether animation is enabled or disabled.
+ */
 type StackNavigationEventMap = {
     /** A page starts showing or hiding. */
     transitionStart: {

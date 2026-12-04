@@ -81,27 +81,7 @@ const action = css({ minWidth: 96 });
 />;
 ```
 
-When several generated classes are combined, `cx` merges their declarations into one class. Later arguments win on conflicting declarations. As within one `css` call, nested selectors and `@media` blocks follow all plain declarations, so an earlier argument's `@media` rule still overrides a later argument's plain declaration while its query matches. Give the later class its own `@media` rule when it must win there too:
-
-```ts
-import { css, cx } from "@gtkx/css";
-
-const chip = css`
-    background: alpha(var(--accent-bg-color), 0.15);
-    @media (prefers-color-scheme: dark) {
-        background: alpha(var(--accent-bg-color), 0.35);
-    }
-`;
-
-const warning = css`
-    background: alpha(var(--warning-bg-color), 0.2);
-    @media (prefers-color-scheme: dark) {
-        background: alpha(var(--warning-bg-color), 0.35);
-    }
-`;
-
-const unsaved = cx(chip, warning);
-```
+When several generated classes are combined, `cx` merges their declarations into one class, and later arguments win on conflicting declarations; the [`cx` reference](/reference/@gtkx/css/variables/cx) explains how `@media` rules combine.
 
 ## Apply global rules
 
@@ -133,8 +113,6 @@ const paper = css`
     background-image: url("resource://${paperPath}");
 `;
 ```
-
-During `gtkx dev`, editing a stylesheet replaces the rules that file installed, so removed rules stop applying, and the app keeps its state. Editing a module's `injectGlobal` rules re-runs the module, which adds the edited rules after the earlier ones: a changed value takes effect, but a removed rule or a selector you moved keeps applying until the app restarts.
 
 ### Load Adwaita's `style.css`
 

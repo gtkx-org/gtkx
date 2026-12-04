@@ -33,13 +33,22 @@ From the project root, register the server with your client. A scaffolded projec
 npx gtkx mcp init --client claude
 ```
 
-[`--client`](/guide/cli#gtkx-mcp-init) accepts `claude`, `cursor`, `vscode`, `opencode`, and `codex`. The command adds a `gtkx` entry to the client's project configuration file, replacing an older one and keeping the file's other entries and indentation. When it cannot edit the file safely, such as a JSON file with comments or a Codex file that already declares `gtkx` as an inline table, it leaves the file unchanged and prints the entry to add. For Codex it writes a `[mcp_servers.gtkx]` table to `.codex/config.toml`, which Codex reads only in a [trusted project](https://developers.openai.com/codex/mcp).
+[`--client`](/guide/cli#gtkx-mcp-init) accepts `claude`, `cursor`, `vscode`, `opencode`, and `codex`, and the command adds a `gtkx` entry to that client's project configuration file.
 
 ### Other clients
 
 Configure a stdio server that runs `npx --no gtkx mcp`. Clients start servers without a terminal, where plain `npx` would install and run an unrelated `gtkx` package from the npm registry when `@gtkx/cli` is missing; `--no` makes it fail instead.
 
-Start the server in the app's directory. It reads the configuration and generated bindings of the directory it starts in, and pnpm installs the CLI only in the app, not at a workspace root. The first app scaffolded into a workspace adds an entry to the root's `.mcp.json` that does this through the package manager, such as `pnpm --dir apps/my-app exec gtkx mcp`; see [Scaffold Options](/guide/scaffold-options#workspaces).
+Start the server in the app's directory. It reads the configuration and generated bindings of the directory it starts in, and pnpm installs the CLI only in the app, not at a workspace root. An app scaffolded into a [workspace](/guide/workspaces#add-an-app) gets its own `.mcp.json`, and the scaffold also adds a server named `gtkx` to the `.mcp.json` at the workspace root, where AI clients are usually opened. That server starts the app's MCP server through the workspace's package manager:
+
+| Workspace       | Command                                             |
+| --------------- | --------------------------------------------------- |
+| pnpm            | `pnpm --dir apps/my-app exec gtkx mcp`              |
+| npm             | `npm exec --no --workspace apps/my-app -- gtkx mcp` |
+| Yarn 2 or newer | `yarn workspace my-app exec gtkx mcp`               |
+| Yarn 1          | `yarn --silent --cwd apps/my-app gtkx mcp`          |
+
+When the root `.mcp.json` already has a GTKX server, such as an earlier app's, the scaffold adds none, because [one server drives every running GTKX app](#several-apps). When the file is not a valid MCP configuration, the scaffold leaves it unchanged and prints the entry to add.
 
 ### Start the app
 
@@ -47,7 +56,7 @@ Start the server in the app's directory. It reads the configuration and generate
 npx gtkx dev
 ```
 
-The app connects automatically, and either side can start first. The connection exists only during development; production builds exclude it. For a session without a display, run [`npx gtkx dev --headless`](/guide/cli#gtkx-dev) and stop it with Ctrl+C. See [headless development](/guide/testing#headless-development) for display options.
+The app connects automatically, and either side can start first. The connection exists only during development; production builds exclude it. For a session without a display, run [`npx gtkx dev --headless`](/guide/cli#gtkx-dev) and stop it with Ctrl+C. See [Headless sessions](/guide/cli#headless-sessions) for display options.
 
 ## Inspect and verify changes
 
@@ -80,16 +89,9 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 
 For a large window, request a subtree or limit the depth rather than reading the whole tree again. Widget IDs last only while their widgets are mounted, so query again after the UI they belong to is replaced.
 
-### Simulated input
+<span id="simulated-input"></span>The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), so they simulate input rather than drive a real keyboard or mouse.
 
-The interaction tools use the same queries and `userEvent` helpers as [`@gtkx/testing`](/guide/testing#interacting-and-waiting), not a real keyboard or mouse. In practice:
-
-- `gtkx_type` replaces selected text, as typing does. GTK selects an entry's text when focus moves into it, as when a dialog opens, so the agent passes `clear: true` with the full text to set a value.
-- `gtkx_click` and `gtkx_press_keys` say in their result when nothing on the widget or its ancestors handled the input. Some GTK widgets, such as the swatches of a color dialog, react only to a real pointer event, so the result suggests pressing `{Space}` or `{Enter}` on them instead.
-
-### Errors
-
-An error the app raises while handling an interaction, such as a render error or an exception from a signal handler, comes back in the tool result. `gtkx dev` also handles it as it does any uncaught error: it ends the app and starts it again after a saved fix, as [Error Handling](/guide/error-handling#uncaught-exceptions) describes. An error from using a tool on the wrong widget, such as typing into a button or clicking one behind an open dialog, comes back only in the tool result, which names what blocks it or the widget to target instead.
+<span id="errors"></span>An error the app raises while handling an interaction comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as it does for any [uncaught error](/guide/error-handling#uncaught-exceptions).
 
 ### Several apps
 
@@ -101,11 +103,17 @@ The [Storybook explorer](/guide/storybook) registers under the project's applica
 
 The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` modules. They use the same GIR files as code generation and work without a running app.
 
-Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. Search matches the names of symbols and of their members, so `replaceContentsAsync` finds `Gio.File.replaceContentsAsync`. Include the owner to list its members, such as `Gio.File.replace`, or a JSX element's props, such as `GtkButton.icon`.
-
-`gtkx_get_api_docs` accepts qualified names such as `Adw.Toast`, JSX names such as `AdwToast`, and member names such as `Gio.File.replaceContentsAsync` or `GtkWindow.close-request`. Pass `kind` when a signal and a method share a name. [`gtkx docs`](/guide/configuration-and-codegen#generating-element-reference-docs) writes static reference pages from the same bindings.
+Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. [`gtkx docs`](/guide/jsx-elements#element-reference) writes static reference pages from the same bindings.
 
 The server documents the project containing its working directory, falling back to a connected app's project. Pass `projectRoot` to select another project. Clients that browse MCP resources can read the reference there too. A project with `codegen: false` has no generated bindings to document.
+
+### What agents are given
+
+In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. Text outside that section is preserved, and so is a section that a Markdown formatter has only rewrapped or realigned. It creates a `CLAUDE.md` import only when that file does not already exist.
+
+Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output. Disabling the rules removes the GTKX section from `AGENTS.md`, and deletes that file and the `CLAUDE.md` import when nothing else remains in them. Disabling the reference also removes `.gtkx/reference` and its mention from the rules.
+
+The reference covers the project's bindings. To give an agent the GTKX guide as well, see [Point the agent to the guide](#point-the-agent-to-the-guide).
 
 ## Point the agent to the guide
 

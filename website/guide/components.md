@@ -1,6 +1,6 @@
 ---
 title: "Components"
-description: "Render lists, tables, dropdowns, grid cells, stack pages, tabs, menu widgets, and toast notifications from React state."
+description: "Render lists, tables and dropdowns from React state, and show toast notifications."
 ---
 
 # Components
@@ -14,6 +14,8 @@ npm install @gtkx/components
 ```
 
 See the [component reference](/reference/@gtkx/components/) for props.
+
+<span id="tabs"></span><span id="native-tab-configuration"></span><span id="grid-cells"></span><span id="stack-pages"></span><span id="widgets-in-menus"></span>Tabs are on [Tab View Navigator](/guide/tab-view-navigator#tabs-without-the-navigator), grid cells and stack pages on [JSX Elements](/guide/jsx-elements#child-objects), and widgets in menus on [Actions and Shortcuts](/guide/actions#widgets-in-menus).
 
 ## List components
 
@@ -44,7 +46,7 @@ const schemes: ListItem<string, Scheme>[] = [
 
 Nesting `ListItem.children` turns the same component into an acyclic tree, with `expandedIds` and `onExpandedChange` driving expansion the same way. Keep item IDs stable and unique across the collection, including nested items, since selection and expansion name rows by ID. Section IDs must be unique among sections.
 
-IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. A row that moves keeps its state in a flat list, grid, table or section; a tree row that moves among its siblings remounts, because GTK rebuilds its tree node. A reorder that moves more than about a thousand rows at once updates rows in place instead, and the rows that move there remount. An ID repeated among siblings pairs rows by their order.
+IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. A moved tree row, or a row in a reorder of more than about a thousand rows, remounts instead; the [`ListItem.id` reference](/reference/@gtkx/components/type-aliases/ListItem#id) lists these cases.
 
 When every item is known to be a leaf, pass `isFlat` to `ListView` or `ColumnView`. This skips tree discovery when synchronizing large collections. Leave it out when any item has children: those items would render as plain rows that never expand.
 
@@ -135,95 +137,7 @@ import { GtkInscription, GtkListView, GtkNoSelection } from "@gtkx/jsx/gtk";
 
 Leave `selectedIndex` out for native selection, or set it to keep selection under application control. Use `-1` or `null` to clear it. If the desired row has not mounted yet, GTKX keeps the current selection and applies the index once that row exists.
 
-GTKX suppresses `onRowSelected` while applying its own selection updates and while a commit adds or removes rows, so removing the selected row from your state doesn't call it with `null`. Other native selection changes still reach the handler, including changes made through native methods. Update the controlled value in that handler to keep the new selection; otherwise GTKX restores the requested row.
-
-## Tabs
-
-Ordinary `AdwTabView` children work for tabs that share their parent's React lifetime. For tabs the user opens, closes, reorders and drags between windows, use the [tab view navigator](/guide/navigation#tab-view-navigator) from `@gtkx/navigation`, which keeps the open tabs in navigation state and follows native transfers.
-
-A JSX tab stays open while React renders it. To let the user close tabs with their close buttons or the tab overview, handle `onClosePage`: remove the page from the state that renders it and confirm the close. Without a handler, the close does nothing and GTKX warns in development; see [Closing](/guide/modals-and-portals#closing).
-
-<<< @/figures/guide/components-tabs.tsx [src/documents.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-components-tabs-light.png" width="400" height="260" loading="lazy" alt="A window titled AdwTabView with a tab bar holding a selected Notes tab with a close button and an Ideas tab, above the Notes page." />
-    <img class="result-dark" src="/figures/guide-components-tabs-dark.png" width="400" height="260" loading="lazy" alt="A window titled AdwTabView with a tab bar holding a selected Notes tab with a close button and an Ideas tab, above the Notes page." />
-    <figcaption>Captured from the sample above. The tab bar shows a tab for each page the component renders.</figcaption>
-</figure>
-
-`onNotifySelectedPage` reports the selection libadwaita makes: the first page once the view mounts, and the neighbour it selects after your state drops the selected page, so a window subtitle or per-tab action mirrored from that handler stays current.
-
-### Native tab configuration
-
-`AdwTabPage` accepts `pinned` in ordinary JSX. Reordering keyed JSX pages preserves the requested relative order within each pin group. Pinning a page follows libadwaita’s insertion order.
-
-Both `AdwTabBar` and `AdwTabOverview` accept `extraDropTarget`, so supported drag actions and data types can follow React state:
-
-```tsx
-import * as Gdk from "@gtkx/gi/gdk";
-import * as GObject from "@gtkx/gi/gobject";
-import { AdwTabBar } from "@gtkx/jsx/adw";
-
-<AdwTabBar
-    view={view}
-    extraDropTarget={{
-        actions: Gdk.DragAction.COPY,
-        types: [GObject.typeFromName("gchararray")],
-    }}
-    onExtraDragDrop={(page, value) => {
-        const title = value.getString();
-        if (title === null) return false;
-        renameTab(page, title);
-        return true;
-    }}
-/>
-```
-
-Here `renameTab` updates the state the page's `title` prop comes from. Types can be GType values or generated classes. Use explicit `null` when clearing nullable object props such as a tab's `icon`.
-
-## Grid cells
-
-Wrap each child of the grid in `GtkGridLayoutChild` and give it the cell's `column` and `row`, plus `columnSpan` or `rowSpan` to cover several cells:
-
-<<< @/figures/guide/components-grid.tsx [src/name-grid.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-components-grid-light.png" width="360" height="260" loading="lazy" alt="A window titled GtkGrid with a Name label and an Edit button in the first row and a Save button spanning both columns in the second." />
-    <img class="result-dark" src="/figures/guide-components-grid-dark.png" width="360" height="260" loading="lazy" alt="A window titled GtkGrid with a Name label and an Edit button in the first row and a Save button spanning both columns in the second." />
-    <figcaption>Captured from the <a href="#grid-cells">grid sample</a> above.</figcaption>
-</figure>
-
-A child without the wrapper sits in the first cell. Other layout managers' child objects work the same way, such as `GtkFixedLayoutChild` for a widget's `transform` inside a `GtkFixed`, which [Animations](/guide/animations#moving-widgets) animates.
-
-## Stack pages
-
-`GtkStack`, `AdwViewStack` and `GtkNotebook` keep a page object for each child, which holds the child's name, title and icon, or its tab label. Wrap each child in the matching page element, `GtkStackPage`, `AdwViewStackPage` or `GtkNotebookPage`, and set those properties on it:
-
-<<< @/figures/guide/components-stack.tsx [src/editor.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-components-stack-light.png" width="360" height="260" loading="lazy" alt="A window titled GtkStack with a switcher of two buttons, Source selected and Preview, above the text Markdown source." />
-    <img class="result-dark" src="/figures/guide-components-stack-dark.png" width="360" height="260" loading="lazy" alt="A window titled GtkStack with a switcher of two buttons, Source selected and Preview, above the text Markdown source." />
-    <figcaption>Captured from the sample above. The switcher takes its buttons from the page titles.</figcaption>
-</figure>
-
-To switch pages from state instead, set `visibleChildName` to a page's `name`, as the tutorial's [Markdown preview](/tutorial/the-markdown-preview#switch-between-editor-and-preview) does. For a few peer sections with a view switcher in the header bar, the [tab navigator](/guide/navigation#tab-navigator) renders the `AdwViewStack` for you.
-
-A notebook tab can show any widget, such as a label with a close button: pass it to the page's `tab` prop instead of setting `tabLabel`.
-
-## Widgets in menus
-
-A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the `GtkMenuButton`, `GtkPopoverMenu` or `GtkPopoverMenuBar` showing the menu, as GtkBuilder's `<child type="ID">` does:
-
-<<< @/figures/guide/components-menu-widget.tsx [src/components/app-menu.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-components-menu-widget-light.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
-    <img class="result-dark" src="/figures/guide-components-menu-widget-dark.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
-    <figcaption>Captured from the sample above with the menu open, in a window that declares <code>win.preferences</code>.</figcaption>
-</figure>
-
-The widget stays in its item when the model or its items change. An ID with no matching item leaves its widget out of the menu. [Menus](/guide/actions#menus) covers the other item attributes, such as `hiddenWhen` and `accel`.
+`onRowSelected` reports native selection changes, including ones made through native methods, but not GTKX's own selection updates or rows a commit removes, so update the controlled value there to keep a new selection; otherwise GTKX restores the requested row.
 
 ## Toasts
 

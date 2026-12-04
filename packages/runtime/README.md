@@ -6,7 +6,7 @@ Provides native object wrappers, value conversion, signals and GObject class reg
 
 React apps start from `createRoot` in `@gtkx/react`. Apps that use the bindings without React run their application with [`Gio.Application.runAsync()`](https://gtkx.dev/guide/application-lifecycle#running-without-react).
 
-[Guide](https://gtkx.dev/guide/native-values) · [API reference](https://gtkx.dev/reference/@gtkx/runtime/) · [GTKX](https://gtkx.dev)
+[Guide](https://gtkx.dev/guide/calling-native-apis) · [API reference](https://gtkx.dev/reference/@gtkx/runtime/) · [GTKX](https://gtkx.dev)
 
 GTKX requires Linux, Node.js, and the [native prerequisites](https://gtkx.dev/guide/getting-started#what-you-need).
 

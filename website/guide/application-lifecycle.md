@@ -62,7 +62,7 @@ export const App = () => (
 
 A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.org/gio/method.Application.hold.html). GTKX holds the application until its first activated render commits, then releases it, so:
 
-- Closing the last window ends the app. A window without an `onCloseRequest` handler closes when the user closes it. Under [`future.v3ControlledRestore`](/guide/configuration-and-codegen#future-flags), a window rendered with `visible` stays open instead, and hiding it with `visible={false}` keeps the app running; see [Closing](/guide/modals-and-portals#closing).
+- Closing the last window ends the app. A window without an `onCloseRequest` handler closes when the user closes it. Under [`future.v3ControlledRestore`](/guide/controlled-props#windows-popovers-and-menus), a window rendered with `visible` stays open instead, and hiding it with `visible={false}` keeps the app running.
 - `quit()` from `@gtkx/react` unmounts every root and quits each application it unmounts, even one that holds itself. It returns `Gdk.EVENT_STOP`, so it can be the main window's `onCloseRequest` handler.
 - A first render that shows no window ends the app at once, and `gtkx dev` reports `Application quit`. An app that waits for saved data before rendering anything quits before the data arrives. Render the window first and show a placeholder inside it; see [Restoring state](/guide/navigation#restoring-state) for React Navigation's state persistence.
 - `root.unmount()` and `root.render(null)` remove the windows. The application then ends unless something holds it.
@@ -131,7 +131,7 @@ export const useQuitOnSignals = (save: () => void): void => {
 };
 ```
 
-When the last `GLibUnix.signalAdd` source for a signal is removed, for example on unmount or after a Fast Refresh, GLib resets that signal to its default action. That silently disables GTKX's exit handling and every `process.on` listener, although Node still lists them. The next `SIGTERM` then ends the process without cleanup, and a Vitest worker ends without releasing its headless display.
+Removing the last `GLibUnix.signalAdd` source for a signal, for example on unmount, resets the signal to its default action, which silently disables GTKX's exit handling and every `process.on` listener.
 
 ## Command-line apps
 
@@ -199,11 +199,7 @@ export const App = () => (
 
 An option that takes a value sets `arg`, such as `GLib.OptionArg.STRING`, and names the value in `--help` with `argDescription`. Read it with `options.lookupValue("name", null)?.getString()[0]`. GLib's [`add_main_option_entries`](https://docs.gtk.org/gio/method.Application.add_main_option_entries.html) documents the option fields and when each handler sees them.
 
-During development, `gtkx dev` passes the arguments after `--` to the application, so `gtkx dev -- notes.txt` starts an app with `HANDLES_OPEN` on that file. pnpm and Yarn 2 or newer pass `--` on to the `dev` script, as in `pnpm dev -- notes.txt`; npm removes the first `--`, so write `npm run dev -- -- notes.txt`. An option before `--` must be one `gtkx dev` defines: `gtkx dev --verbose` stops with an error naming `--verbose` rather than starting the app, so application options always go after `--`.
-
-A GTKX app needs a display even for `--help` and other options that exit before a window opens. The generated `@gtkx/gi/gtk` and `@gtkx/gi/adw` modules initialize GTK when they are imported, before the application parses its command line, so without a Wayland or X11 display the process prints `Failed to open display` and exits with status 1. Run command-line checks of a packaged app, such as a smoke test in a container or CI, inside a desktop session or a virtual display such as `xvfb-run`.
-
-GTKX sets the program name to the last segment of the production application ID before the entry module runs, as GJS does before an app's code. `--help` prints it as the usage line, and GTK's X11 backend uses it as the window class, even when a library such as GStreamer initializes while the app's modules load. To choose another name, call `GLib.setPrgname()` before the application starts.
+`gtkx dev` passes the application's arguments after `--`, as [Application arguments](/guide/cli#application-arguments) describes, and even `--help` needs a display; see [No display connection](/guide/troubleshooting#no-display-connection).
 
 ## Running without React
 
@@ -230,18 +226,4 @@ process.exitCode = await application.runAsync([
 ]);
 ```
 
-`runAsync()` takes the command line, starting with the program name, or `null` for none. The returned promise resolves with the exit status once the run has ended, and rejects if startup or shutdown throws.
-
-A primary instance runs while it has application windows or JavaScript `hold()` calls without a matching `release()`. Holds that native code takes don't count:
-
-- With neither, the run ends right after the current JavaScript turn. Create the window or call `hold()` in the `activate` handler itself, not after an `await`.
-- After the last window closes or the last `release()`, the run waits `inactivityTimeout` milliseconds (none by default), then ends. An application with `Gio.ApplicationFlags.IS_SERVICE` also waits up to ten seconds for its first use.
-- `application.quit()` ends the run even while windows or holds remain. It doesn't release the holds: each `hold()` still needs its `release()`.
-
-A launch that ends in the launching process, such as `--help`, and a launch handed to a running instance resolve at once. The application stays the process's default application until you call `application.quit()`.
-
-A second `runAsync()` while a run is active rejects. GLib shuts an application down fully only once, so create a new application for each complete run.
-
-## Keeping a helper process alive
-
-Application elements manage the GLib lifecycle automatically. A standalone Node helper needs an explicit hold while native work is pending; see [helper processes](/guide/workers#keeping-a-helper-process-alive).
+<span id="keeping-a-helper-process-alive"></span>The `runAsync` documentation in the generated bindings, shown by your editor and in [`gtkx docs`](/guide/cli#gtkx-docs) pages, states when a run ends, how windows, holds and `quit()` affect it, and what a second run does.

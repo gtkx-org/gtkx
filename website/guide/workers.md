@@ -5,7 +5,7 @@ description: "Run computation away from the UI thread and manage native work out
 
 # Workers and Helper Processes
 
-Move CPU-bound computation to a [Node worker](https://nodejs.org/api/worker_threads.html) so it doesn't block the interface. Native asynchronous I/O can stay on the application thread; [await it](/guide/async-operations) instead.
+Move CPU-bound computation to a [Node worker](https://nodejs.org/api/worker_threads.html) so it doesn't block the interface. Native asynchronous I/O can stay on the application thread; [await it](/guide/calling-native-apis#async-operations) instead.
 
 ## Moving work to a worker
 
@@ -24,7 +24,7 @@ For `gtkx build` to emit the worker, its URL must appear directly inside `new Wo
 
 During `gtkx dev` and Vitest, Node loads the worker's source directly, and `gtkx dev` restarts the app when a file the worker loaded changes. The worker's relative imports must name source files or [project files](#importing-files-in-a-worker), and its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Exercise workers in tests as well as builds, since the production bundle can accept syntax that direct loading cannot.
 
-For imports of TypeScript files, add `"allowImportingTsExtensions": true` to the scaffold's `compilerOptions`; it already uses `NodeNext` and `noEmit`. To have `tsc` report syntax that Node cannot strip, add `"erasableSyntaxOnly": true` as well. `tsc` then rejects parameter properties such as `constructor(private readonly path: string)`, enums, namespaces with code and other TypeScript that would otherwise typecheck and build and only fail with a `SyntaxError` when the worker starts in `gtkx dev` or Vitest. The option applies to the whole project, including code that only Vite compiles.
+For imports of TypeScript files, add `"allowImportingTsExtensions": true` to the scaffold's `compilerOptions`; it already uses `NodeNext` and `noEmit`. Add `"erasableSyntaxOnly": true` as well, so `tsc` rejects syntax that Node cannot strip, such as enums and parameter properties, which would otherwise fail with a `SyntaxError` only when the worker starts in `gtkx dev` or Vitest.
 
 ## Importing files in a worker
 
@@ -72,7 +72,7 @@ JavaScript runs only on the thread that owns GTKX, but some libraries call back 
 Gtkx-WARNING **: The JavaScript handler for signal 'about-to-finish' on GstPlayBin3 0x55d0c2a1e0f0 was called on another thread and was skipped. …
 ```
 
-The application keeps running. The library sees a call that did nothing: a skipped signal handler or callback returns zero, `false` or `null`, and a skipped virtual function override runs the implementation it replaced. The warning appears once per handler. Use signals and messages that reach the main thread instead, such as the pipeline bus.
+The application keeps running, and the library sees a call that did nothing, such as a handler returning `false` or `null`. The warning appears once per handler. Use signals and messages that reach the main thread instead, such as the pipeline bus.
 
 Gapless playback is the common case. A C or Vala player sets the next track's URI inside `about-to-finish`, which a JavaScript handler cannot do. `playbin` also keeps a `uri` set while it plays and switches to it without a gap when the current track ends, so queue the next track from the bus once the current one starts:
 

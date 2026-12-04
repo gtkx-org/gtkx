@@ -11,15 +11,19 @@ description: "Choose an Adwaita navigator and connect its pages, headers, and na
 npm install @gtkx/navigation
 ```
 
+## Choosing a navigator
+
 Choose a navigator for the layout:
 
-| Navigator                           | Use it for                                     | Native widgets                           |
-| ----------------------------------- | ---------------------------------------------- | ---------------------------------------- |
-| [Stack](#stack-navigator)           | Moving through a sequence of pages             | `AdwNavigationView`                      |
-| [Tabs](#tab-navigator)              | Switching between a few peer sections          | `AdwViewStack` and a view switcher       |
-| [Drawer](#drawer-navigator)         | Choosing an application section from a sidebar | `AdwOverlaySplitView`                    |
-| [Split view](#split-view-navigator) | Keeping a selection beside its detail pages    | `AdwNavigationSplitView`                 |
-| [Tab view](#tab-view-navigator)     | Opening any number of documents as tabs        | `AdwTabView` with a tab bar and overview |
+| Navigator                                 | Use it for                                     | Native widgets                           |
+| ----------------------------------------- | ---------------------------------------------- | ---------------------------------------- |
+| [Stack](#stack-navigator)                 | Moving through a sequence of pages             | `AdwNavigationView`                      |
+| [Tabs](#tab-navigator)                    | Switching between a few peer sections          | `AdwViewStack` and a view switcher       |
+| [Drawer](#drawer-navigator)               | Choosing an application section from a sidebar | `AdwOverlaySplitView`                    |
+| [Split view](/guide/split-view-navigator) | Keeping a selection beside its detail pages    | `AdwNavigationSplitView`                 |
+| [Tab view](/guide/tab-view-navigator)     | Opening any number of documents as tabs        | `AdwTabView` with a tab bar and overview |
+
+<span id="split-view-navigator"></span><span id="tab-view-navigator"></span><span id="tab-context-menu"></span><span id="windows-and-transfers"></span>The split view and tab view navigators have their own pages, [Split View Navigator](/guide/split-view-navigator) and [Tab View Navigator](/guide/tab-view-navigator).
 
 The package re-exports React Navigation's core hooks, actions and types. Use its [navigation documentation](https://reactnavigation.org/docs/navigation-object/) for those shared concepts and the [GTKX reference](/reference/@gtkx/navigation/) for navigator options.
 
@@ -210,7 +214,7 @@ Each screen renders one root widget; wrap several widgets in a container such as
 
 The stack uses React Navigation's routing behavior. See the [navigation API](https://reactnavigation.org/docs/navigation-object/) for route identity and action behavior.
 
-Pushes and pops use Adwaita transitions. Replacing or resetting the stack switches pages without a transition.
+<span id="transition-events"></span>Pushes and pops use Adwaita transitions, which screens report through the `transitionStart` and `transitionEnd` [events](/reference/@gtkx/navigation/type-aliases/StackNavigationEventMap). Replacing or resetting the stack switches pages without a transition.
 
 ### Headers
 
@@ -299,23 +303,7 @@ const Compose = () => {
 };
 ```
 
-React Navigation documents the rest of the [removal guard lifecycle](https://reactnavigation.org/docs/preventing-going-back/).
-
-React Navigation 7 depends on `use-latest-callback` 0.2, which outside a browser updates the guard's callback in a passive effect. A passive effect that leaves the screen, such as `useEffect(() => { if (sent) navigation.goBack(); }, [sent])`, and runs before that update still sees the old `preventRemove` value, so the guard blocks a leave it should allow. Version 0.3 fixes this. Until React Navigation 7 accepts it, override the version: with npm, add it to `"overrides"` in `package.json`; with Yarn, to `"resolutions"`; with pnpm, to `overrides` in `pnpm-workspace.yaml`. For npm:
-
-```json
-{
-    "overrides": {
-        "use-latest-callback": "^0.3.5"
-    }
-}
-```
-
-Otherwise, call `usePreventRemove` before the effect that leaves the screen, so its callback updates first.
-
-### Transition events
-
-Stack screens emit `transitionStart` and `transitionEnd` from their native page signals. Their `closing` value distinguishes a page leaving from one arriving. Screen `listeners` can observe them whether animation is enabled or disabled.
+React Navigation documents the rest of the [removal guard lifecycle](https://reactnavigation.org/docs/preventing-going-back/). If a guard blocks a leave it should allow, see [Troubleshooting](/guide/troubleshooting#a-navigation-guard-blocks-leaving-a-screen).
 
 ## Tab navigator
 
@@ -380,217 +368,6 @@ const Sidebar = (props: DrawerContentProps) => (
 ```
 
 Activating a row emits `drawerItemPress`, which `preventDefault` cancels, before navigating.
-
-## Split view navigator
-
-`createSplitViewNavigator` keeps its first screen in the sidebar and places the other screens in a content stack. Use it when the sidebar selects data, such as a folder whose messages appear beside it:
-
-<<< @/figures/guide/navigation-split-view.tsx [src/mail.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-navigation-split-view-light.png" width="720" height="420" loading="lazy" alt="A window with a sidebar titled Mail holding a selected Inbox row, beside a content pane whose header bar is titled Inbox above a centered Open message 1 button." />
-    <img class="result-dark" src="/figures/guide-navigation-split-view-dark.png" width="720" height="420" loading="lazy" alt="A window with a sidebar titled Mail holding a selected Inbox row, beside a content pane whose header bar is titled Inbox above a centered Open message 1 button." />
-    <figcaption>Captured from the sample above. The navigator opens on the Inbox folder, which the sidebar selects first.</figcaption>
-</figure>
-
-`AdwSidebar` selects its first item on its own, and `activated` fires only when the user activates a row. The sample therefore names a content screen in `initialRouteName`, with `initialParams`, so the pane opens on the folder the sidebar shows as selected instead of on the placeholder.
-
-In a split view, `navigate` selects a content route: it updates that route and removes pages above it. Use `push` to keep multiple copies of a content page.
-
-A content route that is not open yet is pushed above the current one, as in a stack. In a sidebar of distinct section screens, as in a settings app, `navigate("Proxy")` from Wi-Fi therefore leaves a Back button to Wi-Fi, and `popTo` replaces only the top page, which keeps the previous section beneath a section's sub-page. Reset the content instead, keeping the sidebar's own route so the sidebar is not remounted:
-
-```tsx
-import { GtkLabel, GtkListBox, GtkListBoxRow } from "@gtkx/jsx/gtk";
-import type { SplitViewScreenProps } from "@gtkx/navigation";
-
-type SettingsParams = {
-    Sections: undefined;
-    Wifi: undefined;
-    Proxy: undefined;
-};
-
-const sections = [
-    { name: "Wifi", label: "Wi-Fi" },
-    { name: "Proxy", label: "Proxy" },
-] as const;
-
-const Sections = ({
-    navigation,
-    route,
-}: SplitViewScreenProps<SettingsParams, "Sections">) => (
-    <GtkListBox
-        cssClasses={["navigation-sidebar"]}
-        onRowActivated={(row) => {
-            const section = sections[row.getIndex()];
-            if (section)
-                navigation.reset({
-                    index: 1,
-                    routes: [route, { name: section.name }],
-                });
-        }}
-    >
-        {sections.map((section) => (
-            <GtkListBoxRow key={section.name}>
-                <GtkLabel label={section.label} xalign={0} />
-            </GtkListBoxRow>
-        ))}
-    </GtkListBox>
-);
-```
-
-The sidebar stays pinned beneath the content routes. Going back from the first content page clears the selection and restores `contentPlaceholder`, which sits below an untitled header bar so the window keeps its controls.
-
-Content pages use the stack's headers, back controls and transition events. The first selection fills an empty pane and emits no page transition.
-
-`collapseCondition` collapses the panes while an [`Adw.BreakpointCondition`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/type_func.BreakpointCondition.parse.html) holds, measured against the navigator's size. Setting `collapsed` from a breakpoint's `onApply` and `onUnapply` handlers lands after GTK has moved focus, and widening the window can then select the focused sidebar row. Use `collapsed` when the layout depends on application state rather than size.
-
-As with window breakpoints, give the window a minimum size the collapsed layout fits:
-
-```tsx
-import { AdwApplicationWindow } from "@gtkx/jsx/adw";
-import { NavigationContainer } from "@gtkx/navigation";
-
-export const App = () => (
-    <AdwApplicationWindow title="Mail" widthRequest={360} heightRequest={294}>
-        <NavigationContainer>
-            <Mail />
-        </NavigationContainer>
-    </AdwApplicationWindow>
-);
-```
-
-`useSplitViewCollapsed()` tells the navigator's screens whether the panes are collapsed, whether `collapsed` or `collapseCondition` collapsed them. libadwaita's [`AdwSidebar`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.Sidebar.html) switches to page mode with the breakpoint that collapses its split view, so a sidebar screen reads the hook instead of repeating the condition in a window breakpoint:
-
-```tsx
-import * as Adw from "@gtkx/gi/adw";
-import { AdwSidebar, AdwSidebarItem, AdwSidebarSection } from "@gtkx/jsx/adw";
-import {
-    type SplitViewScreenProps,
-    useSplitViewCollapsed,
-} from "@gtkx/navigation";
-
-const folders = ["Inbox", "Sent", "Archive"];
-
-const Folders = ({
-    navigation,
-}: SplitViewScreenProps<MailParams, "Folders">) => {
-    const isCollapsed = useSplitViewCollapsed();
-
-    return (
-        <AdwSidebar
-            mode={isCollapsed ? Adw.SidebarMode.PAGE : Adw.SidebarMode.SIDEBAR}
-            onActivated={(index) => {
-                const folder = folders[index];
-                if (folder) navigation.navigate("Messages", { folder });
-            }}
-        >
-            <AdwSidebarSection>
-                {folders.map((folder) => (
-                    <AdwSidebarItem key={folder} title={folder} />
-                ))}
-            </AdwSidebarSection>
-        </AdwSidebar>
-    );
-};
-```
-
-The value changes after libadwaita has laid out the collapsed or widened panes, so use it for how a screen presents itself rather than to collapse anything.
-
-Sizing and sidebar placement are covered by the [split view configuration reference](/reference/@gtkx/navigation/type-aliases/SplitViewNavigationConfig).
-
-Focus follows the selected content route even when the sidebar remains visible. A sidebar's `useFocusEffect` therefore stops when a content page is selected; refresh sidebar data based on the data source or navigation state instead.
-
-## Tab view navigator
-
-`createTabViewNavigator` renders its routes as the pages of an `AdwTabView`, with an `AdwTabBar` under the header and an optional `AdwTabOverview`. Unlike the tab navigator, it opens any number of tabs from one screen, so a document or browser window declares the screen once and opens it repeatedly:
-
-<<< @/figures/guide/navigation-tab-view.tsx [src/documents.tsx]
-
-<figure class="result">
-    <img class="result-light" src="/figures/guide-navigation-tab-view-light.png" width="440" height="280" loading="lazy" alt="A window titled Documents with a tab bar holding an Untitled tab and a selected Related tab, above a page showing Related and an Open related button." />
-    <img class="result-dark" src="/figures/guide-navigation-tab-view-dark.png" width="440" height="280" loading="lazy" alt="A window titled Documents with a tab bar holding an Untitled tab and a selected Related tab, above a page showing Related and an Open related button." />
-    <figcaption>Captured from the sample above after clicking <strong>Open related</strong> in the first tab.</figcaption>
-</figure>
-
-Tabs are addressed by route key. The navigation object adds [tab actions](/reference/@gtkx/navigation/type-aliases/TabViewActionHelpers) such as `openTab`, `closeTab`, `selectTab` and `pinTab`, also available as `TabViewActions`. Opening with `parent` places the tab after its parent and the parent's descendants, and closing it selects that parent again. Pinned tabs stay ahead of the others; the state's `pinnedKeys` lists them.
-
-[Screen options](/reference/@gtkx/navigation/type-aliases/TabViewNavigationOptions) set the native tab page's properties, such as `title`, `icon`, `loading` and `needsAttention`. The header shows the window title unless `headerTitle` is set. Screens mount when first selected unless `lazy: false`.
-
-`navigate` selects the last open tab of a screen and updates its params, or opens one when none is open. Give the screen a `getId` to identify tabs by their params: `navigate` and `openTab` then select the tab with the same id and open a new tab for a new id.
-
-Native interaction flows back into the state: selecting a tab emits a cancellable `tabPress`, dragging reorders the route, and the close button dispatches `closeTab`, which `usePreventRemove` can refuse.
-
-Closing the last tab is left unhandled, so a parent navigator or the container's `onUnhandledAction` decides whether the window closes. A tab view inside a section of the app has no window to close; set `replaceLastTab` there, and closing the last tab replaces it with a new tab of the initial route.
-
-The overview's `open` follows the same rule as other [open-state props](/guide/modals-and-portals#closing): when given, update it from `onOpenChange`, or leave it out to let the overview open and close on its own. The [tab view configuration reference](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig) lists the tab bar, overview, menu and drop target settings.
-
-### Tab context menu
-
-`renderMenu` declares the menu that right-clicking a tab or pressing Shift+F10 opens. It receives a ref to attach to a `GMenu` anywhere in what it returns, directly or through a component of yours that passes the ref on; the navigator renders the result outside the widget tree and uses that menu. `onSetupMenu` reports the tab the menu opens for, and `null` once it closes after the chosen action has run:
-
-```tsx
-import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
-import { AdwApplicationWindow } from "@gtkx/jsx/adw";
-import {
-    NavigationContainer,
-    TabViewActions,
-    useNavigationContainerRef,
-} from "@gtkx/navigation";
-import { useRef } from "react";
-
-export const DocumentWindow = () => {
-    const navigation = useNavigationContainerRef<DocumentParams>();
-    const menuTab = useRef<string | null>(null);
-
-    return (
-        <AdwApplicationWindow
-            actions={
-                <GSimpleAction
-                    name="close-others"
-                    onActivate={() =>
-                        navigation.dispatch(
-                            TabViewActions.closeOtherTabs(
-                                menuTab.current ?? undefined,
-                            ),
-                        )
-                    }
-                />
-            }
-        >
-            <NavigationContainer ref={navigation}>
-                <Tabs.Navigator
-                    renderMenu={(ref) => (
-                        <GMenu
-                            ref={ref}
-                            items={[
-                                {
-                                    label: "Close Other Tabs",
-                                    action: "win.close-others",
-                                },
-                            ]}
-                        />
-                    )}
-                    onSetupMenu={(route) => {
-                        menuTab.current = route?.key ?? null;
-                    }}
-                >
-                    <Tabs.Screen name="Document" component={Document} />
-                </Tabs.Navigator>
-            </NavigationContainer>
-        </AdwApplicationWindow>
-    );
-};
-```
-
-To reuse a menu model that already exists, such as one shared with another widget, pass it as `menuModel` instead. A navigator given both `renderMenu` and `menuModel` throws.
-
-Without a tab from `onSetupMenu`, as when the same action runs from a shortcut, the actions act on the selected tab.
-
-### Windows and transfers
-
-Pass `onCreateWindow` to open a window for a tab dragged out: create an `Adw.TabView`, store it, and return it. Render the new window with its own `NavigationContainer` and a navigator that receives that view through the `view` prop; the transferred page becomes its initial route. A page dragged into another window is adopted by that navigator with its params, and its screen mounts again there, so keep tab state in params or an external store. `useTabView()` gives screens and header content the native view, `getPage(key)` and `transferTab(key, target)`.
-
-The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
 
 ## Nesting navigators
 

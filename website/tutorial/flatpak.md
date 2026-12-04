@@ -29,7 +29,7 @@ flatpak install --user flathub org.flatpak.Builder
 npm run deploy -- --target flatpak
 ```
 
-The bundle is `build/out/dev.gtkx.Notes-1.0.0-x86_64.flatpak`, with `aarch64` on ARM. If the build stops at "Failure spawning rofiles-fuse", see [Flatpak in containers](/guide/deploying#flatpak-in-containers).
+The bundle is `build/out/dev.gtkx.Notes-1.0.0-x86_64.flatpak`, with `aarch64` on ARM. If the build stops at "Failure spawning rofiles-fuse", see [Flatpak in containers](/guide/troubleshooting#flatpak-stops-at-rofiles-fuse).
 
 ## Check the build
 

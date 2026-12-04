@@ -517,6 +517,11 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive. A disposal
  * that follows its garbage collection skips the override and runs the parent implementation.
  *
+ * A ParamSpec from the `properties` option exposes `name`, `nick`, `blurb`, `flags`, `valueType` and
+ * `ownerType` as fields, and its default through `getDefaultValue()`. To look a property up on a
+ * registered class, use its class-struct wrapper, as in
+ * `GObject.ObjectClass.peek(TaggedScale).findProperty("tag")`.
+ *
  * @param klass The wrapper subclass to register.
  * @param options Additional GType configuration.
  * @returns The registered class with declared properties and signals in its type.

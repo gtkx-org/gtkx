@@ -96,7 +96,9 @@ The starter uses an Adwaita application window with a counter. Click the button 
 
 :::
 
-For noninteractive creation and existing directories, see [Scaffold Options](/guide/scaffold-options).
+For noninteractive creation and existing directories, see [`gtkx create`](/guide/cli#gtkx-create).
+
+<span id="troubleshooting"></span><span id="updating-gtkx"></span>If the first run fails, [Troubleshooting](/guide/troubleshooting) covers missing GIR files, display connections, release-age gates, and edits that restart the app.
 
 ## The dev loop
 
@@ -145,14 +147,6 @@ createRoot().render(<App />);
 ```
 
 The starter's `<AdwApplication>` gets its application ID from `gtkx.config.ts`. [The application element](/guide/application-lifecycle#the-application-element) explains the application, its windows and when the app ends.
-
-## Updating GTKX
-
-Run `npx gtkx upgrade` to move every GTKX package in the project to the newest release on the dist-tag it follows. [Updating GTKX](/guide/updating) describes what it changes.
-
-## Troubleshooting
-
-[Troubleshooting](/guide/troubleshooting) covers missing GIR files, display connections, release-age gates, and edits that restart the app.
 
 ## Next
 

@@ -30,6 +30,11 @@ Without a `deploy` block, the command stops and suggests a starter configuration
 completion for packaging settings; the [configuration API reference](/reference/@gtkx/config/) describes
 its exported types.
 
+GTKX sets the program name to the last segment of the production application ID before the entry module runs,
+as GJS does before an app's code. `--help` prints it as the usage line, and GTK's X11 backend uses it as the
+window class, even when a library such as GStreamer initializes while the app's modules load. To choose
+another name, call `GLib.setPrgname()` before the application starts.
+
 ### Application icons
 
 The example expects an icon such as `data/icons/hicolor/scalable/apps/com.example.Tasks.svg`. A theme
@@ -56,10 +61,6 @@ Flatpak is the default. Set `deploy.targets` for the project's usual formats, or
 ```bash
 gtkx deploy --target deb,rpm
 ```
-
-Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"`
-or [`gtkx deploy --out packages`](/guide/cli#gtkx-deploy) changes this deployment directory to `packages`, with finished artifacts in `packages/out`.
-The deployment directory must be below the project root and outside `.gtkx`, which GTKX reserves for generated files.
 
 ### Build tools
 
@@ -106,10 +107,7 @@ npm run deploy -- --target rpm
 
 The finished package is under `build/out`. Install it on a compatible system and open the application from
 the desktop launcher to check the packaged build. Even `--help` needs a display, so run command-line smoke tests
-in a desktop session or a virtual display; see [Command-line apps](/guide/application-lifecycle#command-line-apps).
-
-Each deployment replaces its managed output directory. Choose an empty directory or an earlier GTKX deploy
-directory below the project root, outside `dist/`; symlinked output paths and unrelated files are rejected.
+in a desktop session or a virtual display; see [No display connection](/guide/troubleshooting#no-display-connection).
 
 ### Production build output
 
@@ -124,20 +122,7 @@ gtkx deploy --skip-build
 directory, not the build directory. Keep `dist/gtkx-schemas.json` beside the bundle: it records the build's entry,
 configuration, imported schemas, and dependency notices. Deployment rejects a build of another entry, such as a
 helper built without `--out`, a different production configuration, or an older metadata format; rebuild to update
-it. Changes to the `deploy` block alone do not need a rebuild.
-
-Use [`gtkx build --out`](/guide/cli#gtkx-build) for another independently runnable build, such as a
-[helper command](#helper-commands):
-
-```bash
-gtkx build src/helper.ts --out dist-helper
-```
-
-Choose a directory below the project root that is empty or contains an earlier GTKX build, and add it to
-`.gitignore`, which scaffolded projects set up only for `dist/` and `build/`. GTKX rejects unrelated files,
-symlinked paths, output inside `.gtkx`, which it reserves for generated files, output nested inside another build, and
-output inside the deploy output directory (`build/` unless `deploy.outDir` says otherwise), which every deployment
-replaces. Generated bundles contain their JavaScript dependencies; unresolved package imports fail the build.
+it. Changes to the `deploy` block alone do not need a rebuild. Generated bundles contain their JavaScript dependencies; unresolved package imports fail the build.
 
 ### Architectures
 
@@ -150,31 +135,6 @@ gtkx deploy --target deb,rpm --arch x64,arm64
 Only Debian and RPM packages support cross-building. Flatpak and AppImage must be built on their target
 architecture. Cross-building also requires the default `deploy.node.source: "download"`; GTKX obtains the
 matching Node.js runtime and native addon.
-
-## Run with Bun or Deno
-
-The GTKX CLI, development server, and tests run on Node.js, and `gtkx deploy` packages Node.js with the application.
-The production build in `dist/` also runs on [Bun](https://bun.sh) and [Deno](https://deno.com):
-
-```bash
-bun dist/bundle.mjs
-deno run --allow-all dist/bundle.mjs
-```
-
-### Standalone executables with Bun
-
-`bun compile`, which Bun's canary builds provide from 1.4.6, compiles the bundle and GTKX's native addon into one executable:
-
-```bash
-cd dist
-bun compile ./bundle.mjs --outfile my-app
-```
-
-Stable Bun up to 1.4.5 has no `bun compile`, and its `bun build --compile` leaves the native addon out, so that executable fails to start.
-
-The executable cannot read the other files `gtkx build` writes beside the bundle: `gtkx.gresource` for imported
-assets, the compiled [settings schemas](#settings-schemas), and the application icon. An application that imports
-assets or uses settings fails to start as an executable; run its bundle instead.
 
 ## Runtime and library requirements
 
@@ -202,72 +162,22 @@ check prebuilt Flatpaks against the selected GNOME runtime.
 ### Settings schemas
 
 Debian, RPM, and Flatpak packages install the application's GSettings schemas into `share/glib-2.0/schemas`
-under their prefix, where the system compiles them: the distribution's GLib package on installation, or
-`glib-compile-schemas` in the Flatpak build. Vendor `.gschema.override` files placed there by a distribution or
-administrator change the application's defaults, as they do for other GNOME applications. Every schema shares that
-directory, so each schema file name must start with the application ID.
-
-The AppImage and `node dist/bundle.mjs` read the `gschemas.compiled` that `gtkx build` writes beside the bundle,
-so vendor overrides do not apply to them.
-
-### Additional native addons
-
-Import a prebuilt `.node` file with `?url` so GTKX includes it in the package:
-
-```ts
-import { createRequire } from "node:module";
-import addonPath from "../vendor/addon.node?url";
-
-const require = createRequire(import.meta.url);
-const addon = require(addonPath) as { open(path: string): unknown };
-```
-
-Choose a prebuild matching the deployment architecture and Node.js ABI. Import the `.node` file itself, not
-the package that loads it: `gtkx build` cannot bundle a package whose entry point requires its `.node` file
-and stops with an error naming that package, and a loader that searches its original `node_modules` directory will not find that directory after bundling.
-For prebuilds published as one package per
-platform, such as `@node-rs/xxhash-linux-x64-gnu`, add that package as a dependency and import its `.node` file.
-
-Every package of one deployment contains the same build. When `deploy.architectures` or `--arch` selects more
-than one architecture, import a prebuild for each and load the one matching `process.arch`; GTKX does not check
-the architecture of imported addons.
-
-```ts
-import { createRequire } from "node:module";
-import arm64Addon from
-    "@node-rs/xxhash-linux-arm64-gnu/xxhash.linux-arm64-gnu.node?url";
-import x64Addon from
-    "@node-rs/xxhash-linux-x64-gnu/xxhash.linux-x64-gnu.node?url";
-
-const require = createRequire(import.meta.url);
-const addonPath = process.arch === "arm64" ? arm64Addon : x64Addon;
-const addon = require(addonPath) as { xxh64(input: string): bigint };
-```
-
-Package managers treat a prebuild package for another CPU differently. pnpm installs it. Yarn skips it unless
-`supportedArchitectures` in `.yarnrc.yml` lists that CPU. npm rejects it with `EBADPLATFORM`, also when a
-[source Flatpak](#publishing-on-flathub) runs `npm ci` on another architecture, so npm projects copy each
-prebuild into the project and import it by path, as in the first example.
+under their prefix, where the system compiles them. Every schema shares that directory, so each schema file
+name must start with the application ID.
 
 ## Third-party notices
 
-Packages contain the application bundle, Node.js, GTKX's native addon, and the imported resources, schemas,
-fonts, and translations. GTKX also installs desktop integration files and license notices; applications do
-not need an installed `node_modules` tree.
-
-The notices cover bundled Node.js, GTKX, and bundled JavaScript dependencies, and identify the platform
-libraries used by the application.
-Dependencies with neither a license declaration nor license text remain listed with a warning.
-
-Debian packages install the notices at `/usr/share/doc/<binaryName>/copyright`. Other targets use
-`share/licenses/<binaryName>/THIRD-PARTY-NOTICES` under their installation prefix: `/app` for Flatpak,
-`/usr` for RPM, and the AppImage's embedded `usr` directory.
+Packages contain the application bundle, Node.js, GTKX's native addon and the imported resources, schemas,
+fonts and translations, with license notices that cover bundled Node.js, GTKX and bundled JavaScript
+dependencies and identify the platform libraries the application uses. Debian packages install the notices at
+`/usr/share/doc/<binaryName>/copyright`, and other targets at
+`share/licenses/<binaryName>/THIRD-PARTY-NOTICES` under their installation prefix: `/app` for Flatpak, `/usr`
+for RPM, and the AppImage's embedded `usr` directory.
 
 ## Customize a package
 
 Keep packaging adjustments in `deploy`. For example, `flatpak.finishArgs` configures sandbox permissions,
 `extraFiles` includes additional files, and `metainfoExtra` adds uncommon AppStream metadata before validation.
-Signing and format-specific settings also live here; use `defineConfig` completion to explore them.
 
 Flatpak defaults permit display access and hardware rendering. Add network or filesystem access only when
 your application needs it; use the [Flatpak permission documentation](https://docs.flatpak.org/en/latest/sandbox-permissions.html)
@@ -276,13 +186,11 @@ to choose the arguments for `deploy.flatpak.finishArgs`.
 Extra files must exist before deployment starts. Their destinations are relative to the installation prefix;
 see [DeployExtraFileOptions](/reference/@gtkx/config/index/type-aliases/DeployExtraFileOptions) for explicit
 file modes. A directory source installs every file below it, so a directory of man pages or a whole build output
-takes one entry. Generated desktop, AppStream, and MIME metadata take precedence over extra files targeting the
-same destination.
+takes one entry.
 
 ### Screenshots and releases
 
-Software centers show the screenshots and release history from the AppStream metadata. Each
-`deploy.screenshots` entry takes an absolute `url` or a `file` relative to the project root. Software centers
+Each `deploy.screenshots` entry takes an absolute `url` or a `file` relative to the project root. Software centers
 download screenshots over the network, so GTKX turns each `file` into a URL under `deploy.screenshotBaseUrl`.
 Without that option, GTKX uses the raw file URL of the project's GitHub or GitLab `origin` remote on its default
 branch, and deployment stops when there is no such remote. Push the screenshots before you publish a package.
@@ -290,91 +198,7 @@ branch, and deployment stops when there is no such remote. Push the screenshots 
 `deploy.releases` lists the release history. It defaults to one release for the `package.json` version, dated
 on the day of the build or by `SOURCE_DATE_EPOCH`.
 
-### Desktop actions
-
-`deploy.desktopActions` adds entries to the application's launcher menu. Choosing one runs the application with
-the entry's `args`:
-
-```ts
-deploy: {
-    isDbusActivatable: true,
-    desktopActions: { today: { name: "Today", args: ["tasks://today"] } },
-},
-```
-
-With `isDbusActivatable: true`, launchers ignore `args`. They start the application if needed and activate its
-`app.<id>` action, so register an application action under each ID. An action launch does not emit `activate`,
-so the windows render only after the handler calls `activate()`:
-
-```tsx
-import type * as Adw from "@gtkx/gi/adw";
-import { AdwApplication } from "@gtkx/jsx/adw";
-import { GSimpleAction } from "@gtkx/jsx/gio";
-import { useRef, useState } from "react";
-import { MainWindow } from "./main-window.js";
-
-export const App = () => {
-    const application = useRef<Adw.Application | null>(null);
-    const [view, setView] = useState("inbox");
-
-    const showToday = () => {
-        setView("today");
-        application.current?.activate();
-    };
-
-    return (
-        <AdwApplication
-            ref={application}
-            actions={<GSimpleAction name="today" onActivate={showToday} />}
-        >
-            <MainWindow view={view} />
-        </AdwApplication>
-    );
-};
-```
-
-### Helper commands
-
-An application can ship a command-line helper beside it, such as a `tally-report` command that prints the
-application's data without opening a window. Build the helper into its own directory, as in
-[Production build output](#production-build-output), before every deployment, since
-`gtkx deploy` rebuilds only `dist/`:
-
-```bash
-gtkx build src/report.ts --out dist-report
-gtkx deploy
-```
-
-List the whole directory in `extraFiles`, so chunk names that change between helper builds need no
-configuration change, along with a launcher script and the helper's dependency notices:
-
-```ts
-deploy: {
-    extraFiles: {
-        "lib/tally-report": "dist-report",
-        "bin/tally-report": { source: "packaging/tally-report", mode: "0755" },
-        "share/licenses/tally/tally-report-NOTICES":
-            "dist-report/BUNDLED-NOTICES",
-    },
-},
-```
-
-The launcher runs the helper with the bundled Node.js runtime. Every target installs it at
-`lib/<binaryName>/node` below the installation prefix, `lib/tally/node` for an application whose binary name is
-`tally`, so launcher scripts can rely on that path:
-
-```sh
-#!/bin/sh
-set -e
-self=$(readlink -f "$0")
-prefix=$(dirname "$(dirname "$self")")
-exec "$prefix/lib/tally/node" "$prefix/lib/tally-report/bundle.mjs" "$@"
-```
-
-Debian, RPM, AppImage, and prebuilt Flatpak packages then contain the helper. Inside the Flatpak sandbox, run
-it with `flatpak run --command=tally-report <application ID>`. GTKX does not merge the helper's notices into the
-application's, and a [source Flatpak](#publishing-on-flathub) builds only the application from your repository,
-so building and installing the helper there is up to you.
+<span id="run-with-bun-or-deno"></span><span id="standalone-executables-with-bun"></span><span id="additional-native-addons"></span><span id="desktop-actions"></span><span id="helper-commands"></span>[Advanced Packaging](/guide/advanced-packaging) covers running the bundle on Bun or Deno, additional native addons, desktop actions and helper commands.
 
 ## Source Flatpak builds {#publishing-on-flathub}
 
@@ -391,8 +215,7 @@ flatpak: {
 
 Put this inside `deploy` and use your application's public repository and release tag. Commit the sources,
 lockfile, icons, license, translation catalogs, and extra files that the manifest installs. Those files must
-be available inside the project checkout. Without an explicit tag or commit, GTKX pins the current checkout
-commit. Source builds use Node.js from the SDK extension.
+be available inside the project checkout.
 
 Source mode needs a standalone project, with its lockfile and `packageManager` field in the application's
 directory. An app in a [workspace](/guide/workspaces#monorepos) shares the lockfile and package
@@ -413,17 +236,9 @@ changes. When the pinned commit is in the local checkout, `generated-sources.jso
 committed there, so commit dependency changes before regenerating. Deployment stops with an error, including
 previews, when that commit has no lockfile.
 
-Source mode rebuilds the application bundle; native npm dependencies still use their packaged binaries.
-Review those dependencies against [Flathub's source-build requirements](https://docs.flathub.org/docs/for-app-authors/requirements#building-from-source)
-and test the final manifest before submission. A successful preview does not validate the source build or
-confirm compliance with Flathub requirements. The [Flatpak tutorial](/tutorial/flatpak) walks through the GTKX workflow.
+Native npm dependencies still use their packaged binaries, so review them against
+[Flathub's source-build requirements](https://docs.flathub.org/docs/for-app-authors/requirements#building-from-source)
+and test the final manifest before submission; a successful preview does not validate the source build. The
+[Flatpak tutorial](/tutorial/flatpak) walks through the rest of the GTKX workflow.
 
-## Flatpak in containers
-
-If Flatpak stops while spawning `rofiles-fuse`, set `deploy.flatpak.shouldUseRofilesFuse: false` in `gtkx.config.ts` and retry. This applies to both prebuilt and source builds when the container cannot provide FUSE.
-
-The failed build can leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX
-cannot restore the output directory and reports "Device or resource busy". Unmount it with
-`fusermount3 -u <mount>` before retrying.
-
-If a failed deployment leaves an output directory that GTKX refuses to replace, keep it for diagnosis and choose a fresh directory, for example `npm run deploy -- --target flatpak --out build-flatpak-retry`.
+<span id="flatpak-in-containers"></span>When Flatpak stops at `rofiles-fuse` in a container, see [Troubleshooting](/guide/troubleshooting#flatpak-stops-at-rofiles-fuse).

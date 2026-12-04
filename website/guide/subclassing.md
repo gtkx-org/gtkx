@@ -5,7 +5,33 @@ description: "Register native types in TypeScript and render them through JSX."
 
 # Subclassing GObject
 
-Use React components to compose your interface. Register a subclass when a native API needs a new type, custom properties, or a virtual-function implementation. For background on the native object system, see the [GObject documentation](https://docs.gtk.org/gobject/concepts.html).
+Use React components to compose your interface. Register a subclass when a native API needs a new type, custom properties, or a virtual-function implementation. For background on the native object system, see the [GObject documentation](https://docs.gtk.org/gobject/concepts.html), and for construction order, disposal and other uncommon cases, [Advanced Subclassing](/guide/subclassing-advanced).
+
+<span id="custom-layout-callbacks"></span>A container whose only custom behavior is measurement and allocation needs no subclass. Pass a `GtkCustomLayout` through `layoutManager` instead:
+
+```tsx
+import { AdwBin } from "@gtkx/jsx/adw";
+import { GtkCustomLayout, GtkLabel } from "@gtkx/jsx/gtk";
+
+<AdwBin
+    layoutManager={
+        <GtkCustomLayout
+            measure={(widget, orientation, forSize) =>
+                widget.getFirstChild()?.measure(orientation, forSize) ?? [
+                    0, 0, -1, -1,
+                ]
+            }
+            allocate={(widget, width, height, baseline) => {
+                widget.getFirstChild()?.allocate(width, height, baseline, null);
+            }}
+        />
+    }
+>
+    <GtkLabel>Custom layout</GtkLabel>
+</AdwBin>;
+```
+
+`measure` returns `[minimum, natural, minimumBaseline, naturalBaseline]`. Both `measure` and `allocate` are required; `requestMode` is optional and defaults to constant size. Rerendering with new callbacks keeps the same native layout and invalidates its measurements, so inline callbacks can read current props.
 
 ## Register a class
 
@@ -55,7 +81,9 @@ const TaggedScaleElement = createElementComponent<TaggedScaleProps>(
 
 The element inherits its parent type's props, signals and child-placement behavior.
 
-Declared native properties are passed into construction. Construct-only props must remain unchanged while the element is mounted. Omitting a writable prop on a later render restores its ParamSpec default.
+Declared native properties are passed into construction. Construct-only props must remain unchanged while the element is mounted. Omitting a writable prop on a later render restores its ParamSpec default. <span id="initialization-order"></span>Other element props are set only after `vfuncConstructed` returns, so reading them there returns their defaults; see [Construction](/guide/subclassing-advanced#construction).
+
+<span id="elements-that-cannot-be-children"></span>For an object that needs React ownership without native child placement, use [a portal](/guide/modals-and-portals), and add native placement rules through [custom props](/guide/jsx-elements#custom-props).
 
 ## Properties
 
@@ -65,35 +93,7 @@ Property keys use camelCase; the ParamSpec uses the matching native spelling. Fo
 
 Typed `GObject.getProperty` and `GObject.setProperty` calls and `useProperty` infer keys from declared fields and compatible ParamSpecs. For object and boxed specs the declared field's type is trusted, so declare `color: Gdk.RGBA` for `paramSpecBoxed("color", null, null, Gdk.RGBA, ParamFlags.READWRITE)`; a field declared with another type typechecks but reads the boxed value. Use the descriptor-taking `getProperty` and `setProperty` overloads when a spec cannot preserve that inference, such as a write-only property, a `paramSpecPointer` or `paramSpecUnichar` spec, or a spec widened to plain `ParamSpec`.
 
-### Overriding an inherited property
-
-Use `GObject.ParamSpec.override("property-name", Source)` when explicitly redeclaring a property from a parent class or interface. `Source` can be its generated class, interface, or GType. Implemented interface properties are overridden automatically. Native reads and writes go through a getter and setter of the same camelCase name when the class defines them, as they do for declared properties.
-
-Some interface properties are read through a virtual function, such as `Gtk.Editable`'s `text`, which reads `vfuncGetText`. A write to such a property throws unless the class defines a getter and setter for it, because the virtual function would never see the written value.
-
-### Inspecting a ParamSpec
-
-A ParamSpec exposes `name`, `nick`, `blurb`, `flags`, `valueType` and `ownerType` as fields, and its default through `getDefaultValue()`. To look a property up on a class, use the class-struct wrapper: `GObject.ObjectClass.peek(TaggedScale).findProperty("tag")`.
-
-### Binding properties
-
-`bindProperty` keeps a property of one object in step with a property of another. `bindPropertyFull` and `BindingGroup.bindFull` also convert the value on the way, as in GJS: a transform receives the binding and the value read from one end, and returns whether the conversion succeeded with the value to write to the other end. Pass `null` for a direction that should use the default conversion.
-
-```ts
-import * as GObject from "@gtkx/gi/gobject";
-
-scale.bindPropertyFull(
-    "tag",
-    label,
-    "label",
-    GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.BIDIRECTIONAL,
-    (_binding, tag) => [true, `#${tag}`],
-    (_binding, text) =>
-        text.startsWith("#") ? [true, text.slice(1)] : [false, null],
-);
-```
-
-The transform's value types come from the named properties when the objects declare them, so `tag` is a `string` here. A transform that returns `[false, value]` leaves the other end unchanged. A `GObject.Closure` passed in place of a function receives GLib's closure arguments: the binding and the two `GObject.Value`s, the second of which it fills in.
+<span id="overriding-an-inherited-property"></span><span id="inspecting-a-paramspec"></span><span id="binding-properties"></span>[Advanced Subclassing](/guide/subclassing-advanced#overriding-an-inherited-property) covers redeclaring a parent's property, the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) inspecting a ParamSpec, and [Native State](/guide/native-state#binding-properties) binding properties.
 
 ### Properties and the hooks
 
@@ -120,66 +120,13 @@ const Counter = registerClass(CounterBase, { typeName: "ExampleCounter" });
 
 `registerClass` installs these signals on the new type. Its `signals` option declares signals too, typed on the returned class rather than inside the class body; a name declared in both places is an error. Each entry names its parameter GTypes and, when needed, its return GType, as GType values, generated classes, or generated enumerations and flags. Custom JSX components should include their signal handler props in their prop type.
 
-Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See the [JSX prop model](/guide/jsx-elements#the-jsx-prop-model) for handler props and the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for signal options.
+Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications) for handler props and the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for signal options.
 
-## Default handlers
+### Default handlers
 
-A class method named `on<SignalName>`, such as `onCycleCompleted` for the `cycle-completed` signal above, becomes the signal's default handler. It receives the signal arguments with `this` bound to the instance. A registered subclass can replace it and chain to it with `super.onCycleCompleted()`.
-
-The method replaces the parent type's native default handler. When an inherited signal has a generated `vfunc` member, such as `Gtk.Button`'s `vfuncClicked` for `clicked`, override that instead and chain with `super`, as in [Subclass virtual methods](#subclass-virtual-methods).
-
-Reserve these names for default handlers when they match a signal. Use ordinary React handler props for application behavior attached to a rendered element.
-
-## Class-level setup
-
-Use `classInit` for native operations that must run during type registration, and `cssName` to set a widget subclass's CSS name. `classInit` receives the generated class-struct wrapper, such as `Gtk.WidgetClass`, after GTKX installs the declared properties, signals and virtual functions. Its parameter is typed as `object`; annotate it with the class struct of the class you extend:
-
-```ts
-import * as Gtk from "@gtkx/gi/gtk";
-import { registerClass } from "@gtkx/runtime";
-
-class WaveformBase extends Gtk.Widget {}
-
-const Waveform = registerClass(WaveformBase, {
-    typeName: "ExampleWaveform",
-    cssName: "waveform",
-    classInit(klass: Gtk.WidgetClass) {
-        klass.setAccessibleRole(Gtk.AccessibleRole.IMG);
-    },
-});
-```
-
-This is type setup, not a component mount effect. If it throws, registration fails to return, but the native type remains registered and cannot be retried under the same name.
+A class method named `on<SignalName>`, such as `onCycleCompleted` for the `cycle-completed` signal above, becomes the signal's default handler, with `this` bound to the instance; a registered subclass can chain to it with `super.onCycleCompleted()`. When an inherited signal has a generated `vfunc` member, such as `Gtk.Button`'s `vfuncClicked` for `clicked`, override that instead, as in [Subclass virtual methods](#subclass-virtual-methods).
 
 ## Overriding virtual functions
-
-### Custom layout callbacks
-
-A container whose only custom behavior is measurement and allocation needs no subclass. Pass a `GtkCustomLayout` through `layoutManager` instead:
-
-```tsx
-import { AdwBin } from "@gtkx/jsx/adw";
-import { GtkCustomLayout, GtkLabel } from "@gtkx/jsx/gtk";
-
-<AdwBin
-    layoutManager={
-        <GtkCustomLayout
-            measure={(widget, orientation, forSize) =>
-                widget.getFirstChild()?.measure(orientation, forSize) ?? [
-                    0, 0, -1, -1,
-                ]
-            }
-            allocate={(widget, width, height, baseline) => {
-                widget.getFirstChild()?.allocate(width, height, baseline, null);
-            }}
-        />
-    }
->
-    <GtkLabel>Custom layout</GtkLabel>
-</AdwBin>;
-```
-
-`measure` returns `[minimum, natural, minimumBaseline, naturalBaseline]`. Both `measure` and `allocate` are required; `requestMode` is optional and defaults to constant size. Rerendering with new callbacks keeps the same native layout and invalidates its measurements, so inline callbacks can read current props.
 
 ### Subclass virtual methods
 
@@ -206,7 +153,7 @@ registerClass(PaddedLabel, { typeName: "ExamplePaddedLabel" });
 
 Output parameters become return values, grouped into a tuple when there are several. Follow the [native operation's contract](https://docs.gtk.org/gtk4/vfunc.Widget.measure.html) when changing those values.
 
-Return whole numbers where the slot takes an integer, as `vfuncMeasure` does. GJS truncates a fractional result silently; GTKX rejects it with an error that names the vfunc, such as `TypeError: PaddedLabel.vfuncMeasure returned a value its native caller cannot take: Value 99.5 is not an integer, int32 expects a whole number`. Round sizes computed from fractional values, such as Pango units divided by `Pango.SCALE`, with `Math.round`, `Math.floor` or `Math.ceil` before returning them. See [Passing integers](/guide/native-values#passing-integers).
+Return whole numbers where the slot takes an integer, as `vfuncMeasure` does. GJS truncates a fractional result silently; GTKX rejects it with an error that names the vfunc, such as `TypeError: PaddedLabel.vfuncMeasure returned a value its native caller cannot take: Value 99.5 is not an integer, int32 expects a whole number`. Round sizes computed from fractional values, such as Pango units divided by `Pango.SCALE`, with `Math.round`, `Math.floor` or `Math.ceil` before returning them. See [Passing integers](/guide/calling-native-apis#passing-integers).
 
 ### Draw with Cairo in `vfuncSnapshot`
 
@@ -237,13 +184,7 @@ const Canvas = registerClass(CanvasBase, { typeName: "ExampleCanvas" });
 
 Without `using`, a widget that keeps drawing into `surface` grows in memory with every frame until garbage collection; [Release contexts you create](/guide/cairo#release-contexts-you-create) explains why. A `GtkDrawingArea` `drawFunc` needs no call.
 
-### Slots with no generated member
-
-Use [`callParent`](/reference/@gtkx/runtime/functions/callParent) when the virtual function has no generated member, including `vfuncDispose`. Pass the class whose override is running, the vfunc name, the instance, and its arguments. The same helper can chain interface slots that TypeScript cannot resolve through `super`.
-
-### Disposal
-
-As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive, such as after `runDispose()` or when a window is destroyed. An object released by GTK is usually disposed after its JavaScript object has been garbage-collected; GTKX then skips the override, which could no longer reach the instance's JavaScript state, and runs the parent implementation. Stop timers and other JavaScript-driven work where it is started, such as in `vfuncUnmap` or an effect cleanup, rather than relying on `vfuncDispose`.
+<span id="disposal"></span>`vfuncDispose` may not run for an object GTK disposes after its JavaScript object was collected, so stop timers and other JavaScript-driven work where they start; see [Disposal](/guide/subclassing-advanced#disposal).
 
 ## Implementing an interface
 
@@ -284,71 +225,4 @@ The `Impl` type checks signatures; it does not establish that every required nat
 
 Registration adds the interface's public members to instances. Inside the class, declare any added member you call, such as `declare itemsChanged: Gio.ListModel["itemsChanged"];`. Use a base class whose native state agrees with the implementation you provide.
 
-### Delegating `Gtk.Editable`
-
-GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once it exists and `finishDelegate()` in `vfuncDispose`. GTKX forwards the interface's properties (`text`, `cursorPosition`, `editable`, `widthChars`, `xalign` and the rest) to the delegate automatically, as `gtk_editable_delegate_set_property` and `gtk_editable_delegate_get_property` do in C, so skip that step of the recipe. Props such as `text` and `editable` on the class's element then reach the inner field:
-
-```ts
-import * as Gtk from "@gtkx/gi/gtk";
-import { callParent, registerClass } from "@gtkx/runtime";
-
-class SearchFieldBase extends Gtk.Widget implements Gtk.EditableImpl {
-    declare private delegate: Gtk.Text | null;
-    declare initDelegate: Gtk.Editable["initDelegate"];
-    declare finishDelegate: Gtk.Editable["finishDelegate"];
-
-    override vfuncConstructed(): void {
-        super.vfuncConstructed();
-        const text = new Gtk.Text({ hexpand: true });
-        text.setParent(this);
-        this.delegate = text;
-        this.initDelegate();
-    }
-
-    vfuncGetDelegate(): Gtk.Editable | null {
-        return this.delegate;
-    }
-
-    vfuncDispose(): void {
-        if (this.delegate !== null) {
-            this.finishDelegate();
-            this.delegate.unparent();
-            this.delegate = null;
-        }
-
-        callParent(SearchField, "vfuncDispose", this);
-    }
-}
-
-const SearchField = registerClass(SearchFieldBase, {
-    typeName: "ExampleSearchField",
-    implements: [Gtk.Editable],
-    classInit(klass: Gtk.WidgetClass) {
-        klass.setLayoutManagerType(Gtk.BoxLayout);
-    },
-});
-```
-
-Create the delegate in `vfuncConstructed`: reading or writing an editable property while `vfuncGetDelegate` returns `null` throws.
-
-### Reporting a vfunc error
-
-Throw from a vfunc that reports errors through `GError`. GTKX preserves a thrown `GLib.Error`, such as `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "Read-only")`, and converts other exceptions into a native error. A virtual function without an error channel cannot report failure that way; see [Error Handling](/guide/error-handling).
-
-## Adding actions
-
-A registered class that builds its own action group adds a table of actions with `addActionEntries`; see [Actions in a registered class](/guide/actions#actions-in-a-registered-class). A window or application that React renders declares its actions with the `actions` prop, as [Actions and Shortcuts](/guide/actions) shows.
-
-## Elements that cannot be children
-
-Express native object relationships through JSX props and supported child slots. For an object that needs React ownership without native child placement, use [a portal](/guide/modals-and-portals). Add native placement rules through [element configuration](/guide/configuration-and-codegen#advanced-customizing-elements).
-
-## Initialization order
-
-`vfuncConstructed` runs after native construct properties are set, while `super()` is still executing. JavaScript field initializers and the constructor body have not run yet. Other properties passed to the constructor, including element props, are set after it returns: a binding or `notify` handler connected there receives them, but reading them directly there returns their defaults. Use declared fields or native properties for state this override needs; private fields are unavailable at that point.
-
-Objects created by native code do not run the JavaScript constructor or its field initializers. Initialize state needed by those instances in `vfuncConstructed`, chaining to the parent. Keep ordinary component setup in React.
-
-## GtkBuilder and `.ui` files
-
-GTKX applications define their interface in JSX, where signal handlers are props; port a `.ui` file or a `Gtk.Template` to JSX rather than loading it. `Gtk.Builder` can still create instances of registered classes from XML, initialized in `vfuncConstructed` as above, but `<signal>` handlers in a `.ui` file are not supported. GTKX has no built-in JavaScript `Gtk.BuilderScope` like GJS's, and a scope implemented with `registerClass` cannot return a closure from `vfuncCreateClosure`, so such a file fails to load.
+<span id="class-level-setup"></span><span id="slots-with-no-generated-member"></span><span id="delegating-gtk-editable"></span><span id="reporting-a-vfunc-error"></span><span id="adding-actions"></span><span id="gtkbuilder-and-ui-files"></span>[Advanced Subclassing](/guide/subclassing-advanced) covers class-level setup, slots with no generated member, delegating `Gtk.Editable`, reporting vfunc errors and `.ui` files, and [Actions in a registered class](/guide/actions#actions-in-a-registered-class) covers action groups.

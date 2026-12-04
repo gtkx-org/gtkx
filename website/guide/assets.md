@@ -7,9 +7,9 @@ description: "Bundle images, icons, fonts, and settings schemas with a GTKX appl
 
 Import application assets from source files so GTKX can include them in development and production builds.
 
-## Import project data
+## Import an asset
 
-Import each asset with a relative path and a query that says how GTKX bundles it:
+<span id="import-project-data"></span>Import each asset with a relative path and a query that says how GTKX bundles it:
 
 ```ts [src/app.tsx]
 import logoPath from "../data/logo.png?resource";
@@ -19,44 +19,34 @@ import bodyFont from "../data/fonts/Inter-Regular.otf?font";
 import schema from "../data/com.example.Tasks.gschema.xml";
 ```
 
-### Resources
+## Resources
 
-`?resource` bundles a file of any type, such as an image, text, JSON or a shader, and returns its GResource path; `?resource=/org/example/exact.png` selects an exact path. Convert it to a `resource://` URI only when an API requires one.
+`?resource` bundles a file of any type, such as an image, text, JSON or a shader, and returns its GResource path; `?resource=/org/example/exact.png` selects an exact path. Pass the path to an API that reads resources, such as `<GtkImage resource={logoPath} />` or `Gdk.Texture.newFromResource(logoPath)`, and convert it to a `resource://` URI only when an API requires one.
 
 GTKX derives resource paths from the configured application ID: `com.example.Tasks` becomes `/com/example/Tasks`. Overriding an application's `applicationId` prop alone does not move bundled resources; supply a matching `resourceBasePath` when using another resource tree.
 
-### Icons
+## Icons
 
-`?icon` returns an icon name and registers the bundled icon with the app's private theme path. Keep icons under `icons/<size>/<context>/` or `icons/hicolor/<size>/<context>/` to preserve theme layout; other locations become unthemed fallbacks. Choose package-specific names for icons supplied by libraries.
+`?icon` returns an icon name and registers the bundled icon with the app's private theme path, so the name works wherever GTK takes one, as in `<GtkButton iconName={saveIcon} />`. Keep icons under `icons/<size>/<context>/` or `icons/hicolor/<size>/<context>/` to preserve theme layout; other locations become unthemed fallbacks. Choose package-specific names for icons supplied by libraries.
 
 Keep these icons outside the `applicationIcon` directory (`data/icons` in scaffolded projects): deployment installs that directory into the system icon theme in full.
 
 A workspace package the app uses from source can import its icons the same way, and the app's declarations then include those names; see [Workspace sources](/guide/workspaces#workspace-sources).
 
-### Fonts
+## Fonts
 
-`?font` bundles a font and returns its family name. GTKX makes bundled fonts available automatically. Import a font for its side effect when it only supplies fallback characters; see [CSS](/guide/css) for choosing a family in styles.
+`?font` bundles a font and returns its family name, which a `style` prop takes as `fontFamily`; see [Use a bundled font](/guide/css#use-a-bundled-font). GTKX makes bundled fonts available automatically. Import a font for its side effect when it only supplies fallback characters.
 
-### Files and text
+## Files and text
 
-`?url` provides a real file path: the source file during `gtkx dev` and Vitest, and the copy in `dist/` after `gtkx build`. `?raw` provides a file's text, and `?inline` inlines it into the bundle: a stylesheet's text, or a data URL for any other file.
+<span id="production-build-output"></span>`?url` provides a real file path, such as for `Gio.File.newForPath(templatePath)`: the source file during `gtkx dev` and Vitest, and the copy in `dist/` after `gtkx build`. `?raw` provides a file's text, and `?inline` inlines it into the bundle: a stylesheet's text, or a data URL for any other file.
 
-### Settings schemas
+## Settings schemas
 
-Import the application's own `.gschema.xml` without a query. GTKX compiles and bundles the schema and generates its types beside it, and the import returns the module the settings hooks read keys through; see [Your app's schema](/guide/native-state#your-app-s-schema).
+Import the application's own `.gschema.xml` without a query. GTKX compiles and bundles the schema and generates its types beside it, and the import returns the module the settings hooks read keys through, as in `useSetting(schema, "color-scheme")`; see [Your app's schema](/guide/settings#your-app-s-schema).
 
-### Types
+<span id="read-system-settings-schemas"></span>A schema installed on the system, such as `org.gnome.desktop.interface`, is described by hand rather than imported; see [System schemas](/guide/settings#system-schemas).
 
-The scaffold's `src/gtkx-env.d.ts` types the queries above and stylesheet imports. It types only what GTKX supports, so an asset imported without a query fails `tsc`, and so does another Vite query. `gtkx dev`, `gtkx build` and Vitest also reject an image, media or font file imported without a query, and Vite's `?worker` and `?sharedworker` imports, because Node.js has no global `Worker`; start a worker from `node:worker_threads` as [Workers](/guide/workers#moving-work-to-a-worker) shows.
+## Types
 
-### Development restarts
-
-During development, changing, removing, or restoring an imported resource or icon restarts the app.
-
-## Read system settings schemas
-
-A schema installed on the system, such as `org.gnome.desktop.interface`, is described by hand rather than imported; see [System schemas](/guide/native-state#system-schemas).
-
-## Production build output
-
-This section moved to [Production build output](/guide/deploying#production-build-output) in Deploying.
+<span id="development-restarts"></span>The scaffold's `src/gtkx-env.d.ts` types the queries above and stylesheet imports. It types only what GTKX supports, so an asset imported without a query fails `tsc`, and so does another Vite query. `gtkx dev`, `gtkx build` and Vitest also reject an image, media or font file imported without a query, and Vite's `?worker` and `?sharedworker` imports, because Node.js has no global `Worker`; start a worker from `node:worker_threads` as [Workers](/guide/workers#moving-work-to-a-worker) shows.

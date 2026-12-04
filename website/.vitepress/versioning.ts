@@ -40,44 +40,108 @@ const guideGroups: DocumentationGroup[] = [
     {
         text: "Introduction",
         items: [
-            { text: "Why GTKX", path: "guide/why-gtkx" },
-            { text: "Comparisons", path: "guide/comparisons" },
             { text: "Getting Started", path: GUIDE_ROOT },
+            { text: "Why GTKX", path: "guide/why-gtkx" },
+            { text: "Tutorial", path: TUTORIAL_ROOT },
         ],
     },
     {
         text: "Building Interfaces",
         items: [
             { text: "JSX Elements", path: "guide/jsx-elements" },
+            { text: "Components", path: "guide/components" },
+            { text: "CSS", path: "guide/css" },
+            { text: "Actions and Shortcuts", path: "guide/actions" },
+            { text: "Modals and Portals", path: "guide/modals-and-portals" },
+            { text: "Navigation", path: "guide/navigation" },
+            { text: "Split View Navigator", path: "guide/split-view-navigator" },
+            { text: "Tab View Navigator", path: "guide/tab-view-navigator" },
+            { text: "Forms", path: "guide/forms" },
+            { text: "Controlled Props", path: "guide/controlled-props" },
+            { text: "Animations", path: "guide/animations" },
+            { text: "Internationalization", path: "guide/internationalization" },
+        ],
+    },
+    {
+        text: "Application and Native APIs",
+        items: [
             { text: "Application Lifecycle", path: "guide/application-lifecycle" },
+            { text: "Native State", path: "guide/native-state" },
+            { text: "Settings", path: "guide/settings" },
+            { text: "Calling Native APIs", path: "guide/calling-native-apis" },
+            { text: "Error Handling", path: "guide/error-handling" },
+        ],
+    },
+    {
+        text: "Project Setup",
+        items: [
+            { text: "Configuration and Codegen", path: "guide/configuration-and-codegen" },
+            { text: "Assets", path: "guide/assets" },
+            { text: "CLI", path: "guide/cli" },
+            { text: "Workspaces", path: "guide/workspaces" },
+        ],
+    },
+    {
+        text: "Testing and Debugging",
+        items: [
+            { text: "Testing", path: "guide/testing" },
+            { text: "Storybook", path: "guide/storybook" },
+            { text: "React DevTools", path: "guide/react-devtools" },
+            { text: "App Inspection (MCP)", path: "guide/mcp" },
+            { text: "Troubleshooting", path: "guide/troubleshooting" },
+        ],
+    },
+    {
+        text: "Shipping and Upgrading",
+        items: [
+            { text: "Deploying", path: "guide/deploying" },
+            { text: "Advanced Packaging", path: "guide/advanced-packaging" },
+            { text: "Updating GTKX", path: "guide/updating" },
+            { text: "Upgrading to 2.0", path: "guide/upgrading-to-2" },
+        ],
+    },
+    {
+        text: "Advanced",
+        items: [
+            { text: "Workers and Helper Processes", path: "guide/workers" },
+            { text: "D-Bus", path: "guide/dbus" },
+            { text: "Subclassing GObject", path: "guide/subclassing" },
+            { text: "Advanced Subclassing", path: "guide/subclassing-advanced" },
+            { text: "Cairo", path: "guide/cairo" },
+            { text: "OpenGL", path: "guide/opengl" },
+        ],
+    },
+];
+
+const v1GuideGroups: DocumentationGroup[] = [
+    {
+        text: "Introduction",
+        items: [
+            { text: "Why GTKX", path: "guide/why-gtkx" },
+            { text: "Getting Started", path: GUIDE_ROOT },
+        ],
+    },
+    {
+        text: "Building Interfaces",
+        items: [
             { text: "Modals and Portals", path: "guide/modals-and-portals" },
             { text: "Components", path: "guide/components" },
             { text: "CSS", path: "guide/css" },
-            { text: "Assets", path: "guide/assets" },
             { text: "Navigation", path: "guide/navigation" },
             { text: "Forms", path: "guide/forms" },
-            { text: "Actions and Shortcuts", path: "guide/actions" },
-            { text: "Native State", path: "guide/native-state" },
             { text: "Animations", path: "guide/animations" },
             { text: "Internationalization", path: "guide/internationalization" },
         ],
     },
     {
         text: "Project Setup",
-        items: [
-            { text: "Scaffold Options", path: "guide/scaffold-options" },
-            { text: "Configuration and Codegen", path: "guide/configuration-and-codegen" },
-            { text: "CLI", path: "guide/cli" },
-        ],
+        items: [{ text: "Configuration and Codegen", path: "guide/configuration-and-codegen" }],
     },
     {
         text: "Native Integration",
         items: [
             { text: "Async Operations", path: "guide/async-operations" },
             { text: "Error Handling", path: "guide/error-handling" },
-            { text: "Native Values", path: "guide/native-values" },
-            { text: "D-Bus", path: "guide/dbus" },
-            { text: "Workers and Helper Processes", path: "guide/workers" },
             { text: "Subclassing GObject", path: "guide/subclassing" },
             { text: "Cairo", path: "guide/cairo" },
             { text: "OpenGL", path: "guide/opengl" },
@@ -87,24 +151,34 @@ const guideGroups: DocumentationGroup[] = [
         text: "Development Tools",
         items: [
             { text: "Testing", path: "guide/testing" },
-            { text: "Storybook", path: "guide/storybook" },
-            { text: "Workspaces", path: "guide/workspaces" },
             { text: "App Inspection (MCP)", path: "guide/mcp" },
-            { text: "React DevTools", path: "guide/react-devtools" },
-            { text: "Troubleshooting", path: "guide/troubleshooting" },
         ],
     },
     {
         text: "Shipping and Upgrading",
         items: [
             { text: "Deploying", path: "guide/deploying" },
-            { text: "Updating GTKX", path: "guide/updating" },
             { text: "Upgrading to 2.0", path: "guide/upgrading-to-2" },
         ],
     },
 ];
 
-const guideItems: DocumentationItem[] = guideGroups.flatMap((group) => group.items);
+const guideGroupsByVersion = new Map<string, DocumentationGroup[]>([["1.6", v1GuideGroups]]);
+
+const guidePointerPaths: string[] = [
+    "guide/async-operations",
+    "guide/comparisons",
+    "guide/native-values",
+    "guide/scaffold-options",
+];
+
+const versionGuideGroups = (version: DocumentationVersion): DocumentationGroup[] =>
+    guideGroupsByVersion.get(version.id) ?? guideGroups;
+
+const versionGuideItems = (version: DocumentationVersion): DocumentationItem[] =>
+    versionGuideGroups(version)
+        .flatMap((group) => group.items)
+        .filter((item) => item.path.startsWith("guide/"));
 
 const tutorialGroups: DocumentationGroup[] = [
     {
@@ -189,7 +263,7 @@ const versionTutorialItems = (version: DocumentationVersion): DocumentationItem[
     versionTutorialGroups(version).flatMap((group) => group.items);
 
 const versionDocumentationItems = (version: DocumentationVersion): DocumentationItem[] => [
-    ...guideItems,
+    ...versionGuideItems(version),
     ...versionTutorialItems(version),
 ];
 
@@ -431,7 +505,7 @@ export {
     type DocumentationVersion,
     featuredVersion,
     GUIDE_ROOT,
-    guideGroups,
+    guidePointerPaths,
     isDocumentationPath,
     normalizeDocumentationPath,
     packageVersion,
@@ -444,6 +518,8 @@ export {
     versionById,
     versionDocumentationItems,
     versionForPath,
+    versionGuideGroups,
+    versionGuideItems,
     type VersionLink,
     versions,
     versionTutorialGroups,

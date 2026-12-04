@@ -12,7 +12,7 @@ A new file, `data/dev.gtkx.Notes.gschema.xml`, declares the app's keys:
 
 <<< @/figures/tutorial/preferences-and-theming/data/dev.gtkx.Notes.gschema.xml [data/dev.gtkx.Notes.gschema.xml]
 
-- The schema ID is the application ID, and `path` is the same ID written as a path. See [Your app's schema](/guide/native-state#your-app-s-schema).
+- The schema ID is the application ID, and `path` is the same ID written as a path. See [Your app's schema](/guide/settings#your-app-s-schema).
 - An empty `folder` means `Notes` in the Documents folder, the default from [List the Notes](/tutorial/the-notes-folder).
 - `color-scheme` is a string limited to its `<choices>`. `default` follows the system style.
 - `gettext-domain` names the catalog that translates the summaries and descriptions. See [Translate settings schemas](/guide/internationalization#translate-settings-schemas).
@@ -25,11 +25,11 @@ A module that imports the schema is enough for GTKX to compile it and type its k
 - `COLOR_SCHEMES` gives each choice a label and its [`Adw.ColorScheme`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/enum.ColorScheme.html). Each label is a function, so `t` translates it when the dialog renders.
 - `colorSchemeItems` builds the items of the dialog's Style row. Each item's `id` is a `ColorScheme`, so the row reports its selection as one.
 
-`SettingsProvider` from `@gtkx/react` wraps the application in `src/app.tsx`. It owns the schema's `Gio.Settings` instance and renders its children once the instance exists. See [The settings instance](/guide/native-state#the-settings-instance). The application element moves into `NotesApplication`, below the provider, where it reads the color scheme and sets it on the application's style manager. Ctrl+, runs the `win.preferences` action from [The preferences dialog](#the-preferences-dialog), the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html)'s shortcut for Preferences:
+`SettingsProvider` from `@gtkx/react` wraps the application in `src/app.tsx`. It owns the schema's `Gio.Settings` instance and renders its children once the instance exists. See [The settings instance](/guide/settings#the-settings-instance). The application element moves into `NotesApplication`, below the provider, where it reads the color scheme and sets it on the application's style manager. Ctrl+, runs the `win.preferences` action from [The preferences dialog](#the-preferences-dialog), the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html)'s shortcut for Preferences:
 
 <<< @/figures/tutorial/preferences-and-theming/src/app.tsx{1,3,5,7-8,12-16,24-27,39,41-45} [src/app.tsx]
 
-- `NotesApplication` reads `color-scheme` with `useSetting`. See [Reading and writing a key](/guide/native-state#reading-and-writing-a-key).
+- `NotesApplication` reads `color-scheme` with `useSetting`. See [Reading and writing a key](/guide/settings#reading-and-writing-a-key).
 - The application creates and keeps its [`Adw.StyleManager`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/property.StyleManager.color-scheme.html), so the `styleManager` prop takes an `AdwStyleManager` element that sets props on that object instead of creating one. See [Objects a parent owns](/guide/jsx-elements#objects-a-parent-owns).
 
 ## Read and bind settings
@@ -39,7 +39,7 @@ The window saves its size, and the navigation opens the folder the settings name
 <<< @/figures/tutorial/preferences-and-theming/src/components/window.tsx{2,7,15,21,24,26,101,111,120-121,124-135,140,145,148} [src/components/window.tsx]
 
 - `NoteNavigation` reads `folder` with `useSetting`, and falls back to the default folder while the key is empty.
-- The `useBindSetting` calls keep `window-width` and `window-height` in step with the window's `defaultWidth` and `defaultHeight`, which GTK updates as the window is resized. They replace the fixed 720 by 480 from [Two screens in a split view](/tutorial/the-note-editor#two-screens-in-a-split-view): the window opens at the size it had when it closed, and at 960 by 640 the first time. See [Binding a key to a property](/guide/native-state#binding-a-key-to-a-property).
+- The `useBindSetting` calls keep `window-width` and `window-height` in step with the window's `defaultWidth` and `defaultHeight`, which GTK updates as the window is resized. They replace the fixed 720 by 480 from [Two screens in a split view](/tutorial/the-note-editor#two-screens-in-a-split-view): the window opens at the size it had when it closed, and at 960 by 640 the first time. See [Binding a key to a property](/guide/settings#binding-a-key-to-a-property).
 - The `ref` stores the window in state, so the binds wait until it exists.
 
 `NoteNavigation` now opens a folder that can change, and switches to the new one in place, so the window and the Preferences dialog stay open. When `folder` changes, the effect's cleanup closes the old folder and writes its pending edits, and `FolderBoundary` shows its spinner until the new folder opens with a new navigator at the list, so the screens never render one folder's notes under another.
@@ -82,7 +82,7 @@ The `Dialog` union gains a `preferences` kind:
 
 - [`AdwPreferencesDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.PreferencesDialog.html) holds pages of grouped rows. Notes has one page, with an Appearance group and a Storage group.
 - `ComboRow` from `@gtkx/components` renders the Style row. `selectedId` shows the key's value, and `onSelectionChanged` writes the chosen one, which the application's style manager then follows. The row takes its ID type from the items, so the ID arrives as `ColorScheme | null`, and it is `null` only for a row without items. See [DropDown](/guide/components#dropdown).
-- `FolderRow` keeps a `GtkFileDialog` in state through a portal and awaits its `selectFolder`, as [Awaiting async operations](/guide/async-operations#awaiting-async-operations) shows. `useParentWindow` returns the Notes window, so the file dialog opens over it. See [Finding the parent window](/guide/modals-and-portals#finding-the-parent-window).
+- `FolderRow` keeps a `GtkFileDialog` in state through a portal and awaits its `selectFolder`, as [Awaiting async operations](/guide/calling-native-apis#awaiting-async-operations) shows. `useParentWindow` returns the Notes window, so the file dialog opens over it. See [Finding the parent window](/guide/modals-and-portals#finding-the-parent-window).
 - Closing the file dialog rejects with `Gtk.DialogError.DISMISSED`, which `isDismissal` ignores. `FolderRow` shows any other failure itself, with the `showError` toast from `useNoteCommands`, so no callback has to pass through the window and `Dialogs`. A folder without a local path, for which `getPath` returns `null`, is ignored.
 - Once a folder is chosen, a second button sets the key back to empty, which returns to the default folder.
 - The row's subtitle shows the folder in use. `displayFolder`, a new function in `src/notes/files.ts`, writes the home folder as `~`:

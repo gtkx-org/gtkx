@@ -3,7 +3,33 @@ import { instance } from "./instance.js";
 
 /** Serializes and inserts GTK4 styles, returning their generated class. */
 const css: Css["css"] = instance.css;
-/** Combines class names and merges generated styles. */
+/**
+ * Combines class names and merges generated styles. When several generated classes are combined, their declarations
+ * merge into one class, and later arguments win on conflicting declarations. As within one `css` call, nested
+ * selectors and `@media` blocks follow all plain declarations, so an earlier argument's `@media` rule still overrides
+ * a later argument's plain declaration while its query matches. Give the later class its own `@media` rule when it
+ * must win there too:
+ *
+ * ```ts
+ * import { css, cx } from "@gtkx/css";
+ *
+ * const chip = css`
+ *     background: alpha(var(--accent-bg-color), 0.15);
+ *     @media (prefers-color-scheme: dark) {
+ *         background: alpha(var(--accent-bg-color), 0.35);
+ *     }
+ * `;
+ *
+ * const warning = css`
+ *     background: alpha(var(--warning-bg-color), 0.2);
+ *     @media (prefers-color-scheme: dark) {
+ *         background: alpha(var(--warning-bg-color), 0.35);
+ *     }
+ * `;
+ *
+ * const unsaved = cx(chip, warning);
+ * ```
+ */
 const cx: Css["cx"] = instance.cx;
 /** Inserts unscoped GTK4 styles. */
 const injectGlobal: Css["injectGlobal"] = instance.injectGlobal;

@@ -1,6 +1,6 @@
 ---
 title: "D-Bus"
-description: "Call D-Bus services, export objects, and pack GVariant values with the generated Gio bindings."
+description: "Call D-Bus services and export objects with the generated Gio bindings."
 ---
 
 # D-Bus
@@ -27,21 +27,7 @@ const getNameOwner = async (proxy: Gio.DBusProxy, name: string) => {
 };
 ```
 
-## GVariant packing and unpacking
-
-Variants expose the [GJS unpacking methods](https://gjs.guide/guides/glib/gvariant.html#unpacking-variants):
-
-| Method              | Behavior                                                                                                   |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `unpack()`          | Opens the outer container, leaving its children as variants. Dictionary keys are unpacked.                 |
-| `deepUnpack()`      | Opens arrays, tuples, dictionaries, and maybes recursively, retaining the variants held inside `v` values. |
-| `recursiveUnpack()` | Opens every container, including nested `v` values.                                                        |
-
-Basic values unpack directly. Byte arrays (`ay`) return `Uint8Array` in every mode, and dictionaries return objects, including dictionaries with numeric keys. `deep_unpack()` aliases `deepUnpack()`, and `Variant.new(signature, value)` aliases construction for compatibility with older GJS code.
-
-Passing a string to `new Variant("ay", text)` produces UTF-8 bytes with a trailing NUL, as in GJS; passing a byte array preserves its bytes. GTKX keeps signed and unsigned 64-bit values as `bigint` to preserve their full precision. Construction accepts `bigint` or safe integer numbers for those types.
-
-Unpacking always reads the variant's actual runtime type. An explicit type parameter describes the signature your code expects; it does not validate that signature at runtime. Without a known constructor signature or explicit type parameter, the result is `unknown`.
+<span id="gvariant-packing-and-unpacking"></span>[GVariant values](/guide/calling-native-apis#gvariant-values) lists the unpacking methods and how GTKX converts byte arrays, dictionaries and 64-bit integers.
 
 ## Consuming a service
 
@@ -203,7 +189,7 @@ export const exportCounter = (
 };
 ```
 
-The method-call handler's parameters are annotated for the same reason as the watcher's. The `instanceof` check keeps `Gio.DBusMethodInvocation` in production builds, which would otherwise pass the invocation as a plain `GObject.Object`; see [Production bindings](/guide/configuration-and-codegen#production-bindings).
+The method-call handler's parameters are annotated for the same reason as the watcher's. The `instanceof` check keeps `Gio.DBusMethodInvocation` in production builds, which would otherwise pass the invocation as a plain `GObject.Object`; see [An object lacks its class in a production build](/guide/troubleshooting#an-object-lacks-its-class-in-a-production-build).
 
 Export from an effect and return the cleanup. [`useApplication()`](/guide/native-state#the-application) returns the application, so render this component inside the [application element](/guide/application-lifecycle#the-application-element):
 

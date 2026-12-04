@@ -99,7 +99,12 @@ const INSTRUCTIONS =
     "the GNOME platform in general; prefer them over recalled Adwaita or GTK knowledge, which is usually C, " +
     "PyGObject or GJS and does not apply here.\n\n" +
     "Widget IDs are valid only while the widget is mounted. After a dialog closes, a list re-renders, or " +
-    "fast refresh patches a component, re-read the tree or re-run the query instead of reusing an ID.";
+    "fast refresh patches a component, re-read the tree or re-run the query instead of reusing an ID.\n\n" +
+    "An error the app raises while handling an interaction, such as a render error or an exception from a signal " +
+    "handler, comes back in the tool result, and `gtkx dev` ends the app and starts it again after a saved fix, as " +
+    "it does for any uncaught error. An error from using a tool on the wrong widget, such as typing into a button " +
+    "or clicking one behind an open dialog, comes back only in the tool result, which names what blocks it or the " +
+    "widget to target instead.";
 
 const APPLICATION_ID_DESCRIPTION =
     "Application ID to query. If not specified, uses the connected app from this server's project, or the first " +
