@@ -8,7 +8,7 @@ import { isInstalled, packageForModule } from "./build-manifest.js";
 import { stripQuery } from "./strip-query.js";
 
 const ADDON_EXTENSION = ".node";
-const ADDON_GUIDE_URL = "https://gtkx.dev/v2/guide/deploying#additional-native-addons";
+const ADDON_GUIDE_URL = "https://gtkx.dev/v2/guide/advanced-packaging#additional-native-addons";
 
 function resolvePlatformBinary(root: string): Buffer {
     const currentPlatform = platform();
@@ -95,7 +95,7 @@ const addonUrlSpecifier = (root: string, addon: string): string => {
 const bundledAddonMessage = (root: string, addon: string, importers: readonly string[]): string =>
     `${addonLoader(root, importers)} loads the native addon ${relative(root, addon)}, which gtkx build cannot ` +
     `bundle. Import the addon file itself with ?url, such as "${addonUrlSpecifier(root, addon)}", and load it ` +
-    'with createRequire; see "Additional native addons" in the Deploying guide: ' +
+    'with createRequire; see "Additional native addons" in the Advanced Packaging guide: ' +
     `${ADDON_GUIDE_URL}`;
 
 function gtkxNative(root: string): Plugin {
