@@ -97,9 +97,6 @@ export default defineConfig({
     sitemap: { hostname: url },
     vite: {
         plugins: [highlightPlugin()],
-        server: {
-            allowedHosts: ["workstation"],
-        },
         build: {
             chunkSizeWarningLimit: 700,
         },
