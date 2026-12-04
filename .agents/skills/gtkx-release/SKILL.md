@@ -7,7 +7,7 @@ argument-hint: "[version or channel]"
 
 # Release GTKX
 
-The runbook is `website/contributing/releases.md` in the gtkx repository. Read it first; where it disagrees with this skill, the runbook wins. Release history and known traps are in `~/.claude/projects/-home-eugenio-gtkx/memory/`: `gtkx-release-process.md`, `gtkx-nx-release-migration.md` and `gtkx-release-cadence.md`.
+The runbook is `website/contributing/releases.md` in the gtkx repository. Read it first; where it disagrees with this skill, the runbook wins.
 
 Work in a clean worktree on the latest `origin/main`.
 
