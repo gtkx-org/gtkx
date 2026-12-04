@@ -405,6 +405,7 @@ const resolveVersionPath = (currentPath: string, target: DocumentationVersion, h
 
 export {
     currentVersion,
+    type DocumentationGroup,
     type DocumentationItem,
     documentationLink,
     type DocumentationVersion,

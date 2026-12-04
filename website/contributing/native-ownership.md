@@ -1,11 +1,30 @@
 ---
 title: "Native Ownership Boundaries"
-description: "Why each GTKX native addon operation stays in Rust, and how runtime and the addon split property, numeric, library, reference, Cairo, process, and event-loop work."
+description: "The GTKX native addon's operations, why each stays in Rust, and how runtime and the addon split property, handle, numeric, library, reference, Cairo, event-loop, and shutdown work."
 ---
 
 # Native Ownership Boundaries
 
-Read [Native Runtime](/contributing/native-runtime) first; its [Native operations](/contributing/native-runtime#export-dispositions) table lists the operations these sections refer to. The rule they apply: JavaScript binding behavior belongs in runtime, and native lifetime mechanics belong in the addon.
+Read [Native Runtime](/contributing/native-runtime) first. The native package is an implementation detail. Its interface keeps JavaScript binding behavior in runtime and native lifetime mechanics in the addon. ABI metadata, field offsets, and library selection can live in TypeScript; native code owns the memory those operations access. The sections after the table explain why each operation stays native and how runtime and the addon divide the work.
+
+## Native operations
+
+| Operation                                                                | Responsibility                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compileDescriptor`, `bindFunction`, `createFunction`                    | Compile value codecs and signatures, and create native callback pointers or GClosures. Runtime supplies normalized descriptors and handlers.                                                                   |
+| `alloc`, `readField`, `writeField`, `call`                               | Allocate storage, validate bounds and leases, invoke native functions, and settle ownership transfers.                                                                                                         |
+| `reportExternalMemory`                                                   | Count native memory a handle keeps alive, such as an image surface's pixels, toward garbage collection until the handle is released.                                                                           |
+| `releaseHandle`                                                          | Free an owned boxed value, or end a borrow, before collection when an API such as `Context[Symbol.dispose]()` asks; refuse while an operation still uses it.                                                   |
+| `openLibrary`, `resolveSymbol`                                           | Open one library and resolve a symbol. Runtime chooses candidates and caches targets.                                                                                                                          |
+| `getType`, `getTypeClass`, `registerClass`                               | Validate native types, own class and interface references, register GTypes, and retain callbacks. Runtime supplies class policy and metadata.                                                                  |
+| `emitSignal`                                                             | Emit a signal from argument `GValue`s with an exact argument scope, so nested emissions of the same signal stay distinct. Runtime converts the arguments and return value.                                     |
+| `getFundamentalIdentity`                                                 | Report a fundamental instance's identity and whether the handle owns a reference, for the runtime's fundamental wrapper cache.                                                                                 |
+| `getWrapper`, `setWrapper`, `setWrapperBorrow`                           | Coordinate GObject references, JavaScript wrapper reachability, dependent borrows, and cleanup ordering.                                                                                                       |
+| `deferFinalization`                                                      | Keep a disposed object allocated until a dependent object is finalized, for upstream code that writes into it from the dependent's finalization.                                                               |
+| `newObject`, `getObjectProperty`, `setObjectProperty`, `setValuePointer` | Preserve construction and property-storage lifetimes, including callback dependencies and reentrant calls.                                                                                                     |
+| `init`, `quit`                                                           | Acquire and release native event-loop resources; `quit` first ends objects only their wrappers reference. Runtime initializes the addon, supplies its dispatch budget, and owns keep-alive and exit callbacks. |
+
+See [`packages/native/main.d.ts`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/main.d.ts) for the current addon contract. The CLI owns the binary locator so packaging tools can find the addon without loading it.
 
 ## Properties and wrapper dependencies
 
@@ -23,7 +42,15 @@ Reading a callback property returns a snapshot that retains its trampoline indep
 
 Library overrides can identify a borrowed relationship that needs protection. The Window override supplies the native default-widget setter to `setWrapperBorrow`; native retains the dependent wrapper, leases both objects during cleanup, and clears the pointer directly before deferred wrapper teardown. The override neither keeps its own retention map nor constructs a JavaScript wrapper to perform cleanup.
 
-Library compatibility workarounds remain in overrides. Sidebar detaches retired models and explicitly disposes detached rows, because libadwaita leaves views retired by a mode change connected to their models. ComboRow disconnects the native handlers its default factory and item boxes hold, because libadwaita does not tie them to the row's lifetime. TabBar disposes its tab boxes when it is destroyed, because libadwaita's boxes keep a plain pointer to the bar and the tabs they drop still follow their pages. Emission hooks on Breakpoint's `apply` and `unapply` signals pass each breakpoint bin holding a window's focus to `deferFinalization` with the focused widget, because libadwaita's bins register a weak pointer on that widget at every breakpoint change and never clear it. The hooks reach the internal bins of windows and dialogs, which have no wrapper. These workarounds are permanent. These calls change library behavior and are distinct from balancing references on runtime-owned handles.
+Library compatibility workarounds remain in overrides; each override in [`packages/codegen/overrides/adw/overrides`](https://github.com/gtkx-org/gtkx/tree/main/packages/codegen/overrides/adw/overrides) explains the libadwaita behavior it works around beside its code. These workarounds are permanent. These calls change library behavior and are distinct from balancing references on runtime-owned handles.
+
+## Fundamental cache, early release, and field views
+
+Fundamental wrappers use a separate runtime weak cache. Native supplies a live instance identity and whether the handle owns a reference. Only owned handles populate the cache; valid borrowed handles can find an existing owner. Cache lookup checks the wrapper's current handle, handle replacement removes its old registration, and finalizer tokens prevent delayed cleanup from deleting a newer entry. Native still controls reference acquisition, release, and borrow invalidation.
+
+An API that frees a value before collection, such as Cairo's `Context[Symbol.dispose]()`, goes through `releaseHandle`. Native frees an owned boxed value at once, or ends a borrow early, and later uses of the handle and its field views throw. A value that a running call or a pending asynchronous operation holds a lease on is refused, so C never sees freed memory.
+
+Generated accessors read a record or union embedded by value in another record as a field view, as GJS does for nested boxed values. The view keeps its parent's handle, and therefore its memory, alive. When the embedded record holds pointers, the generated field has no setter: copying the record would alias pointers its parent owns.
 
 ## Descriptor normalization
 
@@ -67,14 +94,18 @@ Runtime selects the Cairo path conversion strategy and includes its options and 
 
 Native validates that the result uses the declared path destructor and transfers the copied allocation into the pending ownership transaction. Borrowed outputs and transfer-full inputs, including callback returns, share this acquisition boundary. Failure cleanup preserves the original source.
 
-## Process supervision
-
-The CLI supervises its application runner, forwards shutdown signals, and forces termination if shutdown times out. The runner exits when its IPC connection to the CLI closes. [Native UI integration](/contributing/testing#native-ui-integration) covers how headless sessions are released and reclaimed.
-
 ## Event-loop scheduling
 
 Runtime controls initialization order and supplies the dispatch budget, as [GLib inside Node's event loop](/contributing/native-runtime#glib-inside-node-s-event-loop) describes. Native validates the budget before initialization and retains GLib context ownership, readiness storage, libuv handle reconciliation and close callbacks or the Node-API backend's helper thread, N-API callback/error scopes, thread confinement, and unconditional teardown. Its cleanup hooks still run when worker termination prevents JavaScript cleanup.
 
+Bun and Deno provide no usable libuv: Deno lacks the symbols, and Bun's `uv_poll_*` functions abort the process. On those hosts [`runloop/node_api.rs`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/src/runloop/node_api.rs) replaces the libuv handles with a helper thread and an unreferenced threadsafe function. After each dispatch the owning thread runs the same query and hands the helper a copy of GLib's descriptors and deadline; the helper polls them with an eventfd of its own, wakes the owning thread through the threadsafe function, and then waits for the next copy. Dispatch rounds run from a `setImmediate` that the threadsafe function schedules, because hosts run threadsafe function calls that arrive during one within the same turn; the immediate gives timers and I/O a turn between rounds, as libuv's zero timer does. A round that leaves sources ready asks the helper to wake the owning thread again, since only that wake rouses a host blocked in its poll. GLib signals its wakeup descriptor when another thread attaches a source or when descriptors or ready times change. JavaScript calls into native code that can run library code, and cleanup queued from garbage collection, request a dispatch for idle and timeout sources the owning thread attaches outside one. The helper never touches GLib state, and a descriptor GLib closes or reuses can cost at most one extra wakeup because nothing registers it.
+
 The [scheduler benchmark](https://github.com/gtkx-org/gtkx/blob/main/packages/native/tools/scheduler-benchmark.ts) compares native scheduling with a copied readiness snapshot and a JavaScript callback per cycle. Run `node packages/native/tools/scheduler-benchmark.ts` from the repository root. It measures per-cycle copy and callback overhead, then the wakeup latency and busy dispatch rate of the backend `@gtkx/native` installs; preload a build of [`hide-libuv.c`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/tools/hide-libuv.c) with `LD_PRELOAD` to measure the Node-API backend under Node. Use application-level latency measurements as well when evaluating changes to the scheduling boundary.
+
+## Shutdown order
+
+Native `quit` first runs pending cleanup, drops the object references that handles only JavaScript holds still keep (an owned object handle awaiting collection, a `GObject.Value`), and gives up the wrappers' toggle references while JavaScript can still run, so teardown can still call JavaScript vfuncs and signal handlers. Objects native code still references keep their wrappers, strongly held so their JavaScript state outlives disposal, but lose the toggle references, so each is disposed when its native owners let it go, as in C. Objects only their wrappers reference are then released, repeating as disposal leaves more of them: widgets first, then instances of registered classes, each in wrapping order, so teardown that calls back into JavaScript still finds the objects its JavaScript state holds, then other objects, newest first, so an object goes before the one it came from. A wrapper stays installed while its object is disposed, and a later wrapper for a surviving object starts afresh. Surfaces and objects in a wrapper borrow keep their toggle references for environment teardown, where callbacks are already retired. A failing callback cannot prevent the remaining cleanup, and repeated or reentrant shutdown does not run it twice.
+
+## Verifying a change
 
 Verify ownership and callback changes through the [native fixtures and sanitizers](/contributing/testing#native-fixtures-and-sanitizers). Runtime process tests cover startup, shutdown, worker isolation, and logging; generated-binding integration tests exercise value conversion and native lifetimes.
