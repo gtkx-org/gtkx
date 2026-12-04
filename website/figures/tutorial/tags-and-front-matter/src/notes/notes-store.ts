@@ -4,7 +4,13 @@ import { once } from "node:events";
 import { basename } from "node:path";
 import { use } from "react";
 import { create } from "zustand";
-import { noteName, readNote, readNotes, writeNote } from "./files.js";
+import {
+    createNote,
+    noteName,
+    readNote,
+    readNotes,
+    writeNote,
+} from "./files.js";
 import { type Note, toNote } from "./note.js";
 
 const SAVE_DELAY_MS = 400;
@@ -28,6 +34,7 @@ type NotesState = {
     read: Promise<void>;
     notes: NoteMap;
     open: (path: string, events: FolderEvents) => () => void;
+    create: (name: string, text: string) => Promise<string>;
     edit: (name: string, text: string) => void;
 };
 
@@ -162,6 +169,17 @@ export const useNotesStore = create<NotesState>()((set, get) => ({
             controller.abort();
             set({ folder: null });
         };
+    },
+    create: async (base, text) => {
+        const { path, saved } = currentFolder(get());
+        await get().read;
+        const name = await createNote(path, base, text);
+        saved.set(name, text);
+        set((state) => ({
+            notes: withNote(state.notes, name, toNote(name, text, Date.now())),
+        }));
+
+        return name;
     },
     edit: (name, text) => {
         set((state) => ({

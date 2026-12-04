@@ -24,9 +24,7 @@ Both actions need the open note's name and are disabled while no note is open. I
 
 <<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,22-39,41,45} [src/navigation.ts]
 
-- `useRootNavigationState` takes the container ref and a selector, and re-renders its component after every navigation, wherever that component renders. It returns `undefined` until the container is ready, which the hook turns into `null`. See [Hooks](/guide/navigation#hooks).
-- `openNoteName` reads the name when a command runs instead of when a component renders. It returns `null` while the list shows or before the container is ready. See the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref).
-- `closeNoteIfOpen` goes back to the list when the given note is open. [Move to the trash](#move-to-the-trash) uses it.
+- `useRootNavigationState` re-renders its component after every navigation, wherever it renders ([Hooks](/guide/navigation#hooks)). `openNoteName` reads the name when a command runs, through the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref). Both give `null` while no note is open or before the container is ready, and `closeNoteIfOpen` goes back to the list when the given note is open.
 
 The note screen's `headerEnd` holds both buttons from `note-menu.tsx`:
 
@@ -40,7 +38,6 @@ Rename shows `RenameDialog`, an `AdwAlertDialog` with an entry for the new name:
 - `canRename` enables the Rename response only for a name that is new, valid and not taken by another note. `isTaken` selects from the store whether a note already has the draft name, and `isValidName` is in [Move to the trash](#move-to-the-trash).
 - Picking Rename calls the `renameNote` command from `useNoteCommands`, which [Undo from a toast](#undo-from-a-toast) shows.
 - `defaultResponse` with the entry's `activatesDefault` makes Enter pick Rename, and `closeResponse` makes Escape pick Cancel. Either way `onResponse` runs and calls `onClose`, which unmounts the dialog. See [Dialogs](/guide/modals-and-portals#dialogs).
-- `SUGGESTED` gives Rename the accent color. [`AdwAlertDialog`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.AlertDialog.html) lists the other response appearances.
 
 The `Dialog` union gains a `rename` kind that carries the note's name, and `Dialogs` renders `RenameDialog` for it:
 

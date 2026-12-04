@@ -1,5 +1,5 @@
 import * as GLib from "@gtkx/gi/glib";
-import { mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import { type Note, toNote } from "./note.js";
@@ -73,3 +73,25 @@ export const writeNote = (
     name: string,
     text: string,
 ): Promise<void> => writeFileAtomic(notePath(folder, name), text);
+
+const isTaken = (error: unknown): boolean =>
+    error instanceof Error && "code" in error && error.code === "EEXIST";
+
+export const createNote = async (
+    folder: string,
+    base: string,
+    text: string,
+): Promise<string> => {
+    for (let number = 1; ; number++) {
+        const name = number === 1 ? base : `${base} ${number}`;
+        try {
+            await writeFile(notePath(folder, name), text, { flag: "wx" });
+
+            return name;
+        } catch (error) {
+            if (!isTaken(error)) {
+                throw error;
+            }
+        }
+    }
+};

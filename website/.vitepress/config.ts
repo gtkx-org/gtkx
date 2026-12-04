@@ -27,6 +27,7 @@ import {
     versionForPath,
     type VersionLink,
     versions,
+    versionTutorialGroups,
     versionTutorialItems,
 } from "./versioning.js";
 
@@ -279,9 +280,8 @@ const guideSidebar = (version: DocumentationVersion): DefaultTheme.SidebarItem[]
     { text: "API Reference", link: documentationLink(version, REFERENCE_ROOT) },
 ];
 
-const tutorialSidebar = (version: DocumentationVersion): DefaultTheme.SidebarItem[] => [
-    { text: "Tutorial", items: sidebarItems(version, versionTutorialItems(version)) },
-];
+const tutorialSidebar = (version: DocumentationVersion): DefaultTheme.SidebarItem[] =>
+    versionTutorialGroups(version).map((group) => ({ text: group.text, items: sidebarItems(version, group.items) }));
 
 const contributingSidebar = contributingGroups.map((group) => ({
     text: group.text,

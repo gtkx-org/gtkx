@@ -14,6 +14,7 @@ const isWrite = process.argv.includes("--write");
 const UNSHOWN_FILES = new Set([
     ".claude/settings.json",
     ".gitignore",
+    ".mcp.json",
     "LICENSE",
     "README.md",
     "assets/screenshot-editor.png",
@@ -33,7 +34,7 @@ const SHARED_MODULES = new Map([["src/editor/note-link-provider.ts", "note-links
 
 const tutorialChapters = (): string[] => {
     const versioning = readFileSync(join(websiteDir, ".vitepress", "versioning.ts"), "utf8");
-    const items = /const tutorialItems: DocumentationItem\[\] = \[([\s\S]*?)\];/.exec(versioning)?.[1];
+    const items = /const tutorialGroups: DocumentationGroup\[\] = \[([\s\S]*?)\];/.exec(versioning)?.[1];
     const chapters = [...(items ?? "").matchAll(/path: "tutorial\/([^"]+)"/g)].map((match) => match[1] ?? "");
     if (chapters.length === 0) {
         throw new Error("Found no tutorial chapters in website/.vitepress/versioning.ts");

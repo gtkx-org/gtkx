@@ -18,17 +18,15 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 
 <<< @/figures/tutorial/tags-and-front-matter/src/notes/note.ts{3,5,7-8,15-16,20-55,69-81} [src/notes/note.ts]
 
-- `frontmatter` makes the parser recognize the block only at the very start of the file: a `---` line, the YAML, and a closing `---` line. `frontmatterFromMarkdown` turns it into a `yaml` node, the first child of the root, which holds the YAML as text. A file without the block has no such node and no tags.
-- [`parseDocument`](https://eemeli.org/yaml/#parsing-documents) reads the YAML and collects syntax errors in `errors` instead of throwing.
-- `FrontMatter` is a zod schema for what the block may hold. `tags` accepts a list (`tags: [home, reading]`) or a single tag (`tags: home`), and the `transform` trims each tag, drops a leading `#`, so `home` and `#home` are the same tag, and removes duplicates and empty ones. A `#` after a space starts a YAML comment, so a tag written with one must be quoted: `tags: "#home"`. `default` gives a block without `tags` an empty list, and zod ignores other keys.
-- `safeParse` returns a failure instead of throwing. A value that isn't a name or a list of names, such as `tags: 2026`, which YAML reads as a number, fails with the message given to `union`, and the messages of all the failures are joined.
-- A YAML or schema problem leaves the note without tags and puts the message in `tagsError`. The note still loads and shows in the list, and the preview shows the message.
+- `frontmatter` makes the parser recognize the block only at the very start of the file, and `frontmatterFromMarkdown` turns it into a `yaml` node, the first child of the root. A file without the block has no tags.
+- `FrontMatter` is a zod schema for what the block may hold: `tags` as a list (`tags: [home, reading]`) or a single tag (`tags: home`). A leading `#` is dropped, so `home` and `#home` are the same tag, and other keys are ignored. A `#` after a space starts a YAML comment, so a tag written with one must be quoted: `tags: "#home"`.
+- A YAML or schema problem, such as `tags: 2026`, which YAML reads as a number, leaves the note without tags and puts the message in `tagsError`. The note still loads and shows in the list, and the preview shows the message.
 
 ## Filter the list
 
 `src/screens/notes-screen.tsx` adds a drop-down of tags under the search entry:
 
-<<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,23-53,104,119-120,122,131-133,138-154} [src/screens/notes-screen.tsx]
+<<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,24-54,117,139-140,142,151-153,158-174} [src/screens/notes-screen.tsx]
 
 - `allTags` collects the tags of every note once, sorted alphabetically.
 - `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The values are strings, so the drop-down shows them as labels without a `renderItem`. The tooltip says what the drop-down is for, since it shows only the current choice.

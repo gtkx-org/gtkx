@@ -20,13 +20,13 @@ GtkSourceView asks completion providers for suggestions, called proposals. A pro
 
 GtkSourceView calls `vfuncIsTrigger` when you type a character that can't be part of a word, such as `[`, and the provider opens the popup when that character is the second `[` of `[[`. `openLinkAt` finds the last `[[` before the cursor on its line and returns where it starts and the query typed after it, or `null` once a `]` closes it.
 
-`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts: the query's characters must appear in the name in order, but not side by side, so `rdl` finds Reading list. The function compares against a casefolded query, which `linkQuery` makes with `GLib.utf8Casefold`, and gives each match a score, lower for a closer match. The names sort by score, then alphabetically.
+`proposals` keeps the names that [`GtkSource.Completion.fuzzyMatch`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_match.html) accepts for the query, such as Reading list for `rdl`, closest match first.
 
 GtkSourceView requests proposals asynchronously: it calls `vfuncPopulateAsync` with a callback, and `vfuncPopulateFinish` once the callback runs. The names are already in memory, so `vfuncPopulateAsync` completes a [`Gio.Task`](https://docs.gtk.org/gio/class.Task.html) at once. The task's `returnValue` takes the model in a `GObject.Value` initialized for `Gio.ListStore`, as [Passing a GValue](/guide/native-values#passing-a-gvalue) describes.
 
 As you keep typing, GtkSourceView calls `vfuncRefilter` with the same model, and the provider replaces its contents with the proposals for the longer query.
 
-`vfuncDisplay` fills each row of the popup with a document icon and the note's name, with the characters that match the query in bold from [`fuzzyHighlight`](https://gnome.pages.gitlab.gnome.org/gtksourceview/gtksourceview5/type_func.Completion.fuzzy_highlight.html). `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`:
+`vfuncDisplay` fills each row of the popup with a document icon and the note's name. `vfuncActivate` runs when you choose a proposal. It replaces `[[` and the query with a Markdown link to the note's file, such as `[Recipes](<Recipes.md>)`:
 
 - The angle brackets allow spaces in the file name, and `escape` adds a backslash before the characters that would end the link text or the file name early.
 - `beginUserAction` and `endUserAction` group the deletion and the insertion, so a single undo restores what you typed.

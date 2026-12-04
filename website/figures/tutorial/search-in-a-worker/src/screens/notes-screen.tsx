@@ -2,9 +2,10 @@ import { ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { useTranslation } from "@gtkx/i18n";
-import { AdwStatusPage } from "@gtkx/jsx/adw";
+import { AdwStatusPage, AdwWindowTitle } from "@gtkx/jsx/adw";
 import {
     GtkBox,
+    GtkButton,
     GtkCallbackAction,
     GtkLabel,
     GtkScrolledWindow,
@@ -63,6 +64,18 @@ const FocusShortcut = ({
     />
 );
 
+export const NotesTitle = () => {
+    const { t } = useTranslation();
+    const count = useNotes((state) => state.notes.size);
+    const subtitle = t("{{count}} note", {
+        count,
+        defaultValue_one: "{{count}} note",
+        defaultValue_other: "{{count}} notes",
+    });
+
+    return <AdwWindowTitle title={t("Notes")} subtitle={subtitle} />;
+};
+
 export const NotesScreen = ({
     navigation,
 }: SplitViewScreenProps<RootParamList, "Notes">) => {
@@ -80,7 +93,14 @@ export const NotesScreen = ({
                 title={t("No Notes")}
                 description={t("Notes are Markdown files in your notes folder")}
                 cssClasses={["compact"]}
-            />
+            >
+                <GtkButton
+                    label={t("New Note")}
+                    actionName="win.new-note"
+                    halign={Gtk.Align.CENTER}
+                    cssClasses={["pill", "suggested-action"]}
+                />
+            </AdwStatusPage>
         );
     }
 

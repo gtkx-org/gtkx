@@ -18,10 +18,9 @@ The worker, in a new file `src/search/search-worker.ts`, holds the index and ans
 
 <<< @/figures/tutorial/search-in-a-worker/src/search/search-worker.ts [src/search/search-worker.ts]
 
-- `searchFunctions` holds the functions the main thread can call. `update` takes the notes that changed and the names of those that were removed. [`discardAll`](https://lucaong.github.io/minisearch/classes/MiniSearch.MiniSearch.html#discardAll) drops the removed notes, [`replace`](https://lucaong.github.io/minisearch/classes/MiniSearch.MiniSearch.html#replace) swaps in the new version of a note the index already holds, and `add` indexes a new one.
-- `search` returns the names of the notes that match the query.
-- `createBirpc` runs the function each call from `parentPort` names, and posts its result, or the error it throws, back to the main thread. `SearchFunctions` exports the functions' type for the main thread.
-- `idField: "name"` makes the note name the document ID; names are unique because they are file names. `prefix: true` lets "kick" find "kickoff", and `fuzzy: 0.2` allows an edit distance of a fifth of each word's length, rounded, so "kikoff" finds it too. See MiniSearch's [search options](https://lucaong.github.io/minisearch/types/MiniSearch.SearchOptions.html).
+- `searchFunctions` holds the functions the main thread can call. `update` takes the notes that changed and the names of those that were removed, and adds, replaces or drops them in the index. `search` returns the names of the notes that match the query.
+- `createBirpc` runs each call that arrives through `parentPort` and posts back its result or error. `SearchFunctions` exports the functions' type for the main thread.
+- The options make the note name the document ID, since file names are unique, and let "kick" and "kikoff" find "kickoff"; see MiniSearch's [search options](https://lucaong.github.io/minisearch/types/MiniSearch.SearchOptions.html).
 
 A worker can't use GTK, since only the main thread owns GTKX's GLib integration; this one needs only MiniSearch and Node. [Workers and Helper Processes](/guide/workers) explains how `gtkx dev`, Vitest and `gtkx build` load a worker file and which syntax it can use.
 
@@ -31,17 +30,17 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 
 <<< @/figures/tutorial/search-in-a-worker/src/search/use-search-worker.ts [src/search/use-search-worker.ts]
 
-- The first effect starts a worker when the screen mounts and terminates it when the screen unmounts. `createBirpc` takes the main thread's own functions, none here, and `post`, `on` and `off` connect it to the worker's messages. The `rpc` it returns has an `update` and a `search` that post a call and return a promise of the answer.
+- The first effect starts a worker when the screen mounts and terminates it when the screen unmounts. `createBirpc` connects to the worker's messages through `post`, `on` and `off`, and returns an `rpc` whose `update` and `search` post a call and return a promise of the answer.
 - `createBirpc<SearchFunctions>` types those calls from the worker's functions. The file imports `SearchFunctions` with `import type`, which is removed when the file is compiled, so the main thread never loads the worker's module.
 - `indexed` keeps the text last sent for each note. The second effect runs whenever the notes or the query change: it sends only the notes whose text differs and the names that disappeared, so after a save the worker re-indexes one note rather than the folder, and then it searches if the query isn't empty.
-- When the query or the notes change before an answer arrives, the effect's cleanup sets `latest` to `false`, so a late answer never replaces the results of a newer query. The hook returns the set of matching names, or `null` while the query is empty, which means "show every note".
-- A worker that throws an uncaught error emits `error`, which closes `rpc` with that error: the calls still waiting reject, and so does every later one. `fail` handles a rejected call. It stops using the worker, clears the results so the list shows every note, and shows a toast that search stopped working.
+- The hook returns the set of matching names, or `null` while the query is empty, which means "show every note". The effect's cleanup sets `latest` to `false`, so an answer that arrives after the query or the notes changed is dropped.
+- When a call fails, such as after the worker throws, `fail` stops using the worker, shows every note again, and shows a toast that search stopped working.
 
 ## The search entry
 
 `src/screens/notes-screen.tsx` puts a `GtkSearchEntry` above the list:
 
-<<< @/figures/tutorial/search-in-a-worker/src/screens/notes-screen.tsx{6-15,17,21,46-64,72-74,87-89,92-106,108-141} [src/screens/notes-screen.tsx]
+<<< @/figures/tutorial/search-in-a-worker/src/screens/notes-screen.tsx{6-16,18,22,47-65,85-87,107-109,112-126,128-161} [src/screens/notes-screen.tsx]
 
 - The entry emits [`search-changed`](https://docs.gtk.org/gtk4/signal.SearchEntry.search-changed.html) once typing pauses for 150 milliseconds rather than on every key, so `query` and the worker see one query per pause. `onSearchChanged` stores the entry's text, trimmed before it reaches the hook.
 - Escape emits [`stop-search`](https://docs.gtk.org/gtk4/signal.SearchEntry.stop-search.html), and `onStopSearch` empties the query.
@@ -51,6 +50,10 @@ A worker can't use GTK, since only the main thread owns GTKX's GLib integration;
 ## Focus search with Ctrl+F
 
 `FocusShortcut`, above `NotesScreen`, is a `GtkShortcutController` in the sidebar box's `controllers` prop. Its `GLOBAL` scope handles Ctrl+F anywhere in the window, not only while the sidebar has focus. The callback needs the entry widget, so the entry's `ref` puts it in `searchEntry`, a ref object from [`useRef`](https://react.dev/reference/react/useRef), and the callback reads `searchEntry.current` when the shortcut fires. The callback returns whether `grabFocus` succeeded; `false`, before the entry exists or when it can't take focus, leaves the key to other handlers. See [Shortcuts without an action](/guide/actions#shortcuts-without-an-action).
+
+The shortcuts dialog from [Keyboard shortcuts](/tutorial/actions-menus-shortcuts#keyboard-shortcuts) lists the key. Ctrl+F belongs to no action, so its item names the keys with `accelerator`:
+
+<<< @/figures/tutorial/search-in-a-worker/src/dialogs/shortcuts.tsx{25-28} [src/dialogs/shortcuts.tsx]
 
 ## Run it
 

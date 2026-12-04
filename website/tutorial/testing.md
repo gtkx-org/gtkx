@@ -84,10 +84,7 @@ it("saves what is typed to the note's file", async () => {
 });
 ```
 
-- `userEvent` helpers act as a user does and wait until React has applied the result. Await each one. See [Interacting and waiting](/guide/testing#interacting-and-waiting).
-- The app saves 400 milliseconds after the last edit, so `waitFor` retries the assertion until the file has the new text, for up to a second.
-- "moves a note to the trash and undoes it" finds the moved file under `Trash/files` in the temporary `XDG_DATA_HOME`.
-- "says the folder can't be read when it loses read permission while open" and "leaves out a note it can't read until the note can be read again" take read permission away with `chmodSync` while the app runs and expect the folder's error page or a toast, not a crash.
+- The app saves 400 milliseconds after the last edit, so `waitFor` retries the assertion until the file has the new text, for up to a second. See [Interacting and waiting](/guide/testing#interacting-and-waiting).
 - "says when a note can't be saved" makes the folder read-only with `chmodSync` and waits for the error toast. A read-only file isn't enough, because write-file-atomic replaces the file instead of writing into it. Vitest's [`onTestFinished`](https://vitest.dev/api/#ontestfinished) makes the folder writable again, so the setup can delete it before the next test.
 
 ## Change settings
