@@ -1,5 +1,5 @@
 ---
-description: "Connecting an AI coding agent to the running app is covered by App Inspection (MCP) in the guide."
+description: "App Inspection (MCP) in the guide covers connecting an AI coding agent to the running app."
 search: false
 prev: false
 next: false
