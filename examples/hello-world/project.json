@@ -60,6 +60,8 @@
                 "{workspaceRoot}/scripts/smoke-bun-deno.ts",
                 "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
                 "{projectRoot}/gtkx.schema-source.config.ts",
+                "{projectRoot}/src/asset-check.tsx",
+                "{projectRoot}/data/asset-check.ttf",
                 "sharedGlobals",
                 {
                     "runtime": "bun --version"

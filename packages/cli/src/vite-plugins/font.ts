@@ -1,4 +1,5 @@
-import type { Plugin, Rollup } from "vite";
+import type { ConfigLoader } from "@gtkx/config";
+import type { Plugin, ResolvedConfig, Rollup } from "vite";
 import { readFileSync } from "node:fs";
 import { parseSync } from "vite";
 import type { AssetEmitter } from "./asset-emitter.js";
@@ -16,8 +17,9 @@ import { createVirtualNamespace } from "./virtual-module.js";
 type PluginState = {
     staging: RetainedStagingDir;
     isBuild: boolean;
+    isFontMapOnly: boolean;
     root: string;
-    emitted: Set<string>;
+    emitted: Map<string, string>;
     importers: Map<string, string>;
 };
 
@@ -69,16 +71,27 @@ const resolveFontId = async (
     return { id: virtualId, moduleSideEffects: true };
 };
 
-const emitFont = (ctx: LoadContext, state: PluginState, filePath: string, content: Buffer): void => {
+const emitFont = (ctx: LoadContext, state: PluginState, filePath: string, content: Buffer): string => {
     const fileName = `${FONTS_DIR}/${fontFileName(filePath, content)}`;
+    const referenceId = state.emitted.get(fileName) ?? ctx.emitFile({ type: "asset", fileName, source: content });
+    state.emitted.set(fileName, referenceId);
 
-    if (state.emitted.has(fileName)) {
-        return;
-    }
-
-    state.emitted.add(fileName);
-    ctx.emitFile({ type: "asset", fileName, source: content });
+    return referenceId;
 };
+
+/**
+ * Renders the module a `?font` import loads in a production build: it adds the emitted font `referenceId` to Pango's
+ * default font map, where GTK finds it whatever `XDG_DATA_DIRS` holds, and exports the font's `family`.
+ */
+const renderBuildFontModule = (family: string, referenceId: string): string =>
+    [
+        'import { fileURLToPath } from "node:url";',
+        'import { FontMap } from "@gtkx/gi/pangocairo";',
+        "",
+        `const location = import.meta.ROLLUP_FILE_URL_${referenceId};`,
+        'FontMap.getDefault().addFontFile(location.startsWith("file:") ? fileURLToPath(location) : location);',
+        `export default ${JSON.stringify(family)};`,
+    ].join("\n");
 
 const loadFontModule = (ctx: LoadContext, state: PluginState, id: string): string | undefined => {
     if (!isVirtual(id)) {
@@ -96,8 +109,10 @@ const loadFontModule = (ctx: LoadContext, state: PluginState, id: string): strin
     ctx.addWatchFile(filePath);
 
     if (state.isBuild) {
-        emitFont(ctx, state, filePath, content);
-    } else if (stagedFontStatus(state.staging, filePath, content) === "absent") {
+        return renderBuildFontModule(family, emitFont(ctx, state, filePath, content));
+    }
+
+    if (stagedFontStatus(state.staging, filePath, content) === "absent") {
         return ctx.error(unstagedFontError(filePath, state.importers.get(id) ?? state.root));
     }
 
@@ -128,18 +143,34 @@ const retainSideEffectFontImport = (code: string, id: string): { code: string; m
 const fontBanner =
     (state: PluginState) =>
     (chunk: Rollup.RenderedChunk): string =>
-        state.emitted.size === 0 ? "" : xdgDataDirsBanner(chunk);
+        state.emitted.size === 0 || state.isFontMapOnly ? "" : xdgDataDirsBanner(chunk);
 
-function gtkxFont(staging: RetainedStagingDir = createRetainedStagingDir("fonts")): Plugin {
-    const state: PluginState = { staging, isBuild: false, root: "", emitted: new Set(), importers: new Map() };
+const applyResolvedConfig = async (
+    state: PluginState,
+    config: ResolvedConfig,
+    loadConfig: ConfigLoader,
+): Promise<void> => {
+    state.isBuild = config.command === "build";
+    state.root = config.root;
+    state.isFontMapOnly = (await loadConfig.resolve(config.root)).future.v3IconSearchPath;
+};
+
+function gtkxFont(loadConfig: ConfigLoader, staging: RetainedStagingDir = createRetainedStagingDir("fonts")): Plugin {
+    const state: PluginState = {
+        staging,
+        isBuild: false,
+        isFontMapOnly: false,
+        root: "",
+        emitted: new Map(),
+        importers: new Map(),
+    };
 
     return {
         name: "gtkx:font",
         enforce: "pre",
 
         configResolved(config) {
-            state.isBuild = config.command === "build";
-            state.root = config.root;
+            return applyResolvedConfig(state, config, loadConfig);
         },
 
         resolveId: {

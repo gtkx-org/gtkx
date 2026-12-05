@@ -354,6 +354,16 @@ type FutureOptions = {
      * reaches GLib on Node and Deno but not on Bun
      */
     v3SettingsSchemaSource?: boolean | undefined;
+    /**
+     * Whether a production build leaves `XDG_DATA_DIRS` alone. The app then finds the icons it bundles from
+     * `applicationIcon` only through the search path an application element adds to the icon theme once GTK has a
+     * display, and the fonts it imports with `?font` only through the files those imports add to Pango's font map.
+     * `GLib.getSystemDataDirs()` and the processes the app starts no longer list the bundle's directory.
+     *
+     * @defaultValue `false`: the bundle also prepends its own directory to `XDG_DATA_DIRS` as it starts, which
+     * reaches GLib on Node and Deno but not on Bun
+     */
+    v3IconSearchPath?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -381,6 +391,7 @@ type ResolvedConfig = {
         v3ToastShowErrors: boolean;
         v3CollectWrappers: boolean;
         v3SettingsSchemaSource: boolean;
+        v3IconSearchPath: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -495,6 +506,7 @@ const futureSchema = z.strictObject({
     v3ToastShowErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingsSchemaSource: z.boolean({ error: "must be a boolean" }).optional(),
+    v3IconSearchPath: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -646,6 +658,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ToastShowErrors: config.future?.v3ToastShowErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3SettingsSchemaSource: config.future?.v3SettingsSchemaSource === true,
+        v3IconSearchPath: config.future?.v3IconSearchPath === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

@@ -3,7 +3,9 @@
  * display. On each runtime the GLib check must exit with status 0 on its own, and the app, started
  * from `dist/bundle.mjs` in the current directory, must open its window, exit with status 0 once
  * that window is closed and end on `SIGTERM`. The same app built with `gtkx.schema-source.config.ts`
- * into `schema-source/dist` must open its window too. Needs `bun` and `deno` on `PATH`.
+ * into `schema-source/dist` must open its window too, and `src/asset-check.tsx`, built into
+ * `asset-check/dist`, must report that GTK finds the application icon and the font it bundles.
+ * Needs `bun` and `deno` on `PATH`.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -17,12 +19,15 @@ type Exit = { code: number | null; signal: NodeJS.Signals | null };
 type Run = { child: ChildProcess; exited: Promise<Exit>; output: () => string };
 
 const GLIB_EVENTS = "idle,timeout,late idle\n";
+const ASSETS_FOUND = '{"icon":true,"font":true}\n';
 const WINDOW_TIMEOUT_MS = 30_000;
 const EXIT_TIMEOUT_MS = 15_000;
 const glibCheck = join(import.meta.dirname, "smoke-bun-deno-glib.ts");
 const bundle = resolve("dist/bundle.mjs");
 const schemaSourceDir = "schema-source/dist";
 const schemaSourceBundle = resolve(schemaSourceDir, "bundle.mjs");
+const assetCheckDir = "asset-check/dist";
+const assetCheckBundle = resolve(assetCheckDir, "bundle.mjs");
 const swaymsg = resolveExecutable("swaymsg");
 const runtimes: Runtime[] = [
     { name: "Bun", executable: resolveExecutable("bun"), args: [] },
@@ -103,16 +108,25 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     onWindow(await waitForWindow(sourced, sourcedApp), "kill");
     await expectExit(sourced, { code: 0, signal: null }, sourcedApp);
     process.stdout.write(`${sourcedApp}: it opened its window and exited with status 0 once it closed\n`);
+
+    const assets = start(runtime, assetCheckBundle);
+    const assetApp = `${runtime.name} asset check`;
+    onWindow(await waitForWindow(assets, assetApp), "kill");
+    await expectExit(assets, { code: 0, signal: null }, assetApp);
+    if (!assets.output().includes(ASSETS_FOUND)) {
+        throw new Error(`${assetApp} did not find the bundled icon and font:\n${assets.output()}`);
+    }
+    process.stdout.write(`${assetApp}: GTK found the bundled application icon and font\n`);
 };
 
-const built = spawnSync(
-    resolve("node_modules/.bin/gtkx"),
-    ["build", "--config", "gtkx.schema-source.config.ts", "--out", schemaSourceDir],
-    { stdio: "inherit" },
-);
-if (built.status !== 0) {
-    throw new Error("The build with gtkx.schema-source.config.ts failed");
-}
+const build = (args: string[], what: string): void => {
+    if (spawnSync(resolve("node_modules/.bin/gtkx"), ["build", ...args], { stdio: "inherit" }).status !== 0) {
+        throw new Error(`The build ${what} failed`);
+    }
+};
+
+build(["--config", "gtkx.schema-source.config.ts", "--out", schemaSourceDir], "with gtkx.schema-source.config.ts");
+build(["--out", assetCheckDir, "src/asset-check.tsx"], "of src/asset-check.tsx");
 
 const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({}));
 try {
