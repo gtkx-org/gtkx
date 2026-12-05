@@ -1,8 +1,9 @@
 import { sanitizeTypeIdentifier } from "@gtkx/utils";
 import type { ModuleContext } from "../../writer/context.js";
+import { privateName } from "../../writer/emit.js";
 
 const nativeIdentityMember = (context: ModuleContext, typeName: string): string => {
-    const name = `_${sanitizeTypeIdentifier(typeName)}$native`;
+    const name = privateName(`${sanitizeTypeIdentifier(typeName)}$native`);
     const type = context.addRuntimeTypeImport("NativeIdentity");
     context.module.appendDeclaration({
         name,

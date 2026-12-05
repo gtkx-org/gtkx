@@ -2,10 +2,10 @@ import { sanitizeTypeIdentifier } from "@gtkx/utils";
 import type { GirRecord } from "../../gir/record.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
-import { indentMembers } from "../../writer/emit.js";
+import { indentMembers, privateName } from "../../writer/emit.js";
 import { type Callables, dedupeCallables, generateBindings, renderPlainTypeMembers } from "./callables.js";
 import { getDoc } from "./doc-spec.js";
-import { declareFoldedClass, localClassName } from "./folded.js";
+import { declareFoldedClass } from "./folded.js";
 import { renderSourceGtype } from "./gtype-binding.js";
 import {
     delegatedRecordConstructor,
@@ -50,7 +50,7 @@ const recordModifier = (context: ModuleContext, record: GirRecord, isConstructib
 
 const declareFoldedRecord = (context: ModuleContext, options: FoldedRecordOptions): void => {
     const { record, className, doc, modifier, heritage, body, gtypeExpr } = options;
-    const localName = localClassName(className);
+    const localName = privateName(className);
 
     appendWrapperClassRegistration(context, {
         className: localName,

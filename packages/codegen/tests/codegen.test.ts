@@ -1354,6 +1354,53 @@ describe("generated bindings", () => {
         expect(JSON.parse(counted)).toEqual([true, true]);
     });
 
+    it("binds a class beside a record named after it with a leading underscore", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Underscored-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Underscored" version="1.0" shared-library="libgio-2.0.so.0" c:prefix="G">
+                 <class name="Geo" c:type="GCancellable" parent="GObject.Object" glib:type-name="GCancellable"
+                   glib:get-type="g_cancellable_get_type">
+                   <constructor name="new" c:identifier="g_cancellable_new">
+                     <return-value transfer-ownership="full"><type name="Geo"/></return-value>
+                   </constructor>
+                   <method name="is_cancelled" c:identifier="g_cancellable_is_cancelled">
+                     <return-value transfer-ownership="none"><type name="gboolean"/></return-value>
+                   </method>
+                 </class>
+                 <record name="_Geo" c:type="_GCancellable">
+                   <field name="parent" readable="0" private="1"><type name="GObject.Object" c:type="GObject"/></field>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Underscored-1.0"], girPath: resolveGirPath([directory.path]), gi });
+        const used = execFileSync(
+            process.execPath,
+            [
+                "--input-type=module",
+                "-e",
+                `import { Geo, _Geo } from "@gtkx/gi/underscored";
+                console.log(JSON.stringify([Geo.new().isCancelled(), Geo.name, typeof _Geo]));`,
+            ],
+            { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
+        );
+        expect(JSON.parse(used)).toEqual([false, "Geo", "function"]);
+        expect(
+            diagnostics(
+                directory.path,
+                `import { Geo, type _Geo } from "@gtkx/gi/underscored";
+                export const geo: Geo = Geo.new();
+                export type Instance = _Geo;`,
+            ),
+        ).toEqual([]);
+    });
+
     it("initializes a library whose GIR declares an init function when its namespace is imported", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

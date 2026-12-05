@@ -10,7 +10,7 @@ import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType } from "../../analysis/ts-type.js";
 import { ancestorChain, resolveInterfaces } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
-import { renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
+import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { type Callables, staticMembers } from "./callables.js";
 import { parentCompanionRef } from "./companion.js";
 import { getDoc } from "./doc-spec.js";
@@ -208,7 +208,8 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
 
     if (SINGLETON_ACTIONS.has(`${context.namespace.name}.${klass.name}`)) {
         context.addRuntimeInternalImport("registerConstructFactory");
-        context.collectRegistration(`registerConstructFactory(_${className}, _${className}.get);`);
+        const target = privateName(className);
+        context.collectRegistration(`registerConstructFactory(${target}, ${target}.get);`);
 
         return undefined;
     }
@@ -260,7 +261,7 @@ const renderTranslatingConstructor = (
         context.addRuntimeImport("t");
         context.addRuntimeImport("registerConstructProperties");
         const bindings = renderConstructBindings(context, admitted);
-        const target = `_${className}`;
+        const target = privateName(className);
         context.collectRegistration(`registerConstructProperties(${target}, ${bindings});`);
     }
 

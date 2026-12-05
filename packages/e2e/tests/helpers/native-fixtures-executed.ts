@@ -29,7 +29,7 @@ const kindOf = (node: ts.Node): string =>
             ? "constructor"
             : "method";
 const classOwner = (node: ts.ClassLikeDeclaration): string | undefined => {
-    if (node.name !== undefined) return node.name.text.replace(/^_/, "");
+    if (node.name !== undefined) return node.name.text.replace(/^\$/, "");
     let parent: ts.Node | undefined = node.parent;
     while (parent !== undefined && !ts.isSourceFile(parent)) {
         if (ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name) && parent.name.text.startsWith("make"))
@@ -92,7 +92,7 @@ const inventoryFor = (namespace: string, reports: ReturnType<typeof readReports>
             }
         }
         if (!ts.isClassDeclaration(statement) || statement.name === undefined) continue;
-        const owner = statement.name.text.replace(/^_/, "");
+        const owner = statement.name.text.replace(/^\$/, "");
         for (const member of statement.members) {
             if (ts.isConstructorDeclaration(member)) {
                 if (!hasModifier(statement, ts.SyntaxKind.AbstractKeyword))

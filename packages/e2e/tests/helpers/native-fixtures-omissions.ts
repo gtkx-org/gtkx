@@ -148,7 +148,7 @@ const declarationMembers = (source: string): Set<string> => {
             (ts.isInterfaceDeclaration(statement) || ts.isClassDeclaration(statement)) &&
             statement.name !== undefined
         ) {
-            addMembers(statement.name.text.replace(/^_/, ""), statement.members);
+            addMembers(statement.name.text.replace(/^\$/, ""), statement.members);
         }
         if (ts.isTypeAliasDeclaration(statement)) {
             const visit = (node: ts.Node): void => {
@@ -197,7 +197,7 @@ const generatedVirtualMethods = (source: string): Map<string, string> => {
                             continue;
                         const name = objectProperty(slot.initializer, "vfuncName");
                         if (name !== undefined && ts.isStringLiteral(name))
-                            methods.set(`${owner.text.replace(/^_/, "")}::${name.text}`, slot.name.text);
+                            methods.set(`${owner.text.replace(/^\$/, "")}::${name.text}`, slot.name.text);
                     }
                 }
             }
