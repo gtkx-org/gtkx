@@ -3,7 +3,9 @@ import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import { AdwToastOverlay } from "@gtkx/jsx/adw";
 import { useLatestRef, useMergedRef } from "@gtkx/react/internal";
+import { createLogger, type Logger } from "@gtkx/utils";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import type { ToastController, ToastOptions, ToastProviderProps } from "./types.js";
 
 type OverlayRef = RefObject<Adw.ToastOverlay | null>;
@@ -12,6 +14,8 @@ type ToastTarget = {
     mount: (overlayRef: OverlayRef) => () => void;
     overlay: () => Adw.ToastOverlay | null;
 };
+
+const log: Logger = createLogger("components");
 
 const ToastContext = createContext<ToastTarget | null>(null);
 
@@ -42,6 +46,20 @@ const buildToast = (options: ToastOptions): Adw.Toast => {
     }
 
     return toast;
+};
+
+const reportMissingOverlay = (): void => {
+    const message =
+        "useToast().show() found no ToastOverlay mounted under its ToastProvider, so the toast is not shown and its " +
+        "onButtonClicked and onDismissed never run";
+
+    if (future.v3ToastShowErrors) {
+        throw new Error(message);
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+        log.warn(`${message}. GTKX 3 will throw here; set future.v3ToastShowErrors to throw now.`);
+    }
 };
 
 /**
@@ -91,8 +109,14 @@ function useToast(): ToastController {
     return useMemo<ToastController>(
         () => ({
             show: (options?: ToastOptions) => {
+                const overlay = target.overlay();
+
+                if (overlay === null) {
+                    reportMissingOverlay();
+                }
+
                 const toast = buildToast(options ?? {});
-                target.overlay()?.addToast(toast);
+                overlay?.addToast(toast);
 
                 return toast;
             },

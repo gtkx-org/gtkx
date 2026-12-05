@@ -326,6 +326,14 @@ type FutureOptions = {
      */
     v3SettingWriteErrors?: boolean | undefined;
     /**
+     * Whether `show` on the controller `useToast` returns throws while no `ToastOverlay` is mounted under its
+     * `ToastProvider`, before the overlay mounts or after it unmounts.
+     *
+     * @defaultValue `false`: `show` returns a toast that is never shown and whose `onButtonClicked` and
+     * `onDismissed` never run, and GTKX logs a warning in development
+     */
+    v3ToastShowErrors?: boolean | undefined;
+    /**
      * Whether the garbage collector frees the JavaScript object of a GObject that native code still holds, once
      * JavaScript no longer references it and no JavaScript state is stored on it, as GJS does. The GObject gets a new
      * JavaScript object when it reaches JavaScript again, so a `WeakMap`, `WeakSet`, `WeakRef` or
@@ -370,6 +378,7 @@ type ResolvedConfig = {
     future: {
         v3ControlledRestore: boolean;
         v3SettingWriteErrors: boolean;
+        v3ToastShowErrors: boolean;
         v3CollectWrappers: boolean;
         v3SettingsSchemaSource: boolean;
     };
@@ -483,6 +492,7 @@ const mcpSchema = z.strictObject({
 const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ToastShowErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingsSchemaSource: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
@@ -633,6 +643,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
     future: {
         v3ControlledRestore: config.future?.v3ControlledRestore === true,
         v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
+        v3ToastShowErrors: config.future?.v3ToastShowErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3SettingsSchemaSource: config.future?.v3SettingsSchemaSource === true,
     },

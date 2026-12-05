@@ -344,9 +344,13 @@ type ToastOptions = Adw.ToastConstructorProps & Pick<AdwToastProps, "onButtonCli
 /** Imperative controls for toasts, returned by {@link useToast}. */
 type ToastController = {
     /**
-     * Builds a toast, shows it through the overlay, and returns it. While no {@link ToastOverlay} is mounted under
-     * the provider, before it mounts or after it unmounts, it returns the toast without showing it, and the toast's
-     * `onButtonClicked` and `onDismissed` never run. Call it from an event handler or `useEffect`.
+     * Builds a toast, shows it through the overlay, and returns it. Call it from an event handler or `useEffect`.
+     *
+     * While no {@link ToastOverlay} is mounted under the provider, before it mounts or after it unmounts, it returns
+     * the toast without showing it, the toast's `onButtonClicked` and `onDismissed` never run, and GTKX logs a
+     * warning in development; under `future.v3ToastShowErrors` it throws instead, as it will in GTKX 3.
+     *
+     * @throws Under `future.v3ToastShowErrors`, when no {@link ToastOverlay} is mounted under the provider.
      */
     show: (options?: ToastOptions) => Adw.Toast;
     /** Dismisses the shown toast and every queued one. */
