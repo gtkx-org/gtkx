@@ -494,6 +494,23 @@ test("objects passed into a vfunc arrive as wrappers of their registered class",
     expect(seen[2]).toEqual(["none", false, false, 0]);
 });
 
+test("a floating object lent to a vfunc keeps its floating reference for the caller to release", async () => {
+    const received: GObject.Object[] = [];
+
+    class Receiving extends GIMarshallingTests.Object {
+        override vfuncVfuncInObjectTransferNone(object: GObject.Object): void {
+            received.push(object);
+        }
+    }
+
+    const Registered = registerClass(Receiving, { typeName: uniqueName("GtkxFloatingReceiver") });
+    const instance = new Registered({});
+
+    expect(instance.getRefInfoForVfuncInObjectTransferNone(GObject.InitiallyUnowned)).toEqual([2, true]);
+    await drainGC();
+    expect(received[0]?.isFloating()).toBe(true);
+});
+
 test("a static vtable slot is filled without an instance", () => {
     const anchor = new GIMarshallingTests.Object({});
     expect(GIMarshallingTests.Object.vfuncStaticName()).toBe("GIMarshallingTestsObject");

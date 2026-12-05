@@ -9,13 +9,21 @@ unsafe fn keeps_own_construction_ref(gobject_ptr: *mut glib::gobject_ffi::GObjec
     unsafe { glib::types::instance_of::<glib::InitiallyUnowned>(gobject_ptr.cast()) }
 }
 
-unsafe fn acquire_decoded_ref(gobject_ptr: *mut glib::gobject_ffi::GObject, ownership: Ownership) {
-    if ownership.is_borrowed() {
+/// Takes the reference the decoded handle owns, sinking a floating one: GIR cannot mark a return as
+/// floating, and its floating reference belongs to the caller that receives it. A C caller that
+/// lends a floating object to a callback keeps that reference, since it may still sink or release it
+/// once the callback returns.
+unsafe fn acquire_decoded_ref(
+    gobject_ptr: *mut glib::gobject_ffi::GObject,
+    ownership: Ownership,
+    lent: bool,
+) {
+    if ownership.is_borrowed() && lent {
         unsafe { glib::gobject_ffi::g_object_ref(gobject_ptr) };
         return;
     }
     let is_floating = unsafe { glib::gobject_ffi::g_object_is_floating(gobject_ptr) != 0 };
-    if is_floating {
+    if ownership.is_borrowed() || is_floating {
         unsafe { glib::gobject_ffi::g_object_ref_sink(gobject_ptr) };
     }
 }
@@ -38,8 +46,9 @@ pub(crate) unsafe fn tracked_gobject_value(
     env: &Env,
     gobject_ptr: *mut glib::gobject_ffi::GObject,
     ownership: Ownership,
+    lent: bool,
 ) -> anyhow::Result<Unknown<'_>> {
-    unsafe { acquire_decoded_ref(gobject_ptr, ownership) };
+    unsafe { acquire_decoded_ref(gobject_ptr, ownership, lent) };
 
     let object: glib::Object = unsafe { from_glib_full(gobject_ptr) };
 
@@ -104,12 +113,13 @@ impl ObjectCodec {
         env: &'e Env,
         gobject_ptr: *mut glib::gobject_ffi::GObject,
         ownership: Ownership,
+        lent: bool,
     ) -> anyhow::Result<Unknown<'e>> {
         if self.is_call_scoped {
             return unsafe { call_scoped_gobject_value(env, gobject_ptr) };
         }
 
-        unsafe { tracked_gobject_value(env, gobject_ptr, ownership) }
+        unsafe { tracked_gobject_value(env, gobject_ptr, ownership, lent) }
     }
 }
 
@@ -162,13 +172,36 @@ impl Decoder for ObjectCodec {
                 env,
                 object_ptr.cast::<glib::gobject_ffi::GObject>(),
                 self.ownership,
+                false,
             )
         })
     }
 
     read_value_non_null!(|self, env, ptr, transfer| unsafe {
-        self.gobject_value(env, ptr.cast::<glib::gobject_ffi::GObject>(), transfer)
+        self.gobject_value(
+            env,
+            ptr.cast::<glib::gobject_ffi::GObject>(),
+            transfer,
+            false,
+        )
     });
+
+    unsafe fn read_lent_value<'e>(
+        &self,
+        env: &'e Env,
+        ptr: *mut c_void,
+        _context: &str,
+        transfer: Ownership,
+    ) -> anyhow::Result<Unknown<'e>> {
+        self.decode_non_null(env, ptr, |ptr| unsafe {
+            self.gobject_value(
+                env,
+                ptr.cast::<glib::gobject_ffi::GObject>(),
+                transfer,
+                true,
+            )
+        })
+    }
 }
 
 impl PtrWriter for ObjectCodec {

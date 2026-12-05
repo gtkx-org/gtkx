@@ -120,14 +120,16 @@ test("torture signatures return every out value", () => {
     expect(obj.tortureSignature1(42, "foo", 6)).toEqual([true, 42, 84, 9]);
 });
 
-test("floating references are sunk on construction", () => {
+test("floating references are sunk on construction and on return", () => {
     const floating = Regress.TestFloating.new();
     expect(floating instanceof Regress.TestFloating).toBeTruthy();
     expect(floating instanceof GObject.InitiallyUnowned).toBeTruthy();
+    expect(floating.isFloating()).toBe(false);
 
     const fromProps = new Regress.TestFloating({});
     expect(fromProps instanceof Regress.TestFloating).toBeTruthy();
     expect(fromProps).not.toBe(floating);
+    expect(fromProps.isFloating()).toBe(false);
 });
 
 test("a list store hands back the identical wrapper it was given", () => {
