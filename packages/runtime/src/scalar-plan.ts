@@ -490,6 +490,9 @@ const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
                             ...(descriptor.userDataIndex === undefined
                                 ? {}
                                 : { userDataIndex: descriptor.userDataIndex }),
+                            ...(descriptor.fallbackReturn === undefined
+                                ? {}
+                                : { fallbackReturn: descriptor.fallbackReturn }),
                         },
                     ),
                 },

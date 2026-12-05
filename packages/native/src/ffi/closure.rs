@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use std::ffi::{CString, c_char, c_void};
 use std::ops::Deref;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use ::libffi::{low as libffi_low, middle as libffi};
 use glib::gobject_ffi;
@@ -1018,8 +1019,8 @@ impl ClosureData {
         !instance.is_null() && unsafe { value::wrapper::is_collected(instance) }
     }
 
-    /// Reports, once per callback, a call skipped because it arrived on a thread other than the one
-    /// that owns the JavaScript environment.
+    /// Reports, once per callback, a call from a thread other than the one that owns the JavaScript
+    /// environment that was skipped because the owning thread could not run it.
     unsafe fn warn_foreign_thread(&self, args: &[*const c_void]) {
         if self.warned_foreign_thread.swap(true, Ordering::Relaxed) {
             return;
@@ -1032,10 +1033,11 @@ impl ClosureData {
         };
         glib::g_warning!(
             "Gtkx",
-            "{subject} was called on another thread and was skipped{fallback}. JavaScript runs \
-             only on the thread that owns GTKX, and some libraries, such as GStreamer, emit \
-             signals and call callbacks from their own threads. See \
-             https://gtkx.dev/v2/guide/workers#callbacks-from-other-threads"
+            "{subject} was called on another thread and was skipped{fallback}. GTKX runs such \
+             a call on the main thread while the calling thread waits, but the main thread had \
+             shut down or stayed inside one native call for {} ms, which may be waiting for the \
+             calling thread. See https://gtkx.dev/v2/guide/workers#callbacks-from-other-threads",
+            OWNER_STALL_LIMIT.as_millis()
         );
     }
 
@@ -1077,40 +1079,186 @@ unsafe fn call_native_parent(
     }
 }
 
+/// How long the owning thread may stay inside one native call before a call waiting for it on
+/// another thread is skipped. That native call may itself wait for the calling thread, as a
+/// pipeline's state change waits for the streaming thread whose callback is waiting here.
+const OWNER_STALL_LIMIT: Duration = Duration::from_millis(100);
+
+/// How often a waiting thread checks whether the owning thread has stalled.
+const OWNER_STALL_POLL: Duration = Duration::from_millis(10);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HandoffStage {
+    Waiting,
+    Running,
+    Finished,
+    Skipped,
+}
+
+/// A callback invocation from another thread, handed to the owning thread. The pointers belong to
+/// the calling thread's frame, which stays alive while the stage is `Waiting` or `Running`.
+#[derive(Clone, Copy)]
+struct ForeignCall {
+    cif: *const libffi_low::ffi_cif,
+    result: *mut u64,
+    args: *const *const c_void,
+    logical_args: *const *const c_void,
+    data: *const ClosureData,
+}
+
+// SAFETY: only the owning thread dereferences the pointers, and only while the calling thread waits
+// for it with the stage `Running`, so the frame they point into is alive and not used concurrently.
+unsafe impl Send for ForeignCall {}
+// SAFETY: as for `Send`; the calling thread never reads the pointers after handing them over.
+unsafe impl Sync for ForeignCall {}
+
+struct Handoff {
+    call: ForeignCall,
+    stage: Mutex<HandoffStage>,
+    changed: Condvar,
+}
+
+impl Handoff {
+    fn lock(&self) -> MutexGuard<'_, HandoffStage> {
+        self.stage.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs the call on the owning thread unless the calling thread already gave up on it.
+    fn run(&self) {
+        {
+            let mut stage = self.lock();
+            if *stage != HandoffStage::Waiting {
+                return;
+            }
+            *stage = HandoffStage::Running;
+        }
+        let _finished = HandoffFinish(self);
+        let ForeignCall {
+            cif,
+            result,
+            args,
+            logical_args,
+            data,
+        } = self.call;
+        // SAFETY: the stage is `Running`, so the calling thread is waiting with its frame, and the
+        // callback data it was invoked with, alive until `_finished` moves the stage on.
+        unsafe {
+            let data = &*data;
+            let logical_args = std::slice::from_raw_parts(logical_args, data.native_arg_count);
+            call_on_owner(&*cif, &mut *result, args, logical_args, data);
+        }
+    }
+
+    /// Waits until the owning thread has run the call, or gives up on it while the owner has not
+    /// started it and has stayed inside one native call for [`OWNER_STALL_LIMIT`]. Returns whether
+    /// the call ran.
+    fn wait(&self, owner: &Owner) -> bool {
+        let mut stage = self.lock();
+        loop {
+            stage = match *stage {
+                HandoffStage::Finished => return true,
+                HandoffStage::Skipped => return false,
+                HandoffStage::Running => self
+                    .changed
+                    .wait(stage)
+                    .unwrap_or_else(PoisonError::into_inner),
+                HandoffStage::Waiting if owner.has_stalled(OWNER_STALL_LIMIT) => {
+                    *stage = HandoffStage::Skipped;
+                    return false;
+                }
+                HandoffStage::Waiting => {
+                    self.changed
+                        .wait_timeout(stage, OWNER_STALL_POLL)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
+                }
+            };
+        }
+    }
+}
+
+/// Releases the calling thread once the owning thread is done with its call, on unwinding too.
+struct HandoffFinish<'a>(&'a Handoff);
+
+impl Drop for HandoffFinish<'_> {
+    fn drop(&mut self) {
+        *self.0.lock() = HandoffStage::Finished;
+        self.0.changed.notify_all();
+    }
+}
+
+/// Runs a callback that was called on the thread that owns the JavaScript environment.
+unsafe fn call_on_owner(
+    cif: &libffi_low::ffi_cif,
+    result: &mut u64,
+    args: *const *const c_void,
+    logical_args: &[*const c_void],
+    data: &ClosureData,
+) {
+    if release_queue::is_retiring()
+        || data.js_fn.borrow().is_none()
+        || unsafe { data.overrides_collected_instance(logical_args) }
+    {
+        unsafe { call_native_parent(cif, result, args, data) };
+        return;
+    }
+    let state_ptr = {
+        let _javascript = release_queue::mark_activity(false);
+        unsafe { data.handle_call(logical_args.as_ptr(), (&raw mut *result).cast::<c_void>()) }
+    };
+    if let Some(ptr) = state_ptr {
+        release_queue::defer(move || {
+            guard_ffi_boundary("callback one-shot cleanup", || {
+                unsafe { ClosureState::release(ptr) };
+            });
+        });
+    }
+}
+
+/// Hands a callback called on another thread to the owning thread and waits for it there, as
+/// [`Handoff::wait`] describes. Returns whether it ran.
+unsafe fn call_from_other_thread(
+    cif: &libffi_low::ffi_cif,
+    result: &mut u64,
+    args: *const *const c_void,
+    logical_args: &[*const c_void],
+    data: &ClosureData,
+) -> bool {
+    let handoff = Arc::new(Handoff {
+        call: ForeignCall {
+            cif,
+            result,
+            args,
+            logical_args: logical_args.as_ptr(),
+            data,
+        },
+        stage: Mutex::new(HandoffStage::Waiting),
+        changed: Condvar::new(),
+    });
+    let owner = Arc::clone(&data.owner);
+    let queued = Arc::clone(&handoff);
+    owner.invoke("callback from another thread", move || queued.run()) && handoff.wait(&owner)
+}
+
 unsafe extern "C" fn closure_entry(
     cif: &libffi_low::ffi_cif,
     result: &mut u64,
     args: *const *const c_void,
     data: &ClosureData,
 ) {
-    *result = 0;
+    *result = data.fallback_return;
     guard_ffi_boundary("callback entry", || {
         let mut logical_args: SmallVec<[*const c_void; 8]> =
             SmallVec::from_elem(std::ptr::null(), data.native_arg_count);
         for (native_index, &logical_index) in data.arg_order.iter().enumerate() {
             logical_args[logical_index] = unsafe { *args.add(native_index) };
         }
-        if !data.owner.is_current_thread() {
+        if data.owner.is_current_thread() {
+            unsafe { call_on_owner(cif, result, args, &logical_args, data) };
+        } else if !unsafe { call_from_other_thread(cif, result, args, &logical_args, data) } {
             unsafe { data.warn_foreign_thread(&logical_args) };
             unsafe { call_native_parent(cif, result, args, data) };
             data.release_skipped_oneshot();
-            return;
-        }
-        if release_queue::is_retiring()
-            || data.js_fn.borrow().is_none()
-            || unsafe { data.overrides_collected_instance(&logical_args) }
-        {
-            unsafe { call_native_parent(cif, result, args, data) };
-            return;
-        }
-        let state_ptr =
-            unsafe { data.handle_call(logical_args.as_ptr(), (&raw mut *result).cast::<c_void>()) };
-        if let Some(ptr) = state_ptr {
-            release_queue::defer(move || {
-                guard_ffi_boundary("callback one-shot cleanup", || {
-                    unsafe { ClosureState::release(ptr) };
-                });
-            });
         }
     });
 }

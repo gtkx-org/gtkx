@@ -30,6 +30,8 @@ pub struct FunctionPlan {
     pub(crate) arg_order: Vec<usize>,
     pub(crate) user_data_index: Option<usize>,
     pub(crate) can_throw: bool,
+    /// The return word of a callback call that cannot run JavaScript.
+    pub(crate) fallback_return: u64,
     pub(crate) match_info: Option<MatchInfoPlan>,
     call_error: Option<String>,
     callback_error: Option<String>,
@@ -83,6 +85,9 @@ impl std::fmt::Debug for FunctionSignature {
 pub struct CallbackOptions {
     pub user_data_index: Option<u32>,
     pub can_throw: Option<bool>,
+    /// The integer a call returns when it is skipped instead of running JavaScript, zero when
+    /// absent.
+    pub fallback_return: Option<f64>,
 }
 
 /// The native argument positions of the values encoded by the descriptors, including callback
@@ -145,6 +150,22 @@ pub(crate) fn prepare(
         .as_ref()
         .and_then(|options| options.user_data_index)
         .map(|index| index as usize);
+    let fallback_return = match (
+        callback
+            .as_ref()
+            .and_then(|options| options.fallback_return),
+        &return_codec,
+    ) {
+        (None, _) => 0,
+        (Some(value), Codec::Integer(kind)) => kind
+            .return_word(value)
+            .map_err(|error| Error::from_reason(error.to_string()))?,
+        (Some(_), _) => {
+            return Err(Error::from_reason(
+                "A callback fallback return requires an integer return type",
+            ));
+        }
+    };
     if user_data_index.is_some_and(|index| index >= arg_codecs.len()) {
         return Err(Error::from_reason(
             "Callback user data index exceeds its argument descriptors",
@@ -202,6 +223,7 @@ pub(crate) fn prepare(
         arg_order,
         user_data_index,
         can_throw,
+        fallback_return,
         match_info,
         call_error,
         callback_error,

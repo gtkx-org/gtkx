@@ -111,6 +111,8 @@ type Descriptor =
               returnDescriptor: Descriptor;
               userDataIndex?: number;
               canThrow?: boolean;
+              /** Integer a call returns when GTKX skips it instead of running JavaScript; zero by default. */
+              fallbackReturn?: number;
               userDataArgIndex?: number;
               destroyArgIndex?: number;
           })

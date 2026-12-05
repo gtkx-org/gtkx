@@ -112,7 +112,13 @@ type BoxedOptions = {
 /** Callback result, closure ownership, and lifetime options. */
 type CallbackOptions = Pick<
     CallbackDescriptor,
-    "hasDestroy" | "hasUserData" | "userDataIndex" | "canThrow" | "userDataArgIndex" | "destroyArgIndex"
+    | "hasDestroy"
+    | "hasUserData"
+    | "userDataIndex"
+    | "canThrow"
+    | "fallbackReturn"
+    | "userDataArgIndex"
+    | "destroyArgIndex"
 > & {
     [Key in "destroyKind" | "scope"]?: CallbackDescriptor[Key] | undefined;
 };
@@ -638,6 +644,10 @@ const applyClosureOptions = (result: CallbackDescriptor, options: CallbackOption
 
     if (options.canThrow !== undefined) {
         result.canThrow = options.canThrow;
+    }
+
+    if (options.fallbackReturn !== undefined) {
+        result.fallbackReturn = options.fallbackReturn;
     }
 };
 

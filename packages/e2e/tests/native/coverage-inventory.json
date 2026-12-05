@@ -19,6 +19,7 @@
         "flat-values.test.ts",
         "floating-objects.test.ts",
         "foreign-record.test.ts",
+        "foreign-thread.test.ts",
         "function-signatures.test.ts",
         "fundamentals.test.ts",
         "gvalues.test.ts",

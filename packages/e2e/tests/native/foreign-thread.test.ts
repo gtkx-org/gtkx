@@ -1,0 +1,228 @@
+import * as GObject from "@gtkx/gi/gobject";
+import { connectSignal, disconnectSignal, getHandle, registerWrapperClass, t } from "@gtkx/runtime";
+import { getVfuncRegistry } from "@gtkx/runtime/internal";
+import { resolveExecutable } from "@gtkx/utils";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, expect, test } from "vitest";
+
+const directory = mkdtempSync(join(tmpdir(), "gtkx-foreign-thread-"));
+const library = join(directory, "libgtkx-foreign-thread.so");
+const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+    encoding: "utf8",
+})
+    .trim()
+    .split(/\s+/);
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-fsanitize=address",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "fixtures/foreign-thread.c"),
+    "-o",
+    library,
+    ...compileFlags,
+]);
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const FALLBACK = -7;
+const callbackOptions = { hasUserData: true, userDataArgIndex: 2, userDataIndex: 2, fallbackReturn: FALLBACK } as const;
+const notifiedCallback = t.callback([t.int32, t.ref(t.int32), t.buffer], t.int32, {
+    ...callbackOptions,
+    scope: "notified",
+    hasDestroy: true,
+    destroyArgIndex: 3,
+});
+const callCallback = t.callback([t.int32, t.ref(t.int32), t.buffer], t.int32, { ...callbackOptions, scope: "call" });
+
+type Handler = (value: number) => [number, number];
+type Job = unknown;
+
+const startCall = t.fn(library, "gtkx_foreign_job_call", {
+    args: [{ type: t.int32 }, { type: notifiedCallback }],
+    returns: t.buffer,
+}) as (value: number, handler: Handler) => Job;
+const startFallible = t.fn(library, "gtkx_foreign_job_try", {
+    args: [
+        { type: t.int32 },
+        {
+            type: t.callback([t.int32, t.buffer], t.boolean, {
+                hasUserData: true,
+                userDataArgIndex: 2,
+                userDataIndex: 1,
+                scope: "notified",
+                hasDestroy: true,
+                destroyArgIndex: 3,
+                canThrow: true,
+            }),
+        },
+    ],
+    returns: t.buffer,
+}) as (value: number, handler: () => boolean) => Job;
+const startEmission = t.bind(library, "gtkx_foreign_job_emit", [t.object(), t.int32], t.buffer);
+const isDone = t.bind(library, "gtkx_foreign_job_is_done", [t.buffer], t.boolean);
+const jobResult = t.bind(library, "gtkx_foreign_job_result", [t.buffer], t.int32);
+const jobDoubled = t.bind(library, "gtkx_foreign_job_doubled", [t.buffer], t.int32);
+const jobFailed = t.bind(library, "gtkx_foreign_job_failed", [t.buffer], t.boolean);
+const freeJob = t.bind(library, "gtkx_foreign_job_free", [t.buffer], t.void);
+const callJoined = t.fn(library, "gtkx_foreign_call_joined", {
+    args: [{ type: t.int32 }, { type: callCallback }, { type: t.int32, direction: "out" }],
+    returns: t.int32,
+}) as (value: number, handler: Handler) => [number, number];
+const isMainThread = t.bind(library, "gtkx_foreign_thread_is_main", [], t.boolean) as () => boolean;
+const sleepNatively = t.bind(library, "gtkx_foreign_sleep", [t.uint32], t.void);
+const emitterType = t.bind(library, "gtkx_foreign_emitter_get_type", [], t.biguint64)() as bigint;
+
+class Emitter extends GObject.Object {}
+
+registerWrapperClass(Emitter, emitterType, getVfuncRegistry(GObject.Object));
+
+const requestCallback = t.callback([t.object(), t.int32, t.void], t.int32, {
+    scope: "notified",
+    hasUserData: true,
+    userDataIndex: 2,
+    hasDestroy: true,
+    destroyKind: "closureNotify",
+    fallbackReturn: FALLBACK,
+});
+
+const waitUntil = async (isSatisfied: () => boolean, timeout = 10_000): Promise<void> => {
+    const deadline = Date.now() + timeout;
+    while (!isSatisfied()) {
+        if (Date.now() > deadline) throw new Error("Timed out waiting for the foreign thread");
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+};
+
+const finish = async (job: Job): Promise<{ result: number; doubled: number }> => {
+    await waitUntil(() => isDone(job) as boolean);
+    const outcome = { result: jobResult(job) as number, doubled: jobDoubled(job) as number };
+    freeJob(job);
+    return outcome;
+};
+
+const recordingHandler = (calls: { value: number; onMainThread: boolean }[]): Handler => {
+    return (value) => {
+        calls.push({ value, onMainThread: isMainThread() });
+        return [value + 1, value * 2];
+    };
+};
+
+test("a callback called on another thread runs on the main thread and returns its result and output", async () => {
+    const calls: { value: number; onMainThread: boolean }[] = [];
+    const job = startCall(20, recordingHandler(calls));
+
+    expect(await finish(job)).toEqual({ result: 21, doubled: 40 });
+    expect(calls).toEqual([{ value: 20, onMainThread: true }]);
+});
+
+test("a signal emitted on another thread runs typed and untyped handlers on the main thread", async () => {
+    const emitter = new Emitter();
+    const calls: string[] = [];
+    const typed = connectSignal(emitter, "request", {
+        callback: requestCallback,
+        handler: (value: unknown) => {
+            calls.push(`typed ${String(value)} ${String(isMainThread())}`);
+            return Number(value) * 3;
+        },
+        isAfter: false,
+    });
+
+    expect((await finish(startEmission(getHandle(emitter), 5))).result).toBe(15);
+    disconnectSignal(emitter, typed);
+    const untyped = GObject.signalConnectClosure(
+        emitter,
+        "request",
+        (_instance: unknown, value: number) => {
+            calls.push(`untyped ${String(value)} ${String(isMainThread())}`);
+            return value * 4;
+        },
+        false,
+    );
+
+    expect((await finish(startEmission(getHandle(emitter), 6))).result).toBe(24);
+    GObject.signalHandlerDisconnect(emitter, untyped);
+    expect(calls).toEqual(["typed 5 true", "untyped 6 true"]);
+});
+
+test("a callback that throws on behalf of another thread hands the calling thread an error", async () => {
+    const job = startFallible(1, () => {
+        throw new Error("handler failed");
+    });
+    await waitUntil(() => isDone(job) as boolean);
+    const outcome = { result: jobResult(job), failed: jobFailed(job) };
+    freeJob(job);
+
+    expect(outcome).toEqual({ result: 0, failed: true });
+});
+
+test("many threads calling at once each get their own result", async () => {
+    const calls: { value: number; onMainThread: boolean }[] = [];
+    const handler = recordingHandler(calls);
+    const values = Array.from({ length: 16 }, (_, index) => index * 10);
+    const outcomes = await Promise.all(values.map((value) => finish(startCall(value, handler))));
+
+    expect(outcomes).toEqual(values.map((value) => ({ result: value + 1, doubled: value * 2 })));
+    expect(calls.map((call) => call.value).toSorted((a, b) => a - b)).toEqual(values);
+    expect(calls.every((call) => call.onMainThread)).toBe(true);
+});
+
+test("a call waits while the main thread runs JavaScript and runs once it is free", async () => {
+    const calls: { value: number; onMainThread: boolean }[] = [];
+    const job = startCall(3, recordingHandler(calls));
+    const busyUntil = Date.now() + 300;
+    let callsWhileBusy = 0;
+    while (Date.now() < busyUntil) callsWhileBusy = calls.length;
+
+    expect(callsWhileBusy).toBe(0);
+    expect(await finish(job)).toEqual({ result: 4, doubled: 6 });
+    expect(calls).toEqual([{ value: 3, onMainThread: true }]);
+});
+
+test("calls are skipped with their fallback return while the main thread stays inside one native call", async () => {
+    const emitter = new Emitter();
+    let calls = 0;
+    const handler = connectSignal(emitter, "request", {
+        callback: requestCallback,
+        handler: () => ++calls,
+        isAfter: false,
+    });
+    const job = startCall(8, () => {
+        calls++;
+        return [9, 16];
+    });
+    const emission = startEmission(getHandle(emitter), 8);
+    sleepNatively(1000);
+
+    expect(await finish(job)).toEqual({ result: FALLBACK, doubled: -1 });
+    expect((await finish(emission)).result).toBe(FALLBACK);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    disconnectSignal(emitter, handler);
+    expect(calls).toBe(0);
+});
+
+test("a call is skipped instead of deadlocking when the main thread waits for the calling thread", async () => {
+    let calls = 0;
+    const started = performance.now();
+    const outcome = callJoined(2, () => {
+        calls++;
+        return [3, 4];
+    });
+
+    expect(outcome).toEqual([FALLBACK, -1]);
+    expect(performance.now() - started).toBeLessThan(5_000);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(calls).toBe(0);
+});
+
+test("a fallback return that the callback's return type cannot hold is rejected", () => {
+    const bindWith = (callback: ReturnType<typeof t.callback>) =>
+        t.bind(library, "gtkx_foreign_job_call", [t.int32, callback], t.buffer);
+
+    expect(() => bindWith(t.callback([], t.float64, { scope: "call", fallbackReturn: 1 }))).toThrow();
+    expect(() => bindWith(t.callback([], t.uint8, { scope: "call", fallbackReturn: 256 }))).toThrow();
+});

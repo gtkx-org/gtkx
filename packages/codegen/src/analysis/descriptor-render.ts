@@ -6,6 +6,7 @@ import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES } from "../gir/external-namespaces.js";
+import { fallbackReturnValue } from "../gir/fallback-return-overrides.js";
 import {
     deriveElementTransfer,
     type GirParameter,
@@ -399,6 +400,14 @@ const callbackOptionsArg = (
     return options;
 };
 
+/** The `fallbackReturn` option of a callback returning `ref`, when its fallback is not zero. */
+const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): string[] => {
+    const type = ref === undefined ? undefined : context.library.typeFor(ref);
+    const value = type?.kind === "enum" ? fallbackReturnValue(type.value) : undefined;
+
+    return value === undefined ? [] : [`fallbackReturn: ${value}`];
+};
+
 const callbackDescriptor = (
     context: ModuleContext,
     callback: GirCallback,
@@ -415,7 +424,7 @@ const callbackDescriptor = (
         returns: isIndirectScalarReturn(context.library, returnValue.type, returnValue.cType)
             ? tIndirect(returns, transferOwnership(returnValue.transferOwnership))
             : returns,
-        options,
+        options: [...options, ...fallbackReturnOption(context, returnValue.type)],
     });
 };
 
@@ -955,6 +964,7 @@ export {
     isUnownableStruct,
     preserveNullableArray,
     transferOwnership,
+    fallbackReturnOption,
     isInlineCallbackRef,
     isSkippedPrimaryReturn,
     isVoidPrimaryReturn,

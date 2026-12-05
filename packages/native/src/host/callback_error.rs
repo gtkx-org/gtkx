@@ -4,6 +4,7 @@ use napi::Env;
 
 use super::error_reporter::ReportErr as _;
 use super::node_env::report_pending_exception;
+use super::release_queue::{self, ActivityScope};
 
 #[derive(Default)]
 struct ErrorSlot {
@@ -21,6 +22,7 @@ thread_local! {
 pub(crate) struct CallbackErrorScope {
     env: Env,
     outer: ErrorSlot,
+    _activity: ActivityScope,
 }
 
 impl CallbackErrorScope {
@@ -44,6 +46,7 @@ impl CallbackErrorScope {
         Self {
             env,
             outer: CALLBACK_ERROR.with(|slot| slot.replace(active)),
+            _activity: release_queue::mark_activity(true),
         }
     }
 
