@@ -77,6 +77,16 @@ Without `onClosed`, the close button and Escape do nothing and the dialog stays 
     <figcaption>Captured from the sample above. <code>SUGGESTED</code> colors the Rename response.</figcaption>
 </figure>
 
+A response closes an alert dialog that handles `onResponse`, even while the app still renders it, so rendering an error in its `body` cannot keep it open. To ask again after a response your app rejects, such as a wrong password, stop rendering the dialog from `onResponse` and render it again:
+
+<<< @/figures/guide/modals-unlock-dialog.tsx [src/dialogs/unlock-dialog.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-modals-unlock-dialog-light.png" width="480" height="360" loading="lazy" alt="A window titled Vault, dimmed behind an alert dialog with the heading Unlock, the body Wrong password. Try again., an empty password entry, and Cancel and Unlock buttons, Unlock highlighted." />
+    <img class="result-dark" src="/figures/guide-modals-unlock-dialog-dark.png" width="480" height="360" loading="lazy" alt="A window titled Vault, dimmed behind an alert dialog with the heading Unlock, the body Wrong password. Try again., an empty password entry, and Cancel and Unlock buttons, Unlock highlighted." />
+    <figcaption>Captured from the sample above after a wrong password.</figcaption>
+</figure>
+
 ### About dialog metadata
 
 `AdwAboutDialog` takes its metadata as arrays:
