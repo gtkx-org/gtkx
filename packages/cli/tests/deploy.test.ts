@@ -1,10 +1,20 @@
 import { execFile } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
+import {
+    chmodSync,
+    copyFileSync,
+    existsSync,
+    mkdirSync,
+    mkdtempDisposableSync,
+    readFileSync,
+    readdirSync,
+    symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
 
 describe("gtkx deploy", () => {
@@ -34,6 +44,7 @@ describe("gtkx deploy", () => {
                 },
             },
         });
+        linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("packaging/cli-example.1", ".TH CLI-EXAMPLE 1\n");
         project.write("packaging/cli-example.bash", "complete -W --help cli-example\n");
@@ -66,7 +77,13 @@ describe("gtkx deploy", () => {
                 </schema>
             </schemalist>`,
         );
-        project.write("src/index.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
+        project.write(
+            "src/index.ts",
+            `import { Settings } from "@gtkx/gi/gio";
+            import schema from "../data/org.gtkx.example.gschema.xml";
+            const font = new Settings({ schemaId: schema.id }).getString("font");
+            process.stdout.write(JSON.stringify([schema.source ?? null, font]));`,
+        );
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage,deb,flatpak,rpm"]);
         const build = join(project.root, "build", process.arch);
         const contents = (packager: string) =>
@@ -119,6 +136,17 @@ describe("gtkx deploy", () => {
             expect(existsSync(join(build, "stage/lib/cli-example", schemaFile))).toBe(false);
             expect(existsSync(join(build, "overlay/appimage/lib/cli-example", schemaFile))).toBe(true);
         }
+        using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-schemas-"));
+        copyFileSync(
+            join(project.root, "data/org.gtkx.example.gschema.xml"),
+            join(installed.path, "org.gtkx.example.gschema.xml"),
+        );
+        await promisify(execFile)("glib-compile-schemas", [installed.path]);
+        const staged = await promisify(execFile)(process.execPath, [join(build, "stage/lib/cli-example/bundle.mjs")], {
+            env: { ...process.env, GSETTINGS_SCHEMA_DIR: installed.path, GSETTINGS_BACKEND: "memory" },
+            timeout: 30_000,
+        });
+        expect(JSON.parse(staged.stdout)).toEqual([null, "Monospace 12"]);
         const files = readdirSync(join(project.root, "build"), { recursive: true }).map(String);
         expect(files).toEqual(
             expect.arrayContaining([

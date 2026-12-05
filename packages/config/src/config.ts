@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { configError, isRecord } from "./config-error.ts";
 import { type DeployOptions, deploySchema } from "./deploy.ts";
-import { girLibrary, text } from "./schema-text.ts";
+import { girLibrary, text, textList } from "./schema-text.ts";
 import { resolveUserEventSignals } from "./user-event-signals.ts";
 
 /** Object form of the `reactCompiler` config key, forwarded to `babel-plugin-react-compiler`. */
@@ -54,6 +54,19 @@ type Config = {
      * `gobject-introspection-1.0`
      */
     girPath?: string[] | undefined;
+    /**
+     * Ids of GSettings schemas installed on the system, such as `org.gnome.desktop.interface`, to type for import as
+     * `gsettings:<id>`. Codegen reads each from the first schema directory GLib searches that declares it, and fails for
+     * an id that none declares. The import has the shape of a project schema import; the build bundles only that
+     * description, and the app reads the installed schema at runtime.
+     *
+     * @defaultValue None: only the schemas the project ships are typed
+     * @example
+     * ```ts
+     * settingsSchemas: ["org.gnome.desktop.interface"],
+     * ```
+     */
+    settingsSchemas?: string[] | undefined;
     /**
      * GApplication identifier, such as `com.example.Tasks`. Required to run, build or deploy the project as an
      * application; a package that is not an application, such as a component library, leaves it out.
@@ -323,6 +336,16 @@ type FutureOptions = {
      * @defaultValue `false`: every JavaScript object stays while native code holds its GObject
      */
     v3CollectWrappers?: boolean | undefined;
+    /**
+     * Whether a production build leaves `GSETTINGS_SCHEMA_DIR` alone. The app then finds its bundled schemas only
+     * through the schema source each schema import carries, which `SettingsProvider` uses, so code that creates
+     * `Gio.Settings` itself passes `settingsSchema: lookupSettingsSchema(schema)` from `@gtkx/react` instead of
+     * `schemaId`, and `Gio.SettingsSchemaSource.getDefault()` does not list the bundled schemas.
+     *
+     * @defaultValue `false`: the bundle prepends its own directory to `GSETTINGS_SCHEMA_DIR` as it starts, which
+     * reaches GLib on Node and Deno but not on Bun
+     */
+    v3SettingsSchemaSource?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -344,7 +367,12 @@ type ResolvedConfig = {
      */
     userEventSignals: Record<string, string[]>;
     /** The `future` flags, each resolved to whether it is on. */
-    future: { v3ControlledRestore: boolean; v3SettingWriteErrors: boolean; v3CollectWrappers: boolean };
+    future: {
+        v3ControlledRestore: boolean;
+        v3SettingWriteErrors: boolean;
+        v3CollectWrappers: boolean;
+        v3SettingsSchemaSource: boolean;
+    };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
     /** GLib type names of the elements marked `isLazy`, whose GObject their parent container creates. */
@@ -456,6 +484,7 @@ const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
+    v3SettingsSchemaSource: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -480,6 +509,7 @@ const deprecationsSchema = z.strictObject({
 const configSchema = z.strictObject({
     libraries: librariesSchema.optional(),
     girPath: z.array(z.string(), { error: "must be an array of strings if provided" }).optional(),
+    settingsSchemas: textList("schema id", "must be an array of schema ids if provided").optional(),
     applicationId: applicationIdSchema.optional(),
     reactCompiler: reactCompilerSchema.optional(),
     codegen: z.boolean({ error: "must be a boolean" }).optional(),
@@ -604,6 +634,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ControlledRestore: config.future?.v3ControlledRestore === true,
         v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
+        v3SettingsSchemaSource: config.future?.v3SettingsSchemaSource === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

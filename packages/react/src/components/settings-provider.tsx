@@ -1,21 +1,26 @@
 import * as Gio from "@gtkx/gi/gio";
 import { type ReactNode, type Ref, use, useCallback, useMemo, useState } from "react";
-import type { SettingsSchema } from "../utils/settings.js";
+import { lookupSettingsSchema, type SettingsSchema } from "../utils/settings.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { rootElement } from "../reconciler/root-element.js";
 import { createPortal } from "../reconciler/root.js";
 import { createElementComponent } from "./element.js";
 import { createSettingsStore, SettingsContext, type SettingsScope } from "./settings-context.js";
 
-type SettingsElementProps = { schemaId: string; path?: string | undefined; ref?: Ref<Gio.Settings> | undefined };
+type SettingsElementProps = {
+    settingsSchema: Gio.SettingsSchema;
+    path?: string | undefined;
+    ref?: Ref<Gio.Settings> | undefined;
+};
 
 type MountedSettings = { settings: Gio.Settings; id: string; path: string | null };
 
 /** Props of {@link SettingsProvider}. */
 type SettingsProviderProps = {
     /**
-     * Schema to instantiate: a module GTKX generates from a `.gschema.xml` import, one path of a relocatable
-     * schema obtained from its `at(path)`, or a hand-written object describing a schema installed on the system.
+     * Schema to instantiate: a module GTKX generates for a `.gschema.xml` or `gsettings:<id>` import, one path of a
+     * relocatable schema obtained from its `at(path)`, or a hand-written object describing a schema installed on the
+     * system.
      */
     schema: SettingsSchema;
     /** Receives the `Gio.Settings` instance, for calls the hooks do not cover such as `reset` and `createAction`. */
@@ -33,7 +38,8 @@ const Settings = createElementComponent<SettingsElementProps>("GSettings", Gio.S
  * The children render once the instance exists, and are remounted when `schema` names another id or path.
  */
 function SettingsProvider({ schema, ref, children }: SettingsProviderProps): ReactNode {
-    const { id, path } = schema;
+    const { id, path, source } = schema;
+    const settingsSchema = useMemo(() => lookupSettingsSchema({ id, source }), [id, source]);
     const parent = use(SettingsContext);
     const [mounted, setMounted] = useState<MountedSettings | null>(null);
     const capture = useCallback(
@@ -54,7 +60,12 @@ function SettingsProvider({ schema, ref, children }: SettingsProviderProps): Rea
     return (
         <>
             {createPortal(
-                <Settings key={`${id}:${path ?? ""}`} ref={settingsRef} schemaId={id} path={path ?? undefined} />,
+                <Settings
+                    key={`${id}:${path ?? ""}`}
+                    ref={settingsRef}
+                    settingsSchema={settingsSchema}
+                    path={path ?? undefined}
+                />,
                 rootElement,
             )}
             {scope !== null && <SettingsContext value={scope}>{children}</SettingsContext>}

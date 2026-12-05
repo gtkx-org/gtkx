@@ -12,8 +12,14 @@ type EnvAssetDeclarations = {
     resources: string[];
 };
 
+type InstalledSchemaDeclaration = {
+    specifier: string;
+    file: ParsedSchemaFile;
+};
+
 type EnvModuleOptions = {
     references?: string[];
+    installedSchemas?: InstalledSchemaDeclaration[];
 };
 
 const GTKX_ENV_MODULE_HEADER = `/**
@@ -28,6 +34,7 @@ const GTKX_SCHEMA_TYPES_HEADER = `/**
 
 const ID_SEPARATOR = /[._]/;
 const NAME_SEPARATOR = "_";
+const SOURCE_LOCAL = "settingsSource";
 
 const getExportName = (schemaId: string): string =>
     sanitizeIdentifier(schemaId.split(ID_SEPARATOR).map(camelCase).join(NAME_SEPARATOR));
@@ -86,8 +93,14 @@ const getRuntimeValues = (schema: ParsedSchema): string => {
     return `{ ${entries.join(", ")} }`;
 };
 
-const renderRuntimeModule = (file: ParsedSchemaFile): string => {
-    const lines: string[] = [];
+/**
+ * Renders the module an import of `file` loads. With `sourceModule`, every schema object also carries the
+ * `Gio.SettingsSchemaSource` that module exports as its default, which `SettingsProvider` looks the schema up in.
+ */
+const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): string => {
+    const lines =
+        sourceModule === undefined ? [] : [`import ${SOURCE_LOCAL} from ${sourceStringLiteral(sourceModule)};`];
+    const source = sourceModule === undefined ? "" : `, source: ${SOURCE_LOCAL}`;
     const named = getNamedSchemas(file);
 
     for (const [index, { schema, exportName }] of named.entries()) {
@@ -101,12 +114,13 @@ const renderRuntimeModule = (file: ParsedSchemaFile): string => {
 
         if (schema.path === null) {
             lines.push(
-                `export const ${exportName} = { id: ${id}, keys: ${keysName}, values: ${valuesName}, ` +
-                    `at: (path) => ({ id: ${id}, path, keys: ${keysName}, values: ${valuesName} }) };`,
+                `export const ${exportName} = { id: ${id}, keys: ${keysName}, values: ${valuesName}${source}, ` +
+                    `at: (path) => ({ id: ${id}, path, keys: ${keysName}, values: ${valuesName}${source} }) };`,
             );
         } else {
             lines.push(
-                `export const ${exportName} = { id: ${id}, path: null, keys: ${keysName}, values: ${valuesName} };`,
+                `export const ${exportName} = { id: ${id}, path: null, keys: ${keysName}, ` +
+                    `values: ${valuesName}${source} };`,
             );
         }
     }
@@ -117,6 +131,25 @@ const renderRuntimeModule = (file: ParsedSchemaFile): string => {
 
     return lines.join("\n");
 };
+
+/**
+ * Renders the module that opens the compiled schemas a build emits as the asset `compiledReferenceId`, as a schema
+ * source whose parent is the default one. It exports `undefined` where a package installed the schemas system-wide
+ * instead of beside the bundle, so that lookups use the default source.
+ */
+const renderSchemaSourceModule = (compiledReferenceId: string): string =>
+    [
+        'import { existsSync } from "node:fs";',
+        'import { dirname } from "node:path";',
+        'import { fileURLToPath } from "node:url";',
+        'import { SettingsSchemaSource } from "@gtkx/gi/gio";',
+        "",
+        `const location = import.meta.ROLLUP_FILE_URL_${compiledReferenceId};`,
+        'const compiled = location.startsWith("file:") ? fileURLToPath(location) : location;',
+        "export default existsSync(compiled)",
+        "    ? SettingsSchemaSource.newFromDirectory(dirname(compiled), SettingsSchemaSource.getDefault(), true)",
+        "    : undefined;",
+    ].join("\n");
 
 const sanitizeSummary = (summary: string): string => summary.replaceAll("*/", String.raw`*\/`);
 
@@ -179,10 +212,10 @@ const boundRefTypeLines = (interfaceName: string, indent: string): string[] => [
     `${indent}values: ${interfaceName}Values;`,
 ];
 
-const renderSchemaConst = ({ schema, exportName }: NamedSchema, interfaceName: string): string[] => {
+const renderSchemaConst = ({ schema, exportName }: NamedSchema, interfaceName: string, declare: string): string[] => {
     if (schema.path !== null) {
         return [
-            `declare const ${exportName}: {`,
+            `${declare}const ${exportName}: {`,
             `    id: ${sourceStringLiteral(schema.id)};`,
             ...boundRefTypeLines(interfaceName, " ".repeat(4)).slice(1),
             "};",
@@ -190,7 +223,7 @@ const renderSchemaConst = ({ schema, exportName }: NamedSchema, interfaceName: s
     }
 
     return [
-        `declare const ${exportName}: {`,
+        `${declare}const ${exportName}: {`,
         `    id: ${sourceStringLiteral(schema.id)};`,
         `    keys: ${interfaceName};`,
         `    values: ${interfaceName}Values;`,
@@ -201,13 +234,9 @@ const renderSchemaConst = ({ schema, exportName }: NamedSchema, interfaceName: s
     ];
 };
 
-/**
- * Renders the declarations TypeScript resolves for an import of `file` when they are written beside it as
- * `<name>.gschema.d.xml.ts`, which `allowArbitraryExtensions` enables.
- */
-const renderSchemaTypes = (file: ParsedSchemaFile): string => {
+const renderSchemaDeclarations = (file: ParsedSchemaFile, declare: string): string[] => {
     const usedNames: Set<string> = new Set();
-    const lines = [GTKX_SCHEMA_TYPES_HEADER];
+    const lines: string[] = [];
     const exportNames: string[] = [];
 
     for (const named of getNamedSchemas(file)) {
@@ -217,7 +246,7 @@ const renderSchemaTypes = (file: ParsedSchemaFile): string => {
             ...renderKeysType(interfaceName, named.schema),
             ...renderValuesType(interfaceName, named.schema),
             "",
-            ...renderSchemaConst(named, interfaceName),
+            ...renderSchemaConst(named, interfaceName, declare),
         );
         exportNames.push(named.exportName);
     }
@@ -230,8 +259,24 @@ const renderSchemaTypes = (file: ParsedSchemaFile): string => {
         lines.push("", `export { ${exportNames.join(", ")} };`, `export default ${firstExport};`);
     }
 
-    return `${lines.join("\n")}\n`;
+    return lines;
 };
+
+/**
+ * Renders the declarations TypeScript resolves for an import of `file` when they are written beside it as
+ * `<name>.gschema.d.xml.ts`, which `allowArbitraryExtensions` enables.
+ */
+const renderSchemaTypes = (file: ParsedSchemaFile): string =>
+    `${[GTKX_SCHEMA_TYPES_HEADER, ...renderSchemaDeclarations(file, "declare ")].join("\n")}\n`;
+
+const renderInstalledSchemaModule = ({ specifier, file }: InstalledSchemaDeclaration): string =>
+    [
+        `declare module ${sourceStringLiteral(specifier)} {`,
+        ...renderSchemaDeclarations(file, "")
+            .slice(1)
+            .map((line) => (line.length === 0 ? line : `    ${line}`)),
+        "}",
+    ].join("\n");
 
 const renderResourceModule = (specifier: string): string =>
     [
@@ -264,9 +309,11 @@ const renderEnvModule = (assets: EnvAssetDeclarations, options: EnvModuleOptions
     const blocked = assets.blocked.map(renderBlockedAssetModule);
     const icons = assets.icons.map(renderIconModule);
     const resources = assets.resources.map(renderResourceModule);
+    const installedSchemas = (options.installedSchemas ?? []).map(renderInstalledSchemaModule);
     const references = (options.references ?? []).map((path) => `/// <reference path=${JSON.stringify(path)} />`);
+    const sections = [GTKX_ENV_MODULE_HEADER, ...references, ...blocked, ...icons, ...resources, ...installedSchemas];
 
-    return `${[GTKX_ENV_MODULE_HEADER, ...references, ...blocked, ...icons, ...resources].join("\n\n")}\n`;
+    return `${sections.join("\n\n")}\n`;
 };
 
-export { GTKX_SCHEMA_TYPES_HEADER, renderRuntimeModule, renderEnvModule, renderSchemaTypes };
+export { GTKX_SCHEMA_TYPES_HEADER, renderRuntimeModule, renderEnvModule, renderSchemaSourceModule, renderSchemaTypes };

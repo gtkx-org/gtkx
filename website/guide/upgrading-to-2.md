@@ -162,7 +162,7 @@ See [Test translations](/guide/internationalization#test-translations).
 
 ### Type settings schema imports
 
-Codegen, `gtkx dev` and `gtkx build` write the types of each GSettings schema beside it, as `<name>.gschema.d.xml.ts`, instead of declaring schemas in `node_modules/.gtkx/env.d.ts`. TypeScript reads these files only with [`allowArbitraryExtensions`](https://www.typescriptlang.org/tsconfig/#allowArbitraryExtensions), so enable it and keep the generated files out of version control:
+Codegen, `gtkx dev` and `gtkx build` write the types of each GSettings schema the project imports beside it, as `<name>.gschema.d.xml.ts`, instead of declaring schemas in `node_modules/.gtkx/env.d.ts`. TypeScript reads these files only with [`allowArbitraryExtensions`](https://www.typescriptlang.org/tsconfig/#allowArbitraryExtensions), so enable it and keep the generated files out of version control:
 
 ```json [tsconfig.json]
 {

@@ -121,7 +121,7 @@ export const Window = () => {
 
 ## System schemas
 
-Schema imports type only the schemas the project ships. To read a schema installed on the system, such as `org.gnome.desktop.interface` for the desktop's fonts and color scheme, describe the keys the app uses in an object that satisfies `SettingsSchema`:
+Schema imports type the schemas the project ships, and the installed schemas [`settingsSchemas`](/reference/@gtkx/config/index/type-aliases/Config#settingsschemas) lists, which you import as `gsettings:<id>`. To read a schema installed on the system, such as `org.gnome.desktop.interface` for the desktop's fonts and color scheme, describe the keys the app uses in an object that satisfies `SettingsSchema`:
 
 <<< @/figures/guide/native-state-system-appearance.tsx [src/components/system-appearance.tsx]
 

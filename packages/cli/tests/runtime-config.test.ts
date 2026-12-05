@@ -173,6 +173,43 @@ describe("runtime configuration", () => {
         }
     });
 
+    it("compiles the schemas that only tests import before Vitest starts its workers", async () => {
+        using project = createProject();
+        const schema = (id: string, value: string) =>
+            `<schemalist><schema id="${id}" path="/${id.replaceAll(".", "/")}/">
+                <key name="value" type="s"><default>'${value}'</default></key>
+            </schema></schemalist>`;
+        project.write("data/org.gtkx.example.gschema.xml", schema("org.gtkx.example", "app"));
+        project.write("tests/data/org.gtkx.example.fixture.gschema.xml", schema("org.gtkx.example.fixture", "fixture"));
+        project.write("src/index.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
+        project.write(
+            "tests/settings.test.ts",
+            'import schema from "./data/org.gtkx.example.fixture.gschema.xml";\nexport const id = schema.id;',
+        );
+        const server = await createServer({
+            configFile: false,
+            root: project.root,
+            plugins: gtkx(),
+            server: { middlewareMode: true, ws: false },
+            appType: "custom",
+        });
+        const value = (schemaId: string) =>
+            execFileSync("gsettings", ["get", schemaId, "value"], {
+                encoding: "utf8",
+                env: {
+                    ...process.env,
+                    GSETTINGS_SCHEMA_DIR: server.config.test?.env?.GSETTINGS_SCHEMA_DIR,
+                    GSETTINGS_BACKEND: "memory",
+                },
+            }).trim();
+        try {
+            expect(value("org.gtkx.example.fixture")).toBe("'fixture'");
+            expect(value("org.gtkx.example")).toBe("'app'");
+        } finally {
+            await server.close();
+        }
+    });
+
     it("retains imported schema dependencies across process restarts during invalid edits", () => {
         using project = createProject();
         project.write(

@@ -48,8 +48,11 @@ type UseBindSettingOptions<
     P extends keyof K & string,
     T extends Pick<GObject.Object, "__properties__" | "__type__">,
 > = {
-    /** Schema declaring the key, whose instance the nearest `SettingsProvider` for it supplies. */
-    schema: SettingsSchema<K>;
+    /**
+     * Schema declaring the key, whose instance the nearest `SettingsProvider` for it supplies. A relocatable schema's
+     * import, given without `at(path)`, binds the instance of the nearest provider for its id, whatever its path.
+     */
+    schema: SettingsSchema<K> | Omit<SettingsSchema<K>, "path">;
     /** Key of that schema to bind. */
     key: P;
     /** Object holding the property; nothing is bound while it is absent. */

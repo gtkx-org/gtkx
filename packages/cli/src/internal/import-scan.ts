@@ -126,14 +126,14 @@ const toSourceImports = (index: ScanIndex): SourceImport[] =>
         Object.entries(index).flatMap(([importer, sources]) => sources.map((source) => ({ importer, source }))),
     );
 
-const discoverProjectImports = (root: string): ProjectImports => {
+const discoverProjectImports = (root: string, dirs: readonly string[] = projectSourceDirs(root)): ProjectImports => {
     const path = scanCachePath(root);
     const cache = readCache(path);
     const index: ScanIndex = {};
     let isComplete = true;
     let isChanged = false;
 
-    for (const dir of projectSourceDirs(root)) {
+    for (const dir of dirs) {
         const previous = cache.dirs[dir];
         const scanned = scanSourceDir(dir, previous ?? {});
         Object.assign(index, scanned.index);

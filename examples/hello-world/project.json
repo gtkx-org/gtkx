@@ -10,7 +10,7 @@
             },
             "cache": true,
             "dependsOn": ["gtkx:bindings", "@gtkx/cli:build"],
-            "outputs": ["{projectRoot}/node_modules/.gtkx"],
+            "outputs": ["{projectRoot}/node_modules/.gtkx", "{projectRoot}/data/com.gtkx.hello-world.gschema.d.xml.ts"],
             "inputs": [
                 "default",
                 "^production",
@@ -59,6 +59,7 @@
             "inputs": [
                 "{workspaceRoot}/scripts/smoke-bun-deno.ts",
                 "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
+                "{projectRoot}/gtkx.schema-source.config.ts",
                 "sharedGlobals",
                 {
                     "runtime": "bun --version"

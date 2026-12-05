@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="com.gtkx.hello-world" path="/com/gtkx/hello-world/">
+    <key name="window-width" type="i">
+      <default>400</default>
+      <summary>Window width</summary>
+    </key>
+    <key name="window-height" type="i">
+      <default>300</default>
+      <summary>Window height</summary>
+    </key>
+  </schema>
+</schemalist>
