@@ -27,7 +27,7 @@ Add a `GtkDrawingArea` inside your application's JSX tree. Its `drawFunc` receiv
 
 Draw only inside this callback: do not update widget properties or React state from it. Keep the context local to the callback: GTKX releases it when the callback returns, and any later call on it throws.
 
-Changing `drawFunc` queues a repaint, including when a render supplies a new callback. If drawing data changes without replacing the callback, call `queueDraw()` on the area obtained through its `ref`. Use the callback's dimensions when drawing; `contentWidth` and `contentHeight` request a size, which can differ from the allocated space.
+If drawing data changes without replacing the callback, call `queueDraw()` on the area obtained through its `ref`. Use the callback's dimensions when drawing; `contentWidth` and `contentHeight` request a size, which can differ from the allocated space.
 
 ## Draw text
 
@@ -77,8 +77,6 @@ const writeSwatch = (path: string): void => {
     if (status !== Status.SUCCESS) throw new Error(statusToString(status));
 };
 ```
-
-`getData()` returns a copy of the image's pixels, including row padding. Editing that array does not change the surface; draw through its context to update it. Load a saved image with `ImageSurface.createFromPng(path)`.
 
 ## Release contexts you create
 

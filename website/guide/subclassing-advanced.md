@@ -19,13 +19,13 @@ As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is al
 
 ## Overriding an inherited property
 
-Use `GObject.ParamSpec.override("property-name", Source)` when explicitly redeclaring a property from a parent class or interface. `Source` can be its generated class, interface, or GType. Implemented interface properties are overridden automatically. Native reads and writes go through a getter and setter of the same camelCase name when the class defines them, as they do for declared properties.
+Use `GObject.ParamSpec.override("property-name", Source)` when explicitly redeclaring a property from a parent class or interface. Implemented interface properties are overridden automatically. Native reads and writes go through a getter and setter of the same camelCase name when the class defines them, as they do for declared properties.
 
 Some interface properties are read through a virtual function, such as `Gtk.Editable`'s `text`, which reads `vfuncGetText`. A write to such a property throws unless the class defines a getter and setter for it, because the virtual function would never see the written value.
 
 ## Class-level setup
 
-Use `classInit` for native operations that must run during type registration, and `cssName` to set a widget subclass's CSS name. `classInit` receives the generated class-struct wrapper, such as `Gtk.WidgetClass`, after GTKX installs the declared properties, signals and virtual functions. Its parameter is typed as `object`; annotate it with the class struct of the class you extend:
+Use `classInit` for native operations that must run during type registration, and `cssName` to set a widget subclass's CSS name. The parameter of `classInit` is typed as `object`; annotate it with the class struct of the class you extend:
 
 ```ts
 import * as Gtk from "@gtkx/gi/gtk";
@@ -42,11 +42,11 @@ const Waveform = registerClass(WaveformBase, {
 });
 ```
 
-This is type setup, not a component mount effect. If it throws, registration fails to return, but the native type remains registered and cannot be retried under the same name.
+This is type setup, not a component mount effect.
 
 ## Slots with no generated member
 
-Use [`callParent`](/reference/@gtkx/runtime/functions/callParent) when the virtual function has no generated member, including `vfuncDispose`. Pass the class whose override is running, the vfunc name, the instance, and its arguments. The same helper can chain interface slots that TypeScript cannot resolve through `super`.
+Use [`callParent`](/reference/@gtkx/runtime/functions/callParent) when the virtual function has no generated member, including `vfuncDispose`. The same helper can chain interface slots that TypeScript cannot resolve through `super`.
 
 ## Delegating `Gtk.Editable`
 
