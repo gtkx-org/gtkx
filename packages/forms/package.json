@@ -56,7 +56,7 @@
         "@gtkx/runtime": "workspace:^",
         "@types/react": "^19.3",
         "react": "^19.3",
-        "react-hook-form": "^7.92.0"
+        "react-hook-form": "^7.55"
     },
     "devDependencies": {
         "@gtkx/config": "workspace:*",

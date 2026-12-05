@@ -67,9 +67,9 @@
     "peerDependencies": {
         "@gtkx/runtime": "workspace:^",
         "@types/react": "^19.3",
-        "i18next": "^27.2.10",
+        "i18next": "^27",
         "react": "^19.3",
-        "react-i18next": "^18.0.2"
+        "react-i18next": "^18"
     },
     "devDependencies": {
         "@gtkx/config": "workspace:*",
