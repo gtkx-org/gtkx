@@ -8,6 +8,7 @@ import {
     setWrapper,
 } from "./native.js";
 import { type AnyClass, walkClassChain } from "@gtkx/utils";
+import { markAsUncloneable } from "node:worker_threads";
 import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
 import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
@@ -725,10 +726,15 @@ function getHandle(instance: object): ExternalObject<Handle> {
     return handle;
 }
 
-/** Associates a native handle with a wrapper instance. */
+/**
+ * Associates a native handle with a wrapper instance. The instance can no longer be posted to a worker or
+ * structured-cloned: `postMessage` throws a `DataCloneError` for it, as it does for other objects that wrap native
+ * resources.
+ */
 function setHandle(instance: object, handle: ExternalObject<Handle>): void {
     if (handleMap.get(instance) !== handle) {
         forgetFundamentalWrapper(instance);
+        markAsUncloneable(instance);
     }
     handleMap.set(instance, handle);
 }
