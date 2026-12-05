@@ -1,5 +1,7 @@
 import type * as Gio from "@gtkx/gi/gio";
 import { Variant, VariantType, type VariantValue } from "@gtkx/gi/glib";
+import { createLogger, type Logger } from "@gtkx/utils";
+import { future } from "virtual:gtkx-config";
 
 /** Maps each key of a GSettings schema to its kind: a GVariant type string, or `enum` or `flags`. */
 type SettingsSchemaKeys = Record<string, string>;
@@ -46,28 +48,51 @@ type SettingsSchema<
     values?: V;
 };
 
-type SettingAccessor<T = unknown> = {
-    get: (settings: Gio.Settings, key: string) => T;
-    set: (settings: Gio.Settings, key: string, value: T) => void;
+/** Key kinds whose values read as `V`, for the value types `tsc` can tell apart; any kind for other types. */
+type SettingKind<V> = [V] extends [boolean]
+    ? "b"
+    : [V] extends [bigint]
+      ? "x" | "t"
+      : [V] extends [number]
+        ? "y" | "n" | "q" | "i" | "u" | "h" | "d" | "enum" | "flags"
+        : [V] extends [string]
+          ? "s" | "o" | "g"
+          : [V] extends [readonly string[]]
+            ? "as" | "ao" | "ag"
+            : string;
+
+/**
+ * A schema whose every key `P` of `T` holds a value of type `T[P]`, for a component that is given the key, such as
+ * `SettingsSchemaOf<Record<P, boolean>>` for a row that renders any boolean key `P`. `tsc` checks the kind of the key
+ * a schema declares for a boolean, number, bigint, string or string array value.
+ */
+type SettingsSchemaOf<T extends object> = SettingsSchema<
+    NoInfer<{ [P in keyof T & string]: SettingKind<T[P & keyof T]> }>
+> & {
+    /** Value type of each key; declared for types only. */
+    readonly __values__?: T;
 };
 
-type ResolvedSettingAccessor<K extends SettingsSchemaKeys, P extends keyof K, V extends SettingsSchemaValues> = {
-    get: () => SettingValue<K, P, V>;
-    set: (value: SettingValue<K, P, V>) => void;
+type SettingAccessor<T = unknown> = {
+    get: (settings: Gio.Settings, key: string) => T;
+    set: (settings: Gio.Settings, key: string, value: T) => boolean;
 };
+
+type ResolvedSettingAccessor = {
+    get: () => unknown;
+    set: (value: unknown) => void;
+};
+
+const log: Logger = createLogger("react");
 
 const ACCESSORS: Record<string, SettingAccessor<number> | undefined> = {
     enum: {
         get: (settings: Gio.Settings, key: string) => settings.getEnum(key),
-        set: (settings: Gio.Settings, key: string, value: number) => {
-            settings.setEnum(key, value);
-        },
+        set: (settings: Gio.Settings, key: string, value: number) => settings.setEnum(key, value),
     },
     flags: {
         get: (settings: Gio.Settings, key: string) => settings.getFlags(key),
-        set: (settings: Gio.Settings, key: string, value: number) => {
-            settings.setFlags(key, value);
-        },
+        set: (settings: Gio.Settings, key: string, value: number) => settings.setFlags(key, value),
     },
 };
 
@@ -78,34 +103,57 @@ const defaultAccessor = (kind: string): SettingAccessor => {
 
     return {
         get: (settings: Gio.Settings, key: string) => settings.getValue(key).deepUnpack(),
-        set: (settings: Gio.Settings, key: string, value: unknown) => {
-            settings.setValue(key, new Variant(kind, value));
-        },
+        set: (settings: Gio.Settings, key: string, value: unknown) => settings.setValue(key, new Variant(kind, value)),
     };
 };
 
-const resolveSettingAccessor = <K extends SettingsSchemaKeys, P extends keyof K, V extends SettingsSchemaValues>(
-    settings: Gio.Settings,
-    schema: SettingsSchema<K, V>,
-    key: P & string,
-): ResolvedSettingAccessor<K, P, V> => {
+const getSettingKind = (schema: SettingsSchema, key: string): string => {
     const kind = schema.keys[key];
 
     if (kind === undefined) {
         throw new Error(`Key "${key}" is not defined in schema "${schema.id}"`);
     }
 
-    const accessor = (ACCESSORS[kind] ?? defaultAccessor(kind)) as SettingAccessor<SettingValue<K, P, V>>;
+    return kind;
+};
+
+const reportRefusedWrite = (schemaId: string, key: string): void => {
+    const message =
+        `GSettings refused the value written to key "${key}" of schema "${schemaId}": it is outside the ` +
+        "key's range, of another type than the installed key, or the key is not writable";
+
+    if (future.v3SettingWriteErrors) {
+        throw new Error(message);
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+        log.warn(`${message}. GTKX 3 will throw here; set future.v3SettingWriteErrors to throw now.`);
+    }
+};
+
+const resolveSettingAccessor = (
+    settings: Gio.Settings,
+    schemaId: string,
+    key: string,
+    kind: string,
+): ResolvedSettingAccessor => {
+    const accessor = (ACCESSORS[kind] ?? defaultAccessor(kind)) as SettingAccessor;
 
     return {
         get: accessor.get.bind(null, settings, key),
-        set: accessor.set.bind(null, settings, key),
+        set: (value) => {
+            if (!accessor.set(settings, key, value)) {
+                reportRefusedWrite(schemaId, key);
+            }
+        },
     };
 };
 
 export {
+    getSettingKind,
     resolveSettingAccessor,
     type SettingsSchemaKeys,
+    type SettingsSchemaOf,
     type SettingsSchemaValues,
     type SettingValue,
     type SettingsSchema,

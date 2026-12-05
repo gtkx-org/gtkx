@@ -2,9 +2,12 @@ import type { SettingValue } from "@gtkx/react/internal";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
-import { SettingsProvider, type SettingsSchema, useSetting } from "@gtkx/react";
-import { act, render, renderHook, waitFor } from "@gtkx/testing";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkSwitch } from "@gtkx/jsx/gtk";
+import { SettingsProvider, type SettingsSchema, type SettingsSchemaOf, useSetting } from "@gtkx/react";
+import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import schema, { com_gtkx_test_useSetting_profile as profile } from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
 import {
@@ -99,6 +102,113 @@ describe("useSetting", () => {
                 wrapper: settingsWrapper(profile.at("/com/gtkx/test/useSetting/profiles/b/")),
             }),
         ).rejects.toThrow(/at "\/com\/gtkx\/test\/useSetting\/profiles\/a\/"/);
+    });
+});
+
+describe("useSetting (setter identity)", () => {
+    it("keeps the setter's identity across renders", async () => {
+        const path = "/com/gtkx/test/useSetting/profiles/identity/";
+        await resetSettingsKey(SCHEMA_ID, "tags");
+        const { result, rerender } = await renderHook(
+            () => ({ tags: useSetting(schema, "tags"), title: useSetting(profile.at(path), "title") }),
+            { wrapper: settingsWrapper(schema, profile.at(path)) },
+        );
+        const [, setTags] = result.current.tags;
+        const [, setTitle] = result.current.title;
+
+        await act(() => {
+            setTags(["identity"]);
+        });
+        await waitFor(() => {
+            expect(result.current.tags[0]).toEqual(["identity"]);
+        });
+        await rerender();
+
+        expect(result.current.tags[1]).toBe(setTags);
+        expect(result.current.title[1]).toBe(setTitle);
+        await resetSettingsKey(SCHEMA_ID, "tags");
+    });
+});
+
+describe.skipIf(future.v3SettingWriteErrors)("useSetting (refused writes)", () => {
+    it("keeps the key's value when GSettings refuses a write", async () => {
+        await resetSettingsKey(SCHEMA_ID, "level");
+        const { result } = await renderSetting(schema, "level");
+
+        await act(() => {
+            result.current[1](11);
+        });
+
+        expect(result.current[0]).toBe(5);
+    });
+});
+
+describe.runIf(future.v3SettingWriteErrors)("useSetting (refused writes with future.v3SettingWriteErrors)", () => {
+    it("throws for a value outside the key's range", async () => {
+        await resetSettingsKey(SCHEMA_ID, "level");
+        const { result } = await renderSetting(schema, "level");
+
+        expect(() => {
+            result.current[1](11);
+        }).toThrow();
+        expect(result.current[0]).toBe(5);
+    });
+
+    it("throws for a value of another type than the installed key", async () => {
+        const mistyped = { id: SCHEMA_ID, path: null, keys: { retries: "i" } } as const satisfies SettingsSchema;
+        await resetSettingsKey(SCHEMA_ID, "retries");
+        const { result } = await renderSetting(mistyped, "retries");
+
+        expect(() => {
+            result.current[1](9);
+        }).toThrow();
+        expect(result.current[0]).toBe(3);
+    });
+});
+
+describe("useSetting (components generic over a key)", () => {
+    const SwitchSetting = <P extends string>({
+        schema: switchSchema,
+        settingKey,
+    }: {
+        schema: SettingsSchemaOf<Record<P, boolean>>;
+        settingKey: P;
+    }) => {
+        const [active, setActive] = useSetting(switchSchema, settingKey);
+
+        return <GtkSwitch active={active} onNotifyActive={setActive} />;
+    };
+
+    it("reads and writes a key a component receives with its schema", async () => {
+        await resetSettingsKey(SCHEMA_ID, "enabled");
+        const settingsRef = createRef<Gio.Settings>();
+        await render(
+            <SettingsProvider schema={schema} ref={settingsRef}>
+                <SwitchSetting schema={schema} settingKey="enabled" />
+            </SettingsProvider>,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.SWITCH));
+
+        expect(settingsRef.current?.getBoolean("enabled")).toBe(true);
+        await resetSettingsKey(SCHEMA_ID, "enabled");
+    });
+
+    it("accepts an object written by hand and rejects a key of another type", () => {
+        const handWritten = {
+            id: SCHEMA_ID,
+            path: null,
+            keys: { enabled: "b", count: "i" },
+        } as const satisfies SettingsSchema;
+        const usage = () => [
+            <SwitchSetting key="hand-written" schema={handWritten} settingKey="enabled" />,
+            // @ts-expect-error "count" holds a number
+            <SwitchSetting key="generated-count" schema={schema} settingKey="count" />,
+            // @ts-expect-error "count" holds a number
+            <SwitchSetting key="hand-written-count" schema={handWritten} settingKey="count" />,
+        ];
+
+        expectTypeOf(usage).toBeFunction();
     });
 });
 

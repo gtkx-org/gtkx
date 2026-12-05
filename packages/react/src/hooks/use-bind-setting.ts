@@ -1,5 +1,8 @@
-import type * as GObject from "@gtkx/gi/gobject";
+import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gio from "@gtkx/gi/gio";
+import { getInstanceType } from "@gtkx/runtime";
+import { propertyValueType, type WritableProperties } from "@gtkx/runtime/internal";
 import { kebabCase } from "@gtkx/utils";
 import { useLayoutEffect } from "react";
 import type { SettingsSchema, SettingsSchemaKeys } from "../utils/settings.js";
@@ -7,36 +10,96 @@ import { useSettingsScope } from "../components/settings-context.js";
 import { getPropertyName } from "../reconciler/metadata.js";
 import type { WritablePropertyName } from "./use-property.js";
 
+const NUMBER_KEY_TYPES = ["n", "q", "i", "u", "x", "t", "h", "d"] as const;
+
+type NumberKind = (typeof NUMBER_KEY_TYPES)[number];
+
+/**
+ * Key kinds GSettings binds to a property holding `V`, as far as TypeScript tells property types apart: a `number`
+ * may be a float, and an enum may be a flags type.
+ */
+type BindableKind<V> = [V] extends [boolean]
+    ? "b"
+    : [V] extends [bigint]
+      ? NumberKind
+      : [V] extends [number]
+        ? number extends V
+            ? NumberKind | "y"
+            : "s" | "as" | "enum" | "flags"
+        : [V] extends [string]
+          ? "s" | "ay" | "o" | "g" | "enum"
+          : [V] extends [readonly string[]]
+            ? "as" | "flags"
+            : never;
+
+/** camelCase names of the writable properties of `T` that GSettings can bind to a key of kind `S`. */
+type BindablePropertyName<
+    T extends Pick<GObject.Object, "__properties__" | "__type__">,
+    S extends string,
+> = string extends S
+    ? WritablePropertyName<T>
+    : {
+          [N in WritablePropertyName<T>]: S extends BindableKind<NonNullable<WritableProperties<T>[N]>> ? N : never;
+      }[WritablePropertyName<T>];
+
 /** Options for {@link useBindSetting}. */
 type UseBindSettingOptions<
     K extends SettingsSchemaKeys,
+    P extends keyof K & string,
     T extends Pick<GObject.Object, "__properties__" | "__type__">,
 > = {
     /** Schema declaring the key, whose instance the nearest `SettingsProvider` for it supplies. */
     schema: SettingsSchema<K>;
     /** Key of that schema to bind. */
-    key: keyof K & string;
+    key: P;
     /** Object holding the property; nothing is bound while it is absent. */
     object: T | null | undefined;
-    /** camelCase name of a writable property of the object to keep in sync with the key. */
-    property: WritablePropertyName<T>;
+    /** camelCase name of a writable property of the object, of a type GSettings can bind the key to. */
+    property: BindablePropertyName<T, K[P]>;
     /** Direction and conversion behavior of the bind; defaults to `Gio.SettingsBindFlags.DEFAULT`. */
     flags?: Gio.SettingsBindFlags;
 };
+
+const KEY_TYPES_BY_FUNDAMENTAL: ReadonlyMap<bigint, readonly string[]> = new Map<bigint, readonly string[]>([
+    [GObject.TYPE_BOOLEAN, ["b"]],
+    [GObject.TYPE_CHAR, ["y"]],
+    [GObject.TYPE_UCHAR, ["y"]],
+    [GObject.TYPE_INT, NUMBER_KEY_TYPES],
+    [GObject.TYPE_UINT, NUMBER_KEY_TYPES],
+    [GObject.TYPE_INT64, NUMBER_KEY_TYPES],
+    [GObject.TYPE_UINT64, NUMBER_KEY_TYPES],
+    [GObject.TYPE_DOUBLE, NUMBER_KEY_TYPES],
+    [GObject.TYPE_STRING, ["s", "ay", "o", "g"]],
+    [GObject.TYPE_ENUM, ["s"]],
+    [GObject.TYPE_FLAGS, ["as"]],
+]);
+
+const bindableKeyTypes = (valueType: bigint): readonly string[] =>
+    valueType === GLib.strvGetType()
+        ? ["as"]
+        : (KEY_TYPES_BY_FUNDAMENTAL.get(GObject.typeFundamental(valueType)) ?? []);
+
+const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindFlags): boolean =>
+    (flags & Gio.SettingsBindFlags.INVERT_BOOLEAN) === 0
+        ? bindableKeyTypes(valueType).includes(keyType)
+        : valueType === GObject.TYPE_BOOLEAN && keyType === "b";
 
 /**
  * Binds a GSettings key to a property of a GObject, keeping the two in sync until the component unmounts.
  * `property` is given in camelCase, and `flags` defaults to `Gio.SettingsBindFlags.DEFAULT`, a two-way bind.
  *
- * @throws When no `SettingsProvider` for the schema is rendered above.
+ * GSettings binds a key only to a property of a matching type: `b` to a boolean; `n`, `q`, `i`, `u`, `x`, `t`, `h`
+ * or `d` to an integer or a double; `y` to a char; `s`, `ay`, `o` or `g` to a string; `as` to a string array; `s` to
+ * an enum; and `as` to a flags type. It binds no key to a float property. `tsc` rejects the pairs it can tell apart.
+ *
+ * @throws When no `SettingsProvider` for the schema is rendered above, the object has no such property, or GSettings
+ * cannot bind the key to the property's type.
  */
-function useBindSetting<K extends SettingsSchemaKeys, T extends Pick<GObject.Object, "__properties__" | "__type__">>({
-    schema,
-    key,
-    object,
-    property,
-    flags = Gio.SettingsBindFlags.DEFAULT,
-}: UseBindSettingOptions<K, T>): void {
+function useBindSetting<
+    K extends SettingsSchemaKeys,
+    P extends keyof K & string,
+    T extends Pick<GObject.Object, "__properties__" | "__type__">,
+>({ schema, key, object, property, flags = Gio.SettingsBindFlags.DEFAULT }: UseBindSettingOptions<K, P, T>): void {
     const { settings } = useSettingsScope(schema);
 
     useLayoutEffect(() => {
@@ -47,6 +110,16 @@ function useBindSetting<K extends SettingsSchemaKeys, T extends Pick<GObject.Obj
         const propertyName = getPropertyName(object, property) ?? kebabCase(property);
         const holder: Pick<GObject.Object, "__properties__" | "__type__"> = object;
         const target = holder as GObject.Object;
+        const valueType = propertyValueType(getInstanceType(target), propertyName);
+        const keyType = settings.getValue(key).getTypeString();
+
+        if (!isBindable(valueType, keyType, flags)) {
+            throw new TypeError(
+                `GSettings cannot bind key "${key}" of type "${keyType}" to property "${propertyName}" of type ` +
+                    `${GObject.typeName(valueType) ?? String(valueType)}`,
+            );
+        }
+
         settings.bind(key, target, propertyName, flags);
 
         return () => {
