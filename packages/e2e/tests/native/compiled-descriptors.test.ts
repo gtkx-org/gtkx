@@ -61,6 +61,19 @@ test("one compiled descriptor serves fields, function signatures, and pointer va
     expect(call(readVariant, variantTarget, [source]).value).toBe(42);
 });
 
+test("buffer descriptors pass pointers as opaque handles and refuse addresses", () => {
+    const quark = t.bind(glib, "g_quark_from_string", [t.string()], t.uint32);
+    const name = t.bind(glib, "g_quark_to_string", [t.uint32], t.buffer);
+    const same = t.bind(glib, "g_str_equal", [t.buffer, t.buffer], t.boolean);
+    const directHash = t.bind(glib, "g_direct_hash", [t.buffer], t.uint32);
+    const gtkx = name(quark("gtkx"));
+
+    expect(typeof gtkx).toBe("object");
+    expect(same(gtkx, name(quark("gtkx")))).toBe(true);
+    expect(same(gtkx, name(quark("other")))).toBe(false);
+    expect(() => directHash(0x1234n)).toThrow();
+});
+
 test("compiled descriptor trees preserve their snapshot after JavaScript mutation", () => {
     const raw: Descriptor = {
         kind: "array",

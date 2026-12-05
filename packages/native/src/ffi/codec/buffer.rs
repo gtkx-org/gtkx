@@ -1,4 +1,5 @@
 use super::prelude::*;
+use crate::handle::Handle;
 
 #[derive(Debug, Clone, Copy)]
 pub struct BufferCodec;
@@ -9,22 +10,11 @@ impl Encoder for BufferCodec {
             return Ok(ffi::Stash::Ptr(view.ptr()));
         }
         match value.get_type()? {
-            ValueType::BigInt => {
-                let integer = value::read_napi::<BigInt>(value)?;
-                let (negative, word, lossless) = integer.get_u64();
-                anyhow::ensure!(
-                    !negative && lossless,
-                    "Pointer address exceeds the unsigned pointer range"
-                );
-                Ok(ffi::Stash::Ptr(usize::try_from(word)? as *mut c_void))
-            }
             ValueType::External => Ok(ffi::Stash::Ptr(value::opaque_ptr(value, "buffer")?)),
             ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
             other => {
                 bail_expected!(
-                    format!(
-                        "a bigint address, ArrayBufferView, native handle, or null, got {other:?}"
-                    ),
+                    format!("an ArrayBufferView, native handle, or null, got {other:?}"),
                     "buffer"
                 )
             }
@@ -73,7 +63,10 @@ impl Decoder for BufferCodec {
         if ptr.is_null() {
             return Ok(value::js_null(env)?);
         }
-        Ok(BigInt::from(ptr as u64).into_unknown(env)?)
+        Ok(value::handle_to_unknown(
+            env,
+            Handle::from_glib_borrow(ptr),
+        )?)
     }
 }
 

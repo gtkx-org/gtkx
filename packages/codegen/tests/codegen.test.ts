@@ -959,6 +959,7 @@ describe("generated bindings", () => {
             console.log(JSON.stringify({
                 same: same(probe, name(intern("probe"))),
                 other: same(probe, name(intern("other"))),
+                name: typeof probe,
                 forged: typeof forged,
                 address: "address" in Opaque,
                 hash: "hash" in Opaque,
@@ -974,6 +975,7 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({
             same: true,
             other: false,
+            name: "object",
             forged: "bigint",
             address: false,
             hash: false,

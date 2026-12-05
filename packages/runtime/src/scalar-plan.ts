@@ -550,7 +550,7 @@ const pointerValuePlan = (descriptor: Extract<Descriptor, { kind: "pointerValue"
     const signed = inner.abi.kind.startsWith("int") || inner.abi.kind === "bigint64";
     const bigint = inner.abi.kind === "bigint64" || inner.abi.kind === "biguint64";
     return {
-        abi: { kind: "buffer" },
+        abi: { kind: "biguint64", isDirectWord: true },
         encode(value) {
             const encoded = inner.encode(value);
             if (typeof encoded !== "number" && typeof encoded !== "bigint")
