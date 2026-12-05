@@ -99,7 +99,7 @@ const collectRefArg = (
     out: CollectedArgs,
 ): void => {
     if (descriptor.inout === true && !out.isFolded) {
-        inputs.push((wrappedValue as { value: unknown }).value);
+        inputs.push(fromNative(descriptor.innerDescriptor, (wrappedValue as { value: unknown }).value));
     }
 
     out.params.push({ value: wrappedValue, descriptor, argIndex: out.argIndex });

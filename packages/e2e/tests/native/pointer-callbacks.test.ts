@@ -978,6 +978,113 @@ test("a reference-counted boxed lent to a callback stays shared with its lender 
     expect(await didSettle(() => alive() === 0)).toBe(true);
 });
 
+class SharedBox {}
+
+const lentSharedBox = t.boxed("GtkxSharedBox", {
+    sharedLibrary: library,
+    getTypeFnName: "gtkx_shared_box_get_type",
+    isRefCounted: true,
+});
+const ownedSharedBox = t.boxed("GtkxSharedBox", {
+    ownership: "full",
+    sharedLibrary: library,
+    getTypeFnName: "gtkx_shared_box_get_type",
+    isRefCounted: true,
+    fallbackClass: () => SharedBox,
+});
+const newSharedBox = t.fn(library, "gtkx_shared_box_new", { args: [{ type: t.int32 }], returns: ownedSharedBox });
+const sharedBoxValue = t.bind(library, "gtkx_shared_box_value", [lentSharedBox], t.int32);
+const sharedBoxesAlive = t.bind(library, "gtkx_shared_boxes_alive", [], t.uint32);
+const fillBoxList = t.bind(library, "gtkx_shared_box_list_fill", [], t.void);
+const visitBoxList = t.fn(library, "gtkx_shared_box_list_visit", {
+    args: [{ type: t.callback([t.ref(ownedSharedBox, true), t.uint32], t.boolean, { scope: "call" }) }],
+    returns: t.void,
+});
+const boxListValue = t.bind(library, "gtkx_shared_box_list_value", [t.uint32], t.int32);
+const boxListRefCount = t.bind(library, "gtkx_shared_box_list_ref_count", [t.uint32], t.int32);
+const clearBoxList = t.bind(library, "gtkx_shared_box_list_clear", [], t.void);
+const boxListIndices = [0, 1, 2];
+
+test.each([
+    { action: "keeps", writeBack: (box: SharedBox) => box, expected: [0, 1, 2] },
+    {
+        action: "replaces",
+        writeBack: (box: SharedBox, index: number) => (index === 1 ? newSharedBox(10) : box),
+        expected: [0, 10, 2],
+    },
+    {
+        action: "removes",
+        writeBack: (box: SharedBox, index: number) => (index === 1 ? null : box),
+        expected: [0, -1, 2],
+    },
+])("an inout boxed callback $action the box it is handed", async ({ writeBack, expected }) => {
+    const seen: unknown[] = [];
+    const kept = expected.filter((value) => value !== -1).length;
+    fillBoxList();
+
+    try {
+        visitBoxList((box: SharedBox | null, index: number) => {
+            seen.push(box === null ? null : sharedBoxValue(getHandle(box)));
+            return [true, box === null ? null : writeBack(box, index)];
+        });
+        expect(seen).toEqual([0, 1, 2]);
+        expect([boxListValue(0), boxListValue(1), boxListValue(2)]).toEqual(expected);
+        expect(
+            await didSettle(
+                () =>
+                    sharedBoxesAlive() === kept &&
+                    boxListIndices.every((index) => boxListRefCount(index) === (expected[index] === -1 ? 0 : 1)),
+            ),
+        ).toBe(true);
+    } finally {
+        clearBoxList();
+    }
+
+    expect(await didSettle(() => sharedBoxesAlive() === 0)).toBe(true);
+});
+
+test("an inout object callback keeps, replaces or removes the object it is handed", async () => {
+    const visitHeld = t.fn(library, "gtkx_callback_object_visit_held", {
+        args: [{ type: t.callback([t.ref(t.object("full"), true)], t.void, { scope: "call" }) }],
+        returns: t.void,
+    });
+    const heldId = t.bind(library, "gtkx_callback_object_held_id", [], t.uint32);
+    const seen: unknown[] = [];
+    const original = (() => {
+        const object = new CallbackObject();
+        hold(getHandle(object));
+        return object.id;
+    })();
+
+    try {
+        visitHeld((object: CallbackObject | null) => {
+            seen.push(object?.id ?? null);
+            return object;
+        });
+        await drainGC();
+        expect(heldId()).toBe(original);
+        expect(wasFinalized(original)).toBe(false);
+
+        const replacement = (() => {
+            const object = new CallbackObject();
+            visitHeld(() => object);
+            return object.id;
+        })();
+        expect(heldId()).toBe(replacement);
+        expect(await didSettle(() => wasFinalized(original) === true)).toBe(true);
+
+        visitHeld((object: CallbackObject | null) => {
+            seen.push(object?.id ?? null);
+            return null;
+        });
+        expect(heldId()).toBe(0);
+        expect(await didSettle(() => wasFinalized(replacement) === true)).toBe(true);
+        expect(seen).toEqual([original, replacement]);
+    } finally {
+        release();
+    }
+});
+
 test("pointer-valued signals deliver both nonnull addresses and null", () => {
     const annotation = new Regress.AnnotationObject({});
     const pointers: (bigint | null)[] = [];

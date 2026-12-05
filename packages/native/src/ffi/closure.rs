@@ -884,6 +884,9 @@ unsafe fn read_callback_arg<'e>(
     .into_unknown(env)?)
 }
 
+/// Reads the value an inout slot holds when the callback starts. An object, boxed or fundamental
+/// instance arrives as a reference of its own, so the slot keeps the one its caller handed over
+/// until the write-back replaces it, and a callback that throws leaves the slot as it was.
 fn seed_ref<'e>(
     env: &'e Env,
     inner_ptr: *mut c_void,
@@ -894,6 +897,11 @@ fn seed_ref<'e>(
         return Ok(value::js_null(env)?);
     }
     let seeded = match inner_codec {
+        Codec::Object(_) | Codec::Boxed(_) | Codec::Fundamental(_) => {
+            // SAFETY: the C caller lends `inner_ptr` for the length of the call, and the slot
+            // holds null or an instance of the type the inner codec describes.
+            return unsafe { inner_codec.read(env, ReadCtx::slot(inner_ptr, "ref seed")) };
+        }
         Codec::Bytes(bytes_codec) if bytes_codec.length.is_none() => {
             unsafe { bytes_codec.read(env, ReadCtx::slot(inner_ptr, "ref seed")) }
                 .report_err("callback: failed to seed ref")

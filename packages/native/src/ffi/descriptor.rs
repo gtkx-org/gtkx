@@ -388,6 +388,11 @@ impl Descriptor {
                 abi_fields,
             } => Codec::Boxed(BoxedCodec {
                 ownership,
+                lending: if is_ref_counted.unwrap_or(false) || type_name == "GError" {
+                    Lending::Copy
+                } else {
+                    Lending::Borrow
+                },
                 type_name,
                 type_resolver,
                 type_source: if has_type_getter {
@@ -400,11 +405,6 @@ impl Descriptor {
                 size: size.map(|n| n as usize),
                 inline: is_inline,
                 value_safe: is_value_safe,
-                lending: if is_ref_counted.unwrap_or(false) {
-                    Lending::Reference
-                } else {
-                    Lending::Borrow
-                },
                 abi_fields: record_abi_fields(abi_fields, size, ownership, is_caller_allocated)?,
             }),
             Self::Struct {

@@ -174,7 +174,7 @@ Returned byte arrays are `Uint8Array`; byte inputs accept `Uint8Array`, `Uint8Cl
 
 ## Records passed to callbacks
 
-A record that a signal handler or callback receives stays valid until the handler returns. Reference-counted records, such as `WebKit.ScriptMessageReply`, are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes.
+A record that a signal handler or callback receives stays valid until the handler returns. Reference-counted records, such as `WebKit.ScriptMessageReply`, and `GLib.Error` are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes.
 
 ## Passing integers
 
