@@ -42,7 +42,7 @@
         "release": "node ../../scripts/release/publish-package.ts"
     },
     "dependencies": {
-        "@babel/helper-validator-identifier": "^8.0.6",
+        "@babel/helper-validator-identifier": "^8.1.5",
         "es-toolkit": "^1.53.2",
         "picocolors": "^1.1.1",
         "type-fest": "^6.0.3",

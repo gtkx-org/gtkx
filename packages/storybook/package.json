@@ -61,7 +61,7 @@
     "dependencies": {
         "@gtkx/components": "workspace:^",
         "@gtkx/utils": "workspace:^",
-        "storybook": "11.0.0"
+        "storybook": "11.0.1"
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:^",
