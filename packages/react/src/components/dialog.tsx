@@ -31,15 +31,13 @@ const CLOSING_ANSWERS = ["onClosed", "onResponse"];
 
 const isClosing = (props: Props): boolean => CLOSING_ANSWERS.some((name) => typeof props[name] === "function");
 
-const refusedCloseMessage = (dialog: Adw.Dialog, props: Props): string => {
-    const handlers = dialog instanceof Adw.AlertDialog ? "onClosed or onResponse" : "onClosed";
+const closingHandlers = (dialog: Adw.Dialog): string =>
+    dialog instanceof Adw.AlertDialog ? "onClosed or onResponse" : "onClosed";
 
-    return (
-        `${describeElement(dialog, props)} was asked to close (its close button or Escape), but nothing handles ` +
-        `${handlers}, so it stays open. Stop rendering it from onClosed, or set canClose={false} and handle ` +
-        "onCloseAttempt."
-    );
-};
+const refusedCloseMessage = (dialog: Adw.Dialog, props: Props): string =>
+    `${describeElement(dialog, props)} was asked to close (its close button or Escape), but nothing handles ` +
+    `${closingHandlers(dialog)}, so it stays open. Stop rendering it from onClosed, or set canClose={false} and ` +
+    "handle onCloseAttempt.";
 
 const useDialogCloseRequests = (_dialog: Adw.Dialog | null, props: Props): Props => ({
     ...props,
@@ -59,7 +57,7 @@ const useDialogCloseWarnings = (dialog: Adw.Dialog | null, props: Props): Props 
         dialog === null || parent?.getVisible() === false
             ? null
             : `${describeElement(dialog, props)} closed, but the app still renders it, so it cannot be shown again ` +
-              "until the app stops rendering it. Stop rendering it from onClosed.",
+              `until the app stops rendering it. Stop rendering it from ${closingHandlers(dialog)}.`,
     );
 
     return useDialogCloseRequests(dialog, props);
