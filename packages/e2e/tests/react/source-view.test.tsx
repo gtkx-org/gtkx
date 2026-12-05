@@ -298,6 +298,26 @@ describe("render - SourceView", () => {
         });
     });
 
+    describe("search", () => {
+        it("resolves forward and backward searches with whether they found a match", async () => {
+            const buffer = await renderSourceBuffer(<GtkSourceBuffer>alpha beta gamma</GtkSourceBuffer>);
+            const search = async (pattern: string): Promise<(string | false)[]> => {
+                const settings = GtkSource.SearchSettings.new();
+                settings.setSearchText(pattern);
+                const context = GtkSource.SearchContext.new(buffer, settings);
+                const forward = await context.forwardAsync(buffer.getStartIter());
+                const backward = await context.backwardAsync(buffer.getEndIter());
+
+                return [forward, backward].map(([found, matchStart, matchEnd]) =>
+                    found ? buffer.getText(matchStart, matchEnd, false) : false,
+                );
+            };
+
+            expect(await search("beta")).toEqual(["beta", "beta"]);
+            expect(await search("delta")).toEqual([false, false]);
+        });
+    });
+
     describe("quit", () => {
         it("releases a completion context before the buffer it completes when the app quits", async () => {
             const { stderr } = await promisify(execFile)(
