@@ -29,7 +29,7 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 <<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,24-54,117,139-140,142,151-153,158-174} [src/screens/notes-screen.tsx]
 
 - `allTags` collects the tags of every note once, sorted alphabetically.
-- `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The values are strings, so the drop-down shows them as labels without a `renderItem`. The tooltip says what the drop-down is for, since it shows only the current choice.
+- `TagFilter` renders a [`DropDown`](/guide/components#dropdown) from `@gtkx/components`. Its items are "All Notes" followed by each tag. The tooltip says what the drop-down is for, since it shows only the current choice.
 - `selectedTag` is what the user chose, and `tag` is what the list uses. When the chosen tag no longer exists, for example after you edit it out of the last note that had it, `tag` falls back to all notes, and passing it as `selectedId` moves the drop-down back to "All Notes".
 - The tag and the search apply together: a note shows when it has the tag and matches the query. The search indexes each note's whole text, front matter included, so searching for a tag name also finds its notes.
 - The drop-down renders only when some note has a tag, so a folder without front matter looks as before.

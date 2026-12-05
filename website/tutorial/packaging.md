@@ -47,7 +47,7 @@ The About dialog shows the icon and the version. `virtual:gtkx-config` is a modu
 
 <<< @/figures/tutorial/packaging/src/dialogs/about.tsx{4-5,14-15} [src/dialogs/about.tsx]
 
-`screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial/assets). Software centers download each one from its path under `screenshotBaseUrl`, which defaults to the project's GitHub or GitLab remote and default branch; Notes points at the copies in the GTKX repository. Push the screenshots before you publish a package.
+`screenshots` lists the PNGs in [`assets/`](https://github.com/gtkx-org/gtkx/tree/v2.1.0/tutorial/assets). Software centers download each one from its path under `screenshotBaseUrl`; Notes points at the copies in the GTKX repository. Push the screenshots before you publish a package.
 
 ## Build the packages
 
