@@ -45,6 +45,7 @@
             "@gtkx/react": ["./packages/react/src/index.ts"],
             "@gtkx/react/internal": ["./packages/react/src/internal.ts"],
             "@gtkx/react/config": ["./packages/react/src/config.ts"],
+            "@gtkx/react/register-elements": ["./packages/react/src/register-elements.ts"],
             "@gtkx/runtime": ["./packages/runtime/src/index.ts"],
             "@gtkx/runtime/internal": ["./packages/runtime/src/internal.ts"],
             "@gtkx/storybook": ["./packages/storybook/src/index.ts"],

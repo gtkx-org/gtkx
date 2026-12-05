@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { createProject, linkWorkspaceBindings } from "./project.js";
+import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import { invoke } from "./invoke.js";
 
 const MAX_BUNDLE_LINE_LENGTH = 500;
@@ -685,6 +685,22 @@ describe("gtkx build", () => {
             });
 
             expect(stderr).not.toMatch(/WARNING|CRITICAL/);
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("registers element behaviors from a module the entry imports before @gtkx/react", async () => {
+        using project = createProject({ elements: { behaviors: "./src/elements.ts" } });
+        writeBehaviorsApp(project, "(labels) => { process.stdout.write(labels); setTimeout(quit, 100); }");
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                timeout: 30_000,
+            });
+
+            expect(stdout).toBe("Mon,Tue");
         } finally {
             stopDisplay();
         }

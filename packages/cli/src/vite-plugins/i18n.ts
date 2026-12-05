@@ -1,6 +1,6 @@
 import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, ResolvedConfig, Rollup } from "vite";
-import { createConfigLoader } from "@gtkx/config/internal";
+import { createConfigLoader, GTKX_ELEMENTS_VIRTUAL_ID } from "@gtkx/config/internal";
 import { isPathWithin, logger, toPosixPath } from "@gtkx/utils";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -34,6 +34,7 @@ type I18nPluginOptions = {
 type I18nState = {
     entryPath: string;
     entryBootstrap: string;
+    elementsImport: string;
     bootstrapFileName: string;
     isBuild: boolean;
     entryLoadsRuntime: boolean;
@@ -120,6 +121,8 @@ const importSpecifier = (fromFileName: string, toFileName: string): string => {
     return path.startsWith(".") ? path : `./${path}`;
 };
 
+const importStatement = (specifier: string): string => `import ${JSON.stringify(specifier)}; `;
+
 const prependStatement = (code: string, statement: string): string => {
     const hashbang = HASHBANG.exec(code)?.[0] ?? "";
 
@@ -164,8 +167,9 @@ const applyResolvedConfig = async (
         ...(PROGRAM_NAME_PACKAGES.every((name) => hasPackage(projectRequire, name)) ? [PROGRAM_NAME_SPECIFIER] : []),
         ...(state.project === null ? [] : [BOOTSTRAP_SPECIFIER]),
     ]
-        .map((specifier) => `import ${JSON.stringify(specifier)}; `)
+        .map(importStatement)
         .join("");
+    state.elementsImport = application.elements === null ? "" : importStatement(GTKX_ELEMENTS_VIRTUAL_ID);
 };
 
 const buildCatalogs = (state: I18nState): void => {
@@ -271,6 +275,7 @@ const gtkxI18n = ({
     const state: I18nState = {
         entryPath,
         entryBootstrap: "",
+        elementsImport: "",
         bootstrapFileName: "",
         isBuild: false,
         entryLoadsRuntime: false,
@@ -332,11 +337,13 @@ const gtkxI18n = ({
                 return markLocaleUrl(code);
             }
 
-            if (state.isBuild || state.entryBootstrap.length === 0 || !isEntryModule(state, id)) {
+            const bootstrap = (state.isBuild ? "" : state.entryBootstrap) + state.elementsImport;
+
+            if (bootstrap.length === 0 || !isEntryModule(state, id)) {
                 return;
             }
 
-            return prependStatement(code, state.entryBootstrap);
+            return prependStatement(code, bootstrap);
         },
 
         renderChunk(code, chunk) {

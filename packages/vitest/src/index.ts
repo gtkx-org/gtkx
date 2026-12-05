@@ -1,6 +1,7 @@
 import type { Plugin } from "vitest/config";
 import { assertSupportedNodeVersion, createConfigLoader } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
+import { fileURLToPath } from "node:url";
 import { type HeadlessOptions, resolveHeadlessExecutables, STATIC_HEADLESS_ENV } from "./headless-display.ts";
 import { reapStaleHeadlessDisplaysAtStartup } from "./reap-headless-displays.ts";
 
@@ -22,6 +23,8 @@ const SHARED_WORKER_MESSAGE = [
     "Remove `isolate: false` from the Vitest configuration and `--no-isolate` from the command line.",
 ].join("\n");
 
+const ELEMENTS_SETUP_PATH = fileURLToPath(new URL("elements-setup.js", import.meta.url));
+
 const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => {
     const url = new URL("worker-preload.js", import.meta.url);
 
@@ -35,7 +38,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
 /**
  * Vitest plugin that runs each test worker against its own isolated headless
  * Wayland display. It configures the forks pool, injects the worker preload and
- * setup files, and sets the environment needed for headless GTK4 rendering.
+ * setup files, and sets the environment needed for headless GTK4 rendering. Its
+ * setup file registers the element behaviors that `elements.behaviors` names
+ * before each test file loads.
  *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
@@ -69,6 +74,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
                 test: {
                     globals: true,
                     execArgv: ["--disable-sigusr1", "--import", headlessPreloadSpecifier(headlessOptions)],
+                    setupFiles: [ELEMENTS_SETUP_PATH],
                     testTimeout: config.test?.testTimeout ?? DEFAULT_TIMEOUT,
                     hookTimeout: config.test?.hookTimeout ?? DEFAULT_TIMEOUT,
                     pool: "forks",

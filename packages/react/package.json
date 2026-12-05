@@ -55,6 +55,12 @@
             "import": "./dist/program-name.js",
             "require": null,
             "default": "./dist/program-name.js"
+        },
+        "./register-elements": {
+            "types": "./dist/register-elements.d.ts",
+            "import": "./dist/register-elements.js",
+            "require": null,
+            "default": "./dist/register-elements.js"
         }
     },
     "sideEffects": [

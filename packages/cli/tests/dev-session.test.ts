@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync }
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProject, linkWorkspaceBindings } from "./project.js";
+import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import { invoke, withSession, withMcpClient, callTool, writeWidgetApp, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
@@ -124,6 +124,14 @@ describe("gtkx dev sessions", () => {
             "fr.po",
             "org.gtkx.example.pot",
         ]);
+    });
+
+    it("registers element behaviors from a module the entry imports before @gtkx/react", async () => {
+        using project = createProject({ elements: { behaviors: "./src/elements.ts" } });
+        const readyPath = join(project.root, "ready.txt");
+        writeBehaviorsApp(project, `(labels) => writeFileSync(${JSON.stringify(readyPath)}, labels)`);
+        await withSession("dev", project.root, readyPath, () => Promise.resolve());
+        expect(readFileSync(readyPath, "utf8")).toBe("Mon,Tue");
     });
 
     it("translates the messages of a workspace package and extracts them again when it is saved in dev", async () => {
