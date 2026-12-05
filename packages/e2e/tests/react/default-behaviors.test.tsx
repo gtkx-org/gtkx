@@ -1,6 +1,11 @@
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
+import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -24,6 +29,8 @@ import {
     AdwSplitButton,
     AdwStatusPage,
     AdwTabOverview,
+    AdwTabPage,
+    AdwTabView,
     AdwToastOverlay,
     AdwToggle,
     AdwToggleGroup,
@@ -40,16 +47,20 @@ import {
     GtkColumnView,
     GtkColumnViewColumn,
     GtkCustomSorter,
+    GtkDrawingArea,
     GtkDropTarget,
+    GtkEventControllerKey,
     GtkExpander,
     GtkFlowBox,
     GtkFlowBoxChild,
     GtkFrame,
     GtkGraphicsOffload,
+    GtkIMMulticontext,
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
     GtkListView,
+    GtkMediaFile,
     GtkMenuButton,
     GtkNoSelection,
     GtkPopover,
@@ -61,12 +72,13 @@ import {
     GtkStringList,
     GtkTextView,
     GtkTreeExpander,
+    GtkVideo,
     GtkViewport,
     GtkWindowHandle,
 } from "@gtkx/jsx/gtk";
 import { typeFromName } from "@gtkx/runtime";
-import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, Suspense, use } from "react";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ItemFactory } from "../helpers/list-view-render.js";
 
@@ -449,5 +461,156 @@ describe("default slots and non-widget children", () => {
         );
         expect(await screen.findByText("Copy selection")).toBeVisible();
         expect(screen.getByText("Editing")).toBeVisible();
+    });
+});
+
+describe("relations GTK sets through a method", () => {
+    it("gives a key controller the input method placed in it, with the controller's widget as its client", async () => {
+        const controller = createRef<Gtk.EventControllerKey>();
+        const inputMethod = createRef<Gtk.IMMulticontext>();
+        const preeditChanges = vi.fn();
+        const settings = Gtk.Settings.getDefault();
+        const imModule = settings?.gtkImModule ?? null;
+        onTestFinished(() => {
+            if (settings) settings.gtkImModule = imModule;
+        });
+        const field = (input: "none" | "keys" | "input method") => (
+            <GtkDrawingArea
+                focusable
+                contentWidth={40}
+                contentHeight={20}
+                controllers={
+                    input !== "none" && (
+                        <GtkEventControllerKey ref={controller}>
+                            {input === "input method" && (
+                                <GtkIMMulticontext ref={inputMethod} onPreeditChanged={preeditChanges} />
+                            )}
+                        </GtkEventControllerKey>
+                    )
+                }
+            />
+        );
+        const { rerender } = await render(field("none"));
+        await rerender(field("input method"));
+        expect(controller.current?.getImContext()).toBe(inputMethod.current);
+        await act(() => {
+            if (settings) settings.gtkImModule = "gtk-im-context-simple";
+        });
+        expect(preeditChanges).toHaveBeenCalled();
+        await rerender(field("keys"));
+        expect(controller.current?.getImContext()).toBeNull();
+    });
+
+    it("drives the entry a search bar names, and stops once the prop is removed", async () => {
+        const bar = createRef<Gtk.SearchBar>();
+        const entry = createRef<Gtk.SearchEntry>();
+        const Search = ({ isConnected }: { isConnected: boolean }) => {
+            const [shown, setShown] = useState<Gtk.SearchEntry | null>(null);
+
+            return (
+                <GtkSearchBar ref={bar} entry={isConnected ? shown : undefined}>
+                    <GtkBox>
+                        <GtkSearchEntry
+                            ref={(instance) => {
+                                entry.current = instance;
+                                setShown(instance);
+                            }}
+                        />
+                    </GtkBox>
+                </GtkSearchBar>
+            );
+        };
+        const stopSearch = async (): Promise<boolean | undefined> => {
+            await act(() => {
+                bar.current?.setSearchMode(true);
+                entry.current?.emit("stop-search");
+            });
+
+            return bar.current?.getSearchMode();
+        };
+        const { rerender } = await render(<Search isConnected />);
+        expect(await stopSearch()).toBe(false);
+        await rerender(<Search isConnected={false} />);
+        expect(await stopSearch()).toBe(true);
+    });
+
+    it("selects the tab page rendered selected and reports the pages the view selects", async () => {
+        const view = createRef<Adw.TabView>();
+        const selectedTitle = () => view.current?.getSelectedPage()?.getTitle();
+        let select: (path: string | undefined) => void = () => undefined;
+        const Documents = ({ paths }: { paths: string[] }) => {
+            const [active, setActive] = useState<string | undefined>(paths.at(-1));
+            select = setActive;
+
+            return (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkLabel label={`Active: ${active ?? "none"}`} />
+                    <AdwTabView ref={view} vexpand>
+                        {paths.map((path) => (
+                            <AdwTabPage
+                                key={path}
+                                title={path}
+                                selected={active === undefined ? undefined : path === active}
+                                onNotifySelected={(selected) => {
+                                    if (selected) setActive(path);
+                                }}
+                            >
+                                <GtkLabel label={path} />
+                            </AdwTabPage>
+                        ))}
+                    </AdwTabView>
+                </GtkBox>
+            );
+        };
+        const { rerender } = await render(<Documents paths={["a.ts", "b.ts"]} />);
+        expect(selectedTitle()).toBe("b.ts");
+        await act(() => {
+            select("a.ts");
+        });
+        expect(selectedTitle()).toBe("a.ts");
+        await rerender(<Documents paths={["a.ts", "b.ts", "c.ts"]} />);
+        expect(selectedTitle()).toBe("a.ts");
+        await act(() => {
+            const page = view.current?.getNthPage(2);
+            if (page) view.current?.setSelectedPage(page);
+        });
+        expect(screen.getByText("Active: c.ts")).toBeVisible();
+        await act(() => {
+            select(undefined);
+        });
+        expect(selectedTitle()).toBe("c.ts");
+    });
+
+    it("plays a media file element and builds a new one for a file with another URI", async () => {
+        const video = createRef<Gtk.Video>();
+        const fixture = fileURLToPath(new URL("../fixtures/silent.webm", import.meta.url));
+        const directory = mkdtempSync(join(tmpdir(), "gtkx-media-file-"));
+        onTestFinished(() => {
+            rmSync(directory, { recursive: true });
+        });
+        const copy = join(directory, "copy.webm");
+        copyFileSync(fixture, copy);
+        const preview = (path: string, playing: boolean) => (
+            <GtkVideo
+                ref={video}
+                vexpand
+                mediaStream={<GtkMediaFile muted playing={playing} file={Gio.File.newForPath(path)} />}
+            />
+        );
+        const { rerender } = await render(preview(fixture, true));
+        const first = video.current?.getMediaStream();
+        expect(first).toBeInstanceOf(Gtk.MediaFile);
+        expect(first instanceof Gtk.MediaFile && first.getFile()?.getPath()).toBe(fixture);
+        expect(first?.getMuted()).toBe(true);
+        expect(first?.getPlaying()).toBe(true);
+        await rerender(preview(fixture, false));
+        expect(video.current?.getMediaStream()).toBe(first);
+        expect(first?.getPlaying()).toBe(false);
+        await rerender(preview(copy, true));
+        const second = video.current?.getMediaStream();
+        expect(second instanceof Gtk.MediaFile && second.getFile()?.getPath()).toBe(copy);
+        expect(second?.getMuted()).toBe(true);
+        expect(second?.getPlaying()).toBe(true);
+        expect(first instanceof Gtk.MediaFile && first.getFile()).toBeNull();
     });
 });

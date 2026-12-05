@@ -62,7 +62,20 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     ...forTypes(SINGLE_CHILD_TYPES, SINGLE_CHILD_CONFIG),
     GtkSearchBar: {
         ...SINGLE_CHILD_CONFIG,
+        props: internal("GtkSearchBarProps"),
         component: internal("createSearchBarComponent"),
+    },
+    GtkEventControllerKey: {
+        acceptedChildTypes: ["GtkIMContext"],
+        props: internal("GtkEventControllerKeyProps"),
+    },
+    GtkMediaFile: {
+        component: internal("createMediaFileComponent"),
+        props: {
+            ...internal("GtkMediaFileElementProps"),
+            composition: "factory",
+            constructOnly: ["file", "inputStream"],
+        },
     },
     GtkHeaderBar: {
         props: internal("GtkHeaderBarProps"),
