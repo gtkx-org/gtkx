@@ -1,9 +1,11 @@
 import type { Plugin, Rollup } from "vite";
-import { type NodePath, parseSync, type Scope, traverse } from "@babel/core";
+import { type NodePath, parseSync, traverse } from "@babel/core";
 import { isBuiltin } from "node:module";
 import { posix, relative } from "node:path";
 
 type BindingKind = "factory" | "module" | "require";
+
+type Scope = NodePath["scope"];
 
 type ResolvedBinding = NonNullable<ReturnType<Scope["getBinding"]>>;
 
@@ -36,7 +38,7 @@ const importedName = (path: NodePath): string | null => {
 const importKind = (path: NodePath): BindingKind | null => {
     const declaration = path.parentPath;
 
-    if (!declaration.isImportDeclaration() || !MODULE_BUILTINS.has(declaration.node.source.value)) {
+    if (!declaration?.isImportDeclaration() || !MODULE_BUILTINS.has(declaration.node.source.value)) {
         return null;
     }
 
@@ -82,7 +84,7 @@ const bindingKind = (binding: ResolvedBinding, seen: Set<ResolvedBinding>): Bind
 
     const initializer = binding.path.get("init");
 
-    return initializer.node === null ? null : expressionKind(initializer, next);
+    return initializer.isExpression() ? expressionKind(initializer, next) : null;
 };
 
 const nameKind = (scope: Scope, name: string, seen: Set<ResolvedBinding>): BindingKind | null => {
@@ -212,6 +214,7 @@ const scanChunk = (chunk: Chunk): Scan => {
         babelrc: false,
         configFile: false,
         filename: chunk.fileName,
+        parserOpts: { createImportExpressions: true },
         sourceType: "module",
     });
 

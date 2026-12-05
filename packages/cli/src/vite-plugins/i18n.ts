@@ -164,7 +164,7 @@ const applyResolvedConfig = async (
         ...(PROGRAM_NAME_PACKAGES.every((name) => hasPackage(projectRequire, name)) ? [PROGRAM_NAME_SPECIFIER] : []),
         ...(state.project === null ? [] : [BOOTSTRAP_SPECIFIER]),
     ]
-        .map((specifier) => `import ${JSON.stringify(specifier)};\n`)
+        .map((specifier) => `import ${JSON.stringify(specifier)}; `)
         .join("");
 };
 
@@ -336,7 +336,7 @@ const gtkxI18n = ({
                 return;
             }
 
-            return state.entryBootstrap + code;
+            return prependStatement(code, state.entryBootstrap);
         },
 
         renderChunk(code, chunk) {

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { format } from "oxfmt";
 import { describe, expect, it } from "vitest";
@@ -178,6 +178,99 @@ describe("gtkx codegen", () => {
         );
         writeTest("second");
         expect(await runTests()).toEqual(["passed"]);
+    });
+
+    it("compiles the components of an app and its workspace packages in tests, but not the test files", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const app = join(project.root, "workspace/apps/notes");
+        project.write(
+            "workspace/apps/notes/package.json",
+            JSON.stringify({ name: "notes", version: "1.0.0", type: "module", dependencies: { "@studio/kit": "*" } }),
+        );
+        project.write(
+            "workspace/apps/notes/gtkx.config.ts",
+            `export default ${JSON.stringify({ applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } })};`,
+        );
+        project.write(
+            "workspace/apps/notes/src/reading.tsx",
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            export const Reading = ({ source, width = 12 }: { source: { read: () => string }; width?: number }) => (
+                <GtkLabel label={source.read()} widthChars={width} />
+            );`,
+        );
+        project.write(
+            "workspace/packages/kit/package.json",
+            JSON.stringify({
+                name: "@studio/kit",
+                type: "module",
+                exports: "./src/badge.tsx",
+                peerDependencies: { "@gtkx/react": "*" },
+            }),
+        );
+        project.write(
+            "workspace/packages/kit/src/badge.tsx",
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            export const Badge = ({ source }: { source: { read: () => string } }) => <GtkLabel label={source.read()} />;`,
+        );
+        mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
+        symlinkSync("../../packages/kit", join(project.root, "workspace/node_modules/@studio/kit"), "dir");
+        const writeMemoTest = (name: string, component: string, specifier: string) =>
+            project.write(
+                `workspace/apps/notes/tests/${name}.test.tsx`,
+                `import { render, screen } from "@gtkx/testing";
+                import { expect, test } from "vitest";
+                import { ${component} } from "${specifier}";
+                test("keeps the first reading after a rerender", async () => {
+                    let value = "first";
+                    const source = { read: () => value };
+                    const { rerender } = await render(<${component} source={source} />);
+                    value = "second";
+                    await rerender(<${component} source={source} />);
+                    expect(await screen.findByText("first")).toBeTruthy();
+                });`,
+            );
+        writeMemoTest("reading", "Reading", "../src/reading.tsx");
+        writeMemoTest("badge", "Badge", "@studio/kit");
+        project.write(
+            "workspace/apps/notes/tests/closure.test.tsx",
+            `import type * as Gtk from "@gtkx/gi/gtk";
+            import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { render } from "@gtkx/testing";
+            import { expect, test } from "vitest";
+            test("keeps a ref callback's closure over a test-local variable", async () => {
+                let label: Gtk.Label | null = null;
+                const Probe = () => (
+                    <GtkLabel
+                        label="probe"
+                        ref={(widget) => {
+                            label = widget;
+                        }}
+                    />
+                );
+                await render(<Probe />);
+                expect(label).not.toBeNull();
+            });`,
+        );
+        project.write(
+            "workspace/apps/notes/vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
+        );
+        const runner = await createVitest({
+            root: app,
+            config: join(app, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(
+                Object.fromEntries(results.testModules.map((module) => [basename(module.moduleId), module.state()])),
+            ).toEqual({ "badge.test.tsx": "passed", "closure.test.tsx": "passed", "reading.test.tsx": "passed" });
+        } finally {
+            await runner.close();
+        }
     });
 
     it("keeps the agent rules in step with the generated reference", async () => {

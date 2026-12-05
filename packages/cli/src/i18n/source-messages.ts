@@ -1,5 +1,5 @@
 import type { ExtractedKey, ExtractedKeysMap, Logger, Plugin } from "i18next-cli";
-import { type NodePath, parseSync as parseBabelSync, type Scope, traverse, types } from "@babel/core";
+import { type NodePath, parseSync as parseBabelSync, traverse, types } from "@babel/core";
 import { isPathWithin, toPosixPath } from "@gtkx/utils";
 import { type GetTextTranslation, type GetTextTranslationRecord, po } from "gettext-parser";
 import { runExtractor } from "i18next-cli";
@@ -87,6 +87,7 @@ type ImportedBinding = {
 type TranslationHookBinding = { call: types.CallExpression; isCanonical: boolean };
 type TranslationMemberExpression = types.MemberExpression | types.OptionalMemberExpression;
 type TranslationExpression = types.CallExpression | types.JSXOpeningElement;
+type Scope = NodePath["scope"];
 type ResolvedBinding = NonNullable<ReturnType<Scope["getBinding"]>>;
 type LocatableNode = { loc?: { start: SourcePoint } | null | undefined };
 
@@ -635,7 +636,7 @@ const importedBinding = (binding: ResolvedBinding | undefined): ImportedBinding 
     const path = binding.path;
     const declaration = path.parentPath;
 
-    if (!declaration.isImportDeclaration() || declaration.node.importKind === "type") {
+    if (!declaration?.isImportDeclaration() || declaration.node.importKind === "type") {
         return null;
     }
 
@@ -766,7 +767,7 @@ const constantVariableDeclarator = (binding: ResolvedBinding): NodePath<types.Va
     const path = binding.path;
     const declaration = path.parentPath;
 
-    if (!path.isVariableDeclarator() || !declaration.isVariableDeclaration() || declaration.node.kind !== "const") {
+    if (!path.isVariableDeclarator() || !declaration?.isVariableDeclaration() || declaration.node.kind !== "const") {
         return null;
     }
 
@@ -1214,7 +1215,7 @@ const assertUnsupportedTranslationTag = (tagPath: NodePath<types.TaggedTemplateE
 };
 
 const registerUnrecognizedElementMasks = (
-    elementPath: NodePath,
+    elementPath: NodePath<types.JSXOpeningElement>,
     name: NodePath<types.JSXIdentifier>,
     references: TranslationReferences,
 ): void => {

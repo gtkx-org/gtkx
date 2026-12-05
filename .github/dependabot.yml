@@ -4,6 +4,15 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    ignore:
+      # TODO: Keep Babel at 7 until the React Compiler supports Babel 8.
+      # https://github.com/gtkx-org/gtkx/issues/1336
+      - dependency-name: "@babel/core"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "@babel/preset-typescript"
+        update-types:
+          - "version-update:semver-major"
     groups:
       workspace-minor-and-patch:
         patterns:
