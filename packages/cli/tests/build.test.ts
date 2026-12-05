@@ -16,12 +16,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import { invoke } from "./invoke.js";
 
 const MAX_BUNDLE_LINE_LENGTH = 500;
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+});
 
 describe("gtkx build", () => {
     it("builds a project and protects files outside the requested output directory", async () => {
@@ -280,7 +284,7 @@ describe("gtkx build", () => {
         expect(JSON.parse(result.stdout)).toEqual({ calls: ["large"], actions: ["open", "size"] });
     });
 
-    it("keeps settings schema summaries readable in a production bundle", async () => {
+    it("opens a production bundle's settings schemas without changing the environment, summaries readable", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
         project.write(
             "data/org.gtkx.example.gschema.xml",
@@ -296,19 +300,27 @@ describe("gtkx build", () => {
         );
         project.write(
             "src/index.ts",
-            `import { SettingsSchemaSource } from "@gtkx/gi/gio";
+            `import { Settings } from "@gtkx/gi/gio";
             import schema from "../data/org.gtkx.example.gschema.xml";
-            const key = SettingsSchemaSource.getDefault()?.lookup(schema.id, true)?.getKey("font");
-            process.stdout.write(JSON.stringify([key?.getSummary(), key?.getDescription()]));`,
+            const settingsSchema = schema.source.lookup(schema.id, true);
+            const key = settingsSchema.getKey("font");
+            const font = new Settings({ settingsSchema }).getString("font");
+            const environment = process.env.GSETTINGS_SCHEMA_DIR ?? null;
+            process.stdout.write(JSON.stringify([environment, font, key.getSummary(), key.getDescription()]));`,
         );
 
         await invoke(["build", "--cwd", project.root]);
         const result = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
-            env: { ...process.env, GSETTINGS_BACKEND: "memory" },
+            env: { ...process.env, GSETTINGS_SCHEMA_DIR: undefined, GSETTINGS_BACKEND: "memory" },
             timeout: 30_000,
         });
 
-        expect(JSON.parse(result.stdout)).toEqual(["Editor font", "The font used to show documents"]);
+        expect(JSON.parse(result.stdout)).toEqual([
+            null,
+            "Monospace 12",
+            "Editor font",
+            "The font used to show documents",
+        ]);
     });
 
     it("bundles and packages the GSettings schemas of a workspace package the application uses", async () => {
@@ -344,10 +356,9 @@ describe("gtkx build", () => {
         );
         project.write(
             "workspace/apps/recipes/src/index.ts",
-            `import { SettingsSchemaSource } from "@gtkx/gi/gio";
-            import { settings } from "@studio/ui";
-            const key = SettingsSchemaSource.getDefault()?.lookup(settings.id, true)?.getKey("show-ratings");
-            process.stdout.write(String(key?.getSummary()));`,
+            `import { settings } from "@studio/ui";
+            const key = settings.source.lookup(settings.id, true).getKey("show-ratings");
+            process.stdout.write(String(key.getSummary()));`,
         );
         project.write(
             "workspace/packages/ui/package.json",
@@ -808,7 +819,7 @@ describe("gtkx build", () => {
         expect(await typecheck()).toMatch(/^src\/logo\.ts\(1,25\): error TS2307: [^\n]*\n$/);
     });
 
-    it("types GSettings schema imports, symlinked ones included, from declarations generated beside each schema", async () => {
+    it("types the GSettings schemas the project imports, symlinked ones included, from declarations beside each", async () => {
         using project = createProject();
         const writeTsconfig = (compilerOptions: Record<string, unknown>) =>
             project.write(
@@ -839,10 +850,21 @@ describe("gtkx build", () => {
         };
         writeTsconfig({ allowArbitraryExtensions: true });
         project.write("data/org.gtkx.example.gschema.xml", schema("org.gtkx.example"));
-        project.write("tests/fixtures/org.gtkx.example.gschema.xml", schema("org.gtkx.example.fixture"));
+        project.write("tests/fixtures/org.gtkx.example.fixture.gschema.xml", schema("org.gtkx.example.fixture"));
         project.write("data/retired/org.gtkx.retired.gschema.xml", schema("org.gtkx.retired"));
         project.write("data/retired/org.gtkx.custom.gschema.d.xml.ts", "export {};\n");
         project.write("shared/org.gtkx.linked.gschema.xml", schema("org.gtkx.linked"));
+        project.write("unpacked/org.gtkx.example.gschema.xml", schema("org.gtkx.example"));
+        project.write(
+            "reference/org.gnome.desktop.interface.gschema.xml",
+            `<schemalist>
+                <schema id="org.gnome.desktop.interface" path="/org/gnome/desktop/interface/">
+                    <key name="toolbar-style" enum="org.gnome.desktop.GDesktopToolbarStyle">
+                        <default>'both-horiz'</default>
+                    </key>
+                </schema>
+            </schemalist>`,
+        );
         symlinkSync("../shared/org.gtkx.linked.gschema.xml", join(project.root, "data/org.gtkx.linked.gschema.xml"));
         project.write(
             "src/linked.ts",
@@ -855,26 +877,123 @@ describe("gtkx build", () => {
             export const id: "org.gtkx.example" = schema.id;
             export const preview: "b" = schema.keys.preview;`,
         );
+        project.write("src/retired.ts", 'export { default } from "../data/retired/org.gtkx.retired.gschema.xml";');
         project.write(
             "tests/fixture.ts",
-            `import schema from "./fixtures/org.gtkx.example.gschema.xml";
+            `import schema from "./fixtures/org.gtkx.example.fixture.gschema.xml";
             export const id: "org.gtkx.example.fixture" = schema.id;`,
         );
 
         expect(await invoke(["codegen", "--cwd", project.root])).not.toContain("allowArbitraryExtensions");
         expect(existsSync(declarations("data/retired/org.gtkx.retired.gschema.xml"))).toBe(true);
+        expect(existsSync(declarations("unpacked/org.gtkx.example.gschema.xml"))).toBe(false);
+        expect(existsSync(declarations("reference/org.gnome.desktop.interface.gschema.xml"))).toBe(false);
         expect(await typecheck()).toBe("");
 
         project.write("src/typo.ts", 'export { default } from "../dta/org.gtkx.example.gschema.xml";');
         expect(await typecheck()).toMatch(/^src\/typo\.ts\(1,25\): error TS2307: [^\n]*\n$/);
 
         unlinkSync(join(project.root, "src/typo.ts"));
-        unlinkSync(join(project.root, "data/retired/org.gtkx.retired.gschema.xml"));
+        unlinkSync(join(project.root, "src/retired.ts"));
         writeTsconfig({});
         expect(await invoke(["codegen", "--cwd", project.root])).toContain("allowArbitraryExtensions");
         expect(existsSync(declarations("data/retired/org.gtkx.retired.gschema.xml"))).toBe(false);
         expect(existsSync(join(project.root, "data/retired/org.gtkx.custom.gschema.d.xml.ts"))).toBe(true);
         expect(existsSync(declarations("data/org.gtkx.example.gschema.xml"))).toBe(true);
+    });
+
+    it("types and bundles the installed GSettings schemas settingsSchemas lists, without a copy of them", async () => {
+        using project = createProject({ settingsSchemas: ["org.gtkx.desktop.interface"] });
+        using system = mkdtempDisposableSync(join(tmpdir(), "gtkx-system-schemas-"));
+        linkWorkspaceBindings(project.root);
+        writeFileSync(
+            join(system.path, "org.gtkx.desktop.gschema.xml"),
+            `<schemalist>
+                <schema id="org.gtkx.desktop.interface" path="/org/gtkx/desktop/interface/">
+                    <key name="color-scheme" enum="org.gtkx.desktop.ColorScheme"><default>'prefer-light'</default></key>
+                    <key name="font-name" type="s"><default>'Sans 10'</default></key>
+                </schema>
+                <schema id="org.gtkx.desktop.unrelated" path="/org/gtkx/desktop/unrelated/">
+                    <key name="mode" type="s"><default>'none'</default></key>
+                </schema>
+            </schemalist>`,
+        );
+        writeFileSync(
+            join(system.path, "org.gtkx.desktop.enums.xml"),
+            `<schemalist>
+                <enum id="org.gtkx.desktop.ColorScheme">
+                    <value nick="default" value="0"/>
+                    <value nick="prefer-dark" value="1"/>
+                    <value nick="prefer-light" value="2"/>
+                </enum>
+            </schemalist>`,
+        );
+        await promisify(execFile)("glib-compile-schemas", [system.path]);
+        vi.stubEnv("GSETTINGS_SCHEMA_DIR", system.path);
+        project.write(
+            "tsconfig.json",
+            JSON.stringify({
+                compilerOptions: { module: "NodeNext", strict: true, types: [], noEmit: true },
+                files: ["node_modules/.gtkx/env.d.ts"],
+                include: ["types"],
+            }),
+        );
+        project.write(
+            "types/desktop.ts",
+            `import desktop from "gsettings:org.gtkx.desktop.interface";
+            export const kind: "enum" = desktop.keys["color-scheme"];
+            export const preferDark: 1 = desktop.values["color-scheme"]["prefer-dark"];`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { Settings } from "@gtkx/gi/gio";
+            import desktop from "gsettings:org.gtkx.desktop.interface";
+            const scheme = new Settings({ schemaId: desktop.id }).getEnum("color-scheme");
+            process.stdout.write(JSON.stringify([scheme, desktop.values["color-scheme"]["prefer-light"]]));`,
+        );
+        const tsc = fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url));
+        const typecheck = async () => {
+            try {
+                await promisify(execFile)(tsc, ["-p", ".", "--pretty", "false"], {
+                    cwd: project.root,
+                    timeout: 180_000,
+                });
+                return "";
+            } catch (error) {
+                return String((error as { stdout?: unknown }).stdout);
+            }
+        };
+
+        await invoke(["codegen", "--cwd", project.root]);
+        expect(await typecheck()).toBe("");
+        project.write(
+            "types/missing.ts",
+            'import desktop from "gsettings:org.gtkx.desktop.interface";\nexport const kind = desktop.keys.missing;',
+        );
+        expect(await typecheck()).toMatch(/^types\/missing\.ts\(2,34\): error TS2339: [^\n]*\n$/);
+
+        await invoke(["build", "--cwd", project.root]);
+        const result = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+            env: { ...process.env, GSETTINGS_BACKEND: "memory" },
+            timeout: 30_000,
+        });
+        expect(JSON.parse(result.stdout)).toEqual([2, 2]);
+        expect(
+            readdirSync(join(project.root, "dist")).filter(
+                (name) => name.endsWith(".gschema.xml") || name === "gschemas.compiled",
+            ),
+        ).toEqual([]);
+
+        project.write(
+            "gtkx.config.ts",
+            `export default ${JSON.stringify({
+                applicationId: "org.gtkx.example",
+                codegen: false,
+                agents: { reference: false, rules: false },
+                settingsSchemas: ["org.gtkx.desktop.missing"],
+            })};`,
+        );
+        await expect(invoke(["codegen", "--cwd", project.root])).rejects.toThrow();
     });
 
     it("types identical copies of a GSettings schema and rejects differing copies", async () => {

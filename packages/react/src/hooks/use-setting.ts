@@ -28,9 +28,10 @@ function useSetting<T extends object, P extends keyof T & string>(
 ): [T[P], (value: T[P]) => void];
 /**
  * Reads and writes a single key of a GSettings schema, re-rendering when the stored value changes.
- * The instance comes from the nearest `SettingsProvider` rendered above for the same schema. The value has the key's
- * unpacked GVariant type, such as a `number` for `i` and a `bigint` for `x`, or a `number` for a key declared with
- * `enum` or `flags`.
+ * The instance comes from the nearest `SettingsProvider` rendered above for the same schema and path. A relocatable
+ * schema's import, given without `at(path)`, reads from the nearest provider for its id, whatever its path. The value
+ * has the key's unpacked GVariant type, such as a `number` for `i` and a `bigint` for `x`, or a `number` for a key
+ * declared with `enum` or `flags`.
  *
  * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
  * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX
@@ -43,8 +44,11 @@ function useSetting<
     K extends SettingsSchemaKeys,
     P extends keyof K,
     V extends SettingsSchemaValues = Record<never, never>,
->(schema: SettingsSchema<K, V>, key: P & string): [SettingValue<K, P, V>, (value: SettingValue<K, P, V>) => void];
-function useSetting(schema: SettingsSchema, key: string): [unknown, (value: unknown) => void] {
+>(
+    schema: SettingsSchema<K, V> | Omit<SettingsSchema<K, V>, "path">,
+    key: P & string,
+): [SettingValue<K, P, V>, (value: SettingValue<K, P, V>) => void];
+function useSetting(schema: Omit<SettingsSchema, "path">, key: string): [unknown, (value: unknown) => void] {
     const { settings, store } = useSettingsScope(schema);
     const kind = getSettingKind(schema, key);
     const accessor = useMemo(

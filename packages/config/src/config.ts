@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { configError, isRecord } from "./config-error.ts";
 import { type DeployOptions, deploySchema } from "./deploy.ts";
-import { girLibrary, text } from "./schema-text.ts";
+import { girLibrary, text, textList } from "./schema-text.ts";
 import { resolveUserEventSignals } from "./user-event-signals.ts";
 
 /** Object form of the `reactCompiler` config key, forwarded to `babel-plugin-react-compiler`. */
@@ -54,6 +54,19 @@ type Config = {
      * `gobject-introspection-1.0`
      */
     girPath?: string[] | undefined;
+    /**
+     * Ids of GSettings schemas installed on the system, such as `org.gnome.desktop.interface`, to type for import as
+     * `gsettings:<id>`. Codegen reads each from the first schema directory GLib searches that declares it. The import
+     * has the shape of a project schema import; the build bundles only that description, and the app reads the
+     * installed schema at runtime.
+     *
+     * @defaultValue None: only the schemas the project ships are typed
+     * @example
+     * ```ts
+     * settingsSchemas: ["org.gnome.desktop.interface"],
+     * ```
+     */
+    settingsSchemas?: string[] | undefined;
     /**
      * GApplication identifier, such as `com.example.Tasks`. Required to run, build or deploy the project as an
      * application; a package that is not an application, such as a component library, leaves it out.
@@ -480,6 +493,7 @@ const deprecationsSchema = z.strictObject({
 const configSchema = z.strictObject({
     libraries: librariesSchema.optional(),
     girPath: z.array(z.string(), { error: "must be an array of strings if provided" }).optional(),
+    settingsSchemas: textList("schema id", "must be an array of schema ids if provided").optional(),
     applicationId: applicationIdSchema.optional(),
     reactCompiler: reactCompilerSchema.optional(),
     codegen: z.boolean({ error: "must be a boolean" }).optional(),

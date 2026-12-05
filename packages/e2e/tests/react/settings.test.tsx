@@ -1,4 +1,8 @@
 import type { SettingValue } from "@gtkx/react/internal";
+import { execFileSync } from "node:child_process";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
@@ -410,6 +414,29 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         await unmount();
         expect(isWatched(secondProvided)).toBe(false);
     });
+
+    it("reads a relocatable schema's import from the nearest provider for its id", async () => {
+        const outerPath = "/com/gtkx/test/useSetting/nearest/outer/";
+        const innerPath = "/com/gtkx/test/useSetting/nearest/inner/";
+        const outer = await renderSettings(profile.id, outerPath);
+        const inner = await renderSettings(profile.id, innerPath);
+        outer.setString("title", "outer");
+        inner.setString("title", "inner");
+
+        const { result } = await renderHook(
+            () => ({ nearest: useSetting(profile, "title"), outer: useSetting(profile.at(outerPath), "title") }),
+            { wrapper: settingsWrapper(profile.at(outerPath), profile.at(innerPath)) },
+        );
+
+        expectTypeOf(result.current.nearest[0]).toEqualTypeOf<string>();
+        expect(result.current.nearest[0]).toBe("inner");
+        expect(result.current.outer[0]).toBe("outer");
+        await act(() => {
+            result.current.nearest[1]("written");
+        });
+        expect(inner.getString("title")).toBe("written");
+        expect(outer.getString("title")).toBe("outer");
+    });
 });
 
 describe("useSetting (hand-written schema objects)", () => {
@@ -610,6 +637,33 @@ describe("useSetting (variant types: invalid input)", () => {
         const untyped: SettingsSchema = schema;
 
         await expect(renderSetting(untyped, "missing")).rejects.toThrow();
+    });
+});
+
+describe("SettingsProvider (schema sources)", () => {
+    it("looks the schema up in the source the schema object carries", async () => {
+        using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
+        writeFileSync(
+            join(dir.path, "com.gtkx.test.source.gschema.xml"),
+            `<schemalist>
+                <schema id="com.gtkx.test.source" path="/com/gtkx/test/source/">
+                    <key name="label" type="s"><default>'from the source'</default></key>
+                </schema>
+            </schemalist>`,
+        );
+        execFileSync("glib-compile-schemas", [dir.path]);
+        const sourced = {
+            id: "com.gtkx.test.source",
+            path: null,
+            keys: { label: "s" },
+            source: Gio.SettingsSchemaSource.newFromDirectory(dir.path, Gio.SettingsSchemaSource.getDefault(), true),
+        } as const satisfies SettingsSchema;
+
+        const { result } = await renderHook(() => useSetting(sourced, "label"), {
+            wrapper: settingsWrapper(sourced),
+        });
+
+        expect(result.current[0]).toBe("from the source");
     });
 });
 

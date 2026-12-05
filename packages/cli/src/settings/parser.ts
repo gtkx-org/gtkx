@@ -22,15 +22,14 @@ type ParsedSchemaFile = {
 };
 
 type RawNode = Record<string, unknown>;
-type SchemaDefinition = ParsedSchema & { extendsId: string | null };
 type RawKey = Omit<ParsedKey, "values"> & { values: string | string[] | null };
-type RawSchema = Omit<SchemaDefinition, "keys"> & { keys: RawKey[] };
+type RawSchema = Omit<ParsedSchema, "keys"> & { extendsId: string | null; keys: RawKey[] };
 type RawEnum = { id: string; kind: "enum" | "flags"; values: Record<string, number> };
 type RawSchemaFile = { fileName: string; schemas: RawSchema[]; enums: RawEnum[] };
 
 type MergeContext = {
-    byId: Map<string, SchemaDefinition>;
-    merged: Map<string, ParsedKey>;
+    byId: Map<string, RawSchema>;
+    merged: Map<string, RawKey>;
     visited: Set<string>;
 };
 
@@ -169,7 +168,7 @@ const parseRawSchema = (schema: RawNode, fileName: string): RawSchema => {
     };
 };
 
-const collectInheritedKeys = (context: MergeContext, current: SchemaDefinition): void => {
+const collectInheritedKeys = (context: MergeContext, current: RawSchema): void => {
     if (context.visited.has(current.id)) {
         throw new Error(`GSettings schema inheritance contains a cycle at ${current.id}`);
     }
@@ -191,7 +190,7 @@ const collectInheritedKeys = (context: MergeContext, current: SchemaDefinition):
     }
 };
 
-const mergeInheritedKeys = (schema: SchemaDefinition, byId: Map<string, SchemaDefinition>): ParsedKey[] => {
+const mergeInheritedKeys = (schema: RawSchema, byId: Map<string, RawSchema>): RawKey[] => {
     const context: MergeContext = { byId, merged: new Map(), visited: new Set() };
     collectInheritedKeys(context, schema);
 
@@ -235,20 +234,16 @@ const createSchemaResolver = (files: RawSchemaFile[]): ((file: RawSchemaFile) =>
     const enums = new Map(
         files.flatMap((file) => file.enums.map(({ id, kind, values }) => [`${kind}:${id}`, values] as const)),
     );
-    const resolveSchema = (schema: RawSchema): SchemaDefinition => ({
-        ...schema,
-        keys: schema.keys.map((key) => resolveKeyValues(key, enums)),
-    });
-    const byId = new Map(files.flatMap((file) => file.schemas.map((schema) => [schema.id, resolveSchema(schema)])));
+    const byId = new Map(files.flatMap((file) => file.schemas.map((schema) => [schema.id, schema])));
 
     return (file) => ({
         fileName: file.fileName,
         schemas: file.schemas.map((schema) => ({
             id: schema.id,
             path: schema.path,
-            keys: mergeInheritedKeys(resolveSchema(schema), byId),
+            keys: mergeInheritedKeys(schema, byId).map((key) => resolveKeyValues(key, enums)),
         })),
     });
 };
 
-export { parseSchemaFile, createSchemaResolver, type ParsedSchema, type ParsedSchemaFile };
+export { parseSchemaFile, createSchemaResolver, type ParsedSchema, type ParsedSchemaFile, type RawSchemaFile };

@@ -72,12 +72,14 @@ const createSettingsStore = (settings: Gio.Settings): SettingsStore => {
     };
 };
 
-const describeSchema = (schema: Pick<SettingsSchema, "id" | "path">): string =>
-    schema.path === null ? `"${schema.id}"` : `"${schema.id}" at "${schema.path}"`;
+type SchemaSelector = Pick<SettingsSchema, "id"> & Partial<Pick<SettingsSchema, "path">>;
 
-const useSettingsScope = (schema: Pick<SettingsSchema, "id" | "path">): SettingsScope => {
+const describeSchema = (schema: SchemaSelector): string =>
+    schema.path == null ? `"${schema.id}"` : `"${schema.id}" at "${schema.path}"`;
+
+const useSettingsScope = (schema: SchemaSelector): SettingsScope => {
     for (let scope = use(SettingsContext); scope !== null; scope = scope.parent) {
-        if (scope.id === schema.id && scope.path === schema.path) {
+        if (scope.id === schema.id && (schema.path === undefined || scope.path === schema.path)) {
             return scope;
         }
     }

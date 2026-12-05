@@ -81,7 +81,7 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
     const { cwd } = options;
     const { config, configFile, isApplication, translationDomain } = options.resolved;
     await syncI18n(cwd, translationDomain, options.shouldPreserveI18nMetadata);
-    const { schemaFiles } = emitSchemaEnv(cwd);
+    const { schemaFiles } = emitSchemaEnv(cwd, config.settingsSchemas ?? []);
 
     if (schemaFiles.length > 0) {
         warnMissingSchemaTypesOption(cwd);

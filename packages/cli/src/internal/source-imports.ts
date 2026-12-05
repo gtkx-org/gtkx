@@ -78,6 +78,14 @@ const projectSourceDirs = (root: string, packages: readonly string[] = sourcePac
     ...new Set([root, ...packages].map(sourceDirFor)),
 ];
 
+/**
+ * Lists the directories whose modules import the project's assets and schemas: the application at `root` as a whole,
+ * its tests included, then the source directories of the workspace packages it uses from source.
+ */
+const projectImportDirs = (root: string): string[] => [
+    ...new Set([root, ...sourcePackageRoots(root).map(sourceDirFor)]),
+];
+
 const discoverSourceFilesIn = (dirs: readonly string[]): string[] =>
     sortStringsBy([...new Set(dirs.flatMap(discoverSourceFiles))], (path) => path);
 
@@ -199,6 +207,7 @@ export {
     importsIn,
     parseRuntimeImportsIn,
     PROJECT_FILE_EXCLUDES,
+    projectImportDirs,
     projectSourceDirs,
     readSource,
     SOURCE_ID_RE,

@@ -5,7 +5,8 @@ import { type SettingsSchema, useBindSetting } from "@gtkx/react";
 import { act, render, renderHook, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { renderHookWithSettings, resetSettingsKey } from "../helpers/settings.js";
+import { com_gtkx_test_useSetting_profile as profile } from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
+import { renderHookWithSettings, renderSettings, resetSettingsKey, settingsWrapper } from "../helpers/settings.js";
 
 const SCHEMA_ID = "com.gtkx.test.useSetting";
 
@@ -170,6 +171,27 @@ describe("useBindSetting", () => {
                 useBindSetting({ schema: SCHEMA, key: "enabled", object: ref.current, property: "active" });
             }),
         ).rejects.toThrow(/No SettingsProvider for schema "com.gtkx.test.useSetting"/);
+    });
+
+    it("binds a relocatable schema's import to the instance of the nearest provider for its id", async () => {
+        const path = "/com/gtkx/test/useSetting/nearest/bound/";
+        const settings = await renderSettings(profile.id, path);
+        settings.setString("title", "bound");
+        const ref = createRef<Gtk.Label>();
+        await render(<GtkLabel ref={ref} />);
+        const label = ref.current;
+        if (label === null) {
+            throw new Error("Label did not mount");
+        }
+
+        await renderHook(
+            () => {
+                useBindSetting({ schema: profile, key: "title", object: label, property: "label" });
+            },
+            { wrapper: settingsWrapper(profile.at(path)) },
+        );
+
+        expect(label.getLabel()).toBe("bound");
     });
 
     it("accepts only the object's writable property names", () => {

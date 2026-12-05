@@ -1,13 +1,14 @@
-import type { ModuleNode, Plugin, ResolvedConfig, Rollup, ViteDevServer } from "vite";
+import type { ConfigLoader } from "@gtkx/config";
+import type { ModuleNode, Plugin, ResolvedConfig, Rolldown, ViteDevServer } from "vite";
 import { error, errorMessage, info } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import type { AssetEmitter } from "./asset-emitter.js";
-import { outputRootUrlExpression, prependBanner } from "../internal/banner.js";
 import { createRetainedStagingDir, type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { COMPILED_SCHEMAS_FILENAME, compileSchemas } from "../settings/compile.js";
-import { renderRuntimeModule } from "../settings/render.js";
+import { INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
+import { renderRuntimeModule, renderSchemaSourceModule } from "../settings/render.js";
 import {
     emitSchemaEnv,
     prependSchemaDir,
@@ -22,32 +23,29 @@ import { createVirtualNamespace } from "./virtual-module.js";
 type PluginState = {
     schemaDir: RetainedStagingDir;
     rootDir: string;
+    settingsSchemas: readonly string[];
     isBuild: boolean;
     schemaEnvTimer: ReturnType<typeof setTimeout> | null;
     trackedSchemas: Map<string, string>;
     buildSchemas: Set<string>;
+    compiledReferenceId: string | null;
 };
 
 type SchemaResolveContext = Parameters<typeof resolveToVirtual>[0];
 type SchemaResolveRequest = Parameters<typeof resolveToVirtual>[1];
 
 const VIRTUAL_PREFIX = "\0gtkx-settings:";
+const VIRTUAL_SOURCE = "\0gtkx-settings-source";
+const VIRTUAL_INSTALLED_PREFIX = "\0gtkx-settings-installed:";
 const SCHEMA_STAGING_PREFIX = "schemas";
 const SOURCE_MODULE_RE = /\.(?:[jt]sx?|m[jt]s)$/;
 const SCHEMA_ID_RE = /\.gschema\.xml$/;
 const SCHEMA_ENV_DEBOUNCE_MS = 50;
 const VIRTUAL_ID_RE = new RegExp(`^${VIRTUAL_PREFIX}`);
+const VIRTUAL_SOURCE_RE = new RegExp(`^${VIRTUAL_SOURCE}$`);
+const VIRTUAL_INSTALLED_RE = new RegExp(`^${VIRTUAL_INSTALLED_PREFIX}`);
+const INSTALLED_SCHEMA_RE = new RegExp(`^${INSTALLED_SCHEMA_PREFIX}`);
 const { isVirtual, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
-
-const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string =>
-    [
-        "globalThis.process.env.GSETTINGS_SCHEMA_DIR = [",
-        `    ${outputRootUrlExpression(chunk)},`,
-        "    globalThis.process.env.GSETTINGS_SCHEMA_DIR,",
-        "]",
-        "    .filter(Boolean)",
-        '    .join(":");',
-    ].join("\n");
 
 const ensureSchemaDir = (state: PluginState): string => {
     const existing = state.schemaDir.getPath();
@@ -72,7 +70,7 @@ const compileSchemaDir = (state: PluginState): void => {
 
 const syncSchemaEnv = (state: PluginState): void => {
     try {
-        emitSchemaEnv(state.rootDir);
+        emitSchemaEnv(state.rootDir, state.settingsSchemas);
     } catch (error_) {
         error(`Failed to generate GSettings schema types: ${errorMessage(error_)}`);
     }
@@ -96,9 +94,14 @@ const scheduleSchemaEnvSync = (state: PluginState): void => {
     }, SCHEMA_ENV_DEBOUNCE_MS);
 };
 
-const applyResolvedConfig = (state: PluginState, config: ResolvedConfig): void => {
+const applyResolvedConfig = async (
+    state: PluginState,
+    config: ResolvedConfig,
+    loadConfig: ConfigLoader,
+): Promise<void> => {
     state.isBuild = config.command === "build";
     state.rootDir = config.root;
+    state.settingsSchemas = (await loadConfig.load(config.root)).config.settingsSchemas ?? [];
     syncSchemaEnv(state);
 };
 
@@ -119,7 +122,25 @@ const registerSchemaForMode = (state: PluginState, filePath: string, id: string)
     info(`Compiled GSettings schema: ${fileName}`);
 };
 
-const loadSchemaModule = (state: PluginState, id: string): string | undefined => {
+const loadSchemaSourceModule = (ctx: Pick<Rolldown.PluginContext, "emitFile">, state: PluginState): string => {
+    state.compiledReferenceId ??= ctx.emitFile({ type: "asset", fileName: COMPILED_SCHEMAS_FILENAME, source: "" });
+
+    return renderSchemaSourceModule(state.compiledReferenceId);
+};
+
+const loadSchemaModule = (
+    ctx: Pick<Rolldown.PluginContext, "emitFile">,
+    state: PluginState,
+    id: string,
+): string | undefined => {
+    if (id === VIRTUAL_SOURCE) {
+        return loadSchemaSourceModule(ctx, state);
+    }
+
+    if (id.startsWith(VIRTUAL_INSTALLED_PREFIX)) {
+        return renderRuntimeModule(readInstalledSchema(id.slice(VIRTUAL_INSTALLED_PREFIX.length)));
+    }
+
     if (!isVirtual(id)) {
         return undefined;
     }
@@ -128,7 +149,7 @@ const loadSchemaModule = (state: PluginState, id: string): string | undefined =>
     registerSchemaForMode(state, filePath, id);
     const parsed = readProjectSchema(state.rootDir, filePath);
 
-    return renderRuntimeModule(parsed);
+    return renderRuntimeModule(parsed, state.isBuild ? VIRTUAL_SOURCE : undefined);
 };
 
 const compileBuildSchemas = (schemaFiles: string[]): Buffer =>
@@ -152,6 +173,14 @@ const resolveSchemaId = async (
     ctx: SchemaResolveContext,
     request: SchemaResolveRequest,
 ): Promise<string | undefined> => {
+    if (request.source === VIRTUAL_SOURCE) {
+        return VIRTUAL_SOURCE;
+    }
+
+    if (request.source.startsWith(INSTALLED_SCHEMA_PREFIX)) {
+        return `${VIRTUAL_INSTALLED_PREFIX}${request.source.slice(INSTALLED_SCHEMA_PREFIX.length)}`;
+    }
+
     if (!request.source.endsWith(SCHEMA_SUFFIX)) {
         return;
     }
@@ -189,22 +218,28 @@ const emitBuildSchemas = (
         buildManifest.schemas = schemas;
     }
 
-    if (schemaFiles.length === 0) {
-        return;
-    }
-
-    const compiled = compileBuildSchemas(schemaFiles);
-
-    ctx.emitFile({
-        type: "asset",
-        fileName: COMPILED_SCHEMAS_FILENAME,
-        source: compiled,
-    });
-
     for (const filePath of schemaFiles) {
         ctx.emitFile({ type: "asset", fileName: basename(filePath), source: readFileSync(filePath) });
     }
+};
 
+const fillCompiledSchemas = (
+    ctx: Pick<Rolldown.PluginContext, "getFileName">,
+    bundle: Rolldown.OutputBundle,
+    state: PluginState,
+): void => {
+    if (state.compiledReferenceId === null) {
+        return;
+    }
+
+    const output = bundle[ctx.getFileName(state.compiledReferenceId)];
+
+    if (output?.type !== "asset") {
+        throw new Error(`Cannot find the emitted ${COMPILED_SCHEMAS_FILENAME} asset`);
+    }
+
+    const schemaFiles = uniqueSchemaFiles([...state.buildSchemas]);
+    output.source = compileBuildSchemas(schemaFiles);
     info(`Compiled ${String(schemaFiles.length)} GSettings schema(s)`);
 };
 
@@ -254,16 +289,19 @@ const watchSchemaFiles = (state: PluginState, server: ViteDevServer): void => {
 };
 
 function gtkxSettings(
+    loadConfig: ConfigLoader,
     buildManifest?: BuildManifestCollector,
     schemaDir: RetainedStagingDir = createRetainedStagingDir(SCHEMA_STAGING_PREFIX),
 ): Plugin {
     const state: PluginState = {
         schemaDir,
         rootDir: process.cwd(),
+        settingsSchemas: [],
         isBuild: false,
         schemaEnvTimer: null,
         trackedSchemas: new Map(),
         buildSchemas: new Set(),
+        compiledReferenceId: null,
     };
 
     return {
@@ -271,23 +309,15 @@ function gtkxSettings(
         enforce: "pre",
 
         configResolved(config) {
-            applyResolvedConfig(state, config);
+            return applyResolvedConfig(state, config, loadConfig);
         },
 
         configureServer(server) {
             watchSchemaFiles(state, server);
         },
 
-        outputOptions(options) {
-            if (!state.isBuild) {
-                return;
-            }
-
-            return prependBanner(options, schemaEnvBanner);
-        },
-
         resolveId: {
-            filter: { id: SCHEMA_ID_RE },
+            filter: { id: { include: [SCHEMA_ID_RE, VIRTUAL_SOURCE_RE, INSTALLED_SCHEMA_RE] } },
 
             handler(source, importer, options) {
                 return resolveSchemaId(this, { source, importer, options });
@@ -295,15 +325,19 @@ function gtkxSettings(
         },
 
         load: {
-            filter: { id: VIRTUAL_ID_RE },
+            filter: { id: { include: [VIRTUAL_ID_RE, VIRTUAL_SOURCE_RE, VIRTUAL_INSTALLED_RE] } },
 
             handler(id) {
-                return loadSchemaModule(state, id);
+                return loadSchemaModule(this, state, id);
             },
         },
 
         buildEnd() {
             emitBuildSchemas(this, state, buildManifest);
+        },
+
+        generateBundle(_options, bundle) {
+            fillCompiledSchemas(this, bundle, state);
         },
 
         closeBundle() {

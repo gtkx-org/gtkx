@@ -26,8 +26,9 @@ type WithChoices<T, C extends string> = T extends string ? C : T extends (infer 
 
 /**
  * A GSettings schema object that `useSetting` and `useBindSetting` read keys through.
- * The modules GTKX generates from a project's `.gschema.xml` imports match it, and an `as const` object
- * written by hand can describe a schema installed on the system, such as `org.gnome.desktop.interface`.
+ * The modules GTKX generates for a project's `.gschema.xml` imports and for `gsettings:<id>` imports of the installed
+ * schemas `settingsSchemas` lists match it, and an `as const` object written by hand can describe another schema
+ * installed on the system.
  */
 type SettingsSchema<
     K extends SettingsSchemaKeys = SettingsSchemaKeys,
@@ -46,6 +47,12 @@ type SettingsSchema<
      * them at runtime.
      */
     values?: V;
+    /**
+     * Schema source `SettingsProvider` looks the id up in, or the default source when omitted. In a production build,
+     * a project schema import carries the source of the compiled schemas beside the bundle, whose parent is the
+     * default source, unless a package installed them system-wide.
+     */
+    source?: Gio.SettingsSchemaSource;
 };
 
 /** Key kinds whose values read as `V`, for the value types `tsc` can tell apart; any kind for other types. */
@@ -123,7 +130,7 @@ const defaultAccessor = (kind: string): SettingAccessor => {
     };
 };
 
-const getSettingKind = (schema: SettingsSchema, key: string): string => {
+const getSettingKind = (schema: Pick<SettingsSchema, "id" | "keys">, key: string): string => {
     const kind = schema.keys[key];
 
     if (kind === undefined) {

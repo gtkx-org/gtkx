@@ -64,7 +64,7 @@ const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
               ]),
         gtkxStoreLinks(),
         gtkxUndeclaredLibrary(loadConfig),
-        gtkxSettings(buildManifest, staging.schemas),
+        gtkxSettings(loadConfig, buildManifest, staging.schemas),
         gtkxIcons(loadConfig),
         gtkxAssetImports(),
         gtkxBuiltUrl(),
