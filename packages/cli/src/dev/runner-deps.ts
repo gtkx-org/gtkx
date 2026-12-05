@@ -44,7 +44,11 @@ const PENDING_WORK_GRACE_MS = 3000;
 const registeredApplications: WeakSet<object> = new WeakSet();
 let remoteApplicationId: string | null = null;
 
-const currentApplicationId = (): string | null => Gio.Application.getDefault()?.applicationId ?? remoteApplicationId;
+const currentApplicationId = (configuredId: string): string | null => {
+    const application = Gio.Application.getDefault();
+
+    return application === null ? remoteApplicationId : (application.applicationId ?? configuredId);
+};
 
 const currentApplicationRegistrationState = (): ApplicationState => {
     const application = Gio.Application.getDefault();
@@ -101,13 +105,17 @@ const watchApplicationShutdown = (onShutdown: () => void): void => {
     onExit(() => GObject.signalRemoveEmissionHook(signalId, hookId));
 };
 
-const waitForApplicationId = async (timeoutMs: number, shouldKeepWaiting: () => boolean): Promise<string | null> => {
+const waitForApplicationId = async (
+    configuredId: string,
+    timeoutMs: number,
+    shouldKeepWaiting: () => boolean,
+): Promise<string | null> => {
     const deadline = Date.now() + timeoutMs;
-    let applicationId = currentApplicationId();
+    let applicationId = currentApplicationId(configuredId);
 
     while (applicationId === null && Date.now() < deadline && shouldKeepWaiting()) {
         await new Promise((resolve) => setTimeout(resolve, APPLICATION_POLL_INTERVAL_MS));
-        applicationId = currentApplicationId();
+        applicationId = currentApplicationId(configuredId);
     }
 
     return applicationId;
@@ -254,7 +262,8 @@ const createDevRunnerDeps = (
     options: DevRunnerDepsOptions,
 ): DevRunnerDeps => ({
     createServer,
-    waitForApplicationId,
+    waitForApplicationId: (timeoutMs, shouldKeepWaiting) =>
+        waitForApplicationId(options.mcpApplicationId, timeoutMs, shouldKeepWaiting),
     translationDomain: options.translationDomain,
     mcpApplicationId: options.mcpApplicationId,
     startMcpClient: (applicationId, loadAppModule, reportUncaughtError) => {

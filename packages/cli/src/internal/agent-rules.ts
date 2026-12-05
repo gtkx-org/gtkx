@@ -20,8 +20,12 @@ const TOP_LEVEL_HEADING = /^# /m;
 
 const referenceRules = [
     `Read \`${REFERENCE_PATH}/index.md\` before writing widget code. It is generated from this project's own ` +
-        "GIR libraries and is the authority on which props, signals and methods exist. Do not infer a prop from " +
-        "another toolkit, from a C function name, or from a similar element.",
+        "GIR libraries and has a page for every JSX element, which is the authority on the element's props, signals " +
+        "and methods. Do not infer a prop from another toolkit, from a C function name, or from a similar element.",
+    "",
+    "The reference has no pages for anything that is not an element, such as namespace functions, interfaces, " +
+        "records and all of GLib. For those, read the generated declarations of `@gtkx/gi/<namespace>` in " +
+        "`node_modules/@gtkx/gi/<namespace>/`, or look the name up with the gtkx MCP server's `gtkx_get_api_docs`.",
     "",
 ];
 

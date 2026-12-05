@@ -880,10 +880,10 @@ const onApplicationShutdown =
 
 const refusedExitCode = (): number => (process.exitCode === undefined ? 1 : Number(process.exitCode));
 
-const startMcpClient = async (session: DevSession): Promise<void> => {
+const startMcpClient = async (session: DevSession, applicationId: string): Promise<void> => {
     const { deps, server } = session;
     await deps.startMcpClient(
-        deps.mcpApplicationId,
+        applicationId,
         (id) => loadModuleExclusively(server, id),
         (cause) => {
             if (!deps.hasApplicationErrorHandler()) {
@@ -893,9 +893,9 @@ const startMcpClient = async (session: DevSession): Promise<void> => {
     );
 };
 
-const connectApplication = async (session: DevSession): Promise<void> => {
-    session.deps.log(`Connected application ID: ${session.deps.mcpApplicationId}`);
-    await startMcpClient(session);
+const connectApplication = async (session: DevSession, applicationId: string): Promise<void> => {
+    session.deps.log(`Connected application ID: ${applicationId}`);
+    await startMcpClient(session, applicationId);
 };
 
 const stopForStoppedApplication = async (session: DevSession, registrationState: ApplicationState): Promise<void> => {
@@ -918,11 +918,11 @@ const stopForStoppedApplication = async (session: DevSession, registrationState:
     await closeAndExit(session, refusedExitCode());
 };
 
-const connectLiveApplication = async (session: DevSession): Promise<void> => {
+const connectLiveApplication = async (session: DevSession, applicationId: string): Promise<void> => {
     const registrationState = session.deps.getApplicationRegistrationState();
 
     if (registrationState === "primary") {
-        await connectApplication(session);
+        await connectApplication(session, applicationId);
 
         return;
     }
@@ -943,7 +943,7 @@ const attachApplication = async (session: DevSession): Promise<void> => {
 
     if (failure.isDown()) {
         if (!session.controller.isShuttingDown()) {
-            await startMcpClient(session);
+            await startMcpClient(session, deps.mcpApplicationId);
         }
 
         return;
@@ -955,7 +955,7 @@ const attachApplication = async (session: DevSession): Promise<void> => {
         return;
     }
 
-    await connectLiveApplication(session);
+    await connectLiveApplication(session, liveApplicationId);
 };
 
 const loadEntry = async (

@@ -111,4 +111,4 @@ const writeGiStore = (
     });
 };
 
-export { collectStoreSources, writeGiStore, type GiNamespaceInput };
+export { collectStoreSources, OVERRIDES_ROOT, writeGiStore, type GiNamespaceInput };

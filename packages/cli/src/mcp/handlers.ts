@@ -388,10 +388,11 @@ async function handleQuery({ registry, loadTesting }: HandlerContext, params: Qu
 }
 
 const defaultScreenshotTarget = (registry: WidgetRegistry): Gtk.Widget => {
-    const [toplevel] = registry.toplevels();
+    const shown = registry.toplevels().filter((window) => window.getMapped());
+    const toplevel = shown.find((window) => window.isActive()) ?? shown[0];
 
     if (!toplevel) {
-        throw new Error("No windows available for screenshot");
+        throw new Error("No window is shown to take a screenshot of");
     }
 
     return toplevel;

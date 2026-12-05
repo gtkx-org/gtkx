@@ -104,6 +104,9 @@ type GiSymbolEntry =
           constant: GirConstant;
       });
 
+/** A name a namespace exports from its overrides rather than from GIR, with its TypeScript declaration. */
+type OverrideSymbolEntry = GiSymbolBase & { kind: "alias" | "constant" | "function"; declaration: string };
+
 type ClassSymbol = GiSymbolBase & { klass: GirClass };
 type ClassPageSymbol = ClassSymbol & { kind: "class" | "interface" };
 type RecordPageSymbol = GiSymbolBase & { kind: "record"; record: GirRecord };
@@ -805,11 +808,23 @@ const constantPage = (entry: GiSymbolBase & { kind: "constant"; constant: GirCon
     ]);
 };
 
+const renderOverridePage = (entry: OverrideSymbolEntry): string =>
+    joinSections([
+        frontmatter(entry, entry.kind),
+        `# ${qualifiedName(entry)}`,
+        kindLine(entry.kind, entry.namespace),
+        entry.doc ?? "",
+        importBlock(entry),
+        `\`\`\`ts\n${entry.declaration}\n\`\`\``,
+    ]);
+
 export {
     memberSections,
     renderMemberPage,
+    renderOverridePage,
     renderSymbolPage,
     type GiSymbolEntry,
+    type OverrideSymbolEntry,
     type MemberSection,
     type SymbolPageOptions,
 };

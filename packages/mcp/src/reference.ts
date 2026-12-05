@@ -593,6 +593,7 @@ const registerReferenceResources = (server: ResourceServer, provider: ReferenceP
 export {
     createReferenceProvider,
     buildReferenceTools,
+    findProjectRoot,
     projectRootOf,
     registerReferenceResources,
     type ReferenceProvider,

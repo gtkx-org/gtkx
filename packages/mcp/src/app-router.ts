@@ -20,6 +20,15 @@ type PendingAppWait = { reject: (error: Error) => void };
 type ProjectMatcher = (projectRoot: string) => boolean;
 type AppMatcher = (info: AppInfo) => boolean;
 
+type AppRouterOptions = {
+    /** Returns the root of the project the server started in, or `undefined` when it started outside one. */
+    serverProjectRoot: () => string | undefined;
+    /** Whether a directory an app reports belongs to the server's project. */
+    isServerProject: ProjectMatcher;
+    /** Opens the app socket, resolving at once when it is already open. */
+    openSocket: () => Promise<void>;
+};
+
 type RegisteredApp = {
     info: AppInfo;
     connection: ProtocolConnection;
@@ -35,6 +44,13 @@ const appWaitTimeoutError = (timeout: number): Error =>
     new Error(
         `Timeout waiting for app registration after ${String(timeout)}ms. ` +
             "Make sure your GTKX app is running with 'gtkx dev'.",
+    );
+
+const projectAppNotRunningError = (projectRoot: string): Error =>
+    new Error(
+        `The app this server serves, from the project at ${projectRoot}, is not running: start it with ` +
+            "'gtkx dev' in that directory. Without applicationId the tools use only this project's app; pass an " +
+            "applicationId from gtkx_list_apps to target another running app.",
     );
 
 function appRegisteredEvent(info: AppInfo): AppRegisteredEvent {
@@ -58,16 +74,16 @@ class AppRouter extends EventTarget {
 
     private isDisposed = false;
 
-    private isServerProject: ProjectMatcher;
+    private options: AppRouterOptions;
 
     private listeningSince: number | undefined;
 
     private projectAppLeftAt: number | undefined;
 
-    constructor(connections: AppConnections, isServerProject: ProjectMatcher) {
+    constructor(connections: AppConnections, options: AppRouterOptions) {
         super();
         this.connections = connections;
-        this.isServerProject = isServerProject;
+        this.options = options;
         this.connections.onRequest = (connection, request) => this.handleRequest(connection, request);
 
         this.connections.addEventListener("connection", (event) => {
@@ -168,7 +184,17 @@ class AppRouter extends EventTarget {
     }
 
     private isFromServerProject(info: AppInfo): boolean {
-        return info.projectRoot !== undefined && this.isServerProject(info.projectRoot);
+        return info.projectRoot !== undefined && this.options.isServerProject(info.projectRoot);
+    }
+
+    private isDefaultCandidate(info: AppInfo): boolean {
+        return this.options.serverProjectRoot() === undefined || this.isFromServerProject(info);
+    }
+
+    private defaultAppTimeoutError(timeout: number): Error {
+        const projectRoot = this.options.serverProjectRoot();
+
+        return projectRoot === undefined ? appWaitTimeoutError(timeout) : projectAppNotRunningError(projectRoot);
     }
 
     private isProjectApp(info: AppInfo): boolean {
@@ -227,10 +253,10 @@ class AppRouter extends EventTarget {
         }
 
         const remaining = Math.max(0, timeout - (Date.now() - startedAt));
-        const info = await this.waitForRegistration(() => true, remaining);
+        const info = await this.waitForRegistration((candidate) => this.isDefaultCandidate(candidate), remaining);
 
         if (info === undefined) {
-            throw appWaitTimeoutError(timeout);
+            throw this.defaultAppTimeoutError(timeout);
         }
 
         return info;
@@ -287,20 +313,39 @@ class AppRouter extends EventTarget {
             .toArray();
     }
 
+    /**
+     * The app a request without an application ID goes to: for a server started inside a project, the project's
+     * app or else its Storybook explorer, and never another project's app; for a server started outside a
+     * project, the first connected app.
+     */
     getDefaultApp(): RegisteredApp | undefined {
         const apps = [...this.apps.values()];
+
+        if (this.options.serverProjectRoot() === undefined) {
+            return apps[0];
+        }
+
         const fromServerProject = apps.filter(({ info }) => this.isFromServerProject(info));
 
-        return fromServerProject.find(({ info }) => this.isProjectApp(info)) ?? fromServerProject[0] ?? apps[0];
+        return fromServerProject.find(({ info }) => this.isProjectApp(info)) ?? fromServerProject[0];
     }
 
     getProjectRoot(): string | undefined {
         return this.getDefaultApp()?.info.projectRoot;
     }
 
-    /** Records that the app socket is accepting connections, which starts the apps' reconnect window. */
-    markListening(): void {
-        this.listeningSince = Date.now();
+    /**
+     * Opens the app socket unless it is open, and records when it started accepting connections, which starts the
+     * apps' reconnect window. Rejects while another GTKX MCP server owns the socket; a later call claims it once
+     * that server has stopped.
+     */
+    async listen(): Promise<void> {
+        if (this.isDisposed) {
+            throw routerStoppedError();
+        }
+
+        await this.options.openSocket();
+        this.listeningSince ??= Date.now();
     }
 
     dispose(): void {
@@ -317,12 +362,13 @@ class AppRouter extends EventTarget {
     }
 
     /**
-     * Resolves once the apps that were running when the socket started listening have had their first client
-     * reconnect interval to register. In that interval it waits for the interval to end, then, until two
-     * reconnect intervals after the socket started, for every connection accepted by then to register and for
-     * the project's app; after the interval it resolves at once.
+     * Opens the app socket like `listen`, then resolves once the apps that were running when the socket started
+     * listening have had their first client reconnect interval to register. In that interval it waits for the
+     * interval to end, then, until two reconnect intervals after the socket started, for every connection accepted
+     * by then to register and for the project's app; after the interval it resolves at once.
      */
     async waitForStartupReconnect(): Promise<void> {
+        await this.listen();
         const wait = this.startupReconnectWait();
 
         if (this.isDisposed || wait === 0) {
@@ -337,28 +383,27 @@ class AppRouter extends EventTarget {
         }
     }
 
-    /** Resolves with the first app registered, waiting up to `timeout` when none is. */
-    waitForAnyApp(timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
-        if (this.isDisposed) {
-            return Promise.reject(routerStoppedError());
-        }
-
+    /**
+     * Opens the app socket like `listen` and resolves with the first app registered, waiting up to `timeout` when
+     * none is.
+     */
+    async waitForAnyApp(timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
+        await this.listen();
         const app = this.apps.values().next();
 
-        return app.done === true ? this.requireRegistration(() => true, timeout) : Promise.resolve(app.value.info);
+        return app.done === true ? this.requireRegistration(() => true, timeout) : app.value.info;
     }
 
     /**
-     * Resolves with the app a request is routed to, waiting up to `timeout` for it to register. Without an
-     * application ID this is the project's app. While it is expected back the wait holds out for it instead
-     * of settling for its Storybook explorer or another project's app: for `timeout` after it disconnects,
-     * and, for a request in the first client reconnect interval after the socket starts listening, until
-     * two reconnect intervals after it started.
+     * Opens the app socket like `listen` and resolves with the app a request is routed to, waiting up to `timeout`
+     * for it to register. Without an application ID this is the app `getDefaultApp` picks, and a server started
+     * inside a project rejects when none from its project registers in time. While the project's app is expected
+     * back the wait holds out for it instead of settling for its Storybook explorer: for `timeout` after it
+     * disconnects, and, for a request in the first client reconnect interval after the socket starts listening,
+     * until two reconnect intervals after it started.
      */
-    waitForApp(applicationId?: string, timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
-        if (this.isDisposed) {
-            return Promise.reject(routerStoppedError());
-        }
+    async waitForApp(applicationId?: string, timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
+        await this.listen();
 
         if (applicationId === undefined) {
             return this.waitForDefaultApp(timeout);
@@ -367,7 +412,7 @@ class AppRouter extends EventTarget {
         const app = this.apps.get(applicationId);
 
         if (app) {
-            return Promise.resolve(app.info);
+            return app.info;
         }
 
         return this.requireRegistration((info) => info.applicationId === applicationId, timeout);

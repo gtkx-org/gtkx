@@ -1,8 +1,9 @@
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { spawn } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 import { withSession, withMcpClient, callTool, writeWidgetApp, queryWidgets, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
@@ -478,5 +479,89 @@ describe("gtkx mcp", () => {
                 ).toBe(true);
             });
         });
+    });
+
+    it("captures the shown window when MCP takes a screenshot without a window ID while a window is hidden", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { GtkLabel, GtkWindow } from "@gtkx/jsx/gtk";
+            import { createRoot } from "@gtkx/react";
+            import { writeFileSync } from "node:fs";
+            import { useEffect } from "react";
+            const Ready = () => {
+                useEffect(() => writeFileSync(${JSON.stringify(readyPath)}, "ready"), []);
+                return null;
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow title="Main" defaultWidth={300} defaultHeight={120}>
+                        <Ready />
+                        <GtkLabel label="Main window" />
+                    </AdwApplicationWindow>
+                    <GtkWindow title="Preferences" visible={false}>
+                        <GtkLabel label="Preferences" />
+                    </GtkWindow>
+                </AdwApplication>
+            );`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const result = CallToolResultSchema.parse(
+                    await client.callTool({ name: "gtkx_take_screenshot", arguments: {} }),
+                );
+                expect(result.isError).not.toBe(true);
+                expect(result.content).toEqual([expect.objectContaining({ type: "image", mimeType: "image/png" })]);
+            });
+        });
+    });
+
+    it("registers an application with MCP under the ID it runs with, or the configured ID when it has none", async () => {
+        for (const [applicationId, registeredId] of [
+            ['"org.gtkx.greeter"', "org.gtkx.greeter"],
+            ["null", "org.gtkx.example"],
+        ] as const) {
+            using project = createProject();
+            const readyPath = join(project.root, "ready.txt");
+            linkWorkspaceBindings(project.root);
+            project.write(
+                "src/greeter.tsx",
+                `import { GtkApplication, GtkApplicationWindow, GtkLabel } from "@gtkx/jsx/gtk";
+                import { createRoot } from "@gtkx/react";
+                import { writeFileSync } from "node:fs";
+                import { useEffect } from "react";
+                const Ready = () => {
+                    useEffect(() => writeFileSync(${JSON.stringify(readyPath)}, "ready"), []);
+                    return null;
+                };
+                createRoot().render(
+                    <GtkApplication applicationId={${applicationId}}>
+                        <GtkApplicationWindow title="Greeter">
+                            <Ready />
+                            <GtkLabel label="Greeter" />
+                        </GtkApplicationWindow>
+                    </GtkApplication>
+                );`,
+            );
+            await withMcpClient(project.root, async (client) => {
+                await withSession(
+                    "dev",
+                    project.root,
+                    readyPath,
+                    async () => {
+                        const tree = await callTool(client, "gtkx_get_widget_tree", {
+                            applicationId: registeredId,
+                            maxDepth: 0,
+                        });
+                        expect(tree.isError).toBe(false);
+                        expect(tree.text).toContain("Greeter");
+                    },
+                    ["src/greeter.tsx"],
+                );
+            });
+        }
     });
 });
