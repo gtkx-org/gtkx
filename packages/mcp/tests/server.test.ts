@@ -219,8 +219,9 @@ describe("MCP server", () => {
         }
     });
 
-    it("routes requests without an application ID to the app from the server's project, waiting for it while it reconnects", async () => {
+    it("routes requests without an application ID only to an app from the server's project, waiting for it while it reconnects", async () => {
         await using session = await openServer();
+        writeFileSync(join(session.root, "gtkx.config.mjs"), "export default {};");
         const other = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-other-"));
         const apps = [
             { applicationId: "org.gtkx.other", projectRoot: other.path },
@@ -265,7 +266,12 @@ describe("MCP server", () => {
                 "org.gtkx.project.Storybook",
             );
             await connections[1]?.send("app.unregister");
-            expect(await textResult(session.client, "gtkx_get_widget_tree", { appTimeout: 0 })).toBe("org.gtkx.other");
+            expect(
+                await session.client.callTool({ name: "gtkx_get_widget_tree", arguments: { appTimeout: 0 } }),
+            ).toMatchObject({ isError: true });
+            expect(await textResult(session.client, "gtkx_get_widget_tree", { applicationId: "org.gtkx.other" })).toBe(
+                "org.gtkx.other",
+            );
         } finally {
             await Promise.all(connections.map((connection) => connection.close()));
             other[Symbol.dispose]();
@@ -303,16 +309,64 @@ describe("MCP server", () => {
         expect((await session.client.listResourceTemplates()).resourceTemplates.length).toBeGreaterThan(0);
     });
 
-    it("refuses to replace an active socket or an unrelated file", async () => {
+    it("finds the names a namespace exports from its overrides", async () => {
         await using session = await openServer();
-        const contender = createMcpServer({ version: "0.0.0", socketPath: session.socketPath });
-        await expect(contender.start()).rejects.toThrow();
-        await contender.stop();
-        const path = join(session.root, "keep.txt");
+        writeFileSync(join(session.root, "gtkx.config.mjs"), 'export default { libraries: ["Gio-2.0"] };');
+        expect(await textResult(session.client, "gtkx_search_api", { query: "TYPE_STRING" })).toContain(
+            '"namespace": "GObject",\n    "name": "TYPE_STRING"',
+        );
+        for (const symbol of [
+            "GObject.TYPE_STRING",
+            "GObject.signalConnect",
+            "GLib.VariantValue",
+            "Gio.ActionEntryObj",
+        ]) {
+            expect(await textResult(session.client, "gtkx_get_api_docs", { symbol })).toContain(`# ${symbol}\n`);
+        }
+    });
+
+    it("starts beside another server or an unrelated file at its socket path, and takes the socket over once it is free", async () => {
+        await using owner = await openServer();
+        await using contender = await openServer({ socketPath: owner.socketPath });
+        writeFileSync(join(contender.root, "gtkx.config.mjs"), 'export default { libraries: ["Gio-2.0"] };');
+        expect(await textResult(contender.client, "gtkx_search_api", { query: "replaceContentsAsync" })).toContain(
+            "File.replaceContentsAsync",
+        );
+        expect(await contender.client.callTool({ name: "gtkx_list_apps", arguments: {} })).toMatchObject({
+            isError: true,
+        });
+        expect(JSON.parse(await textResult(owner.client, "gtkx_list_apps"))).toEqual([]);
+
+        const path = join(owner.root, "keep.txt");
         writeFileSync(path, "keep");
-        const invalid = createMcpServer({ version: "0.0.0", socketPath: path });
-        await expect(invalid.start()).rejects.toThrow();
-        await invalid.stop();
+        await using invalid = await openServer({ socketPath: path });
+        expect(await invalid.client.callTool({ name: "gtkx_list_apps", arguments: {} })).toMatchObject({
+            isError: true,
+        });
         expect(existsSync(path)).toBe(true);
+
+        await owner.server.stop();
+        let connection: ProtocolConnection | undefined;
+        const registerApp = async () => {
+            await expect.poll(() => existsSync(owner.socketPath), { timeout: 10_000 }).toBe(true);
+            const socket = createConnection(owner.socketPath);
+            await once(socket, "connect");
+            connection = ProtocolConnection.fromSocket(socket, {
+                onClose: () => undefined,
+                onError: () => undefined,
+            });
+            connection.fallbackRequestHandler = () => Promise.resolve({ tree: "Application > Button" });
+            await connection.send("app.register", {
+                applicationId: "org.gtkx.test",
+                projectRoot: contender.root,
+                pid: process.pid,
+            });
+        };
+        try {
+            const [tree] = await Promise.all([textResult(contender.client, "gtkx_get_widget_tree"), registerApp()]);
+            expect(tree).toBe("Application > Button");
+        } finally {
+            await connection?.close();
+        }
     });
 });

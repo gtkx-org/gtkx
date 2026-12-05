@@ -46,17 +46,23 @@ const overrideModule = (fileName: string, overridePath: string): SourceModule =>
     origin: overridePath,
 });
 
-const barrelFile = (directory: string, girFile: string): SourceModule => {
-    const barrel = namespaceBarrel(directory);
-    const overrideIndex = join(OVERRIDES_ROOT, directory, "index.ts");
+const overrideIndexPath = (directory: string): string => join(OVERRIDES_ROOT, directory, "index.ts");
 
-    const file = existsSync(overrideIndex)
-        ? overrideModule(barrel.fileName, overrideIndex)
-        : { ...barrel, origin: girFile };
+/** Source of a namespace's `@gtkx/gi` module: its override index, or a plain barrel, and the override re-exports. */
+const barrelSource = (directory: string): string => {
+    const overrideIndex = overrideIndexPath(directory);
+    const index = existsSync(overrideIndex) ? readFileSync(overrideIndex, "utf8") : namespaceBarrel(directory).source;
+
+    return `import "./bootstrap.js";\n${index}${renderOverrideExports(directory).join("\n")}\n`;
+};
+
+const barrelFile = (directory: string, girFile: string): SourceModule => {
+    const overrideIndex = overrideIndexPath(directory);
 
     return {
-        ...file,
-        source: `import "./bootstrap.js";\n${file.source}${renderOverrideExports(directory).join("\n")}\n`,
+        fileName: namespaceBarrel(directory).fileName,
+        source: barrelSource(directory),
+        origin: existsSync(overrideIndex) ? overrideIndex : girFile,
     };
 };
 
@@ -111,4 +117,4 @@ const writeGiStore = (
     });
 };
 
-export { collectStoreSources, writeGiStore, type GiNamespaceInput };
+export { barrelSource, collectStoreSources, overrideIndexPath, writeGiStore, type GiNamespaceInput };

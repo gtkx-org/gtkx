@@ -93,7 +93,9 @@ For a large window, request a subtree or limit the depth rather than reading the
 
 ### Several apps
 
-All GTKX MCP servers of a session listen on one socket, so run one server: it lists and drives every running GTKX app, and a second server started next to it exits with an error. Use `gtkx_list_apps` to find the running apps and pass `applicationId` to target one.
+All GTKX MCP servers of a session share one socket, and the server that owns it lists and drives every running GTKX app. Use `gtkx_list_apps` to find the running apps and pass `applicationId` to target one. Without `applicationId`, a server started inside a project uses that project's app and never another project's, so the call fails while the project's app is not running.
+
+A second server, such as the one another editor starts, runs beside the first. Its reference tools work at once. Its widget tools fail with an error saying that another server owns the socket, and they take the socket over once that server stops; the running apps then reconnect to it.
 
 The [Storybook explorer](/guide/storybook) registers under the project's application ID with a `.Storybook` suffix, so `gtkx dev` and `gtkx storybook` can run together.
 
@@ -111,7 +113,7 @@ In an application, codegen also writes `.gtkx/reference` for coding agents and m
 
 Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output.
 
-The reference covers the project's bindings. To give an agent the GTKX guide as well, see [Point the agent to the guide](#point-the-agent-to-the-guide).
+The reference has a page for each JSX element of the project's bindings. For everything else, such as namespace functions, interfaces and records, the rules send agents to the generated declarations and `gtkx_get_api_docs`. To give an agent the GTKX guide as well, see [Point the agent to the guide](#point-the-agent-to-the-guide).
 
 ## Point the agent to the guide
 

@@ -278,6 +278,8 @@ describe("gtkx codegen", () => {
         const rules = () => readFileSync(join(project.root, "AGENTS.md"), "utf8");
         await invoke(["codegen", "--cwd", project.root]);
         expect(rules()).toContain("`.gtkx/reference/index.md`");
+        expect(rules()).toContain("`node_modules/@gtkx/gi/<namespace>/`");
+        expect(rules()).toContain("`gtkx_get_api_docs`");
         expect(existsSync(join(project.root, ".gtkx/reference/index.md"))).toBe(true);
 
         project.write(

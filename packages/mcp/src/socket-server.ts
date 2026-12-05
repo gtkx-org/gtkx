@@ -146,8 +146,8 @@ const probeUntilConclusive = async (target: string): Promise<ProbeOutcome> => {
 
 const alreadyOwnedError = (socketPath: string): Error =>
     new Error(
-        `Another GTKX MCP server already owns ${socketPath}. ` +
-            "Stop the other server (for example, the GTKX MCP server of another active session) and reconnect.",
+        `Another GTKX MCP server owns ${socketPath}, and the running GTKX apps are connected to it. ` +
+            "This server takes the socket over at its next app request once that server stops.",
     );
 
 const undecidedOwnerError = (socketPath: string, code: string): Error =>

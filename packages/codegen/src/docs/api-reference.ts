@@ -27,6 +27,7 @@ import {
 import { type OmittedProps, setOmittedProps } from "../store/jsx/omitted-props.js";
 import { type ElementPageContext, renderElementPage } from "./element-page.js";
 import { createPropsCatalog, type PropsCatalog } from "./handwritten-props.js";
+import { overrideExports } from "./override-exports.js";
 import { hasFreshPropsDependencies } from "./props-dependencies.js";
 import { freshDeclarationDir } from "./props-program.js";
 import { docsSignatureContext, firstSentence, namespaceOrder, type SectionMember } from "./render.js";
@@ -34,7 +35,9 @@ import {
     type GiSymbolEntry,
     type MemberSection,
     memberSections,
+    type OverrideSymbolEntry,
     renderMemberPage,
+    renderOverridePage,
     renderSymbolPage,
     type SymbolPageOptions,
 } from "./symbol-page.js";
@@ -92,7 +95,10 @@ type ApiSymbol = {
     name: string;
     /** Kind the reference groups and filters the symbol by, `"element"` for a JSX tag. */
     kind: ApiSymbolKind | ApiMemberKind;
-    /** First sentence of the symbol's GIR documentation, elided past 220 characters and empty when it has none. */
+    /**
+     * First sentence of the symbol's documentation, elided past 220 characters and empty when it has none: its GIR
+     * documentation, or the JSDoc of a name the overrides add.
+     */
     summary: string;
 };
 
@@ -153,7 +159,7 @@ type ElementEntry = {
     element: GlibNamedClass;
 };
 
-type SymbolEntry = GiSymbolEntry | ElementEntry;
+type SymbolEntry = GiSymbolEntry | ElementEntry | OverrideSymbolEntry;
 
 type MemberOwnerEntry = Extract<GiSymbolEntry, { kind: "class" | "interface" | "record" }>;
 
@@ -216,6 +222,8 @@ const DEFAULT_SEARCH_LIMIT = 20;
 
 const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMemberKind => MEMBER_KIND_SET.has(kind);
 
+const isOverrideEntry = (entry: SymbolEntry): entry is OverrideSymbolEntry => "declaration" in entry;
+
 const isMemberOwner = (entry: SymbolEntry): entry is MemberOwnerEntry =>
     entry.kind === "class" || entry.kind === "interface" || entry.kind === "record";
 
@@ -253,7 +261,8 @@ const compareApiSymbols = (a: ApiSymbol, b: ApiSymbol): number => {
 };
 
 /**
- * Loads the GIR data for the given libraries and indexes every symbol and JSX element in it. The result is
+ * Loads the GIR data for the given libraries and indexes every symbol and JSX element in it, together with the
+ * names a namespace's overrides add to its `@gtkx/gi` module, such as `GObject.TYPE_STRING`. The result is
  * a read-only view: it generates no store and needs none, so a tool can explore the bindings a project would
  * get without running codegen.
  *
@@ -484,7 +493,7 @@ class ApiReference {
     private omittedProps: OmittedProps;
     private acceptedChildTypes: Record<string, string[]>;
 
-    /** Indexes every symbol and JSX element in the GIR data the options point at. */
+    /** Indexes every symbol and JSX element in the GIR data the options point at, and the names the overrides add. */
     constructor(options: ApiReferenceOptions) {
         this.libraries = options.libraries;
         this.props = options.props ?? {};
@@ -536,14 +545,19 @@ class ApiReference {
 
     private buildIndex(): void {
         this.applyElementConfig();
+        const namespaces = [...this.library.namespaces.values()].filter(
+            (namespace) => externalPackageFor(namespace.name) === undefined,
+        );
 
-        for (const namespace of this.library.namespaces.values()) {
-            if (externalPackageFor(namespace.name) !== undefined) {
-                continue;
-            }
-
+        for (const namespace of namespaces) {
             this.byNamespace.set(namespace.name, []);
             this.indexNamespace(namespace);
+        }
+
+        for (const entry of overrideExports(namespaces)) {
+            if (!this.byQualified.has(`${entry.namespace.name}.${entry.name}`.toLowerCase())) {
+                this.add(entry);
+            }
         }
 
         const elements = collectIntrinsicElementClasses(this.library).filter(isMountableElement);
@@ -612,6 +626,10 @@ class ApiReference {
             this.applyElementConfig();
 
             return renderElementPage(entry.element, this.elementContext);
+        }
+
+        if (isOverrideEntry(entry)) {
+            return renderOverridePage(entry);
         }
 
         return renderSymbolPage(entry, this.symbolPageOptions());

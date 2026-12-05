@@ -35,6 +35,7 @@ import {
 import {
     buildReferenceTools,
     createReferenceProvider,
+    findProjectRoot,
     projectRootOf,
     type ReferenceProvider,
     registerReferenceResources,
@@ -48,7 +49,11 @@ import { defineTool, imageContent, registerTool, textContent, textError, type To
 type CreateMcpServerOptions = {
     /** MCP transport; defaults to the process standard input and output. */
     transport?: Transport;
-    /** Project root used for API reference requests without an explicit root. */
+    /**
+     * Directory the server starts in, the current directory by default. The project containing it answers API
+     * reference requests without an explicit root, and only an app from that project takes widget requests without
+     * an application ID; outside a project they go to the first connected app.
+     */
     cwd?: string;
     socketPath?: string;
     version: string;
@@ -65,7 +70,11 @@ type ServerOptions = {
     isReadOnly?: boolean;
 };
 
-/** Lifecycle of a server and its owned application socket. */
+/**
+ * Lifecycle of a server and its application socket. Starting does not fail while another GTKX MCP server owns the
+ * socket: the reference tools work at once, and the widget tools claim the socket on their next call once it is
+ * free.
+ */
 type McpServerHandle = {
     start(): Promise<void>;
     stop(): Promise<void>;
@@ -94,6 +103,10 @@ const INSTRUCTIONS =
     "The widget tools drive a GTKX app running under `gtkx dev`: they read " +
     "its live widget tree, query it by accessible role and name, click and type, and capture screenshots. " +
     "They wait briefly for a starting app, so start `gtkx dev` before or alongside a widget request. " +
+    "Without `applicationId` they use the app of the project this server started in, and fail when it is not " +
+    "running instead of using another project's app; pass an `applicationId` from `gtkx_list_apps` to drive any " +
+    "running app. One GTKX MCP server at a time drives the apps: while another one owns the app socket, the " +
+    "widget tools fail and say so, and they take the socket over once that server stops. " +
     "The reference tools answer from the " +
     "bindings generated for a specific project, so they describe that project's GIR libraries rather than " +
     "the GNOME platform in general; prefer them over recalled Adwaita or GTK knowledge, which is usually C, " +
@@ -107,15 +120,18 @@ const INSTRUCTIONS =
     "widget to target instead.";
 
 const APPLICATION_ID_DESCRIPTION =
-    "Application ID to query. If not specified, uses the connected app from this server's project, or the first " +
-    "connected app when none is from it. `gtkx storybook` registers its explorer under the project's ID with a " +
-    "`.Storybook` suffix; the project's app is preferred over it, and while the project's app is reconnecting " +
-    "(when this server has just started, or after a `gtkx dev` restart) the tool waits for it instead of using " +
-    "the explorer. The tool waits briefly for the requested app to register.";
+    "Application ID to query, as `gtkx_list_apps` lists it. If not specified, a server started inside a project " +
+    "uses the app from that project and never another project's: the call fails when no app from the project " +
+    "registers in time. `gtkx storybook` registers its explorer under the project's ID with a `.Storybook` " +
+    "suffix; the project's app is preferred over it, and while the project's app is reconnecting (when this " +
+    "server has just started, or after a `gtkx dev` restart) the tool waits for it instead of using the explorer. " +
+    "A server started outside a project uses the first connected app. The tool waits briefly for the requested " +
+    "app to register.";
 
 const APP_TIMEOUT_DESCRIPTION =
-    "Milliseconds to wait for the requested app to register, or for the project's app to reconnect before " +
-    "falling back to another app (default: 10000).";
+    "Milliseconds to wait for the requested app to register, or, without `applicationId`, for an app from this " +
+    "server's project, including the time the project's app gets to reconnect before its Storybook explorer is " +
+    "used (default: 10000).";
 
 const WIDGET_ID_DESCRIPTION =
     "Widget ID obtained from `gtkx_get_widget_tree`, `gtkx_query_widgets`, or `gtkx_get_widget_props`. " +
@@ -230,7 +246,9 @@ const fireEventShape = {
 const screenshotShape = {
     ...applicationIdShape,
     ...describeParams(screenshotParams.shape, {
-        windowId: "Window ID to capture. If not specified, captures the first window.",
+        windowId:
+            "Window ID to capture. If not specified, captures the active window, or the first shown window when " +
+            "none is active; hidden windows are never picked.",
         path:
             "Absolute path to write the PNG to on the app's machine. If set, the screenshot is saved there " +
             "in addition to being returned.",
@@ -654,15 +672,15 @@ function startServer(state: ServerLifecycle): Promise<void> {
 
     const startup = (async (): Promise<void> => {
         try {
-            await state.socketServer.start();
+            await state.appRouter.listen().then(
+                () => log.info(`socket server listening on ${state.socketPath}`),
+                (error: unknown) => log.warn(errorMessage(error)),
+            );
 
             if (wasStopRequested(state)) {
                 return;
             }
 
-            state.appRouter.markListening();
-
-            log.info(`socket server listening on ${state.socketPath}`);
             if (state.transport === undefined) {
                 state.disconnectStdio = await connectStdio(state.mcpServer, () => stopServer(state));
             } else {
@@ -717,12 +735,14 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     }
 
     const workingDirectory = (): string => options.cwd ?? process.cwd();
+    const serverProjectRoot = (): string | undefined => findProjectRoot(workingDirectory());
     const registry = new ConnectionRegistry();
     const socketServer = new SocketServer(registry, socketAddress);
-    const appRouter = new AppRouter(
-        registry,
-        (projectRoot) => projectRootOf(projectRoot) === projectRootOf(workingDirectory()),
-    );
+    const appRouter = new AppRouter(registry, {
+        serverProjectRoot,
+        isServerProject: (projectRoot) => projectRootOf(projectRoot) === serverProjectRoot(),
+        openSocket: () => socketServer.start(),
+    });
     registry.addEventListener("error", logSocketError);
 
     appRouter.addEventListener("appRegistered", (event) => {

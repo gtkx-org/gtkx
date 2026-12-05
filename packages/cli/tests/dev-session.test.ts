@@ -316,13 +316,12 @@ describe("gtkx dev sessions", () => {
                         name: "gtkx_list_apps",
                         arguments: { waitForApps: true, timeout: 10_000 },
                     });
-                    expect(JSON.stringify(apps)).toContain("org.gtkx.example");
-                    expect(JSON.stringify(apps)).not.toContain("org.gtkx.example.Runtime");
+                    expect(JSON.stringify(apps)).toContain("org.gtkx.example.Runtime");
                     project.write("custom.config.ts", config.replace("org.gtkx.example", "org.gtkx.repaired"));
                     await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.repaired.Runtime");
                     await expect
                         .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })))
-                        .toContain("org.gtkx.repaired");
+                        .toContain("org.gtkx.repaired.Runtime");
                 },
                 ["--config", "custom.config.ts"],
             );
