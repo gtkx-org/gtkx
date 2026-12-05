@@ -64,20 +64,21 @@
     "engines": {
         "node": ">=26.7.0"
     },
-    "dependencies": {
-        "@gtkx/runtime": "workspace:^",
-        "i18next": "^27.2.10",
-        "react-i18next": "^18.0.2"
-    },
     "peerDependencies": {
+        "@gtkx/runtime": "workspace:^",
         "@types/react": "^19.3",
-        "react": "^19.3"
+        "i18next": "^27.2.10",
+        "react": "^19.3",
+        "react-i18next": "^18.0.2"
     },
     "devDependencies": {
         "@gtkx/config": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
         "@types/react": "catalog:",
+        "i18next": "^27.2.10",
+        "react-i18next": "^18.0.2",
         "vitest": "catalog:"
     }
 }

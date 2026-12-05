@@ -7,10 +7,10 @@ description: "Connect React Hook Form to native Adwaita rows, focus and validati
 
 `@gtkx/forms` connects [React Hook Form](https://react-hook-form.com) to native Adwaita rows. For form state, validation rules and submission, see the [React Hook Form documentation](https://react-hook-form.com/docs).
 
-Install the package:
+Install the package with React Hook Form:
 
 ```bash
-npm install @gtkx/forms
+npm install @gtkx/forms react-hook-form@^7
 ```
 
 ## Connect a form

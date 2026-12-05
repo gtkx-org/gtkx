@@ -7,7 +7,7 @@ Build stack, tab, tab view, drawer, and split-view navigation with native Adwait
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/navigation
+npm install @gtkx/navigation @react-navigation/core@^7
 ```
 
 [Guide](https://gtkx.dev/guide/navigation) · [API reference](https://gtkx.dev/reference/@gtkx/navigation/) · [GTKX](https://gtkx.dev)

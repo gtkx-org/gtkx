@@ -7,7 +7,7 @@ Animate widget properties with `animated`, `useSpring`, and `useTransition`. GTK
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/animated
+npm install @gtkx/animated @react-spring/core@^10 @react-spring/shared@^10
 ```
 
 [Guide](https://gtkx.dev/guide/animations) · [API reference](https://gtkx.dev/reference/@gtkx/animated/) · [GTKX](https://gtkx.dev)

@@ -47,18 +47,20 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
-        "@gtkx/react": "workspace:^",
-        "@react-navigation/core": "^7.25.0",
         "@react-navigation/routers": "^7.6.6"
     },
     "peerDependencies": {
+        "@gtkx/react": "workspace:^",
+        "@react-navigation/core": "^7.25.0",
         "@types/react": "^19.3",
         "react": "^19.3"
     },
     "devDependencies": {
         "@gtkx/config": "workspace:*",
+        "@gtkx/react": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
+        "@react-navigation/core": "^7.25.0",
         "@types/react": "catalog:",
         "vitest": "catalog:"
     }

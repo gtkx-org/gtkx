@@ -48,13 +48,16 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
-        "@gtkx/runtime": "workspace:^",
         "@gtkx/native": "workspace:^"
+    },
+    "peerDependencies": {
+        "@gtkx/runtime": "workspace:^"
     },
     "devDependencies": {
         "@gtkx/codegen": "workspace:*",
         "@gtkx/config": "workspace:*",
         "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/utils": "workspace:*",
         "@gtkx/vitest": "workspace:*",

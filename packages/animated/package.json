@@ -55,20 +55,24 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
+        "@react-spring/types": "^10.1.2"
+    },
+    "peerDependencies": {
         "@gtkx/react": "workspace:^",
         "@gtkx/runtime": "workspace:^",
         "@react-spring/core": "^10.1.2",
         "@react-spring/shared": "^10.1.2",
-        "@react-spring/types": "^10.1.2"
-    },
-    "peerDependencies": {
         "@types/react": "^19.3",
         "react": "^19.3"
     },
     "devDependencies": {
         "@gtkx/config": "workspace:*",
+        "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
+        "@react-spring/core": "^10.1.2",
+        "@react-spring/shared": "^10.1.2",
         "@types/react": "catalog:",
         "vitest": "catalog:"
     }
