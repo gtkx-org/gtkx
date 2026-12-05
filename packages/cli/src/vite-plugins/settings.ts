@@ -114,7 +114,7 @@ const applyResolvedConfig = async (
     state.isBuild = config.command === "build";
     state.rootDir = config.root;
     state.settingsSchemas = (await loadConfig.load(config.root)).config.settingsSchemas ?? [];
-    state.isSchemaSourceOnly = (await loadConfig.resolve(config.root)).future.v3SettingsSchemaSource;
+    state.isSchemaSourceOnly = (await loadConfig.resolve(config.root)).future.v3UntouchedEnvironment;
     syncSchemaEnv(state);
 };
 

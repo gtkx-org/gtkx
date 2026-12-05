@@ -52,7 +52,7 @@ const applyUserConfig = async (
     state.applicationId = gtkxConfig.applicationId;
     state.source = resolveApplicationIcon(root, gtkxConfig.applicationId, gtkxConfig.applicationIcon);
     state.entryPath = entryPath === undefined ? null : resolve(root, entryPath);
-    state.isSearchPathOnly = (await loadConfig.resolve(root)).future.v3IconSearchPath;
+    state.isSearchPathOnly = (await loadConfig.resolve(root)).future.v3UntouchedEnvironment;
 };
 
 /**

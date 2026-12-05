@@ -152,7 +152,7 @@ const applyResolvedConfig = async (
 ): Promise<void> => {
     state.isBuild = config.command === "build";
     state.root = config.root;
-    state.isFontMapOnly = (await loadConfig.resolve(config.root)).future.v3IconSearchPath;
+    state.isFontMapOnly = (await loadConfig.resolve(config.root)).future.v3UntouchedEnvironment;
 };
 
 function gtkxFont(loadConfig: ConfigLoader, staging: RetainedStagingDir = createRetainedStagingDir("fonts")): Plugin {

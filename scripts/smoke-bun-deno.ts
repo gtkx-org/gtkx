@@ -2,10 +2,11 @@
  * Runs a built GTKX app and `smoke-bun-deno-glib.ts` on Bun and Deno inside a private headless
  * display. On each runtime the GLib check must exit with status 0 on its own, and the app, started
  * from `dist/bundle.mjs` in the current directory, must open its window, exit with status 0 once
- * that window is closed and end on `SIGTERM`. The same app built with `gtkx.schema-source.config.ts`
- * into `schema-source/dist` must open its window too, and `src/asset-check.tsx`, built into
- * `asset-check/dist`, must report that GTK finds the application icon and the font it bundles.
- * Needs `bun` and `deno` on `PATH`.
+ * that window is closed and end on `SIGTERM`. The same app built with
+ * `gtkx.untouched-environment.config.ts` into `untouched-environment/dist` must open its window too.
+ * `src/asset-check.tsx`, built into `asset-check/dist` and, with that config, into
+ * `untouched-environment/asset-check/dist`, must report that GTK finds the application icon and the
+ * font it bundles. Needs `bun` and `deno` on `PATH`.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -24,10 +25,11 @@ const WINDOW_TIMEOUT_MS = 30_000;
 const EXIT_TIMEOUT_MS = 15_000;
 const glibCheck = join(import.meta.dirname, "smoke-bun-deno-glib.ts");
 const bundle = resolve("dist/bundle.mjs");
-const schemaSourceDir = "schema-source/dist";
-const schemaSourceBundle = resolve(schemaSourceDir, "bundle.mjs");
+const UNTOUCHED_CONFIG = "gtkx.untouched-environment.config.ts";
+const UNTOUCHED_FLAG = "future.v3UntouchedEnvironment";
+const untouchedDir = "untouched-environment/dist";
 const assetCheckDir = "asset-check/dist";
-const assetCheckBundle = resolve(assetCheckDir, "bundle.mjs");
+const untouchedAssetCheckDir = "untouched-environment/asset-check/dist";
 const swaymsg = resolveExecutable("swaymsg");
 const runtimes: Runtime[] = [
     { name: "Bun", executable: resolveExecutable("bun"), args: [] },
@@ -84,6 +86,16 @@ const waitForWindow = async (run: Run, what: string): Promise<number> => {
     throw new Error(`${what} opened no window:\n${run.output()}`);
 };
 
+const checkAssets = async (runtime: Runtime, dir: string, what: string): Promise<void> => {
+    const assets = start(runtime, resolve(dir, "bundle.mjs"));
+    onWindow(await waitForWindow(assets, what), "kill");
+    await expectExit(assets, { code: 0, signal: null }, what);
+    if (!assets.output().includes(ASSETS_FOUND)) {
+        throw new Error(`${what} did not find the bundled icon and font:\n${assets.output()}`);
+    }
+    process.stdout.write(`${what}: GTK found the bundled application icon and font\n`);
+};
+
 const smoke = async (runtime: Runtime): Promise<void> => {
     const glib = start(runtime, glibCheck);
     await expectExit(glib, { code: 0, signal: null }, `${runtime.name} GLib check`);
@@ -103,20 +115,14 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     await expectExit(terminated, { code: null, signal: "SIGTERM" }, `${runtime.name} app`);
     process.stdout.write(`${runtime.name}: the app ended on SIGTERM\n`);
 
-    const sourced = start(runtime, schemaSourceBundle);
-    const sourcedApp = `${runtime.name} app built with future.v3SettingsSchemaSource`;
-    onWindow(await waitForWindow(sourced, sourcedApp), "kill");
-    await expectExit(sourced, { code: 0, signal: null }, sourcedApp);
-    process.stdout.write(`${sourcedApp}: it opened its window and exited with status 0 once it closed\n`);
+    const untouched = start(runtime, resolve(untouchedDir, "bundle.mjs"));
+    const untouchedApp = `${runtime.name} app built with ${UNTOUCHED_FLAG}`;
+    onWindow(await waitForWindow(untouched, untouchedApp), "kill");
+    await expectExit(untouched, { code: 0, signal: null }, untouchedApp);
+    process.stdout.write(`${untouchedApp}: it opened its window and exited with status 0 once it closed\n`);
 
-    const assets = start(runtime, assetCheckBundle);
-    const assetApp = `${runtime.name} asset check`;
-    onWindow(await waitForWindow(assets, assetApp), "kill");
-    await expectExit(assets, { code: 0, signal: null }, assetApp);
-    if (!assets.output().includes(ASSETS_FOUND)) {
-        throw new Error(`${assetApp} did not find the bundled icon and font:\n${assets.output()}`);
-    }
-    process.stdout.write(`${assetApp}: GTK found the bundled application icon and font\n`);
+    await checkAssets(runtime, assetCheckDir, `${runtime.name} asset check`);
+    await checkAssets(runtime, untouchedAssetCheckDir, `${runtime.name} asset check built with ${UNTOUCHED_FLAG}`);
 };
 
 const build = (args: string[], what: string): void => {
@@ -125,8 +131,12 @@ const build = (args: string[], what: string): void => {
     }
 };
 
-build(["--config", "gtkx.schema-source.config.ts", "--out", schemaSourceDir], "with gtkx.schema-source.config.ts");
+build(["--config", UNTOUCHED_CONFIG, "--out", untouchedDir], `with ${UNTOUCHED_CONFIG}`);
 build(["--out", assetCheckDir, "src/asset-check.tsx"], "of src/asset-check.tsx");
+build(
+    ["--config", UNTOUCHED_CONFIG, "--out", untouchedAssetCheckDir, "src/asset-check.tsx"],
+    `of src/asset-check.tsx with ${UNTOUCHED_CONFIG}`,
+);
 
 const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({}));
 try {

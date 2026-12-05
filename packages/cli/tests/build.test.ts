@@ -317,8 +317,8 @@ describe("gtkx build", () => {
         expect(JSON.parse(result.stdout)).toEqual(["Monospace 12", "Editor font", "The font used to show documents"]);
     });
 
-    it("finds a production bundle's settings schemas only through their imports under future.v3SettingsSchemaSource", async () => {
-        using project = createProject({ future: { v3SettingsSchemaSource: true } });
+    it("finds a production bundle's settings schemas only through their imports under future.v3UntouchedEnvironment", async () => {
+        using project = createProject({ future: { v3UntouchedEnvironment: true } });
         linkWorkspaceBindings(project.root);
         project.write(
             "data/org.gtkx.example.gschema.xml",
@@ -366,8 +366,8 @@ describe("gtkx build", () => {
         }
     });
 
-    it("adds a production bundle's icons and fonts to GTK once, leaving XDG_DATA_DIRS alone under future.v3IconSearchPath", async () => {
-        using project = createProject({ applicationIcon: "data/icons", future: { v3IconSearchPath: true } });
+    it("adds a production bundle's icons and fonts to GTK once, leaving XDG_DATA_DIRS alone under future.v3UntouchedEnvironment", async () => {
+        using project = createProject({ applicationIcon: "data/icons", future: { v3UntouchedEnvironment: true } });
         using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-icons-"));
         linkWorkspaceBindings(project.root);
         project.write(
@@ -425,7 +425,7 @@ describe("gtkx build", () => {
             project.write(
                 "gtkx.config.ts",
                 readFileSync(join(project.root, "gtkx.config.ts"), "utf8").replace(
-                    '"future":{"v3IconSearchPath":true}',
+                    '"future":{"v3UntouchedEnvironment":true}',
                     '"future":{}',
                 ),
             );
