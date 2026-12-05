@@ -27,13 +27,11 @@ yarn add -D @gtkx/mcp @gtkx/testing
 
 :::
 
-From the project root, register the server with your client. A scaffolded project already has the Claude configuration.
+From the project root, register the server with your client through [`gtkx mcp init`](/guide/cli#gtkx-mcp-init). A scaffolded project already has the Claude configuration.
 
 ```bash
 npx gtkx mcp init --client claude
 ```
-
-[`--client`](/guide/cli#gtkx-mcp-init) accepts `claude`, `cursor`, `vscode`, `opencode`, and `codex`, and the command adds a `gtkx` entry to that client's project configuration file.
 
 ### Other clients
 
@@ -95,9 +93,9 @@ For a large window, request a subtree or limit the depth rather than reading the
 
 ### Several apps
 
-All GTKX MCP servers of a session listen on one socket, so run one server: it lists and drives every running GTKX app, and a second server started next to it exits with an error. Without `applicationId`, tools use the app from the server's project, or the first connected app when none comes from it. Use `gtkx_list_apps` to find the others and pass `applicationId` to target one.
+All GTKX MCP servers of a session listen on one socket, so run one server: it lists and drives every running GTKX app, and a second server started next to it exits with an error. Use `gtkx_list_apps` to find the running apps and pass `applicationId` to target one.
 
-The [Storybook explorer](/guide/storybook) registers under the project's application ID with a `.Storybook` suffix, so `gtkx dev` and `gtkx storybook` can run together. Tools without `applicationId` use the `gtkx dev` app. While it restarts, they wait for it, up to `appTimeout` (10 seconds by default), before falling back to the explorer.
+The [Storybook explorer](/guide/storybook) registers under the project's application ID with a `.Storybook` suffix, so `gtkx dev` and `gtkx storybook` can run together.
 
 ## Look up generated bindings
 
@@ -105,13 +103,13 @@ The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` module
 
 Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. [`gtkx docs`](/guide/jsx-elements#element-reference) writes static reference pages from the same bindings.
 
-The server documents the project containing its working directory, falling back to a connected app's project. Pass `projectRoot` to select another project. Clients that browse MCP resources can read the reference there too. A project with `codegen: false` has no generated bindings to document.
+Clients that browse MCP resources can read the reference there too.
 
 ### What agents are given
 
 In an application, codegen also writes `.gtkx/reference` for coding agents and maintains a marked GTKX section in `AGENTS.md`. Text outside that section is preserved, and so is a section that a Markdown formatter has only rewrapped or realigned. It creates a `CLAUDE.md` import only when that file does not already exist.
 
-Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output. Disabling the rules removes the GTKX section from `AGENTS.md`, and deletes that file and the `CLAUDE.md` import when nothing else remains in them. Disabling the reference also removes `.gtkx/reference` and its mention from the rules.
+Commit the rules file and ignore `.gtkx/`, as scaffolded projects do. Set `agents.rules` or `agents.reference` to `false` to disable the corresponding output.
 
 The reference covers the project's bindings. To give an agent the GTKX guide as well, see [Point the agent to the guide](#point-the-agent-to-the-guide).
 
@@ -134,8 +132,6 @@ export default defineConfig({
     },
 });
 ```
-
-`*` matches any text, and a leading `!` removes matches. A list containing only exclusions starts with all tools. Otherwise, patterns add and remove tools in order, starting with none.
 
 [Command-line options](/guide/cli#gtkx-mcp) override the project settings for one client:
 

@@ -43,7 +43,7 @@ Then run the tests:
 npm test
 ```
 
-If `sway` or `dbus-daemon` is missing from `PATH`, the run stops before any test starts and names each missing tool, with an install command when GTKX recognizes the distribution. See the [plugin reference](/reference/@gtkx/vitest/) for the display size and other options.
+See the [plugin reference](/reference/@gtkx/vitest/) for the display size and other options.
 
 With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers and automatic cleanup. No additional setup file is needed.
 
@@ -123,7 +123,7 @@ await render(<App />, { container: rootElement });
 
 An application window such as `AdwApplicationWindow` must render inside an application element, so wrap a window component tested on its own in `AdwApplication`. Use the `wrapper` option for context providers.
 
-`rerender` updates the rendered component and `unmount` removes it. Automatic cleanup unmounts rendered trees after each test. Animations are disabled unless the `areAnimationsEnabled` render option is set. For hooks, use `renderHook` and assert on `result.current`.
+Automatic cleanup unmounts rendered trees after each test. For hooks, use `renderHook` and assert on `result.current`.
 
 <span id="module-level-state"></span>Create state that each test needs fresh in a function and pass it in as a prop; [Troubleshooting](/guide/troubleshooting#tests-fail-after-vi-resetmodules) explains why `vi.resetModules()` cannot reset it.
 
@@ -133,13 +133,11 @@ Prefer `screen.getByRole` with a `Gtk.AccessibleRole` enum and an accessible nam
 
 GTKX follows [Testing Library's query conventions](https://testing-library.com/docs/queries/about/). Other query families match label text, placeholders, display values, or the widget's `name` prop; see the [query reference](/reference/@gtkx/testing/).
 
-`findBy` and `findAllBy` queries take wait options as their third argument, as in Testing Library, or with the query options, as in `screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Save", timeout: 3000 })`.
-
-Queries exclude widgets that are not mapped, including content on inactive stack pages. The `hidden` option on role queries only includes widgets excluded from the accessibility tree; it does not include unmapped widgets. A role query matches an Adwaita dialog only once its content is shown, which libadwaita does a frame after the dialog opens, so a dialog found with `findByRole` can be queried right away.
+Queries exclude widgets that are not mapped, including content on inactive stack pages.
 
 A text button's child label takes precedence over its `accessibleLabel` prop. Query the visible label and use `within` when several buttons share it.
 
-Some Adwaita rows expose their inner control under the row's title as well, as they do to assistive technologies. An `AdwEntryRow` and its text field both carry the title as their label, so `getByLabelText("Message")` finds two widgets; `getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message" })` finds the field. An `AdwSwitchRow` and its switch both have the `switch` role and the row's title as their name. Pass the `as` option to keep one widget class, which also types the result:
+Some Adwaita rows expose their inner control under the row's title as well, as they do to assistive technologies. An `AdwEntryRow` and its text field both carry the title as their label, so `getByLabelText("Message")` finds two widgets; `getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message" })` finds the field. An `AdwSwitchRow` and its switch both have the `switch` role and the row's title as their name. Pass the `as` option to keep one widget class:
 
 ```ts
 import * as Adw from "@gtkx/gi/adw";
@@ -156,40 +154,19 @@ GTK ignores `accessibleLabel` on widgets whose accessible role takes no name, su
 
 ## Interacting and waiting
 
-Await every `userEvent` call. Helpers wait for the target to become actionable and flush React updates before resolving, and fail naming what blocks it, such as an open dialog over the target. Pointer helpers also wait until a pointer can reach the target; when an ancestor's `canTarget` is off, the error names the widget a pointer would land on instead, which the test can click.
-
-Keyboard modifiers and pointer buttons held with `>` stay held across calls until released, and the cleanup after each test releases those the default `userEvent` still holds. `userEvent.setup()` creates an instance with its own held state, and its `delay` option waits after each action:
-
-```ts
-const user = userEvent.setup();
-await user.keyboard(entry, "{Control>}a{/Control}");
-await user.type(entry, "Replacement");
-await user.click(saveButton);
-```
-
-### Keyboard
-
-`type` inserts text into an editable widget one character at a time, each as its own edit, and presses the keys named in braces, as in Testing Library's [`keyboard`](https://testing-library.com/docs/user-event/keyboard) syntax, so `type(entry, "Ada{Enter}")` types "Ada" and then activates the entry. Type a literal `{` as <span v-pre>`{{`</span>.
-
-`keyboard` sends keys through GTK's key bindings and key controllers, to the focused widget inside the widget you pass or, without one, of the active window; see [its reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard).
-
-Some key handlers read the real key event, which `keyboard` cannot create, and a click reaches GTK's own pointer handling of a widget only where `@gtkx/testing` knows its outcome; the [`keyboard` reference](/reference/@gtkx/testing/type-aliases/UserEvent#keyboard) lists the widgets this affects. As in Testing Library, input that nothing handles is not an error.
-
-### Pointer buttons and selection
-
-<span id="pointer-buttons"></span><span id="selection"></span>[`pointer`](/reference/@gtkx/testing/type-aliases/UserEvent#pointer) presses and releases mouse buttons with Testing Library's button tokens, so `pointer(cell, "[MouseRight]")` opens a context menu. [`selectOptions`](/reference/@gtkx/testing/type-aliases/UserEvent#selectoptions) and `deselectOptions` take item positions rather than option values or labels.
+Await every `userEvent` call. Helpers wait for the target to become actionable and flush React updates before resolving, and fail naming what blocks it, such as an open dialog over the target.
 
 ### Sliders and drag and drop
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
 
-Use `dragAndDrop(source, target)` to transfer a drag source's typed content to a `GtkDropTarget`. Use `drop(target, content)` when testing how a target handles a supplied value. Gesture helpers such as these, `drag` and `longPress` use the nearest controller from the given widget up through its ancestors, as GTK propagates pointer events, so you can pass the visible label of a cell whose container carries the controller.
+Use `dragAndDrop(source, target)` to transfer a drag source's typed content to a `GtkDropTarget`. Use `drop(target, content)` when testing how a target handles a supplied value.
 
 ### Signals and waiting
 
 `fireEvent(object, signalName, ...args)` emits a GObject signal directly. Await its promise so the resulting React updates finish before asserting. Use it when testing a signal handler or a tree without a visible window. Wrap state changes made outside these helpers in `act`.
 
-For asynchronous assertions, use `waitFor`; for a widget leaving the tree, use `waitForElementToBeRemoved`. Their timeout defaults to one second and can be changed per call or through `configure`.
+For asynchronous assertions, use `waitFor`; for a widget leaving the tree, use `waitForElementToBeRemoved`.
 
 ### Fake timers
 
@@ -201,8 +178,6 @@ await user.type(screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX), "mus");
 await waitFor(() => expect(screen.queryByText("photos/")).toBeNull());
 ```
 
-`userEvent` helpers wait between actions only when `delay` is set, so unlike Testing Library's, `userEvent.setup()` takes no `advanceTimers` option.
-
 ## Assertions and debugging
 
 Use widget matchers such as `toHaveTextContent`, `toHaveAccessibleName`, `toBeChecked`, and `toHaveDisplayValue`. Accessible states and properties have their own matchers, `toHaveAccessibleState` and `toHaveAccessibleProperty`. See the [matcher reference](/reference/@gtkx/testing/) for the complete set.
@@ -213,7 +188,7 @@ Snapshot assertions print a widget as its widget tree in the `screen.debug()` fo
 
 GLib prints criticals and warnings to the test output without failing the test, and a GLib `ERROR` aborts the worker. Set GLib's `G_DEBUG` environment variable, for example to `fatal-criticals`, to make criticals abort the worker instead. See [Error Handling](/guide/error-handling#glib-criticals-and-warnings). A [native addon panic](/guide/error-handling#addon-panics) outside a binding call fails the test as an uncaught exception.
 
-A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback; the `onCaughtError` render option receives it. An error no boundary catches rejects `render`, or the next `rerender`, `unmount` or cleanup, with that error.
+A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback. An error no boundary catches rejects `render`, or the next `rerender`, `unmount` or cleanup, with that error.
 
 ## Next
 
