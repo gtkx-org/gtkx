@@ -196,7 +196,7 @@ The keys work in every window that has the action, and menus show them beside th
 
 ### Shortcuts without an action
 
-A key that runs code without an action, or that only applies in part of the window, uses a `GtkShortcutController` in a widget's `controllers` prop:
+For a key that runs code without an action, or that only applies in part of the window, use a `GtkShortcutController` in a widget's `controllers` prop:
 
 ```tsx [src/components/search-shortcut.tsx]
 import * as Gtk from "@gtkx/gi/gtk";
@@ -249,7 +249,7 @@ The items describe shortcuts; they do not register them. Render the dialog from 
 
 ## Actions in a registered class
 
-A [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, adds a table of actions with `addActionEntries`, GJS's `add_action_entries` and C's `g_action_map_add_action_entries`, which every `Gio.ActionMap` has. Each entry is a `Gio.ActionEntryObj` with GJS's fields in camelCase, whose documentation in the generated bindings lists the fields and the errors `addActionEntries` throws:
+In a [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, add a table of actions with `addActionEntries`, GJS's `add_action_entries` and C's `g_action_map_add_action_entries`, which every `Gio.ActionMap` has. Each entry is a `Gio.ActionEntryObj` with GJS's fields in camelCase, whose documentation in the generated bindings lists the fields and the errors `addActionEntries` throws:
 
 ```ts
 import * as Gio from "@gtkx/gi/gio";

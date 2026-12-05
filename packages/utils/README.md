@@ -2,7 +2,7 @@
 
 Shared Node.js utilities used by GTKX packages.
 
-Provides logging, executable discovery, process management, and string, path and collection helpers. GTKX packages install it as a dependency; apps don't import it. To start an app, run `npm create gtkx@latest`.
+It provides logging, executable discovery, process management, and string, path and collection helpers. GTKX packages install it as a dependency; apps don't import it. To start an app, run `npm create gtkx@latest`.
 
 [Guide](https://gtkx.dev/guide/getting-started) · [GTKX](https://gtkx.dev)
 

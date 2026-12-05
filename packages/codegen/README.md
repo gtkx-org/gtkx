@@ -2,7 +2,7 @@
 
 Generate TypeScript and JSX bindings for GTK and GObject libraries.
 
-Reads GObject Introspection Repository (GIR) files and generates the `@gtkx/gi` bindings, the `@gtkx/jsx` elements and their reference pages. Apps don't call it directly: declare additional native libraries in `gtkx.config.ts` and run `npm run codegen`. Its API serves GTKX tooling such as the CLI and the MCP server.
+It reads GObject Introspection Repository (GIR) files and generates the `@gtkx/gi` bindings, the `@gtkx/jsx` elements and their reference pages. Apps don't call it directly: declare additional native libraries in `gtkx.config.ts` and run `npm run codegen`. Its API serves GTKX tooling such as the CLI and the MCP server.
 
 Contributors add library overrides in `overrides/<namespace>/overrides/`. [Code Generation](https://gtkx.dev/contributing/code-generation) describes the pipeline and the override conventions.
 

@@ -113,7 +113,7 @@ GIR types the watcher's handlers only as `GObject.Closure`, so annotate their pa
 
 ## Exporting an object
 
-`connection.registerObjectWithClosures2` exports an object at a path, given an interface description and three handlers. The method-call handler answers each call exactly once, through the `Gio.DBusMethodInvocation` it receives, with `returnValue` or `returnDbusError`, and may do so after asynchronous work. The property handlers read and write properties; pass `null` for one the interface does not need:
+`connection.registerObjectWithClosures2` exports an object at a path, given an interface description and three handlers. The method-call handler must answer each call exactly once, through the `Gio.DBusMethodInvocation` it receives, with `returnValue` or `returnDbusError`, and may do so after asynchronous work. The property handlers read and write properties; pass `null` for one the interface does not need:
 
 ```ts [src/counter-service.ts]
 import * as Gio from "@gtkx/gi/gio";

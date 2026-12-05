@@ -49,7 +49,7 @@ To curate the notes, edit the draft while Publish runs:
 gh release edit vX.Y.Z --notes-file notes.md
 ```
 
-Publish takes no inputs; its dispatched ref identifies the release. Validation requires a tag matching the package version and a matching draft release. When dispatching Publish manually, maintainers are responsible for selecting a reviewed release commit with successful CI.
+Publish takes no inputs; its dispatched ref identifies the release. Validation requires a tag matching the package version and a matching draft release. When you dispatch Publish manually, you must select a reviewed release commit with successful CI.
 
 Both native binaries and their generated JavaScript and type declarations are built on Ubuntu 26.04 runners and uploaded with SHA-256 checksums. After dependency installation, `pnpm release --from-artifacts` selects the `release-artifacts` Nx configuration throughout the release dependency graph. The publication build verifies and restores the staged native bindings without recompiling. Publication requires both architectures to produce identical shared JavaScript and declarations.
 
@@ -61,7 +61,7 @@ The final job runs `node scripts/release/publish-release.ts --verify-only` to fr
 
 A failed build, upload, or registry check leaves the GitHub release in draft. Fix the cause and rerun Publish on the same tag. A rerun uses the workflow files and scripts stored at that tag, so a fix merged to `main` does not reach it; when the cause is in the tagged code, prepare a newer release. Already-published versions are skipped and checked for both exact-version visibility and the expected channel tag. Missing packages are published directly to that channel, then the complete package family is verified. If any package in the channel has advanced beyond the candidate version, the retry fails before publishing anything. An old partial release cannot move the channel backwards; prepare a newer release to supersede it.
 
-If an existing version has a missing or incorrect channel tag, the retry fails rather than attempting a separate tag update with OIDC. A maintainer must correct the tag through authenticated npm access, or prepare a newer release. Existing package versions and Git release tags must remain unchanged.
+If an existing version has a missing or incorrect channel tag, the retry fails rather than attempting a separate tag update with OIDC. You must then correct the tag through authenticated npm access, or prepare a newer release. Existing package versions and Git release tags must remain unchanged.
 
 If the GitHub release was published but the Website dispatch failed, rerun only the failed `publish-release` job. It recognizes the already-published release and retries the Website dispatch without editing the published release. Starting a new full Publish run still requires a draft.
 

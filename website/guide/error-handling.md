@@ -79,4 +79,4 @@ An error boundary can replace a failed descendant's rendered UI with a fallback.
 
 Boundaries do not catch ordinary event-handler failures or arbitrary rejected promises. Catch those failures in the signal handler or around the awaited operation, then update application state to show an error.
 
-A boundary does catch a rejected promise that a component reads with `use`. Node ends the process when a rejected promise has no handler by the time its rejection is checked, which can come before React renders the boundary and reads the promise, so a store that keeps a rejected promise for `use` attaches an empty handler before it stores the promise. The rejection still reaches `use`.
+A boundary does catch a rejected promise that a component reads with `use`. Node ends the process when a rejected promise has no handler by the time its rejection is checked, which can come before React renders the boundary and reads the promise, so a store that keeps a rejected promise for `use` must attach an empty handler before it stores the promise. The rejection still reaches `use`.

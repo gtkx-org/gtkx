@@ -5,7 +5,7 @@ description: "Keep the props users edit at the value the app renders with the v3
 
 # Controlled Props
 
-The `v3ControlledRestore` [future flag](/guide/configuration-and-codegen#future-flags) keeps props that hold state the user edits at the value the app renders, as React DOM does for a controlled input. It becomes the default in the next major version.
+The `v3ControlledRestore` [future flag](/guide/configuration-and-codegen#future-flags) keeps props that hold state the user edits at the value the app renders, as React DOM does for a controlled input. It will become the default in the next major version.
 
 ## Restoring the rendered value
 

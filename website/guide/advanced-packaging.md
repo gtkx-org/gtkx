@@ -68,7 +68,7 @@ const addon = require(addonPath) as { xxh64(input: string): bigint };
 
 Package managers treat a prebuild package for another CPU differently. pnpm installs it. Yarn skips it unless
 `supportedArchitectures` in `.yarnrc.yml` lists that CPU. npm rejects it with `EBADPLATFORM`, also when a
-[source Flatpak](/guide/deploying#publishing-on-flathub) runs `npm ci` on another architecture, so npm projects copy each
+[source Flatpak](/guide/deploying#publishing-on-flathub) runs `npm ci` on another architecture, so in an npm project, copy each
 prebuild into the project and import it by path, as in the first example.
 
 ## Desktop actions

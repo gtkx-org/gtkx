@@ -21,7 +21,7 @@ export default defineConfig({
 
 List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Codegen starts from `Adw-1` and follows its GIR dependencies, including `Gtk-4.0`. Omit these two entries from `libraries`; listing them explicitly is an error.
 
-`defineConfig` provides editor completion. An application's ID uses a reverse-DNS name such as `com.example.Tasks`; `gtkx dev`, `gtkx build` and `gtkx deploy` stop when it is missing. Only a package that is not an application, such as a [component library](/guide/workspaces#component-libraries), leaves it out.
+`defineConfig` provides editor completion. An application's ID uses a reverse-DNS name such as `com.example.Tasks`; `gtkx dev`, `gtkx build` and `gtkx deploy` stop when it is missing. Leave it out only in a package that is not an application, such as a [component library](/guide/workspaces#component-libraries).
 
 Configuration modules and their local imports use ESM. Use `.ts`, `.mts`, `.js`, or `.mjs` files with `import` and `export`; TypeScript configuration runs through Node's native type stripping and must use erasable syntax. JSON, JSONC, JSON5, YAML, and TOML configuration files are also supported.
 
@@ -80,7 +80,7 @@ Only the project directory is read. A `.env` at the root of a workspace does not
 
 ## Future flags
 
-The `future` block opts into behavior that becomes the default in the next major version, so you can move to it one change at a time. Every flag is off by default.
+The `future` block opts into behavior that will become the default in the next major version, so you can move to it one change at a time. Every flag is off by default.
 
 ```ts
 export default defineConfig({

@@ -60,7 +60,7 @@ Before the parent terminates a worker that owns GTKX, the worker must:
 1. Finish its native operations, or cancel them and await completion.
 2. Disconnect signal handlers and remove other native callback registrations.
 3. Call `quit()` from `@gtkx/runtime`.
-4. Post a cleanup-complete message. The parent calls `worker.terminate()` only after it arrives.
+4. Post a cleanup-complete message. The parent must call `worker.terminate()` only after it arrives.
 
 `quit()` alone does not cancel pending operations or await their callbacks, and terminating a worker with live native work or registrations is unsupported.
 

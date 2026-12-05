@@ -124,7 +124,7 @@ type Config = {
      */
     deprecations?: DeprecationsOptions | undefined;
     /**
-     * Opts into behavior that becomes the default in the next major version.
+     * Opts into behavior that will become the default in the next major version.
      *
      * @defaultValue `{}`: every flag is off
      */
@@ -264,7 +264,7 @@ type DeprecationsOptions = {
     silence?: never[] | undefined;
 };
 
-/** The `future` options: behavior that becomes the default in GTKX 3.0. */
+/** The `future` options: behavior that will become the default in GTKX 3.0. */
 type FutureOptions = {
     /**
      * Whether props that hold state the user edits, such as `text` on an entry or `active` on a check button, return
