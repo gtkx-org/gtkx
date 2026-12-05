@@ -266,21 +266,25 @@ impl Decoder for BoxedCodec {
                 Ownership::Borrowed => self.copied(ptr)?,
             };
 
-            Ok(value::handle_to_unknown(env, handle)?)
+            Ok(value::handle_to_unknown(
+                env,
+                handle.with_declared_bytes(self.size),
+            )?)
         })
     }
 
     read_value_non_null!(|self, env, ptr, transfer| {
-        if self.caller_allocated {
-            return Ok(value::handle_to_unknown(
-                env,
-                Handle::from_glib_borrow(ptr),
-            )?);
-        }
-        if transfer.is_full() {
-            return Ok(value::handle_to_unknown(env, self.adopted(ptr)?)?);
-        }
-        Ok(value::handle_to_unknown(env, self.copied(ptr)?)?)
+        let handle = if self.caller_allocated {
+            Handle::from_glib_borrow(ptr)
+        } else if transfer.is_full() {
+            self.adopted(ptr)?
+        } else {
+            self.copied(ptr)?
+        };
+        Ok(value::handle_to_unknown(
+            env,
+            handle.with_declared_bytes(self.size),
+        )?)
     });
 
     unsafe fn read_lent_value<'e>(
@@ -301,7 +305,7 @@ impl Decoder for BoxedCodec {
         self.decode_non_null(env, ptr, |ptr| {
             Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr),
+                Handle::from_glib_borrow(ptr).with_declared_bytes(self.size),
             )?)
         })
     }

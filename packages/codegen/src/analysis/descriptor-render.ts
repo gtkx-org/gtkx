@@ -5,7 +5,7 @@ import type { Library } from "../gir/library.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
-import { EXTERNAL_RECORD_COPY_STRATEGIES } from "../gir/external-namespaces.js";
+import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
 import { fallbackReturnValue } from "../gir/fallback-return-overrides.js";
 import {
     deriveElementTransfer,
@@ -675,7 +675,7 @@ const structExpression = (
     const lib = structLifecycleLibrary(resolved);
 
     return tStruct(ownership, {
-        size: isCopyable && size > 0 ? size : undefined,
+        size: size > 0 ? size : EXTERNAL_RECORD_SIZES.get(record.cType ?? ""),
         wrapperClass,
         isCallerAllocated: options.isCallerAllocated,
         isInline: options.isInline,

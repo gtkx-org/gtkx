@@ -69,16 +69,22 @@ const SCALED_FONT_T: BoxedDescriptor = t.boxed("CairoScaledFont", {
 
 const SCALED_FONT_FULL_T: BoxedDescriptor = { ...SCALED_FONT_T, ownership: "full" };
 
-const MATRIX_T: BoxedDescriptor = t.boxed("cairo_matrix_t", { ownership: "borrowed", sharedLibrary: CAIRO_LIBRARY });
+const MATRIX_T: BoxedDescriptor = t.boxed("cairo_matrix_t", {
+    ownership: "borrowed",
+    sharedLibrary: CAIRO_LIBRARY,
+    size: 48,
+});
 
 const RECTANGLE_T: BoxedDescriptor = t.boxed("cairo_rectangle_t", {
     ownership: "borrowed",
     sharedLibrary: CAIRO_LIBRARY,
+    size: 32,
 });
 
 const RECTANGLE_INT_T: BoxedDescriptor = t.boxed("cairo_rectangle_int_t", {
     ownership: "borrowed",
     sharedLibrary: CAIRO_LIBRARY,
+    size: 16,
 });
 
 const RECTANGLE_INT_ARRAY_T: BoxedDescriptor = t.boxed("cairo_rectangle_int_t[]", {
@@ -90,29 +96,38 @@ const RECTANGLE_LIST_T: BoxedDescriptor = t.boxed("cairo_rectangle_list_t", {
     ownership: "full",
     sharedLibrary: CAIRO_LIBRARY,
     freeFnName: "cairo_rectangle_list_destroy",
+    size: 24,
 });
 
-const GLYPH_T: BoxedDescriptor = t.boxed("cairo_glyph_t", { ownership: "borrowed", sharedLibrary: CAIRO_LIBRARY });
+const GLYPH_T: BoxedDescriptor = t.boxed("cairo_glyph_t", {
+    ownership: "borrowed",
+    sharedLibrary: CAIRO_LIBRARY,
+    size: 24,
+});
 
 const TEXT_CLUSTER_T: BoxedDescriptor = t.boxed("cairo_text_cluster_t", {
     ownership: "borrowed",
     sharedLibrary: CAIRO_LIBRARY,
+    size: 8,
 });
 
 const TEXT_EXTENTS_T: BoxedDescriptor = t.boxed("cairo_text_extents_t", {
     ownership: "borrowed",
     sharedLibrary: CAIRO_LIBRARY,
+    size: 48,
 });
 
 const FONT_EXTENTS_T: BoxedDescriptor = t.boxed("cairo_font_extents_t", {
     ownership: "borrowed",
     sharedLibrary: CAIRO_LIBRARY,
+    size: 40,
 });
 
 const PATH_T: BoxedDescriptor = t.boxed("cairo_path_t", {
     ownership: "borrowed",
     sharedLibrary: CAIRO_LIBRARY,
     freeFnName: "cairo_path_destroy",
+    size: 24,
 });
 
 const PATH_FULL_T: BoxedDescriptor = { ...PATH_T, ownership: "full" };

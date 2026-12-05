@@ -105,6 +105,7 @@ function createRegexBindings<MatchInfo extends object>(cls: AnyClass<MatchInfo>)
                             ownership: "borrowed",
                             sharedLibrary: LIB,
                             getTypeFnName: "g_gstring_get_type",
+                            size: 24,
                         }),
                         bufferT,
                     ],

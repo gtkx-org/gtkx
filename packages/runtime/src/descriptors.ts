@@ -103,7 +103,7 @@ type BoxedOptions = {
     getTypeFnName?: string;
     /** Symbol that frees the value, for a boxed type with no GType of its own. */
     freeFnName?: string;
-    /** Byte size of the value, needed to copy it into an inline field. */
+    /** Byte size of the value, which bounds field access through a decoded value and lets it be copied into an inline field. */
     size?: number;
     /** Returns the wrapper class of the declared type, used when none is registered for the GType. */
     fallbackClass?: () => AnyClass;
@@ -177,7 +177,7 @@ type StructOptions = {
     isCallerAllocated?: boolean;
     /** The value is embedded in the containing struct rather than reached through a pointer. */
     isInline?: boolean;
-    /** Byte size of the struct, needed to copy it rather than borrow the pointer. */
+    /** Byte size of the struct, which bounds field access through a decoded value; with `isValueSafe` the struct is copied rather than borrowed. */
     size?: number;
     /** Class a decoded value is wrapped in, instead of the one registered for its GType. */
     wrapperClass?: AnyClass;
