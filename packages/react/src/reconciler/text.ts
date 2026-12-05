@@ -13,11 +13,13 @@ type OffsetResult = { wasFound: boolean; offset: number };
 type BufferBuild = {
     buffer: Gtk.TextBuffer;
     view: Gtk.TextView | null;
+    offset: number;
     marks: { node: ElementNode; offset: number }[];
 };
 
 const dirtyHosts: Set<ElementNode> = new Set();
 const tagTables: WeakMap<object, Gtk.TextTagTable> = new WeakMap();
+const placedAnchors: WeakSet<Gtk.TextChildAnchor> = new WeakSet();
 const TEXT_CONTENT_KINDS: Set<string> = new Set(["label", "buffer", "tag"]);
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
@@ -207,11 +209,27 @@ const addContent = (host: ElementNode, child: ContentChild, before: ContentChild
     markTextDirty(host);
 };
 
+const releaseAnchoredWidget = (node: ContentChild): void => {
+    if (node.kind !== ELEMENT_KIND || !(node.object instanceof Gtk.Widget)) {
+        return;
+    }
+
+    const view = node.object.getParent();
+
+    if (view instanceof Gtk.TextView) {
+        view.remove(node.object);
+    }
+};
+
 const removeContent = (host: ElementNode, child: ContentChild): void => {
     const index = host.content.indexOf(child);
 
     if (index !== -1) {
         host.content.splice(index, 1);
+    }
+
+    if (host.contentKind === "anchor") {
+        releaseAnchoredWidget(child);
     }
 
     markTextDirty(host);
@@ -300,14 +318,21 @@ const releaseTextResource = (node: ElementNode): void => {
     }
 };
 
+const buildIter = (build: BufferBuild): Gtk.TextIter => build.buffer.getIterAtOffset(build.offset);
+
+const insertText = (build: BufferBuild, text: string): void => {
+    build.buffer.insert(buildIter(build), text, -1);
+    build.offset += charLength(text);
+};
+
 const insertTag = (build: BufferBuild, node: ElementNode): void => {
-    const start = build.buffer.getCharCount();
+    const start = build.offset;
     insertContent(build, node.content);
     const tag = node.object;
 
     if (tag instanceof Gtk.TextTag) {
         ensureTag(build.buffer.getTagTable(), node);
-        build.buffer.applyTag(tag, build.buffer.getIterAtOffset(start), build.buffer.getEndIter());
+        build.buffer.applyTag(tag, build.buffer.getIterAtOffset(start), buildIter(build));
     }
 };
 
@@ -320,25 +345,52 @@ const contentPaintable = (node: ElementNode): Gdk.Paintable | null => {
 const isContentPaintableProp = (node: ElementNode, name: string): boolean =>
     name === PAINTABLE_PROP && node.contentKind === "anchor";
 
+/**
+ * Places `anchor` at the build position. GTK takes an anchor only once, so an anchor already in the buffer stays where
+ * it is and the old content before it is deleted. Returns false for an anchor GTK has deleted from the buffer.
+ */
+const placeAnchor = (build: BufferBuild, anchor: Gtk.TextChildAnchor): boolean => {
+    if (!placedAnchors.has(anchor)) {
+        build.buffer.insertChildAnchor(buildIter(build), anchor);
+        placedAnchors.add(anchor);
+
+        return true;
+    }
+
+    if (anchor.getDeleted()) {
+        return false;
+    }
+
+    build.buffer.delete(buildIter(build), build.buffer.getIterAtChildAnchor(anchor));
+
+    return true;
+};
+
 const insertAnchor = (build: BufferBuild, node: ElementNode): void => {
     const paintable = contentPaintable(node);
 
     if (paintable !== null) {
-        build.buffer.insertPaintable(build.buffer.getEndIter(), paintable);
+        build.buffer.insertPaintable(buildIter(build), paintable);
+        build.offset += 1;
 
         return;
     }
 
     const anchor = node.object;
 
-    if (!(anchor instanceof Gtk.TextChildAnchor)) {
+    if (!(anchor instanceof Gtk.TextChildAnchor) || !placeAnchor(build, anchor)) {
         return;
     }
 
-    build.buffer.insertChildAnchor(build.buffer.getEndIter(), anchor);
+    build.offset += 1;
     const child = node.content[0];
 
-    if (build.view !== null && child?.kind === ELEMENT_KIND && child.object instanceof Gtk.Widget) {
+    if (
+        build.view !== null &&
+        child?.kind === ELEMENT_KIND &&
+        child.object instanceof Gtk.Widget &&
+        child.object.getParent() === null
+    ) {
         build.view.addChildAtAnchor(child.object, anchor);
     }
 };
@@ -349,14 +401,14 @@ const insertElement = (build: BufferBuild, node: ElementNode): void => {
     } else if (node.contentKind === "anchor") {
         insertAnchor(build, node);
     } else {
-        build.marks.push({ node, offset: build.buffer.getCharCount() });
+        build.marks.push({ node, offset: build.offset });
     }
 };
 
 const insertContent = (build: BufferBuild, nodes: ContentChild[]): void => {
     for (const child of nodes) {
         if (child.kind === TEXT_KIND) {
-            build.buffer.insert(build.buffer.getEndIter(), child.text, -1);
+            insertText(build, child.text);
         } else {
             insertElement(build, child);
         }
@@ -387,9 +439,10 @@ const rebuildBuffer = (node: ElementNode): void => {
     }
 
     applyMutation(() => {
-        buffer.setText("", -1);
-        const build: BufferBuild = { buffer, view: node.bufferView, marks: [] };
+        buffer.removeAllTags(buffer.getStartIter(), buffer.getEndIter());
+        const build: BufferBuild = { buffer, view: node.bufferView, offset: 0, marks: [] };
         insertContent(build, node.content);
+        buffer.delete(buildIter(build), buffer.getEndIter());
 
         for (const mark of build.marks) {
             placeMark(buffer, mark.node, mark.offset);
@@ -465,6 +518,7 @@ const didUpdateTextSurgically = (host: ElementNode, node: TextNode, oldText: str
 
 export {
     TEXT_PROP,
+    charLength,
     textRestrictionError,
     bufferText,
     hasSameText,
