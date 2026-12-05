@@ -1084,4 +1084,11 @@ declare module "vitest" {
     /* oxlint-enable @typescript-eslint/no-unused-vars */
 }
 
-export { matchers, registerMatchers, type ClassExpectation, type TextContentOptions, type TextExpectation };
+export {
+    matchers,
+    registerMatchers,
+    type ClassExpectation,
+    type MatcherImplementations,
+    type TextContentOptions,
+    type TextExpectation,
+};

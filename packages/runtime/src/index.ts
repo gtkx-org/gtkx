@@ -7,12 +7,6 @@ export { createErrorDomain, type ErrorDomain } from "./error.js";
 export { type Field, type StridedField } from "./field.js";
 export { read, write } from "./field.js";
 export { onExit, quit } from "./lifecycle.js";
-/**
- * Keeps the Node event loop alive for native work in a helper process.
- * This switch is not reference counted: coordinate overlapping operations and
- * disable it only after the last operation finishes. Application elements manage
- * this automatically.
- */
 export { toHashTableEntries } from "./hash-table.js";
 export { keepAlive } from "./keep-alive.js";
 export { offSignal, onceSignal, onSignal } from "./listeners.js";
@@ -29,6 +23,7 @@ export { coerceObjectProperty, getDeclaredPropertyName, isReadableProperty } fro
 export {
     type Interface,
     registerClass,
+    type RegisterClassOptions,
     type RegisteredClass,
     type SignalBaseClass,
     type SignalGType,

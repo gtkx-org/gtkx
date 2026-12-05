@@ -193,19 +193,23 @@ type SortProps = {
     onSortChanged?: ((column: string | null, order: Gtk.SortType) => void) | null | undefined;
 };
 
+/** The data of a collection view given as a plain item list. */
+type ItemsSourceProps<T, I extends string = string> = {
+    /** Items to render, nesting through `ListItem.children` for a tree. */
+    items?: ListItem<T, I>[] | undefined;
+} & Partial<Record<"sections", undefined>> &
+    Partial<Record<"renderHeader", null | undefined>>;
+
+/** The data of a collection view grouped into sections. */
+type SectionsSourceProps<T, S, I extends string = string> = {
+    /** Items grouped under section headers. */
+    sections: ListSection<S, T, I>[];
+    /** Renders the header shown above each section. */
+    renderHeader?: ListSectionRenderer<S> | null | undefined;
+} & Partial<Record<"items", undefined>>;
+
 /** The data a collection view renders, either as a plain item list or grouped into sections. */
-type SourceProps<T, S, I extends string = string> =
-    | ({
-          /** Items to render, nesting through `ListItem.children` for a tree. */
-          items?: ListItem<T, I>[] | undefined;
-      } & Partial<Record<"sections", undefined>> &
-          Partial<Record<"renderHeader", null | undefined>>)
-    | ({
-          /** Items grouped under section headers. */
-          sections: ListSection<S, T, I>[];
-          /** Renders the header shown above each section. */
-          renderHeader?: ListSectionRenderer<S> | null | undefined;
-      } & Partial<Record<"items", undefined>>);
+type SourceProps<T, S, I extends string = string> = ItemsSourceProps<T, I> | SectionsSourceProps<T, S, I>;
 
 /** One column of a {@link ColumnView}, pairing Gtk.ColumnViewColumn props with a cell renderer. */
 type ColumnViewColumn<T = unknown> = Omit<GtkColumnViewColumnProps, "factory" | "sorter" | "id" | "title"> & {
@@ -395,6 +399,17 @@ type TypedStatefulActionProps<S extends string> = StatefulActionBaseProps & {
 };
 
 export {
+    type ItemSizeProps,
+    type RowPropsProps,
+    type FlatnessProps,
+    type ItemsSourceProps,
+    type SectionsSourceProps,
+    type SourceProps,
+    type ColumnViewOwnProps,
+    type DropDownWidgetProps,
+    type GridViewOwnProps,
+    type ListViewOwnProps,
+    type StatefulActionBaseProps,
     type SelectionProps,
     type ExpanderDescriptions,
     type ExpansionProps,

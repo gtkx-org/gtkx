@@ -2,6 +2,7 @@ import type * as Adw from "@gtkx/gi/adw";
 import type * as Gdk from "@gtkx/gi/gdk";
 import type * as GLib from "@gtkx/gi/glib";
 import type * as Gtk from "@gtkx/gi/gtk";
+import type { NativeInstance } from "@gtkx/runtime";
 import type { CSSProperties, ReactNode } from "react";
 
 declare const constructOnlyProps: unique symbol;
@@ -362,6 +363,21 @@ type CustomChildrenProps = {
     customChildren?: Record<string, ReactNode> | null | undefined;
 };
 
+/** Props of a `Gtk.Window` element and its subclasses. */
+type GtkWindowProps = {
+    /**
+     * Whether the window is shown. GTKX presents the window when it mounts unless `visible` is `false`, or `visible`
+     * is absent and `defaultVisible` is `false`; a window rendered with `visible={false}` stays hidden until `visible`
+     * becomes `true`.
+     */
+    visible?: boolean | null | undefined;
+    /**
+     * Window the window stays above as its transient parent. Except on an application window, it defaults to the
+     * nearest window ancestor; another window makes that one the parent, and `null` keeps the window independent.
+     */
+    transientFor?: NativeInstance<Gtk.Window> | null | undefined;
+} & ChildrenProps;
+
 /** Props of a `Gtk.MenuButton` element. */
 type GtkMenuButtonProps = CustomChildrenProps & ChildrenProps;
 
@@ -668,6 +684,7 @@ export {
     type MenuProps,
     type MenuItemProps,
     type CustomChildrenProps,
+    type GtkWindowProps,
     type GtkMenuButtonProps,
     type AdwToggleGroupProps,
     type GtkShortcutControllerProps,

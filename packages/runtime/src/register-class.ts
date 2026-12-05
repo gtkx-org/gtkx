@@ -1152,6 +1152,7 @@ function toNativeOptions(
 export {
     type Interface,
     registerClass,
+    type RegisterClassOptions,
     type RegisteredClass,
     type SignalBaseClass,
     type SignalGType,

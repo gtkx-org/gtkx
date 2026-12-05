@@ -9,7 +9,7 @@ export { configure, getConfig } from "./config.js";
 export { getElementError } from "./errors.js";
 export type { WidgetEvent } from "./fire-event.js";
 export { createEvent, fireEvent } from "./fire-event.js";
-export type { ClassExpectation, TextContentOptions, TextExpectation } from "./matchers.js";
+export type { ClassExpectation, MatcherImplementations, TextContentOptions, TextExpectation } from "./matchers.js";
 export { matchers, registerMatchers } from "./matchers.js";
 export { getDefaultNormalizer } from "./normalize.js";
 export { prettyFormat } from "./pretty-format.js";

@@ -199,6 +199,7 @@ type ComposedStories<TModule extends StoryModule> = {
 };
 
 export type {
+    Annotations,
     Args,
     ArgTypes,
     ComponentMeta,

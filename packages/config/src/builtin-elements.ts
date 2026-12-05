@@ -84,7 +84,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         component: internal("createCustomChildrenComponent"),
     },
     GtkWindow: {
-        props: internal("ChildrenProps"),
+        props: internal("GtkWindowProps"),
         component: internal("createWindowComponent"),
         omittedProps: ["child"],
     },
