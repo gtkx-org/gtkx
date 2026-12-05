@@ -7,7 +7,7 @@ import {
     typeName,
     type WrapperClass,
 } from "@gtkx/runtime";
-import { getVfuncRegistry, keepAlive } from "@gtkx/runtime/internal";
+import { getVfuncRegistry, keepAlive, onTerminationSignal } from "@gtkx/runtime/internal";
 import { Application as GeneratedApplication, ApplicationFlags } from "../gio.js";
 
 /** An application with GTKX-managed asynchronous lifecycle methods. */
@@ -263,6 +263,14 @@ const releaseDefaultApplication = (application: Application): void => {
         Application.prototype.setDefault.call(null);
     }
 };
+
+const quitActiveApplication = async (application: Application): Promise<void> => {
+    const run = applicationRuns.get(application);
+    application.quit();
+    await run?.promise;
+};
+
+onTerminationSignal(() => Promise.all([...activeApplications].map(quitActiveApplication)));
 
 const startedApplications: WeakSet<Application> = new WeakSet();
 const shutDownApplications: WeakSet<Application> = new WeakSet();

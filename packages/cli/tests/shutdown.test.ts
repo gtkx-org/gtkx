@@ -1,10 +1,11 @@
 import { isProcessAlive, type ProcessIdentity, readProcessIdentity } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, fork, spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
+import { invoke } from "./invoke.js";
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
 
@@ -394,5 +395,50 @@ describe("development process shutdown", () => {
                 child.disconnect();
             },
         );
+    });
+});
+
+describe("built application shutdown", () => {
+    it("runs effect cleanups before the app dies of each termination signal", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        const cleanupPath = join(project.root, "cleanup.txt");
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot, quit } from "@gtkx/react";
+            import { writeFileSync } from "node:fs";
+            import { useEffect } from "react";
+            const Content = () => {
+                useEffect(() => {
+                    writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
+                    return () => writeFileSync(${JSON.stringify(cleanupPath)}, String(process.pid));
+                }, []);
+                return null;
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow onCloseRequest={quit}><Content /></AdwApplicationWindow>
+                </AdwApplication>
+            );`,
+        );
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+                rmSync(readyPath, { force: true });
+                rmSync(cleanupPath, { force: true });
+                const running = observeChild(
+                    spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { stdio: "pipe" }),
+                );
+                await running.waitForFile(readyPath);
+                expect(running.child.kill(signal)).toBe(true);
+                expect(await running.waitForExit()).toEqual({ code: null, signal });
+                expect(existsSync(cleanupPath)).toBe(true);
+            }
+        } finally {
+            stopDisplay();
+        }
     });
 });
