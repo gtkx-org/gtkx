@@ -940,6 +940,9 @@ importers:
       '@gtkx/react':
         specifier: workspace:*
         version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
@@ -1051,6 +1054,9 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -1159,6 +1165,9 @@ importers:
       '@gtkx/react':
         specifier: workspace:*
         version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing

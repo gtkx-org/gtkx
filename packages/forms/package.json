@@ -53,6 +53,7 @@
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:^",
+        "@gtkx/runtime": "workspace:^",
         "@types/react": "^19.3",
         "react": "^19.3",
         "react-hook-form": "^7.92.0"
@@ -60,6 +61,7 @@
     "devDependencies": {
         "@gtkx/config": "workspace:*",
         "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
         "@types/react": "catalog:",

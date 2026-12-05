@@ -12,6 +12,9 @@
         },
         {
             "path": "../codegen/tsconfig.lib.json"
+        },
+        {
+            "path": "../runtime/tsconfig.lib.json"
         }
     ]
 }
