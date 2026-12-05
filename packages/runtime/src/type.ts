@@ -46,6 +46,7 @@ const gTypeParent = bind(LIB, "g_type_parent", [biguint64T], biguint64T);
 const gTypeFundamental = bind(LIB, "g_type_fundamental", [biguint64T], biguint64T);
 const gTypeName = bind(LIB, "g_type_name", [biguint64T], stringT("borrowed"));
 const gTypeInterfaces = bind(LIB, "g_type_interfaces", [biguint64T, refT(uint32T)], sizedArrayT(biguint64T, 1, "full"));
+const fundamentals: Map<bigint, bigint> = new Map();
 
 const gTypeInterfacePrerequisites = bind(
     LIB,
@@ -182,7 +183,7 @@ function typeFromName(name: string): bigint {
 }
 
 function typeFundamental(type: bigint): bigint {
-    return gTypeFundamental(type) as bigint;
+    return fundamentals.getOrInsertComputed(type, () => gTypeFundamental(type) as bigint);
 }
 
 /** Returns the registered name of a GType, or null if it has none. */

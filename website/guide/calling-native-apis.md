@@ -189,6 +189,8 @@ const shrinkFont = (description: Pango.FontDescription, size: number) =>
 
 The same applies to sizes a [vfunc returns](/guide/subclassing#subclass-virtual-methods) and to fields of records such as `Gdk.Rectangle`. Use `Math.trunc` to keep GJS's behavior exactly.
 
+JSX props and the props object a generated class's constructor takes are the exception: GTKX truncates a number toward zero for an integer property and clamps it to the property's range, so values computed by layout code or a spring fit.
+
 ## Reading embedded records
 
 A record or union field that embeds another record by value, such as `Pango.Item.analysis` or the members of a `Poppler.Action` (`action.any.title`), reads as a view into the parent's memory, as in GJS:

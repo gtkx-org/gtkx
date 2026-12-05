@@ -1,13 +1,16 @@
 import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
+import type { GirFunction } from "../../gir/function.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
+import { typeKey } from "../../analysis/type-key.js";
 import { isUnboundedArray, primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderBlock } from "../../writer/emit.js";
 import { getDoc } from "./doc-spec.js";
+import { methodExportName } from "./method.js";
 
 type InheritedAccessorTypes = {
     readType: string | undefined;
@@ -21,6 +24,7 @@ type ResolvedAccessor = {
     writeType: string;
     hasGetter: boolean;
     isWritable: boolean;
+    hasInheritedTypes: boolean;
     supportsDescriptorFreeAccess: boolean;
 };
 
@@ -30,6 +34,18 @@ type PropertyAccessorArgs = {
     claimedNames: Set<string>;
     inheritedTypes?: InheritedAccessorTypes | undefined;
     inheritedNames?: Set<string> | undefined;
+};
+
+/**
+ * The generated class an accessor belongs to: the local name its prototype is reached through, its
+ * GIR methods by name, the member names its body has already emitted, and those among them that
+ * shadow an ancestor's member of another signature.
+ */
+type AccessorOwner = {
+    name: string;
+    methodByName: Map<string, GirFunction>;
+    claimedNames: Set<string>;
+    shadowedNames: Set<string>;
 };
 
 const NON_NULLABLE_KINDS: Set<string> = new Set(["primitive", "enum"]);
@@ -135,6 +151,7 @@ const resolvePropertyMetadata = (
         writeType: inheritedTypes?.writeType ?? declaredWriteType(context, property),
         hasGetter,
         isWritable,
+        hasInheritedTypes: inheritedTypes !== undefined,
         supportsDescriptorFreeAccess:
             isConstructableProperty(property) || canAccessPropertyWithoutDescriptor(context, property.type),
     };
@@ -180,16 +197,19 @@ const renderResolvedPropertyAccessor = (
     context: ModuleContext,
     property: GirProperty,
     accessor: ResolvedAccessor,
+    owner?: AccessorOwner,
 ): string => {
     const { jsName, readType, writeType, hasGetter, isWritable } = accessor;
     const blocks: string[] = [];
 
     if (hasGetter) {
-        blocks.push(renderBlock(`get ${jsName}(): ${readType}`, renderGenericGetBody(context, property, readType)));
+        const body = delegatedGetBody(context, accessor, owner) ?? renderGenericGetBody(context, property, readType);
+        blocks.push(renderBlock(`get ${jsName}(): ${readType}`, body));
     }
 
     if (isWritable) {
-        blocks.push(renderBlock(`set ${jsName}(value: ${writeType})`, renderGenericSetBody(context, property)));
+        const body = delegatedSetBody(context, accessor, owner) ?? renderGenericSetBody(context, property);
+        blocks.push(renderBlock(`set ${jsName}(value: ${writeType})`, body));
     }
 
     return `${getDoc(property)}${blocks.join("\n\n")}`;
@@ -246,6 +266,93 @@ const renderGenericSetBody = (context: ModuleContext, property: GirProperty): st
     const descriptor = renderPropertyDescriptor(context, property);
 
     return `setProperty(this, ${sourceStringLiteral(property.name)}, ${descriptor}, value);`;
+};
+
+const isOwnMember = (owner: AccessorOwner, method: GirFunction): boolean => {
+    const member = methodExportName(method);
+
+    return owner.claimedNames.has(member) && !owner.shadowedNames.has(member);
+};
+
+const ownMethod = (owner: AccessorOwner, name: string | undefined): GirFunction | undefined => {
+    const method = name === undefined ? undefined : owner.methodByName.get(name);
+
+    return method === undefined || method.throws || !isOwnMember(owner, method) ? undefined : method;
+};
+
+const isPropertyTyped = (context: ModuleContext, property: GirProperty, ref: TypeId | undefined): boolean =>
+    property.type !== undefined && typeKey(context.library, ref) === typeKey(context.library, property.type);
+
+const holdsAllValues = (context: ModuleContext, property: GirProperty, isNullable: boolean): boolean =>
+    isNullable || !isNullableProperty(context, property);
+
+const delegatedGetter = (
+    context: ModuleContext,
+    property: GirProperty,
+    owner: AccessorOwner,
+): GirFunction | undefined => {
+    const getter = ownMethod(owner, property.getter);
+
+    if (getter === undefined || getter.parameters.length > 0) {
+        return undefined;
+    }
+
+    const { returnValue } = getter;
+
+    return isPropertyTyped(context, property, returnValue.type) &&
+        holdsAllValues(context, property, returnValue.nullable)
+        ? getter
+        : undefined;
+};
+
+const delegatedSetter = (
+    context: ModuleContext,
+    property: GirProperty,
+    owner: AccessorOwner,
+): GirFunction | undefined => {
+    const setter = ownMethod(owner, property.setter);
+    const [parameter, ...rest] = setter?.parameters ?? [];
+
+    if (setter === undefined || parameter === undefined || rest.length > 0 || parameter.direction !== "in") {
+        return undefined;
+    }
+
+    return typeKey(context.library, setter.returnValue.type) === "void" &&
+        isPropertyTyped(context, property, parameter.type) &&
+        holdsAllValues(context, property, parameter.nullable)
+        ? setter
+        : undefined;
+};
+
+const ownMethodCall = (owner: AccessorOwner, method: GirFunction, args: string): string =>
+    `${owner.name}.prototype.${methodExportName(method)}.call(${args})`;
+
+const delegatedGetBody = (
+    context: ModuleContext,
+    accessor: ResolvedAccessor,
+    owner: AccessorOwner | undefined,
+): string | undefined => {
+    if (owner === undefined || accessor.hasInheritedTypes) {
+        return undefined;
+    }
+
+    const getter = delegatedGetter(context, accessor.property, owner);
+
+    return getter === undefined ? undefined : `return ${ownMethodCall(owner, getter, "this")} as ${accessor.readType};`;
+};
+
+const delegatedSetBody = (
+    context: ModuleContext,
+    accessor: ResolvedAccessor,
+    owner: AccessorOwner | undefined,
+): string | undefined => {
+    if (owner === undefined || accessor.hasInheritedTypes) {
+        return undefined;
+    }
+
+    const setter = delegatedSetter(context, accessor.property, owner);
+
+    return setter === undefined ? undefined : `${ownMethodCall(owner, setter, "this, value")};`;
 };
 
 export {

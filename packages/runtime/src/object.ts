@@ -11,10 +11,9 @@ import type { ReadableProperties, WritableProperties } from "./property-types.js
 import { preserveArrayNull } from "./descriptors.js";
 import { fromNative } from "./native-value.js";
 import {
-    assertConstructValueValidates,
-    coerceConstructPropertyValue,
     type ConstructProperty,
     constructPropertyFor,
+    constructValueForDescriptor,
     convertPropertyValue,
     readableObjectPropertyFor,
     propertyValueType,
@@ -119,25 +118,20 @@ function constructPropertyForEntry(
         return undefined;
     }
 
-    const gValue = convertPropertyValue(source.wrapper, source.gtype, binding[0], value, () =>
-        toValueForType(
-            binding[1],
-            coerceConstructPropertyValue(source.gtype, binding[0], value),
-            propertyValueType(source.gtype, binding[0]),
-        ),
-    );
-    assertConstructValueValidates(source.wrapper, source.gtype, binding[0], value, gValue);
-
-    return { name: binding[0], value: gValue };
+    return {
+        name: binding[0],
+        value: constructValueForDescriptor(source.wrapper, source.gtype, binding[0], binding[1], value),
+    };
 }
 
 /**
  * Constructs a GObject with the supplied properties and binds its JavaScript wrapper.
  *
  * @remarks
- * Properties declared through `registerConstructProperties` use their descriptors. Other
- * properties use the type's `GObject.ParamSpec`, accepting dashed or camelCased names.
- * `undefined` values are skipped.
+ * Properties declared through `registerConstructProperties` use their descriptors. A finite number
+ * given to one of them is fitted to the property as `coerceObjectProperty` fits it: truncated toward
+ * zero for an integer property and clamped to its ParamSpec's range. Other properties use the type's
+ * `GObject.ParamSpec`, accepting dashed or camelCased names. `undefined` values are skipped.
  *
  * For types created with `registerClass`, the wrapper is bound before `constructed` runs. If
  * construction has already exposed the object to JavaScript, its existing wrapper is reused
@@ -149,7 +143,8 @@ function constructPropertyForEntry(
  * @returns The supplied wrapper or the object's existing wrapper.
  * @throws {TypeError} When a name is neither a declared construct property nor a property the type
  * installs, or when a ParamSpec-backed property is read-only or cannot hold the value's type.
- * @throws {RangeError} When a ParamSpec rejects the value.
+ * @throws {RangeError} When a ParamSpec rejects the value, or a ParamSpec-backed integer property is
+ * given a fractional number or one outside its type's range.
  */
 function newObjectWithProperties<T extends object>(gtype: bigint, props: object, wrapper: T): T {
     if (!typeIsA(gtype, TYPE_OBJECT)) {
@@ -245,6 +240,9 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
  * @param obj The object to write to.
  * @param propertyName The camelCase property name.
  * @param jsValue The value to set.
+ * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range,
+ * or its ParamSpec rejects the value.
+ * @throws {TypeError} When the property is read-only or construct-only, or cannot hold the value's type.
  */
 function setProperty<
     TObject extends { __writableProperties__: object },
@@ -260,6 +258,8 @@ function setProperty<
  * @param propertyName The GLib or camelCase property name.
  * @param descriptor Describes the property's type.
  * @param jsValue The value to set.
+ * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range.
+ * @throws {TypeError} When the property cannot hold the value's type.
  */
 function setProperty(obj: object, propertyName: string, descriptor: Descriptor, jsValue: unknown): void;
 function setProperty(obj: object, propertyName: string, descriptorOrValue: unknown, jsValue?: unknown): void {
