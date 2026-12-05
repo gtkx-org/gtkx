@@ -10,7 +10,10 @@
             },
             "cache": true,
             "dependsOn": ["gtkx:bindings", "@gtkx/cli:build"],
-            "outputs": ["{projectRoot}/node_modules/.gtkx"],
+            "outputs": [
+                "{projectRoot}/node_modules/.gtkx",
+                "{projectRoot}/data/com.gtkx.hello-world.gschema.d.xml.ts"
+            ],
             "inputs": [
                 "default",
                 "^production",
