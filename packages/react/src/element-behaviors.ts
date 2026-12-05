@@ -54,6 +54,7 @@ import {
 } from "./reconciler/registry.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
+import { charLength } from "./reconciler/text.js";
 import { describeElement, typeNameOf, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 
 type AdwChildSetter =
@@ -849,10 +850,19 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkTextChildAnchor: {
         behaviors: [
             {
-                create: (props) =>
-                    props.replacement === undefined
-                        ? Gtk.TextChildAnchor.new()
-                        : Gtk.TextChildAnchor.newWithReplacement(props.replacement as string),
+                create: (props) => {
+                    const replacement = props.replacement as string | undefined;
+
+                    if (replacement === undefined) {
+                        return Gtk.TextChildAnchor.new();
+                    }
+
+                    if (charLength(replacement) !== 1) {
+                        throw new RangeError("<GtkTextChildAnchor> `replacement` must be a single character");
+                    }
+
+                    return Gtk.TextChildAnchor.newWithReplacement(replacement);
+                },
             },
         ],
     },

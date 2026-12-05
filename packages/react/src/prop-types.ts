@@ -391,6 +391,7 @@ type GtkConstraintLayoutProps = {
 type GtkTextChildAnchorProps = {
     /** Image inserted into the buffer instead of an anchored widget; giving both is an error. */
     paintable?: Gdk.Paintable | null | undefined;
+    /** Character the buffer's text holds in place of the anchor; a string of any other length is an error. */
     replacement?: string | undefined;
 } & ChildrenProps;
 

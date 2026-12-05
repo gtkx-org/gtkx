@@ -251,6 +251,50 @@ const buildRefAnchorContent = (anchorRef: RefObject<Gtk.TextChildAnchor | null>)
     </>
 );
 
+const buildAnchorSiblings = (
+    anchorRef: RefObject<Gtk.TextChildAnchor | null>,
+    before: string[],
+    after: string,
+): ReactNode => (
+    <>
+        {before.map((word) => (
+            <GtkTextTag key={word} name={word}>
+                {word}
+            </GtkTextTag>
+        ))}
+        <GtkTextChildAnchor ref={anchorRef}>
+            <GtkButton label="Embedded" />
+        </GtkTextChildAnchor>
+        {after}
+    </>
+);
+
+const buildTaggedAnchor = (
+    anchorRef: RefObject<Gtk.TextChildAnchor | null>,
+    inner: string,
+    after: string,
+): ReactNode => (
+    <>
+        <GtkTextTag name="code">
+            <GtkTextChildAnchor ref={anchorRef}>
+                <GtkButton label="Embedded" />
+            </GtkTextChildAnchor>
+            {inner}
+        </GtkTextTag>
+        {after}
+    </>
+);
+
+const buildKeyedAnchorChild = (anchorRef: RefObject<Gtk.TextChildAnchor | null>, label: string): ReactNode => (
+    <>
+        {"before "}
+        <GtkTextChildAnchor ref={anchorRef}>
+            <GtkButton key={label} label={label} />
+        </GtkTextChildAnchor>
+        {" after"}
+    </>
+);
+
 const buildMixedContent = (paintable: Gdk.Paintable): ReactNode => (
     <GtkTextChildAnchor paintable={paintable}>
         <GtkButton label="Nope" />
@@ -880,6 +924,52 @@ describe("render - TextChildAnchor identity", () => {
     it("rejects changing the replacement of an existing anchor", async () => {
         const { rerender } = await render(buildReplacementAnchorView("👻"));
         await expect(rerender(buildReplacementAnchorView("🙂"))).rejects.toThrow();
+    });
+
+    it("rejects a replacement longer than one character", async () => {
+        await expect(render(buildReplacementAnchorView(":shipit:"))).rejects.toThrow(RangeError);
+    });
+
+    it("keeps its widget while the content around it is added, reordered and removed", async () => {
+        const anchorRef = createRef<Gtk.TextChildAnchor>();
+        const { buffer, rerender } = await renderAnchorContent(() => buildAnchorSiblings(anchorRef, [], ""));
+        const button = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Embedded" });
+        const steps: [string[], string, string][] = [
+            [[], "xy", "xy"],
+            [["ab", "cd"], "xy", "abcdxy"],
+            [["cd", "ab"], "xyz", "cdabxyz"],
+            [["ab"], "", "ab"],
+        ];
+
+        for (const [before, after, text] of steps) {
+            await rerender(buildAnchorSiblings(anchorRef, before, after));
+            expect(getBufferText(buffer)).toBe(text);
+            expect(anchorAtOffset(buffer, before.join("").length)).toBe(anchorRef.current);
+            expect(anchorRef.current?.getWidgets()).toEqual([button]);
+            expect(button).toBeRooted();
+        }
+    });
+
+    it("keeps an enclosing tag off the content after an anchor that stays", async () => {
+        const anchorRef = createRef<Gtk.TextChildAnchor>();
+        const { buffer, rerender } = await renderAnchorContent(() => buildTaggedAnchor(anchorRef, "old", ""));
+        await rerender(buildTaggedAnchor(anchorRef, "", "tail"));
+        expect(getBufferText(buffer)).toBe("tail");
+        expect(anchorAtOffset(buffer, 0)).toBe(anchorRef.current);
+        expect(hasTagAtOffset(buffer, "code", 0)).toBe(true);
+        expect(hasTagAtOffset(buffer, "code", 1)).toBe(false);
+    });
+
+    it("replaces the widget of an anchor that stays in the buffer", async () => {
+        const anchorRef = createRef<Gtk.TextChildAnchor>();
+        const { buffer, rerender } = await renderAnchorContent(() => buildKeyedAnchorChild(anchorRef, "First"));
+        const anchor = anchorRef.current;
+        await rerender(buildKeyedAnchorChild(anchorRef, "Second"));
+        const second = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Second" });
+        expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "First" })).toBeNull();
+        expect(anchorAtOffset(buffer, 7)).toBe(anchor);
+        expect(anchor?.getWidgets()).toEqual([second]);
+        expect(getBufferText(buffer)).toBe("before  after");
     });
 });
 
