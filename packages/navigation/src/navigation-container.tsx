@@ -14,7 +14,10 @@ type NavigationContainerProps<ParamList extends object = ReactNavigation.RootPar
     CoreContainerProps,
     "navigationInChildEnabled" | "theme"
 > & {
-    /** Theme handed to `useTheme` and option callbacks; defaults to the live Adwaita style state. */
+    /**
+     * Theme handed to `useTheme` and option callbacks; defaults to the live Adwaita style state. It does not change
+     * the native color scheme.
+     */
     theme?: ReactNavigation.Theme;
     /** Receives the container's imperative navigation API. */
     ref?: Ref<NavigationContainerRef<ParamList>>;

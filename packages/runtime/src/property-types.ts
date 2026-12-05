@@ -50,7 +50,9 @@ type WritablePropertyValue<TInstance, TName extends string> = PropertyValue<Writ
 /**
  * Transforms a value travelling through a property binding, as in GJS: it receives the binding and
  * the value read from one end, and returns whether the conversion succeeded together with the value
- * to write to the other end. The value is ignored when the conversion fails.
+ * to write to the other end. The value is ignored when the conversion fails. In `Object.bindPropertyFull` its
+ * value types come from the named properties when the objects declare them, and are `unknown` otherwise;
+ * `BindingGroup.bindFull` infers only the target end.
  */
 type BindingTransform<TBinding, TFrom, TTo> = (binding: TBinding, value: TFrom) => [boolean, TTo] | [false, unknown];
 

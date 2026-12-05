@@ -5,7 +5,10 @@ import { type FieldValues, useController } from "react-hook-form";
 import type { FormFieldPath, SwitchRowProps } from "./types.js";
 import { useFieldWidget, widgetProps } from "./internal/field.js";
 
-/** Renders an `Adw.SwitchRow` controlled by React Hook Form. */
+/**
+ * Renders an `Adw.SwitchRow` controlled by React Hook Form. Its ref receives the native row and keeps React
+ * callback-ref cleanup, and controllers passed through `controllers` stay attached beside the form's focus tracking.
+ */
 function SwitchRow<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, boolean> = FormFieldPath<TFieldValues, boolean>,

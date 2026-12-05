@@ -107,13 +107,21 @@ type ItemSizeProps = {
 
 type ListItemFactoryProps<T extends GObject.Object> = ItemSizeProps & {
     renderItem: ListItemRenderer<T>;
-    /** Resolves the props of the row carrying one model object, such as its screen-reader label. */
+    /**
+     * Resolves the props of the row carrying one model object, such as its screen-reader label. In a list view, a
+     * screen reader names a row only from these props, not from the content `renderItem` draws in it; grid and column
+     * view cells without a label take their name from that content.
+     */
     rowProps?: ListRowPropsResolver<T> | null | undefined;
 };
 
 /** Per-row properties shared by the collection views. */
 type RowPropsProps<T> = {
-    /** Resolves the props of the row carrying one item, such as its screen-reader label. */
+    /**
+     * Resolves the props of the row carrying one item, such as its screen-reader label. In a {@link ListView}, a
+     * screen reader names a row only from these props, not from the content `renderItem` draws in it; a
+     * {@link GridView} cell or {@link ColumnView} row without a label takes its name from that content.
+     */
     rowProps?: ListRowPropsResolver<T> | null | undefined;
 };
 
@@ -210,8 +218,9 @@ type ColumnViewColumn<T = unknown> = Omit<GtkColumnViewColumnProps, "factory" | 
     /** Makes the column header clickable, reporting the choice through `onSortChanged`. */
     isSortable?: boolean | undefined;
     /**
-     * Draws the tree expander and depth indentation in this column. Without a visible column marked this way,
-     * the first visible column draws them.
+     * Draws the tree expander and depth indentation in this column, such as the subject column of a message list
+     * whose status icons come first. Without a visible column marked this way, the first visible column draws them.
+     * The other columns are not indented, so their content lines up at every depth.
      */
     hasExpander?: boolean | undefined;
     /** Menu element popped up as the column header's context menu, on a right-click. */
@@ -245,7 +254,10 @@ type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & 
     selectedId?: I | undefined;
     /** Called with the selected id, or `null` when the model becomes empty. */
     onSelectionChanged?: ((id: I | null) => void) | null | undefined;
-    /** Renders the collapsed display and, unless overridden, the popup rows. Required for non-primitive values. */
+    /**
+     * Renders the collapsed display and, unless overridden, the popup rows. Required for non-primitive values;
+     * without it, a primitive value displays as a label, and `null` or `undefined` leaves the display empty.
+     */
     renderItem?: ListItemRenderer<T> | null | undefined;
     /** Renderer for items in the open popup list, falling back to renderItem when omitted. */
     renderListItem?: ListItemRenderer<T> | null | undefined;
@@ -320,13 +332,18 @@ type ComboRowProps<T = unknown, S = unknown, I extends string = string> = DropDo
 >;
 /**
  * Describes a toast raised through {@link useToast}: the construct-time properties of an
- * `Adw.Toast` plus its `button-clicked` and `dismissed` handlers.
+ * `Adw.Toast` plus its `button-clicked` and `dismissed` handlers. The title is Pango markup unless `useMarkup` is
+ * `false`; pass `false` for a title that displays literally, such as user text.
  */
 type ToastOptions = Adw.ToastConstructorProps & Pick<AdwToastProps, "onButtonClicked" | "onDismissed">;
 
 /** Imperative controls for toasts, returned by {@link useToast}. */
 type ToastController = {
-    /** Builds a toast, shows it through the overlay, and returns it. */
+    /**
+     * Builds a toast, shows it through the overlay, and returns it. While no {@link ToastOverlay} is mounted under
+     * the provider, before it mounts or after it unmounts, it returns the toast without showing it, and the toast's
+     * `onButtonClicked` and `onDismissed` never run. Call it from an event handler or `useEffect`.
+     */
     show: (options?: ToastOptions) => Adw.Toast;
     /** Dismisses the shown toast and every queued one. */
     dismissAll: () => void;

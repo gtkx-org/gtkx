@@ -14,8 +14,10 @@ type UseSignalOptions = {
 /**
  * Connects a handler to a GObject signal for the lifetime of the component, reconnecting when the object changes.
  *
- * Each emission runs the handler from the latest committed render, so it does not have to be stable and a
- * changing handler never reconnects the signal.
+ * Each emission runs the handler from the latest committed render, so it does not have to be stable and a changing
+ * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
+ * object is not a subscription target. A registered class's declared signals are accepted by name; annotate the
+ * handler's parameters.
  *
  * @param signal The signal name, optionally with a `::detail` suffix.
  * @param options `isAfter` runs the handler after the default handler; `isImmediate` also invokes it on connect.

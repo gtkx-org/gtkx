@@ -5,7 +5,12 @@ import { type FieldValues, useController } from "react-hook-form";
 import type { FormFieldPath, SpinRowProps } from "./types.js";
 import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
 
-/** Renders an `Adw.SpinRow` controlled by React Hook Form. */
+/**
+ * Renders an `Adw.SpinRow` controlled by React Hook Form. Set its range with a JSX `GtkAdjustment` in `adjustment`,
+ * such as `adjustment={<GtkAdjustment lower={1} upper={10} stepIncrement={1} />}`. Supports
+ * `setFocus(name, { shouldSelect: true })`. Its ref receives the native row and keeps React callback-ref cleanup, and
+ * controllers passed through `controllers` stay attached beside the form's focus tracking.
+ */
 function SpinRow<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, number> = FormFieldPath<TFieldValues, number>,

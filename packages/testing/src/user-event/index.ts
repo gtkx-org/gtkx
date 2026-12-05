@@ -19,7 +19,12 @@ type UserEventOptions = {
 
 /** User interactions exposed by {@link userEvent}. */
 type UserEvent = {
-    /** Creates an instance with shared keyboard and pointer state. */
+    /**
+     * Creates an instance with shared keyboard and pointer state. Called on `userEvent`, the instance holds its own
+     * modifiers and buttons, which the per-test cleanup leaves alone; called on an instance, it shares that instance's
+     * state. Unlike Testing Library's, it takes no `advanceTimers` option, and `delay` waits only after each helper
+     * call resolves.
+     */
     setup: (options?: UserEventOptions) => UserEvent;
     /**
      * Activates or presses and releases a widget. The click reaches GTK's own pointer handling of a widget only where
@@ -217,7 +222,13 @@ type KeyboardReport = { unhandledKeys: string[] };
 
 const defaultState = createInitialState();
 
-/** User interactions that dispatch GTK events and gestures. */
+/**
+ * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
+ * held across calls until released; the cleanup after a test that rendered clears those this default instance still
+ * holds, without sending release events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
+ * the target; when the target or an ancestor has `canTarget` off, they reject naming the nearest ancestor a pointer
+ * would land on.
+ */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
     setup: (options?: UserEventOptions): UserEvent => createInstance(createInitialState(), options ?? {}),

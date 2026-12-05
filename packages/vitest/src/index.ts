@@ -47,8 +47,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * sets `isolate: false`, because GTKX shuts each worker's runtime down after its file.
  *
  * When Sway or `dbus-daemon` is missing from `PATH`, Vitest fails to start,
- * before any worker launches, with an error naming each missing tool. Loading
- * the configuration without starting Vitest does not require them.
+ * before any worker launches, with an error naming each missing tool and, on a
+ * distribution it recognizes, the command that installs it. Loading the
+ * configuration without starting Vitest does not require them.
  *
  * @param options Plugin options; the headless display `size` is forwarded to each worker.
  * @returns A Vitest config plugin.

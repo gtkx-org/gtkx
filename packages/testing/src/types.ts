@@ -186,7 +186,10 @@ type RenderOptions<Q extends QueryMap = Record<never, never>> = {
     wrapper?: WrapperComponent | undefined;
     /** Render inside React StrictMode. */
     isReactStrictMode?: boolean | undefined;
-    /** Enable widget animations during the test. */
+    /**
+     * Enable widget animations during the test. Animations are disabled when it is omitted, and each `render`
+     * applies its own value to the whole process.
+     */
     areAnimationsEnabled?: boolean | undefined;
     /**
      * Called for errors caught by React error boundaries, which never fail the test. They are logged when

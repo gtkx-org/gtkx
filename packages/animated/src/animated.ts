@@ -11,6 +11,12 @@ type Animated = <T extends Exclude<ElementType, string>>(component: T) => Animat
  * to the native object through its `ref` without a React render; other animated props, or a component
  * that does not forward its `ref`, re-render with the current values. The wrapper of a given component
  * is created once and reused.
+ *
+ * A whole-number property, such as a margin, receives the animated value truncated toward zero, and every value is
+ * clamped to the native property's range, so an opacity spring cannot exceed 1 and a margin cannot go negative; to
+ * slide a widget by a margin, animate from a positive margin to zero. Springs nested in a plain object are read only in
+ * `style`; arrays, such as text children, are read in any prop, and a spring inside any other object-valued prop is not
+ * tracked.
  */
 const animated: Animated = withAnimated;
 

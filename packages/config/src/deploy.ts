@@ -308,13 +308,17 @@ const nodeFlagsSchema = z.array(
  */
 type DeployNodeOptions = {
     /**
-     * Runtime source: an official download, the running Node.js executable, or `path`.
+     * Runtime source: an official download, the running Node.js executable, or `path`. A download is verified
+     * against the published checksums and cached. The `host` and `path` sources use an existing runtime, whose
+     * version `gtkx deploy` checks against the minimum it supports and against `version` when set. Every runtime is
+     * checked for portability.
      *
      * @defaultValue `"download"`
      */
     source?: "download" | "host" | "path" | undefined;
     /**
-     * Expected Node.js version. Only a downloaded runtime uses it.
+     * Expected Node.js version: the version a download fetches, and the version a `host` or `path` runtime must
+     * have when set.
      *
      * @defaultValue `"26.13.1"` for a downloaded runtime
      */
@@ -1128,10 +1132,10 @@ type DeployOptions = {
     /**
      * Extra files keyed by destination inside the install prefix, without a leading slash or a `..` segment.
      * Each value is a source path relative to the project root, or a {@link DeployExtraFileOptions} entry that
-     * also sets the file mode. A directory source installs every file below it at the same path below the
-     * destination; without a mode, each file is executable when its source is. Scripts installed this way, such
-     * as a helper command's launcher, can run the bundled Node.js runtime at `lib/<binaryName>/node` in every
-     * prebuilt target and in source Flatpaks.
+     * also sets the file mode. Each source must exist when deployment starts. A directory source installs every file
+     * below it at the same path below the destination; without a mode, each file is executable when its source is.
+     * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
+     * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks.
      *
      * @defaultValue `{}`
      * @example

@@ -1,14 +1,18 @@
 import type { Css } from "./create-css.js";
 import { instance } from "./instance.js";
 
-/** Serializes and inserts GTK4 styles, returning their generated class. */
+/**
+ * Serializes and inserts GTK4 styles, returning their generated class. Interpolating a generated class includes its
+ * declarations. Keyframe names are global, so give them an application or component prefix.
+ */
 const css: Css["css"] = instance.css;
 /**
- * Combines class names and merges generated styles. When several generated classes are combined, their declarations
- * merge into one class, and later arguments win on conflicting declarations. As within one `css` call, nested
- * selectors and `@media` blocks follow all plain declarations, so an earlier argument's `@media` rule still overrides
- * a later argument's plain declaration while its query matches. Give the later class its own `@media` rule when it
- * must win there too:
+ * Combines class names and merges generated styles. Keeps non-empty class names and drops boolean, `null` and
+ * `undefined` arguments, so `canSave && "suggested-action"` adds the class only while `canSave` holds. When several
+ * generated classes are combined, their declarations merge into one class, and later arguments win on conflicting
+ * declarations. As within one `css` call, nested selectors and `@media` blocks follow all plain declarations, so an
+ * earlier argument's `@media` rule still overrides a later argument's plain declaration while its query matches. Give
+ * the later class its own `@media` rule when it must win there too:
  *
  * ```ts
  * import { css, cx } from "@gtkx/css";
