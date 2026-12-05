@@ -18,7 +18,12 @@ import { captureScreen } from "./screenshot.js";
 import { type Container, roots, TOPLEVELS } from "./traversal.js";
 import { resetClipboard, resetUserEventState } from "./user-event/index.js";
 import { requireWidget } from "./widget-target.js";
-import { findPresentedWindowFailure, findRenderedWindowFailure, mappedToplevels } from "./window-state.js";
+import {
+    findPresentedWindowFailure,
+    findRenderedWindowFailure,
+    mappedToplevels,
+    watchActivationDecision,
+} from "./window-state.js";
 import { within } from "./within.js";
 
 type ActiveRender = {
@@ -48,6 +53,7 @@ const settleWindow = async (
     action: SettleAction,
 ): Promise<void> => {
     const timeout = getConfig().windowActivationTimeout;
+    using _decision = window === null ? null : watchActivationDecision(window);
 
     await runWithActEnvironment(
         false,
@@ -113,10 +119,9 @@ const resolveContainer = (container: RenderOptions["container"]): ResolvedContai
         requireWidget(container);
     }
 
-    const window = createHarnessWindow();
-    window.setDecorated(false);
+    const { window, content } = createHarnessWindow();
 
-    return { containerInfo: window, window };
+    return { containerInfo: content, window };
 };
 
 const firstToplevelWidget = (baseElement: Container): Gtk.Widget => {
@@ -197,16 +202,20 @@ const applyDisplaySettings = (areAnimationsEnabled: boolean): void => {
  * Renders React into native widgets and returns queries, debug helpers, and lifecycle controls.
  *
  * @remarks
- * Without a container, creates and presents a harness window, which the tree sees as its parent
- * window. Windows the tree opens over it, such as an Adwaita dialog rendered on its own, are shown
- * again after it, so the topmost one is active as in a running application. Initially focused
- * editables keep their text unselected, with the caret at the end. Carets do not blink, so a focused
- * editable does not keep the display redrawing and GLib idle callbacks still run.
+ * Without a container, creates and presents an 800 by 600 harness window, which the tree sees as its
+ * parent window. The rendered widgets stack in a vertical box at their natural heights, so only those
+ * that expand fill the window. The window grows to fit them up to 32,767 pixels tall and clips them
+ * beyond that, because GTK's cairo renderer crashes on a taller window. Windows the tree opens over
+ * it, such as an Adwaita dialog rendered on its own, are shown again after it, so the topmost one is
+ * active as in a running application. Initially focused editables keep their text unselected, with
+ * the caret at the end. Carets do not blink, so a focused editable does not keep the display
+ * redrawing and GLib idle callbacks still run.
  *
  * Waits for layout and activation before resolving, so focus and other platform state can be
  * read immediately. A new harness waits for its topmost window's activation; a caller-owned or rendered
- * window waits for application activation, since only presentation can claim it. A container
- * that is not shown requires no activation wait.
+ * window waits for application activation, since only presentation can claim it. Either wait also ends
+ * once the compositor maps the window without activating it, as it does a layer surface that takes no
+ * keyboard focus. A container that is not shown requires no activation wait.
  *
  * Widgets outside all toplevels or inside a hidden window cannot receive pointer or keyboard
  * input. `userEvent` rejects after `actionabilityTimeout`; use `fireEvent` to drive them directly.

@@ -26,6 +26,7 @@ type ScrolledFixture = {
 };
 
 const ROW_COUNT = 400;
+const UNSCROLLED_ROW_COUNT = 10_000;
 const GRID_ROW_COUNT = 4000;
 const ROW_PREFIX = "row ";
 const ROW_PATTERN = /^row \d+$/;
@@ -111,6 +112,18 @@ const expectRowsAt = (fixture: ScrolledFixture, value: number): void => {
     expect(mapped[0]).toBeGreaterThanOrEqual(Math.floor(value / rowHeight) - 1);
     expect(mapped[0]).toBeLessThanOrEqual(Math.floor(value / rowHeight) + 1);
 };
+
+describe("render without a scrolled window", () => {
+    it("clips a list taller than a window can be instead of crashing", async () => {
+        const { container } = await render(
+            <GtkListView accessibleLabel="Rows" model={rowModel(UNSCROLLED_ROW_COUNT)} factory={rowFactory()} />,
+        );
+
+        const list = await screen.findByRole(Gtk.AccessibleRole.LIST, { name: "Rows", as: Gtk.ListView });
+        expect(list.getModel()?.getNItems()).toBe(UNSCROLLED_ROW_COUNT);
+        expect(container.getHeight()).toBeLessThan(list.getHeight());
+    });
+});
 
 describe("userEvent.slide", () => {
     it("sets a Gtk.Scale to an exact value and clamps it to the adjustment's range", async () => {

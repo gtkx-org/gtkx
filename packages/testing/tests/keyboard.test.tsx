@@ -659,7 +659,7 @@ describe("keyboard in popovers", () => {
     });
 
     it("hides a source view's completion with Escape and chooses a proposal with the arrow keys and Enter", async () => {
-        await render(<GtkSourceView name="code" />);
+        await render(<GtkSourceView name="code" vexpand />);
         const code = screen.getByName("code", { as: GtkSource.View });
         const completion = code.getCompletion();
         completion.selectOnShow = true;

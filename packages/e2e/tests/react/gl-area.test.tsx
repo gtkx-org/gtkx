@@ -7,6 +7,7 @@ describe("a GL area rendered from React", () => {
         const renders: string[] = [];
         const area = (handler: string) => (
             <GtkGLArea
+                vexpand
                 autoRender={autoRender}
                 onRender={() => {
                     renders.push(handler);

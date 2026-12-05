@@ -54,6 +54,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "value", exports: "*", needsBootstrap: true },
     ],
     gtk: [
+        { module: "accessible", exports: [], interfaces: { Accessible: "extendAccessible" } },
         { module: "application", exports: ["Application"], needsBootstrap: true },
         { module: "dialog-error", exports: ["DialogError"] },
         { module: "editable", exports: [], needsBootstrap: true },
