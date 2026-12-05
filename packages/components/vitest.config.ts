@@ -2,13 +2,24 @@ import gtkx from "@gtkx/vitest";
 import { defineConfig, mergeConfig } from "vitest/config";
 import { sourceResolveConfig } from "../../vitest.config.base.js";
 
-export default mergeConfig(
-    sourceResolveConfig,
-    defineConfig({
-        plugins: [gtkx()],
-        test: {
-            name: "components",
-            fsModuleCache: true,
-        },
-    }),
-);
+const project = (name: string, include: string[], configFile?: string) =>
+    mergeConfig(
+        sourceResolveConfig,
+        defineConfig({
+            plugins: [gtkx({ configFile })],
+            test: {
+                name,
+                include,
+                fsModuleCache: true,
+            },
+        }),
+    );
+
+export default defineConfig({
+    test: {
+        projects: [
+            project("components", ["tests/**/*.test.tsx"]),
+            project("components-toast-show-errors", ["tests/toast.test.tsx"], "gtkx.toast-show-errors.config.ts"),
+        ],
+    },
+});

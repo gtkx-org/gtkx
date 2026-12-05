@@ -1,3 +1,4 @@
+/// <reference types="@gtkx/react/env" />
 import { type ToastController, ToastOverlay, ToastProvider, useToast } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -5,7 +6,8 @@ import { AdwToastOverlay } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { render, renderHook, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useLayoutEffect } from "react";
-import { describe, expect, it } from "vitest";
+import { future } from "virtual:gtkx-config";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const Probe = ({ onController }: { onController: (controller: ToastController) => void }): ReactNode => {
     const controller = useToast();
@@ -23,6 +25,15 @@ const mounted = (overlayRef: RefObject<Adw.ToastOverlay | null>): Adw.ToastOverl
     }
 
     return overlayRef.current;
+};
+
+const observeStderr = () => {
+    const write = vi.spyOn(process.stderr, "write");
+    onTestFinished(() => {
+        write.mockRestore();
+    });
+
+    return write;
 };
 
 const renderToastHost = async (): Promise<ToastController> => {
@@ -234,18 +245,68 @@ describe("render - toast", () => {
         await expect(render(<ToastOverlay />)).rejects.toThrow();
     });
 
-    it("returns an unattached toast and permits dismissal without a mounted overlay", async () => {
-        const { result } = await renderHook(useToast, {
-            wrapper: ({ children }) => <ToastProvider>{children}</ToastProvider>,
-        });
-
-        const toast = result.current.show({ title: "Unattached" });
-        expect(toast).toHaveObjectProperty("title", "Unattached");
-        expect(screen.queryByText("Unattached")).toBeNull();
-        result.current.dismissAll();
-    });
-
     it("throws when useToast is used outside a ToastProvider", async () => {
         await expect(renderHook(useToast)).rejects.toThrow();
+    });
+});
+
+const renderWithoutOverlay = async (): Promise<ToastController> => {
+    const { result } = await renderHook(useToast, {
+        wrapper: ({ children }) => <ToastProvider>{children}</ToastProvider>,
+    });
+
+    return result.current;
+};
+
+const renderAfterOverlayUnmounts = async (): Promise<ToastController> => {
+    const captured: { controller: ToastController | null } = { controller: null };
+    const draw = (hasOverlay: boolean): ReactNode => (
+        <ToastProvider>
+            <Probe
+                onController={(controller) => {
+                    captured.controller = controller;
+                }}
+            />
+            {hasOverlay && (
+                <ToastOverlay>
+                    <GtkLabel>content</GtkLabel>
+                </ToastOverlay>
+            )}
+        </ToastProvider>
+    );
+    const { rerender } = await render(draw(true));
+    await rerender(draw(false));
+
+    if (captured.controller === null) {
+        throw new Error("probe did not capture the toast controller");
+    }
+
+    return captured.controller;
+};
+
+describe.skipIf(future.v3ToastShowErrors)("render - toast without a mounted overlay", () => {
+    it("returns an unattached toast, warns, and permits dismissal", async () => {
+        const stderr = observeStderr();
+        const controller = await renderWithoutOverlay();
+
+        const toast = controller.show({ title: "Unattached" });
+        expect(toast).toHaveObjectProperty("title", "Unattached");
+        expect(screen.queryByText("Unattached")).toBeNull();
+        expect(stderr).toHaveBeenCalled();
+        controller.dismissAll();
+    });
+});
+
+describe.runIf(future.v3ToastShowErrors)("render - toast without a mounted overlay (v3ToastShowErrors)", () => {
+    it("throws before the overlay mounts", async () => {
+        const controller = await renderWithoutOverlay();
+
+        expect(() => controller.show({ title: "Unattached" })).toThrow();
+    });
+
+    it("throws after the overlay unmounts", async () => {
+        const controller = await renderAfterOverlayUnmounts();
+
+        expect(() => controller.show({ title: "Unattached" })).toThrow();
     });
 });
