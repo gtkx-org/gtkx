@@ -9,7 +9,12 @@ fn wrapper_identity<'env>(
     env: &'env Env,
     handle: &External<Handle>,
     label: &str,
-) -> Result<(usize, Object<'env>, Option<glib::Object>)> {
+) -> Result<(
+    usize,
+    *mut glib::gobject_ffi::GObject,
+    Object<'env>,
+    Option<glib::Object>,
+)> {
     let lease = crate::api::native_result(label, handle.acquire_lease())?;
     let Some(gobject) = handle.as_gobject_ptr() else {
         return Err(Error::new(
@@ -31,7 +36,7 @@ fn wrapper_identity<'env>(
         )
     })?;
 
-    Ok((identity, value, lease))
+    Ok((identity, gobject, value, lease))
 }
 
 #[napi(catch_unwind)]
@@ -41,7 +46,7 @@ pub fn set_wrapper_borrow(
     dependent: Option<&External<Handle>>,
     clear: Option<&External<Handle>>,
 ) -> Result<()> {
-    let (owner_identity, owner_wrapper, _owner_lease) =
+    let (owner_identity, owner_gobject, owner_wrapper, _owner_lease) =
         wrapper_identity(&env, owner, "set_wrapper_borrow owner")?;
 
     match (dependent, clear) {
@@ -51,7 +56,7 @@ pub fn set_wrapper_borrow(
             Ok(())
         }
         (Some(dependent), Some(clear)) => {
-            let (dependent_identity, dependent_wrapper, _dependent_lease) =
+            let (dependent_identity, _, dependent_wrapper, _dependent_lease) =
                 wrapper_identity(&env, dependent, "set_wrapper_borrow dependent")?;
             crate::api::native_result("set_wrapper_borrow clear", clear.lifecycle_function_ptr())?;
             roots::set(
@@ -60,6 +65,7 @@ pub fn set_wrapper_borrow(
                 wrapper::BORROW_ROOT,
                 dependent_wrapper.into_unknown(&env)?,
             )?;
+            unsafe { wrapper::retain(owner_gobject) };
             wrapper::set_borrow(
                 owner_identity,
                 dependent_identity,

@@ -28,6 +28,7 @@
         "packages/storybook/src/{config,explorer}.ts",
         "packages/**/tests/**/*.{test,spec}.{ts,tsx}",
         "**/gtkx.config.ts",
+        "packages/e2e/gtkx.collect-wrappers.config.ts",
         "packages/e2e/gtkx.controlled-restore.config.ts",
         "packages/e2e/gtkx.setting-write-errors.config.ts",
         "**/vitest.config.ts",

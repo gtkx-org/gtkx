@@ -2,6 +2,7 @@ use std::ffi::c_void;
 
 use crate::handle::{Handle, NULL_HANDLE};
 
+pub mod add_wrapper_handler;
 pub mod alloc;
 pub mod bind;
 pub mod call;
@@ -21,6 +22,7 @@ pub mod read;
 pub mod reference;
 pub mod register_class;
 pub mod release;
+pub mod retain_wrapper;
 pub mod set_wrapper;
 pub mod set_wrapper_borrow;
 pub mod signal;

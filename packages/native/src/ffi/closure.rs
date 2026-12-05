@@ -1004,6 +1004,20 @@ impl ClosureData {
         }
     }
 
+    /// Whether this is a virtual function implementation called on an instance whose JavaScript
+    /// wrapper was collected. The implementation could no longer reach the instance's JavaScript
+    /// state, so the implementation it overrides runs instead.
+    unsafe fn overrides_collected_instance(&self, args: &[*const c_void]) -> bool {
+        if !matches!(self.role.get(), CallbackRole::Vfunc)
+            || !matches!(self.arg_codecs.first(), Some(Codec::Object(_)))
+        {
+            return false;
+        }
+        let instance = unsafe { *args[0].cast::<*mut gobject_ffi::GObject>() };
+
+        !instance.is_null() && unsafe { value::wrapper::is_collected(instance) }
+    }
+
     /// Reports, once per callback, a call skipped because it arrived on a thread other than the one
     /// that owns the JavaScript environment.
     unsafe fn warn_foreign_thread(&self, args: &[*const c_void]) {
@@ -1082,7 +1096,10 @@ unsafe extern "C" fn closure_entry(
             data.release_skipped_oneshot();
             return;
         }
-        if release_queue::is_retiring() || data.js_fn.borrow().is_none() {
+        if release_queue::is_retiring()
+            || data.js_fn.borrow().is_none()
+            || unsafe { data.overrides_collected_instance(&logical_args) }
+        {
             unsafe { call_native_parent(cif, result, args, data) };
             return;
         }

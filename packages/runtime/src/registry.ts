@@ -5,9 +5,11 @@ import {
     getTypeClass,
     getWrapper,
     type Handle,
+    retainWrapper,
     setWrapper,
 } from "./native.js";
 import { type AnyClass, walkClassChain } from "@gtkx/utils";
+import { markAsUncloneable } from "node:worker_threads";
 import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
 import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
@@ -148,6 +150,7 @@ const derivedClasses: WeakSet<AnyClass> = new WeakSet();
 const callScopedWrappers: WeakSet<object> = new WeakSet();
 const typeClassHandles: Map<bigint, ExternalObject<Handle>> = new Map();
 const wrapperClassResolvers: WeakMap<AnyClass, WrapperClassResolver> = new WeakMap();
+const wrapperCollection = { isEnabled: false };
 
 function setClassType(cls: AnyClass, type: bigint): void {
     (cls.prototype as { [K in keyof TypedClass]: TypedClass[K] }).__type__ = type;
@@ -725,10 +728,15 @@ function getHandle(instance: object): ExternalObject<Handle> {
     return handle;
 }
 
-/** Associates a native handle with a wrapper instance. */
+/**
+ * Associates a native handle with a wrapper instance. The instance can no longer be posted to a worker or
+ * structured-cloned: `postMessage` throws a `DataCloneError` for it, as it does for other objects that wrap native
+ * resources.
+ */
 function setHandle(instance: object, handle: ExternalObject<Handle>): void {
     if (handleMap.get(instance) !== handle) {
         forgetFundamentalWrapper(instance);
+        markAsUncloneable(instance);
     }
     handleMap.set(instance, handle);
 }
@@ -746,10 +754,54 @@ function isCallScopedWrapper(instance: object): boolean {
     return callScopedWrappers.has(instance);
 }
 
+const isRetainedWrapper = (instance: object): boolean =>
+    !wrapperCollection.isEnabled || !wrapperClasses.has(instance.constructor as AnyClass);
+
 function registerWrapper(handle: ExternalObject<Handle>, instance: object): void {
     setHandle(instance, handle);
-    setWrapper(handle, instance);
+    setWrapper(handle, instance, isRetainedWrapper(instance));
     (instance as { [initializeWrapper]?: () => void })[initializeWrapper]?.();
+}
+
+/**
+ * Keeps the instance's JavaScript object alive for as long as native code holds its GObject, as JavaScript state
+ * stored on it requires. Every JavaScript object stays that long unless `collectWrappers` was called.
+ */
+function keepWrapper(instance: object): void {
+    retainWrapper(getHandle(instance));
+}
+
+const retainOnAssignment: ProxyHandler<object> = {
+    set(target, key, value, receiver: object): boolean {
+        const handle = handleMap.get(receiver);
+
+        if (handle !== undefined && !callScopedWrappers.has(receiver)) {
+            retainWrapper(handle);
+        }
+
+        return Reflect.set(target, key, value, receiver);
+    },
+};
+
+/**
+ * Lets the garbage collector free the JavaScript object of a GObject that native code still holds, once JavaScript no
+ * longer references it and no JavaScript state is stored on it, as GJS does and as `future.v3CollectWrappers` asks.
+ * Assigning a property the object's class does not define, connecting a signal handler through it, and `keepWrapper`
+ * store state; the instance of a JavaScript class always carries some. The GObject gets a new JavaScript object when
+ * it reaches JavaScript again.
+ *
+ * @throws When `GObject.Object` has no registered wrapper class, because no GObject bindings were imported.
+ */
+function collectWrappers(): void {
+    if (wrapperCollection.isEnabled) {
+        return;
+    }
+
+    const root: object = getExactWrapperClass(TYPE_OBJECT).prototype;
+    const link = {};
+    Reflect.setPrototypeOf(link, Reflect.getPrototypeOf(root));
+    Reflect.setPrototypeOf(root, new Proxy(link, retainOnAssignment));
+    wrapperCollection.isEnabled = true;
 }
 
 function registerVfuncRegistry(cls: object, registry: VfuncRegistry): void {
@@ -770,6 +822,7 @@ function getInterfaceProperties(type: bigint): Record<string, InterfaceProperty>
 
 export {
     coerceGType,
+    collectWrappers,
     describeValueKind,
     getClassStructClass,
     getClassType,
@@ -796,6 +849,7 @@ export {
     getInterfaceVfuncRegistry,
     instanceClassName,
     isCallScopedWrapper,
+    keepWrapper,
     registerWrapper,
     resolveWrapperType,
     wrapCallScopedObject,

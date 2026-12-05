@@ -56,7 +56,14 @@ export type {
     WritablePropertyValue,
 } from "./property-types.js";
 export { createRegexBindings } from "./regex.js";
-export { getExactWrapperClass, getVfuncRegistry, peekTypeClass, resolveWrapperClass } from "./registry.js";
+export {
+    collectWrappers,
+    getExactWrapperClass,
+    getVfuncRegistry,
+    keepWrapper,
+    peekTypeClass,
+    resolveWrapperClass,
+} from "./registry.js";
 export type { SignalMethodReceiver };
 export { classSignalMember, naturalSignalMember, signalEmitMapOverride, signalMapOverride } from "./signal-brand.js";
 export { emitSignalByName, signalConnect, signalEmit };

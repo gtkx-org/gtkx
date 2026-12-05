@@ -2,7 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { hasSignalListener } from "@gtkx/runtime/internal";
+import { hasSignalListener, keepWrapper } from "@gtkx/runtime/internal";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { fireEvent } from "../fire-event.js";
@@ -375,6 +375,7 @@ const didActivateMatchingShortcut = (
 
         if (didRunShortcutAction(match.shortcut, match.host, flags)) {
             lastActivatedShortcuts.set(controller, match.index);
+            keepWrapper(controller);
 
             return true;
         }
