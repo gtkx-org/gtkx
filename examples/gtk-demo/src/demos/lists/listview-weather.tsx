@@ -213,8 +213,6 @@ function ListViewWeatherDemo() {
         <GtkScrolledWindow name="scrolled" vexpand hexpand>
             <ListView
                 name="list-view"
-                estimatedItemWidth={56}
-                estimatedItemHeight={80}
                 orientation={Gtk.Orientation.HORIZONTAL}
                 showSeparators
                 selectionMode={Gtk.SelectionMode.NONE}

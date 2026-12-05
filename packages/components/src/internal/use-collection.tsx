@@ -42,8 +42,6 @@ function useCollectionData(options: CollectionDataOptions): CollectionDataResult
         if (root !== null && model !== null) {
             gtkModel.bind(root, model);
         }
-
-        return gtkModel.clear;
     }, [gtkModel, root, model]);
 
     const onSectionsFilled = useLatestRef(options.onSectionsFilled);

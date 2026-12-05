@@ -12,8 +12,8 @@ import type { ReactNode, RefObject } from "react";
 import { ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
-import { render, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, useState } from "react";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { expanderCount, expanderNamed } from "./helpers/expanders.js";
 import { expectRowTexts } from "./helpers/row-texts.js";
@@ -187,6 +187,29 @@ describe("ListView sections", () => {
         await rerender(<ListView ref={ref} renderItem={renderItem} />);
         await expectRowTexts(ref, []);
         expect(ref.current?.getModel()).toHaveObjectProperty("nItems", 0);
+    });
+
+    it("shows headers whose content suspends under a boundary above the list once it resolves", async () => {
+        const author = Promise.withResolvers<string>();
+        const SignedHeader = ({ title }: { title: string }): ReactNode => (
+            <GtkLabel>{`${use(author.promise)}: ${title}`}</GtkLabel>
+        );
+        await render(
+            <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
+                <ListView
+                    sections={[{ id: "group", value: { title: "Group" }, data: [leaf("one", "One")] }]}
+                    renderItem={({ item }) => <GtkLabel>{item.name}</GtkLabel>}
+                    renderHeader={({ section }) => <SignedHeader title={section.title} />}
+                />
+            </Suspense>,
+        );
+
+        await act(() => {
+            author.resolve("Ada");
+        });
+
+        expect(await screen.findByText("Ada: Group")).toBeVisible();
+        expect(screen.getByText("One")).toBeVisible();
     });
 
     it("starts at the first section header when the sections overflow the viewport", async () => {

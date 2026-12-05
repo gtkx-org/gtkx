@@ -201,7 +201,7 @@ function didApplyPlanned(context: SelectionContext, selection: Gtk.SelectionMode
 function applyControlledSelection(context: SelectionContext, selectedIds: string[] | null | undefined): void {
     const { selection, collection } = context;
 
-    if (selection === null) {
+    if (selection === null || selection.getNItems() === 0) {
         return;
     }
 

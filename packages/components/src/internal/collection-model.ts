@@ -65,7 +65,6 @@ type CollectionModel = {
     isPending: (index: CollectionIndex) => boolean;
     rowAt: (position: number) => Gtk.TreeListRow | null;
     bind: (root: CollectionRootStore, model: Gtk.FlattenListModel) => void;
-    clear: () => void;
     sync: (index: CollectionIndex, onSectionsFilled: () => void) => void;
 };
 
@@ -514,12 +513,13 @@ function createCollectionModel(): CollectionModel {
         isPending: (index) => state.root !== null && state.index !== index,
         rowAt: (position) => rowAt(state, position),
         bind: (root, model) => {
+            if (root !== state.root) {
+                clearModel(state);
+            }
+
             root.state = state;
             state.root = root;
             state.model = model;
-        },
-        clear: () => {
-            clearModel(state);
         },
         sync: (index, onSectionsFilled) => {
             syncModel(state, index, onSectionsFilled);

@@ -83,7 +83,6 @@ function ListViewApplauncherDemo() {
             <GtkScrolledWindow name="scrolled" vexpand hexpand>
                 <ListView
                     name="list-view"
-                    estimatedItemHeight={48}
                     selectionMode={Gtk.SelectionMode.SINGLE}
                     selectedIds={selectedIds}
                     onSelectionChanged={setSelectedIds}

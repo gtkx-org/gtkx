@@ -21,7 +21,6 @@ export function TaskList() {
             selectionMode={Gtk.SelectionMode.MULTIPLE}
             selectedIds={selectedIds}
             onSelectionChanged={setSelectedIds}
-            estimatedItemHeight={56}
             renderItem={({ item }) => (
                 <GtkLabel
                     halign={Gtk.Align.START}

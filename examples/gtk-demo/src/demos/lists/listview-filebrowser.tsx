@@ -342,7 +342,6 @@ function ListViewFilebrowserDemo() {
         <GtkScrolledWindow name="files-scrolled" vexpand hexpand>
             <GridView
                 name="files-grid"
-                estimatedItemHeight={viewMode === "grid" ? 80 : 48}
                 maxColumns={15}
                 orientation={viewMode === "grid" ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL}
                 selectionMode={Gtk.SelectionMode.SINGLE}

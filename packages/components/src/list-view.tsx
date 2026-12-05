@@ -33,7 +33,7 @@ type ListViewComponent = <T = unknown, S = unknown, I extends string = string>(
 
 /**
  * Renders a Gtk.ListView from declarative items or sections, with per-row rendering,
- * controlled selection, controlled tree expansion, and estimated item sizing.
+ * controlled selection, and controlled tree expansion.
  */
 const ListView: ListViewComponent = ListViewImpl as ListViewComponent;
 
