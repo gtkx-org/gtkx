@@ -586,6 +586,110 @@ describe("gtkx build", () => {
         }
     });
 
+    it("quits after a render React discards placed a popover in a text view", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { GtkLabel, GtkPopover, GtkTextView } from "@gtkx/jsx/gtk";
+            import { createRoot, quit } from "@gtkx/react";
+            import { Suspense, use } from "react";
+            const pending = new Promise<never>(() => undefined);
+            const Suspended = () => use(pending);
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.discardedpopover">
+                    <AdwApplicationWindow onMap={() => setTimeout(quit, 300)}>
+                        <Suspense fallback={<GtkLabel label="Loading" />}>
+                            <GtkTextView>
+                                <GtkPopover />
+                            </GtkTextView>
+                            <Suspended />
+                        </Suspense>
+                    </AdwApplicationWindow>
+                </AdwApplication>
+            );`,
+        );
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stderr } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                timeout: 30_000,
+                killSignal: "SIGKILL",
+            });
+
+            expect(stderr).not.toContain("is not a child of");
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("unmounts open menus and drop-downs whose models are elements without GTK warnings", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.tsx",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { GMenu } from "@gtkx/jsx/gio";
+            import { GtkBox, GtkDropDown, GtkMenuButton, GtkPopoverMenu, GtkStringList } from "@gtkx/jsx/gtk";
+            import { createRoot, quit } from "@gtkx/react";
+            import { useEffect, useState } from "react";
+            const items = [{ section: [{ label: "Open", action: "win.open" }] }];
+            const Menus = () => {
+                const [step, setStep] = useState(0);
+                const next = () => setTimeout(() => setStep((current) => current + 1), 300);
+                useEffect(() => {
+                    if (step === 3) {
+                        setTimeout(quit, 300);
+                    }
+                }, [step]);
+                return (
+                    <GtkBox>
+                        {step === 0 && <GtkPopoverMenu menuModel={<GMenu items={items} />} visible onMap={next} />}
+                        {step === 1 && (
+                            <GtkMenuButton
+                                label="Menu"
+                                menuModel={<GMenu items={items} />}
+                                onMap={(button: Gtk.MenuButton) => {
+                                    button.popup();
+                                    next();
+                                }}
+                            />
+                        )}
+                        {step === 2 && (
+                            <GtkDropDown
+                                model={<GtkStringList strings={["alpha", "bravo"]} />}
+                                onMap={(dropDown: Gtk.DropDown) => {
+                                    dropDown.activate();
+                                    next();
+                                }}
+                            />
+                        )}
+                    </GtkBox>
+                );
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.menuunmount">
+                    <AdwApplicationWindow>
+                        <Menus />
+                    </AdwApplicationWindow>
+                </AdwApplication>
+            );`,
+        );
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stderr } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                timeout: 30_000,
+            });
+
+            expect(stderr).not.toMatch(/WARNING|CRITICAL/);
+        } finally {
+            stopDisplay();
+        }
+    });
+
     it("names the library to declare when a build imports bindings the store lacks", async () => {
         using project = createProject({ codegen: true, libraries: ["GLib-2.0"] });
         project.write(

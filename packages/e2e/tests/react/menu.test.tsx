@@ -79,6 +79,9 @@ const itemAction = (model: Gio.MenuModel, index: number): string | null => {
     return typeof text === "string" ? text : null;
 };
 
+const itemTarget = (model: Gio.MenuModel, index: number): string | null =>
+    model.getItemAttributeValue(index, Gio.MENU_ATTRIBUTE_TARGET, null)?.print(true) ?? null;
+
 const sectionAt = (model: Gio.MenuModel, index: number): Gio.MenuModel | null =>
     model.getItemLink(index, Gio.MENU_LINK_SECTION);
 
@@ -296,6 +299,29 @@ describe("render - Menu items", () => {
         expect(model.getNItems()).toBe(1);
         expect(itemLabel(model, 0)).toBe("Item 1");
         expect(itemAction(model, 0)).toBe("win.item1");
+    });
+
+    it("writes the action and target of each detailed action form", async () => {
+        const apostrophe = GLib.Variant.newString("Bob's notes.md");
+        const cases: [string, GLib.Variant | null][] = [
+            ["win.open", null],
+            ["win.open::todo.md", GLib.Variant.newString("todo.md")],
+            ["win.open('todo.md')", GLib.Variant.newString("todo.md")],
+            ["win.open(42)", GLib.Variant.newInt32(42)],
+            [Gio.Action.printDetailedName("win.open", apostrophe), apostrophe],
+        ];
+        const model = await renderPopoverMenu(cases.map(([action]) => ({ label: action, action })));
+
+        for (const [index, [, target]] of cases.entries()) {
+            expect(itemAction(model, index)).toBe("win.open");
+            expect(itemTarget(model, index)).toBe(target?.print(true) ?? null);
+        }
+    });
+
+    it("rejects a detailed action name GLib cannot parse", async () => {
+        await expect(
+            renderPopoverMenu([{ label: "Bob's notes.md", action: "win.open('Bob's notes.md')" }]),
+        ).rejects.toThrow();
     });
 
     it("appends items in array order and re-snapshots on change", async () => {
