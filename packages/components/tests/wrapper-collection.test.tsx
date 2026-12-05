@@ -7,6 +7,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { type ReactNode, useState } from "react";
 import { expect, it } from "vitest";
+import { RELEASE_CASES, expectModelsReleased } from "./helpers/model-release.js";
 
 collectWrappers();
 setFlagsFromString("--expose-gc");
@@ -52,3 +53,10 @@ it("keeps a row's state across collections once its native item's object was dro
     await rerender(<Strings revision={1} />);
     expect(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Clicked 1" })).toBeTruthy();
 });
+
+it.each(RELEASE_CASES)(
+    "frees the models of %s once it unmounts with wrappers collected",
+    async (_name, shown, hidden) => {
+        await expectModelsReleased(shown, hidden);
+    },
+);

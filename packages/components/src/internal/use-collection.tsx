@@ -39,10 +39,10 @@ function useCollectionData(options: CollectionDataOptions): CollectionDataResult
     const collection = useMemo(() => createCollection(gtkModel, index, model), [gtkModel, index, model]);
 
     useLayoutEffect(() => {
-        if (root !== null && model !== null) {
-            gtkModel.bind(root, model);
+        if (root !== null) {
+            gtkModel.bind(root);
         }
-    }, [gtkModel, root, model]);
+    }, [gtkModel, root]);
 
     const onSectionsFilled = useLatestRef(options.onSectionsFilled);
 
@@ -50,7 +50,7 @@ function useCollectionData(options: CollectionDataOptions): CollectionDataResult
         gtkModel.sync(index, () => {
             onSectionsFilled.current?.();
         });
-    }, [gtkModel, index, root, model, onSectionsFilled]);
+    }, [gtkModel, index, root, onSectionsFilled]);
 
     return {
         collection,

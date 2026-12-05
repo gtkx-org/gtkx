@@ -51,7 +51,6 @@ type ModelState = {
     version: number;
     listeners: Set<() => void>;
     root: CollectionRootStore | null;
-    model: Gtk.FlattenListModel | null;
     groupStores: Map<number, LevelStore>;
     trees: Map<LevelStore, Gtk.TreeListModel>;
     expansion: TreeExpansion;
@@ -63,8 +62,7 @@ type CollectionModel = {
     subscribe: (onChange: () => void) => () => void;
     getVersion: () => number;
     isPending: (index: CollectionIndex) => boolean;
-    rowAt: (position: number) => Gtk.TreeListRow | null;
-    bind: (root: CollectionRootStore, model: Gtk.FlattenListModel) => void;
+    bind: (root: CollectionRootStore) => void;
     sync: (index: CollectionIndex, onSectionsFilled: () => void) => void;
 };
 
@@ -336,16 +334,21 @@ function ensureChildStore(index: CollectionIndex, store: LazyLevelStore, slot: n
     return created;
 }
 
-function childStoreFor(state: ModelState, object: GObject.Object): Gio.ListModel | null {
+function childStoreFor(state: ModelState | undefined, object: GObject.Object): Gio.ListModel | null {
     const ref = slotRefFor(object);
 
-    if (ref === null) {
+    if (state === undefined || ref === null) {
         return null;
     }
 
     return ensureChildStore(state.index, ref.store, ref.slot);
 }
 
+/**
+ * The tree model that expands `store`'s rows. GTK keeps the function that creates a row's children for as long as the
+ * tree model lives, and `state` keeps the tree model, so the function reaches `state` only weakly: a strong reference
+ * would keep both alive after the view unmounts.
+ */
 function treeFor(state: ModelState, store: LevelStore): Gtk.TreeListModel {
     const existing = state.trees.get(store);
 
@@ -353,14 +356,15 @@ function treeFor(state: ModelState, store: LevelStore): Gtk.TreeListModel {
         return existing;
     }
 
-    const created = Gtk.TreeListModel.new(store, false, false, (object) => childStoreFor(state, object));
+    const owner = new WeakRef(state);
+    const created = Gtk.TreeListModel.new(store, false, false, (object) => childStoreFor(owner.deref(), object));
     state.trees.set(store, created);
 
     return created;
 }
 
-function rowAt(state: ModelState, position: number): Gtk.TreeListRow | null {
-    const item = state.model?.getItem(position);
+function rowAt(model: Gtk.FlattenListModel | null, position: number): Gtk.TreeListRow | null {
+    const item = model?.getItem(position);
 
     return item instanceof Gtk.TreeListRow ? item : null;
 }
@@ -472,7 +476,6 @@ function clearModel(state: ModelState): void {
         }
 
         state.root = null;
-        state.model = null;
         state.index = EMPTY_INDEX;
         state.groupStores.clear();
         state.trees.clear();
@@ -493,7 +496,6 @@ function createCollectionModel(): CollectionModel {
         version: 0,
         listeners: new Set(),
         root: null,
-        model: null,
         groupStores: new Map(),
         trees: new Map(),
         expansion: createTreeExpansion(EMPTY_INDEX),
@@ -511,15 +513,13 @@ function createCollectionModel(): CollectionModel {
         },
         getVersion: () => state.version,
         isPending: (index) => state.root !== null && state.index !== index,
-        rowAt: (position) => rowAt(state, position),
-        bind: (root, model) => {
+        bind: (root) => {
             if (root !== state.root) {
                 clearModel(state);
             }
 
             root.state = state;
             state.root = root;
-            state.model = model;
         },
         sync: (index, onSectionsFilled) => {
             syncModel(state, index, onSectionsFilled);
@@ -600,6 +600,7 @@ export {
     CollectionRoot,
     createCollectionModel,
     levelStoreFor,
+    rowAt,
     slotPathAt,
     slotRefFor,
     type CollectionModel,
