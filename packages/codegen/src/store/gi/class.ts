@@ -243,18 +243,13 @@ const renderClassMembers = (
     const claimedNames: Set<string> = new Set();
     members.push(...renderStaticHead(context, callables, className));
     const scope = instanceScope(className, callables);
-    appendInstanceMethods({
-        context,
-        methods: callables.methods,
-        scope,
-        members,
-        claimedNames,
-        shadowedNames: instanceMethodCollisions(context, klass, callables.methods),
-    });
+    const shadowedNames = instanceMethodCollisions(context, klass, callables.methods);
+    appendInstanceMethods({ context, methods: callables.methods, scope, members, claimedNames, shadowedNames });
 
     members.push(...renderVfuncMembers({ context, klass, mode: "implementation" }));
     const inheritedPropertyTypes = collectInheritedPropertyTypes(context, klass);
     const inheritedNames = ancestorClassMethodNames(context, klass);
+    const owner = { name: privateName(className), methodByName: scope.methodByName, claimedNames, shadowedNames };
     for (const property of klass.properties) {
         const inheritedTypes = inheritedPropertyTypes.get(toCamelIdentifier(property.name));
 
@@ -270,7 +265,7 @@ const renderClassMembers = (
             continue;
         }
 
-        members.push(renderResolvedPropertyAccessor(context, property, accessor));
+        members.push(renderResolvedPropertyAccessor(context, property, accessor, owner));
     }
 
     members.push(...renderSignalMembers(context, klass));

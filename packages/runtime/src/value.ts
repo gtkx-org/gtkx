@@ -120,6 +120,8 @@ const setInstanceCache = createBindCache();
 const peekPointerCache = createBindCache();
 const gValueInit = bind(LIB, "g_value_init", [VALUE_T, biguint64T], voidT);
 const gValueCopy = bind(LIB, "g_value_copy", [VALUE_T, VALUE_T], voidT);
+const gValueTransform = bind(LIB, "g_value_transform", [VALUE_T, VALUE_T], booleanT);
+const gValueTypeTransformable = bind(LIB, "g_value_type_transformable", [biguint64T, biguint64T], booleanT);
 const booleanValueType = bindValueType("boolean", booleanT);
 const boundTypeValueType = bindValueType("gtype", biguint64T);
 
@@ -191,19 +193,6 @@ const PLAIN_VALUE_TYPES: Partial<Record<Descriptor["kind"], ValueType>> = {
     float64: doubleValueType,
     object: objectValueType,
 };
-
-const WHOLE_NUMBER_KINDS: Set<Descriptor["kind"]> = new Set([
-    "int8",
-    "int16",
-    "int32",
-    "uint8",
-    "uint16",
-    "uint32",
-    "int64",
-    "uint64",
-    "enum",
-    "flags",
-]);
 
 const PLAIN_VALUE_GETTERS: Map<bigint, ValueGetter> = new Map([
     [TYPE_BOOLEAN, booleanValueType.get],
@@ -669,8 +658,21 @@ const exactValueType = (type: bigint): ValueType | undefined => {
     return type === getStrvType() ? strvValueType : undefined;
 };
 
+const readAsString: ValueGetter = (value) => {
+    const text = newValueForType(TYPE_STRING);
+    gValueTransform(value, text);
+
+    return stringValueType.get(text);
+};
+
+const stringTransformGetter = (type: bigint): ValueGetter | undefined =>
+    gValueTypeTransformable(type, TYPE_STRING) ? readAsString : undefined;
+
 const resolveValueGetter = (type: bigint): ValueGetter | undefined =>
-    exactValueType(type)?.get ?? builtInValueGetter(typeFundamental(type)) ?? customFundamentalGetter(type);
+    exactValueType(type)?.get ??
+    builtInValueGetter(typeFundamental(type)) ??
+    customFundamentalGetter(type) ??
+    stringTransformGetter(type);
 
 const resolveValueSetter = (type: bigint): ValueType["set"] | undefined =>
     exactValueType(type)?.set ?? builtInValueSetter(typeFundamental(type)) ?? customFundamentalSetter(type);
@@ -756,7 +758,7 @@ const wrapperGType = (jsValue: unknown): bigint =>
 function toValueHandle(jsValue: unknown): ExternalObject<Handle> {
     const wrapperType = wrapperGType(jsValue);
 
-    if (typeIsA(wrapperType, resolveBoxedType(VALUE_T))) {
+    if (wrapperType !== TYPE_INVALID && typeIsA(wrapperType, resolveBoxedType(VALUE_T))) {
         return getHandle(jsValue as object);
     }
 
@@ -767,7 +769,7 @@ function toValueHandle(jsValue: unknown): ExternalObject<Handle> {
     }
 
     const value = newValueForType(type);
-    intoValue(value, jsValue);
+    valueWriterFor(type)(value, jsValue);
 
     return value;
 }
@@ -801,13 +803,8 @@ const resolveValueGType = (descriptor: Descriptor, nativeValue: unknown): bigint
     return nativeValue == null ? TYPE_OBJECT : getType(nativeValue as ExternalObject<Handle>);
 };
 
-const toWholeNumber = (descriptor: Descriptor, value: unknown): unknown =>
-    typeof value === "number" && Number.isFinite(value) && WHOLE_NUMBER_KINDS.has(descriptor.kind)
-        ? Math.trunc(value)
-        : value;
-
 function toValue(descriptor: Descriptor, value: unknown): ExternalObject<Handle> {
-    const nativeValue = resolveNativeValue(descriptor, toWholeNumber(descriptor, value));
+    const nativeValue = resolveNativeValue(descriptor, value);
     const type = resolveValueGType(descriptor, nativeValue);
     const gValue = newValueForType(type);
     resolveValueType(descriptor).set(gValue, nativeValue);
@@ -840,7 +837,7 @@ function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint):
     } else if (descriptor.kind === "boxed" || descriptor.kind === "matchInfo" || descriptor.kind === "fundamental") {
         resolveValueType(descriptor).set(value, resolveNativeValue(descriptor, jsValue));
     } else {
-        intoValue(value, toWholeNumber(descriptor, jsValue));
+        valueWriterFor(type)(value, jsValue);
     }
     return value;
 }
@@ -849,8 +846,13 @@ function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint):
  * Reads what a `GObject.Value` holds as its JavaScript form, wrapping an object, boxed, param, variant,
  * or fundamental payload in the class registered for its GType, and handing back a string, number,
  * `bigint`, boolean, or array of strings for the rest.
+ *
+ * A value of any other type reads as the string its type's registered transform to `gchararray`
+ * produces. GStreamer registers one for its value types, so a fraction reads as `'30000/1001'`, a
+ * list of formats as `'{ "RGBA", "NV12" }'`, and an integer range as `'[16,4096]'`.
  * @param value Handle of an initialized value to read.
- * @throws {Error} When the GType it holds has no JavaScript form, such as a non-null `gpointer`.
+ * @throws {Error} When the GType it holds has no JavaScript form and no transform to a string, such as a
+ * non-null `gpointer`.
  */
 function fromValue(value: ExternalObject<Handle>): unknown {
     const type = getValueType(value);

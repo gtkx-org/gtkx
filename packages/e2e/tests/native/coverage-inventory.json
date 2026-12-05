@@ -48,6 +48,7 @@
         "structs.test.ts",
         "transfer-matrix.test.ts",
         "transfer-overrides.test.ts",
+        "value-transforms.test.ts",
         "vfuncs-interfaces.test.ts",
         "vtable-handles.test.ts",
         "wrapper-collection.test.ts",

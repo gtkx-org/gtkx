@@ -65,6 +65,8 @@ Overrides under [`packages/codegen/overrides`](https://github.com/gtkx-org/gtkx/
 
 The runtime installs each class's interfaces as mixins, and the class declaration lists those interfaces. The signal methods (`connect`, `on`, `once`, `off`, `emit`, `disconnect`) are typed by shared runtime types; generated metadata names each class's signals.
 
+A class's property accessor calls the getter or setter GIR names for its property when that function takes or returns the property's type, as GJS does, so it costs and throws what the method does. It reaches the function through the declaring class's prototype, so a subclass method of the same name does not run. Other accessors, including every interface's, read and write through GObject with the property's descriptor: an interface's function runs the implementation's virtual methods, which can disagree with its property, as `gtk_editable_get_position` on a `GtkEntry` returns the selection's end while `cursor-position` holds the cursor.
+
 GI methods generally defer descriptor construction and native binding through runtime factories. Runtime resolves the native symbol lazily on the first call. Importing a namespace and calling one of its methods therefore have different initialization costs; see [Native Runtime](/contributing/native-runtime).
 
 ## Emitting JSX and renderer metadata

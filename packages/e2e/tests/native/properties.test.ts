@@ -8,7 +8,7 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { toClosure, wrapHandle } from "@gtkx/runtime";
+import { registerClass, toClosure, wrapHandle } from "@gtkx/runtime";
 
 import { expect, expectTypeOf, test } from "vitest";
 
@@ -319,6 +319,35 @@ test("property writes reject out-of-range integers", () => {
     expect(po.someInt).toBe(0);
 });
 
+test("integer property writes reject fractional numbers", () => {
+    const po = new GIMarshallingTests.PropertiesObject({});
+    const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
+    expect(() => {
+        po.someInt = 1.5;
+    }).toThrow();
+    expect(() => {
+        po.someUchar = 0.5;
+    }).toThrow();
+    expect(() => {
+        po.someInt64 = 2.5;
+    }).toThrow();
+    expect(() => {
+        ao.someInt = 1.5;
+    }).toThrow();
+    expect(() => {
+        ao.someUint = 2.5;
+    }).toThrow();
+    expect(po.someInt).toBe(0);
+    expect(ao.someInt).toBe(0);
+});
+
+test("construct-time integer properties are fitted to the property", () => {
+    const po = new GIMarshallingTests.PropertiesObject({ someInt: 2.5, someUchar: 300, someDouble: 1.5 });
+    expect(po.someInt).toBe(2);
+    expect(po.someUchar).toBe(255);
+    expect(po.someDouble).toBe(1.5);
+});
+
 test("construct-time property values reject wrong types", () => {
     // @ts-expect-error a string is not an int property value
     expect(() => new GIMarshallingTests.PropertiesObject({ someInt: "x" })).toThrow();
@@ -430,6 +459,27 @@ test("PropertiesAccessorsObject property accessors set values and notify", () =>
     expect(ao.someInt).toBe(4);
     expect(seen).toEqual(["some-int", "some-int"]);
     GObject.signalHandlerDisconnect(ao, id);
+});
+
+test("PropertiesAccessorsObject nullable properties accept null where their setters do not", () => {
+    const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
+    ao.someString = "set";
+    ao.someString = null;
+    expect(ao.someString).toBeNull();
+});
+
+test("a property write runs the declaring class's setter rather than a subclass method of the same name", () => {
+    class Inverting extends Regress.TestWi8021x {
+        override setTestbool(v: boolean): void {
+            super.setTestbool(!v);
+        }
+    }
+    const Registered = registerClass(Inverting, { typeName: `GtkxInvertingAccessors${String(process.pid)}` });
+    const object = new Registered();
+    object.testbool = true;
+    expect(object.testbool).toBe(true);
+    object.setTestbool(true);
+    expect(object.testbool).toBe(false);
 });
 
 test("PropertiesAccessorsObject accessor methods reject invalid values", () => {

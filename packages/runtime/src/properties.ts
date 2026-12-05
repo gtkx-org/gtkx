@@ -284,13 +284,19 @@ function serveTail(check: PropertyCheck, value: unknown): string {
     return `cannot serve property '${check.propertyName}' from ${describeValue(value)}; ${holdsReason(check)}`;
 }
 
+function holdingRefusal(instance: object, check: PropertyCheck, value: unknown, options?: ErrorOptions): Error {
+    const message = propertyMessage(instance, check, refusalTail(check, value, holdsReason(check)));
+    const isUnfitNumber = typeof value === "number" && WHOLE_NUMBER_RANGES.has(typeFundamental(check.valueType));
+
+    return isUnfitNumber ? new RangeError(message, options) : new TypeError(message, options);
+}
+
 function assertValueFits(instance: object, check: PropertyCheck, value: unknown): void {
     if (check.canHoldValue(value)) {
         return;
     }
 
-    const tail = refusalTail(check, value, holdsReason(check));
-    throw new TypeError(propertyMessage(instance, check, tail));
+    throw holdingRefusal(instance, check, value);
 }
 
 function assertValueServes(instance: object, check: PropertyCheck, value: unknown): void {
@@ -415,28 +421,63 @@ function convertPropertyValue<T>(instance: object, gtype: bigint, name: string, 
             throw error;
         }
 
-        throw new TypeError(propertyMessage(instance, check, refusalTail(check, value, holdsReason(check))), {
-            cause: error,
-        });
+        throw holdingRefusal(instance, check, value, { cause: error });
     }
 }
 
+function fitToParamSpec(check: PropertyCheck, gValue: ExternalObject<Handle>): void {
+    wasParamValueModified(check.handle, gValue);
+}
+
+function fittedNumberValue(check: PropertyCheck, value: unknown): ExternalObject<Handle> | undefined {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+        return undefined;
+    }
+
+    const number = truncateToWhole(check, value);
+
+    if (!check.canHoldValue(number)) {
+        return undefined;
+    }
+
+    const gValue = newValueForType(check.valueType);
+    writeHeld(check, gValue, number);
+    fitToParamSpec(check, gValue);
+
+    return gValue;
+}
+
 /**
- * Rejects a converted construct value the property's ParamSpec would replace, so construction never
- * runs without a property the type relies on.
+ * Builds the value of a construct property declared with a descriptor. A finite number the property
+ * can hold is fitted to it as `coerceObjectProperty` fits it, in the value passed to the constructor;
+ * any other value is converted through the descriptor and rejected when the property's ParamSpec would
+ * replace it, so construction never runs without a property the type relies on.
  */
-function assertConstructValueValidates(
+function constructValueForDescriptor(
     wrapper: object,
     gtype: bigint,
     name: string,
+    descriptor: Descriptor,
     value: unknown,
-    gValue: ExternalObject<Handle>,
-): void {
+): ExternalObject<Handle> {
     const check = propertyCheckFor(gtype, name);
 
-    if (check !== null) {
-        assertValueValidates(wrapper, check, value, gValue);
+    if (check === null) {
+        throw new TypeError(`No GObject property named '${name}'`);
     }
+
+    const fitted = fittedNumberValue(check, value);
+
+    if (fitted !== undefined) {
+        return fitted;
+    }
+
+    const gValue = convertPropertyValue(wrapper, gtype, name, value, () =>
+        toValueForType(descriptor, value, check.valueType),
+    );
+    assertValueValidates(wrapper, check, value, gValue);
+
+    return gValue;
 }
 
 function propertyValueType(gtype: bigint, name: string): bigint {
@@ -520,16 +561,6 @@ function coercePropertyValue(gtype: bigint, propertyName: string, value: unknown
     const check = propertyCheckFor(gtype, propertyName);
 
     return check === null ? value : coerceNumber(check, value);
-}
-
-function coerceConstructPropertyValue(gtype: bigint, propertyName: string, value: unknown): unknown {
-    const check = propertyCheckFor(gtype, propertyName);
-
-    if (check === null) {
-        throw new TypeError(`No GObject property named '${propertyName}'`);
-    }
-
-    return typeof value === "number" && Number.isFinite(value) ? coerceNumber(check, value) : value;
 }
 
 /**
@@ -1108,9 +1139,8 @@ export {
     getDeclaredPropertyName,
     getObjectPropertyDefault,
     isReadableProperty,
-    assertConstructValueValidates,
-    coerceConstructPropertyValue,
     constructPropertyFor,
+    constructValueForDescriptor,
     convertPropertyValue,
     GET_PROPERTY_VFUNC,
     makeGetProperty,
