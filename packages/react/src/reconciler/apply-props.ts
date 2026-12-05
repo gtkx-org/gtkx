@@ -547,7 +547,8 @@ const isConstructOnlyChange = (info: TypeInfo, name: string, change: PropChange)
 const isDeclaredConstructOnlyChange = (info: TypeInfo, name: string, change: PropChange): boolean =>
     info.declaredConstructOnly.has(name) &&
     hasAppliedValue(change.prev[name]) &&
-    !isDeepEqual(change.prev[name], change.next[name]);
+    !isDeepEqual(change.prev[name], change.next[name]) &&
+    !isSameNativeValue(change.prev[name], change.next[name]);
 
 const assertPropsCanChange = (typeName: string, prev: Props, next: Props): void => {
     const info = typeInfoFor(typeName);

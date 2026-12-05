@@ -20,6 +20,7 @@ export {
 /** @internal */
 export { createDialogComponent } from "./components/dialog.js";
 export { createElementComponent } from "./components/element.js";
+export { createMediaFileComponent } from "./components/media-file.js";
 export { createCustomChildrenComponent, createMenuComponent, createMenuItemComponent } from "./components/menu.js";
 /** @internal */
 export { createPortaledComponent } from "./components/portaled.js";
@@ -50,11 +51,14 @@ export type {
     CustomChildrenProps,
     GtkWindowProps,
     GtkMenuButtonProps,
+    GtkSearchBarProps,
     AdwToggleGroupProps,
     GtkShortcutControllerProps,
+    GtkEventControllerKeyProps,
     GtkCallbackActionElementProps,
     GtkCustomLayoutElementProps,
     GtkShortcutTriggerElementProps,
+    GtkMediaFileElementProps,
     GtkOverlayProps,
     GtkTextChildAnchorProps,
     GtkConstraintLayoutProps,

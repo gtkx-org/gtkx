@@ -186,6 +186,53 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     false,
 );
 
+const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
+
+const followClientWidget = (controller: Gtk.EventControllerKey, im: Gtk.IMContext): void => {
+    const widget = controller.getWidget();
+
+    if (widget === null || controller.getImContext() !== im || inputMethodClients.has(im)) {
+        return;
+    }
+
+    const handlers = [
+        widget.connect("realize", () => im.setClientWidget(widget)),
+        widget.connect("unrealize", () => im.setClientWidget(null)),
+    ];
+
+    if (widget.getRealized()) {
+        im.setClientWidget(widget);
+    }
+
+    inputMethodClients.set(im, () => {
+        for (const handler of handlers) {
+            widget.disconnect(handler);
+        }
+
+        im.setClientWidget(null);
+    });
+};
+
+/**
+ * Sets the controller's input method, and once React has placed the controller in its widget, makes that widget the
+ * input method's client while it is realized, as GTK's own text widgets do.
+ */
+const keyControllerInputMethod = holdingOneChild(
+    slot<Gtk.EventControllerKey, Gtk.IMContext>("children", Gtk.IMContext, {
+        attach: (controller, im) => {
+            controller.setImContext(im);
+            queueMicrotask(() => {
+                followClientWidget(controller, im);
+            });
+        },
+        detach: (controller, im, info) => {
+            inputMethodClients.get(im)?.();
+            inputMethodClients.delete(im);
+            controller.setImContext(info.remaining.at(-1) ?? null);
+        },
+    }),
+);
+
 const tabViewParent = (child: Gtk.Widget): Adw.TabView | null => {
     for (let parent = child.getParent(); parent !== null; parent = parent.getParent()) {
         if (parent instanceof Adw.TabView) {
@@ -806,6 +853,21 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkOverlay: {
         behaviors: [childSetterSlot<Gtk.Overlay>(), overlaySlot("overlay")],
     },
+    GtkSearchBar: {
+        behaviors: [
+            childSetterSlot(),
+            value<Gtk.SearchBar, Gtk.Editable | null>(
+                "entry",
+                (bar, entry) => {
+                    bar.connectEntry(entry);
+                },
+                null,
+            ),
+        ],
+    },
+    GtkEventControllerKey: {
+        behaviors: [keyControllerInputMethod],
+    },
     GtkShortcutController: {
         behaviors: [
             methodSlot<Gtk.ShortcutController, Gtk.Shortcut>(
@@ -865,6 +927,21 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     }
 
                     return Gtk.TextChildAnchor.newWithReplacement(replacement);
+                },
+            },
+        ],
+    },
+    GtkMediaFile: {
+        behaviors: [
+            {
+                create: ({ file, inputStream }) => {
+                    if (file instanceof Gio.File) {
+                        return Gtk.MediaFile.newForFile(file);
+                    }
+
+                    return inputStream instanceof Gio.InputStream
+                        ? Gtk.MediaFile.newForInputStream(inputStream)
+                        : Gtk.MediaFile.new();
                 },
             },
         ],
@@ -1095,6 +1172,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 (page, pinned) => tabViewParent(page.getChild())?.setPagePinned(page, pinned),
                 false,
             ),
+            value<Adw.TabPage, boolean>("selected", (page, selected) => {
+                if (selected) {
+                    tabViewParent(page.getChild())?.setSelectedPage(page);
+                }
+            }),
         ],
     },
     GtkScale: {

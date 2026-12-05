@@ -1,5 +1,6 @@
 import type * as Adw from "@gtkx/gi/adw";
 import type * as Gdk from "@gtkx/gi/gdk";
+import type * as Gio from "@gtkx/gi/gio";
 import type * as GLib from "@gtkx/gi/glib";
 import type * as Gtk from "@gtkx/gi/gtk";
 import type { NativeInstance } from "@gtkx/runtime";
@@ -382,6 +383,36 @@ type GtkWindowProps = {
 /** Props of a `Gtk.MenuButton` element. */
 type GtkMenuButtonProps = CustomChildrenProps & ChildrenProps;
 
+/** Props of a `Gtk.SearchBar` element, whose `children` is the content it reveals. */
+type GtkSearchBarProps = {
+    /**
+     * Entry the bar drives, as `connectEntry` connects it: Escape in the entry ends search mode, enabling search mode
+     * focuses the entry, and keys typed in `keyCaptureWidget` go to it. GTK connects an entry that is the bar's direct
+     * child itself; name one placed deeper, such as in a box beside other buttons. `null`, or removing the prop after
+     * passing an entry, disconnects the bar's entry, even one GTK connected.
+     *
+     * @example
+     * ```tsx
+     * const [entry, setEntry] = useState<Gtk.SearchEntry | null>(null);
+     *
+     * <GtkSearchBar
+     *     entry={entry}
+     *     searchModeEnabled={open}
+     *     onNotifySearchModeEnabled={setOpen}
+     *     keyCaptureWidget={view}
+     * >
+     *     <AdwClamp>
+     *         <GtkBox spacing={6}>
+     *             <GtkSearchEntry ref={setEntry} hexpand />
+     *             <GtkToggleButton iconName="folder-open-symbolic" />
+     *         </GtkBox>
+     *     </AdwClamp>
+     * </GtkSearchBar>
+     * ```
+     */
+    entry?: NativeInstance<Gtk.Editable> | null | undefined;
+} & ChildrenProps;
+
 type AdwToggleGroupProps = ChildrenProps &
     (
         | { active?: Adw.ToggleGroup["active"] | undefined; activeName?: never }
@@ -392,6 +423,31 @@ type AdwToggleGroupProps = ChildrenProps &
 type GtkShortcutControllerProps = {
     /** `Gtk.Shortcut` elements the controller watches for. */
     shortcuts?: ReactNode | null | undefined;
+};
+
+/** Props of a `Gtk.EventControllerKey` element. */
+type GtkEventControllerKeyProps = {
+    /**
+     * Input method the controller hands key events to before reporting them, a `Gtk.IMContext` element such as
+     * `GtkIMMulticontext`, as `setImContext` sets it. The controller's widget is the input method's client widget
+     * while the widget is realized. Removing the element unsets both.
+     *
+     * @example
+     * ```tsx
+     * <GtkDrawingArea
+     *     focusable
+     *     controllers={
+     *         <GtkEventControllerKey onKeyPressed={onKeyPressed}>
+     *             <GtkIMMulticontext
+     *                 onCommit={(text) => dispatch({ type: "input", text })}
+     *                 onPreeditChanged={(im) => setPreedit(im.getPreeditString()[0])}
+     *             />
+     *         </GtkEventControllerKey>
+     *     }
+     * />
+     * ```
+     */
+    children?: ReactNode;
 };
 
 type GtkCallbackActionElementProps = {
@@ -415,6 +471,31 @@ type GtkCustomLayoutElementProps = {
 type GtkShortcutTriggerElementProps = {
     accelerator: string;
 } & GeneratedElementProps<object, "accelerator">;
+
+/**
+ * Props of a `Gtk.MediaFile` element, which opens its source when it is created. Its playback and audio state are the
+ * stream's own props, such as `playing`, `muted`, `volume` and `loop`. A `GtkVideo` given the stream sets its `loop`
+ * to the video's own, so pass `loop` to the video there.
+ *
+ * @example
+ * ```tsx
+ * const QuickLook = ({ file, playing }: { file: Gio.File; playing: boolean }) => (
+ *     <GtkVideo loop mediaStream={<GtkMediaFile file={file} muted playing={playing} />} />
+ * );
+ * ```
+ */
+type GtkMediaFileElementProps = {
+    /**
+     * File the stream plays. A file with another URI builds a new media file and closes the one it replaces, so a
+     * widget showing the stream switches to the new one; a new `Gio.File` for the same URI keeps the stream.
+     */
+    file?: Gio.File | null | undefined;
+    /**
+     * Stream of media data played when there is no `file`. Changing it throws: give the element a `key` that changes
+     * with it.
+     */
+    inputStream?: Gio.InputStream | null | undefined;
+};
 
 /** Props of a `Gtk.Overlay` element, whose `children` is the widget the overlays sit above. */
 type GtkOverlayProps = {
@@ -564,6 +645,31 @@ type AdwTabPageProps = {
      * order within each pin group.
      */
     pinned?: boolean | undefined;
+    /**
+     * Whether this page is its owning view's selected page. Turning it on, or adding the page with it on, selects the
+     * page; turning it off or removing it leaves the selection as it is, since a view with pages always has one
+     * selected. The view selects other pages itself, such as the one the user clicks in an `AdwTabBar`, so update the
+     * value from `onNotifySelected`.
+     *
+     * @example
+     * ```tsx
+     * <AdwTabView>
+     *     {documents.map((document) => (
+     *         <AdwTabPage
+     *             key={document.path}
+     *             title={document.name}
+     *             selected={document.path === activePath}
+     *             onNotifySelected={(selected) => {
+     *                 if (selected) setActivePath(document.path);
+     *             }}
+     *         >
+     *             <Editor document={document} />
+     *         </AdwTabPage>
+     *     ))}
+     * </AdwTabView>
+     * ```
+     */
+    selected?: boolean | undefined;
 } & ChildrenProps;
 
 /** Props of a `Gtk.Application` element, whose `children` are the windows it owns. */
@@ -687,11 +793,14 @@ export {
     type CustomChildrenProps,
     type GtkWindowProps,
     type GtkMenuButtonProps,
+    type GtkSearchBarProps,
     type AdwToggleGroupProps,
     type GtkShortcutControllerProps,
+    type GtkEventControllerKeyProps,
     type GtkCallbackActionElementProps,
     type GtkCustomLayoutElementProps,
     type GtkShortcutTriggerElementProps,
+    type GtkMediaFileElementProps,
     type GtkOverlayProps,
     type GtkTextChildAnchorProps,
     type GtkConstraintLayoutProps,
