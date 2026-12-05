@@ -50,7 +50,7 @@ jobs:
             | .number
         run: |
           gh api graphql -f query="$QUERY" -F owner='{owner}' -F name='{repo}' --jq "$UNSOLICITED" | while read -r number; do
-            gh pr close "$number" --comment "Maintainers fix the open issues unless one carries the \`help wanted\` label, and the issue this pull request links does not carry it, so it is closed without review. To take an issue that lacks the label, ask on it first. See [Choose what to work on](https://github.com/$GH_REPO/blob/main/CONTRIBUTING.md#choose-what-to-work-on).
+            gh pr close "$number" --comment "Thanks for the pull request. We fix open issues ourselves unless one is labelled \`help wanted\`, and the issue this one links is not, so we are closing it without review. If you would like to take an issue that lacks the label, please ask on it first. See [Choose what to work on](https://github.com/$GH_REPO/blob/main/CONTRIBUTING.md#choose-what-to-work-on).
 
           $MARKER"
           done
