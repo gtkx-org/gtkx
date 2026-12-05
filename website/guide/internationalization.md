@@ -200,8 +200,6 @@ import { GtkLabel } from "@gtkx/jsx/gtk";
 <GtkLabel textDirection={Gtk.TextDirection.LTR}>192.0.2.1</GtkLabel>;
 ```
 
-Removing `textDirection`, passing `null`, or using `Gtk.TextDirection.NONE` restores GTK's default direction.
-
 ## Translate settings schemas
 
 Codegen, development, and builds also extract the `<summary>` and `<description>` of every [GSettings schema](/guide/settings#your-app-s-schema) your application imports, as a Meson project does by listing the schema in `po/POTFILES.in`. xgettext reads them with the ITS rules GLib installs with its development files (`glib2-devel` on Fedora), so a `<!-- Translators: -->` comment before an element reaches translators as well.

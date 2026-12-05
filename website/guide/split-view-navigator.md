@@ -64,7 +64,7 @@ const Sections = ({
 );
 ```
 
-The sidebar stays pinned beneath the content routes. Going back from the first content page clears the selection and restores `contentPlaceholder`, which sits below an untitled header bar so the window keeps its controls.
+The sidebar stays pinned beneath the content routes. Going back from the first content page clears the selection and restores `contentPlaceholder`.
 
 Content pages use the [stack's](/guide/navigation#stack-navigator) headers, back controls and transition events. The first selection fills an empty pane and emits no page transition.
 
@@ -123,7 +123,5 @@ const Folders = ({
     );
 };
 ```
-
-The value changes after libadwaita has laid out the collapsed or widened panes, so use it for how a screen presents itself rather than to collapse anything.
 
 Sizing and sidebar placement are covered by the [split view configuration reference](/reference/@gtkx/navigation/type-aliases/SplitViewNavigationConfig).

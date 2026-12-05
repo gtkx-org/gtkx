@@ -30,18 +30,7 @@ export const FadeIn = () => {
 
 Wrap generated elements, non-widget objects such as `GtkAdjustment`, or your own components. There is no `animated.div`-style element map as in `@react-spring/web`; pass `animated` the element you import.
 
-For writable GObject props, each frame updates the native object through its `ref` without re-rendering the component. Construct-only props remain static, and TypeScript rejects springs passed to them. A label's text children also accept animated values, alone or next to static text:
-
-```tsx
-const { count } = useSpring({ from: { count: 0 }, to: { count: 100 } });
-
-<AnimatedLabel>
-    {count.to((value) => value.toFixed(0))}
-    {" items"}
-</AnimatedLabel>;
-```
-
-GTKX truncates whole-number properties, such as margins, toward zero and clamps values to the native property range. An opacity spring cannot exceed 1, and margins cannot be negative. To slide a widget using a margin, animate from a positive margin to zero.
+For writable GObject props, each frame updates the native object through its `ref` without re-rendering the component.
 
 A custom component that forwards its `ref` to the native object receives the same updates. Otherwise, and for props that are not GObject properties, such as `accessible*`, the wrapper re-renders the component with the current values on each frame.
 
@@ -55,20 +44,6 @@ The [`style` prop](/guide/css#style-one-widget) accepts springs too. GTKX writes
     <WindowClip name="guide-animations-deadline" :width="360" :height="160" alt="A window with the label Due today, whose color moves from the text color to red and back." />
     <figcaption>Recorded from <a href="#animated-styles">the sample</a> above while <code>isOverdue</code> turns on, then off.</figcaption>
 </figure>
-
-A spring returned by `useSpring` can also be passed directly as the style object or placed on one declaration:
-
-```tsx
-const styles = useSpring({ from: { color: "red" }, to: { color: "blue" } });
-
-<AnimatedLabel style={styles} label="Due today" />;
-<AnimatedLabel
-    style={{ color: styles.color, paddingTop: 4 }}
-    label="Due today"
-/>;
-```
-
-Nested blocks work too, so <span v-pre>`style={{ "&:hover": { color: styles.color } }}`</span> is animated without a React render. Only `style` is read this way; a spring nested inside another object-valued prop is not tracked.
 
 A provider reload invalidates styling across the display. Prefer a native property for effects it can express, or a CSS `transition` or `@keyframes` for a fixed state change. Use animated `style` for dynamic CSS values, and profile large trees with many animations. For custom drawing, call `queueDraw()` on a [`GtkDrawingArea`](/guide/cairo#draw-in-a-widget) as values change.
 
@@ -96,6 +71,6 @@ GTK exposes two settings with different effects:
 - `gtk-enable-animations` disables motion across the toolkit. When false, GTKX springs jump to their targets while still running their lifecycle callbacks, and a `loop` stops after its current pass. GTKX applies each change of this setting to React Spring's [`Globals.skipAnimation`](https://www.react-spring.dev/docs/advanced/globals), so an in-app preference can set `skipAnimation` itself; the next change of the setting overrides it.
 - `gtk-interface-reduced-motion`, available in GTK 4.22 and later, asks applications to reduce motion. It also drives GTK's `prefers-reduced-motion` media query. Springs keep running; your component should choose an alternative, such as a fade instead of a slide.
 
-`useReducedMotion()` returns `true` when either preference calls for less motion, `false` otherwise, and `null` before a display is open. It updates when the settings change.
+`useReducedMotion()` returns `true` when either preference calls for less motion.
 
 `@gtkx/testing` disables animations by default, so springs reach their targets on the first frame. Assert the result with `findBy*` or `waitFor`. Pass `areAnimationsEnabled: true` to `render` when the test needs to exercise motion.

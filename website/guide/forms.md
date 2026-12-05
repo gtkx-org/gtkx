@@ -32,13 +32,11 @@ You can also import `FormProvider` from `@gtkx/forms` to supply the control to r
 
 The rows retain their native props, children, refs and signal handlers.
 
-Set a spin row's range with a JSX `GtkAdjustment` in its `adjustment` prop, such as `adjustment={<GtkAdjustment lower={1} upper={10} stepIncrement={1} />}`. The form owns the current value, so change it with `setValue` or `reset`. The row shows those values without reporting them as edits, so the options you pass to `setValue` alone decide dirty state and validation.
+The form owns the current value, so change it with `setValue` or `reset`. The row shows those values without reporting them as edits, so the options you pass to `setValue` alone decide dirty state and validation.
 
 If GTK clamps a value to the adjustment's range or cuts text at `maxLength`, the form keeps the stored value and submits it. The row is marked invalid, and a development build logs a warning, until an edit replaces the value.
 
-`ComboRow` takes the same `items`, `sections` and renderers as the [collection `DropDown`](/guide/components#dropdown) and stores the selected item's ID, which stays stable when items move or their labels change. Passing `control` also lets TypeScript infer item and section types for renderers.
-
-A form `ComboRow` uses a non-nullable string field. Supply an explicit default ID that exists in its choices. An empty source preserves that ID, so asynchronously reloaded choices restore the selection without changing the form's value or dirty state. See the [React Hook Form defaults guidance](https://react-hook-form.com/docs/useform#defaultValues) for asynchronous defaults and resets.
+`ComboRow` takes the same `items`, `sections` and renderers as the [collection `DropDown`](/guide/components#dropdown) and stores the selected item's ID, which stays stable when items move or their labels change.
 
 ## Native validation feedback
 
@@ -54,9 +52,9 @@ The rows do not add a persistent error label. Render one beside the row when you
 
 ## Focus and disabled fields
 
-Form focus operations, including focus on the first invalid field, reach the native row through `grabFocus()`. Text and spin rows also support `setFocus(name, { shouldSelect: true })`. Forwarded refs receive the native row and preserve React callback-ref cleanup.
+Form focus operations, including focus on the first invalid field, reach the native row through `grabFocus()`.
 
-Leaving the row's native subtree marks the field touched and supports blur validation. Moving focus between widgets inside the same row does not. Any controllers passed through `controllers` remain attached alongside this tracking.
+Leaving the row's native subtree marks the field touched and supports blur validation. Moving focus between widgets inside the same row does not.
 
 `disabled` makes a row insensitive and omits its value from submission. Use the native `sensitive={false}` prop when the value should remain in the submitted form. Disabling the whole form also disables its rows.
 

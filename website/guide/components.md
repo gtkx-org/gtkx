@@ -19,22 +19,9 @@ See the [component reference](/reference/@gtkx/components/) for props.
 
 ## List components
 
-Item ids are strings, and the list components can narrow them to your own union. Type the items as `ListItem<T, I>`, where `I` is the union of ids, and `selectedId`, `selectedIds`, `expandedIds` and their handlers use `I` instead of `string`:
-
-```tsx
-type Scheme = "light" | "dark";
-
-const schemes: ListItem<string, Scheme>[] = [
-    { id: "light", value: "Light" },
-    { id: "dark", value: "Dark" },
-];
-
-<DropDown items={schemes} selectedId={scheme} onSelectionChanged={(id) => id && setScheme(id)} />;
-```
-
 ### ListView
 
-`ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection. Like a React input's `onChange`, `onSelectionChanged` reports what the user or the widget changes, not the `selectedIds` you pass in. It also reports the remaining selection when an item named by `selectedIds` is not in the list.
+`ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection.
 
 <<< @/figures/guide/components-list-view.tsx [src/task-list.tsx]
 
@@ -44,30 +31,15 @@ const schemes: ListItem<string, Scheme>[] = [
     <figcaption>Captured from the <a href="#listview"><code>ListView</code> sample</a> above, with two tasks selected.</figcaption>
 </figure>
 
-Nesting `ListItem.children` turns the same component into an acyclic tree, with `expandedIds` and `onExpandedChange` driving expansion the same way. Keep item IDs stable and unique across the collection, including nested items, since selection and expansion name rows by ID. Section IDs must be unique among sections.
+Nesting `ListItem.children` turns the same component into an acyclic tree, with `expandedIds` and `onExpandedChange` driving expansion the same way.
 
-IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. A moved tree row, or a row in a reorder of more than about a thousand rows, remounts instead; the [`ListItem.id` reference](/reference/@gtkx/components/type-aliases/ListItem#id) lists these cases.
+IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount.
 
-When every item is known to be a leaf, pass `isFlat` to `ListView` or `ColumnView`. This skips tree discovery when synchronizing large collections. Leave it out when any item has children: those items would render as plain rows that never expand.
-
-To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group. `ColumnView` and `DropDown` accept the same pair.
-
-A row's content is not the row a screen reader announces: GTK names a list row only from its own accessible label. Pass `rowProps` to name or describe each row, or to make one unselectable, unactivatable or unfocusable. It receives the same arguments as `renderItem`; `GridView`, `ColumnView` and `ListItemFactory` accept it too.
-
-```tsx
-<ListView<Task>
-    items={tasks.map((task) => ({ id: task.id, value: task }))}
-    rowProps={({ item }) => ({
-        accessibleLabel: item.title,
-        isSelectable: !item.isArchived,
-    })}
-    renderItem={({ item }) => <TaskRow task={item} />}
-/>
-```
+To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group.
 
 ### GridView
 
-`GridView<T>` renders a grid with the same `items`, `renderItem`, controlled selection, and size estimates as `ListView`. A grid is always flat: it takes no `sections` and ignores `children`. Use `minColumns` and `maxColumns` to size the grid, and `singleClickActivate` and `onActivate` for activation.
+`GridView<T>` renders a grid with the same `items`, `renderItem`, controlled selection, and size estimates as `ListView`.
 
 ### ColumnView
 
@@ -81,11 +53,9 @@ A row's content is not the row a screen reader announces: GTK names a list row o
     <figcaption>Captured from the <a href="#columnview"><code>ColumnView</code> sample</a> above, sorted by the Name column.</figcaption>
 </figure>
 
-`ColumnView` also supports trees through `ListItem.children`, `expandedIds`, and `onExpandedChange`. The first visible column draws the expander and indentation; the other columns stay aligned at each depth. Set `hasExpander` on a column to draw them there instead, such as the subject column of a message list whose status icons come first.
-
 ### DropDown
 
-`DropDown<T, S>` takes `items`, or `sections` plus `renderHeader`, with single controlled selection through `selectedId` and `onSelectionChanged`. Primitive values display as labels by default; `null` and `undefined` leave the display empty. Objects and other structured values require `renderItem`, which draws both the selected value and the popup rows. Use `renderListItem` to override only the popup rows.
+`DropDown<T, S>` takes `items`, or `sections` plus `renderHeader`, with single controlled selection through `selectedId` and `onSelectionChanged`.
 
 <<< @/figures/guide/components-drop-down.tsx [src/source-type-picker.tsx]
 
@@ -94,10 +64,6 @@ A row's content is not the row a screen reader announces: GTK names a list row o
     <img class="result-dark" src="/figures/guide-components-drop-down-dark.png" width="360" height="260" loading="lazy" alt="A window titled DropDown with a drop-down button reading Article and its popup open below, listing Book, Article with a check mark, and Podcast." />
     <figcaption>Captured from the sample above after clicking the drop-down.</figcaption>
 </figure>
-
-The callback receives `null` when the model becomes empty.
-
-GTK names a drop-down after its selected item: its template labels the drop-down by the item shown on its button, and that relation outranks `accessibleLabel`. To give it a fixed name, pass a visible label in `accessibleLabelledBy`.
 
 `ComboRow<T, S>` from `@gtkx/components` takes the same collection props and renders an `Adw.ComboRow`, the drop-down as a row for a preferences group. See the tutorial's [preferences chapter](/tutorial/preferences-and-theming) for an example.
 
@@ -135,10 +101,6 @@ import { GtkInscription, GtkListView, GtkNoSelection } from "@gtkx/jsx/gtk";
     <figcaption>Captured from the <a href="#gtklistbox"><code>GtkListBox</code> sample</a> above, with Today selected.</figcaption>
 </figure>
 
-Leave `selectedIndex` out for native selection, or set it to keep selection under application control. Use `-1` or `null` to clear it. If the desired row has not mounted yet, GTKX keeps the current selection and applies the index once that row exists.
-
-`onRowSelected` reports native selection changes, including ones made through native methods, but not GTKX's own selection updates or rows a commit removes, so update the controlled value there to keep a new selection; otherwise GTKX restores the requested row.
-
 ## Toasts
 
 Render a `ToastProvider`, and wrap the window's content in `ToastOverlay` inside it. Any descendant of the provider can call `useToast()` to show a notification, including components outside the overlay, such as window actions:
@@ -151,8 +113,6 @@ Render a `ToastProvider`, and wrap the window's content in `ToastOverlay` inside
     <figcaption>Captured from the sample above after clicking the button.</figcaption>
 </figure>
 
-Render `Notifications` inside an application window. Use `useMarkup: false` for titles that should display literally, including user text.
+Render `Notifications` inside an application window.
 
-`show()` returns the native `Adw.Toast`. Pass `buttonLabel` and `onButtonClicked` to add an action, and `onDismissed` when cleanup depends on its dismissal. Call `dismiss()` on the returned toast to close it, or the controller's `dismissAll()` to clear the overlay.
-
-`ToastOverlay` takes the props of `AdwToastOverlay`. `useToast()` and `ToastOverlay` require a provider. Show toasts from events or effects after the overlay mounts; calling `show()` before then creates a toast without displaying it. With more than one overlay under a provider, toasts go to the one mounted last. [Rename, Trash, and Undo](/tutorial/trash-and-toasts#undo-from-a-toast) adds an Undo button to a trash operation.
+`useToast()` and `ToastOverlay` require a provider. [Rename, Trash, and Undo](/tutorial/trash-and-toasts#undo-from-a-toast) adds an Undo button to a trash operation.

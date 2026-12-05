@@ -64,7 +64,6 @@ Properties the widget changes in reaction still notify. When adding or removing 
 
 - Elements that show one child, such as `GtkScrolledWindow`, `AdwClamp`, window content or `AdwToolbarView` content, show the last one passed. Development builds warn when such an element holds more than one visible child; wrap them in a `GtkBox`.
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
-- `GtkHeaderBar`, `AdwHeaderBar` and `GtkActionBar` pack `children` at the start, and `AdwActionRow` and `AdwEntryRow` add them as suffixes; pass widgets whose relative order matters through only one of `children` and `start` or `suffix`.
 
 ## Refs
 
@@ -74,7 +73,7 @@ Refs expose the corresponding GI instance for imperative APIs. Create objects an
 
 A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written only when it differs from the widget's current text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection across that write, moved back within the new text when it is shorter, so a handler can uppercase or filter what the user types. [Controlled Props](/guide/controlled-props) describes the future flag that keeps these props at their rendered value.
 
-Each of those props has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM. GTKX writes it when it creates the element, once its children and object props are in place, and ignores later changes to it; give the element a new `key` to start over with another value. It works with or without the flag. Pass either the prop or its default: when both are given, the prop wins and development builds warn.
+Each of those props has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM.
 
 ```tsx
 <GtkEntry defaultText="Untitled" onActivate={(entry) => rename(entry.getText())} />
@@ -125,7 +124,7 @@ Wrap each child of the grid in `GtkGridLayoutChild` and give it the cell's `colu
     <figcaption>Captured from the <a href="#grid-cells">grid sample</a> above.</figcaption>
 </figure>
 
-A child without the wrapper sits in the first cell. Other layout managers' child objects work the same way, such as `GtkFixedLayoutChild` for a widget's `transform` inside a `GtkFixed`, which [Animations](/guide/animations#moving-widgets) animates.
+Other layout managers' child objects work the same way, such as `GtkFixedLayoutChild` for a widget's `transform` inside a `GtkFixed`, which [Animations](/guide/animations#moving-widgets) animates.
 
 ### Stack pages
 
@@ -141,11 +140,9 @@ A child without the wrapper sits in the first cell. Other layout managers' child
 
 To switch pages from state instead, set `visibleChildName` to a page's `name`, as the tutorial's [Markdown preview](/tutorial/the-markdown-preview#switch-between-editor-and-preview) does. For a few peer sections with a view switcher in the header bar, the [tab navigator](/guide/navigation#tab-navigator) renders the `AdwViewStack` for you.
 
-A notebook tab can show any widget, such as a label with a close button: pass it to the page's `tab` prop instead of setting `tabLabel`.
-
 ## Member names
 
-Native methods keep their generated camelCase names, even when a name overlaps a GTKX signal or property helper. For example, `Gio.Socket.connect` connects the socket; use `GObject.signalConnect` to connect one of its signals. When a method has the same name as a property, read and write the property with `GObject.getProperty` and `GObject.setProperty` from `@gtkx/gi/gobject`. Both take the camelCase property name and type the value from the object's properties.
+Native methods keep their generated camelCase names, even when a name overlaps a GTKX signal or property helper. For example, `Gio.Socket.connect` connects the socket; use `GObject.signalConnect` to connect one of its signals. When a method has the same name as a property, read and write the property with `GObject.getProperty` and `GObject.setProperty` from `@gtkx/gi/gobject`.
 
 ## Element reference
 
@@ -155,7 +152,7 @@ Native methods keep their generated camelCase names, even when a name overlaps a
 gtkx docs
 ```
 
-[`--out`](/guide/cli#gtkx-docs) chooses another directory and [`--base-path`](/guide/cli#gtkx-docs) the URL root of the links between pages. The pages describe the project's configured libraries and element props, including props imported through `elements.config`. Rerun the command after changing those inputs.
+The pages describe the project's configured libraries and element props, including props imported through `elements.config`. Rerun the command after changing those inputs.
 
 ## Custom props
 
@@ -168,7 +165,7 @@ export default defineConfig({
 });
 ```
 
-Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class as the type argument. A behavior on a type also covers its subclasses, and it runs before the built-in behaviors. A behavior's `update` returns the names of the props it handles; any other prop must be a native property of the element. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks.
+Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class as the type argument. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks.
 
 To add a prop, declare it on the props interface of the namespace module that owns the type. This module adds `cursorName` to every widget:
 

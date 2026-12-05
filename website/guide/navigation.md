@@ -52,8 +52,6 @@ export const App = () => (
 );
 ```
 
-The container's default theme follows Adwaita's current dark and high-contrast settings. Pass `theme` to override the values supplied to `useTheme` and screen options; this does not change the native color scheme.
-
 Navigation outside the tree uses React Navigation's [container API](https://reactnavigation.org/docs/navigation-container/).
 
 ### Restoring state
@@ -218,7 +216,7 @@ The stack uses React Navigation's routing behavior. See the [navigation API](htt
 
 ### Headers
 
-Each page gets an `AdwHeaderBar` with a title and native back button. The title defaults to the route name.
+Each page gets an `AdwHeaderBar` with a title and native back button.
 
 <figure class="result">
     <img class="result-light" src="/figures/guide-navigation-stack-note-light.png" width="360" height="260" loading="lazy" alt="A window whose header bar shows a back button and the title Note 42, above the text Showing note 42 and a Done button." />
@@ -241,13 +239,11 @@ import { GtkButton } from "@gtkx/jsx/gtk";
 />;
 ```
 
-Use `headerStart` and `headerEnd` for actions in the native header bar. `headerTitle` replaces its title widget, and `header` replaces the bar. Set `headerShown: false` on a screen that contains another navigator to let the inner navigator own the header.
-
 Set shared defaults through the navigator's `screenOptions`; a screen's `options` take precedence. See the [header options reference](/reference/@gtkx/navigation/type-aliases/HeaderOptions).
 
 ### Native back controls
 
-The header back button, Escape, Alt+Left, mouse back button and swipe gestures use the native Adwaita behavior. Set `popOnEscape={false}` to disable the navigator's Escape handling, `canPop: false` to prevent native back navigation, or `animation: "none"` to skip a page's transition. `headerBackVisible: false` hides only the header button.
+The header back button, Escape, Alt+Left, mouse back button and swipe gestures use the native Adwaita behavior.
 
 Native back controls dispatch `StackActions.pop()`. Use `usePreventRemove` to guard against losing edits; if it prevents removal, the page returns to its position and the callback receives the attempted action:
 
@@ -317,13 +313,7 @@ React Navigation documents the rest of the [removal guard lifecycle](https://rea
     <figcaption>Captured from the sample above with <code>unread={3}</code>. The bottom switcher shows each screen's icon, label and badge.</figcaption>
 </figure>
 
-Tabs mount when first focused unless `lazy: false` is set.
-
-Set `useUnderline: true` to read underscores in the switcher label as keyboard mnemonics: with `tabBarLabel: "_World"`, Alt+W selects the tab in either switcher position. Header titles stay plain text, so put the mnemonic in `tabBarLabel` and keep `title` plain.
-
-With a top switcher, leave the header's title widget available for it. To supply `headerTitle`, move the switcher to the bottom or place it explicitly through a custom `header`. Hiding the header leaves a top switcher visible on its own.
-
-User selection emits `tabPress`, which a screen listener can prevent. Programmatic selection uses React Navigation's tab actions. The [tab options reference](/reference/@gtkx/navigation/type-aliases/TabNavigationOptions) covers the remaining settings.
+Programmatic selection uses React Navigation's tab actions. The [tab options reference](/reference/@gtkx/navigation/type-aliases/TabNavigationOptions) covers the remaining settings.
 
 ## Drawer navigator
 
@@ -336,10 +326,6 @@ User selection emits `tabPress`, which a screen listener can prevent. Programmat
     <img class="result-dark" src="/figures/guide-navigation-drawer-dark.png" width="640" height="400" loading="lazy" alt="A window with a sidebar titled Mail listing Inbox, selected, and Preferences with their icons, beside a content pane whose header has a sidebar toggle and the title Inbox above a No New Mail status page." />
     <figcaption>Captured from the sample above with <code>isNarrow={false}</code>. The sidebar stays beside the content and marks the focused screen.</figcaption>
 </figure>
-
-Set `collapsed` when the layout needs an overlay sidebar; the sidebar then closes after a selection.
-
-`useUnderline: true` works the same way for drawer labels: with `drawerLabel: "_Settings"`, Alt+S selects the screen while the sidebar is visible.
 
 See the [drawer configuration reference](/reference/@gtkx/navigation/type-aliases/DrawerNavigationConfig) for sizing and placement.
 
@@ -366,8 +352,6 @@ const Sidebar = (props: DrawerContentProps) => (
     <Drawer.Screen name="Settings" component={Settings} />
 </Drawer.Navigator>;
 ```
-
-Activating a row emits `drawerItemPress`, which `preventDefault` cancels, before navigating.
 
 ## Nesting navigators
 
@@ -438,7 +422,7 @@ Route parameters and actions follow React Navigation's [nesting rules](https://r
 
 Import React Navigation's hooks, such as [`useFocusEffect`](https://reactnavigation.org/docs/use-focus-effect/) and [`useNavigation`](https://reactnavigation.org/docs/use-navigation/), from `@gtkx/navigation`.
 
-`useNavigationState` works only inside a navigator. In a component outside the navigators, such as one that renders window actions, read the state with `useRootNavigationState`, which takes the container's ref and a selector and returns `undefined` until the container is ready:
+`useNavigationState` works only inside a navigator. In a component outside the navigators, such as one that renders window actions, read the state with `useRootNavigationState`:
 
 ```tsx
 import { createNavigationContainerRef, useRootNavigationState } from "@gtkx/navigation";
@@ -452,7 +436,7 @@ const useOpenNoteId = () =>
     });
 ```
 
-Pass the same `navigationRef` to `NavigationContainer`. The component re-renders after every navigation, and when the container is removed or replaced.
+Pass the same `navigationRef` to `NavigationContainer`.
 
 ## Static configuration
 

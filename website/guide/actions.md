@@ -45,7 +45,7 @@ export const Window = () => {
 };
 ```
 
-The `actions` prop belongs to every element whose class implements `Gio.ActionMap`. `enabled={false}` greys out every menu item and button that points at the action and stops its accelerators.
+`enabled={false}` greys out every menu item and button that points at the action and stops its accelerators.
 
 ### Parameters and state
 
@@ -86,9 +86,7 @@ export const PreviewAction = ({
 );
 ```
 
-Activating a boolean action without a parameter requests the opposite state, so the menu item toggles it without an `onActivate` handler. A string state makes a choice: each menu item or button passes its value as the target, and `onStateChange` receives the one the user picked. For any other state, name its GVariant type in `stateType`, as in `stateType="i"` for an integer.
-
-`GSimpleAction` itself keeps its native shape: `state` takes a `GLib.Variant` and `onChangeState` receives one. See [`Gio.SimpleAction`](https://docs.gtk.org/gio/class.SimpleAction.html) for the native rules.
+Activating a boolean action without a parameter requests the opposite state, so the menu item toggles it without an `onActivate` handler. A string state makes a choice: each menu item or button passes its value as the target, and `onStateChange` receives the one the user picked.
 
 ### Actions for one widget
 
@@ -133,10 +131,6 @@ export const NoteTab = ({
     <figcaption>Captured from the sample above, in a window that declares its actions and their accelerators. The check mark is the state of <code>win.preview</code>.</figcaption>
 </figure>
 
-`section` groups items between separators, and `submenu` opens a nested menu. An item for an action with a parameter names its target in the action string, as in `win.open('todo.md')`. The menu rebuilds when `items` changes. Items also take GTK's other [menu attributes](https://docs.gtk.org/gtk4/class.PopoverMenu.html#menu-models) in camelCase, such as `icon`, and [Widgets in menus](#widgets-in-menus) puts a widget in place of an item.
-
-An item whose action is disabled is greyed out; `hiddenWhen: "action-disabled"` hides it instead. `primary` makes F10 open the main menu, as the [GNOME HIG](https://developer.gnome.org/hig/reference/keyboard.html) expects.
-
 ### Widgets in menus
 
 A popover menu can show a widget in place of a menu item, as GNOME Text Editor does with its style selector. Give the item a `custom` ID and pass the widget under that ID in `customChildren` on the `GtkMenuButton`, `GtkPopoverMenu` or `GtkPopoverMenuBar` showing the menu, as GtkBuilder's `<child type="ID">` does:
@@ -148,8 +142,6 @@ A popover menu can show a widget in place of a menu item, as GNOME Text Editor d
     <img class="result-dark" src="/figures/guide-components-menu-widget-dark.png" width="600" height="300" loading="lazy" alt="The Notes window with its main menu open: a row of linked System, Light and Dark buttons with System selected, a separator, and a Preferences item with Ctrl+,." />
     <figcaption>Captured from the sample above with the menu open, in a window that declares <code>win.preferences</code>.</figcaption>
 </figure>
-
-The widget stays in its item when the model or its items change. An ID with no matching item leaves its widget out of the menu.
 
 ## Buttons
 
@@ -249,7 +241,7 @@ The items describe shortcuts; they do not register them. Render the dialog from 
 
 ## Actions in a registered class
 
-In a [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, add a table of actions with `addActionEntries`, GJS's `add_action_entries` and C's `g_action_map_add_action_entries`, which every `Gio.ActionMap` has. Each entry is a `Gio.ActionEntryObj` with GJS's fields in camelCase, whose documentation in the generated bindings lists the fields and the errors `addActionEntries` throws:
+In a [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, add a table of actions with `addActionEntries`:
 
 ```ts
 import * as Gio from "@gtkx/gi/gio";

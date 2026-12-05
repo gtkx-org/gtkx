@@ -20,23 +20,6 @@ import { GtkLabel } from "@gtkx/jsx/gtk";
 />;
 ```
 
-Numeric lengths use pixels: `minHeight: 48` becomes `min-height: 48px`. Pass other units as strings. Setting `style` to `undefined` or `null` removes its declarations.
-
-Nested selectors start with `&`, which refers to the styled widget. Other parts of a selector match GTK's [CSS node names](https://docs.gtk.org/gtk4/css-overview.html#css-nodes), which each widget's API documentation lists, so `& label` matches the button's label:
-
-```tsx
-import { GtkButton } from "@gtkx/jsx/gtk";
-
-<GtkButton
-    label="Delete"
-    style={{
-        color: "var(--error-color)",
-        "&:hover": { background: "alpha(var(--error-color), 0.1)" },
-        "& label": { fontWeight: 700 },
-    }}
-/>;
-```
-
 Keys starting with `--` set CSS custom properties, which the widget and its descendants read through `var()`. Overriding Adwaita's variables recolors a subtree:
 
 <<< @/figures/guide/css-accent.tsx [src/accent-override.tsx]
@@ -46,8 +29,6 @@ Keys starting with `--` set CSS custom properties, which the widget and its desc
     <img class="result-dark" src="/figures/guide-css-accent-dark.png" width="360" height="260" loading="lazy" alt="A window titled CSS with a blue Publish button and a green Save button side by side." />
     <figcaption>Captured from the sample above. Only <strong>Save</strong>, inside the box that overrides the accent variables, turns green.</figcaption>
 </figure>
-
-A declaration in `style` takes precedence over the same declaration supplied through `cssClasses`. GTKX adds a generated class to apply the style; leave that class under GTKX's control.
 
 Use `style` for values specific to one widget, such as a color computed from props. GTKX batches these updates through a shared style provider, but frequent changes still make GTK recalculate styles. Prefer native animated properties or CSS transitions when they express the effect. See [Animations](/guide/animations) for animated styles.
 
@@ -63,11 +44,11 @@ Use `style` for values specific to one widget, such as a color computed from pro
     <figcaption>Captured from the sample above. The label takes the theme's error color in each color scheme.</figcaption>
 </figure>
 
-Interpolating a generated class into another `css` call includes its declarations. Use these classes for styles shared by several widgets, or for rules such as `@media` and `@keyframes` that the `style` prop does not expose. Keyframe names are global, so give them an application or component prefix.
+Use these classes for styles shared by several widgets, or for rules such as `@media` and `@keyframes` that the `style` prop does not expose.
 
 ## Combine classes
 
-`cx` returns the array that `cssClasses` expects. It keeps nonempty class names and ignores boolean, `null`, and `undefined` arguments:
+`cx` returns the array that `cssClasses` expects:
 
 ```tsx
 import { css, cx } from "@gtkx/css";
@@ -80,8 +61,6 @@ const action = css({ minWidth: 96 });
     cssClasses={cx(action, canSave && "suggested-action")}
 />;
 ```
-
-When several generated classes are combined, `cx` merges their declarations into one class, and later arguments win on conflicting declarations; the [`cx` reference](/reference/@gtkx/css/variables/cx) explains how `@media` rules combine.
 
 ## Apply global rules
 
