@@ -66,18 +66,20 @@ Before the parent terminates a worker that owns GTKX, the worker must:
 
 ## Callbacks from other threads
 
-JavaScript runs only on the thread that owns GTKX, but some libraries call back from threads of their own. GStreamer emits `about-to-finish` on `playbin` and `playbin3`, and `handoff` on `identity` and `fakesink`, from its streaming threads. When native code calls a JavaScript signal handler, callback or virtual function override from another thread, GTKX skips the call, as GJS does, and logs a GLib warning that names the signal and the emitting object:
+JavaScript runs only on the thread that owns GTKX, but some libraries call back from threads of their own. GStreamer calls pad probes and bus sync handlers, and emits signals such as `new-sample` on `appsink`, `pad-added` on `decodebin` and `about-to-finish` on `playbin`, from its streaming threads. When native code calls a JavaScript signal handler, callback or virtual function override from another thread, GTKX runs it on the main thread while the calling thread waits, so the library receives its return value and output parameters.
+
+The calling thread also waits while the main thread runs other JavaScript, so keep such handlers short and avoid long synchronous work on the main thread while a stream plays. A handler must not wait for the thread that called it, as a pad probe that sets its own pipeline's state to `NULL` would.
+
+When the main thread stays inside one native call for about 100 ms while such a call waits, GTKX skips the call, because that native call may be waiting for the calling thread, as `pipeline.setState(Gst.State.NULL)` waits for the streaming threads to stop. The library then carries on as if the handler did nothing: a skipped pad probe returns `Gst.PadProbeReturn.PASS`, a skipped bus sync handler returns `Gst.BusSyncReply.PASS`, a virtual function override runs the implementation it overrides, and other calls return zero, `false` or `null`. GTKX logs a GLib warning once per handler:
 
 ```text
-Gtkx-WARNING **: The JavaScript handler for signal 'about-to-finish' on GstPlayBin3 0x55d0c2a1e0f0 was called on another thread and was skipped. …
+Gtkx-WARNING **: The JavaScript handler for signal 'new-sample' on GstAppSink 0x55d0c2a1e0f0 was called on another thread and was skipped. …
 ```
 
-The application keeps running, and the library sees a call that did nothing, such as a handler returning `false` or `null`. The warning appears once per handler. Use signals and messages that reach the main thread instead, such as the pipeline bus.
-
-Gapless playback is the common case. A C or Vala player sets the next track's URI inside `about-to-finish`, which a JavaScript handler cannot do. `playbin` also keeps a `uri` set while it plays and switches to it without a gap when the current track ends, so queue the next track from the bus once the current one starts:
+Gapless playback is the common case. Set the next track's URI from `about-to-finish`, as a C player does, and `playbin` or `playbin3` switches to it without a gap. No GIR file describes these elements, so connect the handler with `GObject.signalConnectClosure`:
 
 ```ts
-import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gst from "@gtkx/gi/gst";
 
 const tracks = [
@@ -89,18 +91,18 @@ const player = Gst.ElementFactory.make("playbin", "player");
 if (player === null)
     throw new Error("GStreamer's playbin element is not installed");
 
-player.getBus()?.addWatch(GLib.PRIORITY_DEFAULT, (_bus, message) => {
-    if (message.type === Gst.MessageType.STREAM_START) {
+GObject.signalConnectClosure(
+    player,
+    "about-to-finish",
+    () => {
         const next = tracks.shift();
         if (next !== undefined) player.setProperty("uri", next);
-    }
-    return GLib.SOURCE_CONTINUE;
-});
+    },
+    false,
+);
 player.setProperty("uri", tracks.shift() ?? null);
 player.setState(Gst.State.PLAYING);
 ```
-
-With GStreamer 1.28, `playbin3` stalls when its `uri` changes while it plays, so use `playbin` for this.
 
 ## Keeping a helper process alive
 

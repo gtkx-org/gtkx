@@ -277,6 +277,15 @@ impl IntegerCodec {
         Ok(self.to_stash(value))
     }
 
+    /// The `ffi_arg`-wide word a callback returns `value` in, once it fits this integer type.
+    pub fn return_word(self, value: f64) -> anyhow::Result<u64> {
+        self.check_range(value)?;
+        let mut word = 0u64;
+        // SAFETY: `word` is a live `u64`, the width every widened return is written in.
+        unsafe { self.write_return_widened((&raw mut word).cast(), value) };
+        Ok(word)
+    }
+
     pub fn checked_to_stash_storage(self, values: &[f64]) -> anyhow::Result<ffi::StashStorage> {
         for (i, &v) in values.iter().enumerate() {
             if let Err(e) = self.checked_to_stash(v) {

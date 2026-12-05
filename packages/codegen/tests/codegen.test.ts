@@ -787,6 +787,40 @@ describe("generated bindings", () => {
         expect(page).not.toContain("vfuncGetVtable");
     });
 
+    it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Gst-1.0", "GstBase-1.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            import * as GstBase from "@gtkx/gi/gstbase";
+            Gst.init([]);
+            const pipeline = Gst.parseLaunch("fakesrc num-buffers=5 name=src ! fakesink name=sink sync=false");
+            if (!(pipeline instanceof Gst.Pipeline)) throw new TypeError("not a pipeline");
+            const sink = pipeline.getByName("sink");
+            if (!(sink instanceof GstBase.BaseSink)) throw new TypeError("not a sink");
+            const bus = pipeline.getBus();
+            pipeline.getByName("src")?.getStaticPad("src")?.addProbe(Gst.PadProbeType.BUFFER, () => Gst.PadProbeReturn.OK);
+            bus.setSyncHandler(() => Gst.BusSyncReply.PASS);
+            pipeline.setState(Gst.State.PLAYING);
+            const eos = bus.timedPopFiltered(5_000_000_000n, Gst.MessageType.EOS);
+            const [, rendered] = sink.getStats().getUint64("rendered");
+            pipeline.setState(Gst.State.NULL);
+            bus.setSyncHandler(null);
+            console.log(JSON.stringify({ eos: eos !== null, rendered: Number(rendered) }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ eos: true, rendered: 5 });
+    });
+
     it("emits signals from flat GValue arrays without a length like GJS", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

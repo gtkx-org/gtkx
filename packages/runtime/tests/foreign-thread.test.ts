@@ -8,7 +8,7 @@ const fixture = fileURLToPath(new URL("./fixtures/foreign-thread.ts", import.met
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
 test.each(runloopBackends)(
-    "callbacks from other threads are skipped with a warning and the process keeps running on the $name backend",
+    "callbacks from other threads run on the main thread unless it stays blocked on the $name backend",
     async ({ env }) => {
         const child = spawn(process.execPath, ["--import", loader, fixture], {
             env,
@@ -23,13 +23,11 @@ test.each(runloopBackends)(
         });
         const output = read();
 
-        expect(output).not.toContain("HANDLER RAN");
-        expect(output).toMatch(/signal 'handoff' on GstIdentity 0x[0-9a-f]+ was called on another thread/);
-        expect(output).toMatch(/signal 'handoff' on GstFakeSink 0x[0-9a-f]+ was called on another thread/);
-        expect(output).toContain("A JavaScript callback was called on another thread");
+        expect(output).toContain("RAN 4\n");
+        expect(output).toContain("THREW 4\n");
         expect(output).toContain("EOS\n");
-        expect(output).toContain("THREAD RETURNED null");
-        expect(output).toContain("STILL RUNNING");
+        expect(output).toContain("THREAD RETURNED null\n");
+        expect(output).toContain("RAN WHILE BLOCKED 0\n");
         expect(exit).toEqual({ code: 0, signal: null });
     },
 );

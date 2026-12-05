@@ -1,12 +1,17 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, ThreadId};
+use std::time::{Duration, Instant};
 
 use super::panic_handler::guard_ffi_boundary;
 
 type Work = Box<dyn FnOnce()>;
 type RemoteWork = Box<dyn FnOnce() + Send>;
+
+/// The bit of [`Owner::activity`] set while the owning thread runs native code.
+const IN_NATIVE: u64 = 1;
 
 #[derive(Default)]
 struct LocalQueue {
@@ -27,6 +32,49 @@ struct RemoteQueue {
 pub(crate) struct Owner {
     thread: ThreadId,
     queue: Mutex<RemoteQueue>,
+    /// Changes whenever the owning thread enters or leaves native code that JavaScript or the
+    /// main loop called, with [`IN_NATIVE`] set while it is inside. Only the owning thread writes
+    /// it.
+    activity: AtomicU64,
+    /// The activity a waiting thread first saw and when, so every waiting thread measures one
+    /// native call from the same start.
+    observed: Mutex<Option<(u64, Instant)>>,
+}
+
+/// Restores the activity the owning thread had before [`mark_activity`].
+pub(crate) struct ActivityScope {
+    was_native: Option<bool>,
+}
+
+impl Drop for ActivityScope {
+    fn drop(&mut self) {
+        if let Some(was_native) = self.was_native {
+            record_activity(was_native);
+        }
+    }
+}
+
+fn record_activity(in_native: bool) -> Option<bool> {
+    LOCAL
+        .try_with(|queue| {
+            let queue = queue.borrow();
+            let owner = queue.owner.as_ref()?;
+            let previous = owner.activity.load(Ordering::Relaxed);
+            let next = ((previous >> 1) + 1) << 1 | u64::from(in_native);
+            owner.activity.store(next, Ordering::Relaxed);
+            Some(previous & IN_NATIVE != 0)
+        })
+        .ok()
+        .flatten()
+}
+
+/// Marks the owning thread as running native code that can block, or JavaScript, until the
+/// returned scope drops. Threads waiting for the owning thread read it to tell a thread stuck in
+/// one native call from a busy or idle one.
+pub(crate) fn mark_activity(in_native: bool) -> ActivityScope {
+    ActivityScope {
+        was_native: record_activity(in_native),
+    }
 }
 
 static CURRENT_OWNER: Mutex<Option<Arc<Owner>>> = Mutex::new(None);
@@ -40,17 +88,39 @@ impl Owner {
         self.thread == thread::current().id()
     }
 
+    /// Whether the owning thread has stayed inside one native call for at least `limit`, counted
+    /// from when a waiting thread first saw it there.
+    pub(crate) fn has_stalled(&self, limit: Duration) -> bool {
+        let activity = self.activity.load(Ordering::Relaxed);
+        let now = Instant::now();
+        let mut observed = self
+            .observed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match *observed {
+            Some((seen, since)) if seen == activity => {
+                activity & IN_NATIVE != 0 && now.duration_since(since) >= limit
+            }
+            _ => {
+                *observed = Some((activity, now));
+                false
+            }
+        }
+    }
+
+    /// Queues `work` to run on the owning thread from its main context, returning `false` without
+    /// queueing it once the owner has retired.
     pub(crate) fn invoke(
         self: &Arc<Self>,
         context: &'static str,
         work: impl FnOnce() + Send + 'static,
-    ) {
+    ) -> bool {
         let mut queue = self
             .queue
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if queue.closed {
-            return;
+            return false;
         }
         queue.pending.push_back(Box::new(move || {
             guard_ffi_boundary(context, work);
@@ -60,7 +130,7 @@ impl Owner {
             .as_ref()
             .is_some_and(|source| !source.is_destroyed())
         {
-            return;
+            return true;
         }
         let owner = Arc::downgrade(self);
         let source = glib::idle_source_new(Some(context), glib::Priority::DEFAULT, move || {
@@ -73,6 +143,7 @@ impl Owner {
         });
         source.attach(Some(&glib::MainContext::default()));
         queue.source = Some(source);
+        true
     }
 
     fn dispatch(&self) {
@@ -116,6 +187,8 @@ pub(crate) fn install() {
             Arc::new(Owner {
                 thread: thread::current().id(),
                 queue: Mutex::new(RemoteQueue::default()),
+                activity: AtomicU64::new(0),
+                observed: Mutex::new(None),
             })
         }))
     });

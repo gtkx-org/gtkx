@@ -5,6 +5,7 @@ import type { GirProperty } from "../../gir/property.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { Declaration } from "../../writer/module.js";
 import {
+    fallbackReturnOption,
     isCellInout,
     primaryReturnKind,
     renderDescriptor,
@@ -481,6 +482,7 @@ const renderCallback = (context: ModuleContext, signal: GirCallable): string => 
             'destroyKind: "closureNotify"',
             "hasUserData: true",
             `userDataIndex: ${userDataIndex}`,
+            ...fallbackReturnOption(context, signal.returnValue.type),
         ],
     });
 };
