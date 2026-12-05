@@ -120,8 +120,8 @@ const mergeConfigEntry = (base: ElementConfig, added: ElementConfig<never>, isPr
 /**
  * Merges maps of {@link ElementConfig} keyed by GLib type name into one, concatenating each type's
  * behaviors and omitted props in the order the maps are given (an earlier map's behaviors come first),
- * taking the last component and props seen, and marking a type lazy if any map does. Use it to combine
- * an app's element config with its behaviors.
+ * taking the last component and props seen, and marking a type lazy if any map does. Use it in the module that
+ * `elements.behaviors` names to include the behaviors a component library exports beside the app's own.
  */
 const mergeElementConfigs = (...maps: Record<string, ElementConfig<never>>[]): Record<string, ElementConfig> => {
     const merged: Record<string, ElementConfig> = {};
@@ -142,9 +142,10 @@ const registerElements = (map: Record<string, ElementConfig<never>>, options: { 
 };
 
 /**
- * Identity helper that types the module named by `elements.behaviors` in `gtkx.config.ts`, enabling
- * editor autocompletion and type checking. Key each entry by GLib type name and write each behavior
- * with {@link defineBehavior} so its hooks receive the concrete GObject class.
+ * Identity helper that types the module named by `elements.behaviors` in `gtkx.config.ts`, or the map a
+ * component library exports for apps to include there, enabling editor autocompletion and type checking. Key
+ * each entry by GLib type name and write each behavior with {@link defineBehavior} so its hooks receive the
+ * concrete GObject class.
  */
 const defineElements = (elements: Record<string, ElementConfig<never>>): Record<string, ElementConfig<never>> =>
     elements;

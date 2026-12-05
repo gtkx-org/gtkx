@@ -8,14 +8,15 @@ import {
     GtkFrame,
     type GtkFrameProps,
     GtkLabel,
+    type GtkLabelProps,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
-import { defineBehavior, type ElementBehavior, type Props } from "@gtkx/react/config";
+import { defineBehavior, type ElementBehavior, ELEMENTS, type Props } from "@gtkx/react/config";
 import { callParent, registerClass } from "@gtkx/runtime";
 import { render, screen } from "@gtkx/testing";
 import { createRef } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import "@gtkx/jsx/adw";
 
 type TaggedScaleProps = {
@@ -318,4 +319,40 @@ describe("behavior props", () => {
             },
         });
     });
+});
+
+class NoteBase extends Gtk.Label {
+    note = "";
+}
+
+const Note = registerClass(NoteBase, { typeName: "GtkxDeprecatedNote" });
+type Note = InstanceType<typeof Note>;
+
+const NoteElement = createElementComponent<GtkLabelProps<Note> & { note?: string }>("GtkxDeprecatedNote", Note);
+
+it("applies behaviors assigned to the deprecated ELEMENTS table and warns once", async () => {
+    const stderr = vi.spyOn(process.stderr, "write");
+    onTestFinished(() => {
+        stderr.mockRestore();
+    });
+
+    ELEMENTS.GtkxDeprecatedNote = {
+        behaviors: [
+            {
+                update: (object, _prev, next) => {
+                    if (object instanceof Note && typeof next.note === "string") {
+                        object.note = next.note;
+                    }
+
+                    return ["note"];
+                },
+            },
+        ],
+    };
+    Object.assign(ELEMENTS, { GtkxDeprecatedNoteCopy: ELEMENTS.GtkxDeprecatedNote });
+    expect(stderr).toHaveBeenCalledOnce();
+
+    const noteRef = createRef<Note>();
+    await render(<NoteElement ref={noteRef} label="Note" note="Remember" />);
+    expect(noteRef.current?.note).toBe("Remember");
 });
