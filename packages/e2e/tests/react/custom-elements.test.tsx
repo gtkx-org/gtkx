@@ -6,14 +6,16 @@ import {
     GtkAspectFrame,
     type GtkEditableProps,
     GtkFrame,
+    type GtkFrameProps,
     GtkLabel,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
+import { defineBehavior, type ElementBehavior, type Props } from "@gtkx/react/config";
 import { callParent, registerClass } from "@gtkx/runtime";
 import { render, screen } from "@gtkx/testing";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import "@gtkx/jsx/adw";
 
 type TaggedScaleProps = {
@@ -282,4 +284,38 @@ it("renders, updates and unmounts a consumer element with merged behavior defini
     expect(contentRef.current).toBeNull();
     expect(frame?.getChild()).toBeNull();
     expect(frame?.getLabelWidget()).toBeNull();
+});
+
+describe("behavior props", () => {
+    it("types the props its props type declares and reads any other prop as unknown", () => {
+        defineBehavior<Gtk.Frame, GtkFrameProps>({
+            update: (_frame, prev, next) => {
+                expectTypeOf(next.customTooltip).toEqualTypeOf<string | null | undefined>();
+                expectTypeOf(prev.undeclared).toBeUnknown();
+
+                return ["customTooltip"];
+            },
+        });
+    });
+
+    it("accepts only consumed names its props type declares", () => {
+        defineBehavior<Gtk.Frame, GtkFrameProps>({
+            // @ts-expect-error "customTooltp" is not a prop GtkFrameProps declares
+            update: () => ["customTooltp"],
+        });
+
+        expectTypeOf<ReturnType<NonNullable<ElementBehavior<Gtk.Frame, GtkFrameProps>["update"]>>>().toEqualTypeOf<
+            Iterable<keyof GtkFrameProps & string> | undefined
+        >();
+    });
+
+    it("types the props as a plain record when the behavior names no props type", () => {
+        defineBehavior<Gtk.Frame>({
+            update: (_frame, _prev, next) => {
+                expectTypeOf(next).toEqualTypeOf<Props>();
+
+                return ["anything"];
+            },
+        });
+    });
 });
