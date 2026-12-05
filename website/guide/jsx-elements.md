@@ -165,12 +165,13 @@ export default defineConfig({
 });
 ```
 
-Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class as the type argument. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks.
+Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class and the element's props as type arguments. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks.
 
 To add a prop, declare it on the props interface of the namespace module that owns the type. This module adds `cursorName` to every widget:
 
 ```ts [src/elements.ts]
 import type * as Gtk from "@gtkx/gi/gtk";
+import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
 import { defineBehavior, defineElements } from "@gtkx/react/config";
 
 declare module "@gtkx/jsx/gtk" {
@@ -179,11 +180,10 @@ declare module "@gtkx/jsx/gtk" {
     }
 }
 
-const cursor = defineBehavior<Gtk.Widget>({
+const cursor = defineBehavior<Gtk.Widget, GtkWidgetProps>({
     update: (widget, prev, next) => {
-        const name = next.cursorName;
-        if (name !== prev.cursorName) {
-            widget.setCursorFromName(typeof name === "string" ? name : null);
+        if (next.cursorName !== prev.cursorName) {
+            widget.setCursorFromName(next.cursorName ?? null);
         }
         return ["cursorName"];
     },
@@ -195,3 +195,86 @@ export default defineElements({
 ```
 
 Any element of a `GtkWidget` subclass then accepts it, as in `<GtkButton label="Open" cursorName="pointer" />`. The `declare module` block must sit in a file with a top-level `import` or `export`; without one, it replaces `@gtkx/jsx/gtk` instead of extending it. Keep application effects and higher-level behavior in React components.
+
+### Behaviors from a component library
+
+A component library cannot register behaviors, because the apps that use it read only their own `elements.behaviors`. It exports the behaviors of the classes it registers beside its components, and each app includes them in its behaviors module with `mergeElementConfigs`:
+
+::: code-group
+
+```ts [@example/charts: src/elements.ts]
+import { defineBehavior, defineElements } from "@gtkx/react/config";
+import type { Plot, PlotProps } from "./plot.js";
+
+const labels = defineBehavior<Plot, PlotProps>({
+    update: (plot, prev, next) => {
+        if (next.labels !== prev.labels) {
+            plot.labels = next.labels ?? [];
+            plot.queueDraw();
+        }
+        return ["labels"];
+    },
+});
+
+export default defineElements({ ExamplePlot: { behaviors: [labels] } });
+```
+
+```ts [App: src/elements.ts]
+import { chartsElements } from "@example/charts";
+import { defineElements, mergeElementConfigs } from "@gtkx/react/config";
+
+export default mergeElementConfigs(
+    chartsElements,
+    defineElements({ GtkWidget: { behaviors: [cursor] } }),
+);
+```
+
+:::
+
+Here `./plot.js` registers `Plot` as `ExamplePlot` and declares `PlotProps` with a `labels` prop, as [Rendering a registered class](/guide/subclassing#rendering-a-registered-class) shows, and the library's entry re-exports the map as `chartsElements`. The library's own tests load the same module when its `gtkx.config.ts` names it in `elements.behaviors`.
+
+### Layer-shell windows
+
+[gtk4-layer-shell](https://github.com/wmww/gtk4-layer-shell) turns a window into a panel, dock or overlay through functions such as `setLayer` and `setAnchor` rather than properties, so it adds no props to `GtkWindow`. An app that lists `Gtk4LayerShell-1.0` in `libraries` adds them with its own behavior. It initializes the window before GTK shows it, and sets all four anchors on every update, so that an edge a render leaves out is released:
+
+```ts [src/elements.ts]
+import type * as Gtk from "@gtkx/gi/gtk";
+import * as LayerShell from "@gtkx/gi/gtk4layershell";
+import type { GtkWindowProps } from "@gtkx/jsx/gtk";
+import { defineBehavior, defineElements } from "@gtkx/react/config";
+
+declare module "@gtkx/jsx/gtk" {
+    interface GtkWindowProps {
+        layer?: LayerShell.Layer;
+        anchor?: LayerShell.Edge[];
+        exclusiveZone?: number | "auto";
+    }
+}
+
+const { TOP, BOTTOM, LEFT, RIGHT } = LayerShell.Edge;
+
+const layerShell = defineBehavior<Gtk.Window, GtkWindowProps>({
+    update: (window, _prev, next) => {
+        if (next.layer !== undefined) {
+            if (!LayerShell.isLayerWindow(window)) {
+                LayerShell.initForWindow(window);
+            }
+            LayerShell.setLayer(window, next.layer);
+            for (const edge of [TOP, BOTTOM, LEFT, RIGHT]) {
+                const isAnchored = next.anchor?.includes(edge) ?? false;
+                LayerShell.setAnchor(window, edge, isAnchored);
+            }
+            if (next.exclusiveZone === "auto") {
+                LayerShell.autoExclusiveZoneEnable(window);
+            } else {
+                LayerShell.setExclusiveZone(window, next.exclusiveZone ?? 0);
+            }
+        }
+        return ["layer", "anchor", "exclusiveZone"];
+    },
+});
+
+export default defineElements({ GtkWindow: { behaviors: [layerShell] } });
+```
+
+A window rendered as `<GtkApplicationWindow layer={LayerShell.Layer.TOP} anchor={[TOP, LEFT, RIGHT]} exclusiveZone="auto">` then spans the top edge and reserves its height. gtk4-layer-shell must be loaded before GTK, so until [#1197](https://github.com/gtkx-org/gtkx/issues/1197) is fixed, start the app with `LD_PRELOAD` set to the library's path, such as `/usr/lib64/libgtk4-layer-shell.so`.
