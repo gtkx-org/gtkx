@@ -787,6 +787,39 @@ describe("generated bindings", () => {
         expect(page).not.toContain("vfuncGetVtable");
     });
 
+    it("keeps a count that sizes a pointer array read-only", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Pango-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { OutputMessage } from "@gtkx/gi/gio";
+            import { ValueArray } from "@gtkx/gi/gobject";
+            import { GlyphString } from "@gtkx/gi/pango";
+            const glyphs = new GlyphString();
+            glyphs.setSize(3);
+            const stale = (message: OutputMessage, values: ValueArray) => {
+                // @ts-expect-error the glyph count sizes the glyph array
+                glyphs.numGlyphs = 64;
+                // @ts-expect-error the vector count sizes the vector array
+                message.numVectors = 64;
+                // @ts-expect-error the value count sizes the value array
+                values.nValues = 64;
+            };
+            console.log(JSON.stringify({
+                numGlyphs: glyphs.numGlyphs,
+                glyphs: glyphs.glyphs.length,
+                setter: Object.getOwnPropertyDescriptor(GlyphString.prototype, "numGlyphs")?.set === undefined,
+                stale: typeof stale,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ numGlyphs: 3, glyphs: 3, setter: true, stale: "function" });
+    });
+
     it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

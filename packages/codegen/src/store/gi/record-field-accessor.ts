@@ -275,6 +275,7 @@ const admitAccessibleField = (
     const isSettable =
         field.writable &&
         !isEmbeddedPointerRecordField(context, field) &&
+        !sizesPointerArray(context, field, siblingFields) &&
         (hasArray || isStorableFieldType(context, field.type));
 
     return hasAccessor ? { ...admitted, isSettable } : undefined;
@@ -503,21 +504,36 @@ const resolveInlineArray = (context: ModuleContext, target: StructArrayTarget): 
     };
 };
 
+const arrayLengthField = (
+    arrayRef: Extract<GirType, { kind: "carray" }>,
+    siblingFields: GirField[],
+): GirField | undefined =>
+    arrayRef.fixedSize === undefined && arrayRef.lengthParameterIndex !== undefined
+        ? siblingFields.filter((field) => !field.private)[arrayRef.lengthParameterIndex]
+        : undefined;
+
 const arrayLengthExpression = (
     arrayRef: Extract<GirType, { kind: "carray" }>,
     siblingFields: GirField[],
 ): string | undefined => {
-    if (arrayRef.fixedSize !== undefined || arrayRef.lengthParameterIndex === undefined) {
-        return undefined;
-    }
+    const lengthField = arrayLengthField(arrayRef, siblingFields);
 
-    const lengthField = siblingFields.filter((field) => !field.private)[arrayRef.lengthParameterIndex];
+    return lengthField === undefined ? undefined : `this.${toCamelIdentifier(lengthField.name)}`;
+};
 
-    if (lengthField === undefined) {
-        return undefined;
-    }
+const COUNT_FIELD_NAME = /^(?:n|num)_(?<counted>.+)$/u;
 
-    return `this.${toCamelIdentifier(lengthField.name)}`;
+const sizesPointerArray = (context: ModuleContext, field: GirField, siblingFields: GirField[]): boolean => {
+    const counted = COUNT_FIELD_NAME.exec(field.name)?.groups?.counted;
+
+    return siblingFields.some((sibling) => {
+        const type = sibling.type === undefined ? undefined : context.library.typeFor(sibling.type);
+
+        return (
+            (type?.kind === "carray" && arrayLengthField(type, siblingFields) === field) ||
+            (sibling.name === counted && sibling.cType?.trim().endsWith("*") === true)
+        );
+    });
 };
 
 const visitInlineStructSlot = (
