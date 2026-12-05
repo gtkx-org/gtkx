@@ -124,7 +124,7 @@ fn associate_constructed(
 ) -> Result<()> {
     unsafe { acquire_construction_ref(ptr) };
     let handle = native_result("new_object", unsafe {
-        tracked_gobject_value(env, ptr, Ownership::Full)
+        tracked_gobject_value(env, ptr, Ownership::Full, false)
     })?;
     let wrapper = unsafe { Unknown::from_napi_value(env.raw(), wrapper.raw()) }?;
 

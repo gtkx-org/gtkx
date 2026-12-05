@@ -143,7 +143,10 @@ const doubleValueType = bindValueType("double", float64T);
 const stringValueType = bindValueType("string", stringT("borrowed"));
 const enumValueType = bindValueType("enum", int32T);
 const flagsValueType = bindValueType("flags", uint32T);
-const objectValueType = bindValueType("object", objectT("borrowed"));
+const objectValueType: ValueType = {
+    set: bind(LIB, "g_value_set_object", [VALUE_T, objectT("borrowed")], voidT),
+    get: bind(LIB, "g_value_dup_object", [VALUE_T], objectT("full")),
+};
 const objectValueFundamentals: Set<bigint> = new Set([TYPE_OBJECT, TYPE_INTERFACE]);
 const paramValueType = bindValueType("param", PARAM_T);
 const variantValueType = bindValueType("variant", VARIANT_T);
