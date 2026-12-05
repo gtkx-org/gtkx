@@ -1,7 +1,7 @@
 use std::ffi::c_void;
 
 use glib::gobject_ffi;
-use glib::prelude::StaticType as _;
+use glib::prelude::{StaticType as _, ToValue as _};
 use napi::Env;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -25,8 +25,54 @@ type MarshalFn = unsafe extern "C" fn(
     *mut c_void,
 );
 
+const LAST_GLIB_FUNDAMENTAL: glib::ffi::GType = (gobject_ffi::G_TYPE_RESERVED_GLIB_LAST
+    as glib::ffi::GType)
+    << gobject_ffi::G_TYPE_FUNDAMENTAL_SHIFT;
+
 unsafe extern "C" fn release_callback(data: *mut c_void, _closure: *mut gobject_ffi::GClosure) {
     unsafe { ClosureState::destroy(data) };
+}
+
+/// `GLib`'s generic marshal converts only its own fundamental types and passes a null argument
+/// pointer for any other, such as `GdkEvent`. Hand it each such argument as the pointer its value
+/// holds. The copies borrow their contents from the emission's values and are never unset.
+unsafe extern "C" fn marshal_generic(
+    closure: *mut gobject_ffi::GClosure,
+    return_value: *mut gobject_ffi::GValue,
+    n_param_values: u32,
+    param_values: *const gobject_ffi::GValue,
+    invocation_hint: *mut c_void,
+    marshal_data: *mut c_void,
+) {
+    // SAFETY: GLib passes `n_param_values` initialized values, and `params` outlives the call.
+    unsafe {
+        let params = std::slice::from_raw_parts(param_values, n_param_values as usize)
+            .iter()
+            .map(|value| generic_marshal_value(value))
+            .collect::<Vec<_>>();
+        gobject_ffi::g_cclosure_marshal_generic(
+            closure,
+            return_value,
+            n_param_values,
+            params.as_ptr(),
+            invocation_hint,
+            marshal_data,
+        );
+    }
+}
+
+/// # Safety
+/// `value` must be initialized.
+unsafe fn generic_marshal_value(value: &gobject_ffi::GValue) -> gobject_ffi::GValue {
+    // SAFETY: the caller guarantees `value` is initialized.
+    unsafe {
+        if gobject_ffi::g_type_fundamental(value.g_type) <= LAST_GLIB_FUNDAMENTAL {
+            return *value;
+        }
+        gobject_ffi::g_value_peek_pointer(value)
+            .to_value()
+            .into_raw()
+    }
 }
 
 /// The generic C marshal takes a borrowed callback result into its `GValue`. During emitv,
@@ -41,7 +87,7 @@ unsafe extern "C" fn marshal_borrowed_object(
     marshal_data: *mut c_void,
 ) {
     unsafe {
-        gobject_ffi::g_cclosure_marshal_generic(
+        marshal_generic(
             closure,
             return_value,
             n_param_values,
@@ -151,7 +197,7 @@ fn create_closure(
         if matches!(&codec.return_codec, Codec::Object(object) if object.ownership.is_borrowed()) {
             marshal_borrowed_object
         } else {
-            gobject_ffi::g_cclosure_marshal_generic
+            marshal_generic
         }
     } else {
         unsafe { std::mem::transmute::<*mut c_void, MarshalFn>(function) }
