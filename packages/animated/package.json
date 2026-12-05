@@ -60,8 +60,8 @@
     "peerDependencies": {
         "@gtkx/react": "workspace:^",
         "@gtkx/runtime": "workspace:^",
-        "@react-spring/core": "^10.1.2",
-        "@react-spring/shared": "^10.1.2",
+        "@react-spring/core": "^10",
+        "@react-spring/shared": "^10",
         "@types/react": "^19.3",
         "react": "^19.3"
     },

@@ -51,7 +51,7 @@
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:^",
-        "@react-navigation/core": "^7.25.0",
+        "@react-navigation/core": "^7.22",
         "@types/react": "^19.3",
         "react": "^19.3"
     },
