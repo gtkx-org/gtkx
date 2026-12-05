@@ -4,7 +4,7 @@ import { ColumnView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { act, getWidgetText, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
-import { createRef } from "react";
+import { createRef, Suspense, use } from "react";
 import { describe, expect, it } from "vitest";
 import {
     asCollectionView,
@@ -209,6 +209,30 @@ describe("ColumnView cells", () => {
         await waitFor(() => {
             expect(screen.getByRole(Gtk.AccessibleRole.ROW, { name: "Row: Appended" })).toBeVisible();
         });
+    });
+});
+
+describe("ColumnView suspending cells", () => {
+    it("shows cells whose content suspends under a boundary above the table once it resolves", async () => {
+        const author = Promise.withResolvers<string>();
+        const SignedCell = ({ text }: { text: string }): ReactNode => (
+            <GtkLabel>{`${use(author.promise)}: ${text}`}</GtkLabel>
+        );
+        await render(
+            <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
+                <ColumnView<Named>
+                    items={sizedItems.slice(0, 2)}
+                    columns={[{ id: "name", title: "Name", renderCell: ({ item }) => <SignedCell text={item.name} /> }]}
+                />
+            </Suspense>,
+        );
+
+        await act(() => {
+            author.resolve("Ada");
+        });
+
+        expect(await screen.findByText("Ada: Item 0")).toBeVisible();
+        expect(screen.getByText("Ada: Item 1")).toBeVisible();
     });
 });
 

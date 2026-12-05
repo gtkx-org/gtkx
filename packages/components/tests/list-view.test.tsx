@@ -2,9 +2,9 @@ import type { ListItem, ListItemRenderer } from "@gtkx/components";
 import type { ReactNode } from "react";
 import { GridView, ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel, GtkPaned, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { useState } from "react";
+import { Activity, createRef, Suspense, use, useState } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
     asCollectionView,
@@ -42,6 +42,21 @@ const StatefulItem = ({ name }: { name: string }): ReactNode => {
     return <GtkLabel>{`${name}:${initial}`}</GtkLabel>;
 };
 const renderStatefulItem: ListItemRenderer<{ name: string }> = ({ item }) => <StatefulItem name={item.name} />;
+
+const messages: ListItem<string>[] = Array.from({ length: 200 }, (_, index) => ({
+    id: `message-${String(index)}`,
+    value: `Message ${String(index)}`,
+}));
+
+const MountedRow = ({ text, onMount }: { text: string; onMount: () => void }): ReactNode => {
+    useState(onMount);
+
+    return <GtkLabel label={text} heightRequest={30} />;
+};
+
+const SignedRow = ({ author, text }: { author: Promise<string>; text: string }): ReactNode => (
+    <GtkLabel>{`${use(author)}: ${text}`}</GtkLabel>
+);
 
 const countedItems = (offset: number): ListItem<{ count: number }>[] => [
     { id: "1", value: { count: offset } },
@@ -175,6 +190,107 @@ describe("ListView rendering", () => {
     });
 });
 
+describe("ListView lifetime", () => {
+    it("keeps its rows mounted and its scroll position while an Activity hides it", async () => {
+        let mounts = 0;
+        const countMount = (): void => {
+            mounts += 1;
+        };
+        const ref = createRef<Gtk.ListView>();
+        const channel = (mode: "visible" | "hidden") => (
+            <Activity mode={mode}>
+                <GtkScrolledWindow name="history" heightRequest={300}>
+                    <ListView
+                        ref={ref}
+                        items={messages}
+                        renderItem={({ item }) => <MountedRow text={item} onMount={countMount} />}
+                    />
+                </GtkScrolledWindow>
+            </Activity>
+        );
+        const { rerender } = await render(channel("visible"));
+        const adjustment = screen.getByName("history", { as: Gtk.ScrolledWindow }).getVadjustment();
+        await act(() => {
+            ref.current?.scrollTo(150, Gtk.ListScrollFlags.NONE, null);
+        });
+        await waitFor(() => {
+            expect(screen.getByText("Message 150")).toBeVisible();
+        });
+        const scrolled = adjustment.getValue();
+        const mounted = mounts;
+
+        await rerender(channel("hidden"));
+        await rerender(channel("visible"));
+
+        await waitFor(() => {
+            expect(screen.getByText("Message 150")).toBeVisible();
+        });
+        expect(adjustment.getValue()).toBe(scrolled);
+        expect(mounts).toBe(mounted);
+    });
+
+    it("keeps a focused row in the list until the list leaves the window", async () => {
+        const split = (isOpen: boolean) => (
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton label="Close" />
+                {isOpen && (
+                    <GtkPaned
+                        startChild={
+                            <ListView
+                                items={firstSecondItems}
+                                renderItem={({ item }) => <GtkLabel>{item.name}</GtkLabel>}
+                            />
+                        }
+                        endChild={<GtkLabel>Details</GtkLabel>}
+                    />
+                )}
+            </GtkBox>
+        );
+        const { rerender } = await render(split(true));
+        const row = screen.getByText("Second").getParent();
+        const window = row?.getRoot();
+
+        if (row === null || !(window instanceof Gtk.Window)) {
+            throw new TypeError("Expected a row in a window");
+        }
+
+        row.grabFocus();
+        await waitFor(() => {
+            expect(window.getFocus()).toBe(row);
+        });
+        const focusWhenRowLeft: (Gtk.Widget | null)[] = [];
+        const handlerId = row.connect("notify::parent", () => {
+            focusWhenRowLeft.push(window.getFocus());
+        });
+
+        await rerender(split(false));
+        row.disconnect(handlerId);
+
+        expect(screen.queryByText("Second")).toBeNull();
+        expect(focusWhenRowLeft).not.toContain(row);
+        expect(window.getFocus()).not.toBe(row);
+    });
+
+    it("shows rows whose content suspends under a boundary above the list once it resolves", async () => {
+        const author = Promise.withResolvers<string>();
+        await render(
+            <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
+                <ListView
+                    items={firstSecondItems}
+                    renderItem={({ item }) => <SignedRow author={author.promise} text={item.name} />}
+                />
+            </Suspense>,
+        );
+
+        await act(() => {
+            author.resolve("Ada");
+        });
+
+        expect(await screen.findByText("Ada: First")).toBeVisible();
+        expect(screen.getByText("Ada: Second")).toBeVisible();
+    });
+});
+
 describe("ListView item ids", () => {
     it("reports selection and expansion in the id type of its items", async () => {
         type Folder = "inbox" | "archive";
@@ -240,6 +356,25 @@ describe("ListView selection", () => {
         });
 
         expect(reported).toEqual([["2"]]);
+    });
+
+    it("reports nothing while the list is empty and selects the named row whenever it is listed", async () => {
+        const reported: string[][] = [];
+        const options = { selected: ["2"], onSelectionChanged: (ids: string[]) => reported.push(ids) };
+        const { ref, rerender } = await renderListView([], options);
+
+        await rerender(firstSecondItems, options);
+        await waitFor(() => {
+            expect(getSelectionModel(ref).isSelected(1)).toBe(true);
+        });
+
+        await rerender([], options);
+        await rerender(firstSecondItems, options);
+        await waitFor(() => {
+            expect(getSelectionModel(ref).isSelected(1)).toBe(true);
+        });
+
+        expect(reported).toEqual([]);
     });
 
     it.each([

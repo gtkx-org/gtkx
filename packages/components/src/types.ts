@@ -90,18 +90,40 @@ type ListSectionRenderArgs<S> = {
     section: S;
 };
 
-/** Renders the contents of one cell of a collection view. */
+/**
+ * Renders the contents of one cell of a collection view. Content that suspends leaves its cell empty until it
+ * resolves; a `Suspense` boundary above the view does not show its fallback for it.
+ */
 type ListItemRenderer<T> = (args: ListItemRenderArgs<T>) => ReactNode;
-/** Renders the contents of one section header of a collection view. */
+/**
+ * Renders the contents of one section header of a collection view. Content that suspends leaves its header empty
+ * until it resolves; a `Suspense` boundary above the view does not show its fallback for it.
+ */
 type ListSectionRenderer<S> = (args: ListSectionRenderArgs<S>) => ReactNode;
 /** Returns the {@link ListRowProps} to apply to the row displaying one item, re-run whenever the item renders. */
 type ListRowPropsResolver<T> = (args: ListItemRenderArgs<T>) => ListRowProps;
 
-/** Size a collection view requests for each cell before its contents render, keeping scroll estimates steady. */
+/**
+ * Size a collection view requests for each cell before its contents render.
+ *
+ * @deprecated Since 2.2, with both of its props. It will be removed in 3.0.
+ */
 type ItemSizeProps = {
-    /** Height in pixels every cell asks for until its contents render; unset lets each cell size itself. */
+    /**
+     * Height in pixels every cell asks for until its contents render; unset lets each cell size itself.
+     *
+     * @deprecated Since 2.2. The estimate only sizes a cell's blank before its contents render, and a wrong one
+     * makes the rows jump. Remove it; a row that needs a minimum height can render a widget with `heightRequest`.
+     * It will be removed in 3.0.
+     */
     estimatedItemHeight?: number | undefined;
-    /** Width in pixels every cell asks for until its contents render; unset lets each cell size itself. */
+    /**
+     * Width in pixels every cell asks for until its contents render; unset lets each cell size itself.
+     *
+     * @deprecated Since 2.2. The estimate only sizes a cell's blank before its contents render, and a wrong one
+     * can change how many columns a grid lays out. Remove it; a cell that needs a minimum width can render a widget
+     * with `widthRequest`. It will be removed in 3.0.
+     */
     estimatedItemWidth?: number | undefined;
 };
 
@@ -144,7 +166,8 @@ type SelectionProps<I extends string = string> = {
     selectedIds?: I[] | null | undefined;
     /**
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
-     * `selectedIds` names is not in the collection; a `selectedIds` change is not reported back.
+     * `selectedIds` names is not in the collection. A `selectedIds` change is not reported back, and an empty
+     * collection, still loading or filtered to nothing, reports nothing.
      */
     onSelectionChanged?: ((ids: I[]) => void) | null | undefined;
     /** How much the user may select, one item at a time unless `MULTIPLE` or `NONE` is given. */
@@ -296,7 +319,7 @@ type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     };
 
 /**
- * Native `Gtk.GridView` props with declarative cells, controlled selection, and estimated sizing.
+ * Native `Gtk.GridView` props with declarative cells and controlled selection.
  */
 type GridViewProps<T = unknown, I extends string = string> = Omit<
     GtkGridViewProps,
@@ -316,8 +339,7 @@ type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
     };
 
 /**
- * Native `Gtk.ListView` props with declarative rows and sections, controlled selection and expansion,
- * and estimated sizing.
+ * Native `Gtk.ListView` props with declarative rows and sections, and controlled selection and expansion.
  */
 type ListViewProps<T = unknown, S = unknown, I extends string = string> = Omit<
     GtkListViewProps,

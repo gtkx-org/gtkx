@@ -432,7 +432,6 @@ function ListViewUcdDemo() {
                 <ColumnView<UcdEntry, string>
                     name="column-view"
                     showColumnSeparators
-                    estimatedItemHeight={32}
                     onActivate={handleActivate}
                     selectionMode={Gtk.SelectionMode.SINGLE}
                     selectedIds={selectedIds}

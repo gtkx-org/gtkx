@@ -4,7 +4,8 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkSignalListItemFactory, GtkTreeExpander } from "@gtkx/jsx/gtk";
 import { createPortal, useProperty } from "@gtkx/react";
 import { useLatestRef } from "@gtkx/react/internal";
-import { createRef, Fragment, memo, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createLogger, type Logger } from "@gtkx/utils";
+import { createRef, Fragment, memo, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type {
     ExpanderDescriptions,
     ListItem,
@@ -199,6 +200,8 @@ const NO_SIZE: CellSize = { width: -1, height: -1 };
 const NO_ROW_PROPS: ListRowProps = {};
 const DEFAULT_ROW_PROPS = resolveRowProps(NO_ROW_PROPS);
 const placeholders: WeakSet<Gtk.Widget> = new WeakSet();
+const log: Logger = createLogger("components");
+const deprecation = { hasWarned: false };
 
 const placeholder = (size: CellSize): Gtk.Widget => {
     const widget = new Gtk.Box({ widthRequest: size.width, heightRequest: size.height });
@@ -227,6 +230,18 @@ function prepareCell(host: CellHost, size: CellSize): void {
     } else if (placeholders.has(child)) {
         child.setSizeRequest(size.width, size.height);
     }
+}
+
+function warnEstimatedSize(size: CellSize): void {
+    if (process.env.NODE_ENV === "production" || deprecation.hasWarned || (size.width === -1 && size.height === -1)) {
+        return;
+    }
+
+    deprecation.hasWarned = true;
+    log.warn(
+        "estimatedItemHeight and estimatedItemWidth are deprecated and will be removed in GTKX 3. Remove them; a " +
+            "cell that needs a minimum size can render a widget with heightRequest or widthRequest.",
+    );
 }
 
 function notifyRegistry<H extends FactoryHost>(state: CellRegistryState<H>): void {
@@ -329,6 +344,7 @@ function useCellRegistry<H extends FactoryHost>(options: CellRegistryOptions<H>,
     const [registry] = useState(() => createCellRegistry(options, size));
 
     useLayoutEffect(() => {
+        warnEstimatedSize(size);
         registry.setSize(size);
     });
 
@@ -637,6 +653,15 @@ function useAppliedRowProps(host: PositionedHost, props: ResolvedRowProps | null
     }, [host, props]);
 }
 
+/**
+ * Portals a cell's content into the list item or header that holds it, inside a `Suspense` boundary of its own. GTK
+ * tears down the cells of a list view it hides, so content that suspended to a boundary above the list would be set
+ * up and suspend again each time that boundary revealed the list.
+ */
+function cellPortal(body: ReactNode, entry: CellEntry<FactoryHost>): ReactNode {
+    return createPortal(<Suspense>{body}</Suspense>, entry.host, entry.key);
+}
+
 function ItemCellImpl({
     entry,
     render,
@@ -651,7 +676,7 @@ function ItemCellImpl({
     useAppliedRowProps(entry.host, rowProps == null ? null : rowPropsFor(slot, rowProps));
     const body = itemBody(slot, render, hasExpander, expanderDescriptions);
 
-    return createPortal(body, entry.host, entry.key);
+    return cellPortal(body, entry);
 }
 
 function ItemRowImpl({ entry, rowProps, state, ...identity }: ItemRowProps): ReactNode {
@@ -665,7 +690,7 @@ function ItemRowImpl({ entry, rowProps, state, ...identity }: ItemRowProps): Rea
 function HeaderCellImpl({ entry, render }: HeaderCellProps): ReactNode {
     const item = useProperty(entry.host, "item") ?? null;
 
-    return createPortal(headerBody(levelStoreFor(item), render), entry.host, entry.key);
+    return cellPortal(headerBody(levelStoreFor(item), render), entry);
 }
 
 function NativeItemCell<T extends GObject.Object>({
@@ -695,7 +720,7 @@ function NativeItemCell<T extends GObject.Object>({
         body = <Fragment key={keys.keyFor(item)}>{child}</Fragment>;
     }
 
-    return createPortal(body, entry.host, entry.key);
+    return cellPortal(body, entry);
 }
 
 function headerBody(store: LazyLevelStore | null, render: ListSectionRenderer<never>): ReactNode {

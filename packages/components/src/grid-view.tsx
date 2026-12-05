@@ -21,7 +21,7 @@ type GridViewComponent = <T = unknown, I extends string = string>(props: GridVie
 
 /**
  * Renders a Gtk.GridView of uniform cells from declarative items, with per-cell
- * rendering, controlled selection, and estimated item sizing.
+ * rendering and controlled selection.
  */
 const GridView: GridViewComponent = GridViewImpl as GridViewComponent;
 

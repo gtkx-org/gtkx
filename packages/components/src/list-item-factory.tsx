@@ -6,7 +6,6 @@ import { NativeItemPortals, useItemCells } from "./internal/cells.js";
 
 /**
  * Creates a Gtk.SignalListItemFactory that renders objects from an existing native model with React.
- * Estimated dimensions keep cells stable until their content mounts.
  */
 function ListItemFactory<T extends GObject.Object>({
     renderItem,

@@ -17,7 +17,7 @@ import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
 import { rootElement } from "@gtkx/react";
 import { getClassType } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, Suspense, use, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 type NativeStringListProps = {
@@ -286,6 +286,32 @@ describe("ListItemFactory native models", () => {
 
         await rerender(drawSizedStringList(100, renderIndexedString));
         expect(await within(container).findByText("0:alpha")).toBeVisible();
+    });
+
+    it("shows rows whose content suspends under a boundary above the view once it resolves", async () => {
+        const author = Promise.withResolvers<string>();
+        const SignedString = ({ text }: { text: string }): ReactNode => (
+            <GtkLabel>{`${use(author.promise)}: ${text}`}</GtkLabel>
+        );
+        await render(
+            <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
+                <GtkListView
+                    model={<GtkNoSelection model={<GtkStringList strings={MUTABLE_STRINGS} />} />}
+                    factory={
+                        <ListItemFactory<Gtk.StringObject>
+                            renderItem={({ item }) => <SignedString text={item.getString()} />}
+                        />
+                    }
+                />
+            </Suspense>,
+        );
+
+        await act(() => {
+            author.resolve("Ada");
+        });
+
+        expect(await screen.findByText("Ada: alpha")).toBeVisible();
+        expect(screen.getByText("Ada: beta")).toBeVisible();
     });
 
     it("names and describes each row from its model object", async () => {

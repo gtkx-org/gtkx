@@ -815,7 +815,6 @@ const SelectionColorsGrid = ({ selectedColors }: { selectedColors: ColorItem[] }
         <GridView
             maxColumns={200}
             cssClasses={SELECTION_GRID_CSS}
-            estimatedItemHeight={32}
             selectionMode={Gtk.SelectionMode.NONE}
             renderItem={renderSelectionItem}
             items={selectedColors.map((c) => ({ id: c.id, value: c }))}

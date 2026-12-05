@@ -3,12 +3,13 @@ import type { ListItem } from "../types.js";
 import type { CollectionIndex } from "./collection-index.js";
 import type { CollectionModel, SlotRef } from "./collection-model.js";
 import type { MatchedRows } from "./tree-order.js";
-import { slotPathAt, slotRefFor } from "./collection-model.js";
+import { rowAt, slotPathAt, slotRefFor } from "./collection-model.js";
 import { orderFor } from "./tree-expansion.js";
 import { findIds, findRows } from "./tree-order.js";
 
-type Collection = Pick<CollectionModel, "expansion" | "rowAt" | "subscribe" | "getVersion"> & {
+type Collection = Pick<CollectionModel, "expansion" | "subscribe" | "getVersion"> & {
     isTree: boolean;
+    rowAt: (position: number) => Gtk.TreeListRow | null;
     itemAt: (ref: SlotRef) => ListItem | undefined;
     idAt: (position: number) => string | null;
     idsAt: (positions: number[]) => string[];
@@ -87,7 +88,7 @@ function createCollection(
     return {
         expansion: gtkModel.expansion,
         isTree: index.isTree,
-        rowAt: gtkModel.rowAt,
+        rowAt: (position) => rowAt(model, position),
         subscribe: gtkModel.subscribe,
         getVersion: gtkModel.getVersion,
         itemAt,

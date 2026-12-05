@@ -39,7 +39,7 @@ To group rows under headers, pass `sections` in place of `items`: each `ListSect
 
 ### GridView
 
-`GridView<T>` renders a grid with the same `items`, `renderItem`, controlled selection, and size estimates as `ListView`.
+`GridView<T>` renders a grid with the same `items`, `renderItem`, and controlled selection as `ListView`.
 
 ### ColumnView
 

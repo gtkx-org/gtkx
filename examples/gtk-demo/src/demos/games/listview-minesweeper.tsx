@@ -252,7 +252,6 @@ function ListViewMinesweeperDemo() {
         <GtkBox halign={Gtk.Align.CENTER}>
             <GridView
                 name="grid-view"
-                estimatedItemHeight={32}
                 minColumns={GRID_SIZE}
                 maxColumns={GRID_SIZE}
                 selectionMode={Gtk.SelectionMode.NONE}
