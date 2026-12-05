@@ -5,10 +5,10 @@ description: "Animate native widget properties and GTK styles with React Spring.
 
 # Animations
 
-`@gtkx/animated` adapts [React Spring](https://www.react-spring.dev) to GTKX. Install the package separately:
+`@gtkx/animated` adapts [React Spring](https://www.react-spring.dev) to GTKX. Install the package with React Spring's core packages:
 
 ```bash
-npm install @gtkx/animated
+npm install @gtkx/animated @react-spring/core@^10 @react-spring/shared@^10
 ```
 
 ## Animated components

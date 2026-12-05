@@ -7,7 +7,7 @@ Translate React content with `useTranslation` and `Trans`. Codegen, `gtkx dev` a
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/i18n
+npm install @gtkx/i18n i18next@^27 react-i18next@^18
 ```
 
 [Guide](https://gtkx.dev/guide/internationalization) · [API reference](https://gtkx.dev/reference/@gtkx/i18n/) · [GTKX](https://gtkx.dev)

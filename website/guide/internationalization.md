@@ -7,10 +7,10 @@ description: "Translate GTKX applications and package metadata with gettext cata
 
 `@gtkx/i18n` connects i18next and react-i18next to GNU gettext. Your application's production `applicationId` is its gettext domain, and the catalogs in `po/` translate both the application and its desktop metadata. GTKX manages `po/` only in projects that install `@gtkx/i18n`, so an existing gettext setup, such as a Meson project's, stays untouched until then.
 
-Install `@gtkx/i18n` and GNU gettext 0.23 or later. On Fedora 44:
+Install `@gtkx/i18n` with i18next and react-i18next, and GNU gettext 0.23 or later. On Fedora 44:
 
 ```bash
-npm install @gtkx/i18n
+npm install @gtkx/i18n i18next@^27 react-i18next@^18
 sudo dnf install gettext
 xgettext --version
 msgfmt --version

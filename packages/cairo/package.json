@@ -46,10 +46,11 @@
     "engines": {
         "node": ">=26.7.0"
     },
-    "dependencies": {
+    "peerDependencies": {
         "@gtkx/runtime": "workspace:^"
     },
     "devDependencies": {
+        "@gtkx/runtime": "workspace:*",
         "@gtkx/vitest": "workspace:*",
         "@types/node": "catalog:"
     }

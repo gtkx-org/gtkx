@@ -7,7 +7,7 @@ Connect Adwaita entry, password, spin, switch, and combo rows to React Hook Form
 In an existing GTKX app:
 
 ```sh
-npm install @gtkx/forms
+npm install @gtkx/forms react-hook-form@^7
 ```
 
 [Guide](https://gtkx.dev/guide/forms) · [API reference](https://gtkx.dev/reference/@gtkx/forms/) · [GTKX](https://gtkx.dev)

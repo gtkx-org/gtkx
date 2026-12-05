@@ -69,8 +69,6 @@
         "@gtkx/codegen": "workspace:^",
         "@gtkx/config": "workspace:^",
         "@gtkx/mcp": "workspace:^",
-        "@gtkx/native": "workspace:^",
-        "@gtkx/runtime": "workspace:^",
         "@gtkx/utils": "workspace:^",
         "@gtkx/vitest": "workspace:^",
         "@swc/core": "^1.16.22",
@@ -99,6 +97,7 @@
     "devDependencies": {
         "@gtkx/i18n": "workspace:*",
         "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@gtkx/storybook": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@types/babel__core": "^7.20.5",
@@ -116,6 +115,7 @@
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:^",
+        "@gtkx/runtime": "workspace:^",
         "@types/react": "^19.3",
         "react": "^19.3",
         "vitest": ">=5"

@@ -60,16 +60,17 @@
     },
     "dependencies": {
         "@gtkx/components": "workspace:^",
-        "@gtkx/react": "workspace:^",
         "@gtkx/utils": "workspace:^",
         "storybook": "11.0.0"
     },
     "peerDependencies": {
+        "@gtkx/react": "workspace:^",
         "@types/react": "^19.3",
         "react": "^19.3"
     },
     "devDependencies": {
         "@gtkx/config": "workspace:*",
+        "@gtkx/react": "workspace:*",
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
         "@types/react": "catalog:",

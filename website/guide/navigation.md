@@ -5,10 +5,10 @@ description: "Choose an Adwaita navigator and connect its pages, headers, and na
 
 # Navigation
 
-`@gtkx/navigation` renders [React Navigation](https://reactnavigation.org) with Adwaita widgets. Install it alongside GTKX:
+`@gtkx/navigation` renders [React Navigation](https://reactnavigation.org) with Adwaita widgets. Install it with React Navigation's core package:
 
 ```bash
-npm install @gtkx/navigation
+npm install @gtkx/navigation @react-navigation/core@^7
 ```
 
 ## Choosing a navigator
@@ -476,7 +476,7 @@ declare module "@react-navigation/core" {
 }
 ```
 
-GTKX uses the interface declared by `@react-navigation/core`, so augment that module. Install it directly with `npm install @react-navigation/core@^7`: pnpm keeps transitive dependencies out of the project's `node_modules`, and TypeScript cannot augment a module it cannot resolve. Until it resolves, `navigate` from `useNavigation()` rejects every route, typed as `never`. The same pattern works with a static navigator. See React Navigation's [TypeScript guide](https://reactnavigation.org/docs/typescript/) for nested screens and inferred route parameters.
+GTKX uses the interface declared by `@react-navigation/core`, so augment that module. Without the augmentation, `navigate` from `useNavigation()` rejects every route, typed as `never`. The same pattern works with a static navigator. See React Navigation's [TypeScript guide](https://reactnavigation.org/docs/typescript/) for nested screens and inferred route parameters.
 
 ## Testing
 

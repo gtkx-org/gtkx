@@ -509,18 +509,6 @@ importers:
 
   packages/animated:
     dependencies:
-      '@gtkx/react':
-        specifier: workspace:^
-        version: link:../react
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
-      '@react-spring/core':
-        specifier: ^10.1.2
-        version: 10.1.2(react@19.3.1)
-      '@react-spring/shared':
-        specifier: ^10.1.2
-        version: 10.1.2(react@19.3.1)
       '@react-spring/types':
         specifier: ^10.1.2
         version: 10.1.2
@@ -531,12 +519,24 @@ importers:
       '@gtkx/config':
         specifier: workspace:*
         version: link:../config
+      '@gtkx/react':
+        specifier: workspace:*
+        version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
       '@gtkx/vitest':
         specifier: workspace:*
         version: link:../vitest
+      '@react-spring/core':
+        specifier: ^10.1.2
+        version: 10.1.2(react@19.3.1)
+      '@react-spring/shared':
+        specifier: ^10.1.2
+        version: 10.1.2(react@19.3.1)
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
@@ -545,11 +545,10 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/cairo:
-    dependencies:
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
     devDependencies:
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/vitest':
         specifier: workspace:*
         version: link:../vitest
@@ -577,12 +576,6 @@ importers:
       '@gtkx/mcp':
         specifier: workspace:^
         version: link:../mcp
-      '@gtkx/native':
-        specifier: workspace:^
-        version: link:../native
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
       '@gtkx/utils':
         specifier: workspace:^
         version: link:../utils
@@ -668,6 +661,9 @@ importers:
       '@gtkx/react':
         specifier: workspace:*
         version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/storybook':
         specifier: workspace:*
         version: link:../storybook
@@ -759,12 +755,6 @@ importers:
 
   packages/components:
     dependencies:
-      '@gtkx/react':
-        specifier: workspace:^
-        version: link:../react
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
       '@gtkx/utils':
         specifier: workspace:^
         version: link:../utils
@@ -775,6 +765,12 @@ importers:
       '@gtkx/config':
         specifier: workspace:*
         version: link:../config
+      '@gtkx/react':
+        specifier: workspace:*
+        version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
@@ -931,22 +927,19 @@ importers:
       '@gtkx/components':
         specifier: workspace:^
         version: link:../components
-      '@gtkx/react':
-        specifier: workspace:^
-        version: link:../react
       '@gtkx/utils':
         specifier: workspace:^
         version: link:../utils
       react:
         specifier: ^19.3
         version: 19.3.1
-      react-hook-form:
-        specifier: ^7.92.0
-        version: 7.92.0(@types/react@19.3.3)(react@19.3.1)
     devDependencies:
       '@gtkx/config':
         specifier: workspace:*
         version: link:../config
+      '@gtkx/react':
+        specifier: workspace:*
+        version: link:../react
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
@@ -956,6 +949,9 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
+      react-hook-form:
+        specifier: ^7.92.0
+        version: 7.92.0(@types/react@19.3.3)(react@19.3.1)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -965,9 +961,6 @@ importers:
       '@gtkx/native':
         specifier: workspace:^
         version: link:../native
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
     devDependencies:
       '@gtkx/codegen':
         specifier: workspace:*
@@ -978,6 +971,9 @@ importers:
       '@gtkx/react':
         specifier: workspace:*
         version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
@@ -999,22 +995,16 @@ importers:
 
   packages/i18n:
     dependencies:
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
-      i18next:
-        specifier: ^27.2.10
-        version: 27.2.10(typescript@6.0.3)
       react:
         specifier: ^19.3
         version: 19.3.1
-      react-i18next:
-        specifier: ^18.0.2
-        version: 18.0.3(@types/react@19.3.3)(i18next@27.2.10(typescript@6.0.3))(react@19.3.1)(typescript@6.0.3)
     devDependencies:
       '@gtkx/config':
         specifier: workspace:*
         version: link:../config
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
@@ -1024,6 +1014,12 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
+      i18next:
+        specifier: ^27.2.10
+        version: 27.2.10(typescript@6.0.3)
+      react-i18next:
+        specifier: ^18.0.2
+        version: 18.0.3(@types/react@19.3.3)(i18next@27.2.10(typescript@6.0.3))(react@19.3.1)(typescript@6.0.3)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -1070,12 +1066,6 @@ importers:
 
   packages/navigation:
     dependencies:
-      '@gtkx/react':
-        specifier: workspace:^
-        version: link:../react
-      '@react-navigation/core':
-        specifier: ^7.25.0
-        version: 7.25.0(react@19.3.1)
       '@react-navigation/routers':
         specifier: ^7.6.6
         version: 7.6.6
@@ -1086,12 +1076,18 @@ importers:
       '@gtkx/config':
         specifier: workspace:*
         version: link:../config
+      '@gtkx/react':
+        specifier: workspace:*
+        version: link:../react
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
       '@gtkx/vitest':
         specifier: workspace:*
         version: link:../vitest
+      '@react-navigation/core':
+        specifier: ^7.25.0
+        version: 7.25.0(react@19.3.1)
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
@@ -1107,9 +1103,6 @@ importers:
       '@gtkx/css':
         specifier: workspace:^
         version: link:../css
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
       '@gtkx/utils':
         specifier: workspace:^
         version: link:../utils
@@ -1129,6 +1122,9 @@ importers:
         specifier: ^0.34.0
         version: 0.34.0(react@19.3.1)
     devDependencies:
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
@@ -1147,9 +1143,6 @@ importers:
       '@gtkx/components':
         specifier: workspace:^
         version: link:../components
-      '@gtkx/react':
-        specifier: workspace:^
-        version: link:../react
       '@gtkx/utils':
         specifier: workspace:^
         version: link:../utils
@@ -1163,6 +1156,9 @@ importers:
       '@gtkx/config':
         specifier: workspace:*
         version: link:../config
+      '@gtkx/react':
+        specifier: workspace:*
+        version: link:../react
       '@gtkx/testing':
         specifier: workspace:*
         version: link:../testing
@@ -1178,12 +1174,6 @@ importers:
 
   packages/testing:
     dependencies:
-      '@gtkx/react':
-        specifier: workspace:^
-        version: link:../react
-      '@gtkx/runtime':
-        specifier: workspace:^
-        version: link:../runtime
       '@gtkx/utils':
         specifier: workspace:^
         version: link:../utils
@@ -1197,6 +1187,12 @@ importers:
       '@gtkx/config':
         specifier: workspace:*
         version: link:../config
+      '@gtkx/react':
+        specifier: workspace:*
+        version: link:../react
+      '@gtkx/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@gtkx/vitest':
         specifier: workspace:*
         version: link:../vitest
