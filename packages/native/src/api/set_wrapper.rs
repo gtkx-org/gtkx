@@ -37,9 +37,16 @@ unsafe extern "C" fn on_wrapper_finalize(
 }
 
 /// Attaches the JavaScript `wrapper` object to the handle's `GObject` and registers a finalizer
-/// that releases it when the wrapper is garbage collected.
+/// that releases it when the wrapper is garbage collected. A retained wrapper stays alive for as
+/// long as native code references the object; any other wrapper is collected once JavaScript no
+/// longer references it, until `retainWrapper` retains it.
 #[napi(catch_unwind)]
-pub fn set_wrapper(env: Env, handle: &External<Handle>, wrapper: Object<'_>) -> Result<()> {
+pub fn set_wrapper(
+    env: Env,
+    handle: &External<Handle>,
+    wrapper: Object<'_>,
+    is_retained: bool,
+) -> Result<()> {
     let _lease = crate::api::native_result("set_wrapper", handle.acquire_lease())?;
     let Some(gobject_ptr) = handle.as_gobject_ptr() else {
         return Err(Error::new(
@@ -75,12 +82,15 @@ pub fn set_wrapper(env: Env, handle: &External<Handle>, wrapper: Object<'_>) -> 
     }
     unsafe { (*data).napi_ref = raw_ref };
 
-    let mut ref_count: u32 = 0;
-    unsafe { sys::napi_reference_ref(env.raw(), raw_ref, &raw mut ref_count) };
+    if is_retained {
+        let mut ref_count: u32 = 0;
+        unsafe { sys::napi_reference_ref(env.raw(), raw_ref, &raw mut ref_count) };
+    }
     let pinned: glib::Object =
         unsafe { from_glib_full(glib::gobject_ffi::g_object_ref(gobject_ptr)) };
     let owned = handle.take_owned();
-    let (wrapper_handle, generation) = unsafe { wrapper::install(gobject_ptr, raw_ref) };
+    let (wrapper_handle, generation) =
+        unsafe { wrapper::install(gobject_ptr, raw_ref, is_retained) };
     handle.track_wrapper(&wrapper_handle);
     drop(owned);
     unsafe {

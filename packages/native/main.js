@@ -21,6 +21,7 @@ export {
     releaseHandle,
     reportExternalMemory,
     resolveSymbol,
+    retainWrapper,
     setObjectProperty,
     setValuePointer,
     setWrapper,

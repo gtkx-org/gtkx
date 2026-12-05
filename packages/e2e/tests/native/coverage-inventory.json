@@ -49,6 +49,7 @@
         "transfer-overrides.test.ts",
         "vfuncs-interfaces.test.ts",
         "vtable-handles.test.ts",
+        "wrapper-collection.test.ts",
         "wrapper-lifetime.test.ts"
     ],
     "upstreamSurface": [

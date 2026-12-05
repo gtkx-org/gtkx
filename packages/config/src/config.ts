@@ -309,6 +309,17 @@ type FutureOptions = {
      * @defaultValue `false`: the key keeps its value, and GTKX logs a warning in development
      */
     v3SettingWriteErrors?: boolean | undefined;
+    /**
+     * Whether the garbage collector frees the JavaScript object of a GObject that native code still holds, once
+     * JavaScript no longer references it and no JavaScript state is stored on it, as GJS does. The GObject gets a new
+     * JavaScript object when it reaches JavaScript again, so a `WeakMap`, `WeakSet`, `WeakRef` or
+     * `FinalizationRegistry` that held the old one no longer finds it. A JavaScript object stays while native code
+     * holds its GObject once it carries state: a property assigned to it, a signal handler connected through it, or
+     * the instance of a class passed to `registerClass`. A property added with `Object.defineProperty` does not count.
+     *
+     * @defaultValue `false`: every JavaScript object stays while native code holds its GObject
+     */
+    v3CollectWrappers?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -330,7 +341,7 @@ type ResolvedConfig = {
      */
     userEventSignals: Record<string, string[]>;
     /** The `future` flags, each resolved to whether it is on. */
-    future: { v3ControlledRestore: boolean; v3SettingWriteErrors: boolean };
+    future: { v3ControlledRestore: boolean; v3SettingWriteErrors: boolean; v3CollectWrappers: boolean };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
     /** GLib type names of the elements marked `isLazy`, whose GObject their parent container creates. */
@@ -441,6 +452,7 @@ const mcpSchema = z.strictObject({
 const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -588,6 +600,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
     future: {
         v3ControlledRestore: config.future?.v3ControlledRestore === true,
         v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
+        v3CollectWrappers: config.future?.v3CollectWrappers === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

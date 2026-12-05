@@ -12,6 +12,8 @@ const CONTROLLED_RESTORE_TESTS = [
     "tests/react/parent-owned.test.tsx",
 ];
 
+const COLLECT_WRAPPERS_TESTS = ["tests/react/tab-lifecycle.test.tsx", "tests/react/wrapper-collection.test.tsx"];
+
 const project = (name: string, include: string[], configFile?: string) =>
     mergeConfig(
         sourceResolveConfig,
@@ -36,6 +38,7 @@ export default defineConfig({
                 ["tests/react/settings.test.tsx"],
                 "gtkx.setting-write-errors.config.ts",
             ),
+            project("react-e2e-collect-wrappers", COLLECT_WRAPPERS_TESTS, "gtkx.collect-wrappers.config.ts"),
         ],
     },
 });

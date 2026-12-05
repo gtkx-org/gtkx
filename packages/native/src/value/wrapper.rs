@@ -24,6 +24,7 @@ pub struct WrapperHandle {
     napi_ref: Cell<sys::napi_ref>,
     generation: Cell<u64>,
     wrapper_strong: Cell<bool>,
+    is_retained: Cell<bool>,
     holds_toggle: Cell<bool>,
     notification_id: usize,
     handlers: RefCell<Vec<std::ffi::c_ulong>>,
@@ -142,9 +143,29 @@ pub(crate) unsafe fn is_collected(gobject: *mut glib::gobject_ffi::GObject) -> b
         .is_some_and(|handle| !unsafe { handle.as_ref() }.is_reachable())
 }
 
+/// Keeps the object's current wrapper alive for as long as native code references the object, as
+/// every wrapper JavaScript state is stored on must be. A wrapper installed without being retained
+/// is collected once JavaScript no longer references it.
+///
+/// # Safety
+///
+/// `gobject` must be live, on the thread `install` ran on.
+pub(crate) unsafe fn retain(gobject: *mut glib::gobject_ffi::GObject) {
+    let Some(handle) = (unsafe { handle_qdata(gobject) }) else {
+        return;
+    };
+    let handle = unsafe { handle.as_ref() };
+    if handle.is_retained.replace(true) || !handle.holds_toggle.get() {
+        return;
+    }
+    let strong = unsafe { borrow_object(gobject) }.ref_count() > 1;
+    apply_wrapper_level(handle, handle.napi_ref.get(), strong);
+}
+
 /// Records a signal handler connected through the object's current wrapper, so it is disconnected
-/// once that wrapper is collected, before the object is released. Handlers that are no longer
-/// connected are forgotten as the record grows.
+/// once that wrapper is collected, before the object is released, and retains the wrapper, whose
+/// JavaScript state holds the handler. Handlers that are no longer connected are forgotten as the
+/// record grows.
 ///
 /// # Safety
 ///
@@ -156,6 +177,7 @@ pub(crate) unsafe fn add_handler(
     let Some(handle) = (unsafe { handle_qdata(gobject) }) else {
         return;
     };
+    unsafe { retain(gobject) };
     let mut handlers = unsafe { handle.as_ref() }.handlers.borrow_mut();
     if handlers.len() == handlers.capacity() {
         handlers.retain(|&id| unsafe {
@@ -330,25 +352,31 @@ fn release_outgoing_ref(napi_ref: sys::napi_ref, was_strong: bool) {
     unsafe { sys::napi_reference_unref(node_env::env().raw(), napi_ref, &raw mut count) };
 }
 
+/// Installs `napi_ref`'s wrapper on `gobject`. A retained wrapper stays alive for as long as native
+/// code references the object; any other wrapper is collected once JavaScript no longer references
+/// it, until [`retain`] retains it.
+///
 /// # Safety
 ///
 /// `gobject` must be a non-null pointer to a live `GObject`, and the caller must hold a strong
 /// reference to it across the call, as `g_object_add_toggle_ref` requires. `napi_ref` must be a
 /// live reference created in the Node environment installed on the current thread, with one
-/// reference count handed over to the wrapper: the caller must not delete it, `schedule_cleanup`
-/// does. The call must happen on the thread the Node environment is installed on, since it stores a
-/// non-`Send` `Rc` in the object's qdata and registers a toggle reference whose notify callback
-/// resyncs against this thread.
+/// reference count handed over to the wrapper when `is_retained` and none otherwise: the caller
+/// must not delete it, `schedule_cleanup` does. The call must happen on the thread the Node
+/// environment is installed on, since it stores a non-`Send` `Rc` in the object's qdata and
+/// registers a toggle reference whose notify callback resyncs against this thread.
 pub unsafe fn install(
     gobject: *mut glib::gobject_ffi::GObject,
     napi_ref: sys::napi_ref,
+    is_retained: bool,
 ) -> (Rc<WrapperHandle>, u64) {
     if let Some(nn) = unsafe { handle_qdata(gobject) } {
         let handle = unsafe { nn.as_ref() };
         if handle.holds_toggle.get() {
             let generation = handle.generation.get() + 1;
             let outgoing = handle.napi_ref.replace(napi_ref);
-            let outgoing_was_strong = handle.wrapper_strong.replace(true);
+            let outgoing_was_strong = handle.wrapper_strong.replace(is_retained);
+            handle.is_retained.set(is_retained);
             handle.generation.set(generation);
             release_outgoing_ref(outgoing, outgoing_was_strong);
             unsafe { disconnect_handlers(gobject, handle) };
@@ -361,7 +389,8 @@ pub unsafe fn install(
     let handle = Rc::new(WrapperHandle {
         napi_ref: Cell::new(napi_ref),
         generation: Cell::new(1),
-        wrapper_strong: Cell::new(true),
+        wrapper_strong: Cell::new(is_retained),
+        is_retained: Cell::new(is_retained),
         holds_toggle: Cell::new(true),
         notification_id: register_toggle_owner(),
         handlers: RefCell::new(Vec::new()),
@@ -703,7 +732,7 @@ unsafe fn apply_toggle(gobject: *mut glib::gobject_ffi::GObject, strong: bool) {
     };
     let handle = unsafe { nn.as_ref() };
     let napi_ref = handle.napi_ref.get();
-    apply_wrapper_level(handle, napi_ref, strong);
+    apply_wrapper_level(handle, napi_ref, strong && handle.is_retained.get());
 }
 
 fn resync_wrapper_level(gobject_ptr: usize, notification_id: usize) {

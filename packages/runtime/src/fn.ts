@@ -10,7 +10,7 @@ import { boxedT, bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { LIB } from "./library.js";
 import { fromNative, toNative } from "./native-value.js";
-import { getHandle } from "./registry.js";
+import { getHandle, keepWrapper } from "./registry.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
 import { TYPE_INVALID } from "./type.js";
@@ -357,6 +357,7 @@ const bindCallbackOwner = (
         const owner = invoke(...inputs);
         if (typeof owner === "object" && owner !== null) {
             objectCallbacks.set(owner, handles);
+            keepWrapper(owner);
         }
         return owner;
     };

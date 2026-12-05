@@ -1,0 +1,120 @@
+import * as GObject from "@gtkx/gi/gobject";
+import { getHandle, registerClass, registerWrapperClass, t } from "@gtkx/runtime";
+import { installSignalDispatch } from "@gtkx/runtime/internal";
+import { resolveExecutable } from "@gtkx/utils";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll } from "vitest";
+import { didSettle } from "./memory.js";
+
+const directory = mkdtempSync(join(tmpdir(), "gtkx-wrapper-lifetime-"));
+const library = join(directory, "libgtkx-wrapper-lifetime.so");
+const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+    encoding: "utf8",
+})
+    .trim()
+    .split(/\s+/);
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-fsanitize=address",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "../fixtures/wrapper-lifetime.c"),
+    "-o",
+    library,
+    ...compileFlags,
+]);
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+class LifetimeProbe extends GObject.Object {
+    declare count: number;
+
+    vfuncProbe(): number {
+        return 0;
+    }
+}
+
+registerWrapperClass(LifetimeProbe, t.bind(library, "gtkx_lifetime_probe_get_type", [], t.biguint64)() as bigint, {
+    vfuncProbe: {
+        className: "LifetimeProbeClass",
+        vfuncName: "probe",
+        byteOffset: Number(t.bind(library, "gtkx_lifetime_probe_probe_offset", [], t.uint64)()),
+        argDescriptors: [t.object("borrowed")],
+        returnDescriptor: t.int32,
+    },
+});
+installSignalDispatch(LifetimeProbe, ["disposing"], {
+    callback: () =>
+        t.callback([t.object("borrowed"), t.void], t.void, {
+            hasDestroy: true,
+            destroyKind: "closureNotify",
+            hasUserData: true,
+            userDataIndex: 1,
+        }),
+    emit: () => undefined,
+});
+
+class ProbeImpl extends LifetimeProbe {
+    value = 7;
+
+    override vfuncProbe(): number {
+        return this.value;
+    }
+}
+
+registerClass(ProbeImpl, { typeName: `GtkxLifetimeProbeImpl${String(process.pid)}` });
+
+const newProbe = t.fn(library, "gtkx_lifetime_probe_new", {
+    args: [],
+    returns: t.object("full"),
+}) as () => LifetimeProbe;
+const probeId = t.bind(library, "gtkx_lifetime_probe_id", [t.object()], t.uint32);
+const probeCall = t.bind(library, "gtkx_lifetime_probe_call", [t.object()], t.int32);
+const probeEmit = t.bind(library, "gtkx_lifetime_probe_emit", [t.object()], t.void);
+const probeBump = t.bind(library, "gtkx_lifetime_probe_bump", [t.object()], t.void);
+const probeCount = t.bind(library, "gtkx_lifetime_probe_count", [t.object()], t.int32);
+const probeDisposals = t.bind(library, "gtkx_lifetime_probe_disposals", [t.uint32], t.uint32);
+const probeDisposedProbe = t.bind(library, "gtkx_lifetime_probe_disposed_probe", [t.uint32], t.int32);
+const probeWasFinalized = t.bind(library, "gtkx_lifetime_probe_was_finalized", [t.uint32], t.boolean);
+const hold = t.bind(library, "gtkx_lifetime_hold", [t.object()], t.void);
+const heldAt = t.fn(library, "gtkx_lifetime_held", { args: [{ type: t.uint32 }], returns: t.object("borrowed") }) as (
+    index: number,
+) => GObject.Object;
+const release = t.bind(library, "gtkx_lifetime_release", [], t.void);
+
+const getId = (object: GObject.Object): number => probeId(getHandle(object)) as number;
+const callProbe = (object: GObject.Object): number => probeCall(getHandle(object)) as number;
+const emitDisposing = (object: GObject.Object): void => {
+    probeEmit(getHandle(object));
+};
+const bump = (object: GObject.Object): void => {
+    probeBump(getHandle(object));
+};
+const countOf = (object: GObject.Object): number => probeCount(getHandle(object)) as number;
+const disposals = (id: number): number => probeDisposals(id) as number;
+const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
+const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
+const holdNatively = (object: GObject.Object): void => {
+    hold(getHandle(object));
+};
+
+export {
+    bump,
+    callProbe,
+    countOf,
+    disposals,
+    disposedProbe,
+    emitDisposing,
+    getId,
+    heldAt,
+    holdNatively,
+    isFinalized,
+    LifetimeProbe,
+    newProbe,
+    ProbeImpl,
+    release,
+};
