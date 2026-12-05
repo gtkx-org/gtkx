@@ -1,10 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import ts from "typescript";
 import type { OverrideSymbolEntry } from "./symbol-page.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
-import { renderOverrideExports } from "../store/gi/overrides.js";
-import { OVERRIDES_ROOT } from "../store/gi-store.js";
+import { barrelSource, overrideIndexPath } from "../store/gi-store.js";
 
 type OverrideExportKind = OverrideSymbolEntry["kind"];
 
@@ -19,19 +16,6 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
 
 const SIGNATURE_FORMAT = ts.TypeFormatFlags.NoTruncation;
 const GENERATED_BINDINGS_PREFIX = "@gtkx/gi/";
-
-const barrelPath = (namespace: GirNamespace): string => join(OVERRIDES_ROOT, namespaceDirectory(namespace), "index.ts");
-
-const barrelSource = (namespace: GirNamespace): string | undefined => {
-    const index = barrelPath(namespace);
-    const exports = renderOverrideExports(namespaceDirectory(namespace));
-
-    if (!existsSync(index) && exports.length === 0) {
-        return undefined;
-    }
-
-    return [existsSync(index) ? readFileSync(index, "utf8") : "", ...exports].join("\n");
-};
 
 const exportKind = (checker: ts.TypeChecker, symbol: ts.Symbol): OverrideExportKind | undefined => {
     if (symbol.flags & ts.SymbolFlags.TypeAlias) {
@@ -110,24 +94,19 @@ const moduleExports = (program: ts.Program, namespace: GirNamespace, fileName: s
 };
 
 /**
- * Reads what each namespace's `@gtkx/gi` module exports from its overrides: the override index and the override
- * modules the store re-exports. The generated bindings the overrides build on stay unresolved, whether or not a
- * project has generated them, so the result holds the names the overrides declare or take from `@gtkx/runtime`,
- * including the ones that replace a GIR symbol.
+ * Reads what each namespace's `@gtkx/gi` module exports from its overrides, compiling the module source the store
+ * writes. The generated bindings it builds on stay unresolved, whether or not a project has generated them, so the
+ * result holds the names the overrides declare or take from `@gtkx/runtime`, including the ones that replace a GIR
+ * symbol.
  */
 const overrideExports = (namespaces: GirNamespace[]): OverrideSymbolEntry[] => {
     const barrels = new Map(
-        namespaces.flatMap((namespace) => {
-            const source = barrelSource(namespace);
+        namespaces.map((namespace) => {
+            const directory = namespaceDirectory(namespace);
 
-            return source === undefined ? [] : [[barrelPath(namespace), { namespace, source }] as const];
+            return [overrideIndexPath(directory), { namespace, source: barrelSource(directory) }] as const;
         }),
     );
-
-    if (barrels.size === 0) {
-        return [];
-    }
-
     const host = ts.createCompilerHost(COMPILER_OPTIONS);
     const program = ts.createProgram({
         rootNames: [...barrels.keys()],
