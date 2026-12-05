@@ -18,4 +18,5 @@ export {
 export { createConfigLoader } from "./loader.ts";
 export { assertSupportedNodeVersion, DEFAULT_NODE_VERSION, MINIMUM_NODE_VERSION } from "./node-version.ts";
 export { resourceBasePath } from "./resource-base-path.ts";
+export { GTKX_ELEMENTS_VIRTUAL_ID } from "./virtual.ts";
 export { viteProjectRoot } from "./vite-root.ts";

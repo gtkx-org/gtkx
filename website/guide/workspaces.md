@@ -128,6 +128,8 @@ Build it with `tsc` into JavaScript and declarations. Start from a scaffolded ap
 
 `gtkx dev`, `gtkx build` and the Vitest plugin load an installed package that depends on `@gtkx/react` through Vite, so the app needs no extra configuration, and `gtkx build` bundles the package and lists it in `BUNDLED-NOTICES`. Publish the package with your package manager after building it, for example `npm publish`.
 
+A library whose registered classes take props through element behaviors exports those behaviors for each app to include, and names the same module in `elements.behaviors` of its own `gtkx.config.ts` for its tests. [Behaviors from a component library](/guide/jsx-elements#behaviors-from-a-component-library) shows both sides.
+
 Test the components with `@gtkx/testing` and the Vitest plugin, as in an app:
 
 ```ts [vitest.config.ts]

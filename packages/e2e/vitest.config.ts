@@ -14,7 +14,9 @@ const CONTROLLED_RESTORE_TESTS = [
 
 const COLLECT_WRAPPERS_TESTS = ["tests/react/tab-lifecycle.test.tsx", "tests/react/wrapper-collection.test.tsx"];
 
-const project = (name: string, include: string[], configFile?: string) =>
+const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
+
+const project = (name: string, include: string[], configFile?: string, exclude: string[] = []) =>
     mergeConfig(
         sourceResolveConfig,
         defineConfig({
@@ -22,6 +24,7 @@ const project = (name: string, include: string[], configFile?: string) =>
             test: {
                 name,
                 include,
+                exclude,
                 setupFiles: ["./tests/setup.ts"],
                 execArgv: ["--expose-gc"],
             },
@@ -31,7 +34,7 @@ const project = (name: string, include: string[], configFile?: string) =>
 export default defineConfig({
     test: {
         projects: [
-            project("react-e2e", ["tests/react/**/*.test.tsx"]),
+            project("react-e2e", ["tests/react/**/*.test.tsx"], undefined, [BEHAVIORS_MODULE_TEST]),
             project("react-e2e-controlled-restore", CONTROLLED_RESTORE_TESTS, "gtkx.controlled-restore.config.ts"),
             project(
                 "react-e2e-setting-write-errors",
@@ -39,6 +42,7 @@ export default defineConfig({
                 "gtkx.setting-write-errors.config.ts",
             ),
             project("react-e2e-collect-wrappers", COLLECT_WRAPPERS_TESTS, "gtkx.collect-wrappers.config.ts"),
+            project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
         ],
     },
 });

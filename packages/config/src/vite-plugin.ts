@@ -1,23 +1,36 @@
 /**
- * Vite plugin that serves the project's resolved `gtkx.config.ts` as `virtual:gtkx-config`.
+ * Vite plugin that serves the project's resolved `gtkx.config.ts` as `virtual:gtkx-config`, and the registration of
+ * the element behaviors it names as `virtual:gtkx-elements`.
  *
  * @packageDocumentation
  */
 import type { Plugin, UserConfig } from "vite";
 import { resolve } from "node:path";
 import { type ConfigLoader, createConfigLoader } from "./loader.ts";
-import { GTKX_CONFIG_VIRTUAL_ID, renderConfigModule, RESOLVED_GTKX_CONFIG_VIRTUAL_ID } from "./virtual.ts";
+import {
+    GTKX_CONFIG_VIRTUAL_ID,
+    GTKX_ELEMENTS_VIRTUAL_ID,
+    renderConfigModule,
+    renderElementsModule,
+    RESOLVED_GTKX_CONFIG_VIRTUAL_ID,
+    RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID,
+} from "./virtual.ts";
 import { viteProjectRoot } from "./vite-root.ts";
 
 type PluginState = {
     root: string;
 };
 
-const VIRTUAL_ID_RE = new RegExp(`^${GTKX_CONFIG_VIRTUAL_ID}$`);
-const RESOLVED_VIRTUAL_ID_RE = new RegExp(`^${RESOLVED_GTKX_CONFIG_VIRTUAL_ID}$`);
+const VIRTUAL_IDS: Record<string, string> = {
+    [GTKX_CONFIG_VIRTUAL_ID]: RESOLVED_GTKX_CONFIG_VIRTUAL_ID,
+    [GTKX_ELEMENTS_VIRTUAL_ID]: RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID,
+};
+const VIRTUAL_ID_RE = new RegExp(`^(${GTKX_CONFIG_VIRTUAL_ID}|${GTKX_ELEMENTS_VIRTUAL_ID})$`);
+const RESOLVED_VIRTUAL_ID_RE = new RegExp(
+    `^(${RESOLVED_GTKX_CONFIG_VIRTUAL_ID}|${RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID})$`,
+);
 
-const resolveVirtualId = (id: string): string | null =>
-    id === GTKX_CONFIG_VIRTUAL_ID ? RESOLVED_GTKX_CONFIG_VIRTUAL_ID : null;
+const resolveVirtualId = (id: string): string | null => VIRTUAL_IDS[id] ?? null;
 
 const loadVirtualModule = async (
     id: string,
@@ -25,6 +38,10 @@ const loadVirtualModule = async (
     state: PluginState,
     localeDir: string | null | undefined,
 ): Promise<string | undefined> => {
+    if (id === RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID) {
+        return renderElementsModule(await loadConfig.resolve(state.root));
+    }
+
     if (id !== RESOLVED_GTKX_CONFIG_VIRTUAL_ID) {
         return undefined;
     }
@@ -37,7 +54,9 @@ const loadVirtualModule = async (
 
 /**
  * Creates a Vite plugin serving `virtual:gtkx-config`, the module carrying the project's resolved
- * `gtkx.config.ts`.
+ * `gtkx.config.ts`, and `virtual:gtkx-elements`, which registers the element behaviors of the module that
+ * `elements.behaviors` names with `@gtkx/react`, and is empty when it names none. The code that starts an app or a
+ * test file imports `virtual:gtkx-elements` before any of the app's modules.
  */
 const createConfigPlugin = (options: {
     /** Name the plugin is registered under in Vite. */

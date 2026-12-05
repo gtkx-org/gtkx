@@ -195,4 +195,50 @@ const createPnpmWorkspace = (apps: Record<string, Record<string, unknown>>) => {
     };
 };
 
-export { createPnpmWorkspace, createProject, linkWorkspaceBindings };
+/**
+ * An app whose behaviors module takes its behavior from the module that defines the element and imports
+ * `@gtkx/react`, and whose entry imports that module before anything else. `report` is an expression for a
+ * function that receives the labels the behavior applied; the entry imports `writeFileSync` and `quit` for it.
+ */
+const writeBehaviorsApp = (project: ReturnType<typeof createProject>, report: string) => {
+    linkWorkspaceBindings(project.root);
+    project.write(
+        "src/plot.tsx",
+        `import * as Gtk from "@gtkx/gi/gtk";
+        import type { GtkDrawingAreaProps } from "@gtkx/jsx/gtk";
+        import { createElementComponent } from "@gtkx/react";
+        import { defineBehavior, defineElements } from "@gtkx/react/config";
+        import { registerClass } from "@gtkx/runtime";
+        class PlotBase extends Gtk.DrawingArea {
+            labels: string[] = [];
+        }
+        const Plot = registerClass(PlotBase, { typeName: "ExamplePlot" });
+        type PlotProps = GtkDrawingAreaProps<InstanceType<typeof Plot>> & { labels?: string[] };
+        export const PlotElement = createElementComponent<PlotProps>("ExamplePlot", Plot);
+        const labels = defineBehavior<InstanceType<typeof Plot>, PlotProps>({
+            update: (plot, _prev, next) => {
+                plot.labels = next.labels ?? [];
+                return ["labels"];
+            },
+        });
+        export const plotElements = defineElements({ ExamplePlot: { behaviors: [labels] } });`,
+    );
+    project.write("src/elements.ts", 'export { plotElements as default } from "./plot.tsx";');
+    project.write(
+        "src/index.tsx",
+        `import { PlotElement } from "./plot.tsx";
+        import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+        import { createRoot, quit } from "@gtkx/react";
+        import { writeFileSync } from "node:fs";
+        const report: (labels: string) => void = ${report};
+        createRoot().render(
+            <AdwApplication applicationId="org.gtkx.example">
+                <AdwApplicationWindow>
+                    <PlotElement labels={["Mon", "Tue"]} ref={(plot) => void (plot && report(plot.labels.join(",")))} />
+                </AdwApplicationWindow>
+            </AdwApplication>
+        );`,
+    );
+};
+
+export { createPnpmWorkspace, createProject, linkWorkspaceBindings, writeBehaviorsApp };
