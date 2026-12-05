@@ -143,10 +143,10 @@ function useWordsFileDialog(
             if (!isCancellation(error)) {
                 onError(errorMessage(error));
             }
-        } finally {
-            setIsOpening(false);
-            cancellable.renew();
         }
+
+        setIsOpening(false);
+        cancellable.renew();
     };
 
     return {

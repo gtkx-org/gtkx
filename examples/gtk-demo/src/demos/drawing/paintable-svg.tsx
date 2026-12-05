@@ -121,10 +121,10 @@ function PaintableSvgProvider({ window, children }: DemoProviderProps) {
             if (!isCancellation(error_)) {
                 setError(errorMessage(error_));
             }
-        } finally {
-            setIsOpening(false);
-            cancellable.renew();
         }
+
+        setIsOpening(false);
+        cancellable.renew();
     };
 
     const value = {

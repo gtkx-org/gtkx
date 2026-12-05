@@ -252,10 +252,12 @@ function createRotationTransform(item: CanvasItem): Gsk.Transform | undefined {
 
 const createContentProvider = (itemId: string) => Gdk.ContentProvider.newForValue(itemId);
 
+const colorStyle = (color: string) => css`
+    background-color: ${color};
+`;
+
 function ColorSwatch({ color }: { color: string }) {
-    const dynamicStyle = css`
-        background-color: ${color};
-    `;
+    const dynamicStyle = colorStyle(color);
 
     const createColorProvider = () => {
         const rgba = new Gdk.RGBA();

@@ -67,6 +67,9 @@ const isCancellation = (error: unknown) =>
     Gtk.DialogError.isDismissal(error) ||
     (error instanceof Gio.IOErrorEnum && error.code === Gio.IOErrorEnum.CANCELLED);
 
+const failureMessage = (action: string, error: unknown) =>
+    `Unable to ${action} avatar: ${error instanceof Error ? error.message : String(error)}`;
+
 const AvatarPage = () => {
     const window = useParentWindow();
     const { notify } = useDemo();
@@ -94,7 +97,7 @@ const AvatarPage = () => {
             setFilename(info.getDisplayName());
         } catch (error) {
             if (!isCancellation(error)) {
-                notify(`Unable to open avatar: ${error instanceof Error ? error.message : String(error)}`);
+                notify(failureMessage("open", error));
             }
         }
     };
@@ -105,7 +108,10 @@ const AvatarPage = () => {
         dialog.setInitialName("avatar.png");
         try {
             const file = await dialog.save(window, cancellable);
-            if (cancellable.isCancelled() || !avatar) {
+            if (cancellable.isCancelled()) {
+                return;
+            }
+            if (!avatar) {
                 return;
             }
             const path = file.getPath();
@@ -118,7 +124,7 @@ const AvatarPage = () => {
             }
         } catch (error) {
             if (!isCancellation(error)) {
-                notify(`Unable to save avatar: ${error instanceof Error ? error.message : String(error)}`);
+                notify(failureMessage("save", error));
             }
         }
     };

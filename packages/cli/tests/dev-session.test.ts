@@ -428,15 +428,38 @@ describe("gtkx dev sessions", () => {
         }
     });
 
-    it("reports each function the React Compiler skips once in development and production builds", async () => {
+    it("reports each function the React Compiler skips once, at its line, in development and production builds", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
             readyPath,
             `import { GtkLabel } from "@gtkx/jsx/gtk";
-            export const Content = () => <GtkLabel label={String(0n)} />;`,
+            export const Content = () => <GtkLabel label={String(0n)} />;
+            export const Caption = ({ text }: { text: string }) => <GtkLabel label={text} />;`,
         );
+        project.write(
+            "src/index.tsx",
+            [
+                `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";`,
+                `import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";`,
+                `import { createRoot } from "@gtkx/react";`,
+                `import { writeFileSync } from "node:fs";`,
+                `import { useEffect } from "react";`,
+                `import { Content } from "./content.tsx";`,
+                `const Ready = () => {`,
+                `    useEffect(() => writeFileSync(${JSON.stringify(readyPath)}, "ready"), []);`,
+                `    return <GtkLabel label={String(1n)} />;`,
+                `};`,
+                `createRoot().render(`,
+                `    <AdwApplication applicationId="org.gtkx.example">`,
+                `        <AdwApplicationWindow><GtkBox><Ready /><Content /></GtkBox></AdwApplicationWindow>`,
+                `    </AdwApplication>,`,
+                `);`,
+            ].join("\n"),
+        );
+        project.write("po/LINGUAS", "fr\n");
+        project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
         const reports = (output: string, location: string) =>
             output.split("\n").filter((line) => line.includes(location));
         const session = spawn(
@@ -455,15 +478,15 @@ describe("gtkx dev sessions", () => {
         const stop = stopWhenTestEnds(session);
         try {
             await expect.poll(() => existsSync(readyPath)).toBe(true);
-            await expect.poll(() => reports(output, "src/content.tsx:2")).toHaveLength(1);
-            expect(reports(output, "src/index.tsx:")).toHaveLength(0);
+            await expect.poll(() => reports(output, "src/content.tsx:")).toEqual([expect.stringContaining(":2")]);
+            await expect.poll(() => reports(output, "src/index.tsx:")).toEqual([expect.stringContaining(":7")]);
         } finally {
             await stop();
         }
 
         const buildOutput = await invoke(["build", "--cwd", project.root]);
-        expect(reports(buildOutput, "src/content.tsx:2")).toHaveLength(1);
-        expect(reports(buildOutput, "src/index.tsx:")).toHaveLength(0);
+        expect(reports(buildOutput, "src/content.tsx:")).toEqual([expect.stringContaining(":2")]);
+        expect(reports(buildOutput, "src/index.tsx:")).toEqual([expect.stringContaining(":7")]);
     });
 
     it("tells MCP clients which error stopped the application", async () => {
