@@ -90,7 +90,9 @@ const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindF
  *
  * GSettings binds a key only to a property of a matching type: `b` to a boolean; `n`, `q`, `i`, `u`, `x`, `t`, `h`
  * or `d` to an integer or a double; `y` to a char; `s`, `ay`, `o` or `g` to a string; `as` to a string array; `s` to
- * an enum; and `as` to a flags type. It binds no key to a float property. `tsc` rejects the pairs it can tell apart.
+ * an enum; and `as` to a flags type. It binds no key to a float property. `tsc` rejects the pairs it can tell apart,
+ * but not a float property from a double one; for a float property, read the key with `useSetting` and pass the value
+ * as the prop.
  *
  * @throws When no `SettingsProvider` for the schema is rendered above, the object has no such property, or GSettings
  * cannot bind the key to the property's type.

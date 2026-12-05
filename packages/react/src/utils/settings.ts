@@ -63,8 +63,24 @@ type SettingKind<V> = [V] extends [boolean]
 
 /**
  * A schema whose every key `P` of `T` holds a value of type `T[P]`, for a component that is given the key, such as
- * `SettingsSchemaOf<Record<P, boolean>>` for a row that renders any boolean key `P`. `tsc` checks the kind of the key
- * a schema declares for a boolean, number, bigint, string or string array value.
+ * `SettingsSchemaOf<Record<P, boolean>>` for a row that renders any boolean key `P`. `useSetting` inside the component
+ * reads and writes `T[P]`. A schema import and a hand-written object both match. `tsc` rejects a key the schema
+ * declares with another kind, for a boolean, number, bigint, string or string array value.
+ *
+ * @example
+ * ```tsx
+ * type SwitchSettingProps<P extends string> = {
+ *     schema: SettingsSchemaOf<Record<P, boolean>>;
+ *     settingKey: P;
+ *     title: string;
+ * };
+ *
+ * const SwitchSetting = <P extends string>({ schema, settingKey, title }: SwitchSettingProps<P>) => {
+ *     const [active, setActive] = useSetting(schema, settingKey);
+ *
+ *     return <AdwSwitchRow title={title} active={active} onNotifyActive={setActive} />;
+ * };
+ * ```
  */
 type SettingsSchemaOf<T extends object> = SettingsSchema<
     NoInfer<{ [P in keyof T & string]: SettingKind<T[P & keyof T]> }>

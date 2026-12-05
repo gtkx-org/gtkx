@@ -90,7 +90,6 @@ export default defineConfig({
 ```
 
 - **`v3ControlledRestore`**: keeps props that hold state the user edits at the value the app renders, as React DOM does for a controlled input. See [Controlled Props](/guide/controlled-props).
-- **`v3SettingWriteErrors`**: makes the setter `useSetting` returns throw when GSettings refuses the value. See [Settings](/guide/settings#reading-and-writing-a-key).
 
 ## Generated bindings
 

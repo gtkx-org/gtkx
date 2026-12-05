@@ -91,29 +91,6 @@ export const DarkStyleRow = () => {
 
 `scheme` is `"default" | "light" | "dark"`, from the key's `<choices>`, which the schema's [`values`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) also lists at runtime. Other keys read as their unpacked GVariant type, such as a `number` for `i` and a `bigint` for `x`, and a key declared with `enum` or `flags` reads as a number. A key the schema does not declare fails `tsc`, and so does a value of the wrong type.
 
-The setter keeps its identity across renders, as a `useState` setter does, so an effect can list it. GSettings refuses a value outside the key's `<range>` or `<choices>`, and any write to a key that is not writable, such as one an administrator locked. The key then keeps its value, and GTKX logs a warning in development. GTKX 3 will make the setter throw instead; set [`future.v3SettingWriteErrors`](/guide/configuration-and-codegen#future-flags) to get that now.
-
-A component that renders any key of one type, such as a switch row for every boolean key, takes the schema as a [`SettingsSchemaOf`](/reference/@gtkx/react/index/type-aliases/SettingsSchemaOf) of the value type at its key:
-
-```tsx [src/components/switch-setting.tsx]
-import { AdwSwitchRow } from "@gtkx/jsx/adw";
-import { type SettingsSchemaOf, useSetting } from "@gtkx/react";
-
-type SwitchSettingProps<P extends string> = {
-    schema: SettingsSchemaOf<Record<P, boolean>>;
-    settingKey: P;
-    title: string;
-};
-
-export const SwitchSetting = <P extends string>({ schema, settingKey, title }: SwitchSettingProps<P>) => {
-    const [active, setActive] = useSetting(schema, settingKey);
-
-    return <AdwSwitchRow title={title} active={active} onNotifyActive={setActive} />;
-};
-```
-
-A schema import and a [system schema](#system-schemas) described by hand can both be passed. `tsc` rejects a key the schema declares with another type, for a boolean, number, bigint, string or string array value.
-
 ## Binding a key to a property
 
 `useBindSetting` keeps a key and an object's property in step, both ways by default, with no React state between them. Use it for values the widget owns, such as a window's size:
@@ -145,8 +122,6 @@ export const Window = () => {
 ```
 
 `flags` takes [`Gio.SettingsBindFlags`](https://docs.gtk.org/gio/flags.SettingsBindFlags.html), such as `GET` to only read the key.
-
-GSettings binds a key only to a property of a matching type: `b` to a boolean; `n`, `q`, `i`, `u`, `x`, `t`, `h` or `d` to an integer or a double; `y` to a char; `s`, `ay`, `o` or `g` to a string; `as` to a string array; `s` to an enum; and `as` to a flags type. It binds no key to a float property, such as a label's `xalign`. `useBindSetting` throws for a pair it refuses, and for a property the object does not have. `tsc` rejects the pairs it can tell apart, but it cannot tell a float from a double. For a float property, read the key with `useSetting` and pass the value as the prop instead.
 
 ## System schemas
 

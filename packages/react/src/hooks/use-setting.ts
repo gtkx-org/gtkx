@@ -11,9 +11,9 @@ import {
 } from "../utils/settings.js";
 
 /**
- * Reads and writes a key of a schema typed by the values its keys hold, such as the
- * `SettingsSchemaOf<Record<P, boolean>>` a component that renders any boolean key `P` is given, re-rendering when the
- * stored value changes. The instance comes from the nearest `SettingsProvider` rendered above for the same schema.
+ * Reads and writes a key of a {@link SettingsSchemaOf} schema, such as the one a component that renders any boolean
+ * key is given, re-rendering when the stored value changes. The instance comes from the nearest `SettingsProvider`
+ * rendered above for the same schema.
  *
  * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
  * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX
