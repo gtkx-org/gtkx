@@ -19,6 +19,8 @@ typedef struct {
     GObjectClass parent_class;
 } GtkxCallbackObjectClass;
 
+typedef void (*GtkxObjectVisitor)(GtkxCallbackObject **object);
+
 static guint next_id;
 static GHashTable *finalized;
 static GtkxCallbackObject *held;
@@ -238,6 +240,16 @@ gint gtkx_callback_object_invoke_held(gint value)
     return held == NULL ? -1 : gtkx_callback_object_invoke(held, value);
 }
 
+guint gtkx_callback_object_held_id(void)
+{
+    return held == NULL ? 0 : held->id;
+}
+
+void gtkx_callback_object_visit_held(GtkxObjectVisitor visit)
+{
+    visit(&held);
+}
+
 typedef struct {
     gint ref_count;
     gint value;
@@ -245,7 +257,10 @@ typedef struct {
 
 typedef void (*GtkxSharedBoxCallback)(GtkxSharedBox *box);
 
+typedef gboolean (*GtkxSharedBoxVisitor)(GtkxSharedBox **box, guint index);
+
 static guint shared_boxes_alive;
+static GtkxSharedBox *shared_box_list[3];
 
 static GtkxSharedBox *gtkx_shared_box_ref(GtkxSharedBox *self)
 {
@@ -263,14 +278,21 @@ static void gtkx_shared_box_unref(GtkxSharedBox *self)
 
 G_DEFINE_BOXED_TYPE(GtkxSharedBox, gtkx_shared_box, gtkx_shared_box_ref, gtkx_shared_box_unref)
 
-gint gtkx_shared_box_lend(GtkxSharedBoxCallback callback, gint value)
+GtkxSharedBox *gtkx_shared_box_new(gint value)
 {
     GtkxSharedBox *box = g_new0(GtkxSharedBox, 1);
-    gint kept;
 
     box->ref_count = 1;
     box->value = value;
     shared_boxes_alive++;
+    return box;
+}
+
+gint gtkx_shared_box_lend(GtkxSharedBoxCallback callback, gint value)
+{
+    GtkxSharedBox *box = gtkx_shared_box_new(value);
+    gint kept;
+
     callback(box);
     kept = box->ref_count - 1;
     box->value = -value;
@@ -286,4 +308,37 @@ gint gtkx_shared_box_value(GtkxSharedBox *box)
 guint gtkx_shared_boxes_alive(void)
 {
     return shared_boxes_alive;
+}
+
+void gtkx_shared_box_list_fill(void)
+{
+    for (guint index = 0; index < G_N_ELEMENTS(shared_box_list); index++) {
+        shared_box_list[index] = gtkx_shared_box_new((gint)index);
+    }
+}
+
+void gtkx_shared_box_list_visit(GtkxSharedBoxVisitor visit)
+{
+    for (guint index = 0; index < G_N_ELEMENTS(shared_box_list); index++) {
+        if (shared_box_list[index] != NULL && !visit(&shared_box_list[index], index)) {
+            return;
+        }
+    }
+}
+
+gint gtkx_shared_box_list_value(guint index)
+{
+    return shared_box_list[index] == NULL ? -1 : shared_box_list[index]->value;
+}
+
+gint gtkx_shared_box_list_ref_count(guint index)
+{
+    return shared_box_list[index] == NULL ? 0 : shared_box_list[index]->ref_count;
+}
+
+void gtkx_shared_box_list_clear(void)
+{
+    for (guint index = 0; index < G_N_ELEMENTS(shared_box_list); index++) {
+        g_clear_pointer(&shared_box_list[index], gtkx_shared_box_unref);
+    }
 }

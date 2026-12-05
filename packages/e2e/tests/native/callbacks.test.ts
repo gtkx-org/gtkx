@@ -320,16 +320,17 @@ test("an owned gerror stays readable after the callback returns", async () => {
     await drainGC();
 });
 
-test("a gerror only lent to a callback is revoked when the callback returns", () => {
+test("a gerror lent to a callback stays readable after the callback returns", async () => {
     const holder: Holder<GLib.Error> = { value: null };
     Regress.testGerrorCallback((error) => {
         holder.value = error;
-        expect(error.code).toBe(Gio.IOErrorEnum.NOT_SUPPORTED);
     });
 
-    const escaped = held(holder);
-    expect(() => escaped.code).toThrow();
-    expect(() => escaped.message).toThrow();
+    const kept = held(holder);
+    expect(kept.code).toBe(Gio.IOErrorEnum.NOT_SUPPORTED);
+    expect(kept.matches(Gio.ioErrorQuark(), Gio.IOErrorEnum.NOT_SUPPORTED)).toBe(true);
+    holder.value = null;
+    await drainGC();
 });
 
 test("callback return values and out parameters come back from the call", () => {

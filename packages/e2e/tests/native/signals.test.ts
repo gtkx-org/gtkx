@@ -1,3 +1,5 @@
+import type * as GLib from "@gtkx/gi/glib";
+
 import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
@@ -13,7 +15,7 @@ import {
 } from "@gtkx/runtime";
 
 import { expect, test } from "vitest";
-import { didSettle } from "./helpers/memory.js";
+import { didSettle, drainGC } from "./helpers/memory.js";
 
 const suffix = String(process.pid);
 
@@ -455,21 +457,19 @@ test("a transfer full object signal argument keeps its reference across emission
     expect(seen).toEqual([5, 5]);
 });
 
-test("the gerror signal argument decodes and accepts null", () => {
+test("the gerror signal argument decodes, accepts null and outlives the handler", async () => {
     const obj = new Regress.TestObj({});
-    const errors: (string | null)[] = [];
+    const errors: (GLib.Error | null)[] = [];
     obj.connect("sig-with-gerror", (error) => {
-        errors.push(error === null ? null : error.message);
+        errors.push(error);
     });
 
     obj.emitSigWithError();
-    expect(errors).toEqual(["Something failed"]);
-
     obj.emitSigWithNullError();
-    expect(errors).toEqual(["Something failed", null]);
-
     obj.emit("sig-with-gerror", null);
-    expect(errors).toEqual(["Something failed", null, null]);
+    expect(errors.map((error) => error?.message ?? null)).toEqual(["Something failed", null, null]);
+    errors.length = 0;
+    await drainGC();
 });
 
 test("the static scope boxed signal argument decodes to its wrapper", () => {

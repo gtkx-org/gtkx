@@ -25,9 +25,10 @@ pub enum BoxedTypeSource {
 pub enum Lending {
     /// The callback borrows the caller's instance until it returns.
     Borrow,
-    /// Copying takes another reference to the same instance, so the callback keeps that
-    /// reference and the value outlives the call.
-    Reference,
+    /// The callback receives a copy of its own, which outlives the call. Copying a
+    /// reference-counted record takes another reference to the same instance, and a `GError`,
+    /// which callbacks read but never write through, is duplicated, as GJS does.
+    Copy,
 }
 
 #[derive(Debug, Clone)]
@@ -293,7 +294,7 @@ impl Decoder for BoxedCodec {
             return unsafe { self.read_value(env, ptr, context, transfer) };
         }
 
-        if self.lending == Lending::Reference && !self.caller_allocated {
+        if self.lending == Lending::Copy && !self.caller_allocated {
             return unsafe { self.read_value(env, ptr, context, transfer) };
         }
 
