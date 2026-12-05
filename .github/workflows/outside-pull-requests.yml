@@ -1,6 +1,8 @@
 name: Outside pull requests
 
 on:
+  pull_request_target:
+    types: [opened]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
