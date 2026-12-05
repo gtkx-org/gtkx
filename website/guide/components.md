@@ -71,7 +71,7 @@ A row's content is not the row a screen reader announces: GTK names a list row o
 
 ### ColumnView
 
-`ColumnView<T, S>` renders a multi-column table. Columns come from the `columns` prop, each one requiring `id`, `title`, and `renderCell`. Sorting is controlled: `onSortChanged` reports the header click, and the caller sorts `items` before passing them in.
+`ColumnView<T, S>` renders a multi-column table. Columns come from the `columns` prop, each one requiring `id`, `title`, and `renderCell`. Sorting is controlled: `onSortChanged` reports the header click, and you sort `items` before passing them in.
 
 <<< @/figures/guide/components-column-view.tsx [src/employee-table.tsx]
 

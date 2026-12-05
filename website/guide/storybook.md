@@ -102,7 +102,7 @@ Pass shared preview configuration as the second argument to `composeStories`. Re
 
 <span id="lifecycle-and-compatibility"></span>Switching stories unmounts the previous preview, including its windows and dialogs.
 
-Content stories render inside the explorer window and receive its application and parent-window contexts. They get a margin; set Storybook's [`layout`](https://storybook.js.org/docs/configure/story-layout) parameter to `"centered"` or `"fullscreen"` to center the story or drop the margin. A story owning a separate window sets `parameters: { gtkx: { preview: "window" } }`.
+Content stories render inside the explorer window and receive its application and parent-window contexts. They get a margin; set Storybook's [`layout`](https://storybook.js.org/docs/configure/story-layout) parameter to `"centered"` or `"fullscreen"` to center the story or drop the margin. A story owning a separate window should set `parameters: { gtkx: { preview: "window" } }`.
 
 A content story whose component has its own header bar shows the explorer's window controls in it, and its close button closes the explorer. Pass `showStartTitleButtons` and `showEndTitleButtons` through to the header bar and set them to `false` in the story's `args`, or render the whole window in a `preview: "window"` story.
 

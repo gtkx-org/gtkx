@@ -183,7 +183,7 @@ it("restores the saved feeds", async () => {
 });
 ```
 
-The entry point does the same with `createRoot().render(<App state={loadState()} />)`.
+Do the same in the entry point with `createRoot().render(<App state={loadState()} />)`.
 
 ## Updating
 

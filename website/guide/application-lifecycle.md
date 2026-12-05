@@ -135,7 +135,7 @@ Removing the last `GLibUnix.signalAdd` source for a signal, for example on unmou
 
 ## Command-line apps
 
-With `Gio.ApplicationFlags.HANDLES_COMMAND_LINE`, every launch's arguments reach the primary instance through the [`command-line`](https://docs.gtk.org/gio/signal.Application.command-line.html) signal instead of `activate`, including the first launch. GTKX renders the application's children once the application is activated or opened, so the handler calls `application.activate()` to show the window.
+With `Gio.ApplicationFlags.HANDLES_COMMAND_LINE`, every launch's arguments reach the primary instance through the [`command-line`](https://docs.gtk.org/gio/signal.Application.command-line.html) signal instead of `activate`, including the first launch. GTKX renders the application's children once the application is activated or opened, so the handler must call `application.activate()` to show the window.
 
 A second launch waits for the primary instance's reply. GLib sends it when the `Gio.ApplicationCommandLine` is finalized or its [`done()`](https://docs.gtk.org/gio/method.ApplicationCommandLine.done.html) method is called. GTKX finalizes it only after JavaScript garbage-collects the wrapper, so without `done()` the second launch can wait for minutes. Set the exit status before calling `done()`, because `done()` freezes it before GLib applies the handler's return value:
 
@@ -164,7 +164,7 @@ export const App = () => (
 );
 ```
 
-A handler that answers after asynchronous work calls `setExitStatus` and `done()` when that work completes.
+A handler that answers after asynchronous work should call `setExitStatus` and `done()` when that work completes.
 
 The `mainOptions` prop declares the options the application accepts. GLib parses them in the launching process and lists them in `--help`. The `onHandleLocalOptions` handler reads them there, before the launch reaches the primary instance, and returns `-1` to continue the launch or an exit status to end it. With `HANDLES_COMMAND_LINE`, the `command-line` handler reads them from `commandLine.getOptionsDict()`. The list can't change once the application has started, and a render with a different list throws, so define it outside the component:
 
@@ -197,13 +197,13 @@ export const App = () => (
 );
 ```
 
-An option that takes a value sets `arg`, such as `GLib.OptionArg.STRING`, and names the value in `--help` with `argDescription`. Read it with `options.lookupValue("name", null)?.getString()[0]`. GLib's [`add_main_option_entries`](https://docs.gtk.org/gio/method.Application.add_main_option_entries.html) documents the option fields and when each handler sees them.
+For an option that takes a value, set `arg`, such as `GLib.OptionArg.STRING`, and name the value in `--help` with `argDescription`. Read it with `options.lookupValue("name", null)?.getString()[0]`. GLib's [`add_main_option_entries`](https://docs.gtk.org/gio/method.Application.add_main_option_entries.html) documents the option fields and when each handler sees them.
 
 `gtkx dev` passes the application's arguments after `--`, as [Application arguments](/guide/cli#application-arguments) describes, and even `--help` needs a display; see [No display connection](/guide/troubleshooting#no-display-connection).
 
 ## Running without React
 
-An app that uses the generated bindings without React constructs its application and runs it with `runAsync()`, as a GJS app calls `run()`:
+In an app that uses the generated bindings without React, construct the application and run it with `runAsync()`, as a GJS app calls `run()`:
 
 ```ts [src/index.ts]
 import * as Gtk from "@gtkx/gi/gtk";

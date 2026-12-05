@@ -63,7 +63,7 @@ export const App = () => (
 );
 ```
 
-`useSetting` and `useBindSetting` find the instance by the schema they are given, and throw when no provider for that schema is rendered above them. An app that reads several schemas, or several paths of a relocatable one, nests a provider for each.
+`useSetting` and `useBindSetting` find the instance by the schema they are given, and throw when no provider for that schema is rendered above them. If your app reads several schemas, or several paths of a relocatable one, nest a provider for each.
 
 The provider's `ref` receives the instance, for calls the hooks do not cover, such as `reset` and `createAction`. Changing `schema` to another id or path creates another instance and remounts the children.
 

@@ -210,7 +210,7 @@ export const App = () => {
     <figcaption>Captured from the sample above. The navigator draws the header bar and its title from the screen options.</figcaption>
 </figure>
 
-Each screen renders one root widget; wrap several widgets in a container such as `GtkBox`.
+Each screen should render one root widget; wrap several widgets in a container such as `GtkBox`.
 
 The stack uses React Navigation's routing behavior. See the [navigation API](https://reactnavigation.org/docs/navigation-object/) for route identity and action behavior.
 
@@ -438,7 +438,7 @@ Route parameters and actions follow React Navigation's [nesting rules](https://r
 
 Import React Navigation's hooks, such as [`useFocusEffect`](https://reactnavigation.org/docs/use-focus-effect/) and [`useNavigation`](https://reactnavigation.org/docs/use-navigation/), from `@gtkx/navigation`.
 
-`useNavigationState` works only inside a navigator. A component outside the navigators, such as one that renders window actions, reads the state with `useRootNavigationState`, which takes the container's ref and a selector and returns `undefined` until the container is ready:
+`useNavigationState` works only inside a navigator. In a component outside the navigators, such as one that renders window actions, read the state with `useRootNavigationState`, which takes the container's ref and a selector and returns `undefined` until the container is ready:
 
 ```tsx
 import { createNavigationContainerRef, useRootNavigationState } from "@gtkx/navigation";
