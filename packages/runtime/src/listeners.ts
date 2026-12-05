@@ -8,7 +8,7 @@ import {
 
 /**
  * Connects a handler to a signal and tracks it so it can later be removed with
- * {@link offSignal}.
+ * {@link offSignal}. The handler is disconnected once the object's JavaScript object is garbage-collected.
  *
  * @param instance The object emitting the signal.
  * @param signal The signal name to connect to.

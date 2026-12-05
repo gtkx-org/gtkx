@@ -26,6 +26,7 @@ pub struct WrapperHandle {
     wrapper_strong: Cell<bool>,
     holds_toggle: Cell<bool>,
     notification_id: usize,
+    handlers: RefCell<Vec<std::ffi::c_ulong>>,
 }
 
 struct WrapperBorrow {
@@ -128,6 +129,55 @@ unsafe fn handle_qdata(
     gobject: *mut glib::gobject_ffi::GObject,
 ) -> Option<NonNull<Rc<WrapperHandle>>> {
     unsafe { borrow_object(gobject).qdata::<Rc<WrapperHandle>>(quark()) }
+}
+
+/// Whether `gobject` had a JavaScript wrapper that was garbage-collected and whose cleanup has not
+/// finished, including while that cleanup disposes the object.
+///
+/// # Safety
+///
+/// `gobject` must be live, on the thread `install` ran on.
+pub(crate) unsafe fn is_collected(gobject: *mut glib::gobject_ffi::GObject) -> bool {
+    unsafe { handle_qdata(gobject) }
+        .is_some_and(|handle| !unsafe { handle.as_ref() }.is_reachable())
+}
+
+/// Records a signal handler connected through the object's current wrapper, so it is disconnected
+/// once that wrapper is collected, before the object is released. Handlers that are no longer
+/// connected are forgotten as the record grows.
+///
+/// # Safety
+///
+/// `gobject` must be live, on the thread `install` ran on.
+pub(crate) unsafe fn add_handler(
+    gobject: *mut glib::gobject_ffi::GObject,
+    handler: std::ffi::c_ulong,
+) {
+    let Some(handle) = (unsafe { handle_qdata(gobject) }) else {
+        return;
+    };
+    let mut handlers = unsafe { handle.as_ref() }.handlers.borrow_mut();
+    if handlers.len() == handlers.capacity() {
+        handlers.retain(|&id| unsafe {
+            glib::gobject_ffi::g_signal_handler_is_connected(gobject, id) != 0
+        });
+    }
+    handlers.push(handler);
+}
+
+/// Disconnects the signal handlers connected through the wrapper `handle` describes.
+///
+/// # Safety
+///
+/// `gobject` must be live, on the thread `install` ran on.
+unsafe fn disconnect_handlers(gobject: *mut glib::gobject_ffi::GObject, handle: &WrapperHandle) {
+    for handler in handle.handlers.take() {
+        unsafe {
+            if glib::gobject_ffi::g_signal_handler_is_connected(gobject, handler) != 0 {
+                glib::gobject_ffi::g_signal_handler_disconnect(gobject, handler);
+            }
+        }
+    }
 }
 
 pub(crate) unsafe fn active_identity(gobject: *mut glib::gobject_ffi::GObject) -> Option<usize> {
@@ -301,6 +351,7 @@ pub unsafe fn install(
             let outgoing_was_strong = handle.wrapper_strong.replace(true);
             handle.generation.set(generation);
             release_outgoing_ref(outgoing, outgoing_was_strong);
+            unsafe { disconnect_handlers(gobject, handle) };
             return (Rc::clone(handle), generation);
         }
         unsafe {
@@ -313,6 +364,7 @@ pub unsafe fn install(
         wrapper_strong: Cell::new(true),
         holds_toggle: Cell::new(true),
         notification_id: register_toggle_owner(),
+        handlers: RefCell::new(Vec::new()),
     });
     unsafe {
         borrow_object(gobject).set_qdata::<Rc<WrapperHandle>>(quark(), Rc::clone(&handle));
@@ -364,6 +416,7 @@ pub unsafe fn schedule_cleanup(
             return;
         }
         handle.generation.set(0);
+        handle.holds_toggle.set(false);
         TOGGLE_OWNERS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -371,10 +424,9 @@ pub unsafe fn schedule_cleanup(
         LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
             live.remove(&(gobject as usize));
         });
-        unsafe {
-            drop(borrow_object(gobject).steal_qdata::<Rc<WrapperHandle>>(quark()));
-        }
+        unsafe { disconnect_handlers(gobject, &handle) };
         let borrowed = unsafe { borrow_object(gobject) };
+        let finalized = crate::handle::finalization_flag(&borrowed);
         let doomed_surface = surface::awaits_destroy(&borrowed).then(|| (*borrowed).clone());
         unsafe {
             glib::gobject_ffi::g_object_remove_toggle_ref(
@@ -383,10 +435,30 @@ pub unsafe fn schedule_cleanup(
                 toggle_data(&handle),
             );
         }
+        if !finalized.load(Ordering::Acquire) {
+            unsafe { forget_handle(gobject, &handle) };
+        }
         if let Some(object) = doomed_surface {
             surface::release(object);
         }
     });
+}
+
+/// Removes `handle` from the object it describes, unless a newer wrapper replaced it meanwhile.
+/// The record stays on the object while the toggle reference is removed, so the object counts as
+/// collected while it is disposed.
+///
+/// # Safety
+///
+/// `gobject` must be live, on the thread `install` ran on.
+unsafe fn forget_handle(gobject: *mut glib::gobject_ffi::GObject, handle: &Rc<WrapperHandle>) {
+    let is_current = unsafe { handle_qdata(gobject) }
+        .is_some_and(|current| Rc::ptr_eq(unsafe { current.as_ref() }, handle));
+    if is_current {
+        unsafe {
+            drop(borrow_object(gobject).steal_qdata::<Rc<WrapperHandle>>(quark()));
+        }
+    }
 }
 
 fn is_live_toggle(gobject: usize, notification_id: usize) -> bool {

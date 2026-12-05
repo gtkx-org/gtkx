@@ -1,4 +1,5 @@
 export {
+    addWrapperHandler,
     alloc,
     bindFunction,
     call,

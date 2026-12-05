@@ -1,4 +1,4 @@
-import { alloc, emitSignal as gSignalEmitv, type ExternalObject, type Handle } from "./native.js";
+import { addWrapperHandler, alloc, emitSignal as gSignalEmitv, type ExternalObject, type Handle } from "./native.js";
 import { type AnyClass, toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import { type Arg, isCallerAllocatedArg, isInoutArg, isOutputArg } from "./arg.js";
@@ -376,7 +376,8 @@ const signalNamesFor = (type: bigint): string[] => signalNameCache.getOrInsertCo
 const getSignalId = (instance: object, signal: string): number => signalIdFor(getInstanceType(instance), signal);
 
 /**
- * Connects a handler to a GObject signal on an instance and returns the handler id.
+ * Connects a handler to a GObject signal on an instance and returns the handler id. The handler is disconnected once
+ * the instance's JavaScript object is garbage-collected.
  * @param instance Emitter to connect to.
  * @param signal Signal name, optionally including a `::detail` suffix.
  * @param spec Callback descriptor, handler function, and whether to run after the default handler.
@@ -391,6 +392,7 @@ function connectSignal(instance: object, signal: string, spec: SignalConnectSpec
     const closure = newCCallbackClosure(key, callback, wrapped, releaseConnection(receiver, reference));
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
     reference.id = handlerId;
+    addWrapperHandler(getHandle(instance), handlerId);
     trackConnection(instance, signal, handler, reference);
 
     return handlerId;
@@ -425,6 +427,7 @@ function connectClosureSignal(
     );
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
     reference.id = handlerId;
+    addWrapperHandler(getHandle(instance), handlerId);
     trackConnection(instance, signal, handler, reference);
 
     return handlerId;
