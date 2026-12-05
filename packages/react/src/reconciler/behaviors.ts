@@ -151,6 +151,21 @@ const holdingOneChild = (behavior: ElementBehavior): ElementBehavior => {
 
 const holdsOneChild = (behavior: ElementBehavior): boolean => singleChildBehaviors.has(behavior);
 
+const commitAttachingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+
+/**
+ * Marks `behavior` as attaching children that the parent's own disposal leaves in place, as `setParent` does. Such a
+ * child placed in an element React has not committed is attached when React commits that element, so a render React
+ * abandons leaves no child attached to its objects.
+ */
+const attachingOnCommit = (behavior: ElementBehavior): ElementBehavior => {
+    commitAttachingBehaviors.add(behavior);
+
+    return behavior;
+};
+
+const attachesOnCommit = (behavior: ElementBehavior): boolean => commitAttachingBehaviors.has(behavior);
+
 const slotNameOf = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
 
 const childMatcher =
@@ -444,4 +459,6 @@ export {
     slotNameOf,
     holdingOneChild,
     holdsOneChild,
+    attachingOnCommit,
+    attachesOnCommit,
 };

@@ -23,8 +23,9 @@ type MenuItemAttributes = {
     label?: string | null;
     /**
      * Detailed action name the entry activates, ignored when `submenu` or `section` is given. An action with a
-     * parameter takes its target in the name, as in `win.open('todo.md')`. The entry is greyed out while the action
-     * is disabled.
+     * parameter takes its target in the name, as in `win.open('todo.md')`, and `Gio.Action.printDetailedName` writes
+     * that name for a target that holds quotes. A name GLib cannot parse throws. The entry is greyed out while the
+     * action is disabled.
      */
     action?: string | null;
     /**

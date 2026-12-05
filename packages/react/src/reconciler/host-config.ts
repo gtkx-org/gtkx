@@ -51,6 +51,7 @@ import {
 import {
     flushAdoptions,
     flushSlotChecks,
+    commitAttaches,
     commitLazy,
     commitParentOwned,
     flushParentOwned,
@@ -371,6 +372,7 @@ const commitInserted = (node: AnyNode): void => {
         commitLazy(node);
     } else if (node.kind === ELEMENT_KIND) {
         commitElement(node);
+        commitAttaches(node);
 
         if (process.env.NODE_ENV !== "production") {
             queueSlotCheck(node);

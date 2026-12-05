@@ -11,7 +11,7 @@ import {
     propChangeError,
     writeNamedChild,
 } from "./apply-props.js";
-import { claimingSlot, holdsOneChild, slotAccepting, slotAcceptsType } from "./behaviors.js";
+import { attachesOnCommit, claimingSlot, holdsOneChild, slotAccepting, slotAcceptsType } from "./behaviors.js";
 import { keepingFocus } from "./focus.js";
 import { isKnownProp, propertiesAccepting, typeInfoFor } from "./metadata.js";
 import {
@@ -39,6 +39,7 @@ const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
 const committedParentOwned: Set<LazyNode> = new Set();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const uncommittedLazyProps: WeakMap<LazyNode, PlacedChild> = new WeakMap();
+const uncommittedAttaches: WeakMap<ElementNode, Map<PlacedChild, ElementBehavior>> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
 const log: Logger = createLogger("react");
 
@@ -345,6 +346,13 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number, sibli
                 ? claimingSlot(behaviors, entry.slot, parent.object, entry.object)
                 : undefined;
 
+        if (claiming !== undefined && attachesOnCommit(claiming) && isUncommitted(parent)) {
+            entry.behavior = claiming;
+            uncommittedAttaches.getOrInsertComputed(parent, () => new Map()).set(entry, claiming);
+
+            return;
+        }
+
         if (didAttach(ctx, claiming ?? behavior)) {
             return;
         }
@@ -366,6 +374,22 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sib
     wireBufferEditable(entry.node, parent);
 };
 
+/**
+ * Attaches the children placed in `parent` while React rendered it whose behavior attaches on commit, now that React
+ * commits `parent` for the first time.
+ */
+const commitAttaches = (parent: ElementNode): void => {
+    const pending = uncommittedAttaches.get(parent);
+    uncommittedAttaches.delete(parent);
+
+    for (const [entry, behavior] of pending ?? []) {
+        const entries = parent.placements.get(entry.slot) ?? [];
+        const index = entries.indexOf(entry);
+
+        applyPlacement(parent, () => didAttach({ parent, entry, index, sibling: siblingAt(entries, index) }, behavior));
+    }
+};
+
 const detachInfo = (
     entry: PlacedChild,
     index: number,
@@ -383,19 +407,19 @@ const detachInfo = (
 const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): void => {
     const behavior = entry.behavior;
 
-    if (entry.node.kind === LAZY_KIND && entry.node.isParentOwned) {
-        return;
-    }
-
-    if (behavior === null && isConstructOnlySlot(parent, entry.slot)) {
-        if (!info.isParentRemoved) {
-            throw propChangeError(parent.typeName, entry.slot);
-        }
-
+    if ((entry.node.kind === LAZY_KIND && entry.node.isParentOwned) || uncommittedAttaches.get(parent)?.delete(entry)) {
         return;
     }
 
     if (behavior === null) {
+        if (info.isParentRemoved) {
+            return;
+        }
+
+        if (isConstructOnlySlot(parent, entry.slot)) {
+            throw propChangeError(parent.typeName, entry.slot);
+        }
+
         writeSlot(parent, entry, info.remaining.at(-1) ?? null);
 
         return;
@@ -624,6 +648,7 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
 
 export {
     flushAdoptions,
+    commitAttaches,
     commitLazy,
     flushSlotChecks,
     commitParentOwned,

@@ -28,6 +28,7 @@ import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import {
     applicationCreator,
+    attachingOnCommit,
     boxSlot,
     childMatcher,
     childSetterSlot,
@@ -756,14 +757,16 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             {
                 update: () => [TEXT_CHILD_ANCHOR_PROP],
             },
-            slot<Gtk.Widget, Gtk.Popover>("children", Gtk.Popover, {
-                attach: (parent, popover) => {
-                    popover.setParent(parent);
-                },
-                detach: (_parent, popover) => {
-                    popover.unparent();
-                },
-            }),
+            attachingOnCommit(
+                slot<Gtk.Widget, Gtk.Popover>("children", Gtk.Popover, {
+                    attach: (parent, popover) => {
+                        popover.setParent(parent);
+                    },
+                    detach: (_parent, popover) => {
+                        popover.unparent();
+                    },
+                }),
+            ),
             methodSlot<Gtk.Widget, Gtk.EventController>(
                 "controllers",
                 Gtk.EventController,
@@ -914,7 +917,8 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 if (action === null) {
                     item.setActionAndTargetValue(null, null);
                 } else {
-                    item.setDetailedAction(action);
+                    const [, name, target] = Gio.Action.parseDetailedName(action);
+                    item.setActionAndTargetValue(name, target);
                 }
             }),
             ...menuItemAttributes,
