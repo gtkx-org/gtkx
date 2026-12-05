@@ -33,8 +33,8 @@ const GTKX_SCHEMA_TYPES_HEADER = `/**
  */`;
 
 const ID_SEPARATOR = /[._]/;
-const SOURCE_LOCAL = "settingsSource";
 const NAME_SEPARATOR = "_";
+const SOURCE_LOCAL = "settingsSource";
 
 const getExportName = (schemaId: string): string =>
     sanitizeIdentifier(schemaId.split(ID_SEPARATOR).map(camelCase).join(NAME_SEPARATOR));
@@ -311,8 +311,9 @@ const renderEnvModule = (assets: EnvAssetDeclarations, options: EnvModuleOptions
     const resources = assets.resources.map(renderResourceModule);
     const installedSchemas = (options.installedSchemas ?? []).map(renderInstalledSchemaModule);
     const references = (options.references ?? []).map((path) => `/// <reference path=${JSON.stringify(path)} />`);
+    const sections = [GTKX_ENV_MODULE_HEADER, ...references, ...blocked, ...icons, ...resources, ...installedSchemas];
 
-    return `${[GTKX_ENV_MODULE_HEADER, ...references, ...blocked, ...icons, ...resources, ...installedSchemas].join("\n\n")}\n`;
+    return `${sections.join("\n\n")}\n`;
 };
 
 export { GTKX_SCHEMA_TYPES_HEADER, renderRuntimeModule, renderEnvModule, renderSchemaSourceModule, renderSchemaTypes };

@@ -74,10 +74,7 @@ const readInstalledSchema = (id: string): ParsedSchemaFile => {
         }
     }
 
-    throw new Error(
-        `No GSettings schema directory declares the schema ${id}. Install the package that provides it, or remove it ` +
-            "from settingsSchemas in gtkx.config.ts.",
-    );
+    throw new Error(`No GSettings schema directory declares the schema ${id}; install the package that provides it`);
 };
 
 /** The specifier an installed schema is imported by: `gsettings:` followed by its id. */

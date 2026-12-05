@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
 
 describe("gtkx deploy", () => {
@@ -34,6 +34,7 @@ describe("gtkx deploy", () => {
                 },
             },
         });
+        linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("packaging/cli-example.1", ".TH CLI-EXAMPLE 1\n");
         project.write("packaging/cli-example.bash", "complete -W --help cli-example\n");

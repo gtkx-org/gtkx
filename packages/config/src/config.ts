@@ -56,9 +56,9 @@ type Config = {
     girPath?: string[] | undefined;
     /**
      * Ids of GSettings schemas installed on the system, such as `org.gnome.desktop.interface`, to type for import as
-     * `gsettings:<id>`. Codegen reads each from the first schema directory GLib searches that declares it. The import
-     * has the shape of a project schema import; the build bundles only that description, and the app reads the
-     * installed schema at runtime.
+     * `gsettings:<id>`. Codegen reads each from the first schema directory GLib searches that declares it, and fails for
+     * an id that none declares. The import has the shape of a project schema import; the build bundles only that
+     * description, and the app reads the installed schema at runtime.
      *
      * @defaultValue None: only the schemas the project ships are typed
      * @example

@@ -395,6 +395,9 @@ describe("gtkx build", () => {
         };
 
         expect(result.stdout).toBe("Show ratings");
+        expect(existsSync(join(project.root, "workspace/packages/ui/data/org.gtkx.example.ui.gschema.d.xml.ts"))).toBe(
+            true,
+        );
         expect(manifest.contents.map((content) => content.dst)).toContain(
             "/usr/share/glib-2.0/schemas/org.gtkx.example.ui.gschema.xml",
         );
