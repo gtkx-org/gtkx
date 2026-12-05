@@ -54,11 +54,9 @@ export const EntryLength = () => {
 };
 ```
 
-The hook returns `undefined` while its target is absent, and its type includes `undefined` only when the target's type allows `null` or `undefined`. `useSignal` and `useBindSetting` take instances the same way; mutable ref objects are not subscription targets. Properties that a [registered class](/guide/subclassing#properties) declares work the same, with their declared types.
-
 ## Binding properties
 
-`bindProperty` keeps a property of one object in step with a property of another. `bindPropertyFull` and `BindingGroup.bindFull` also convert the value on the way, as in GJS: a transform receives the binding and the value read from one end, and returns whether the conversion succeeded with the value to write to the other end. Pass `null` for a direction that should use the default conversion.
+`bindProperty` keeps a property of one object in step with a property of another. `bindPropertyFull` and `BindingGroup.bindFull` also convert the value on the way, as in GJS.
 
 ```ts
 import * as GObject from "@gtkx/gi/gobject";
@@ -73,8 +71,6 @@ scale.bindPropertyFull(
         text.startsWith("#") ? [true, text.slice(1)] : [false, null],
 );
 ```
-
-The transform's value types come from the named properties when the objects declare them, so `tag` is a `string` here. A transform that returns `[false, value]` leaves the other end unchanged. A `GObject.Closure` passed in place of a function receives GLib's closure arguments: the binding and the two `GObject.Value`s, the second of which it fills in.
 
 ## Connecting a signal
 
@@ -113,7 +109,7 @@ export const PasteButton = ({ onPaste }: { onPaste: () => void }) => {
 };
 ```
 
-The signal name is typed from the object, and accepts a `::detail` suffix such as `notify::dark`. `isAfter: true` runs the handler after the object's default handler. For a signal of an element you render, use its `on…` prop instead.
+For a signal of an element you render, use its `on…` prop instead.
 
 ## The application
 

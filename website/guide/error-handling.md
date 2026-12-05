@@ -35,9 +35,9 @@ const parseKeyFile = (contents: string) => {
 };
 ```
 
-Checking a domain narrows the value to an error with `domain` and `code`. Check `error instanceof GLib.Error` when you need its native methods, such as `matches` or `copy`. As in GJS, `matches` accepts a generated domain in place of its quark, as in `error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)`. Editor completion lists a domain's codes from the generated bindings, and the library's documentation, such as GLib's [`GKeyFileError`](https://docs.gtk.org/glib/error.KeyFileError.html), says when each one occurs.
+Checking a domain narrows the value to an error with `domain` and `code`. Check `error instanceof GLib.Error` when you need its native methods, such as `matches` or `copy`. Editor completion lists a domain's codes from the generated bindings, and the library's documentation, such as GLib's [`GKeyFileError`](https://docs.gtk.org/glib/error.KeyFileError.html), says when each one occurs.
 
-To report a failure to native code, create an error as in GJS. Throw it from a virtual function that reports errors through `GError` (see [Reporting a vfunc error](/guide/subclassing-advanced#reporting-a-vfunc-error)), or pass it to a function such as `Gio.Task.returnError()`. The domain may be a generated domain or its quark, here and in `GLib.Error.newLiteral()`:
+To report a failure to native code, create an error as in GJS. Throw it from a virtual function that reports errors through `GError` (see [Reporting a vfunc error](/guide/subclassing-advanced#reporting-a-vfunc-error)), or pass it to a function such as `Gio.Task.returnError()`:
 
 ```ts
 import * as Gio from "@gtkx/gi/gio";
