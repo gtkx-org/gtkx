@@ -8,7 +8,9 @@ import packageManifest from "../../package.json" with { type: "json" };
 import { moduleHash } from "./module-hash.js";
 import { isStagingOwnerRunning, STAGING_SUFFIX, writeAtomically } from "./staging-file.js";
 
-type CompilerOutput = { code: string; map?: string };
+type SkippedFunction = { line: number; reason: string };
+
+type CompilerOutput = { code: string; map?: string; skipped: SkippedFunction[] };
 
 type ReactCompilerCache = {
     keyFor: (code: string, id: string) => string;
@@ -23,7 +25,7 @@ type ToolchainWalk = {
 };
 
 const CACHE_NAME = "gtkx-react-compiler";
-const CACHE_VERSION = "1";
+const CACHE_VERSION = "2";
 const ENTRY_SUFFIX = ".json";
 const GENERATION_LENGTH = 16;
 const MAX_ENTRIES = 2048;
@@ -169,12 +171,22 @@ const prepareCacheDir = (root: string, generation: string): string | null => {
     }
 };
 
+const isSkippedFunction = (value: unknown): value is SkippedFunction =>
+    isRecord(value) && typeof value.line === "number" && typeof value.reason === "string";
+
 const compilerOutput = (value: unknown): CompilerOutput | undefined => {
-    if (!isRecord(value) || typeof value.code !== "string") {
+    if (
+        !isRecord(value) ||
+        typeof value.code !== "string" ||
+        !Array.isArray(value.skipped) ||
+        !value.skipped.every(isSkippedFunction)
+    ) {
         return undefined;
     }
 
-    return typeof value.map === "string" ? { code: value.code, map: value.map } : { code: value.code };
+    const output = { code: value.code, skipped: value.skipped };
+
+    return typeof value.map === "string" ? { ...output, map: value.map } : output;
 };
 
 const readEntry = (dir: string, key: string): CompilerOutput | undefined =>
@@ -220,4 +232,4 @@ const createReactCompilerCache = (
     };
 };
 
-export { type CompilerOutput, createReactCompilerCache, type ReactCompilerCache };
+export { type CompilerOutput, createReactCompilerCache, type ReactCompilerCache, type SkippedFunction };

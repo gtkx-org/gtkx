@@ -63,8 +63,8 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
-        "@babel/core": "^8.1.4",
-        "@babel/preset-typescript": "^8.0.7",
+        "@babel/core": "^7.29.7",
+        "@babel/preset-typescript": "^7.29.7",
         "@cantoo/fontkit": "^2.0.12",
         "@gtkx/codegen": "workspace:^",
         "@gtkx/config": "workspace:^",

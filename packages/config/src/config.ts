@@ -64,6 +64,11 @@ type Config = {
     /**
      * Whether to enable the React Compiler, or options passed to it. `false` disables it.
      *
+     * The compiler compiles the app's sources and those of the
+     * [workspace packages](https://gtkx.dev/v2/guide/workspaces#workspace-sources) it uses, but not packages installed
+     * from a registry. The Vitest plugin leaves test files uncompiled. `gtkx dev`, `gtkx build` and the Vitest plugin
+     * warn once about each function the compiler skips, with its file, line and reason.
+     *
      * @defaultValue `true`
      * @example
      * ```ts

@@ -8,7 +8,7 @@ import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
-import { withSession, withMcpClient, callTool, writeWidgetApp, stopWhenTestEnds } from "./invoke.js";
+import { invoke, withSession, withMcpClient, callTool, writeWidgetApp, stopWhenTestEnds } from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -426,6 +426,44 @@ describe("gtkx dev sessions", () => {
         } finally {
             await stop();
         }
+    });
+
+    it("reports each function the React Compiler skips once in development and production builds", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            export const Content = () => <GtkLabel label={String(0n)} />;`,
+        );
+        const reports = (output: string, location: string) =>
+            output.split("\n").filter((line) => line.includes(location));
+        const session = spawn(
+            process.execPath,
+            [join(project.root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"],
+            {
+                cwd: project.root,
+                env: Object.fromEntries(
+                    Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && name !== "DISPLAY"),
+                ),
+            },
+        );
+        let output = "";
+        session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+        session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+        const stop = stopWhenTestEnds(session);
+        try {
+            await expect.poll(() => existsSync(readyPath)).toBe(true);
+            await expect.poll(() => reports(output, "src/content.tsx:2")).toHaveLength(1);
+            expect(reports(output, "src/index.tsx:")).toHaveLength(0);
+        } finally {
+            await stop();
+        }
+
+        const buildOutput = await invoke(["build", "--cwd", project.root]);
+        expect(reports(buildOutput, "src/content.tsx:2")).toHaveLength(1);
+        expect(reports(buildOutput, "src/index.tsx:")).toHaveLength(0);
     });
 
     it("tells MCP clients which error stopped the application", async () => {

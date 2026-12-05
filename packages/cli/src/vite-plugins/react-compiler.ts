@@ -1,19 +1,24 @@
 import type { ConfigLoader } from "@gtkx/config";
 import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
-import type { Plugin, ResolvedConfig, UserConfig } from "vite";
+import type { LoggerEvent } from "babel-plugin-react-compiler";
+import type { Plugin, ResolvedConfig, Rolldown, UserConfig } from "vite";
 import { createConfigLoader, viteProjectRoot } from "@gtkx/config/internal";
+import { applicationSourcePackages } from "../internal/linked-packages.js";
 import {
     type CompilerOutput,
     createReactCompilerCache,
     type ReactCompilerCache,
+    type SkippedFunction,
 } from "../internal/react-compiler-cache.js";
 import { SOURCE_ID_RE, sourceLanguage } from "../internal/source-imports.js";
 import { stripQuery } from "./strip-query.js";
 
 type ReactCompilerState = {
     cache: ReactCompilerCache | null;
+    isTestFile: (path: string) => boolean;
     options: ResolvedReactCompilerOptions | null;
-    root: string;
+    reported: Set<string>;
+    sourceRoots: string[];
 };
 
 type BabelToolchain = Awaited<ReturnType<typeof loadBabelToolchain>>;
@@ -40,7 +45,7 @@ const loadBabelToolchain = async () => {
 
 const babelToolchain = (): Promise<BabelToolchain> => (babel.toolchain ??= loadBabelToolchain());
 
-const isProjectSource = (root: string, id: string): boolean => {
+const isProjectSource = (sourceRoots: readonly string[], id: string): boolean => {
     const path = stripQuery(id);
 
     if (sourceLanguage(path) === undefined) {
@@ -51,11 +56,7 @@ const isProjectSource = (root: string, id: string): boolean => {
         return false;
     }
 
-    if (root !== "" && !id.startsWith(`${root}/`)) {
-        return false;
-    }
-
-    return true;
+    return sourceRoots.some((root) => id.startsWith(`${root}/`));
 };
 
 const isMemoizable = (code: string, id: string, options: ResolvedReactCompilerOptions): boolean => {
@@ -64,6 +65,20 @@ const isMemoizable = (code: string, id: string, options: ResolvedReactCompilerOp
     }
 
     return sourceLanguage(stripQuery(id)) !== "ts" && code.includes(JSX_MARK);
+};
+
+const skippedFunction = (event: LoggerEvent): SkippedFunction | undefined => {
+    if (event.kind === "CompileError" && event.fnLoc !== null) {
+        return { line: event.fnLoc.start.line, reason: event.detail.reason };
+    }
+
+    if (event.kind === "PipelineError" && event.fnLoc !== null) {
+        const [reason = ""] = event.data.split("\n", 1);
+
+        return { line: event.fnLoc.start.line, reason };
+    }
+
+    return undefined;
 };
 
 const compileSource = async (code: string, id: string, options: ResolvedReactCompilerOptions) => {
@@ -77,6 +92,16 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
     const toolchain = await babelToolchain();
     const isTypescript = language === "ts" || language === "tsx";
     const hasJsx = language === "jsx" || language === "tsx";
+    const skipped: SkippedFunction[] = [];
+    const logger = {
+        logEvent: (_filename: string | null, event: LoggerEvent) => {
+            const skip = skippedFunction(event);
+
+            if (skip !== undefined) {
+                skipped.push(skip);
+            }
+        },
+    };
 
     const result = await toolchain.transformAsync(code, {
         filename: path,
@@ -85,14 +110,32 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
         sourceMaps: true,
         parserOpts: { plugins: hasJsx ? ["jsx"] : [] },
         presets: isTypescript ? [toolchain.presetTypescript] : [],
-        plugins: [[toolchain.reactCompiler, options]],
+        plugins: [[toolchain.reactCompiler, { ...options, logger }]],
     });
 
     if (!result?.code) {
         return;
     }
 
-    return result.map == null ? { code: result.code } : { code: result.code, map: JSON.stringify(result.map) };
+    return result.map == null
+        ? { code: result.code, skipped }
+        : { code: result.code, map: JSON.stringify(result.map), skipped };
+};
+
+const reportSkipped = (
+    ctx: Pick<Rolldown.PluginContext, "warn">,
+    reported: Set<string>,
+    path: string,
+    skipped: readonly SkippedFunction[],
+): void => {
+    for (const { line, reason } of skipped) {
+        const location = `${path}:${line}`;
+
+        if (!reported.has(location)) {
+            reported.add(location);
+            ctx.warn(`The React Compiler left the function at ${location} uncompiled: ${reason}`);
+        }
+    }
 };
 
 const cachedSource = async (
@@ -120,8 +163,10 @@ const cachedSource = async (
 function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plugin {
     const state: ReactCompilerState = {
         cache: null,
+        isTestFile: () => false,
         options: null,
-        root: "",
+        reported: new Set(),
+        sourceRoots: [],
     };
 
     return {
@@ -134,8 +179,16 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
         },
 
         configResolved(config: ResolvedConfig) {
-            state.root = config.root;
+            state.sourceRoots = [config.root, ...applicationSourcePackages(config.root)];
             state.cache = state.options === null ? null : createReactCompilerCache(config.cacheDir, state.options);
+        },
+
+        /* TODO: Leave test files uncompiled until the React Compiler stops outlining functions that reference a
+         * binding of an enclosing function.
+         * https://github.com/gtkx-org/gtkx/issues/1205
+         */
+        configureVitest({ project }) {
+            state.isTestFile = (path) => project.matchesTestGlob(path);
         },
 
         transform: {
@@ -143,14 +196,30 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
 
             async handler(code, id) {
                 const options = state.options;
+                const path = stripQuery(id);
 
-                if (options === null || !isProjectSource(state.root, id) || !isMemoizable(code, id, options)) {
+                if (
+                    options === null ||
+                    !isProjectSource(state.sourceRoots, id) ||
+                    state.isTestFile(path) ||
+                    !isMemoizable(code, id, options)
+                ) {
                     return;
                 }
 
                 const cache = state.cache;
+                const output = await (cache === null
+                    ? compileSource(code, id, options)
+                    : cachedSource(cache, code, id, options));
 
-                return cache === null ? compileSource(code, id, options) : cachedSource(cache, code, id, options);
+                if (output === undefined) {
+                    return;
+                }
+
+                const { skipped, ...result } = output;
+                reportSkipped(this, state.reported, path, skipped);
+
+                return result;
             },
         },
     };
