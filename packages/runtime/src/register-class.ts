@@ -393,8 +393,9 @@ type RegisterClassOptions<
     /** CSS node name for a `Gtk.Widget` subclass. */
     cssName?: string;
     /**
-     * Runs once after registration with the wrapped class struct. An exception propagates after
-     * the static GType has already been registered and cannot be undone.
+     * Runs once after registration with the generated class-struct wrapper of the nearest ancestor that has one,
+     * such as `Gtk.WidgetClass`, once the declared properties, signals and virtual functions are installed. An
+     * exception propagates after the static GType has already been registered and cannot be undone.
      */
     classInit?(typeStruct: object): void;
     /** Interfaces implemented through matching `vfunc` methods. */
@@ -403,7 +404,8 @@ type RegisterClassOptions<
      * ParamSpecs keyed by their JavaScript property names. Keys and ParamSpec names must canonicalize
      * to the same member. Writes validate flags, types, and ranges and notify only on changes.
      * Nullish values require a nullable GType; constructor `undefined` means omitted. An existing
-     * camelCase accessor remains authoritative.
+     * camelCase accessor remains authoritative. Leave the object without a wider annotation such as
+     * `Record<string, ParamSpec>`, so its keys stay available to `useProperty` and other typed consumers.
      */
     properties?: TProperties;
     /**
@@ -1150,6 +1152,7 @@ function toNativeOptions(
 export {
     type Interface,
     registerClass,
+    type RegisterClassOptions,
     type RegisteredClass,
     type SignalBaseClass,
     type SignalGType,

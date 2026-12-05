@@ -589,20 +589,22 @@ const Variant: VariantConstructor = /* @__PURE__ */ (() =>
 declare module "../glib.js" {
     interface Variant<S extends string = string> {
         /**
-         * Unpacks the outer container, retaining child variants. Byte arrays unpack to `Uint8Array`.
-         * An optional type argument describes the expected signature without validating it.
+         * Unpacks the outer container, retaining child variants; dictionary keys are unpacked. Byte arrays unpack to
+         * `Uint8Array`. An optional type argument describes the expected signature without validating it.
          */
         unpack<Type extends string = S>(): ShallowVariantValue<Type>;
         /**
-         * Unpacks containers recursively, retaining variants inside `v` values. Dictionaries become objects.
-         * An optional type argument describes the expected signature without validating it.
+         * Unpacks containers recursively, retaining variants inside `v` values. Dictionaries become objects keyed by
+         * each key's string form, so numeric keys work too. An optional type argument describes the expected signature
+         * without validating it.
          */
         deepUnpack<Type extends string = S>(): VariantValue<Type>;
         /** GJS compatibility alias for {@link deepUnpack}. */
         deep_unpack<Type extends string = S>(): VariantValue<Type>;
         /**
-         * Unpacks containers and nested variants recursively. Dictionaries become objects.
-         * An optional type argument describes the expected signature without validating it.
+         * Unpacks containers and nested variants recursively. Dictionaries become objects keyed by each key's string
+         * form, so numeric keys work too. An optional type argument describes the expected signature without validating
+         * it.
          */
         recursiveUnpack<Type extends string = S>(): RecursiveVariantValue<Type>;
     }

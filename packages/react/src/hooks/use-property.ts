@@ -17,7 +17,9 @@ type WritablePropertyName<T extends Pick<GObject.Object, "__properties__" | "__t
 >;
 
 /**
- * Subscribes to a GObject property and returns its current value, re-rendering when the property changes.
+ * Subscribes to a GObject property and returns its current value, re-rendering when the property changes. Pass the
+ * instance itself, such as state set from a callback ref; a mutable ref object is not a subscription target. On a
+ * registered class, it takes the same property names and value types as the typed `GObject.getProperty`.
  *
  * @param propertyName The camelCase name of a readable property on the object.
  * @returns The current value.
@@ -27,8 +29,10 @@ function useProperty<T extends Pick<GObject.Object, "__properties__" | "__type__
     propertyName: P,
 ): ReadableProperties<T>[P];
 /**
- * Subscribes to a GObject property of an object that may be null and returns its current value,
- * re-rendering when the property changes.
+ * Subscribes to a GObject property of an object that may be null and returns its current value, re-rendering when the
+ * property changes. Pass the instance itself, such as state set from a callback ref; a mutable ref object is not a
+ * subscription target. On a registered class, it takes the same property names and value types as the typed
+ * `GObject.getProperty`.
  *
  * @param propertyName The camelCase name of a readable property on the object.
  * @returns The current value, or `undefined` while the object is null.

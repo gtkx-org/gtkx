@@ -124,7 +124,7 @@ Import `Variant` from `@gtkx/gi/glib`; its `ByteArray` type is now `VariantByteA
 
 The `toVariant` and `fromVariant` helpers are removed. Replace `toVariant(signature, value)` with `new GLib.Variant(signature, value)`, `fromVariant(value)` with `value.deepUnpack()`, and recursive `fromVariant` calls with `value.recursiveUnpack()`. For native replies, `fromVariant("(s)", reply)` becomes `reply.deepUnpack<"(s)">()`. `FromVariantOptions` and `RecursiveFromVariantOptions` are removed too.
 
-Variant dictionaries now use objects for every key type; replace `Map` inputs and reads with object properties. GTKX continues to use exact `bigint` values for 64-bit integers. See [GVariant values](/guide/calling-native-apis#gvariant-values) for the unpacking modes and GJS compatibility aliases.
+Variant dictionaries now use objects for every key type; replace `Map` inputs and reads with object properties. GTKX continues to use exact `bigint` values for 64-bit integers. See [GVariant values](/guide/calling-native-apis#gvariant-values).
 
 ### Move GObject ownership into JSX
 
@@ -134,7 +134,7 @@ The settings hooks no longer create a `Gio.Settings` instance. Wrap the componen
 
 ### Give form choices explicit values
 
-A form `ComboRow` now controls a non-nullable string field. Replace `null` or `undefined` defaults with an item ID that exists in the choices. GTKX preserves that ID while an asynchronous source is empty, so reloading choices does not alter the form value or dirty state. See [Choose a row](/guide/forms#choose-a-row).
+A form `ComboRow` now controls a non-nullable string field. Replace `null` or `undefined` defaults with an item ID that exists in the choices. GTKX preserves that ID while an asynchronous source is empty, so reloading choices does not alter the form value or dirty state. See the [`ComboRow` reference](/reference/@gtkx/forms/functions/ComboRow).
 
 ### Update internationalization
 

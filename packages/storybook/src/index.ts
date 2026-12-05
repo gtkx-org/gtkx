@@ -7,13 +7,16 @@ export { action } from "./actions.js";
 export type { ActionCallback } from "./actions.js";
 export { composeStories, composeStory } from "./compose.js";
 export type {
+    Annotations,
     Args,
     ArgTypes,
+    ComponentMeta,
     ComposedStories,
     ComposedStory,
     Decorator,
     Meta,
     Preview,
+    StoryAnnotations,
     StoryContext,
     StoryContextUpdate,
     StoryObj,

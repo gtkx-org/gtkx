@@ -108,15 +108,34 @@ const builtinQueries = {
     ...displayValueQueries,
 } as BuiltinQueries;
 
-/** Queries one mapped widget by accessible role. */
+/**
+ * Queries one mapped widget by accessible role. An Adwaita dialog matches only once its content is shown, which
+ * libadwaita does a frame after the dialog opens.
+ */
 const queryByRole: BuiltinQueries["queryByRole"] = builtinQueries.queryByRole;
-/** Gets all mapped widgets with an accessible role. */
+/**
+ * Gets all mapped widgets with an accessible role. An Adwaita dialog matches only once its content is shown, which
+ * libadwaita does a frame after the dialog opens.
+ */
 const getAllByRole: BuiltinQueries["getAllByRole"] = builtinQueries.getAllByRole;
-/** Gets one mapped widget by accessible role. */
+/**
+ * Gets one mapped widget by accessible role. An Adwaita dialog matches only once its content is shown, which libadwaita
+ * does a frame after the dialog opens.
+ */
 const getByRole: BuiltinQueries["getByRole"] = builtinQueries.getByRole;
-/** Finds all mapped widgets with an accessible role. */
+/**
+ * Finds all mapped widgets with an accessible role. Wait options follow the query options, as in Testing Library, or go
+ * inside them, as in `findAllByRole(container, Gtk.AccessibleRole.BUTTON, { name: "Save", timeout: 3000 })`; the
+ * separate argument wins. An Adwaita dialog matches only once its content is shown, which libadwaita does a frame after
+ * the dialog opens, so a dialog it returns can be queried right away.
+ */
 const findAllByRole: BuiltinQueries["findAllByRole"] = builtinQueries.findAllByRole;
-/** Finds one mapped widget by accessible role. */
+/**
+ * Finds one mapped widget by accessible role. Wait options follow the query options, as in Testing Library, or go
+ * inside them, as in `findByRole(container, Gtk.AccessibleRole.BUTTON, { name: "Save", timeout: 3000 })`; the separate
+ * argument wins. An Adwaita dialog matches only once its content is shown, which libadwaita does a frame after the
+ * dialog opens, so a dialog it returns can be queried right away.
+ */
 const findByRole: BuiltinQueries["findByRole"] = builtinQueries.findByRole;
 /** Queries one mapped widget by label text. */
 const queryByLabelText: BuiltinQueries["queryByLabelText"] = builtinQueries.queryByLabelText;
@@ -124,9 +143,15 @@ const queryByLabelText: BuiltinQueries["queryByLabelText"] = builtinQueries.quer
 const getAllByLabelText: BuiltinQueries["getAllByLabelText"] = builtinQueries.getAllByLabelText;
 /** Gets one mapped widget by label text. */
 const getByLabelText: BuiltinQueries["getByLabelText"] = builtinQueries.getByLabelText;
-/** Finds all mapped widgets with label text. */
+/**
+ * Finds all mapped widgets with label text. Wait options follow the query options, as in Testing Library, or go inside
+ * them, as in `findAllByLabelText(container, "Name", { timeout: 3000 })`; the separate argument wins.
+ */
 const findAllByLabelText: BuiltinQueries["findAllByLabelText"] = builtinQueries.findAllByLabelText;
-/** Finds one mapped widget by label text. */
+/**
+ * Finds one mapped widget by label text. Wait options follow the query options, as in Testing Library, or go inside
+ * them, as in `findByLabelText(container, "Name", { timeout: 3000 })`; the separate argument wins.
+ */
 const findByLabelText: BuiltinQueries["findByLabelText"] = builtinQueries.findByLabelText;
 /** Queries one mapped widget by rendered text. */
 const queryByText: BuiltinQueries["queryByText"] = builtinQueries.queryByText;
@@ -134,9 +159,15 @@ const queryByText: BuiltinQueries["queryByText"] = builtinQueries.queryByText;
 const getAllByText: BuiltinQueries["getAllByText"] = builtinQueries.getAllByText;
 /** Gets one mapped widget by rendered text. */
 const getByText: BuiltinQueries["getByText"] = builtinQueries.getByText;
-/** Finds all mapped widgets with rendered text. */
+/**
+ * Finds all mapped widgets with rendered text. Wait options follow the query options, as in Testing Library, or go
+ * inside them, as in `findAllByText(container, "Save", { timeout: 3000 })`; the separate argument wins.
+ */
 const findAllByText: BuiltinQueries["findAllByText"] = builtinQueries.findAllByText;
-/** Finds one mapped widget by rendered text. */
+/**
+ * Finds one mapped widget by rendered text. Wait options follow the query options, as in Testing Library, or go inside
+ * them, as in `findByText(container, "Save", { timeout: 3000 })`; the separate argument wins.
+ */
 const findByText: BuiltinQueries["findByText"] = builtinQueries.findByText;
 /** Queries one mapped widget by GTK name. */
 const queryByName: BuiltinQueries["queryByName"] = builtinQueries.queryByName;
@@ -144,9 +175,15 @@ const queryByName: BuiltinQueries["queryByName"] = builtinQueries.queryByName;
 const getAllByName: BuiltinQueries["getAllByName"] = builtinQueries.getAllByName;
 /** Gets one mapped widget by GTK name. */
 const getByName: BuiltinQueries["getByName"] = builtinQueries.getByName;
-/** Finds all mapped widgets with a GTK name. */
+/**
+ * Finds all mapped widgets with a GTK name. Wait options follow the query options, as in Testing Library, or go inside
+ * them, as in `findAllByName(container, "save-button", { timeout: 3000 })`; the separate argument wins.
+ */
 const findAllByName: BuiltinQueries["findAllByName"] = builtinQueries.findAllByName;
-/** Finds one mapped widget by GTK name. */
+/**
+ * Finds one mapped widget by GTK name. Wait options follow the query options, as in Testing Library, or go inside them,
+ * as in `findByName(container, "save-button", { timeout: 3000 })`; the separate argument wins.
+ */
 const findByName: BuiltinQueries["findByName"] = builtinQueries.findByName;
 /** Queries one mapped widget by placeholder text. */
 const queryByPlaceholderText: BuiltinQueries["queryByPlaceholderText"] = builtinQueries.queryByPlaceholderText;
@@ -154,9 +191,15 @@ const queryByPlaceholderText: BuiltinQueries["queryByPlaceholderText"] = builtin
 const getAllByPlaceholderText: BuiltinQueries["getAllByPlaceholderText"] = builtinQueries.getAllByPlaceholderText;
 /** Gets one mapped widget by placeholder text. */
 const getByPlaceholderText: BuiltinQueries["getByPlaceholderText"] = builtinQueries.getByPlaceholderText;
-/** Finds all mapped widgets with placeholder text. */
+/**
+ * Finds all mapped widgets with placeholder text. Wait options follow the query options, as in Testing Library, or go
+ * inside them, as in `findAllByPlaceholderText(container, "Search", { timeout: 3000 })`; the separate argument wins.
+ */
 const findAllByPlaceholderText: BuiltinQueries["findAllByPlaceholderText"] = builtinQueries.findAllByPlaceholderText;
-/** Finds one mapped widget by placeholder text. */
+/**
+ * Finds one mapped widget by placeholder text. Wait options follow the query options, as in Testing Library, or go
+ * inside them, as in `findByPlaceholderText(container, "Search", { timeout: 3000 })`; the separate argument wins.
+ */
 const findByPlaceholderText: BuiltinQueries["findByPlaceholderText"] = builtinQueries.findByPlaceholderText;
 /** Queries one mapped widget by display value. */
 const queryByDisplayValue: BuiltinQueries["queryByDisplayValue"] = builtinQueries.queryByDisplayValue;
@@ -164,9 +207,15 @@ const queryByDisplayValue: BuiltinQueries["queryByDisplayValue"] = builtinQuerie
 const getAllByDisplayValue: BuiltinQueries["getAllByDisplayValue"] = builtinQueries.getAllByDisplayValue;
 /** Gets one mapped widget by display value. */
 const getByDisplayValue: BuiltinQueries["getByDisplayValue"] = builtinQueries.getByDisplayValue;
-/** Finds all mapped widgets with a display value. */
+/**
+ * Finds all mapped widgets with a display value. Wait options follow the query options, as in Testing Library, or go
+ * inside them, as in `findAllByDisplayValue(container, "Ada", { timeout: 3000 })`; the separate argument wins.
+ */
 const findAllByDisplayValue: BuiltinQueries["findAllByDisplayValue"] = builtinQueries.findAllByDisplayValue;
-/** Finds one mapped widget by display value. */
+/**
+ * Finds one mapped widget by display value. Wait options follow the query options, as in Testing Library, or go inside
+ * them, as in `findByDisplayValue(container, "Ada", { timeout: 3000 })`; the separate argument wins.
+ */
 const findByDisplayValue: BuiltinQueries["findByDisplayValue"] = builtinQueries.findByDisplayValue;
 
 const buildNormalizer = (options?: MatcherOptions): NormalizerFn => {

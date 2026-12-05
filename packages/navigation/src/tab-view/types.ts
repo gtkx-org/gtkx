@@ -99,7 +99,10 @@ type TabViewNavigationEventMap = {
 /** An icon given by theme name or as a `Gio.Icon`. */
 type TabViewIcon = string | Gio.Icon;
 
-/** Per-screen options of the tab view navigator. */
+/**
+ * Per-screen options of the tab view navigator. Unless `headerTitle` is set, the default header shows the title of the
+ * window, or of the dialog or navigation page, such as a stack screen, that contains the navigator.
+ */
 type TabViewNavigationOptions = HeaderOptions & {
     /** Renders a custom top bar instead of the default `AdwHeaderBar`. */
     header?: (props: TabViewHeaderProps) => ReactNode;

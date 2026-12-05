@@ -5,7 +5,13 @@ import { type FieldPathByValue, type FieldValues, useController } from "react-ho
 import type { ComboRowProps } from "./types.js";
 import { useFieldWidget, widgetProps } from "./internal/field.js";
 
-/** Renders an ID-based Adwaita combo row controlled by React Hook Form. */
+/**
+ * Renders an ID-based Adwaita combo row controlled by React Hook Form. Its field is a non-nullable string: give it a
+ * default ID that exists in its choices. While its source is empty, the field keeps that ID, so choices that reload
+ * asynchronously restore the selection without changing the form's value or dirty state. Its ref receives the native
+ * row and keeps React callback-ref cleanup, and controllers passed through `controllers` stay attached beside the
+ * form's focus tracking.
+ */
 function ComboRow<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FieldPathByValue<TFieldValues, string> = FieldPathByValue<TFieldValues, string>,

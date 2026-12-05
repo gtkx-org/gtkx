@@ -26,6 +26,8 @@ Keep the main navigation focused on the Guide, the Tutorial, a Reference menu (A
 
 GTKX examples must use this project's generated APIs; upstream GTK or Adwaita examples describe native concepts, not GTKX syntax.
 
+Guide pages and tutorial chapters explain the architecture and show the common workflows. What a single symbol does, takes, returns, defaults to or accepts belongs in its JSDoc, which the reference renders, and a step that uses the symbol links there. A limit that causes a crash, data loss or a broken build stays reachable from the guide.
+
 Start a page with its purpose and prerequisites. Explain the GTKX-specific steps and link to reference details. Every page ends with a pager to the previous and next sidebar entries, so add a `## Next` section only when the reader's next step leaves the sidebar order, such as Getting Started pointing to the tutorial. Prefer complete, small examples over repeated API inventories. Package READMEs should identify the package, show installation or its intended entry point, and link to the matching guide and reference. Package descriptions and keywords should describe that package's role and relevant integrations.
 
 Describe observable behavior and explain its limits. Avoid unsupported performance claims and words such as "easy" or "simple" that substitute for explaining a task.

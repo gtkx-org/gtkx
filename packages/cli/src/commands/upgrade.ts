@@ -94,7 +94,9 @@ const upgrade = defineCommand({
     args: {
         version: {
             type: "positional",
-            description: "Version or dist-tag to move to (default: the newest release on the project's dist-tag)",
+            description:
+                "Version or dist-tag to move to (default: the newest release on the project's dist-tag; on a " +
+                "prerelease, the stable release once it is newer than the newest prerelease on that dist-tag)",
             required: false,
         },
         ...cwdArg,

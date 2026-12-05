@@ -42,11 +42,11 @@ const MirrorWindow = ({
 
 Returning `true` keeps the window until React unmounts it.
 
-A window that should keep its state while hidden can stay mounted and pass `visible` instead, setting it to `false` from `onCloseRequest`. It also needs `hideOnClose`, or GTK destroys it when the user closes it; with `future.v3ControlledRestore`, GTKX refuses the close instead, as described in [Controlled Props](/guide/controlled-props#windows-popovers-and-menus). Mounted with `visible={false}`, it stays hidden until `visible` becomes `true`. `defaultVisible={false}` mounts a window hidden without controlling it.
+A window that should keep its state while hidden can stay mounted and pass `visible` instead, setting it to `false` from `onCloseRequest`. It also needs `hideOnClose`, or GTK destroys it when the user closes it; with `future.v3ControlledRestore`, GTKX refuses the close instead, as described in [Controlled Props](/guide/controlled-props#windows-popovers-and-menus).
 
 `AdwApplicationWindow` registers with its nearest application element, normally `AdwApplication`, and throws without one. To associate it with another window, pass `transientFor` explicitly.
 
-Plain `AdwWindow` and `GtkWindow` elements default `transientFor` to their nearest window ancestor. An explicit value selects another parent; `null` keeps the window independent.
+<span id="finding-the-parent-window"></span>Plain `AdwWindow` and `GtkWindow` elements default `transientFor` to their nearest window ancestor.
 
 ## Dialogs
 
@@ -67,7 +67,7 @@ Specialized dialogs keep the same lifecycle. Place their content in the supporte
 
 Without `onClosed`, the close button and Escape do nothing and the dialog stays open, as described in [Closing](#closing). To confirm before closing, for example when there are unsaved changes, set `canClose={false}` and handle `onCloseAttempt`, then stop rendering the dialog once the user confirms. Unmounting always closes the dialog.
 
-`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array. Its `onResponse` prop receives the selected response ID and also answers the close request. Children appear between the body and the response buttons:
+`AdwAlertDialog` takes plain-text `heading` and `body` values and a `responses` array:
 
 <<< @/figures/guide/modals-rename-dialog.tsx [src/dialogs/rename-dialog.tsx]
 
@@ -79,7 +79,7 @@ Without `onClosed`, the close button and Escape do nothing and the dialog stays 
 
 ### About dialog metadata
 
-`AdwAboutDialog` accepts `links`, `creditSections`, `acknowledgementSections`, `legalSections`, and `otherApps` as arrays:
+`AdwAboutDialog` takes its metadata as arrays:
 
 <<< @/figures/guide/modals-about-dialog.tsx [src/dialogs/about.tsx]
 
@@ -89,7 +89,7 @@ Without `onClosed`, the close button and Escape do nothing and the dialog stays 
     <figcaption>Captured from the sample above. Libadwaita puts <code>links</code> under Details, gives each section array its own page, and lists <code>otherApps</code> at the bottom.</figcaption>
 </figure>
 
-Libadwaita cannot remove these entries. Each array becomes fixed when its first nonempty value is applied; equivalent arrays on later renders are accepted, and a different one throws. To change or remove a populated list, give the dialog a new React `key`. Legal-section copyright and custom license text accept Pango markup, so escape externally supplied plain text with `GLib.markupEscapeText`.
+Each array becomes fixed when its first nonempty value is applied; equivalent arrays on later renders are accepted, and a different one throws.
 
 ## Popovers
 
@@ -118,17 +118,11 @@ The app decides what is open by what it renders. A close button, Escape, a gestu
 | Windows                                                | `onCloseRequest`                                                                                                               | The window closes, so the user can always close it. Under `future.v3ControlledRestore`, a window given `visible` stays open. |
 | `visible` on `GtkPopover`, `active` on `GtkMenuButton` | `onClosed` or `onNotifyVisible`, `onNotifyActive`                                                                              | The popover closes. Under `future.v3ControlledRestore`, GTKX opens it again before the next frame.                           |
 
-Returning `false` from `onClosePage` lets libadwaita close the tab without the app answering.
-
 The open-state props are `showSidebar` on `AdwOverlaySplitView`, `showContent` on `AdwNavigationSplitView`, `open` on `AdwBottomSheet` and `AdwTabOverview`, and `searchModeEnabled` on `GtkSearchBar`. Like [`selectedIndex` on `GtkListBox`](/guide/components#gtklistbox), each one is controlled when given; omitting it leaves it to the widget.
 
 [Controlled Props](/guide/controlled-props#windows-popovers-and-menus) describes how the `v3ControlledRestore` future flag treats `visible` on windows and popovers and `active` on `GtkMenuButton`.
 
 In development, GTKX warns once per element type when nothing answers, naming the handler to add. It also warns when a window other than the last one, a dialog or a popover closed while the app still renders it open, as when an `onClosed` handler only logs.
-
-## Finding the parent window
-
-`useParentWindow()` from `@gtkx/react` returns the nearest window once its native instance exists. It returns `null` while the instance is unavailable or when there is no window ancestor. The lookup follows component ancestry through portals, so portaled dialogs can still use their originating window.
 
 ## createPortal
 

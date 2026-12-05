@@ -13,7 +13,7 @@ Add New Note, Keyboard Shortcuts and About as GIO actions, move the preview togg
 <<< @/figures/tutorial/actions-menus-shortcuts/src/components/window-actions.tsx [src/components/window-actions.tsx]
 
 - The window takes these elements in its `actions` prop, and each becomes an action named `win.` followed by its `name`, such as `win.new-note`. See [Declaring actions](/guide/actions#declaring-actions).
-- Preview is a stateful action. `StatefulAction` from `@gtkx/components` takes the window's `preview` state as a plain boolean, and `onStateChange` stores the value the action is asked to change to. Activated without a parameter, a boolean action requests the opposite state, so it toggles without an `onActivate`. See [Parameters and state](/guide/actions#parameters-and-state).
+- Preview is a stateful action. `StatefulAction` from `@gtkx/components` takes the window's `preview` state as a plain boolean, and `onStateChange` stores the value the action is asked to change to. See [Parameters and state](/guide/actions#parameters-and-state).
 - Keyboard Shortcuts and About pass the dialog to show to `onShowDialog`. [Mount the dialogs](#mount-the-dialogs) renders it.
 - `useNoteCommands` holds the note commands that actions run, so far New Note. A command that fails shows its error in a toast.
 
@@ -39,7 +39,7 @@ The main menu sits at the end of the sidebar's header bar. `GMenu` describes it 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/components/main-menu.tsx [src/components/main-menu.tsx]
 
 - `section` groups items between separators. Keyboard Shortcuts and About Notes go in the last group, and Quit stays out of the menu, as the [GNOME HIG](https://developer.gnome.org/hig/patterns/controls/menus.html) asks of a primary menu.
-- `primary` makes F10 open the menu, and an item whose action is disabled is greyed out. See [Menus](/guide/actions#menus).
+- `primary` makes F10 open the menu, as [`GtkMenuButton:primary`](https://docs.gtk.org/gtk4/property.MenuButton.primary.html) describes.
 
 The window moves from `src/app.tsx` into `src/components/window.tsx`, and its sidebar header gains a New Note button, the note count and the main menu:
 

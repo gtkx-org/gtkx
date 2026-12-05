@@ -29,7 +29,10 @@ type DrawerNavigationOptions = HeaderOptions & {
     header?: (props: DrawerHeaderProps) => ReactNode;
     /** Label shown in the sidebar; defaults to `title`, then to the route name. */
     drawerLabel?: string;
-    /** Whether underscores in the sidebar label indicate mnemonics; defaults to `false`. */
+    /**
+     * Whether underscores in the sidebar label indicate mnemonics, so `drawerLabel: "_Settings"` selects the screen
+     * with Alt+S while the sidebar is visible; defaults to `false`. Only {@link DrawerItemList} reads it.
+     */
     useUnderline?: boolean;
     /** Icon name shown next to the sidebar label. */
     drawerIcon?: string;
@@ -104,7 +107,10 @@ type DrawerContentProps = {
 type DrawerNavigationConfig = {
     /** Renders the sidebar; defaults to a header bar above a {@link DrawerItemList}. */
     drawerContent?: (props: DrawerContentProps) => ReactNode;
-    /** Whether the sidebar overlays the content instead of sitting beside it; defaults to `false`. */
+    /**
+     * Whether the sidebar overlays the content instead of sitting beside it, starting closed and closing whenever the
+     * focused screen changes; defaults to `false`.
+     */
     collapsed?: boolean;
     /** Which side the sidebar sits on; defaults to `"start"`. */
     sidebarPosition?: "start" | "end";

@@ -12,7 +12,10 @@ type Config = {
     /** Builds the error thrown when a query fails, given a message and optional container. */
     getElementError: (message: string, container?: Container) => Error;
 
-    /** Default timeout in milliseconds for async utilities such as waitFor. */
+    /**
+     * Default timeout in milliseconds for async utilities such as `waitFor` and `waitForElementToBeRemoved`: 1000
+     * until `configure` changes it. A call's `timeout` option overrides it for that call.
+     */
     asyncUtilTimeout: number;
 
     /** Timeout in milliseconds a user event waits for its widget to become actionable. */

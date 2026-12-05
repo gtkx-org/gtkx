@@ -117,4 +117,4 @@ try {
 }
 ```
 
-`keepAlive` is a switch for the current JavaScript environment. Coordinate overlapping operations and release it after the last one. Application components should leave this to their application element. Calling `quit()` releases the hold and prevents it from being enabled again.
+`keepAlive` is a switch for the current JavaScript environment. Coordinate overlapping operations and release it after the last one.

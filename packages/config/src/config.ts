@@ -72,7 +72,9 @@ type Config = {
      */
     reactCompiler?: boolean | ReactCompilerOptions | undefined;
     /**
-     * Whether GTKX generates project bindings. Set to `false` to reuse an installed binding store.
+     * Whether GTKX generates project bindings. Set to `false` to reuse an installed binding store. In a project that
+     * sets it to `false`, the MCP server's API reference tools answer with an error, since there are no generated
+     * bindings to document; pass another project's root as `projectRoot`.
      *
      * @defaultValue `true`
      */
@@ -271,7 +273,28 @@ type FutureOptions = {
      * to their rendered value after every change the user makes, unless a handler renders the new value. Leaving such
      * a prop out, or passing `undefined`, leaves the value to the widget.
      *
-     * @defaultValue `false`: these props are written only when their rendered value changes
+     * The flag covers `text` on editable widgets, such as `GtkEntry`, `AdwEntryRow` and `GtkSpinButton`, and on text
+     * buffers, such as `GtkTextBuffer` and `GtkSourceBuffer`; `active` on `GtkCheckButton`, `GtkToggleButton`,
+     * `GtkSwitch`, `AdwSwitchRow` and `GtkMenuButton`; `value` on `GtkSpinButton`, `GtkAdjustment` and `AdwSpinRow`;
+     * `selected` on `GtkDropDown`, `AdwComboRow` and `AdwSidebar`; `expanded` on `GtkExpander` and `AdwExpanderRow`;
+     * `enableExpansion` on `AdwExpanderRow`; `page` on `GtkNotebook`; `visiblePageName` on `AdwPreferencesDialog` and
+     * `AdwPreferencesWindow`; `position` on `GtkPaned`; and `visible` on windows and popovers, but not on Adwaita
+     * dialogs, which are widgets. A `value` on the adjustment of a scrolled window therefore fixes its scroll position.
+     * A pane's `position` stays within the range its size allows: a position out of reach settles on the nearest one
+     * the pane accepts, and the pane returns to the rendered position once it has room.
+     *
+     * A text buffer keeps its undo history: the text GTKX writes back after an edit, whether it restores the old text
+     * or shows text the handler transformed, is recorded as an edit. Text the app renders on its own, such as a newly
+     * opened file, replaces the history. A handler that rewrites or rejects text blocks Undo at that edit, as a
+     * controlled input that rewrites its value does in a browser.
+     *
+     * GTKX refuses the close request of a window given `visible`; an `onCloseRequest` handler that returns `true`
+     * still keeps the window as it is, and once `visible` is removed, the window closes. With `hideOnClose`, GTK hides
+     * the window before GTKX can refuse the close, and GTKX shows it again unless the app renders `visible={false}`.
+     *
+     * @defaultValue `false`: these props are written only when their rendered value changes, so a change the handler
+     * ignores stays, and removing one the app rendered resets it to its default where GTKX knows one, and closes a
+     * popover
      */
     v3ControlledRestore?: boolean | undefined;
     /**

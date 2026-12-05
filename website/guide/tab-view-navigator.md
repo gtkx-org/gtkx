@@ -19,9 +19,9 @@ The navigator comes from `@gtkx/navigation` and renders inside a [`NavigationCon
 
 ## Opening and closing tabs
 
-Tabs are addressed by route key. The navigation object adds [tab actions](/reference/@gtkx/navigation/type-aliases/TabViewActionHelpers) such as `openTab`, `closeTab`, `selectTab` and `pinTab`, also available as `TabViewActions`. Opening with `parent` places the tab after its parent and the parent's descendants, and closing it selects that parent again. Pinned tabs stay ahead of the others; the state's `pinnedKeys` lists them.
+Tabs are addressed by route key. The navigation object adds [tab actions](/reference/@gtkx/navigation/type-aliases/TabViewActionHelpers) such as `openTab`, `closeTab`, `selectTab` and `pinTab`, also available as `TabViewActions`.
 
-[Screen options](/reference/@gtkx/navigation/type-aliases/TabViewNavigationOptions) set the native tab page's properties, such as `title`, `icon`, `loading` and `needsAttention`. The header shows the window title unless `headerTitle` is set. Screens mount when first selected unless `lazy: false`.
+[Screen options](/reference/@gtkx/navigation/type-aliases/TabViewNavigationOptions) set the native tab page's properties, such as `title`, `icon`, `loading` and `needsAttention`.
 
 `navigate` selects the last open tab of a screen and updates its params, or opens one when none is open. Give the screen a `getId` to identify tabs by their params: `navigate` and `openTab` then select the tab with the same id and open a new tab for a new id.
 
@@ -33,7 +33,7 @@ The overview's `open` follows the same rule as other [open-state props](/guide/m
 
 ## Tab context menu
 
-`renderMenu` declares the menu that right-clicking a tab or pressing Shift+F10 opens. It receives a ref to attach to a `GMenu` anywhere in what it returns, directly or through a component of yours that passes the ref on; the navigator renders the result outside the widget tree and uses that menu. `onSetupMenu` reports the tab the menu opens for, and `null` once it closes after the chosen action has run:
+`renderMenu` declares the menu that right-clicking a tab or pressing Shift+F10 opens, and [`onSetupMenu`](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig#onsetupmenu) reports the tab it opens for:
 
 ```tsx
 import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
@@ -91,11 +91,9 @@ export const DocumentWindow = () => {
 
 To reuse a menu model that already exists, such as one shared with another widget, pass it as `menuModel` instead. A navigator given both `renderMenu` and `menuModel` throws.
 
-Without a tab from `onSetupMenu`, as when the same action runs from a shortcut, the actions act on the selected tab.
-
 ## Windows and transfers
 
-Pass `onCreateWindow` to open a window for a tab dragged out: create an `Adw.TabView`, store it, and return it. Render the new window with its own `NavigationContainer` and a navigator that receives that view through the `view` prop; the transferred page becomes its initial route. A page dragged into another window is adopted by that navigator with its params, and its screen mounts again there, so keep tab state in params or an external store. `useTabView()` gives screens and header content the native view, `getPage(key)` and `transferTab(key, target)`.
+Pass `onCreateWindow` to open a window for a tab dragged out: create an `Adw.TabView`, store it, and return it. Render the new window with its own `NavigationContainer` and a navigator that receives that view through the `view` prop; the transferred page becomes its initial route. A page dragged into another window is adopted by that navigator with its params, and its screen mounts again there, so keep tab state in params or an external store.
 
 The [Adwaita demo](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples/adwaita-demo) shows the complete window lifecycle with menus, shortcuts and the overview.
 
@@ -114,5 +112,3 @@ A JSX tab stays open while React renders it. To let the user close tabs with the
 </figure>
 
 `onNotifySelectedPage` reports the selection libadwaita makes: the first page once the view mounts, and the neighbour it selects after your state drops the selected page, so a window subtitle or per-tab action mirrored from that handler stays current.
-
-`AdwTabPage` accepts `pinned` in ordinary JSX, where keyed pages keep their requested order within each pin group and pinning follows libadwaita's insertion order; clear a nullable object prop such as its `icon` with an explicit `null`. `AdwTabBar` and `AdwTabOverview` accept `extraDropTarget`, whose `actions` and `types` (GType values or generated classes) can follow React state, and report drops to `onExtraDragDrop`.

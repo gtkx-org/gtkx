@@ -48,6 +48,7 @@ export type {
     MenuProps,
     MenuItemProps,
     CustomChildrenProps,
+    GtkWindowProps,
     GtkMenuButtonProps,
     AdwToggleGroupProps,
     GtkShortcutControllerProps,

@@ -87,6 +87,7 @@ const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindF
 /**
  * Binds a GSettings key to a property of a GObject, keeping the two in sync until the component unmounts.
  * `property` is given in camelCase, and `flags` defaults to `Gio.SettingsBindFlags.DEFAULT`, a two-way bind.
+ * Pass the object itself; a mutable ref object is not a subscription target.
  *
  * GSettings binds a key only to a property of a matching type: `b` to a boolean; `n`, `q`, `i`, `u`, `x`, `t`, `h`
  * or `d` to an integer or a double; `y` to a char; `s`, `ay`, `o` or `g` to a string; `as` to a string array; `s` to

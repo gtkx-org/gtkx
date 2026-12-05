@@ -11,7 +11,7 @@ description: "Use GTKX's OpenGL bindings inside a GtkGLArea."
 npm install @gtkx/gl
 ```
 
-Use the [Khronos OpenGL reference](https://registry.khronos.org/OpenGL-Refpages/gl4/) for the rendering API and the [GTKX GL reference](/reference/@gtkx/gl/) for how its names and types map to the bindings.
+<span id="use-the-bindings"></span>Use the [Khronos OpenGL reference](https://registry.khronos.org/OpenGL-Refpages/gl4/) for the rendering API and the [GTKX GL reference](/reference/@gtkx/gl/) for how its names and types map to the bindings, as in `gl.compileShader` and `gl.TRIANGLES`.
 
 ## Draw in a widget
 
@@ -25,25 +25,9 @@ Place a `GtkGLArea` inside your application's JSX tree. Its `onRender` handler r
     <figcaption>Captured from the sample above. The handler clears the framebuffer to gray, and GTK draws it below the header bar.</figcaption>
 </figure>
 
-Returning `Gdk.EVENT_STOP` marks the render signal as handled. Like every signal handler, `onRender` also receives the area as its last argument (see [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications)).
+Like every signal handler, `onRender` also receives the area as its last argument (see [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications)).
 
 For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.1.0/examples/gtk-demo/src/demos/opengl).
-
-## Use the bindings
-
-The [`@gtkx/gl` reference](/reference/@gtkx/gl/) gives the naming of commands and constants, as in `gl.compileShader` and `gl.TRIANGLES`, and the types of 64-bit values.
-
-Object creation and deletion also have singular helpers: `gl.genBuffer()` returns one name, while `gl.genBuffers(count)` returns an array. Pass typed-array views directly, with their byte length where the command takes a size, as in `gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, vertices, gl.STATIC_DRAW)`.
-
-Pass `null` as the lengths of `shaderSource` to read each source to its end, as `NULL` does in C:
-
-```ts
-gl.shaderSource(shader, 1, [source], null);
-```
-
-Explicit lengths count UTF-8 bytes, so `[source.length]`, which counts UTF-16 code units, truncates any source with a non-ASCII character, even one in a comment.
-
-Generic state queries such as `getIntegerv` are not exported. Use the typed query for the object you are inspecting, such as `getShaderiv` or `getProgramiv`. `getShaderInfoLog` and `getProgramInfoLog` return the driver's diagnostics as strings.
 
 ## Manage context resources
 
@@ -82,13 +66,11 @@ export const BufferArea = () => {
 
 `onRender` and `onResize` already run with the context current. Call `makeCurrent()` before issuing GL commands from other handlers. GTK sets the viewport when the area resizes; use `onResize` for other size-dependent state, such as a camera's aspect ratio.
 
-Configure the context through JSX before realization. `allowedApis` selects GL or GLES, while `hasDepthBuffer` and `hasStencilBuffer` request framebuffer attachments. Use `area.getApi()` to choose rendering code compatible with the context that was created. A realized area keeps its context: GTK rejects a later `allowedApis` change with a critical, including one made by editing the prop while `gtkx dev` runs. To switch APIs, give the area a React `key` that changes with `allowedApis`, so React replaces it with a new area. See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
+Configure the context through JSX before realization. Use `area.getApi()` to choose rendering code compatible with the context that was created. A realized area keeps its context: GTK rejects a later `allowedApis` change with a critical, including one made by editing the prop while `gtkx dev` runs. To switch APIs, give the area a React `key` that changes with `allowedApis`, so React replaces it with a new area. See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
 
 ## Request another frame
 
 Changing `onRender` requests a new frame, including when a render supplies a new handler. Do not update React state from `onRender`: the update supplies a new handler, which requests another frame. If the scene changes without replacing the handler, for example through a ref, call `queueRender()` on the area obtained through its `ref`.
-
-With the default `autoRender`, GTK emits the render signal whenever the widget draws. With `autoRender={false}`, ordinary redraws reuse the previous frame; resizing the area, changing `onRender` or calling `queueRender()` requests a new one.
 
 For continuous animation, advance the scene and call `queueRender()` from a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html), registered while the area is mounted:
 

@@ -13,7 +13,9 @@ type ComboRowComponent = <T = unknown, S = unknown, I extends string = string>(
 /**
  * Renders an `Adw.ComboRow` backed by a collection model, presenting the same choice as a
  * `DropDown` in the shape of a preferences row, with customizable renderers for the row
- * display, popup rows, and popup section headers, and controlled selection.
+ * display, popup rows, and popup section headers, and controlled selection. Libadwaita names the row after its
+ * `title`, through a labelled-by relation that outranks `accessibleLabel`; set `title`, or pass a visible label in
+ * `accessibleLabelledBy`, to name it.
  */
 const ComboRow: ComboRowComponent = ComboRowImpl as ComboRowComponent;
 

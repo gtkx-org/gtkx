@@ -23,7 +23,15 @@ type NativeRenderer<TArgs extends object = Args> = Renderer & {
     canvasElement: Gtk.Widget;
 };
 
-/** Explicit argument metadata used to configure native controls and named actions. */
+/**
+ * Explicit argument metadata used to configure native controls and named actions. An argument gets a native control
+ * only when its entry sets `control`, as a string or `{ type }`, to `boolean`, `text`, `number`, `range`, `select`,
+ * `radio` or `inline-radio`; another control type shows an unsupported-control row. Controls are not inferred from
+ * the args, so an argument without `control` has none and needs no `control: false`. `table.readonly: true` shows a
+ * disabled control and `table.disable: true` hides it. A conditional `if` hides the control, and passes the argument
+ * as `undefined`, while its arg or global condition is false. An entry's `action` string names the callback's calls
+ * in the action panel; an asynchronous callback is recorded once when it settles.
+ */
 type ArgTypes<TArgs extends object = Args> = Partial<StorybookArgTypes<TArgs>>;
 
 /** Composed story identity, args, and annotations available to render functions and decorators. */
@@ -60,13 +68,21 @@ type Annotations<TArgs extends object> = {
     args?: Partial<TArgs>;
     /** Explicit argument descriptions, controls, and action registrations. */
     argTypes?: ArgTypes<TArgs>;
-    /** Parameters merged across scopes, including native preview and layout settings. */
+    /**
+     * Parameters merged across scopes, including native preview and layout settings. A content story gets a margin
+     * in the explorer window; Storybook's `layout` parameter set to `"centered"` centers it, and `"fullscreen"`
+     * drops the margin.
+     */
     parameters?: Args;
     /** Wrappers composed around the story's render function. */
     decorators?: Decorator<TArgs>[];
     /** Custom renderer used in place of the component or a less specific render annotation. */
     render?: StoryRender<TArgs>;
-    /** Storybook tags composed with tags from other annotation scopes. */
+    /**
+     * Storybook tags composed with tags from other annotation scopes. The explorer lists stories whose tags include
+     * `dev`, which every story has by default; `tags: ["!dev"]` leaves a story out of the navigator, and
+     * `composeStories` still returns it.
+     */
     tags?: string[];
 };
 
@@ -183,6 +199,7 @@ type ComposedStories<TModule extends StoryModule> = {
 };
 
 export type {
+    Annotations,
     Args,
     ArgTypes,
     ComponentMeta,

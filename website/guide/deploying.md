@@ -26,9 +26,8 @@ export default defineConfig({
 });
 ```
 
-Without a `deploy` block, the command stops and suggests a starter configuration. `defineConfig` provides
-completion for packaging settings; the [configuration API reference](/reference/@gtkx/config/) describes
-its exported types.
+Without a `deploy` block, the command stops and suggests a starter configuration. The
+[configuration API reference](/reference/@gtkx/config/) describes the packaging settings.
 
 GTKX sets the program name to the last segment of the production application ID before the entry module runs,
 as GJS does before an app's code. `--help` prints it as the usage line, and GTK's X11 backend uses it as the
@@ -40,8 +39,7 @@ another name, call `GLib.setPrgname()` before the application starts.
 The example expects an icon such as `data/icons/hicolor/scalable/apps/com.example.Tasks.svg`. A theme
 directory must contain an application icon named after `applicationId` under `hicolor/<size>/apps`.
 
-You can also point `applicationIcon` at a single SVG, PNG, or XPM file. When the option is omitted, GTKX looks
-for exactly one `<applicationId>.svg`, `.png`, or `.xpm` in the project root. Deployment requires an icon.
+Deployment requires an icon.
 
 Theme directories are copied in full. Keep icons imported with [`?icon`](/guide/assets#icons) elsewhere,
 since the app bundles them itself. Keep development icons in a separate directory and select it with a
@@ -56,7 +54,7 @@ since the app bundles them itself. Keep development icons in a separate director
 | `rpm`      | `.rpm`                                 | Fedora and other RPM distributions           |
 | `appimage` | `.AppImage`                            | A downloadable executable file               |
 
-Flatpak is the default. Set `deploy.targets` for the project's usual formats, or override them for one run with [`--target`](/guide/cli#gtkx-deploy):
+Set `deploy.targets` for the project's usual formats, or override them for one run with [`--target`](/guide/cli#gtkx-deploy):
 
 ```bash
 gtkx deploy --target deb,rpm
@@ -78,8 +76,6 @@ system-wide `flathub` remote is not used. Add it once:
 flatpak remote-add --user --if-not-exists flathub \
     https://dl.flathub.org/repo/flathub.flatpakrepo
 ```
-
-To use a local nFPM installation, set `deploy.tools.nfpm` to an executable name such as `"nfpm"` or a path such as `"./tools/nfpm"`. Relative paths start at the project root.
 
 ## Preview and build
 
@@ -118,8 +114,7 @@ gtkx build
 gtkx deploy --skip-build
 ```
 
-[`--skip-build`](/guide/cli#gtkx-deploy) always reads `dist/`; the deployment's `--out` option selects the package
-directory, not the build directory. Keep `dist/gtkx-schemas.json` beside the bundle: it records the build's entry,
+Keep `dist/gtkx-schemas.json` beside the bundle: it records the build's entry,
 configuration, imported schemas, and dependency notices. Deployment rejects a build of another entry, such as a
 helper built without `--out`, a different production configuration, or an older metadata format; rebuild to update
 it. Changes to the `deploy` block alone do not need a rebuild. Generated bundles contain their JavaScript dependencies; unresolved package imports fail the build.
@@ -138,9 +133,7 @@ matching Node.js runtime and native addon.
 
 ## Runtime and library requirements
 
-For prebuilt deployments, GTKX bundles Node.js with the application. The default download is pinned to
-26.13.1, verified, and cached. Use `deploy.node.version` to choose another supported version. The `host` and `path` sources use an existing
-runtime; GTKX checks its version and portability. See [DeployNodeOptions](/reference/@gtkx/config/index/type-aliases/DeployNodeOptions).
+For prebuilt deployments, GTKX bundles Node.js with the application. See [DeployNodeOptions](/reference/@gtkx/config/index/type-aliases/DeployNodeOptions).
 
 GTK, libadwaita, and other native libraries come from the host system or the Flatpak runtime. Generated GTKX
 bindings call those libraries directly; the installed app does not need GIR files. An AppImage still needs
@@ -176,27 +169,16 @@ for RPM, and the AppImage's embedded `usr` directory.
 
 ## Customize a package
 
-Keep packaging adjustments in `deploy`. For example, `flatpak.finishArgs` configures sandbox permissions,
-`extraFiles` includes additional files, and `metainfoExtra` adds uncommon AppStream metadata before validation.
+Keep packaging adjustments in `deploy`.
 
 Flatpak defaults permit display access and hardware rendering. Add network or filesystem access only when
 your application needs it; use the [Flatpak permission documentation](https://docs.flatpak.org/en/latest/sandbox-permissions.html)
 to choose the arguments for `deploy.flatpak.finishArgs`.
 
-Extra files must exist before deployment starts. Their destinations are relative to the installation prefix;
-see [DeployExtraFileOptions](/reference/@gtkx/config/index/type-aliases/DeployExtraFileOptions) for explicit
-file modes. A directory source installs every file below it, so a directory of man pages or a whole build output
-takes one entry.
+### Screenshots
 
-### Screenshots and releases
-
-Each `deploy.screenshots` entry takes an absolute `url` or a `file` relative to the project root. Software centers
-download screenshots over the network, so GTKX turns each `file` into a URL under `deploy.screenshotBaseUrl`.
-Without that option, GTKX uses the raw file URL of the project's GitHub or GitLab `origin` remote on its default
-branch, and deployment stops when there is no such remote. Push the screenshots before you publish a package.
-
-`deploy.releases` lists the release history. It defaults to one release for the `package.json` version, dated
-on the day of the build or by `SOURCE_DATE_EPOCH`.
+<span id="screenshots-and-releases"></span>Software centers download screenshots over the network, so GTKX turns the `file` of each `deploy.screenshots`
+entry into a URL under `deploy.screenshotBaseUrl`. Push the screenshots before you publish a package.
 
 <span id="run-with-bun-or-deno"></span><span id="standalone-executables-with-bun"></span><span id="additional-native-addons"></span><span id="desktop-actions"></span><span id="helper-commands"></span>[Advanced Packaging](/guide/advanced-packaging) covers running the bundle on Bun or Deno, additional native addons, desktop actions and helper commands.
 
@@ -214,7 +196,7 @@ flatpak: {
 ```
 
 Put this inside `deploy` and use your application's public repository and release tag. Commit the sources,
-lockfile, icons, license, translation catalogs, and extra files that the manifest installs. Those files must
+lockfile, icons, license, translation catalogs, and [extra files](/reference/@gtkx/config/index/type-aliases/DeployOptions#extrafiles) that the manifest installs. Those files must
 be available inside the project checkout.
 
 Source mode needs a standalone project, with its lockfile and `packageManager` field in the application's
@@ -224,7 +206,7 @@ selects source mode. Package a workspace member as a prebuilt Flatpak, or move i
 publish it from source.
 
 Install [`flatpak-node-generator`](https://github.com/flatpak/flatpak-builder-tools/blob/master/node/README.md)
-for dependency preparation, including previews. GTKX detects npm, pnpm, or yarn from the lockfile. A pnpm
+for dependency preparation, including previews. A pnpm
 project needs a generator with `--pnpm-store-version`. Explicit pnpm pins support major versions 10, 11
 (11.3.0 or later), and 12. The `packageManager` field must include an integrity digest.
 

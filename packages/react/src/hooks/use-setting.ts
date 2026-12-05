@@ -28,7 +28,9 @@ function useSetting<T extends object, P extends keyof T & string>(
 ): [T[P], (value: T[P]) => void];
 /**
  * Reads and writes a single key of a GSettings schema, re-rendering when the stored value changes.
- * The instance comes from the nearest `SettingsProvider` rendered above for the same schema.
+ * The instance comes from the nearest `SettingsProvider` rendered above for the same schema. The value has the key's
+ * unpacked GVariant type, such as a `number` for `i` and a `bigint` for `x`, or a `number` for a key declared with
+ * `enum` or `flags`.
  *
  * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
  * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX

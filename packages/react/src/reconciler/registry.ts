@@ -72,8 +72,11 @@ type ElementPropsExport = NonNullable<ProjectElementConfig["props"]>;
 /** How one GLib type is rendered. */
 type ElementConfig<T extends GObject.Object = GObject.Object> = ProjectElementConfig & {
     /**
-     * Behaviors bound to the type, consulted in registration order and inherited by its subtypes. When several
-     * slots accept a child, the one declared for the child's most specific type places it.
+     * Behaviors bound to the type, inherited by its subtypes. A child is offered to the behaviors of the element's
+     * own type first, then to those of its interfaces and ancestor classes; within one type, project behaviors come
+     * before the built-in ones, each in registration order. The first behavior whose `attach` returns anything other
+     * than `undefined` places it. Among GTKX's built-in slots for one prop, the slot declared for the child's most
+     * specific type places it.
      */
     behaviors?: ElementBehavior<T>[];
 };

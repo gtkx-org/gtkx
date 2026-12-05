@@ -126,9 +126,10 @@ const inheritedControlledProperties = (
 
 /** Describes the `default*` prop of the controlled prop `jsName`. */
 const defaultPropDoc = (jsName: string): string =>
-    `Gives \`${jsName}\` its value when the element is created and then leaves it uncontrolled: the user's changes ` +
-    `stay, and later changes to this prop are ignored. Pass either this or \`${jsName}\`; \`${jsName}\` wins when ` +
-    "both are given.";
+    `Gives \`${jsName}\` its value when the element is created, once its children and object props are in place, ` +
+    "and then leaves it uncontrolled: the user's changes stay, and later changes to this prop are ignored, so give " +
+    "the element a new `key` to start over with another value. Works with or without `future.v3ControlledRestore`. " +
+    `Pass either this or \`${jsName}\`; \`${jsName}\` wins when both are given, and development builds warn.`;
 
 const renderObjectPropType = (
     state: PropCollectorState,

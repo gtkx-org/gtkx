@@ -178,10 +178,12 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
 }
 
 /**
- * Reads a GObject property using the object's generated property types.
+ * Reads a GObject property using the object's generated property types. On a registered class, the names are the
+ * declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value type is
+ * the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a `Gdk.RGBA` boxed spec.
  *
  * @param obj The object to read from.
- * @param propertyName The property name.
+ * @param propertyName The camelCase property name.
  */
 function getProperty<
     TObject extends { __properties__: object },
@@ -189,11 +191,12 @@ function getProperty<
     TName extends Extract<keyof NoInfer<TPropertyMap>, string> = Extract<keyof NoInfer<TPropertyMap>, string>,
 >(obj: TObject, propertyName: TName): NoInfer<TPropertyMap>[TName];
 /**
- * Reads a GObject property and converts it to its JavaScript value using the
- * descriptor.
+ * Reads a GObject property and converts it to its JavaScript value using the descriptor. Use it for a property the
+ * typed overload does not list: one without a declared field, a `paramSpecPointer` or `paramSpecUnichar` spec, or a
+ * `properties` object widened to `Record<string, ParamSpec>`.
  *
  * @param obj The object to read from.
- * @param propertyName The property name.
+ * @param propertyName The GLib or camelCase property name.
  * @param descriptor Describes the property's type.
  */
 function getProperty(obj: object, propertyName: string, descriptor: Descriptor): unknown;
@@ -234,10 +237,13 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
 }
 
 /**
- * Writes a GObject property using the object's generated writable property types.
+ * Writes a GObject property using the object's generated writable property types. On a registered class, the names are
+ * the declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value
+ * type is the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a `Gdk.RGBA`
+ * boxed spec.
  *
  * @param obj The object to write to.
- * @param propertyName The property name.
+ * @param propertyName The camelCase property name.
  * @param jsValue The value to set.
  */
 function setProperty<
@@ -246,11 +252,12 @@ function setProperty<
     TName extends Extract<keyof NoInfer<TPropertyMap>, string> = Extract<keyof NoInfer<TPropertyMap>, string>,
 >(obj: TObject, propertyName: TName, jsValue: NoInfer<TPropertyMap>[TName]): void;
 /**
- * Writes a JavaScript value to a GObject property, converting it to native form
- * using the descriptor.
+ * Writes a JavaScript value to a GObject property, converting it to native form using the descriptor. Use it for a
+ * property the typed overload does not list: one without a declared field, a `paramSpecPointer` or `paramSpecUnichar`
+ * spec, or a `properties` object widened to `Record<string, ParamSpec>`.
  *
  * @param obj The object to write to.
- * @param propertyName The property name.
+ * @param propertyName The GLib or camelCase property name.
  * @param descriptor Describes the property's type.
  * @param jsValue The value to set.
  */

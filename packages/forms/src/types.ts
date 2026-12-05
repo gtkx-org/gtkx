@@ -48,7 +48,11 @@ type SpinRowProps<
 > = Omit<AdwSpinRowProps, "accessibleInvalid" | "text" | "value" | "defaultText" | "defaultValue"> &
     FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
-/** Props for an ID-based Adwaita combo row controlled by React Hook Form. */
+/**
+ * Props for an ID-based Adwaita combo row controlled by React Hook Form. With `control` passed, TypeScript infers every
+ * type parameter, so renderers get the item and section types of `items` or `sections`; naming the form type explicitly
+ * leaves them `unknown`.
+ */
 type ComboRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FieldPathByValue<TFieldValues, string> = FieldPathByValue<TFieldValues, string>,

@@ -7,7 +7,7 @@ description: "Browse native GTKX component stories, edit arguments, record actio
 
 `@gtkx/storybook` runs [CSF3 component stories](https://storybook.js.org/docs/api/csf) in a native Adwaita explorer. It supplies a story navigator, a preview, controls, and an action panel, using the same GTKX runtime and generated bindings as your application.
 
-GTKX reuses Storybook 11's composition APIs. Browser addons, a browser manager, MDX, Autodocs, `play`, loaders, Storybook preview hooks, and static interactive publishing are unsupported. The explorer skips `.mdx` files matched by `stories` patterns and prints a warning naming them, so a configuration copied from Storybook works unchanged. Configured globals are available in context; there is no global toolbar.
+GTKX reuses Storybook 11's composition APIs. Browser addons, a browser manager, MDX, Autodocs, `play`, loaders, Storybook preview hooks, and static interactive publishing are unsupported. Configured globals are available in context; there is no global toolbar.
 
 ## Start the explorer
 
@@ -27,7 +27,7 @@ export default defineConfig({
 });
 ```
 
-Patterns are relative to the GTKX project root. Your `gtkx.config.ts` still defines the application settings and additional GIR libraries.
+Your `gtkx.config.ts` still defines the application settings and additional GIR libraries.
 
 Stories stay out of the [translation catalogs](/guide/internationalization): files matched by the `stories` patterns in `.storybook/main.ts`, or by `src/**/*.stories.*` without that file, are left out of `po/POTFILES.in` and the template, so translators never see story fixture text.
 
@@ -43,7 +43,7 @@ export default defineConfig({
 });
 ```
 
-Every matched file must lie inside the workspace root, the directory holding `pnpm-workspace.yaml` or the `package.json` with `workspaces`; the explorer stops with an error naming any file outside it. The explorer runs with the app's `gtkx.config.ts`, so the app has to declare the libraries the shared stories import.
+Every matched file must lie inside the workspace root, the directory holding `pnpm-workspace.yaml` or the `package.json` with `workspaces`. The explorer runs with the app's `gtkx.config.ts`, so the app has to declare the libraries the shared stories import.
 
 To browse a shared package's stories on their own, set it up as a [component library](/guide/workspaces#component-libraries), add `@gtkx/storybook` as a development dependency and run `gtkx storybook` in its directory. It needs no `applicationId`; its explorer registers as `org.gtkx.Library.Storybook`.
 
@@ -63,13 +63,7 @@ and its stories in `src/button.stories.tsx`:
     <figcaption>The explorer showing these stories, captured after clicking <strong>Save</strong> in the preview. The controls come from <code>argTypes</code>, and the click is recorded under <strong>Actions</strong>.</figcaption>
 </figure>
 
-An argument gets a native control only when its `argTypes` entry sets [`control`](https://storybook.js.org/docs/api/arg-types#control): `boolean`, `text`, `number` or `range`, and `select`, `radio` or `inline-radio`. The explorer does not infer controls from the args, so an argument without `control` has none and needs no `control: false`. `argTypes.onClicked.action` records callback calls in the action panel; asynchronous callbacks are recorded once when they settle. You can also provide `action("clicked")` from `@gtkx/storybook` directly as an argument.
-
-Shared preview configuration belongs in `.storybook/preview.tsx`, exported as an object satisfying `Preview` from `@gtkx/storybook`. [Decorators](https://storybook.js.org/docs/writing-stories/decorators) return ordinary GTKX JSX and receive the resolved story context.
-
-Set `table.readonly: true` on an argument's metadata to show a disabled control, or `table.disable: true` to hide it. A [conditional](https://storybook.js.org/docs/api/arg-types#if) `if` on an argument hides its control, and leaves the argument unset, while its arg or global condition is false.
-
-The explorer lists stories whose [tags](https://storybook.js.org/docs/writing-stories/tags) include `dev`, which every story has by default. Add `tags: ["!dev"]` to a story or its metadata to leave it out of the navigator; `composeStories` still returns it.
+Shared preview configuration belongs in `.storybook/preview.tsx`, exported as an object satisfying `Preview` from `@gtkx/storybook`.
 
 ## Reuse stories in native tests
 
@@ -96,13 +90,13 @@ it("invokes the button callback", async () => {
 });
 ```
 
-Pass shared preview configuration as the second argument to `composeStories`. Render a window story as any component that creates its own window, with `{ container: rootElement }` from `@gtkx/react`; a story whose window is an `AdwApplicationWindow` also needs an `<AdwApplication>` around it, as in the [Testing guide](/guide/testing#rendering-a-component).
+Render a window story as any component that creates its own window, with `{ container: rootElement }` from `@gtkx/react`; a story whose window is an `AdwApplicationWindow` also needs an `<AdwApplication>` around it, as in the [Testing guide](/guide/testing#rendering-a-component).
 
 ## Window stories and the explorer window
 
 <span id="lifecycle-and-compatibility"></span>Switching stories unmounts the previous preview, including its windows and dialogs.
 
-Content stories render inside the explorer window and receive its application and parent-window contexts. They get a margin; set Storybook's [`layout`](https://storybook.js.org/docs/configure/story-layout) parameter to `"centered"` or `"fullscreen"` to center the story or drop the margin. A story owning a separate window should set `parameters: { gtkx: { preview: "window" } }`.
+Content stories render inside the explorer window and receive its application and parent-window contexts. A story owning a separate window should set `parameters: { gtkx: { preview: "window" } }`.
 
 A content story whose component has its own header bar shows the explorer's window controls in it, and its close button closes the explorer. Pass `showStartTitleButtons` and `showEndTitleButtons` through to the header bar and set them to `false` in the story's `args`, or render the whole window in a `preview: "window"` story.
 

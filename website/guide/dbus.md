@@ -27,7 +27,7 @@ const getNameOwner = async (proxy: Gio.DBusProxy, name: string) => {
 };
 ```
 
-<span id="gvariant-packing-and-unpacking"></span>[GVariant values](/guide/calling-native-apis#gvariant-values) lists the unpacking methods and how GTKX converts byte arrays, dictionaries and 64-bit integers.
+<span id="gvariant-packing-and-unpacking"></span>[GVariant values](/guide/calling-native-apis#gvariant-values) links the unpacking methods and covers 64-bit integers.
 
 ## Consuming a service
 
@@ -212,7 +212,7 @@ export const CounterService = () => {
 };
 ```
 
-The application element registers the app on the session bus under its application ID before it renders its children, so the connection is ready when the effect runs; both getters return `null` for an app without an ID. `getDbusObjectPath()` is the application's object path, which can hold the object or a path below it. To export under another name, own it with `Gio.busOwnName` and export from its bus-acquired handler, which receives the connection.
+The application element registers the app on the session bus under its application ID before it renders its children, so the connection is ready when the effect runs. `getDbusObjectPath()` is the application's object path, which can hold the object or a path below it. To export under another name, own it with `Gio.busOwnName` and export from its bus-acquired handler, which receives the connection.
 
 ## GJS D-Bus wrappers
 
