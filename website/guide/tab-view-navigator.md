@@ -33,7 +33,7 @@ The overview's `open` follows the same rule as other [open-state props](/guide/m
 
 ## Tab context menu
 
-`renderMenu` declares the menu that right-clicking a tab or pressing Shift+F10 opens:
+`renderMenu` declares the menu that right-clicking a tab or pressing Shift+F10 opens, and [`onSetupMenu`](/reference/@gtkx/navigation/type-aliases/TabViewNavigationConfig#onsetupmenu) reports the tab it opens for:
 
 ```tsx
 import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";

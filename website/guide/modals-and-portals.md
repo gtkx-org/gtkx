@@ -46,7 +46,7 @@ A window that should keep its state while hidden can stay mounted and pass `visi
 
 `AdwApplicationWindow` registers with its nearest application element, normally `AdwApplication`, and throws without one. To associate it with another window, pass `transientFor` explicitly.
 
-Plain `AdwWindow` and `GtkWindow` elements default `transientFor` to their nearest window ancestor.
+<span id="finding-the-parent-window"></span>Plain `AdwWindow` and `GtkWindow` elements default `transientFor` to their nearest window ancestor.
 
 ## Dialogs
 

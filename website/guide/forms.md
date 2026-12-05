@@ -34,7 +34,7 @@ The rows retain their native props, children, refs and signal handlers.
 
 The form owns the current value, so change it with `setValue` or `reset`. The row shows those values without reporting them as edits, so the options you pass to `setValue` alone decide dirty state and validation.
 
-If GTK clamps a value to the adjustment's range or cuts text at `maxLength`, the form keeps the stored value and submits it. The row is marked invalid, and a development build logs a warning, until an edit replaces the value.
+If GTK clamps a value to a spin row's range or cuts text at `maxLength`, the form keeps the stored value and submits it. The row is marked invalid, and a development build logs a warning, until an edit replaces the value.
 
 `ComboRow` takes the same `items`, `sections` and renderers as the [collection `DropDown`](/guide/components#dropdown) and stores the selected item's ID, which stays stable when items move or their labels change.
 
@@ -101,7 +101,7 @@ See the [forms reference](/reference/@gtkx/forms/) for GTKX prop types and the [
 
 ## React Compiler
 
-GTKX compiles components with the React Compiler [by default](/guide/configuration-and-codegen#every-option), so read a field with `useWatch` rather than `form.watch`. As [React Hook Form documents](https://react-hook-form.com/docs/useform/watch), the compiler can cache what `watch` returns, and the component keeps showing a stale value after `setValue`:
+GTKX compiles components with the React Compiler [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), so read a field with `useWatch` rather than `form.watch`. As [React Hook Form documents](https://react-hook-form.com/docs/useform/watch), the compiler can cache what `watch` returns, and the component keeps showing a stale value after `setValue`:
 
 ```tsx
 import { useWatch } from "@gtkx/forms";

@@ -59,7 +59,7 @@ The toggle button that sets `preview` belongs in the note's header bar, which th
 
 <<< @/figures/tutorial/the-markdown-preview/src/app.tsx{8,11,24,86-93,95-97} [src/app.tsx]
 
-- `headerEnd` puts the button at the end of the content pane's header bar; [Headers](/guide/navigation#headers) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications).
+- `headerEnd` puts the button at the end of the content pane's header bar; [`HeaderOptions`](/reference/@gtkx/navigation/type-aliases/HeaderOptions) lists the other header options. `active` and `onNotifyActive` keep the button and the state in step, as in [The JSX prop model](/guide/jsx-elements#props-signals-and-notifications).
 - The `Note` screen takes a function as its child instead of `component`, so it can pass `preview` along with the navigator's props; see React Navigation's [Passing additional data](https://reactnavigation.org/docs/hello-react-navigation#passing-additional-data).
 - The state outlives each note, so the preview stays on when another note opens.
 

@@ -21,7 +21,7 @@ import schema from "../data/com.example.Tasks.gschema.xml";
 
 ## Resources
 
-`?resource` bundles a file of any type, such as an image, text, JSON or a shader, and returns its GResource path. Pass the path to an API that reads resources, such as `<GtkImage resource={logoPath} />` or `Gdk.Texture.newFromResource(logoPath)`, and convert it to a `resource://` URI only when an API requires one.
+[`?resource`](/reference/@gtkx/cli/env/_resource/) bundles a file of any type, such as an image, text, JSON or a shader, and returns its GResource path. Pass the path to an API that reads resources, such as `<GtkImage resource={logoPath} />` or `Gdk.Texture.newFromResource(logoPath)`, and convert it to a `resource://` URI only when an API requires one.
 
 GTKX derives resource paths from the configured application ID: `com.example.Tasks` becomes `/com/example/Tasks`. Overriding an application's `applicationId` prop alone does not move bundled resources; supply a matching `resourceBasePath` when using another resource tree.
 

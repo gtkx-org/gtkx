@@ -101,7 +101,7 @@ During development, `gtkx dev` passes the arguments after `--` to the applicatio
 
 ### Headless sessions
 
-`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops.
+`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops. Pass `--size` for another display size:
 
 ```bash
 gtkx dev --headless --size 1280x720

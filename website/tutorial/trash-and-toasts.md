@@ -24,7 +24,7 @@ Both actions need the open note's name and are disabled while no note is open. I
 
 <<< @/figures/tutorial/trash-and-toasts/src/navigation.ts{4,22-39,41,45} [src/navigation.ts]
 
-- `useRootNavigationState` re-renders its component after every navigation, wherever it renders ([Hooks](/guide/navigation#hooks)). `openNoteName` reads the name when a command runs, through the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref). Both give `null` while no note is open or before the container is ready, and `closeNoteIfOpen` goes back to the list when the given note is open.
+- `useRootNavigationState` re-renders its component after every navigation, wherever it renders ([`useRootNavigationState`](/reference/@gtkx/navigation/functions/useRootNavigationState)). `openNoteName` reads the name when a command runs, through the container's [ref methods](https://reactnavigation.org/docs/navigation-container/#methods-on-the-ref). Both give `null` while no note is open or before the container is ready, and `closeNoteIfOpen` goes back to the list when the given note is open.
 
 The note screen's `headerEnd` holds both buttons from `note-menu.tsx`:
 

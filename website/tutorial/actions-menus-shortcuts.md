@@ -39,7 +39,7 @@ The main menu sits at the end of the sidebar's header bar. `GMenu` describes it 
 <<< @/figures/tutorial/actions-menus-shortcuts/src/components/main-menu.tsx [src/components/main-menu.tsx]
 
 - `section` groups items between separators. Keyboard Shortcuts and About Notes go in the last group, and Quit stays out of the menu, as the [GNOME HIG](https://developer.gnome.org/hig/patterns/controls/menus.html) asks of a primary menu.
-- `primary` makes F10 open the menu. See [Menus](/guide/actions#menus).
+- `primary` makes F10 open the menu, as [`GtkMenuButton:primary`](https://docs.gtk.org/gtk4/property.MenuButton.primary.html) describes.
 
 The window moves from `src/app.tsx` into `src/components/window.tsx`, and its sidebar header gains a New Note button, the note count and the main menu:
 

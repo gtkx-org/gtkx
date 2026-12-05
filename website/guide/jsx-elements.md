@@ -146,7 +146,7 @@ Native methods keep their generated camelCase names, even when a name overlaps a
 
 ## Element reference
 
-<span id="generating-element-reference-docs"></span>The generated element reference shows the exact props, slots, and signals for each configured library. `gtkx docs` writes reference pages for the project's generated elements to `docs/reference`:
+<span id="generating-element-reference-docs"></span>The generated element reference shows the exact props, slots, and signals for each configured library. [`gtkx docs`](/guide/cli#gtkx-docs) writes reference pages for the project's generated elements to `docs/reference`:
 
 ```bash
 gtkx docs

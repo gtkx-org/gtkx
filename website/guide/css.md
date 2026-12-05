@@ -48,7 +48,7 @@ Use these classes for styles shared by several widgets, or for rules such as `@m
 
 ## Combine classes
 
-`cx` returns the array that `cssClasses` expects:
+[`cx`](/reference/@gtkx/css/variables/cx) returns the array that `cssClasses` expects:
 
 ```tsx
 import { css, cx } from "@gtkx/css";

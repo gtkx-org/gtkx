@@ -175,9 +175,9 @@ Flatpak defaults permit display access and hardware rendering. Add network or fi
 your application needs it; use the [Flatpak permission documentation](https://docs.flatpak.org/en/latest/sandbox-permissions.html)
 to choose the arguments for `deploy.flatpak.finishArgs`.
 
-### Screenshots and releases
+### Screenshots
 
-Software centers download screenshots over the network, so GTKX turns the `file` of each `deploy.screenshots`
+<span id="screenshots-and-releases"></span>Software centers download screenshots over the network, so GTKX turns the `file` of each `deploy.screenshots`
 entry into a URL under `deploy.screenshotBaseUrl`. Push the screenshots before you publish a package.
 
 <span id="run-with-bun-or-deno"></span><span id="standalone-executables-with-bun"></span><span id="additional-native-addons"></span><span id="desktop-actions"></span><span id="helper-commands"></span>[Advanced Packaging](/guide/advanced-packaging) covers running the bundle on Bun or Deno, additional native addons, desktop actions and helper commands.
@@ -196,7 +196,7 @@ flatpak: {
 ```
 
 Put this inside `deploy` and use your application's public repository and release tag. Commit the sources,
-lockfile, icons, license, translation catalogs, and extra files that the manifest installs. Those files must
+lockfile, icons, license, translation catalogs, and [extra files](/reference/@gtkx/config/index/type-aliases/DeployOptions#extrafiles) that the manifest installs. Those files must
 be available inside the project checkout.
 
 Source mode needs a standalone project, with its lockfile and `packageManager` field in the application's

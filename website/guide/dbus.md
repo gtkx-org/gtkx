@@ -27,7 +27,7 @@ const getNameOwner = async (proxy: Gio.DBusProxy, name: string) => {
 };
 ```
 
-<span id="gvariant-packing-and-unpacking"></span>[GVariant values](/guide/calling-native-apis#gvariant-values) lists the unpacking methods and how GTKX converts byte arrays, dictionaries and 64-bit integers.
+<span id="gvariant-packing-and-unpacking"></span>[GVariant values](/guide/calling-native-apis#gvariant-values) links the unpacking methods and covers 64-bit integers.
 
 ## Consuming a service
 

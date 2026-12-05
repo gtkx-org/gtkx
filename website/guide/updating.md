@@ -5,7 +5,7 @@ description: "Move a GTKX project or workspace to a newer release with gtkx upgr
 
 # Updating GTKX
 
-GTKX packages are released together under one version. To move a project to the newest release on the dist-tag it follows, such as `latest`, run this from the project directory:
+GTKX packages are released together under one version. To move a project to the newest release on the dist-tag it follows, such as `latest`, run [`gtkx upgrade`](/guide/cli#gtkx-upgrade) from the project directory:
 
 ```bash
 npx gtkx upgrade

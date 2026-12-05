@@ -87,6 +87,8 @@ export default defineConfig({
 });
 ```
 
+[Controlled Props](/guide/controlled-props) describes `v3ControlledRestore`.
+
 ## Generated bindings
 
 <span id="what-codegen-emits"></span>Run generation after installing dependencies or changing the configured libraries:

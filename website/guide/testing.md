@@ -156,6 +156,15 @@ GTK ignores `accessibleLabel` on widgets whose accessible role takes no name, su
 
 Await every `userEvent` call. Helpers wait for the target to become actionable and flush React updates before resolving, and fail naming what blocks it, such as an open dialog over the target.
 
+<span id="keyboard"></span><span id="pointer-buttons-and-selection"></span><span id="pointer-buttons"></span><span id="selection"></span>Create an instance with [`userEvent.setup()`](/reference/@gtkx/testing/variables/userEvent) when a test needs its own keyboard and pointer state:
+
+```ts
+const user = userEvent.setup();
+await user.keyboard(entry, "{Control>}a{/Control}");
+await user.type(entry, "Replacement");
+await user.click(saveButton);
+```
+
 ### Sliders and drag and drop
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
@@ -188,7 +197,7 @@ Snapshot assertions print a widget as its widget tree in the `screen.debug()` fo
 
 GLib prints criticals and warnings to the test output without failing the test, and a GLib `ERROR` aborts the worker. Set GLib's `G_DEBUG` environment variable, for example to `fatal-criticals`, to make criticals abort the worker instead. See [Error Handling](/guide/error-handling#glib-criticals-and-warnings). A [native addon panic](/guide/error-handling#addon-panics) outside a binding call fails the test as an uncaught exception.
 
-A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback. An error no boundary catches rejects `render`, or the next `rerender`, `unmount` or cleanup, with that error.
+A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback. An error no boundary catches rejects `render`, or the next [`rerender`](/reference/@gtkx/testing/type-aliases/RenderResult#rerender), [`unmount`](/reference/@gtkx/testing/type-aliases/RenderResult#unmount) or cleanup, with that error.
 
 ## Next
 
