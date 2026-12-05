@@ -375,8 +375,15 @@ const renderCancellableExpression = (parameters: GirParameter[], cancellableInde
     return parameter === undefined ? "null" : parameterIdentifier(parameter, cancellableIndex);
 };
 
+/* Unlike other throwing finish functions, these return FALSE without an error when the search finds no match. */
+const RESULT_BOOLEAN_FINISH_FUNCTIONS: Set<string | undefined> = new Set([
+    "gtk_source_search_context_backward_finish",
+    "gtk_source_search_context_forward_finish",
+]);
+
 const shouldTrimFinishBoolean = (context: ModuleContext, finishFn: GirFunction): boolean =>
     finishFn.throws &&
+    !RESULT_BOOLEAN_FINISH_FUNCTIONS.has(finishFn.cIdentifier) &&
     !shouldOmitPrimaryReturn(context.library, finishFn.returnValue) &&
     primitiveCategoryFor(context.library, finishFn.returnValue.type) === "boolean" &&
     returnedOutParameters(context, finishFn).length > 0;
