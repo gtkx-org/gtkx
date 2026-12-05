@@ -9,6 +9,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 
 import { registerClass, toClosure, wrapHandle } from "@gtkx/runtime";
+import { constructFitted } from "@gtkx/runtime/internal";
 
 import { expect, expectTypeOf, test } from "vitest";
 
@@ -341,11 +342,35 @@ test("integer property writes reject fractional numbers", () => {
     expect(ao.someInt).toBe(0);
 });
 
-test("construct-time integer properties are fitted to the property", () => {
-    const po = new GIMarshallingTests.PropertiesObject({ someInt: 2.5, someUchar: 300, someDouble: 1.5 });
-    expect(po.someInt).toBe(2);
-    expect(po.someUchar).toBe(255);
-    expect(po.someDouble).toBe(1.5);
+test.each([
+    { name: "a fraction", props: { someInt: 1.5 } },
+    { name: "a fraction", props: { someUint: 2.5 } },
+    { name: "a fraction", props: { someUchar: 0.5 } },
+    { name: "a fraction", props: { someLong: -1.5 } },
+    { name: "a fraction", props: { someInt64: 2.5 } },
+    { name: "a fraction", props: { someEnum: GIMarshallingTests.GEnum.VALUE2 + 0.5 } },
+    { name: "a fraction", props: { someFlags: GIMarshallingTests.Flags.VALUE2 + 0.5 } },
+    { name: "a number above its type's range", props: { someInt: 2 ** 31 } },
+    { name: "a number above its type's range", props: { someChar: 128 } },
+    { name: "a number above its type's range", props: { someUchar: 300 } },
+    { name: "a number above its type's range", props: { someInt64: 2 ** 60 } },
+    { name: "a number below its type's range", props: { someUint: -1 } },
+    { name: "a number below its type's range", props: { someUlong: -1 } },
+    { name: "a number below its type's range", props: { someUint64: -1 } },
+    { name: "NaN", props: { someInt: Number.NaN } },
+    { name: "Infinity", props: { someUint: Number.POSITIVE_INFINITY } },
+])("construction rejects $name for an integer property, as a write does: $props", ({ props }) => {
+    expect(() => Object.assign(new GIMarshallingTests.PropertiesObject({}), props)).toThrow(RangeError);
+    expect(() => new GIMarshallingTests.PropertiesObject(props)).toThrow(RangeError);
+});
+
+test("constructFitted fits numbers a constructor given the same props object refuses", () => {
+    const props = { someInt: -2.5, someUchar: 300, someUint64: -1 };
+    const fitted = constructFitted(GIMarshallingTests.PropertiesObject, props);
+    expect(fitted.someInt).toBe(-2);
+    expect(fitted.someUchar).toBe(255);
+    expect(fitted.someUint64).toBe(0n);
+    expect(() => new GIMarshallingTests.PropertiesObject(props)).toThrow(RangeError);
 });
 
 test("construct-time property values reject wrong types", () => {

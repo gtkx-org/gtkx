@@ -377,10 +377,16 @@ function assertValueAccepted(instance: object, check: PropertyCheck, value: unkn
     checkedValueFor(instance, check, value);
 }
 
-function constructValueFor(wrapper: object, check: PropertyCheck, value: unknown): ConstructProperty {
+function constructValueFor(
+    wrapper: object,
+    check: PropertyCheck,
+    value: unknown,
+    isFitting: boolean,
+): ConstructProperty {
     assertWritable(wrapper, check, value);
+    const fitted = isFitting ? fittedNumberValue(check, value) : undefined;
 
-    return { name: check.propertyName, value: checkedValueFor(wrapper, check, value) };
+    return { name: check.propertyName, value: fitted ?? checkedValueFor(wrapper, check, value) };
 }
 
 /**
@@ -448,10 +454,10 @@ function fittedNumberValue(check: PropertyCheck, value: unknown): ExternalObject
 }
 
 /**
- * Builds the value of a construct property declared with a descriptor. A finite number the property
- * can hold is fitted to it as `coerceObjectProperty` fits it, in the value passed to the constructor;
- * any other value is converted through the descriptor and rejected when the property's ParamSpec would
- * replace it, so construction never runs without a property the type relies on.
+ * Builds the value of a construct property declared with a descriptor. When fitting, a finite number the property can
+ * hold is fitted to it in the value passed to the constructor; any other value is converted through the descriptor and
+ * rejected when the property's ParamSpec would replace it, so construction never runs without a property the type
+ * relies on.
  */
 function constructValueForDescriptor(
     wrapper: object,
@@ -459,6 +465,7 @@ function constructValueForDescriptor(
     name: string,
     descriptor: Descriptor,
     value: unknown,
+    isFitting: boolean,
 ): ExternalObject<Handle> {
     const check = propertyCheckFor(gtype, name);
 
@@ -466,7 +473,7 @@ function constructValueForDescriptor(
         throw new TypeError(`No GObject property named '${name}'`);
     }
 
-    const fitted = fittedNumberValue(check, value);
+    const fitted = isFitting ? fittedNumberValue(check, value) : undefined;
 
     if (fitted !== undefined) {
         return fitted;
@@ -602,6 +609,7 @@ function constructPropertyFor(
     name: string,
     value: unknown,
     wrapper: object,
+    isFitting: boolean,
 ): ConstructProperty | undefined {
     const klass = getTypeClass(gtype);
     const pspec = findPropertySpec(klass, name);
@@ -610,7 +618,7 @@ function constructPropertyFor(
         throw new TypeError(`No property ${name} on ${typeLabel(gtype)}`);
     }
 
-    return value === undefined ? undefined : constructValueFor(wrapper, checkFor(pspec, name), value);
+    return value === undefined ? undefined : constructValueFor(wrapper, checkFor(pspec, name), value, isFitting);
 }
 
 function readStored(instance: Record<symbol, unknown>, accessor: PropertyAccessor): unknown {

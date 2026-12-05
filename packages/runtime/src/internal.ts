@@ -36,7 +36,7 @@ export {
 } from "./element-metadata.js";
 export { fixedArrayEntries } from "./field.js";
 export { markSyntheticSignalMembers };
-export { getObjectProperty, getProperty, registerConstructFactory, setProperty } from "./object.js";
+export { constructFitted, getObjectProperty, getProperty, registerConstructFactory, setProperty } from "./object.js";
 export { getParamSpecFlags, getParamSpecOwnerType, getParamSpecValueType } from "./param-spec.js";
 export {
     getObjectPropertyDefault,

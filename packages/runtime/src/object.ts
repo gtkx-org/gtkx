@@ -34,6 +34,7 @@ type ConstructBindings = Record<string, ConstructBinding>;
 type ResolvedBindings = { generation: number; bindings: ConstructBindings };
 
 const constructFactories: WeakMap<object, () => object> = new WeakMap();
+const fittedProps: WeakSet<object> = new WeakSet();
 const declaredBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
 const resolvedBindings: WeakMap<AnyClass, ResolvedBindings> = new WeakMap();
 const declarations = { generation: 0 };
@@ -104,14 +105,14 @@ function registerConstructFactory<T extends object>(cls: AnyClass<T>, factory: (
 }
 
 function constructPropertyForEntry(
-    source: { gtype: bigint; bindings: ConstructBindings; wrapper: object },
+    source: { gtype: bigint; bindings: ConstructBindings; wrapper: object; isFitting: boolean },
     name: string,
     value: unknown,
 ): ConstructProperty | undefined {
     const binding = source.bindings[name];
 
     if (binding === undefined) {
-        return constructPropertyFor(source.gtype, name, value, source.wrapper);
+        return constructPropertyFor(source.gtype, name, value, source.wrapper, source.isFitting);
     }
 
     if (value === undefined) {
@@ -120,7 +121,14 @@ function constructPropertyForEntry(
 
     return {
         name: binding[0],
-        value: constructValueForDescriptor(source.wrapper, source.gtype, binding[0], binding[1], value),
+        value: constructValueForDescriptor(
+            source.wrapper,
+            source.gtype,
+            binding[0],
+            binding[1],
+            value,
+            source.isFitting,
+        ),
     };
 }
 
@@ -128,10 +136,10 @@ function constructPropertyForEntry(
  * Constructs a GObject with the supplied properties and binds its JavaScript wrapper.
  *
  * @remarks
- * Properties declared through `registerConstructProperties` use their descriptors. A finite number
- * given to one of them is fitted to the property as `coerceObjectProperty` fits it: truncated toward
- * zero for an integer property and clamped to its ParamSpec's range. Other properties use the type's
- * `GObject.ParamSpec`, accepting dashed or camelCased names. `undefined` values are skipped.
+ * Properties declared through `registerConstructProperties` use their descriptors. Other properties
+ * use the type's `GObject.ParamSpec`, accepting dashed or camelCased names. `undefined` values are
+ * skipped. A number is never fitted to its property, so one a property write refuses, such as a
+ * fraction for an integer property, throws here too, unless `constructFitted` constructs the object.
  *
  * For types created with `registerClass`, the wrapper is bound before `constructed` runs. If
  * construction has already exposed the object to JavaScript, its existing wrapper is reused
@@ -143,8 +151,8 @@ function constructPropertyForEntry(
  * @returns The supplied wrapper or the object's existing wrapper.
  * @throws {TypeError} When a name is neither a declared construct property nor a property the type
  * installs, or when a ParamSpec-backed property is read-only or cannot hold the value's type.
- * @throws {RangeError} When a ParamSpec rejects the value, or a ParamSpec-backed integer property is
- * given a fractional number or one outside its type's range.
+ * @throws {RangeError} When an integer property is given a fractional number, a non-finite one or one
+ * outside its type's range, or a ParamSpec rejects the value.
  */
 function newObjectWithProperties<T extends object>(gtype: bigint, props: object, wrapper: T): T {
     if (!typeIsA(gtype, TYPE_OBJECT)) {
@@ -154,7 +162,7 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
     const names: string[] = [];
     const values: ExternalObject<Handle>[] = [];
     const bindings = constructBindingsFor(wrapper.constructor as AnyClass | undefined);
-    const source = { gtype, bindings, wrapper };
+    const source = { gtype, bindings, wrapper, isFitting: fittedProps.has(props) };
 
     for (const name of Object.keys(props)) {
         const property = constructPropertyForEntry(source, name, Reflect.get(props, name));
@@ -170,6 +178,29 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
 
     const result = existing === null ? wrapper : (existing as T);
     return result;
+}
+
+/**
+ * Constructs `cls` from `props` as the renderer constructs a JSX element: a finite number given to a property is
+ * fitted to it as `coerceObjectProperty` fits it, truncated toward zero for an integer, enum or flags property and
+ * clamped to the range its ParamSpec allows, instead of refused. Each number is fitted in the one value the object is
+ * constructed with, and other values are converted and validated as `newObjectWithProperties` does.
+ *
+ * Only this call trusts `props`, and only while it runs: constructing from the same object any other way, before or
+ * after, refuses such a number as a constructor does.
+ *
+ * @param cls The wrapper class to construct.
+ * @param props Construct property names and values, passed to the class's constructor unchanged.
+ * @returns The constructed wrapper.
+ */
+function constructFitted<P extends object, T>(cls: new (props: P) => T, props: P): T {
+    fittedProps.add(props);
+
+    try {
+        return new cls(props);
+    } finally {
+        fittedProps.delete(props);
+    }
 }
 
 /**
@@ -279,6 +310,7 @@ function setProperty(obj: object, propertyName: string, descriptorOrValue: unkno
 }
 
 export {
+    constructFitted,
     newObjectWithProperties,
     getObjectProperty,
     getProperty,
