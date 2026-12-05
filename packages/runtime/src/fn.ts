@@ -6,9 +6,9 @@ import { type Arg, isCallerAllocatedArg, isOutputArg, isRefArg, isUnpackedArg, r
 import { type CallPlan, compileCallPlan, createCall } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import { wrapCallbackValue } from "./callback.js";
-import { boxedT, bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
+import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
-import { LIB } from "./library.js";
+import { ERROR_T } from "./library.js";
 import { fromNative, toNative } from "./native-value.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileDescriptor } from "./scalar-plan.js";
@@ -67,9 +67,7 @@ const buildNativeArgTypes = (args: Arg[], canThrow: boolean): Descriptor[] => {
     );
 
     if (canThrow) {
-        nativeArgTypes.push(
-            refT(boxedT("GError", { ownership: "full", sharedLibrary: LIB, getTypeFnName: "g_error_get_type" })),
-        );
+        nativeArgTypes.push(refT(ERROR_T));
     }
 
     return nativeArgTypes;

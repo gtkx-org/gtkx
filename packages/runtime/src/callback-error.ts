@@ -1,8 +1,8 @@
 import type { CallbackFailure, ExternalObject, Handle } from "./native.js";
 import type { ErrorLike } from "./error.js";
 import { bind } from "./bind.js";
-import { boxedT, int32T, stringT, uint32T } from "./descriptors.js";
-import { LIB } from "./library.js";
+import { int32T, stringT, uint32T } from "./descriptors.js";
+import { ERROR_T, LIB } from "./library.js";
 import { resolveType } from "./type-lookup.js";
 
 const cache: { newError?: ReturnType<typeof bind>; quark?: number; errorType?: bigint } = {};
@@ -54,16 +54,7 @@ const callbackFailure = (thrown: unknown): CallbackError => {
     }
     const code = isWrapped ? thrown.code : 0;
     const message = isWrapped ? thrown.message : errorMessage(thrown);
-    cache.newError ??= bind(
-        LIB,
-        "g_error_new_literal",
-        [uint32T, int32T, stringT("borrowed")],
-        boxedT("GError", {
-            ownership: "full",
-            sharedLibrary: LIB,
-            getTypeFnName: "g_error_get_type",
-        }),
-    );
+    cache.newError ??= bind(LIB, "g_error_new_literal", [uint32T, int32T, stringT("borrowed")], ERROR_T);
     const nativeError = cache.newError(domain, code, message.replaceAll("\0", "�"));
 
     return new CallbackError(nativeError as ExternalObject<Handle>, thrown);

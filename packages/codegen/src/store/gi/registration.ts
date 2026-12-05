@@ -4,6 +4,7 @@ type WrapperClassRegistration = {
     className: string;
     gtypeExpr?: string | undefined;
     vfuncs?: string | undefined;
+    recordSize?: number | undefined;
 };
 
 type InterfaceRegistration = {
@@ -14,7 +15,7 @@ type InterfaceRegistration = {
 };
 
 const appendWrapperClassRegistration = (context: ModuleContext, registration: WrapperClassRegistration): void => {
-    const { className, gtypeExpr, vfuncs } = registration;
+    const { className, gtypeExpr, vfuncs, recordSize } = registration;
 
     if (gtypeExpr === undefined) {
         return;
@@ -23,6 +24,11 @@ const appendWrapperClassRegistration = (context: ModuleContext, registration: Wr
     context.addRuntimeImport("registerWrapperClass");
     const args = vfuncs === undefined ? gtypeExpr : `${gtypeExpr}, ${vfuncs}`;
     context.collectRegistration(`registerWrapperClass(${className}, ${args});`);
+
+    if (recordSize !== undefined) {
+        context.addRuntimeInternalImport("registerRecordSize");
+        context.collectRegistration(`registerRecordSize(${className}, ${String(recordSize)});`);
+    }
 };
 
 const appendInterfaceRegistration = (context: ModuleContext, registration: InterfaceRegistration): void => {

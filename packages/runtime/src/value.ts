@@ -47,6 +47,7 @@ import {
     coerceGType,
     describeValueKind,
     getHandle,
+    getRecordSize,
     getWrapperClass,
     wrapFundamentalHandle,
     wrapHandle,
@@ -252,14 +253,18 @@ const setBoxedBind = (name: string) =>
 const setStaticBoxedBind = (name: string) =>
     setStaticBoxedCache(name, LIB, "g_value_set_static_boxed", [VALUE_T, boxedT(name, { sharedLibrary: LIB })], voidT);
 
-const dupBoxedBind = (name: string) =>
-    dupBoxedCache(name, LIB, "g_value_dup_boxed", [VALUE_T], boxedT(name, { ownership: "full", sharedLibrary: LIB }));
-
-const boxedValueType = (type: bigint): ValueType => {
+const dupBoxedBind = (type: bigint) => {
     const name = getBoxedTypeName(type);
+    const size = getRecordSize(type);
+    const descriptor = boxedT(name, { ownership: "full", sharedLibrary: LIB, ...(size === undefined ? {} : { size }) });
 
-    return { set: setBoxedBind(name), get: dupBoxedBind(name) };
+    return dupBoxedCache(name, LIB, "g_value_dup_boxed", [VALUE_T], descriptor);
 };
+
+const boxedValueType = (type: bigint): ValueType => ({
+    set: setBoxedBind(getBoxedTypeName(type)),
+    get: dupBoxedBind(type),
+});
 
 const byteArrayValueGetterFor = (isBytes: boolean): ValueGetter => (isBytes ? getBytesBoxed : getByteItemsBoxed);
 
@@ -378,7 +383,7 @@ function getBoxedValue(value: ExternalObject<Handle>): object | null {
         return byteArrayValueGetterFor(true)(value) as Uint8Array | null;
     }
 
-    const boxed = dupBoxedBind(getBoxedTypeName(type))(value) as ExternalObject<Handle> | null;
+    const boxed = dupBoxedBind(type)(value) as ExternalObject<Handle> | null;
 
     if (boxed === null) {
         return null;

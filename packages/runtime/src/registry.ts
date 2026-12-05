@@ -150,6 +150,7 @@ const derivedClasses: WeakSet<AnyClass> = new WeakSet();
 const callScopedWrappers: WeakSet<object> = new WeakSet();
 const typeClassHandles: Map<bigint, ExternalObject<Handle>> = new Map();
 const wrapperClassResolvers: WeakMap<AnyClass, WrapperClassResolver> = new WeakMap();
+const recordSizes: WeakMap<AnyClass, number> = new WeakMap();
 const wrapperCollection = { isEnabled: false };
 
 function setClassType(cls: AnyClass, type: bigint): void {
@@ -224,6 +225,23 @@ function registerWrapperClass(cls: AnyClass, type: bigint, vfuncs?: VfuncRegistr
     if (vfuncs) {
         registerVfuncRegistry(cls, vfuncs);
     }
+}
+
+/**
+ * Records the byte size of a boxed record's native layout, so a value of its type converted from a `GValue` is
+ * bounded by it, as a value decoded through a sized descriptor is.
+ * @param cls Wrapper class of the record, registered through `registerWrapperClass`.
+ * @param size The record's size in bytes.
+ */
+function registerRecordSize(cls: AnyClass, size: number): void {
+    recordSizes.set(cls, size);
+}
+
+/** The byte size recorded for the wrapper class of `type`, or `undefined` when none is. */
+function getRecordSize(type: bigint): number | undefined {
+    const cls = classRegistry.get(type);
+
+    return cls === undefined ? undefined : recordSizes.get(cls);
 }
 
 /**
@@ -827,11 +845,13 @@ export {
     getClassStructClass,
     getClassType,
     getInstanceType,
+    getRecordSize,
     getTypeClassHandle,
     markDerivedClass,
     peekTypeClass,
     registerClassStruct,
     registerClassType,
+    registerRecordSize,
     registerWrapperClass,
     registerWrapperClassResolver,
     registerInterface,

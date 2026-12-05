@@ -1,7 +1,8 @@
 use anyhow::bail;
 
 use super::prelude::*;
-use crate::ffi::lifecycle::FunctionResolver;
+use crate::api::vtable::query_type;
+use crate::ffi::lifecycle::{FunctionResolver, TypeResolver};
 use crate::handle::{Fundamental, Handle, HandleClass, RefFn, UnrefFn};
 
 #[derive(Debug, Clone)]
@@ -13,6 +14,7 @@ pub struct FundamentalCodec {
     pub caller_allocated: bool,
     pub inline: bool,
     pub value_safe: bool,
+    pub type_resolver: Option<TypeResolver>,
 }
 
 impl FundamentalCodec {
@@ -35,14 +37,29 @@ impl FundamentalCodec {
         Ok((ref_fn, unref_fn))
     }
 
-    fn wrap_ptr(&self, ptr: *mut c_void) -> anyhow::Result<Handle> {
+    /// The instance size of the declared type, which bounds every instance of it or of a subtype.
+    /// A fundamental whose type is not instantiatable, such as `GVariant`, has none.
+    fn instance_size(&self) -> anyhow::Result<Option<usize>> {
+        let type_ = self
+            .type_resolver
+            .as_ref()
+            .map(TypeResolver::get)
+            .transpose()?
+            .flatten();
+        Ok(type_
+            .and_then(query_type)
+            .map(|query| query.instance_size as usize)
+            .filter(|&size| size > 0))
+    }
+
+    fn wrap(&self, ptr: *mut c_void, transfer: Ownership) -> anyhow::Result<Handle> {
         let (ref_fn, unref_fn) = self.lookup_fns()?;
-        let fundamental = if self.ownership.is_full() {
+        let fundamental = if transfer.is_full() {
             unsafe { Fundamental::from_glib_full(ptr, unref_fn) }
         } else {
             unsafe { Fundamental::from_glib_none(ptr, ref_fn, unref_fn) }
         };
-        Ok(fundamental.into())
+        Ok(Handle::from(fundamental).with_declared_bytes(self.instance_size()?))
     }
 }
 
@@ -110,7 +127,10 @@ impl Decoder for FundamentalCodec {
 
     fn decode_call<'e>(&self, env: &'e Env, stash: &ffi::Stash) -> anyhow::Result<Unknown<'e>> {
         self.decode_call_non_null(env, stash, "Fundamental", |ptr| {
-            Ok(value::handle_to_unknown(env, self.wrap_ptr(ptr)?)?)
+            Ok(value::handle_to_unknown(
+                env,
+                self.wrap(ptr, self.ownership)?,
+            )?)
         })
     }
 
@@ -118,17 +138,11 @@ impl Decoder for FundamentalCodec {
         if self.caller_allocated {
             return Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr),
+                Handle::from_glib_borrow(ptr).with_declared_bytes(self.instance_size()?),
             )?);
         }
 
-        let (ref_fn, unref_fn) = self.lookup_fns()?;
-        let fundamental = if transfer.is_full() {
-            unsafe { Fundamental::from_glib_full(ptr, unref_fn) }
-        } else {
-            unsafe { Fundamental::from_glib_none(ptr, ref_fn, unref_fn) }
-        };
-        Ok(value::handle_to_unknown(env, fundamental.into())?)
+        Ok(value::handle_to_unknown(env, self.wrap(ptr, transfer)?)?)
     });
 }
 

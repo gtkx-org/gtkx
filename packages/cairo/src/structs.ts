@@ -9,6 +9,7 @@ import {
     type StridedField,
     t,
 } from "@gtkx/runtime";
+import { registerRecordSize } from "@gtkx/runtime/internal";
 
 /** Initial field values for a `Rectangle`; a field left out or set to null keeps zero. */
 type RectangleConstructorProps = {
@@ -75,6 +76,7 @@ const writeInitial = (handle: ExternalObject<Handle>, field: StridedField, offse
 class Rectangle {
     static {
         registerWrapperClass(this, RECTANGLE_TYPE);
+        registerRecordSize(this, RECTANGLE_SIZE);
     }
 
     /** GType of `CairoRectangle`, the boxed type this struct is registered under. */
@@ -135,6 +137,7 @@ class Rectangle {
 class RectangleInt {
     static {
         registerWrapperClass(this, RECTANGLE_INT_TYPE);
+        registerRecordSize(this, RECTANGLE_INT_SIZE);
     }
 
     /** GType of `CairoRectangleInt`, the boxed type this struct is registered under. */
@@ -195,6 +198,7 @@ class RectangleInt {
 class Glyph {
     static {
         registerWrapperClass(this, GLYPH_TYPE);
+        registerRecordSize(this, GLYPH_SIZE);
     }
 
     /** GType of `CairoGlyph`, the boxed type this struct is registered under. */
@@ -244,6 +248,7 @@ class Glyph {
 class TextCluster {
     static {
         registerWrapperClass(this, TEXT_CLUSTER_TYPE);
+        registerRecordSize(this, TEXT_CLUSTER_SIZE);
     }
 
     /** GType of `CairoTextCluster`, the boxed type this struct is registered under. */

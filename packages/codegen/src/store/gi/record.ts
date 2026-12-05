@@ -13,7 +13,7 @@ import {
     renderRecordConstructorPropsInterface,
 } from "./record-constructor.js";
 import { renderRecordFieldAccessor } from "./record-field-accessor.js";
-import { computeRecordFieldSlots } from "./record-layout.js";
+import { computeRecordFieldSlots, recordInlineSize } from "./record-layout.js";
 import { appendWrapperClassRegistration } from "./registration.js";
 import { isConstructibleRecord } from "./value-marshalable.js";
 
@@ -55,6 +55,7 @@ const declareFoldedRecord = (context: ModuleContext, options: FoldedRecordOption
     appendWrapperClassRegistration(context, {
         className: localName,
         gtypeExpr,
+        recordSize: recordInlineSize(context, record),
     });
 
     declareFoldedClass({

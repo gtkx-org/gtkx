@@ -677,10 +677,11 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
             };
         }
         case "fundamental": {
-            const { sharedLibrary, refFnName, unrefFnName, typeName: _typeName, ...layout } = descriptor;
+            const { sharedLibrary, refFnName, unrefFnName, typeName, ...layout } = descriptor;
             return {
                 abi: {
                     ...layout,
+                    ...(typeName === undefined ? {} : { typeResolver: typeResolver(typeName) }),
                     unrefLabel: unrefFnName,
                     ...(refFnName === "" ? {} : { refResolver: functionResolver(sharedLibrary, refFnName) }),
                     ...(unrefFnName === "" ? {} : { unrefResolver: functionResolver(sharedLibrary, unrefFnName) }),

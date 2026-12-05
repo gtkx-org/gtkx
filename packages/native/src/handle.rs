@@ -464,14 +464,22 @@ impl Handle {
             .and_then(|(storage, is_callback)| is_callback.then(|| storage.clone()))
     }
 
-    /// Records how many bytes the handle's own allocation holds, which only the caller that
-    /// allocated it knows. A handle over memory C returned carries no count, so a bulk operation
-    /// over it cannot be bounds checked.
+    /// Records how many bytes the memory behind the handle holds: the size of an allocation, the
+    /// layout size of a decoded record, or a class or instance size `GType` reports.
     #[must_use]
     pub fn with_allocated_bytes(self, bytes: usize) -> Self {
         self.inner.allocated_bytes.set(Some(bytes));
 
         self
+    }
+
+    /// Records the size of the instance a codec decoded, when its descriptor declares one.
+    #[must_use]
+    pub fn with_declared_bytes(self, bytes: Option<usize>) -> Self {
+        match bytes {
+            Some(bytes) => self.with_allocated_bytes(bytes),
+            None => self,
+        }
     }
 
     #[must_use]

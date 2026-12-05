@@ -62,6 +62,7 @@ export {
     getVfuncRegistry,
     keepWrapper,
     peekTypeClass,
+    registerRecordSize,
     resolveWrapperClass,
 } from "./registry.js";
 export type { SignalMethodReceiver };

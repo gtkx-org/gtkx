@@ -13,7 +13,6 @@ import { callLayout } from "./call-layout.js";
 import {
     type ArrayDescriptor,
     type BoxedDescriptor,
-    boxedT,
     bufferT,
     type CallbackDescriptor,
     type FundamentalDescriptor,
@@ -25,7 +24,7 @@ import {
 } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { toHashTableEntries } from "./hash-table.js";
-import { LIB } from "./library.js";
+import { ERROR_T } from "./library.js";
 import {
     coerceGType,
     getHandle,
@@ -120,8 +119,7 @@ function fundamentalFromNative(descriptor: FundamentalDescriptor, value: unknown
     return wrapFundamentalHandle(handle, fundamentalWrapperClass(descriptor, handle));
 }
 
-const errorRefDescriptor = (): Descriptor =>
-    refT(boxedT("GError", { ownership: "full", sharedLibrary: LIB, getTypeFnName: "g_error_get_type" }));
+const errorRefDescriptor = (): Descriptor => refT(ERROR_T);
 
 function decodedCallbackValues(descriptor: CallbackDescriptor, target: DecodedCallback, inputs: unknown[]): unknown[] {
     const values: unknown[] = [];
