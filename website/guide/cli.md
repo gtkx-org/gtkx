@@ -101,7 +101,7 @@ During development, `gtkx dev` passes the arguments after `--` to the applicatio
 
 ### Headless sessions
 
-`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops. `--size` sets the display size, which defaults to `1024x768`:
+`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops.
 
 ```bash
 gtkx dev --headless --size 1280x720
@@ -145,7 +145,7 @@ gtkx deploy [entry] [options]
 | `--print-manifests` | `false`                                            | Write the generated manifests and metadata, then stop without packaging                                                              |
 | `--skip-build`      | `false`                                            | Package the existing `dist/` instead of building. Rejects a bundle created with another config file or different production settings |
 
-Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"` or `gtkx deploy --out packages` changes this deployment directory to `packages`, with finished artifacts in `packages/out`. The deployment directory must be below the project root and outside `.gtkx`, which GTKX reserves for generated files. Each deployment replaces its managed output directory. Choose an empty directory or an earlier GTKX deploy directory below the project root, outside `dist/`; symlinked output paths and unrelated files are rejected.
+Packages are written to `build/out`. Manifests and staged files are under `build/<arch>/`. `deploy.outDir: "packages"` or `gtkx deploy --out packages` changes this deployment directory to `packages`, with finished artifacts in `packages/out`. Each deployment replaces its managed output directory. Choose an empty directory or an earlier GTKX deploy directory below the project root, outside `dist/`; symlinked output paths and unrelated files are rejected.
 
 ## `gtkx codegen`
 

@@ -19,19 +19,17 @@ export default defineConfig({
 });
 ```
 
-List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Codegen starts from `Adw-1` and follows its GIR dependencies, including `Gtk-4.0`. Omit these two entries from `libraries`; listing them explicitly is an error.
-
-`defineConfig` provides editor completion. An application's ID uses a reverse-DNS name such as `com.example.Tasks`; `gtkx dev`, `gtkx build` and `gtkx deploy` stop when it is missing. Leave it out only in a package that is not an application, such as a [component library](/guide/workspaces#component-libraries).
+List additional libraries by GIR name and version, for example `libraries: ["WebKit-6.0"]`. Codegen starts from `Adw-1` and follows its GIR dependencies, including `Gtk-4.0`.
 
 Configuration modules and their local imports use ESM. Use `.ts`, `.mts`, `.js`, or `.mjs` files with `import` and `export`; TypeScript configuration runs through Node's native type stripping and must use erasable syntax. JSON, JSONC, JSON5, YAML, and TOML configuration files are also supported.
 
 `gtkx dev` watches the config and the local dependencies it loads, including shared config layers and imported data, and the GIR files the bindings were generated from, such as a library built alongside the app into a `girPath` directory. Changes regenerate bindings and restart the app.
 
-Install the corresponding GIR files before generating bindings. Use `girPath` when they live outside the standard search directories; relative paths start at the project root. Supplying a newer GIR file changes the declarations, not the library that runs your app.
+Install the corresponding GIR files before generating bindings. Use `girPath` when they live outside the standard search directories. Supplying a newer GIR file changes the declarations, not the library that runs your app.
 
 At run time the dynamic linker loads each library by the `shared-library` name its GIR file records, so a library built alongside the app has to be installed or on the linker's search path. Point `LD_LIBRARY_PATH` at its build directory for `gtkx dev`, `gtkx build` output and Vitest, as `meson devenv` does; a library the linker cannot find fails with the linker's reason, such as `cannot open shared object file`.
 
-<span id="every-option"></span>Use the [configuration reference](/reference/@gtkx/config/index/type-aliases/Config) for available settings. The React Compiler is enabled by default; `reactCompiler: false` disables it. Application icons and package metadata are covered in [Deploying](/guide/deploying), and agent tool settings in [MCP](/guide/mcp).
+<span id="every-option"></span>Use the [configuration reference](/reference/@gtkx/config/index/type-aliases/Config) for available settings. Application icons and package metadata are covered in [Deploying](/guide/deploying), and agent tool settings in [MCP](/guide/mcp).
 
 ## Modes and shared configuration
 
@@ -50,7 +48,7 @@ The app reads the resolved application ID from `virtual:gtkx-config`, a module G
 import { applicationId } from "virtual:gtkx-config";
 ```
 
-For shared configuration, `mergeConfig(base, override)` applies the override over the base; arrays concatenate with override entries first.
+For shared configuration, `mergeConfig(base, override)` applies the override over the base.
 
 <span id="selecting-another-configuration"></span>To pick another configuration file for one command or for tests, pass [`--config`](/guide/cli#selecting-another-configuration).
 
@@ -80,7 +78,7 @@ Only the project directory is read. A `.env` at the root of a workspace does not
 
 ## Future flags
 
-The `future` block opts into behavior that will become the default in the next major version, so you can move to it one change at a time. Every flag is off by default.
+The `future` block opts into behavior that will become the default in the next major version, so you can move to it one change at a time.
 
 ```ts
 export default defineConfig({
@@ -88,8 +86,6 @@ export default defineConfig({
     future: { v3ControlledRestore: true },
 });
 ```
-
-- **`v3ControlledRestore`**: keeps props that hold state the user edits at the value the app renders, as React DOM does for a controlled input. See [Controlled Props](/guide/controlled-props).
 
 ## Generated bindings
 

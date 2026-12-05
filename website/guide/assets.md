@@ -21,7 +21,7 @@ import schema from "../data/com.example.Tasks.gschema.xml";
 
 ## Resources
 
-`?resource` bundles a file of any type, such as an image, text, JSON or a shader, and returns its GResource path; `?resource=/org/example/exact.png` selects an exact path. Pass the path to an API that reads resources, such as `<GtkImage resource={logoPath} />` or `Gdk.Texture.newFromResource(logoPath)`, and convert it to a `resource://` URI only when an API requires one.
+`?resource` bundles a file of any type, such as an image, text, JSON or a shader, and returns its GResource path. Pass the path to an API that reads resources, such as `<GtkImage resource={logoPath} />` or `Gdk.Texture.newFromResource(logoPath)`, and convert it to a `resource://` URI only when an API requires one.
 
 GTKX derives resource paths from the configured application ID: `com.example.Tasks` becomes `/com/example/Tasks`. Overriding an application's `applicationId` prop alone does not move bundled resources; supply a matching `resourceBasePath` when using another resource tree.
 
@@ -39,7 +39,7 @@ A workspace package the app uses from source can import its icons the same way, 
 
 ## Files and text
 
-<span id="production-build-output"></span>`?url` provides a real file path, such as for `Gio.File.newForPath(templatePath)`: the source file during `gtkx dev` and Vitest, and the copy in `dist/` after `gtkx build`. `?raw` provides a file's text, and `?inline` inlines it into the bundle: a stylesheet's text, or a data URL for any other file.
+<span id="production-build-output"></span>`?url` provides a real file path, such as for `Gio.File.newForPath(templatePath)`. `?raw` provides a file's text, and `?inline` inlines it into the bundle.
 
 ## Settings schemas
 
