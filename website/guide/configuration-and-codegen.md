@@ -87,7 +87,7 @@ export default defineConfig({
 });
 ```
 
-[Controlled Props](/guide/controlled-props) describes `v3ControlledRestore`.
+[`FutureOptions`](/reference/@gtkx/config/index/type-aliases/FutureOptions) lists every flag, and [Controlled Props](/guide/controlled-props) describes `v3ControlledRestore`.
 
 ## Generated bindings
 
