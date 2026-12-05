@@ -7,6 +7,7 @@ import {
     mkdtempDisposableSync,
     readFileSync,
     readdirSync,
+    renameSync,
     rmSync,
     symlinkSync,
     unlinkSync,
@@ -316,8 +317,8 @@ describe("gtkx build", () => {
         expect(JSON.parse(result.stdout)).toEqual(["Monospace 12", "Editor font", "The font used to show documents"]);
     });
 
-    it("finds a production bundle's settings schemas only through their imports under future.v3SettingsSchemaSource", async () => {
-        using project = createProject({ future: { v3SettingsSchemaSource: true } });
+    it("finds a production bundle's settings schemas only through their imports under future.v3UntouchedEnvironment", async () => {
+        using project = createProject({ future: { v3UntouchedEnvironment: true } });
         linkWorkspaceBindings(project.root);
         project.write(
             "data/org.gtkx.example.gschema.xml",
@@ -360,6 +361,81 @@ describe("gtkx build", () => {
             });
 
             expect(JSON.parse(stdout)).toEqual([null, null, "Monospace 12"]);
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("adds a production bundle's icons and fonts to GTK once, leaving XDG_DATA_DIRS alone under future.v3UntouchedEnvironment", async () => {
+        using project = createProject({ applicationIcon: "data/icons", future: { v3UntouchedEnvironment: true } });
+        using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-icons-"));
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "data/icons/hicolor/scalable/apps/org.gtkx.example.svg",
+            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
+        );
+        project.write("data/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
+        project.write(
+            "src/index.tsx",
+            `import * as PangoCairo from "@gtkx/gi/pangocairo";
+            import { IconTheme } from "@gtkx/gi/gtk";
+            import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot, quit } from "@gtkx/react";
+            import family from "../data/probe.ttf?font";
+            const report = (window) => {
+                const theme = IconTheme.getForDisplay(window.getDisplay());
+                const families = PangoCairo.FontMap.getDefault().listFamilies().map((face) => face.getName());
+                process.stdout.write(JSON.stringify({
+                    dataDirs: process.env.XDG_DATA_DIRS ?? null,
+                    icon: theme.hasIcon("org.gtkx.example"),
+                    font: families.includes(family),
+                    searchPath: theme.getSearchPath(),
+                }));
+                setTimeout(quit, 100);
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow onMap={report} />
+                </AdwApplication>
+            );`,
+        );
+        const bundledIcons = join(project.root, "dist/icons");
+        const run = async (dataDirs?: string) => {
+            const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                env: { ...process.env, XDG_DATA_DIRS: dataDirs },
+                timeout: 30_000,
+            });
+            const report = JSON.parse(stdout) as { searchPath: string[] };
+            return { ...report, searchPath: report.searchPath.filter((path) => path === bundledIcons) };
+        };
+
+        await invoke(["build", "--cwd", project.root, "src/index.tsx"]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            expect(await run()).toEqual({ dataDirs: null, icon: true, font: true, searchPath: [bundledIcons] });
+
+            renameSync(bundledIcons, join(installed.path, "icons"));
+            expect(await run(installed.path)).toEqual({
+                dataDirs: installed.path,
+                icon: true,
+                font: true,
+                searchPath: [],
+            });
+
+            project.write(
+                "gtkx.config.ts",
+                readFileSync(join(project.root, "gtkx.config.ts"), "utf8").replace(
+                    '"future":{"v3UntouchedEnvironment":true}',
+                    '"future":{}',
+                ),
+            );
+            await invoke(["build", "--cwd", project.root, "src/index.tsx"]);
+            expect(await run(installed.path)).toEqual({
+                dataDirs: `${join(project.root, "dist")}/:${installed.path}`,
+                icon: true,
+                font: true,
+                searchPath: [bundledIcons],
+            });
         } finally {
             stopDisplay();
         }

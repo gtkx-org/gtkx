@@ -1,4 +1,5 @@
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as Gtk from "@gtkx/gi/gtk";
 import { error, pickBy } from "@gtkx/utils";
 import { type ElementType, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -9,6 +10,7 @@ import { ApplicationContext } from "../hooks/use-application.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { reconciler } from "../reconciler/host-config.js";
 import { onQuit } from "../reconciler/root.js";
+import { addAppIconSearchPath } from "../utils/app-icons.js";
 import { programName } from "../utils/program-name.js";
 import { createPortaledComponent } from "./portaled.js";
 
@@ -44,6 +46,14 @@ const holdForStartup = (lifecycle: ApplicationLifecycle): void => {
         lifecycle.releaseStartup = null;
         lifecycle.application.release();
     };
+};
+
+const addAppIcons = (): void => {
+    const display = Gdk.Display.getDefault();
+
+    if (display !== null) {
+        addAppIconSearchPath(Gtk.IconTheme.getForDisplay(display));
+    }
 };
 
 const commandLine = (applicationId: string | null): string[] => [programName(applicationId), ...process.argv.slice(2)];
@@ -133,6 +143,7 @@ const useApplicationLifecycle = (
             lifecycle.releaseStartup?.();
             reconciler.flushSyncFromReconciler(() => setActivated(false));
         };
+        application.on("startup", addAppIcons);
         application.on("activate", onActivate);
         application.on("open", onActivate);
         application.on("shutdown", onShutdown);
@@ -173,6 +184,7 @@ const useApplicationLifecycle = (
 
         return () => {
             lifecycle.isMounted = false;
+            application.off("startup", addAppIcons);
             application.off("activate", onActivate);
             application.off("open", onActivate);
             application.off("shutdown", onShutdown);

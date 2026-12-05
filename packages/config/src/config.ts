@@ -345,15 +345,23 @@ type FutureOptions = {
      */
     v3CollectWrappers?: boolean | undefined;
     /**
-     * Whether a production build leaves `GSETTINGS_SCHEMA_DIR` alone. The app then finds its bundled schemas only
-     * through the schema source each schema import carries, which `SettingsProvider` uses, so code that creates
-     * `Gio.Settings` itself passes `settingsSchema: lookupSettingsSchema(schema)` from `@gtkx/react` instead of
-     * `schemaId`, and `Gio.SettingsSchemaSource.getDefault()` does not list the bundled schemas.
+     * Whether a production build leaves the environment alone: the bundle no longer prepends its own directory to
+     * `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS` as it starts. The app still finds what it bundles. It finds its
+     * settings schemas through the schema source each schema import carries, which `SettingsProvider` and
+     * `lookupSettingsSchema` from `@gtkx/react` look them up in; the icons it bundles from `applicationIcon` through
+     * the search path an application element adds to the icon theme as the application starts up; and the fonts it
+     * imports with `?font` through the files those imports add to Pango's font map.
      *
-     * @defaultValue `false`: the bundle prepends its own directory to `GSETTINGS_SCHEMA_DIR` as it starts, which
-     * reaches GLib on Node and Deno but not on Bun
+     * Code that relied on the variables must change. Code that creates `Gio.Settings` itself passes
+     * `settingsSchema: lookupSettingsSchema(schema)` instead of `schemaId`, because
+     * `Gio.SettingsSchemaSource.getDefault()` no longer lists the bundled schemas. `GLib.getSystemDataDirs()` no longer
+     * lists the bundle's directory, and neither does the environment of the processes the app starts, so the app must
+     * pass that path to a child process that needs it.
+     *
+     * @defaultValue `false`: the bundle prepends its own directory to `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS` as
+     * it starts, which reaches GLib on Node and Deno but not on Bun
      */
-    v3SettingsSchemaSource?: boolean | undefined;
+    v3UntouchedEnvironment?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -380,7 +388,7 @@ type ResolvedConfig = {
         v3SettingWriteErrors: boolean;
         v3ToastShowErrors: boolean;
         v3CollectWrappers: boolean;
-        v3SettingsSchemaSource: boolean;
+        v3UntouchedEnvironment: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -494,7 +502,7 @@ const futureSchema = z.strictObject({
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3ToastShowErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
-    v3SettingsSchemaSource: z.boolean({ error: "must be a boolean" }).optional(),
+    v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -645,7 +653,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
         v3ToastShowErrors: config.future?.v3ToastShowErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
-        v3SettingsSchemaSource: config.future?.v3SettingsSchemaSource === true,
+        v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

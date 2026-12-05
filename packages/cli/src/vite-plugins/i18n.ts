@@ -16,6 +16,7 @@ import {
 } from "../i18n/catalogs.js";
 import { extractSourceCatalog, SourceExtractionError } from "../i18n/source-messages.js";
 import { emitI18nTypes } from "../i18n/types.js";
+import { importStatement, prependStatement } from "../internal/entry-imports.js";
 import { discoverSourceFilesIn, sourceLanguage } from "../internal/source-imports.js";
 import { packageForModule } from "./build-manifest.js";
 import { ESM_EXTENSION } from "./esm-extension.js";
@@ -50,7 +51,6 @@ const BOOTSTRAP_SPECIFIER = "@gtkx/i18n/bootstrap";
 const ENTRY_BOOTSTRAP_ID = "\0gtkx-entry-bootstrap";
 const ENTRY_BOOTSTRAP_STEM = "entry-bootstrap";
 const RUNTIME_PACKAGE = "@gtkx/runtime";
-const HASHBANG = /^#!.*\n?/;
 const PROGRAM_NAME_SPECIFIER = "@gtkx/react/program-name";
 const PROGRAM_NAME_PACKAGES = ["@gtkx/react", "@gtkx/gi"];
 const LOCALE_URL_PLACEHOLDER = "__GTKX_BUNDLE_LOCALE_CONFIG__";
@@ -119,14 +119,6 @@ const importSpecifier = (fromFileName: string, toFileName: string): string => {
     const path = posix.relative(posix.dirname(fromFileName), toFileName);
 
     return path.startsWith(".") ? path : `./${path}`;
-};
-
-const importStatement = (specifier: string): string => `import ${JSON.stringify(specifier)}; `;
-
-const prependStatement = (code: string, statement: string): string => {
-    const hashbang = HASHBANG.exec(code)?.[0] ?? "";
-
-    return hashbang + statement + code.slice(hashbang.length);
 };
 
 const importBootstrap = (state: I18nState, code: string, chunk: Rollup.RenderedChunk): string | null =>
