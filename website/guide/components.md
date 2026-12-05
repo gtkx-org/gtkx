@@ -123,6 +123,59 @@ import { GtkInscription, GtkListView, GtkNoSelection } from "@gtkx/jsx/gtk";
 />
 ```
 
+### A model that does not hold the rows
+
+`items` and native models that hold their rows spend one item per row. Rows kept outside objects — millions of scanned files in typed arrays, say — are the wrong shape for that: one `ListItem` each at 72 bytes, all allocated up front. A JavaScript `Gio.ListModel` keeps the rows where they are and returns an object only for the position requested:
+
+```tsx
+import { ListItemFactory } from "@gtkx/components";
+import * as Gio from "@gtkx/gi/gio";
+import { Object, TYPE_OBJECT } from "@gtkx/gi/gobject";
+import { GtkInscription, GtkListView, GtkNoSelection } from "@gtkx/jsx/gtk";
+import { registerClass } from "@gtkx/runtime";
+
+class ScansBase extends Object implements Gio.ListModelImpl {
+    declare itemsChanged: Gio.ListModel["itemsChanged"];
+    // A million scan results, in typed arrays: no object per row.
+    ids = new BigUint64Array(1_000_000);
+    order = Uint32Array.from(this.ids.keys());
+
+    vfuncGetItemType(): bigint {
+        return TYPE_OBJECT;
+    }
+
+    vfuncGetNItems(): number {
+        return this.order.length;
+    }
+
+    vfuncGetItem(position: number): Object | null {
+        return position < this.order.length ? new Object() : null;
+    }
+}
+
+const Scans = registerClass(ScansBase, {
+    typeName: "ExampleScans",
+    implements: [Gio.ListModel],
+});
+```
+
+Each row renders from the position, so nothing scales with the row count: a position fetches its row, and a row scrolled out of view is released:
+
+```tsx
+<GtkListView
+    model={<GtkNoSelection model={new Scans()} />}
+    factory={
+        <ListItemFactory<Object>
+            renderItem={({ index }) => (
+                <GtkInscription text={`Scan ${Number(scans.ids[scans.order[index]])}`} />
+            )}
+        />
+    }
+/>
+```
+
+Re-sorting is announced through `itemsChanged(position, removed, added)`. Keep the announcement as narrow as the real change: the wholesale form, `itemsChanged(0, n, n)`, is correct for a whole-list reorder, but it makes GTK fetch every row through JavaScript while it looks for the rows it tracks — reversing 100,000 rows measured 2038 ms — so announce the range that actually moved where a change is local, and let a wholesale re-sort pay for what it does.
+
 ### GtkListBox
 
 `GtkListBox` takes JSX rows directly, making it suitable for short lists such as a sidebar or settings group. Its `selectedIndex` prop controls the selected row:
