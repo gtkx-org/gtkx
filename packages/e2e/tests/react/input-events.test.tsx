@@ -17,7 +17,7 @@ describe("real input events", () => {
 
             return false;
         };
-        await render(<GtkLabel label="Pointer" controllers={<GtkEventControllerLegacy onEvent={onEvent} />} />);
+        await render(<GtkLabel label="Pointer" vexpand controllers={<GtkEventControllerLegacy onEvent={onEvent} />} />);
 
         for (const step of [0, 1, 2]) {
             movePointer(step * 10, step * 5);

@@ -116,7 +116,7 @@ const renderSizedCells = async (estimatedItemHeight?: number): Promise<Gtk.Colum
     const ref = createRef<Gtk.ColumnView>();
 
     await render(
-        <ScrollWrapper minContentHeight={200}>
+        <ScrollWrapper minContentHeight={600}>
             <ColumnView<Named>
                 ref={ref}
                 items={sizedItems}

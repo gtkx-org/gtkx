@@ -31,6 +31,7 @@ const inGlContext = async <T,>(work: () => T): Promise<T> => {
 
     await render(
         <GtkGLArea
+            vexpand
             allowedApis={Gdk.GLAPI.GL}
             onRender={() => {
                 outcome.current ??= { result: work() };

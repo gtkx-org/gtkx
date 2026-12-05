@@ -5,7 +5,16 @@ import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwDialog, AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
-import { GtkApplication, GtkApplicationWindow, GtkBox, GtkButton, GtkEntry, GtkLabel, GtkWindow } from "@gtkx/jsx/gtk";
+import {
+    GtkApplication,
+    GtkApplicationWindow,
+    GtkBox,
+    GtkButton,
+    GtkDrawingArea,
+    GtkEntry,
+    GtkLabel,
+    GtkWindow,
+} from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
 import {
     act,
@@ -100,6 +109,10 @@ const LingeringApplication = ({ applicationId }: { applicationId: string }): Rea
     </GtkApplication>
 );
 
+const fullscreenParentWindow = (window: Gtk.Window | null): void => {
+    window?.getTransientFor()?.fullscreen();
+};
+
 const expectFocusedEntry = (): void => {
     const root = entryRef.current?.getRoot();
     expect(root instanceof Gtk.Window ? root.isActive() : null).toBe(true);
@@ -158,6 +171,22 @@ describe("render", () => {
         await rerender(<GtkLabel>Updated</GtkLabel>);
         await findByText("Updated");
         expect(queryByText("Second")).toBeNull();
+    });
+
+    it("stacks every widget of a fragment in the window at its natural height", async () => {
+        const { container } = await render(
+            <>
+                <GtkLabel>First</GtkLabel>
+                <GtkButton label="Second" />
+                <GtkLabel>Third</GtkLabel>
+            </>,
+        );
+
+        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Second" });
+        expect(screen.getByText("First")).toBeVisible();
+        expect(button).toBeVisible();
+        expect(screen.getByText("Third")).toBeVisible();
+        expect(button.getHeight()).toBeLessThan(container.getHeight());
     });
 
     it("mounts at the reconciler root and into a caller-provided widget", async () => {
@@ -343,6 +372,27 @@ describe("render window activation", () => {
         const entry = screen.getByPlaceholderText("Search tasks");
         await userEvent.keyboard(entry, "{Tab}");
         expect(screen.getByName("rename")).toHaveFocus();
+    });
+
+    it("resolves for a window the compositor maps without activating it", async () => {
+        await render(
+            <GtkWindow title="Panel" ref={fullscreenParentWindow}>
+                <GtkLabel>12:00</GtkLabel>
+            </GtkWindow>,
+        );
+
+        const panel = await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Panel", as: Gtk.Window });
+        expect(panel.isActive()).toBe(false);
+        expect(await screen.findByText("12:00")).toBeVisible();
+    });
+
+    it("lets a focused widget announce, which GTK's test accessibility backend cannot", async () => {
+        await render(<GtkDrawingArea name="chart" focusable />);
+        const chart = await screen.findByName("chart", { as: Gtk.DrawingArea });
+        chart.grabFocus();
+        expect(chart).toHaveFocus();
+        chart.announce("Saved", Gtk.AccessibleAnnouncementPriority.MEDIUM);
+        expect(chart).toHaveFocus();
     });
 
     it("reports it as focused when rendering into a window the caller presented", async () => {

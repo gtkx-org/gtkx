@@ -23,8 +23,8 @@ const settle = async (): Promise<void> => {
 };
 
 const render = async (element: ReactNode): Promise<ProductionRenderResult> => {
-    const window = createHarnessWindow();
-    const root = createRoot(window);
+    const { window, content } = createHarnessWindow();
+    const root = createRoot(content);
     activeRenders.add({ root, window });
     root.render(element);
     window.present();

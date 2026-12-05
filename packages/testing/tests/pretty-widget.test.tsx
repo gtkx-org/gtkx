@@ -81,9 +81,13 @@ describe("widget snapshots", () => {
 
         expect(container).toMatchInlineSnapshot(`
           <Window name="GtkWindow" role="window">
-            <Label name="GtkLabel" role="label">
-              Saved
-            </Label>
+            <Bin name="AdwBin" role="generic">
+              <Box name="GtkBox" role="generic">
+                <Label name="GtkLabel" role="label">
+                  Saved
+                </Label>
+              </Box>
+            </Bin>
           </Window>
         `);
     });
@@ -98,12 +102,16 @@ describe("widget snapshots", () => {
 
         expect(container).toMatchInlineSnapshot(`
           <Window name="GtkWindow" role="window">
-            <Box name="GtkBox" role="generic">
-              <Box name="GtkBox" role="generic" />
-              <Label name="GtkLabel" role="label">
-                Saved
-              </Label>
-            </Box>
+            <Bin name="AdwBin" role="generic">
+              <Box name="GtkBox" role="generic">
+                <Box name="GtkBox" role="generic">
+                  <Box name="GtkBox" role="generic" />
+                  <Label name="GtkLabel" role="label">
+                    Saved
+                  </Label>
+                </Box>
+              </Box>
+            </Bin>
           </Window>
         `);
     });

@@ -24,7 +24,8 @@ type Config = {
     /**
      * Maximum milliseconds `render` waits for window layout and activation. Activation needs a
      * compositor round trip, so this is longer than {@link Config.actionabilityTimeout}. Rendering
-     * resolves as soon as activation succeeds, without waiting out the timeout.
+     * resolves as soon as activation succeeds, or the compositor maps the window without activating
+     * it, without waiting out the timeout.
      */
     windowActivationTimeout: number;
 };

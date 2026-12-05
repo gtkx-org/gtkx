@@ -4,8 +4,39 @@ const WINDOW_NOT_ALLOCATED = "it was never allocated a size";
 const WINDOW_NOT_ACTIVATED = "it never became active";
 const NO_WINDOW_ACTIVATED = "no window of the application ever became active";
 
+const decidedWindows: WeakSet<Gtk.Window> = new WeakSet();
+
 const canDisplayDeliverActivation = (window: Gtk.Window): boolean => window.getDisplay().getDefaultSeat() !== null;
 const isWindow = (widget: Gtk.Widget): widget is Gtk.Window => widget instanceof Gtk.Window;
+
+/**
+ * Records, until disposed, when the compositor has decided whether to activate a window. A compositor
+ * gives keyboard focus as it maps a window, on the window's first drawn frame, so after a round trip
+ * that follows that frame, a window still inactive never takes keyboard focus, as a layer surface
+ * without keyboard interactivity or a window over a fullscreen one.
+ */
+const watchActivationDecision = (window: Gtk.Window): Disposable => {
+    const clock = window.getFrameClock();
+
+    const syncAfterDrawnFrame = (): void => {
+        if (!window.getSurface()?.getMapped()) {
+            return;
+        }
+
+        clock?.off("after-paint", syncAfterDrawnFrame);
+        window.getDisplay().sync();
+        decidedWindows.add(window);
+    };
+
+    decidedWindows.delete(window);
+    clock?.on("after-paint", syncAfterDrawnFrame);
+
+    return {
+        [Symbol.dispose]: () => {
+            clock?.off("after-paint", syncAfterDrawnFrame);
+        },
+    };
+};
 
 const mappedToplevels = (): Gtk.Window[] =>
     Gtk.Window.listToplevels()
@@ -49,7 +80,7 @@ const findPresentedWindowFailure = (window: Gtk.Window): string | null => {
         return WINDOW_NOT_ALLOCATED;
     }
 
-    return isWindowActivated(window) ? null : WINDOW_NOT_ACTIVATED;
+    return isWindowActivated(window) || decidedWindows.has(window) ? null : WINDOW_NOT_ACTIVATED;
 };
 
 const findRenderedWindowFailure = (window: Gtk.Window): string | null => {
@@ -57,7 +88,7 @@ const findRenderedWindowFailure = (window: Gtk.Window): string | null => {
         return WINDOW_NOT_ALLOCATED;
     }
 
-    return isApplicationActivated(window) ? null : NO_WINDOW_ACTIVATED;
+    return isApplicationActivated(window) || decidedWindows.has(window) ? null : NO_WINDOW_ACTIVATED;
 };
 
 export {
@@ -68,4 +99,5 @@ export {
     isAllocated,
     isWindowBlockedByModal,
     mappedToplevels,
+    watchActivationDecision,
 };
