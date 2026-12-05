@@ -143,7 +143,7 @@ const getSettingKind = (schema: Pick<SettingsSchema, "id" | "keys">, key: string
 /**
  * Looks `schema` up in its `source`, or in the default schema source when it has none, as `SettingsProvider` does.
  * Code that creates `Gio.Settings` itself passes the result as `settingsSchema`, which finds the schemas a production
- * build bundles whether or not `future.v3SettingsSchemaSource` is on.
+ * build bundles whether or not `future.v3UntouchedEnvironment` is on.
  *
  * @example
  * ```ts

@@ -61,6 +61,12 @@
             "import": "./dist/register-elements.js",
             "require": null,
             "default": "./dist/register-elements.js"
+        },
+        "./register-icons": {
+            "types": "./dist/register-icons.d.ts",
+            "import": "./dist/register-icons.js",
+            "require": null,
+            "default": "./dist/register-icons.js"
         }
     },
     "sideEffects": [
