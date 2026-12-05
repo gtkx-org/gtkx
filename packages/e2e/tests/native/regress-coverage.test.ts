@@ -322,13 +322,8 @@ test("interface properties retain values and emit their native notification", ()
     expect(GObject.getProperty(accessed, "number")).toBe(5);
 });
 
-test("pointer-array aliases validate borrowed addresses", () => {
-    const pointers = [0n, 1n, 0x1234n];
-    expect(Regress.introspectableViaAlias(pointers)).toBeUndefined();
-    expect(pointers).toEqual([0n, 1n, 0x1234n]);
-    expect(() => {
-        Reflect.apply(Regress.introspectableViaAlias, undefined, [["invalid"]]);
-    }).toThrow(/bigint address/);
+test("functions taking an array of native addresses are not generated", () => {
+    expect("introspectableViaAlias" in Regress).toBe(false);
 });
 
 test("caller-allocated aliases retain their boxed destructor", () => {

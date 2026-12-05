@@ -463,13 +463,10 @@ test("nested synthetic emissions and failed callbacks restore the enclosing emis
     );
 });
 
-test("opaque pointers preserve exact addresses and null through generated calls", () => {
-    for (const pointer of [null, 1n, 0x123456789abcn]) {
-        expect(GIMarshallingTests.pointerInReturn(pointer)).toBe(pointer);
-        expect(new Regress.AnnotationObject({}).withVoidp(pointer)).toBeUndefined();
-        expect(new Regress.FooObject({}).various(pointer, GObject.Object)).toBeUndefined();
-    }
-    expect(() => GIMarshallingTests.pointerInReturn(-1n)).toThrow();
+test("functions taking or returning a native address are not generated", () => {
+    expect("pointerInReturn" in GIMarshallingTests).toBe(false);
+    expect("withVoidp" in Regress.AnnotationObject.prototype).toBe(false);
+    expect("various" in Regress.FooObject.prototype).toBe(false);
 });
 
 test("scalar pointer inputs and uninitialized scalar pointer outputs preserve their values", () => {
@@ -1085,20 +1082,12 @@ test("an inout object callback keeps, replaces or removes the object it is hande
     }
 });
 
-test("pointer-valued signals deliver both nonnull addresses and null", () => {
+test("signals that pass a native address are not generated and refuse one", () => {
     const annotation = new Regress.AnnotationObject({});
-    const pointers: (bigint | null)[] = [];
-    annotation.connect("doc-empty-arg-parsing", (pointer) => pointers.push(pointer));
-    annotation.emit("doc-empty-arg-parsing", 0x123456789abcn);
-    annotation.emit("doc-empty-arg-parsing", null);
-    expect(pointers).toEqual([0x123456789abcn, null]);
-    const object = new Regress.FooObject({});
-    object.connect("signal", (input, pointer) => {
-        expect(input).toBe(annotation);
-        expect(pointer).toBe(0x123456789abcn);
-        return "received";
-    });
-    expect(object.emit("signal", annotation, 0x123456789abcn)).toBe("received");
+    expect(() => {
+        // @ts-expect-error the signal's argument is a native address
+        annotation.emit("doc-empty-arg-parsing", 0x123456789abcn);
+    }).toThrow();
 });
 
 test("interface signals preserve integers encoded in pointer words", () => {

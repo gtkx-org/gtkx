@@ -765,7 +765,7 @@ const callbackPage = (entry: GiSymbolBase & { kind: "callback"; callback: GirCal
 
 const aliasPage = (entry: GiSymbolBase & { kind: "alias"; alias: GirAlias }, library: Library): string => {
     const docsContext = docsSignatureContext(entry.namespace, library);
-    const target = renderAliasTargetTsType(docsContext, entry.alias.target);
+    const target = renderAliasTargetTsType(docsContext, entry.alias);
 
     return joinSections([...pageHeader(entry, "alias"), `\`\`\`ts\ntype ${entry.name} = ${target}\n\`\`\``]);
 };

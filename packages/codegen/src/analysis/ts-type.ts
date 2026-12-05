@@ -1,5 +1,6 @@
 import { sanitizeTypeIdentifier } from "@gtkx/utils";
 import type { Library } from "../gir/library.js";
+import type { GirAlias } from "../gir/namespace.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
@@ -286,10 +287,17 @@ const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullabl
         canAcceptTypedArrayViews: false,
     });
 
-const renderAliasTargetTsType = (context: ModuleContext, target: TypeId | undefined): string =>
-    primitiveCategoryThroughAliases(context.library, target) === "gtype"
+const renderAliasTargetTsType = (context: ModuleContext, alias: GirAlias): string => {
+    const target = alias.target === undefined ? undefined : context.library.typeFor(alias.target);
+
+    if (target?.kind === "primitive" && target.category === "pointer") {
+        return `${context.addRuntimeTypeImport("OpaquePointer")}<"${context.namespace.name}.${alias.name}">`;
+    }
+
+    return primitiveCategoryThroughAliases(context.library, alias.target) === "gtype"
         ? PRIMITIVE_TS_TYPE.gtype
-        : renderTsType(context, target);
+        : renderTsType(context, alias.target);
+};
 
 const renderParameterTsType = (
     context: ModuleContext,

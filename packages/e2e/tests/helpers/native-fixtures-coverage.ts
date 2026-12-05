@@ -46,6 +46,16 @@ const unavailable = {
         },
     ],
 };
+const addressOmissions = {
+    GIMarshallingTests: ["gi_marshalling_tests_pointer_in_return"],
+    Regress: [
+        "regress_annotation_object_with_voidp",
+        "regress_foo_object_various",
+        "regress_introspectable_via_alias",
+        "AnnotationObject::doc-empty-arg-parsing",
+        "FooObject::signal",
+    ],
+};
 const diagnosticOnly = {
     GIMarshallingTests: ["Object.method:fullIn", "Object.method:methodVariantArrayIn"],
     Regress: [
@@ -87,9 +97,14 @@ const summarize = (namespace: keyof typeof coverage) => ({
 });
 const upstreamSurface = auditNativeFixtureOmissions(join(tests, "../../../.."));
 for (const namespace of upstreamSurface) {
+    const omitted = [
+        ...namespace.omittedCallables.map((callable) => callable.symbol),
+        ...namespace.omittedSignals.map((signal) => `${signal.owner}::${signal.name}`),
+    ];
+    const documented = addressOmissions[namespace.namespace];
     if (
-        namespace.omittedCallables.length > 0 ||
-        namespace.omittedSignals.length > 0 ||
+        omitted.some((key) => !documented.includes(key)) ||
+        documented.some((key) => !omitted.includes(key)) ||
         namespace.omittedProperties.length > 0 ||
         namespace.omittedVirtualMethods.length > 0
     ) {
@@ -102,7 +117,7 @@ const inventory = {
     refresh:
         "Run pnpm exec nx run @gtkx/native:test-asan --skip-nx-cache without filters, then pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write",
     methodology:
-        "V8 precise execution coverage of generated namespace functions, concrete constructors, class/interface methods and each getter/setter, matched by receiver and source range. Native tests assert their upstream contracts under ASan with per-test LSan. This measures generated callable coverage, not C branch coverage. The raw GIR audit independently requires bindings for every introspectable callable, signal, property access mode and virtual method; lifecycle-only vfuncs require metadata but have no generated call proxy. Declarations disabled by the upstream scanner are listed separately. Signal contracts are asserted separately by the signal and property suites. diagnosticOnly entries assert missing upstream C symbols; they do not execute a native implementation.",
+        "V8 precise execution coverage of generated namespace functions, concrete constructors, class/interface methods and each getter/setter, matched by receiver and source range. Native tests assert their upstream contracts under ASan with per-test LSan. This measures generated callable coverage, not C branch coverage. The raw GIR audit independently requires bindings for every introspectable callable, signal, property access mode and virtual method, except the callables and signals that pass a native address, which bindings omit; lifecycle-only vfuncs require metadata but have no generated call proxy. Declarations disabled by the upstream scanner are listed separately. Signal contracts are asserted separately by the signal and property suites. diagnosticOnly entries assert missing upstream C symbols; they do not execute a native implementation.",
     evidence: "build/native-tests/coverage/inventory.json",
     suites,
     upstreamSurface,

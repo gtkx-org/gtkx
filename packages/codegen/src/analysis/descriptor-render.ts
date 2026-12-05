@@ -200,7 +200,12 @@ const renderDescriptor = (
             return tVoid;
         }
         case "callback": {
-            return callbackDescriptor(context, type.value, ['scope: "call"']);
+            const userDataIndex = callbackUserDataIndex(context.library, type.value.parameters);
+
+            return callbackDescriptor(context, type.value, [
+                'scope: "call"',
+                ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
+            ]);
         }
         case "class":
         case "interface":

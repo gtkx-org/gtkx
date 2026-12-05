@@ -12,6 +12,7 @@ export { keepAlive } from "./keep-alive.js";
 export { offSignal, onceSignal, onSignal } from "./listeners.js";
 export { installMixins, type Mixin } from "./mixin.js";
 export { fromNative, toNative } from "./native-value.js";
+export type { OpaquePointer } from "./opaque-pointer.js";
 export {
     type ConstructBinding,
     type ConstructBindings,

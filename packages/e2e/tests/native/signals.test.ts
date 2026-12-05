@@ -7,12 +7,14 @@ import * as Regress from "@gtkx/gi/regress";
 import {
     connectSignal,
     disconnectSignal,
+    getHandle,
     getInstanceType,
     offSignal,
     registerClass,
     t,
     withSignals,
 } from "@gtkx/runtime";
+import { findNativeSignalHandler } from "@gtkx/runtime/internal";
 
 import { expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
@@ -227,13 +229,11 @@ test.each(["on", "once"] as const)("%s releases its callback after native discon
         obj[method]("test", handler);
         return new WeakRef(handler);
     })();
-    const handlerId = GObject.signalHandlerFind(
-        obj,
+    const handlerId = findNativeSignalHandler(
+        getHandle(obj),
         GObject.SignalMatchType.ID,
         GObject.signalLookup("test", Regress.TestObj),
         0,
-        null,
-        null,
         null,
     );
     expect(handlerId).not.toBe(0n);
