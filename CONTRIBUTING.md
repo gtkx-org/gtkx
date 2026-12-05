@@ -6,11 +6,11 @@ Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report conduct concerns to eug
 
 ## Choose what to work on
 
-Maintainers fix the open issues. An issue is open to outside work only when it carries the [`help wanted`](https://github.com/gtkx-org/gtkx/labels/help%20wanted) label, and a pull request for any other issue is closed without review. To take an issue that lacks the label, ask on it before you start.
+We fix open issues ourselves unless one is labelled [`help wanted`](https://github.com/gtkx-org/gtkx/labels/help%20wanted). A pull request for any other issue will be closed without review. If you would like to take an issue that lacks the label, please ask on it before you start.
 
-Run what you submit. Before opening a pull request, build the change and see it work: run every code sample a documentation change adds, and the tests a code change touches. This holds however the change was written, AI tools included, and a pull request whose author has not run it is closed.
+Please run what you submit. Before you open a pull request, build the change and see it work: run every code sample a documentation change adds, and the tests a code change touches. This applies however the change was written, AI tools included, and we will close a pull request whose author has not run it.
 
-Name the AI tool. In a pull request from an outside contributor, every commit an AI tool wrote carries that tool's `Co-Authored-By` trailer, which most tools add by default. A pull request whose AI-written commits lack it is closed without review.
+If an AI tool wrote a commit, that commit should carry the tool's `Co-Authored-By` trailer, which most tools add by default. We will close a pull request whose AI-written commits lack it without review.
 
 ## Submit a focused change
 

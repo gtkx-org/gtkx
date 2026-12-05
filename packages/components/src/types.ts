@@ -338,8 +338,8 @@ type ToastProviderProps = {
      * Ref also given to the `AdwToastOverlay` the toasts appear over, used while no {@link ToastOverlay} is
      * rendered.
      *
-     * @deprecated Since 2.1. Render {@link ToastOverlay} in place of `AdwToastOverlay` and pass no ref. Removed
-     * in 3.0.
+     * @deprecated Since 2.1. Render {@link ToastOverlay} in place of `AdwToastOverlay` and pass no ref. It will be
+     * removed in 3.0.
      */
     overlayRef?: RefObject<Adw.ToastOverlay | null> | undefined;
     /** Subtree whose `useToast` calls target the overlay rendered inside it. */
