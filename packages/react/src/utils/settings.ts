@@ -1,4 +1,4 @@
-import type * as Gio from "@gtkx/gi/gio";
+import * as Gio from "@gtkx/gi/gio";
 import { Variant, VariantType, type VariantValue } from "@gtkx/gi/glib";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
@@ -48,11 +48,11 @@ type SettingsSchema<
      */
     values?: V;
     /**
-     * Schema source `SettingsProvider` looks the id up in, or the default source when omitted. In a production build,
-     * a project schema import carries the source of the compiled schemas beside the bundle, whose parent is the
-     * default source, unless a package installed them system-wide.
+     * Schema source the id is looked up in, or the default source when omitted; see {@link lookupSettingsSchema}. In a
+     * production build, a project schema import carries the source of the compiled schemas beside the bundle, whose
+     * parent is the default source, unless a package installed them system-wide.
      */
-    source?: Gio.SettingsSchemaSource;
+    source?: Gio.SettingsSchemaSource | undefined;
 };
 
 /** Key kinds whose values read as `V`, for the value types `tsc` can tell apart; any kind for other types. */
@@ -140,6 +140,27 @@ const getSettingKind = (schema: Pick<SettingsSchema, "id" | "keys">, key: string
     return kind;
 };
 
+/**
+ * Looks `schema` up in its `source`, or in the default schema source when it has none, as `SettingsProvider` does.
+ * Code that creates `Gio.Settings` itself passes the result as `settingsSchema`, which finds the schemas a production
+ * build bundles whether or not `future.v3SettingsSchemaSource` is on.
+ *
+ * @example
+ * ```ts
+ * const settings = new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema) });
+ * ```
+ * @throws When no schema source declares the schema's id.
+ */
+const lookupSettingsSchema = (schema: Pick<SettingsSchema, "id" | "source">): Gio.SettingsSchema => {
+    const found = (schema.source ?? Gio.SettingsSchemaSource.getDefault())?.lookup(schema.id, true) ?? null;
+
+    if (found === null) {
+        throw new Error(`GSettings schema ${schema.id} not found`);
+    }
+
+    return found;
+};
+
 const reportRefusedWrite = (schemaId: string, key: string): void => {
     const message =
         `GSettings refused the value written to key "${key}" of schema "${schemaId}": it is outside the ` +
@@ -174,6 +195,7 @@ const resolveSettingAccessor = (
 
 export {
     getSettingKind,
+    lookupSettingsSchema,
     resolveSettingAccessor,
     type SettingsSchemaKeys,
     type SettingsSchemaOf,

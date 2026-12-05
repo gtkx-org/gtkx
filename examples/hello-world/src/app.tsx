@@ -1,14 +1,19 @@
+import type * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwApplication, AdwApplicationWindow, AdwHeaderBar, AdwToolbarView } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
-import { quit } from "@gtkx/react";
+import { quit, SettingsProvider, useBindSetting } from "@gtkx/react";
 import { useState } from "react";
+import schema from "../data/com.gtkx.hello-world.gschema.xml";
 
 const Counter = () => {
     const [count, setCount] = useState(0);
+    const [window, setWindow] = useState<Adw.ApplicationWindow | null>(null);
+    useBindSetting({ schema, key: "window-width", object: window, property: "defaultWidth" });
+    useBindSetting({ schema, key: "window-height", object: window, property: "defaultHeight" });
 
     return (
-        <AdwApplicationWindow title="Hello GTKX" defaultWidth={400} defaultHeight={300} onCloseRequest={quit}>
+        <AdwApplicationWindow ref={setWindow} title="Hello GTKX" onCloseRequest={quit}>
             <AdwToolbarView top={<AdwHeaderBar />}>
                 <GtkBox
                     orientation={Gtk.Orientation.VERTICAL}
@@ -41,7 +46,9 @@ const Counter = () => {
 
 const App = () => (
     <AdwApplication>
-        <Counter />
+        <SettingsProvider schema={schema}>
+            <Counter />
+        </SettingsProvider>
     </AdwApplication>
 );
 

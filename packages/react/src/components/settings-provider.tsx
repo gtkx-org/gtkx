@@ -1,6 +1,6 @@
 import * as Gio from "@gtkx/gi/gio";
 import { type ReactNode, type Ref, use, useCallback, useMemo, useState } from "react";
-import type { SettingsSchema } from "../utils/settings.js";
+import { lookupSettingsSchema, type SettingsSchema } from "../utils/settings.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { rootElement } from "../reconciler/root-element.js";
 import { createPortal } from "../reconciler/root.js";
@@ -8,8 +8,7 @@ import { createElementComponent } from "./element.js";
 import { createSettingsStore, SettingsContext, type SettingsScope } from "./settings-context.js";
 
 type SettingsElementProps = {
-    schemaId?: string | undefined;
-    settingsSchema?: Gio.SettingsSchema | undefined;
+    settingsSchema: Gio.SettingsSchema;
     path?: string | undefined;
     ref?: Ref<Gio.Settings> | undefined;
 };
@@ -40,7 +39,7 @@ const Settings = createElementComponent<SettingsElementProps>("GSettings", Gio.S
  */
 function SettingsProvider({ schema, ref, children }: SettingsProviderProps): ReactNode {
     const { id, path, source } = schema;
-    const settingsSchema = useMemo(() => source?.lookup(id, true) ?? null, [source, id]);
+    const settingsSchema = useMemo(() => lookupSettingsSchema({ id, source }), [id, source]);
     const parent = use(SettingsContext);
     const [mounted, setMounted] = useState<MountedSettings | null>(null);
     const capture = useCallback(
@@ -64,7 +63,7 @@ function SettingsProvider({ schema, ref, children }: SettingsProviderProps): Rea
                 <Settings
                     key={`${id}:${path ?? ""}`}
                     ref={settingsRef}
-                    {...(settingsSchema === null ? { schemaId: id } : { settingsSchema })}
+                    settingsSchema={settingsSchema}
                     path={path ?? undefined}
                 />,
                 rootElement,

@@ -284,7 +284,7 @@ describe("gtkx build", () => {
         expect(JSON.parse(result.stdout)).toEqual({ calls: ["large"], actions: ["open", "size"] });
     });
 
-    it("opens a production bundle's settings schemas without changing the environment, summaries readable", async () => {
+    it("keeps a production bundle's settings schemas readable by id, summaries included", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
         project.write(
             "data/org.gtkx.example.gschema.xml",
@@ -300,27 +300,69 @@ describe("gtkx build", () => {
         );
         project.write(
             "src/index.ts",
-            `import { Settings } from "@gtkx/gi/gio";
+            `import { Settings, SettingsSchemaSource } from "@gtkx/gi/gio";
             import schema from "../data/org.gtkx.example.gschema.xml";
-            const settingsSchema = schema.source.lookup(schema.id, true);
-            const key = settingsSchema.getKey("font");
-            const font = new Settings({ settingsSchema }).getString("font");
-            const environment = process.env.GSETTINGS_SCHEMA_DIR ?? null;
-            process.stdout.write(JSON.stringify([environment, font, key.getSummary(), key.getDescription()]));`,
+            const key = SettingsSchemaSource.getDefault()?.lookup(schema.id, true)?.getKey("font");
+            const font = new Settings({ schemaId: schema.id }).getString("font");
+            process.stdout.write(JSON.stringify([font, key?.getSummary(), key?.getDescription()]));`,
         );
 
         await invoke(["build", "--cwd", project.root]);
         const result = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
-            env: { ...process.env, GSETTINGS_SCHEMA_DIR: undefined, GSETTINGS_BACKEND: "memory" },
+            env: { ...process.env, GSETTINGS_BACKEND: "memory" },
             timeout: 30_000,
         });
 
-        expect(JSON.parse(result.stdout)).toEqual([
-            null,
-            "Monospace 12",
-            "Editor font",
-            "The font used to show documents",
-        ]);
+        expect(JSON.parse(result.stdout)).toEqual(["Monospace 12", "Editor font", "The font used to show documents"]);
+    });
+
+    it("finds a production bundle's settings schemas only through their imports under future.v3SettingsSchemaSource", async () => {
+        using project = createProject({ future: { v3SettingsSchemaSource: true } });
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            `<schemalist>
+                <schema id="org.gtkx.example" path="/org/gtkx/example/">
+                    <key name="font" type="s"><default>'Monospace 12'</default></key>
+                </schema>
+            </schemalist>`,
+        );
+        project.write(
+            "src/index.tsx",
+            `import * as Gio from "@gtkx/gi/gio";
+            import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot, quit, SettingsProvider, useSetting } from "@gtkx/react";
+            import schema from "../data/org.gtkx.example.gschema.xml";
+            const Font = () => {
+                const [font] = useSetting(schema, "font");
+                const report = () => {
+                    const listed = Gio.SettingsSchemaSource.getDefault()?.lookup(schema.id, true) ?? null;
+                    process.stdout.write(JSON.stringify([process.env.GSETTINGS_SCHEMA_DIR ?? null, listed, font]));
+                    setTimeout(quit, 100);
+                };
+                return <AdwApplicationWindow title={font} onMap={report} />;
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <SettingsProvider schema={schema}>
+                        <Font />
+                    </SettingsProvider>
+                </AdwApplication>
+            );`,
+        );
+
+        await invoke(["build", "--cwd", project.root, "src/index.tsx"]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                env: { ...process.env, GSETTINGS_SCHEMA_DIR: undefined, GSETTINGS_BACKEND: "memory" },
+                timeout: 30_000,
+            });
+
+            expect(JSON.parse(stdout)).toEqual([null, null, "Monospace 12"]);
+        } finally {
+            stopDisplay();
+        }
     });
 
     it("bundles and packages the GSettings schemas of a workspace package the application uses", async () => {
@@ -356,9 +398,10 @@ describe("gtkx build", () => {
         );
         project.write(
             "workspace/apps/recipes/src/index.ts",
-            `import { settings } from "@studio/ui";
-            const key = settings.source.lookup(settings.id, true).getKey("show-ratings");
-            process.stdout.write(String(key.getSummary()));`,
+            `import { SettingsSchemaSource } from "@gtkx/gi/gio";
+            import { settings } from "@studio/ui";
+            const key = SettingsSchemaSource.getDefault()?.lookup(settings.id, true)?.getKey("show-ratings");
+            process.stdout.write(String(key?.getSummary()));`,
         );
         project.write(
             "workspace/packages/ui/package.json",

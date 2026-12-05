@@ -8,7 +8,13 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkSwitch } from "@gtkx/jsx/gtk";
-import { SettingsProvider, type SettingsSchema, type SettingsSchemaOf, useSetting } from "@gtkx/react";
+import {
+    lookupSettingsSchema,
+    SettingsProvider,
+    type SettingsSchema,
+    type SettingsSchemaOf,
+    useSetting,
+} from "@gtkx/react";
 import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { future } from "virtual:gtkx-config";
@@ -641,22 +647,27 @@ describe("useSetting (variant types: invalid input)", () => {
 });
 
 describe("SettingsProvider (schema sources)", () => {
-    it("looks the schema up in the source the schema object carries", async () => {
-        using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
+    const compileSource = (dir: string): Gio.SettingsSchemaSource => {
         writeFileSync(
-            join(dir.path, "com.gtkx.test.source.gschema.xml"),
+            join(dir, "com.gtkx.test.source.gschema.xml"),
             `<schemalist>
                 <schema id="com.gtkx.test.source" path="/com/gtkx/test/source/">
                     <key name="label" type="s"><default>'from the source'</default></key>
                 </schema>
             </schemalist>`,
         );
-        execFileSync("glib-compile-schemas", [dir.path]);
+        execFileSync("glib-compile-schemas", [dir]);
+
+        return Gio.SettingsSchemaSource.newFromDirectory(dir, Gio.SettingsSchemaSource.getDefault(), true);
+    };
+
+    it("looks the schema up in the source the schema object carries", async () => {
+        using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
         const sourced = {
             id: "com.gtkx.test.source",
             path: null,
             keys: { label: "s" },
-            source: Gio.SettingsSchemaSource.newFromDirectory(dir.path, Gio.SettingsSchemaSource.getDefault(), true),
+            source: compileSource(dir.path),
         } as const satisfies SettingsSchema;
 
         const { result } = await renderHook(() => useSetting(sourced, "label"), {
@@ -664,6 +675,20 @@ describe("SettingsProvider (schema sources)", () => {
         });
 
         expect(result.current[0]).toBe("from the source");
+    });
+
+    it("gives the schema of its source, or of the default source, to Gio.Settings created directly", async () => {
+        using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
+        const source = compileSource(dir.path);
+        await resetSettingsKey(SCHEMA_ID, "count");
+
+        expect(
+            new Gio.Settings({
+                settingsSchema: lookupSettingsSchema({ id: "com.gtkx.test.source", source }),
+            }).getString("label"),
+        ).toBe("from the source");
+        expect(new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema) }).getInt("count")).toBe(0);
+        expect(() => lookupSettingsSchema({ id: "com.gtkx.test.notInstalled" })).toThrow();
     });
 });
 

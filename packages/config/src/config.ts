@@ -336,6 +336,16 @@ type FutureOptions = {
      * @defaultValue `false`: every JavaScript object stays while native code holds its GObject
      */
     v3CollectWrappers?: boolean | undefined;
+    /**
+     * Whether a production build leaves `GSETTINGS_SCHEMA_DIR` alone. The app then finds its bundled schemas only
+     * through the schema source each schema import carries, which `SettingsProvider` uses, so code that creates
+     * `Gio.Settings` itself passes `settingsSchema: lookupSettingsSchema(schema)` from `@gtkx/react` instead of
+     * `schemaId`, and `Gio.SettingsSchemaSource.getDefault()` does not list the bundled schemas.
+     *
+     * @defaultValue `false`: the bundle prepends its own directory to `GSETTINGS_SCHEMA_DIR` as it starts, which
+     * reaches GLib on Node and Deno but not on Bun
+     */
+    v3SettingsSchemaSource?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -357,7 +367,12 @@ type ResolvedConfig = {
      */
     userEventSignals: Record<string, string[]>;
     /** The `future` flags, each resolved to whether it is on. */
-    future: { v3ControlledRestore: boolean; v3SettingWriteErrors: boolean; v3CollectWrappers: boolean };
+    future: {
+        v3ControlledRestore: boolean;
+        v3SettingWriteErrors: boolean;
+        v3CollectWrappers: boolean;
+        v3SettingsSchemaSource: boolean;
+    };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
     /** GLib type names of the elements marked `isLazy`, whose GObject their parent container creates. */
@@ -469,6 +484,7 @@ const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
+    v3SettingsSchemaSource: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -618,6 +634,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ControlledRestore: config.future?.v3ControlledRestore === true,
         v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
+        v3SettingsSchemaSource: config.future?.v3SettingsSchemaSource === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

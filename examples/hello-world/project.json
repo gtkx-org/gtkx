@@ -59,6 +59,7 @@
             "inputs": [
                 "{workspaceRoot}/scripts/smoke-bun-deno.ts",
                 "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
+                "{projectRoot}/gtkx.schema-source.config.ts",
                 "sharedGlobals",
                 {
                     "runtime": "bun --version"

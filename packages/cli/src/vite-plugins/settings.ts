@@ -1,10 +1,11 @@
 import type { ConfigLoader } from "@gtkx/config";
-import type { ModuleNode, Plugin, ResolvedConfig, Rolldown, ViteDevServer } from "vite";
+import type { ModuleNode, Plugin, ResolvedConfig, Rolldown, Rollup, ViteDevServer } from "vite";
 import { error, errorMessage, info } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import type { AssetEmitter } from "./asset-emitter.js";
+import { outputRootUrlExpression, prependBanner } from "../internal/banner.js";
 import { createRetainedStagingDir, type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { COMPILED_SCHEMAS_FILENAME, compileSchemas } from "../settings/compile.js";
 import { INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
@@ -24,6 +25,7 @@ type PluginState = {
     schemaDir: RetainedStagingDir;
     rootDir: string;
     settingsSchemas: readonly string[];
+    isSchemaSourceOnly: boolean;
     isBuild: boolean;
     schemaEnvTimer: ReturnType<typeof setTimeout> | null;
     trackedSchemas: Map<string, string>;
@@ -46,6 +48,16 @@ const VIRTUAL_SOURCE_RE = new RegExp(`^${VIRTUAL_SOURCE}$`);
 const VIRTUAL_INSTALLED_RE = new RegExp(`^${VIRTUAL_INSTALLED_PREFIX}`);
 const INSTALLED_SCHEMA_RE = new RegExp(`^${INSTALLED_SCHEMA_PREFIX}`);
 const { isVirtual, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
+
+const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string =>
+    [
+        "globalThis.process.env.GSETTINGS_SCHEMA_DIR = [",
+        `    ${outputRootUrlExpression(chunk)},`,
+        "    globalThis.process.env.GSETTINGS_SCHEMA_DIR,",
+        "]",
+        "    .filter(Boolean)",
+        '    .join(":");',
+    ].join("\n");
 
 const ensureSchemaDir = (state: PluginState): string => {
     const existing = state.schemaDir.getPath();
@@ -102,6 +114,7 @@ const applyResolvedConfig = async (
     state.isBuild = config.command === "build";
     state.rootDir = config.root;
     state.settingsSchemas = (await loadConfig.load(config.root)).config.settingsSchemas ?? [];
+    state.isSchemaSourceOnly = (await loadConfig.resolve(config.root)).future.v3SettingsSchemaSource;
     syncSchemaEnv(state);
 };
 
@@ -297,6 +310,7 @@ function gtkxSettings(
         schemaDir,
         rootDir: process.cwd(),
         settingsSchemas: [],
+        isSchemaSourceOnly: false,
         isBuild: false,
         schemaEnvTimer: null,
         trackedSchemas: new Map(),
@@ -314,6 +328,14 @@ function gtkxSettings(
 
         configureServer(server) {
             watchSchemaFiles(state, server);
+        },
+
+        outputOptions(options) {
+            if (!state.isBuild || state.isSchemaSourceOnly) {
+                return;
+            }
+
+            return prependBanner(options, schemaEnvBanner);
         },
 
         resolveId: {

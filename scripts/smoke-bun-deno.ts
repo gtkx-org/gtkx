@@ -2,7 +2,8 @@
  * Runs a built GTKX app and `smoke-bun-deno-glib.ts` on Bun and Deno inside a private headless
  * display. On each runtime the GLib check must exit with status 0 on its own, and the app, started
  * from `dist/bundle.mjs` in the current directory, must open its window, exit with status 0 once
- * that window is closed and end on `SIGTERM`. Needs `bun` and `deno` on `PATH`.
+ * that window is closed and end on `SIGTERM`. The same app built with `gtkx.schema-source.config.ts`
+ * into `schema-source/dist` must open its window too. Needs `bun` and `deno` on `PATH`.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -20,6 +21,8 @@ const WINDOW_TIMEOUT_MS = 30_000;
 const EXIT_TIMEOUT_MS = 15_000;
 const glibCheck = join(import.meta.dirname, "smoke-bun-deno-glib.ts");
 const bundle = resolve("dist/bundle.mjs");
+const schemaSourceDir = "schema-source/dist";
+const schemaSourceBundle = resolve(schemaSourceDir, "bundle.mjs");
 const swaymsg = resolveExecutable("swaymsg");
 const runtimes: Runtime[] = [
     { name: "Bun", executable: resolveExecutable("bun"), args: [] },
@@ -94,7 +97,22 @@ const smoke = async (runtime: Runtime): Promise<void> => {
     terminated.child.kill("SIGTERM");
     await expectExit(terminated, { code: null, signal: "SIGTERM" }, `${runtime.name} app`);
     process.stdout.write(`${runtime.name}: the app ended on SIGTERM\n`);
+
+    const sourced = start(runtime, schemaSourceBundle);
+    const sourcedApp = `${runtime.name} app built with future.v3SettingsSchemaSource`;
+    onWindow(await waitForWindow(sourced, sourcedApp), "kill");
+    await expectExit(sourced, { code: 0, signal: null }, sourcedApp);
+    process.stdout.write(`${sourcedApp}: it opened its window and exited with status 0 once it closed\n`);
 };
+
+const built = spawnSync(
+    resolve("node_modules/.bin/gtkx"),
+    ["build", "--config", "gtkx.schema-source.config.ts", "--out", schemaSourceDir],
+    { stdio: "inherit" },
+);
+if (built.status !== 0) {
+    throw new Error("The build with gtkx.schema-source.config.ts failed");
+}
 
 const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({}));
 try {
