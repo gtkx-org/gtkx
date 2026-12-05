@@ -1,16 +1,38 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useSettingsScope } from "../components/settings-context.js";
 import {
+    getSettingKind,
     resolveSettingAccessor,
     type SettingsSchema,
     type SettingsSchemaKeys,
+    type SettingsSchemaOf,
     type SettingsSchemaValues,
     type SettingValue,
 } from "../utils/settings.js";
 
 /**
+ * Reads and writes a key of a {@link SettingsSchemaOf} schema, such as the one a component that renders any boolean
+ * key is given, re-rendering when the stored value changes. The instance comes from the nearest `SettingsProvider`
+ * rendered above for the same schema.
+ *
+ * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
+ * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX
+ * logs a warning in development; under `future.v3SettingWriteErrors` the setter throws instead.
+ *
+ * @returns The current value, and a setter that writes a new one back to GSettings.
+ * @throws When no `SettingsProvider` for the schema is rendered above, or the key is not declared in the schema.
+ */
+function useSetting<T extends object, P extends keyof T & string>(
+    schema: SettingsSchemaOf<T>,
+    key: P,
+): [T[P], (value: T[P]) => void];
+/**
  * Reads and writes a single key of a GSettings schema, re-rendering when the stored value changes.
  * The instance comes from the nearest `SettingsProvider` rendered above for the same schema.
+ *
+ * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
+ * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX
+ * logs a warning in development; under `future.v3SettingWriteErrors` the setter throws instead.
  *
  * @returns The current value, and a setter that writes a new one back to GSettings.
  * @throws When no `SettingsProvider` for the schema is rendered above, or the key is not declared in the schema.
@@ -19,11 +41,16 @@ function useSetting<
     K extends SettingsSchemaKeys,
     P extends keyof K,
     V extends SettingsSchemaValues = Record<never, never>,
->(schema: SettingsSchema<K, V>, key: P & string): [SettingValue<K, P, V>, (value: SettingValue<K, P, V>) => void] {
+>(schema: SettingsSchema<K, V>, key: P & string): [SettingValue<K, P, V>, (value: SettingValue<K, P, V>) => void];
+function useSetting(schema: SettingsSchema, key: string): [unknown, (value: unknown) => void] {
     const { settings, store } = useSettingsScope(schema);
-    const accessor = resolveSettingAccessor(settings, schema, key);
+    const kind = getSettingKind(schema, key);
+    const accessor = useMemo(
+        () => resolveSettingAccessor(settings, schema.id, key, kind),
+        [settings, schema.id, key, kind],
+    );
     const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [store, key]);
-    const getSnapshot = (): SettingValue<K, P, V> => store.read(key, accessor.get);
+    const getSnapshot = (): unknown => store.read(key, accessor.get);
     const value = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
     return [value, accessor.set];

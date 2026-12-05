@@ -31,6 +31,11 @@ export default defineConfig({
         projects: [
             project("react-e2e", ["tests/react/**/*.test.tsx"]),
             project("react-e2e-controlled-restore", CONTROLLED_RESTORE_TESTS, "gtkx.controlled-restore.config.ts"),
+            project(
+                "react-e2e-setting-write-errors",
+                ["tests/react/settings.test.tsx"],
+                "gtkx.setting-write-errors.config.ts",
+            ),
         ],
     },
 });

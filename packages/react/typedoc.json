@@ -3,6 +3,7 @@
     "intentionallyNotExported": [
         "Container",
         "ProjectElementConfig",
+        "SettingKind",
         "SettingValue",
         "SettingsSchemaKeys",
         "SettingsSchemaValues",

@@ -274,6 +274,13 @@ type FutureOptions = {
      * @defaultValue `false`: these props are written only when their rendered value changes
      */
     v3ControlledRestore?: boolean | undefined;
+    /**
+     * Whether the setter `useSetting` returns throws when GSettings refuses the write: a value outside the key's
+     * range, a value of another type than the installed key's, or a key that is not writable.
+     *
+     * @defaultValue `false`: the key keeps its value, and GTKX logs a warning in development
+     */
+    v3SettingWriteErrors?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -295,7 +302,7 @@ type ResolvedConfig = {
      */
     userEventSignals: Record<string, string[]>;
     /** The `future` flags, each resolved to whether it is on. */
-    future: { v3ControlledRestore: boolean };
+    future: { v3ControlledRestore: boolean; v3SettingWriteErrors: boolean };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
     /** GLib type names of the elements marked `isLazy`, whose GObject their parent container creates. */
@@ -405,6 +412,7 @@ const mcpSchema = z.strictObject({
 
 const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
+    v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -549,7 +557,10 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
     translationDomain,
     reactCompiler: resolveReactCompilerOptions(config.reactCompiler),
     userEventSignals: resolveUserEventSignals(config.userEventSignals),
-    future: { v3ControlledRestore: config.future?.v3ControlledRestore === true },
+    future: {
+        v3ControlledRestore: config.future?.v3ControlledRestore === true,
+        v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
+    },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),
 });

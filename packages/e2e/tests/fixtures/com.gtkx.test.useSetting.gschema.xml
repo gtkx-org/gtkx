@@ -22,6 +22,11 @@
       <default>1.0</default>
       <summary>Ratio</summary>
     </key>
+    <key name="level" type="i">
+      <range min="0" max="10"/>
+      <default>5</default>
+      <summary>Level</summary>
+    </key>
     <key name="label" type="s">
       <default>"initial"</default>
       <summary>Label string</summary>
