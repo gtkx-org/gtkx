@@ -2,6 +2,7 @@ import type { Library } from "../gir/library.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { declaredTypeNames, type GirNamespace } from "../gir/namespace.js";
 import { namespaceOverrides } from "../store/gi/overrides.js";
+import { privateName } from "./emit.js";
 import { type Declaration, ModuleBuilder } from "./module.js";
 
 type GeneratedClass = {
@@ -156,7 +157,7 @@ class ModuleContext {
             return existing;
         }
 
-        const local = `_${expression.replaceAll(".", "_")}`;
+        const local = privateName(expression.replaceAll(".", "_"));
         this.hoistedBases.set(expression, local);
 
         this.module.appendDeclaration({

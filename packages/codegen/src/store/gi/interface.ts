@@ -9,7 +9,7 @@ import { resolveClassOrInterface, resolveInterfaces } from "../../gir/ancestry.j
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredTypeNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
-import { renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
+import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import {
     type Callables,
     dedupeCallables,
@@ -25,7 +25,7 @@ import {
 } from "./callables.js";
 import { annotationSpec, getDoc } from "./doc-spec.js";
 import { appendElementMetadata } from "./element-metadata.js";
-import { declareFoldedClass, localClassName } from "./folded.js";
+import { declareFoldedClass } from "./folded.js";
 import { gtypeMemberDeclaration, renderSourceGtype } from "./gtype-binding.js";
 import { methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
@@ -138,7 +138,7 @@ const generateFoldedInterface = (
     options: Omit<InterfaceClassOptions, "gtypeExpr"> & { gtypeExpr: string },
 ): void => {
     const { iface, className, callables, gtypeExpr, implRef } = options;
-    const localName = localClassName(className);
+    const localName = privateName(className);
 
     appendInterfaceRegistration(context, {
         className: localName,

@@ -4,7 +4,7 @@ import type { ModuleContext } from "../../writer/context.js";
 import { tFn } from "../../analysis/descriptor.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
 import { inputParameters } from "../../analysis/param-structure.js";
-import { arrayLiteral, renderBlock } from "../../writer/emit.js";
+import { arrayLiteral, privateName, renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
 import { callableDoc } from "./callable-doc.js";
 import {
@@ -154,11 +154,8 @@ const generateNamespaceFunction = (context: ModuleContext, fn: GirFunction): voi
     appendBootstrapRegistration(context, fn, exportName);
 };
 
-/**
- * Name of the module-private constant holding the native binding of a C function. The underscore
- * keeps it apart from the namespace's exports, which may carry the C identifier unprefixed.
- */
-const nativeBindingName = (cIdentifier: string): string => `_${toCamelIdentifier(cIdentifier)}`;
+/** Name of the module-private constant holding the native binding of a C function. */
+const nativeBindingName = (cIdentifier: string): string => privateName(toCamelIdentifier(cIdentifier));
 
 const matchNamespaceFinish = (context: ModuleContext, fn: GirFunction): NamespaceFinish | undefined => {
     const finishFn = matchAsyncFinish(context.library, fn, context.namespace.functions);

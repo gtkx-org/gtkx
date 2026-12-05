@@ -23,7 +23,7 @@ import {
 import { ancestorChain, getParentRef, type ResolvedAncestor } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredFunctionName } from "../../gir/function.js";
-import { indentMembers } from "../../writer/emit.js";
+import { indentMembers, privateName } from "../../writer/emit.js";
 import {
     type Callables,
     constructorMemberName,
@@ -45,7 +45,7 @@ import {
 } from "./constructor-props.js";
 import { getDoc } from "./doc-spec.js";
 import { appendElementMetadata } from "./element-metadata.js";
-import { declareFoldedClass, localClassName } from "./folded.js";
+import { declareFoldedClass } from "./folded.js";
 import { gtypeMemberDeclaration, renderSourceGtype } from "./gtype-binding.js";
 import { memberName, methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
@@ -153,7 +153,7 @@ const classModifier = (context: ModuleContext, klass: GirClass): string =>
 
 const declareClass = (context: ModuleContext, options: ClassDeclarationOptions): void => {
     const { klass, className, heritage, body, implemented } = options;
-    const localName = localClassName(className);
+    const localName = privateName(className);
     const instanceBase = context.qualify("GObject", "TypeInstance");
     const identity = nativeIdentityMember(context, klass.name);
     context.module.appendDeclaration({
@@ -546,7 +546,7 @@ const renderExtendsClause = (options: ExtendsClauseOptions): string => {
     }
 
     const className = sanitizeTypeIdentifier(klass.name);
-    const baseName = `${localClassName(className)}$Base`;
+    const baseName = privateName(`${className}$Base`);
     const staticBaseType =
         `${context.addRuntimeTypeImport("StaticBase")}<` + `typeof ${parentExpression}, ${omittedKeys(staticNames)}>`;
 

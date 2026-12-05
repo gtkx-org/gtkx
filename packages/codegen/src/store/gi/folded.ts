@@ -1,6 +1,6 @@
 import { sourceStringLiteral } from "@gtkx/utils";
 import type { ModuleContext } from "../../writer/context.js";
-import { indent } from "../../writer/emit.js";
+import { indent, privateName } from "../../writer/emit.js";
 
 type FoldedClassOptions = {
     context: ModuleContext;
@@ -12,15 +12,13 @@ type FoldedClassOptions = {
     hasInstanceInterface: boolean;
 };
 
-const localClassName = (className: string): string => `_${className}`;
-
 const renderNameStatement = (className: string): string =>
-    `globalThis.Object.defineProperty(${localClassName(className)}, "name", ` +
+    `globalThis.Object.defineProperty(${privateName(className)}, "name", ` +
     `{ value: ${sourceStringLiteral(className)}, configurable: true });`;
 
 const declareFoldedClass = (options: FoldedClassOptions): void => {
     const { context, className, doc, owner, localDeclaration, registrations, hasInstanceInterface } = options;
-    const localName = localClassName(className);
+    const localName = privateName(className);
     context.module.appendDeclaration({ name: localName, code: localDeclaration, isLocal: true });
 
     const body = [renderNameStatement(className), ...registrations, `return ${localName};`]
@@ -46,4 +44,4 @@ const declareFoldedClass = (options: FoldedClassOptions): void => {
     });
 };
 
-export { declareFoldedClass, localClassName };
+export { declareFoldedClass };
