@@ -1,6 +1,6 @@
 # Contributing to GTKX
 
-Start with [Development Setup](https://gtkx.dev/contributing/development) to build the workspace and run an example. Read the [Development Principles](https://gtkx.dev/contributing/principles) for package boundaries and coding and testing standards. The [architecture overview](https://gtkx.dev/contributing/architecture) helps locate the code responsible for a change.
+Start with [Development Setup](https://gtkx.dev/contributing/development) to build the workspace and run an example. Read the [Development Principles](https://gtkx.dev/contributing/principles) for package boundaries and coding and testing standards. The [architecture overview](https://gtkx.dev/contributing/architecture) helps you locate the code responsible for a change.
 
 Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report conduct concerns to eugeniodepalo@gmail.com.
 
@@ -20,7 +20,7 @@ Run `pnpm format` before committing. CI checks formatting as part of linting; [D
 
 Follow the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) and add `Closes #N` only when the pull request resolves that issue. Include a screenshot for visible UI changes.
 
-Breaking removals require a warning in an earlier minor release. Renamed symbols use `@deprecated` with their introduction version; behavior changes need a CLI warning and an opt-in migration path. A removal-only major adds no unrelated features and never introduces a deprecation, and its migration guide changes with every deprecation. Majors follow the schedule on [Releases](https://gtkx.dev/releases).
+Breaking removals require a warning in an earlier minor release. Renamed symbols must use `@deprecated` with their introduction version; behavior changes need a CLI warning and an opt-in migration path. We add no unrelated features to a removal-only major and never introduce a deprecation in one, and every deprecation must update the next major's migration guide. Majors follow the schedule on [Releases](https://gtkx.dev/releases).
 
 ## Add a version plan
 

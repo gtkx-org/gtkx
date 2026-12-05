@@ -49,7 +49,7 @@ Guide and tutorial pages live under their version's prefix: `website/guide` for 
 
 Contributor pages follow `main` independently of releases. Register them in a sidebar group in `website/.vitepress/contributing.ts`. They appear in every version's navigation, search, and `llms.txt` exports, and remain at `/contributing/` during promotion.
 
-A page that is merged or removed keeps its path as a short pointer page with `search: false`, `prev: false` and `next: false`, listed in `guidePointerPaths`, `tutorialPointerPaths` or `contributingPointerPaths`, with a `<span id>` for each old heading anchor.
+A page that is merged or removed should keep its path as a short pointer page with `search: false`, `prev: false` and `next: false`, listed in `guidePointerPaths`, `tutorialPointerPaths` or `contributingPointerPaths`, with a `<span id>` for each old heading anchor.
 
 Check links in both rendered pages and generated reference output.
 
@@ -57,11 +57,11 @@ Check links in both rendered pages and generated reference output.
 
 ## Pictured samples
 
-A sample whose result is visual shows the window it renders. Keep the sample in a file under `website/figures/` (`guide/` or `tutorial/`), show it on the page with a [snippet import](https://vitepress.dev/guide/markdown#import-code-snippets) such as `<<< @/figures/guide/components-list-view.tsx`, and add it to the `figures` list in `website/figures/capture.test.tsx`. The page then shows the code that was captured.
+A sample whose result is visual should show the window it renders. Keep the sample in a file under `website/figures/` (`guide/` or `tutorial/`), show it on the page with a [snippet import](https://vitepress.dev/guide/markdown#import-code-snippets) such as `<<< @/figures/guide/components-list-view.tsx`, and add it to the `figures` list in `website/figures/capture.test.tsx`. The page then shows the code that was captured.
 
 Give the entry a third element, an options object, when the capture needs more than a render: `before` runs before rendering, for example to seed files the sample reads; `prepare` runs after rendering, for example to wait for content or to narrow the window to the pictured state; `after` cleans up. Give pictured samples the margins a real app would use, so content does not touch the window edge.
 
-A tutorial chapter that spans several files keeps them under `website/figures/tutorial/<chapter>/`, laid out like the reader's project (`src/`, `data/`, `tests/`), so their relative imports match. Later chapters show `diff` blocks against these files, so after changing one, check that each later diff still applies at its stated lines.
+A tutorial chapter that spans several files should keep them under `website/figures/tutorial/<chapter>/`, laid out like the reader's project (`src/`, `data/`, `tests/`), so their relative imports match. Later chapters show `diff` blocks against these files, so after changing one, check that each later diff still applies at its stated lines.
 
 Regenerate the images after changing a pictured sample:
 
@@ -91,7 +91,7 @@ The landing page's hero and the tutorial introduction show the `landing-*` captu
 
 ## Recorded samples
 
-A sample whose result is motion shows a short looping clip. Keep the sample under `website/figures/` as a pictured sample is, and add it to the `clips` list in `website/figures/record.test.tsx` with its window size and a `play` function. `play` sets the stage, then calls `take` around the part to record. `playSample` covers the common case: it renders a component in a window and turns one boolean prop on, then off.
+A sample whose result is motion should show a short looping clip. Keep the sample under `website/figures/` as a pictured sample is, and add it to the `clips` list in `website/figures/record.test.tsx` with its window size and a `play` function. `play` sets the stage, then calls `take` around the part to record. `playSample` covers the common case: it renders a component in a window and turns one boolean prop on, then off.
 
 The Fast Refresh clip records the real dev server. It copies the chapter as it stands before its edit to `website/figures/.clips/`, runs `gtkx dev` on `website/figures/clips/fast-refresh.tsx`, which opens the pictured note, and saves the chapter's changes while recording.
 

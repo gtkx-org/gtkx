@@ -152,7 +152,7 @@ t("{{count}} file", {
 
 Run codegen after migrating. The generated declaration now uses i18next's standard `CustomTypeOptions` resources instead of GTKX's strict translation registry, so remove imports of GTKX-specific registry types and use types exported by `i18next` or `react-i18next`.
 
-GTKX no longer reads `GTKX_LOCALE_DIR`. A Vitest configuration that tests compiled catalogs passes their directory to the plugin instead:
+GTKX no longer reads `GTKX_LOCALE_DIR`. If your Vitest configuration tests compiled catalogs, pass their directory to the plugin instead:
 
 ```ts
 plugins: [gtkx({ localeDir: resolve(import.meta.dirname, "dist/locale") })],
@@ -200,31 +200,31 @@ The cairo stub-constructor `*ConstructorProps` aliases have no replacement becau
 
 ### Record constructors
 
-_Only affects code that constructs records with `new` or names their `*ConstructorProps` types._
+_This change only affects code that constructs records with `new` or names their `*ConstructorProps` types._
 
 Record constructors now take a props object only when the record has public writable value fields, a supported native default constructor, or the zero-initialization contract of `GObject.Value`. For other records, `new` calls the record's native `new` constructor with the given arguments, as in GJS: `new GLib.String(text)` calls `GLib.String.new(text)`, and `new GLib.VariantType("s")` calls `GLib.VariantType.new("s")`. Records without a `new` constructor, or whose first zero-argument constructor has another name, come only from their native factories: use `GLib.Error.newLiteral(domain, code, message)` or `Graphene.Matrix.alloc().initIdentity()`. The synthetic `*ConstructorProps` types of all these records are removed. `GLib.String` exposes `str`, `len`, and `allocatedLen` as readonly; use methods such as `assign`, `append`, and `truncate` to update its buffer.
 
 ### Methods that return native addresses
 
-_Only affects code that reads raw native memory, such as the contents of `GLib.Bytes`, `GLib.Variant` or `Gio.MemoryOutputStream`._
+_This change only affects code that reads raw native memory, such as the contents of `GLib.Bytes`, `GLib.Variant` or `Gio.MemoryOutputStream`._
 
 Generated methods that expose unmanaged native addresses are omitted. Replace `GLib.Bytes.getRegion` with `getData` or `newFromBytes`, use `GLib.Variant.getDataAsBytes` instead of `getData`, and close a `Gio.MemoryOutputStream` before calling `stealAsBytes` instead of `getData` or `stealData`.
 
 ### `sink()` on closures and param specs
 
-_Only affects code that creates a `GObject.Closure` or `GObject.ParamSpec` and sinks it itself._
+_This change only affects code that creates a `GObject.Closure` or `GObject.ParamSpec` and sinks it itself._
 
 Remove calls to `GObject.Closure.sink()` and `GObject.ParamSpec.sink()`. These generated methods are removed as part of the GTKX 2 ownership model: native handles manage reference sinking and release automatically, so no replacement call is needed.
 
 ### `@gtkx/gl` debug output and sync waits
 
-_Only affects apps that use `@gtkx/gl`._
+_This change only affects apps that use `@gtkx/gl`._
 
 `@gtkx/gl` no longer exposes `getDebugMessageLog` or `debugMessageCallback`, whose native contracts require caller-owned memory or callback lifetime management. Remove those calls; the shader, program, and pipeline info-log helpers remain available. Replace `clientWaitSyncLoop` with the generated `clientWaitSync`, which accepts the full timeout as a `bigint`.
 
 ### Test compositor
 
-_Only affects test setups that chose a compositor other than the default, Sway._
+_This change only affects test setups that chose a compositor other than the default, Sway._
 
 Headless displays always run Sway, so the Vitest plugin no longer accepts a `compositor` option and `@gtkx/vitest` no longer exports `CompositorId`. Delete the option and any `CompositorId` imports; tests need Sway, as described in the [testing setup](/guide/testing#setup).
 
