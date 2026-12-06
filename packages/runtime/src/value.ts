@@ -28,7 +28,7 @@ import {
     uint32T,
     voidT,
 } from "./descriptors.js";
-import { read, write } from "./field.js";
+import { read, readPointerField, writePointerField } from "./field.js";
 import { LIB, PARAM_T, VALUE_SIZE, VALUE_T, VARIANT_T } from "./library.js";
 import { fromNative, toNative } from "./native-value.js";
 import { wrapCallbackValue } from "./callback.js";
@@ -984,13 +984,13 @@ function outValueForDescriptor(
     const storage = alloc(8);
 
     if (initial !== undefined) {
-        write(storage, descriptor, 0, initial);
+        writePointerField(storage, descriptor, 0, initial);
     }
 
     const value = newValueForType(TYPE_POINTER);
     pointerValueType.set(value, storage);
 
-    return { value, read: () => read(storage, descriptor, 0) };
+    return { value, read: () => readPointerField(storage, descriptor, 0) };
 }
 
 function outValueForBoxedDescriptor(descriptor: Descriptor, boxed: object): ExternalObject<Handle> {

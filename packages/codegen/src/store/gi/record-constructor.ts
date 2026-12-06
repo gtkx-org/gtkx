@@ -29,6 +29,7 @@ import {
     isInlineField,
     isPublicField,
     isStorableFieldType,
+    isValueField,
     isVisibleField,
 } from "./record-field-accessor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "./record-layout.js";
@@ -303,6 +304,7 @@ const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): str
 
     const write = emitFieldWrite(context, {
         descriptor,
+        isValue: isValueField(context, entry.field),
         slot: entry.slot,
         targetExpr: "__handle",
         valueExpr: `props.${name}`,
