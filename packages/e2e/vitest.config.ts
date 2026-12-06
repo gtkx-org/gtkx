@@ -16,6 +16,8 @@ const COLLECT_WRAPPERS_TESTS = ["tests/react/tab-lifecycle.test.tsx", "tests/rea
 
 const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
 
+const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
+
 const project = (name: string, include: string[], configFile?: string, exclude: string[] = []) =>
     mergeConfig(
         sourceResolveConfig,
@@ -42,6 +44,11 @@ export default defineConfig({
                 "gtkx.setting-write-errors.config.ts",
             ),
             project("react-e2e-collect-wrappers", COLLECT_WRAPPERS_TESTS, "gtkx.collect-wrappers.config.ts"),
+            project(
+                "react-e2e-style-manager-element-errors",
+                [DISPLAY_OBJECTS_TEST],
+                "gtkx.style-manager-element-errors.config.ts",
+            ),
             project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
         ],
     },

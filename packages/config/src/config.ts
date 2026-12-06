@@ -334,6 +334,15 @@ type FutureOptions = {
      */
     v3ToastShowErrors?: boolean | undefined;
     /**
+     * Whether an `AdwStyleManager` element that GTKX constructs throws. Such an element constructs a style manager
+     * beside the one libadwaita keeps for the display: without `display` it changes nothing on screen, and with it,
+     * it overrides the display's color scheme behind the back of that style manager. The `styleManager` prop of
+     * `AdwApplication` takes the element without constructing one.
+     *
+     * @defaultValue `false`: the element constructs its style manager, and GTKX logs a warning in development
+     */
+    v3StyleManagerElementErrors?: boolean | undefined;
+    /**
      * Whether the garbage collector frees the JavaScript object of a GObject that native code still holds, once
      * JavaScript no longer references it and no JavaScript state is stored on it, as GJS does. The GObject gets a new
      * JavaScript object when it reaches JavaScript again, so a `WeakMap`, `WeakSet`, `WeakRef` or
@@ -387,6 +396,7 @@ type ResolvedConfig = {
         v3ControlledRestore: boolean;
         v3SettingWriteErrors: boolean;
         v3ToastShowErrors: boolean;
+        v3StyleManagerElementErrors: boolean;
         v3CollectWrappers: boolean;
         v3UntouchedEnvironment: boolean;
     };
@@ -501,6 +511,7 @@ const futureSchema = z.strictObject({
     v3ControlledRestore: z.boolean({ error: "must be a boolean" }).optional(),
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3ToastShowErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3StyleManagerElementErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
@@ -652,6 +663,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ControlledRestore: config.future?.v3ControlledRestore === true,
         v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
         v3ToastShowErrors: config.future?.v3ToastShowErrors === true,
+        v3StyleManagerElementErrors: config.future?.v3StyleManagerElementErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
     },
