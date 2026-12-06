@@ -11,9 +11,16 @@ import {
     propChangeError,
     writeNamedChild,
 } from "./apply-props.js";
-import { attachesOnCommit, claimingSlot, holdsOneChild, slotAccepting, slotAcceptsType } from "./behaviors.js";
+import {
+    attachesOnCommit,
+    claimingSlot,
+    holdsOneChild,
+    slotAccepting,
+    slotAcceptsType,
+    slotChildTypeNames,
+} from "./behaviors.js";
 import { keepingFocus } from "./focus.js";
-import { isKnownProp, propertiesAccepting, typeInfoFor } from "./metadata.js";
+import { isKnownProp, typeInfoFor } from "./metadata.js";
 import {
     DEFAULT_SLOT,
     createElementNode,
@@ -166,17 +173,13 @@ const hiddenChildAdvice = (parent: ElementNode, slot: string, group: readonly Pl
         ...new Set(
             group.flatMap((entry) =>
                 slotsAccepting(parent, entry.object)
-                    .filter((name) => name !== slot)
+                    .filter((name) => name !== slot && name !== DEFAULT_SLOT)
                     .map((name) => `${name}={<${entry.typeName} />}`),
             ),
         ),
     ];
-
-    if (props.length === 0) {
-        return `${WRAP_ADVICE}, or pass the others through the props that take them.`;
-    }
-
-    const passAdvice = `the props that take them: ${props.join(" or ")}.`;
+    const passAdvice =
+        props.length === 0 ? "the props that show them." : `the props that show them: ${props.join(" or ")}.`;
 
     return wraps ? `${WRAP_ADVICE}, or pass the others through ${passAdvice}` : `Pass the others through ${passAdvice}`;
 };
@@ -299,38 +302,52 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     return true;
 };
 
-const slotsAccepting = (parent: ElementNode, child: GObject.Object): string[] => {
-    const behaviorSlots = typeInfoFor(parent.typeName).behaviors.flatMap(
-        (behavior) => slotAccepting(behavior, parent.object, child) ?? [],
-    );
-    const slots = new Set([...behaviorSlots, ...propertiesAccepting(parent.object, child)]);
+const slotsAccepting = (parent: ElementNode, child: GObject.Object): string[] => [
+    ...new Set(
+        typeInfoFor(parent.typeName).behaviors.flatMap(
+            (behavior) => slotAccepting(behavior, parent.object, child) ?? [],
+        ),
+    ),
+];
 
-    return [...slots].filter((name) => name !== DEFAULT_SLOT);
-};
+const refusedSlotReason = (parent: ElementNode, slot: string): string => {
+    const accepted = slotChildTypeNames(typeInfoFor(parent.typeName).behaviors, slot);
 
-const unknownSlotReason = (parent: ElementNode, slot: string): string =>
-    typeof Reflect.get(parent.object, slot) === "function"
+    if (accepted.length > 0) {
+        return `<${parent.typeName}> takes only ${accepted.join(" or ")} elements as ${slot}.`;
+    }
+
+    return typeof Reflect.get(parent.object, slot) === "function"
         ? `it is a method of <${parent.typeName}>, not a prop.`
         : `<${parent.typeName}> has no prop ${slot}.`;
+};
 
 const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => {
     const parentTag = `<${parent.typeName}>`;
     const childTag = `<${entry.typeName}>`;
-    const slots = slotsAccepting(parent, entry.object);
+    const slots = slotsAccepting(parent, entry.object).filter((name) => name !== entry.slot);
+    const props = slots.filter((name) => name !== DEFAULT_SLOT).map((name) => `${name}={<${entry.typeName} />}`);
+    const asChild = slots.includes(DEFAULT_SLOT) ? `as a child of ${parentTag}` : null;
     const placement =
         entry.slot === DEFAULT_SLOT
             ? `${childTag} cannot be a child of ${parentTag}.`
-            : `${childTag} cannot be passed as ${entry.slot}: ${unknownSlotReason(parent, entry.slot)}`;
+            : `${childTag} cannot be passed as ${entry.slot}: ${refusedSlotReason(parent, entry.slot)}`;
 
-    if (slots.length > 0) {
-        const props = slots.map((name) => `${name}={<${entry.typeName} />}`).join(" or ");
+    if (props.length > 0) {
+        const target = asChild === null ? "as a prop" : `${asChild} or as a prop`;
 
-        return new Error(`${placement} Pass it as a prop instead: ${props}.`);
+        return new Error(`${placement} Pass it ${target} instead: ${props.join(" or ")}.`);
     }
+
+    if (asChild !== null) {
+        return new Error(`${placement} Pass it ${asChild} instead.`);
+    }
+
+    const use = entry.object instanceof Gtk.Widget ? "shows" : "takes";
 
     return new Error(
         `${placement} Pass it to the ` +
-            `${parentTag} prop that takes it, if there is one, portal it to rootElement with createPortal ` +
+            `${parentTag} prop that ${use} it, if there is one, portal it to rootElement with createPortal ` +
             `if it does not belong inside ${parentTag}, or register an attach behavior for ` +
             `${parentTag} with defineElements from "@gtkx/react/config" if it belongs among its children.`,
     );

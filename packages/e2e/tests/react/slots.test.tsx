@@ -17,6 +17,7 @@ import {
     GtkBox,
     GtkButton,
     GtkEntry,
+    GtkGestureClick,
     GtkHeaderBar,
     GtkLabel,
     GtkListBox,
@@ -25,7 +26,9 @@ import {
     GtkOverlay,
     GtkPaned,
     GtkPopover,
+    GtkSearchEntry,
     GtkStack,
+    GtkStackSwitcher,
 } from "@gtkx/jsx/gtk";
 import { WebKitUserContentManager, WebKitWebView } from "@gtkx/jsx/webkit";
 import { createPortal, useApplication } from "@gtkx/react";
@@ -1425,6 +1428,50 @@ describe("render - ContainerProp", () => {
                 ),
             ).resolves.toBeDefined();
         });
+    });
+});
+
+describe("placement errors", () => {
+    const placementError = async (ui: ReactNode): Promise<string> => {
+        const error: unknown = await render(ui).then(
+            () => null,
+            (caught: unknown) => caught,
+        );
+        expect(error).toBeInstanceOf(Error);
+
+        return String(error);
+    };
+
+    it.each([
+        {
+            prop: "keyCaptureWidget",
+            ui: (
+                <GtkSearchEntry>
+                    <GtkButton label="Go" />
+                </GtkSearchEntry>
+            ),
+        },
+        {
+            prop: "stack",
+            ui: (
+                <GtkStackSwitcher>
+                    <GtkStack />
+                </GtkStackSwitcher>
+            ),
+        },
+    ])("does not offer $prop, which only refers to a widget shown elsewhere", async ({ prop, ui }) => {
+        expect(await placementError(ui)).not.toContain(`${prop}=`);
+    });
+
+    it("names what a slot takes when it is given a child of another type", async () => {
+        expect(
+            await placementError(
+                <GtkListBox>
+                    <GtkListBoxRow controllers={<GtkButton label="Eject" />} />
+                </GtkListBox>,
+            ),
+        ).toContain("GtkEventController");
+        expect(await placementError(<AdwActionRow title="Row" suffix={<GtkGestureClick />} />)).toContain("GtkWidget");
     });
 });
 

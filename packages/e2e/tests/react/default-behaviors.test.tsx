@@ -74,6 +74,7 @@ import {
     GtkTreeExpander,
     GtkVideo,
     GtkViewport,
+    GtkWindow,
     GtkWindowHandle,
 } from "@gtkx/jsx/gtk";
 import { typeFromName } from "@gtkx/runtime";
@@ -232,7 +233,7 @@ describe("default child adapters", () => {
         expect(stderr).toHaveBeenCalledTimes(2);
     });
 
-    it("names the props that take a hidden child when warning about a single-child slot", async () => {
+    it("names the slots that show a hidden child when warning about a single-child slot", async () => {
         const stderr = observeStderr();
         await render(
             <AdwNavigationSplitView>
@@ -246,7 +247,6 @@ describe("default child adapters", () => {
         );
         expect(stderr).toHaveBeenCalledTimes(1);
         const warning = String(stderr.mock.calls[0]?.[0]);
-        expect(warning).toContain("sidebar={<AdwNavigationPage />}");
         expect(warning).not.toContain("<GtkBox>");
         await render(
             <AdwToolbarView>
@@ -257,6 +257,21 @@ describe("default child adapters", () => {
         const toolbarWarning = String(stderr.mock.calls[1]?.[0]);
         expect(toolbarWarning).toContain("<GtkBox>");
         expect(toolbarWarning).toContain("top={<GtkSearchEntry />}");
+    });
+
+    it("leaves out props that only refer to a widget when warning about a window's hidden child", async () => {
+        const stderr = observeStderr();
+        await render(
+            <GtkWindow title="Advice">
+                <GtkLabel>First</GtkLabel>
+                <GtkLabel>Second</GtkLabel>
+            </GtkWindow>,
+        );
+        expect(stderr).toHaveBeenCalledTimes(1);
+        const warning = String(stderr.mock.calls[0]?.[0]);
+        expect(warning).toContain("titlebar={<GtkLabel />}");
+        expect(warning).not.toContain("focusWidget");
+        expect(warning).not.toContain("defaultWidget");
     });
 
     it("accepts a scrollable widget and replaces it without retaining the old child", async () => {

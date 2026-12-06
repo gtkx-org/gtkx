@@ -1,7 +1,8 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import { TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { getExactWrapperClass } from "@gtkx/runtime/internal";
-import { pickBy } from "@gtkx/utils";
+import { createLogger, type Logger, pickBy } from "@gtkx/utils";
+import { future } from "virtual:gtkx-config";
 import type { Props } from "./registry.js";
 import { type TypeInfo, typeInfoFor } from "./metadata.js";
 import {
@@ -24,6 +25,7 @@ const CONTENT_TYPE_NAMES: { kind: ContentKind; name: string }[] = [
     { kind: "anchor", name: "GtkTextChildAnchor" },
 ];
 
+const log: Logger = createLogger("react");
 const getContentTypes = createContentTypeCache();
 const contentKinds: Map<bigint, ContentKind | null> = new Map();
 
@@ -76,6 +78,33 @@ const createObject = (typeName: string, type: bigint, input: Props): { object: G
         : { object: create(input), initialized: {} };
 };
 
+const STYLE_MANAGER_MESSAGE =
+    "<AdwStyleManager> constructs a style manager of its own, which libadwaita does not support beside the one it " +
+    "keeps for the display. Pass it as the styleManager prop of <AdwApplication> instead, which configures that one";
+
+const refuseDisplayObject = (typeName: string): void => {
+    if (typeName === "GtkSettings") {
+        throw new Error(
+            "<GtkSettings> cannot be rendered: GTK reads only the settings object it creates for the display. " +
+                "Set the properties of Gtk.Settings.getDefault() in an effect instead.",
+        );
+    }
+
+    if (typeName !== "AdwStyleManager") {
+        return;
+    }
+
+    if (future.v3StyleManagerElementErrors) {
+        throw new Error(`${STYLE_MANAGER_MESSAGE}.`);
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+        log.warn(
+            `${STYLE_MANAGER_MESSAGE}. GTKX 3 will throw here; set future.v3StyleManagerElementErrors to throw now.`,
+        );
+    }
+};
+
 const resolveElementNode = (
     typeName: string,
     props: Props,
@@ -88,6 +117,8 @@ const resolveElementNode = (
     if (info.isLazy || isParentOwned) {
         return createLazyNode(typeName, props, dispatch, isParentOwned);
     }
+
+    refuseDisplayObject(typeName);
 
     const type = typeFromName(typeName);
     const { object, initialized } = createObject(typeName, type, constructInput(info, { ...props, ...routedObjects }));

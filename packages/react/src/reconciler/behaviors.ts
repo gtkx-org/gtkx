@@ -104,6 +104,18 @@ const slotAccepting = (
     return matcher?.matches(parent, child) === true ? matcher.slotName : undefined;
 };
 
+const slotChildTypeNames = (behaviors: readonly ElementBehavior[], slotName: string): string[] => [
+    ...new Set(
+        behaviors.flatMap((behavior) => {
+            const matcher = slotMatchers.get(behavior);
+
+            return matcher?.slotName === slotName && matcher.childClass !== undefined
+                ? (typeName(childClassType(matcher.childClass)) ?? [])
+                : [];
+        }),
+    ),
+];
+
 const slotAcceptsType = (behavior: ElementBehavior, type: bigint): boolean => {
     const childClass = slotMatchers.get(behavior)?.childClass;
 
@@ -456,6 +468,7 @@ export {
     rowSlot,
     slotAccepting,
     slotAcceptsType,
+    slotChildTypeNames,
     slotNameOf,
     holdingOneChild,
     holdsOneChild,
