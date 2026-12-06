@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use napi::Env;
 use napi::bindgen_prelude::*;
 
-use crate::api::{handle_memory_range, native_result};
+use crate::api::{field_size, handle_memory_range, native_result};
 use crate::ffi::codec::{Codec, PtrWriter as _, SlotInit};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
@@ -55,7 +55,7 @@ pub(crate) fn write_field_at<'e>(
     let field_ptr = handle_memory_range(
         handle,
         offset,
-        field_codec.field_size().unwrap_or(0),
+        field_size(field_codec, "field write")?,
         "field write",
     )?;
     let store = handle.field_store();

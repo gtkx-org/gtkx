@@ -36,6 +36,7 @@ const frameRate = t.fn(library, "gtkx_frame_rate", {
         ownership: "borrowed",
         sharedLibrary: "libgobject-2.0.so.0",
         getTypeFnName: "g_value_get_type",
+        size: 24,
     }),
     isReturnUnpacked: true,
 });

@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use napi::Env;
 use napi::bindgen_prelude::*;
 
-use crate::api::{handle_memory_range, native_result};
+use crate::api::{field_size, handle_memory_range, native_result};
 use crate::ffi::codec::{Codec, Decoder as _, ReadCtx};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
@@ -25,8 +25,8 @@ pub(crate) fn read_field_at<'e>(
 ) -> Result<Unknown<'e>> {
     let _errors = CallbackErrorScope::open(*env);
     let _leases = crate::handle::LeaseScope::open();
-    let size = field_codec.field_size();
-    let field_ptr = handle_memory_range(handle, offset, size.unwrap_or(0), "field read")?;
+    let size = field_size(field_codec, "field read")?;
+    let field_ptr = handle_memory_range(handle, offset, size, "field read")?;
 
     if field_codec.is_inline() {
         return value::handle_to_unknown(env, Handle::field(handle, offset, size));
