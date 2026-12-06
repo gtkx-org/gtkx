@@ -342,6 +342,7 @@ test("asynchronous reference storage owns typed seeds until completion", async (
     const pointer: Descriptor = {
         kind: "struct",
         ownership: "borrowed",
+        size: 8,
         isCallerAllocated: false,
         isInline: false,
         isValueSafe: false,
@@ -382,7 +383,7 @@ test("asynchronous reference storage owns typed seeds until completion", async (
             0,
             100,
             (slot: ExternalObject<Handle>) => {
-                const data = read(slot, t.struct(), 0) as ExternalObject<Handle>;
+                const data = read(slot, t.struct("borrowed", { size: 3 }), 0) as ExternalObject<Handle>;
                 resolve([read(data, t.uint8, 0), read(data, t.uint8, 1), read(data, t.uint8, 2)] as number[]);
                 return 0;
             },

@@ -18,7 +18,8 @@ const glib = "libglib-2.0.so.0";
 const variant = t.fundamental(glib, "g_variant_ref", "g_variant_unref");
 const newVariant = t.bind(glib, "g_variant_new_int32", [t.int32], { ...variant, ownership: "full" });
 const getInt32 = t.bind(glib, "g_variant_get_int32", [variant], t.int32);
-const compare = t.callback([t.struct(), t.struct()], t.int32, { scope: "call" });
+const element = t.struct("borrowed", { size: 4 });
+const compare = t.callback([element, element], t.int32, { scope: "call" });
 const sort = t.bind("libc.so.6", "qsort", [t.struct(), t.biguint64, t.biguint64, compare], t.void);
 
 const resolveOperation = (name: string): ExternalObject<Handle> => {
