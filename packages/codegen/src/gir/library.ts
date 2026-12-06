@@ -2,6 +2,7 @@ import type { PrimitiveCategory } from "./primitives.js";
 import type { CArrayType, HashTableType, ListType, ParseContext, TypeId } from "./type-id.js";
 import type { GirType } from "./type.js";
 import { callbackFromNode } from "./callback.js";
+import { inferNamespaceClosures } from "./closure-convention.js";
 import { locateGirFile } from "./libraries.js";
 import {
     createNamespaceShell,
@@ -47,6 +48,10 @@ class Library {
 
         for (const { shell } of discovered) {
             library.addDeclarations(shell);
+        }
+
+        for (const { shell } of discovered) {
+            inferNamespaceClosures(library, shell);
         }
 
         library.girFilesValue = girFiles;

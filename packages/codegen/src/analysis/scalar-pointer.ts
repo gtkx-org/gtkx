@@ -9,26 +9,23 @@ import {
     hasScalarPointer,
     isScalarRef,
     primitiveCategoryThroughAliases,
-    underlyingType,
 } from "./type-shape.js";
 
 const isOpaquePointer = (library: Library, type: TypeId | undefined): boolean =>
     primitiveCategoryThroughAliases(library, type) === "pointer";
 
+/**
+ * Whether a pointer type is one a library names with an alias of its own, such as `Gst.ClockID`.
+ * Only such a pointer is bound, as an opaque handle that the library hands out and takes back.
+ */
+const isOpaquePointerAlias = (library: Library, type: TypeId | undefined): boolean =>
+    type !== undefined && library.typeFor(type)?.kind === "alias" && isOpaquePointer(library, type);
+
 const hasUnsupportedOpaquePointer = (
     library: Library,
     type: TypeId | undefined,
     transfer: ParameterTransfer,
-): boolean => {
-    if (isOpaquePointer(library, type)) return transfer !== "none";
-    const resolved = underlyingType(library, type);
-    if (
-        (resolved?.kind === "carray" || (resolved?.kind === "list" && resolved.flavor !== "garray")) &&
-        isOpaquePointer(library, resolved.element)
-    )
-        return transfer === "full";
-    return hasPrimitivePointer(library, type);
-};
+): boolean => (isOpaquePointerAlias(library, type) ? transfer !== "none" : hasPrimitivePointer(library, type));
 
 const isPointerValueParameter = (library: Library, parameter: GirParameter): boolean =>
     parameter.direction === "in" &&
@@ -70,6 +67,7 @@ export {
     isIndirectScalarParameter,
     isPointerValueParameter,
     isOpaquePointer,
+    isOpaquePointerAlias,
     hasUnsupportedOpaquePointer,
     isIndirectScalarReturn,
 };

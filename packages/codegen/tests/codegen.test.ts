@@ -121,6 +121,43 @@ const diagnostics = (root: string, source: string, options: ts.CompilerOptions =
         .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
 };
 
+const isCallbackUserData = (descriptor: ts.PropertyAccessExpression): boolean => {
+    const { parent } = descriptor;
+    const call = parent.parent;
+
+    if (!ts.isArrayLiteralExpression(parent) || !ts.isCallExpression(call) || call.arguments[0] !== parent) {
+        return false;
+    }
+
+    const options = call.arguments[2];
+    const userDataIndex =
+        options !== undefined && ts.isObjectLiteralExpression(options)
+            ? options.properties.find((property) => property.name?.getText() === "userDataIndex")
+            : undefined;
+
+    return (
+        call.expression.getText() === "t.callback" &&
+        userDataIndex !== undefined &&
+        ts.isPropertyAssignment(userDataIndex) &&
+        userDataIndex.initializer.getText() === String(parent.elements.indexOf(descriptor))
+    );
+};
+
+const addressDescriptors = (giStoreDir: string): string[] =>
+    ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
+        const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
+        const found: string[] = [];
+        const visit = (node: ts.Node): void => {
+            if (ts.isPropertyAccessExpression(node) && node.getText() === "t.buffer" && !isCallbackUserData(node)) {
+                const { line } = source.getLineAndCharacterOfPosition(node.getStart());
+                found.push(`${file}:${String(line + 1)}`);
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+        return found;
+    });
+
 describe("generated bindings", () => {
     it("generates MatchInfo consumers through regex methods and callbacks", async () => {
         using directory = createProject();
@@ -787,6 +824,198 @@ describe("generated bindings", () => {
         expect(page).not.toContain("vfuncGetVtable");
     });
 
+    it("omits members that take, return or hand a callback a native address", async () => {
+        using directory = createProject();
+        const libraries = ["Adw-1", "JavaScriptCore-6.0", "OSTree-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        expect(addressDescriptors(gi.storeDir)).toEqual([]);
+        const consumer = `import { GLTextureBuilder } from "@gtkx/gi/gdk";
+            import { Task } from "@gtkx/gi/gio";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            // @ts-expect-error allocation hands out an address
+            void GLib.malloc0;
+            // @ts-expect-error an atomic operation writes through an address
+            void GLib.atomicIntSet;
+            // @ts-expect-error signal matching compares function and data addresses
+            void GObject.signalHandlerFind;
+            // @ts-expect-error the fence is an address
+            void GLTextureBuilder.prototype.setSync;
+            // @ts-expect-error the task data is an address
+            void Task.prototype.getTaskData;
+            // @ts-expect-error the comparator receives the addresses it compares
+            void GLib.Queue.prototype.sort;
+            console.log(JSON.stringify({
+                malloc0: "malloc0" in GLib,
+                atomicIntSet: "atomicIntSet" in GLib,
+                signalHandlerFind: "signalHandlerFind" in GObject,
+                setSync: "setSync" in GLTextureBuilder.prototype,
+                getTaskData: "getTaskData" in Task.prototype,
+                sort: "sort" in GLib.Queue.prototype,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            malloc0: false,
+            atomicIntSet: false,
+            signalHandlerFind: false,
+            setSync: false,
+            getTaskData: false,
+            sort: false,
+        });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const result = reference.lookup("Gdk.GLTextureBuilder");
+        const page = result.outcome === "page" ? result.markdown : "";
+        expect(page).toContain("### `setContext`");
+        expect(page).not.toContain("### `setSync`");
+    });
+
+    it("fills the user data GIR leaves unannotated beside a callback with the binding's closure data", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { Task } from "@gtkx/gi/gio";
+            import { OptionGroup } from "@gtkx/gi/glib";
+            const group = OptionGroup.new("probe", "Probe options", "Show probe options", null);
+            // @ts-expect-error the option callbacks receive the binding's own user data
+            const stale = () => OptionGroup.new("probe", "Probe options", "Show probe options", 0x1234n, null);
+            const task = Task.new(null, null, null);
+            let destroyed = 0;
+            task.setTaskData(() => {
+                destroyed += 1;
+            });
+            task.setTaskData(null);
+            console.log(JSON.stringify({ group: group instanceof OptionGroup, stale: typeof stale, destroyed }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ group: true, stale: "function", destroyed: 1 });
+    });
+
+    it("passes a pointer type a library names back to it as an opaque handle", async () => {
+        using directory = createProject();
+        const returns = (type: string, cType: string) =>
+            `<return-value transfer-ownership="none"><type name="${type}" c:type="${cType}"/></return-value>`;
+        const takes = (...types: [string, string][]) =>
+            `<parameters>${types
+                .map(
+                    ([type, cType], index) =>
+                        `<parameter name="arg${String(index)}" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></parameter>`,
+                )
+                .join("")}</parameters>`;
+        writeFileSync(
+            join(directory.path, "Opaque-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Opaque" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Opaque" c:symbol-prefixes="opaque">
+                 <alias name="Name" c:type="OpaqueName"><type name="gconstpointer" c:type="gconstpointer"/></alias>
+                 <function name="intern" c:identifier="g_quark_from_string">
+                   ${returns("guint32", "GQuark")}${takes(["utf8", "const gchar*"])}
+                 </function>
+                 <function name="name" c:identifier="g_quark_to_string">
+                   ${returns("Name", "OpaqueName")}${takes(["guint32", "GQuark"])}
+                 </function>
+                 <function name="same" c:identifier="g_str_equal">
+                   ${returns("gboolean", "gboolean")}${takes(["Name", "OpaqueName"], ["Name", "OpaqueName"])}
+                 </function>
+                 <function name="address" c:identifier="g_quark_to_string">
+                   ${returns("gconstpointer", "gconstpointer")}${takes(["guint32", "GQuark"])}
+                 </function>
+                 <function name="hash" c:identifier="g_str_hash">
+                   ${returns("guint", "guint")}${takes(["gconstpointer", "gconstpointer"])}
+                 </function>
+                 <function name="word_hash" c:identifier="g_str_hash">
+                   ${returns("guint", "guint")}${takes(["guintptr", "guintptr"])}
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Opaque-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "opaque")).toEqual([]);
+        const consumer = `import * as Opaque from "@gtkx/gi/opaque";
+            import { intern, type Name, name, same } from "@gtkx/gi/opaque";
+            const probe: Name = name(intern("probe"));
+            // @ts-expect-error an address is not a name
+            const forged: Name = 0x1234n;
+            console.log(JSON.stringify({
+                same: same(probe, name(intern("probe"))),
+                other: same(probe, name(intern("other"))),
+                name: typeof probe,
+                forged: typeof forged,
+                address: "address" in Opaque,
+                hash: "hash" in Opaque,
+                wordHash: "wordHash" in Opaque,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            same: true,
+            other: false,
+            name: "object",
+            forged: "bigint",
+            address: false,
+            hash: false,
+            wordHash: false,
+        });
+    });
+
+    it("keeps a count that sizes a pointer array read-only", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Pango-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { OutputMessage } from "@gtkx/gi/gio";
+            import { ValueArray } from "@gtkx/gi/gobject";
+            import { GlyphString } from "@gtkx/gi/pango";
+            const glyphs = new GlyphString();
+            glyphs.setSize(3);
+            const stale = (message: OutputMessage, values: ValueArray) => {
+                // @ts-expect-error the glyph count sizes the glyph array
+                glyphs.numGlyphs = 64;
+                // @ts-expect-error the vector count sizes the vector array
+                message.numVectors = 64;
+                // @ts-expect-error the value count sizes the value array
+                values.nValues = 64;
+            };
+            console.log(JSON.stringify({
+                numGlyphs: glyphs.numGlyphs,
+                glyphs: glyphs.glyphs.length,
+                setter: Object.getOwnPropertyDescriptor(GlyphString.prototype, "numGlyphs")?.set === undefined,
+                stale: typeof stale,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ numGlyphs: 3, glyphs: 3, setter: true, stale: "function" });
+    });
+
     it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -1189,7 +1418,7 @@ describe("generated bindings", () => {
         ]);
     });
 
-    it("exposes only signal pointer slots whose ownership can be honored", async () => {
+    it("omits signals that pass a native address in any slot", async () => {
         using directory = createProject();
         const pointer = '<type name="gpointer" c:type="gpointer"/>';
         const shapes = [
@@ -1205,8 +1434,10 @@ describe("generated bindings", () => {
                 isReturn: false,
             },
         ];
+        const transfers = ["none", "container", "full"];
+        const names = shapes.flatMap((shape) => transfers.map((transfer) => `${transfer}-${shape.name}`));
         const signals = shapes.flatMap((shape) =>
-            ["none", "container", "full"].map((transfer) => {
+            transfers.map((transfer) => {
                 const slot = shape.isReturn
                     ? `<return-value transfer-ownership="${transfer}">${shape.type}</return-value>`
                     : `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
@@ -1233,36 +1464,15 @@ describe("generated bindings", () => {
         );
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["SignalOwnership-1.0"], girPath: resolveGirPath([directory.path]), gi });
-        const consumer = 'import { Emitter } from "@gtkx/gi/signalownership"; declare const emitter: Emitter;';
-        expect(
-            diagnostics(
-                directory.path,
-                `${consumer}
-                 emitter.connect("none-pointer-return", () => 1n);
-                 export const pointer: bigint | null = emitter.emit("none-pointer-return");
-                 ${[
-                     "none-array-parameter",
-                     "container-array-parameter",
-                     "none-list-parameter",
-                     "container-list-parameter",
-                 ]
-                     .map(
-                         (signal) =>
-                             `emitter.connect("${signal}", (pointers) => { const values: (bigint | null)[] = pointers; void values; });`,
-                     )
-                     .join("\n")}`,
-            ),
-        ).toEqual([]);
-        for (const signal of [
-            "container-pointer-return",
-            "full-pointer-return",
-            "full-array-parameter",
-            "full-list-parameter",
-        ]) {
-            expect(diagnostics(directory.path, `${consumer} emitter.connect("${signal}", () => 1n);`)).toEqual(
-                expect.arrayContaining([expect.stringContaining(signal)]),
-            );
-        }
+        const consumer = `import { Emitter } from "@gtkx/gi/signalownership";
+            declare const emitter: Emitter;
+            ${names
+                .map(
+                    (name) => `// @ts-expect-error the signal passes a native address
+                        emitter.connect("${name}", () => null);`,
+                )
+                .join("\n")}`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("passes the receiver to methods of GIR regenerated from a typelib", async () => {
@@ -1662,8 +1872,9 @@ describe("generated bindings", () => {
         await runCodegen({ libraries, girPath, gi });
         const consumer = `import { Clock, type ClockID, type ClockTime } from "@gtkx/gi/gst";
             declare const id: ClockID;
-            const handle: bigint = id;
-            const time: ClockTime = Clock.idGetTime(handle);
+            const time: ClockTime = Clock.idGetTime(id);
+            // @ts-expect-error a clock ID is an opaque handle, not an address
+            Clock.idGetTime(0x1234n);
             // @ts-expect-error a clock ID is an opaque handle
             Clock.idGetTime("id");
             export { time };`;

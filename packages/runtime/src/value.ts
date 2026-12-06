@@ -818,8 +818,8 @@ function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint):
     if (fundamental === TYPE_POINTER && type !== TYPE_GTYPE) {
         if (jsValue == null) {
             pointerValueType.set(value, null);
-        } else if (descriptor.kind === "biguint64") {
-            pointerNumberValueType.set(value, jsValue);
+        } else if (descriptor.kind === "biguint64" || descriptor.kind === "pointerValue") {
+            pointerNumberValueType.set(value, compileDescriptor(descriptor).encode(jsValue));
         } else {
             const borrowed = borrowDescriptor(descriptor);
             const plan = compileDescriptor(borrowed);

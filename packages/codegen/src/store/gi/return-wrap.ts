@@ -2,6 +2,7 @@ import type { PrimitiveCategory } from "../../gir/primitives.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
+import { isOpaquePointerAlias } from "../../analysis/scalar-pointer.js";
 import { renderTsType } from "../../analysis/ts-type.js";
 
 type WrapReturnOptions = {
@@ -39,7 +40,9 @@ const wrapReturnValue = (context: ModuleContext, options: WrapReturnOptions): st
             return `(${valueExpression} as number)`;
         }
         case "alias": {
-            return wrapAlias(context, type.value.target, isNullable, valueExpression);
+            return isOpaquePointerAlias(context.library, ref)
+                ? `(${valueExpression} as ${renderTsType(context, ref, isNullable)})`
+                : wrapAlias(context, type.value.target, isNullable, valueExpression);
         }
         case "carray":
         case "class":

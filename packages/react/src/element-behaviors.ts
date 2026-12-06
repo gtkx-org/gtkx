@@ -23,7 +23,8 @@ import {
     MENU_ITEM_ATTRIBUTES,
     SINGLE_CHILD_TYPES,
 } from "@gtkx/config/elements";
-import { onceSignal, type SignalHandlerId } from "@gtkx/runtime";
+import { getHandle, onceSignal, type SignalHandlerId } from "@gtkx/runtime";
+import { findNativeSignalHandler } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import {
@@ -274,13 +275,11 @@ const hasOtherClosePageHandler = (view: Adw.TabView, ownHandler: SignalHandlerId
         const match = GObject.SignalMatchType.ID | GObject.SignalMatchType.UNBLOCKED;
 
         return (
-            GObject.signalHandlerFind(
-                view,
+            findNativeSignalHandler(
+                getHandle(view),
                 match,
                 GObject.signalLookup("close-page", Adw.TabView),
                 0,
-                null,
-                null,
                 null,
             ) !== 0n
         );

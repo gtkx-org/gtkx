@@ -32,13 +32,13 @@ const connectSignal = bind(
 
 const isNativeHandleAlive = (handle: NativeHandle): boolean => getType(handle) !== TYPE_INVALID;
 
-/** Finds a native signal handler whose user-data pointer matches the supplied handle. */
+/** Finds a native signal handler that `mask` selects, matching its user-data pointer to `data` when the mask asks. */
 function findNativeSignalHandler(
     instance: NativeHandle,
     mask: number,
     signal: number,
     detail: number,
-    data: NativeHandle,
+    data: NativeHandle | null,
 ): SignalHandlerId {
     return findHandler(instance, mask, signal, detail, null, null, data) as SignalHandlerId;
 }
