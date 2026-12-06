@@ -42,6 +42,7 @@ const path = (ownership: "borrowed" | "full") =>
         sharedLibrary: "libcairo.so.2",
         freeFnName: "cairo_path_destroy",
         copyStrategy: "cairo-path",
+        size: 24,
     });
 
 const copyBorrowedPath = t.bind("libc.so.6", "memmove", [t.buffer, t.buffer, t.biguint64], path("borrowed"));
@@ -85,7 +86,7 @@ test("full Cairo callback returns survive source collection and expire the callb
         "g_list_copy_deep",
         [
             t.list(t.struct()),
-            t.callback([t.struct(), t.buffer], path("full"), {
+            t.callback([t.struct("borrowed", { size: 24 }), t.buffer], path("full"), {
                 hasUserData: true,
                 userDataIndex: 1,
                 scope: "call",

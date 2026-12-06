@@ -9,8 +9,8 @@ import {
     openLibrary,
     resolveSymbol,
 } from "@gtkx/native";
-import { fromNative, fromValue, getHandle, read, t, wrapHandle, write } from "@gtkx/runtime";
-import { toValue } from "@gtkx/runtime/internal";
+import { fromNative, fromValue, getHandle, t, wrapHandle, write } from "@gtkx/runtime";
+import { readPointerField, toValue, writePointerField } from "@gtkx/runtime/internal";
 import { assert, expect, test } from "vitest";
 import { drainGC } from "./helpers/memory.js";
 
@@ -237,8 +237,8 @@ test.each(["array", "hash table"] as const)("MatchInfo %s descriptors reject esc
         kind === "array" ? t.array(t.matchInfo(), "array", "full") : t.hashTable(t.int32, t.matchInfo(), "full");
     const contents = kind === "array" ? [getHandle(info)] : [[1, getHandle(info)]];
 
-    expect(() => write(field, descriptor, 0, contents)).toThrow(/MatchInfo/);
-    expect(read(field, t.struct(), 0)).toBeNull();
+    expect(() => writePointerField(field, descriptor, 0, contents)).toThrow(/MatchInfo/);
+    expect(readPointerField(field, t.struct(), 0)).toBeNull();
     expect(info.fetch(0)).toBe("42");
 });
 

@@ -391,7 +391,12 @@ impl Handle {
                 );
             }
             HandleKind::Field { owner, offset } => {
-                Self::field(&owner.retain_owned()?, *offset, self.allocated_bytes())
+                let retained: Self = HandleKind::Field {
+                    owner: owner.retain_owned()?,
+                    offset: *offset,
+                }
+                .into();
+                retained.with_declared_bytes(self.allocated_bytes())
             }
             HandleKind::Pointer { owner, ptr } => Self::pointer(*ptr, &owner.retain_owned()?),
             HandleKind::Function {
@@ -464,14 +469,22 @@ impl Handle {
             .and_then(|(storage, is_callback)| is_callback.then(|| storage.clone()))
     }
 
-    /// Records how many bytes the handle's own allocation holds, which only the caller that
-    /// allocated it knows. A handle over memory C returned carries no count, so a bulk operation
-    /// over it cannot be bounds checked.
+    /// Records how many bytes the memory behind the handle holds: the size of an allocation, the
+    /// layout size of a decoded record, or a class or instance size `GType` reports.
     #[must_use]
     pub fn with_allocated_bytes(self, bytes: usize) -> Self {
         self.inner.allocated_bytes.set(Some(bytes));
 
         self
+    }
+
+    /// Records the size of the instance a codec decoded, when its descriptor declares one.
+    #[must_use]
+    pub fn with_declared_bytes(self, bytes: Option<usize>) -> Self {
+        match bytes {
+            Some(bytes) => self.with_allocated_bytes(bytes),
+            None => self,
+        }
     }
 
     #[must_use]
@@ -485,19 +498,70 @@ impl Handle {
         self.inner.external_memory.add(bytes)
     }
 
+    /// Rejects a range that does not lie inside the memory the handle records the size of, and
+    /// any range at all on a handle that records no size, since nothing then bounds it.
     pub(crate) fn check_range(&self, offset: usize, size: usize) -> anyhow::Result<()> {
+        let Some(available) = self.allocated_bytes() else {
+            anyhow::bail!("{}", self.unsized_reason());
+        };
         let end = offset
             .checked_add(size)
             .ok_or_else(|| anyhow::anyhow!("memory range exceeds the address space"))?;
-
-        if let Some(available) = self.allocated_bytes() {
-            anyhow::ensure!(
-                end <= available,
-                "memory range {offset}..{end} exceeds the handle's {available} bytes"
-            );
-        }
+        anyhow::ensure!(
+            end <= available,
+            "bytes {offset}..{end} lie outside the {available} bytes of {}",
+            self.description()
+        );
 
         Ok(())
+    }
+
+    /// Why the handle records no size, naming what it references.
+    fn unsized_reason(&self) -> String {
+        match &self.inner.kind {
+            HandleKind::Object { .. } => format!(
+                "{} keeps its instance fields private, so they cannot be read or written",
+                self.description()
+            ),
+            HandleKind::CallbackData { .. } | HandleKind::Pointer { .. } => format!(
+                "{} is opaque, so its memory cannot be read or written",
+                self.description()
+            ),
+            _ => format!(
+                "{} has no known layout, so its memory cannot be read or written",
+                self.description()
+            ),
+        }
+    }
+
+    /// Names what the handle references, for an error message.
+    fn description(&self) -> String {
+        match &self.inner.kind {
+            HandleKind::Object { .. } => self.as_gobject_ptr().map_or_else(
+                || "a GObject instance".to_owned(),
+                |object| {
+                    // SAFETY: `as_gobject_ptr` yields only a live instance, whose type name GLib
+                    // keeps for the life of the process.
+                    let name = unsafe {
+                        std::ffi::CStr::from_ptr(glib::gobject_ffi::g_type_name_from_instance(
+                            object.cast(),
+                        ))
+                    };
+                    format!("a {} instance", name.to_string_lossy())
+                },
+            ),
+            HandleKind::Boxed(boxed) => boxed.type_().map_or_else(
+                || "a boxed value".to_owned(),
+                |type_| format!("a {type_} value"),
+            ),
+            HandleKind::Fundamental(_) => "a fundamental instance".to_owned(),
+            HandleKind::Struct { .. } | HandleKind::Borrowed(_) => "a native record".to_owned(),
+            HandleKind::Static(_) => "a class structure".to_owned(),
+            HandleKind::CallbackData { .. } => "callback user data".to_owned(),
+            HandleKind::Pointer { .. } => "a native pointer".to_owned(),
+            HandleKind::Function { .. } => "a native function".to_owned(),
+            HandleKind::Field { owner, .. } => format!("a field of {}", owner.description()),
+        }
     }
 
     /// A handle over memory that stays alive for the rest of the process, such as a registered
@@ -511,18 +575,14 @@ impl Handle {
     /// A handle over the `offset` bytes into `owner`, aliasing the owner's memory instead of
     /// copying it, and holding the owner alive for as long as the field handle exists.
     #[must_use]
-    pub fn field(owner: &Self, offset: usize, size: Option<usize>) -> Self {
-        let extent = size.or_else(|| owner.allocated_bytes().map(|bytes| bytes - offset));
+    pub fn field(owner: &Self, offset: usize, size: usize) -> Self {
         let handle: Self = HandleKind::Field {
             owner: owner.clone(),
             offset,
         }
         .into();
 
-        match extent {
-            Some(size) => handle.with_allocated_bytes(size),
-            None => handle,
-        }
+        handle.with_allocated_bytes(size)
     }
 
     /// The store that adopts allocations written into this handle's fields, paired with the byte

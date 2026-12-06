@@ -193,6 +193,7 @@ pub enum Descriptor {
         #[napi(ts_type = "() => ExternalObject<Handle>")]
         free_resolver: Option<FunctionResolver>,
         is_caller_allocated: bool,
+        /// The record's layout size, which bounds field access through a decoded value.
         size: Option<u32>,
         is_inline: bool,
         is_value_safe: bool,
@@ -205,6 +206,8 @@ pub enum Descriptor {
     },
     Struct {
         ownership: Ownership,
+        /// The record's layout size, which bounds field access through a decoded value. A record
+        /// whose layout is also value safe is copied byte for byte instead of borrowed.
         size: Option<u32>,
         is_caller_allocated: bool,
         is_inline: bool,
@@ -228,6 +231,9 @@ pub enum Descriptor {
         is_caller_allocated: bool,
         is_inline: bool,
         is_value_safe: bool,
+        /// The declared type, whose instance size bounds field access through a decoded value.
+        #[napi(ts_type = "() => bigint")]
+        type_resolver: Option<TypeResolver>,
     },
     Array {
         #[napi(ts_type = "Descriptor")]
@@ -436,6 +442,7 @@ impl Descriptor {
                 is_caller_allocated,
                 is_inline,
                 is_value_safe,
+                type_resolver,
             } => Codec::Fundamental(FundamentalCodec {
                 ownership,
                 ref_resolver,
@@ -444,6 +451,7 @@ impl Descriptor {
                 caller_allocated: is_caller_allocated,
                 inline: is_inline,
                 value_safe: is_value_safe,
+                type_resolver,
             }),
             nested => nested.into_nested_codec()?,
         })

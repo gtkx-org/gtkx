@@ -1,14 +1,5 @@
-import {
-    alloc,
-    type ExternalObject,
-    fromNative,
-    getHandle,
-    type Handle,
-    read,
-    setHandle,
-    t,
-    write,
-} from "@gtkx/runtime";
+import { alloc, type ExternalObject, fromNative, getHandle, type Handle, setHandle, t } from "@gtkx/runtime";
+import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 class Variant {}
@@ -51,8 +42,8 @@ test("independently acquired fundamental handles reuse the live wrapper", () => 
 test("borrowed fundamental handles reuse owned wrappers without populating the cache", () => {
     const handle = createHandle(17);
     const storage = alloc(8);
-    write(storage, variant, 0, handle);
-    const borrowed = read(storage, borrowedVariant, 0);
+    writePointerField(storage, variant, 0, handle);
+    const borrowed = readPointerField(storage, borrowedVariant, 0);
     const firstBorrow = wrap(borrowed);
 
     expect(wrap(borrowed)).not.toBe(firstBorrow);
@@ -62,7 +53,7 @@ test("borrowed fundamental handles reuse owned wrappers without populating the c
 
     expect(owned).not.toBe(firstBorrow);
     expect(wrap(borrowed)).toBe(owned);
-    expect(wrap(read(storage, borrowedVariant, 0))).toBe(owned);
+    expect(wrap(readPointerField(storage, borrowedVariant, 0))).toBe(owned);
 });
 
 test("replacing a wrapper handle removes its old fundamental identity", () => {

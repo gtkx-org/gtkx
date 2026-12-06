@@ -59,7 +59,7 @@ const MARSHAL_T = callbackT(
     },
 );
 
-const NESTED_VALUE_T = structT("borrowed");
+const NESTED_VALUE_T = structT("borrowed", { size: VALUE_SIZE });
 const marshalPlan = compileDescriptor(MARSHAL_T);
 const gValueGetBoxed = bind(LIB, "g_value_get_boxed", [VALUE_T], NESTED_VALUE_T);
 const gValueReset = bind(LIB, "g_value_reset", [VALUE_T], voidT);

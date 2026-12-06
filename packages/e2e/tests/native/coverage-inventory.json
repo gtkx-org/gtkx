@@ -16,6 +16,7 @@
         "compiled-descriptors.test.ts",
         "enums-flags.test.ts",
         "errors.test.ts",
+        "field-bounds.test.ts",
         "flat-values.test.ts",
         "floating-objects.test.ts",
         "foreign-record.test.ts",
