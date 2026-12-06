@@ -1,4 +1,3 @@
-import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import type { Props } from "../reconciler/registry.js";
 
@@ -105,151 +104,95 @@ type AccessibleProps = {
     accessibleSetSize?: number | null | undefined;
 };
 
-type AccessibleValueType = "string" | "boolean" | "optionalBoolean" | "int" | "double" | "object" | "list";
+type AccessibleValue = NonNullable<AccessibleProps[keyof AccessibleProps]>;
 
 type AccessiblePropertyDescriptor = {
     kind: "property";
     property: Gtk.AccessibleProperty;
-    type: AccessibleValueType;
 };
 
 type AccessibleStateDescriptor = {
     kind: "state";
     state: Gtk.AccessibleState;
-    type: AccessibleValueType;
 };
 
 type AccessibleRelationDescriptor = {
     kind: "relation";
     relation: Gtk.AccessibleRelation;
-    type: AccessibleValueType;
 };
 
 type AccessibleDescriptor = AccessiblePropertyDescriptor | AccessibleStateDescriptor | AccessibleRelationDescriptor;
 
 const ACCESSIBLE_PROP_MAP: Record<keyof AccessibleProps, AccessibleDescriptor> = {
-    accessibleAutocomplete: buildProperty(Gtk.AccessibleProperty.AUTOCOMPLETE, "int"),
-    accessibleDescription: buildProperty(Gtk.AccessibleProperty.DESCRIPTION, "string"),
-    accessibleHasPopup: buildProperty(Gtk.AccessibleProperty.HAS_POPUP, "boolean"),
-    accessibleKeyShortcuts: buildProperty(Gtk.AccessibleProperty.KEY_SHORTCUTS, "string"),
-    accessibleLabel: buildProperty(Gtk.AccessibleProperty.LABEL, "string"),
-    accessibleLevel: buildProperty(Gtk.AccessibleProperty.LEVEL, "int"),
-    accessibleModal: buildProperty(Gtk.AccessibleProperty.MODAL, "boolean"),
-    accessibleMultiLine: buildProperty(Gtk.AccessibleProperty.MULTI_LINE, "boolean"),
-    accessibleMultiSelectable: buildProperty(Gtk.AccessibleProperty.MULTI_SELECTABLE, "boolean"),
-    accessibleOrientation: buildProperty(Gtk.AccessibleProperty.ORIENTATION, "int"),
-    accessiblePlaceholder: buildProperty(Gtk.AccessibleProperty.PLACEHOLDER, "string"),
-    accessibleReadOnly: buildProperty(Gtk.AccessibleProperty.READ_ONLY, "boolean"),
-    accessibleRequired: buildProperty(Gtk.AccessibleProperty.REQUIRED, "boolean"),
-    accessibleRoleDescription: buildProperty(Gtk.AccessibleProperty.ROLE_DESCRIPTION, "string"),
-    accessibleSort: buildProperty(Gtk.AccessibleProperty.SORT, "int"),
-    accessibleValueMax: buildProperty(Gtk.AccessibleProperty.VALUE_MAX, "double"),
-    accessibleValueMin: buildProperty(Gtk.AccessibleProperty.VALUE_MIN, "double"),
-    accessibleValueNow: buildProperty(Gtk.AccessibleProperty.VALUE_NOW, "double"),
-    accessibleValueText: buildProperty(Gtk.AccessibleProperty.VALUE_TEXT, "string"),
-    accessibleHelpText: buildProperty(Gtk.AccessibleProperty.HELP_TEXT, "string"),
-    accessibleBusy: buildState(Gtk.AccessibleState.BUSY, "boolean"),
-    accessibleChecked: buildState(Gtk.AccessibleState.CHECKED, "int"),
-    accessibleDisabled: buildState(Gtk.AccessibleState.DISABLED, "boolean"),
-    accessibleExpanded: buildState(Gtk.AccessibleState.EXPANDED, "optionalBoolean"),
-    accessibleHidden: buildState(Gtk.AccessibleState.HIDDEN, "boolean"),
-    accessibleInvalid: buildState(Gtk.AccessibleState.INVALID, "int"),
-    accessiblePressed: buildState(Gtk.AccessibleState.PRESSED, "int"),
-    accessibleSelected: buildState(Gtk.AccessibleState.SELECTED, "optionalBoolean"),
-    accessibleVisited: buildState(Gtk.AccessibleState.VISITED, "optionalBoolean"),
-    accessibleActiveDescendant: buildRelation(Gtk.AccessibleRelation.ACTIVE_DESCENDANT, "object"),
-    accessibleColCount: buildRelation(Gtk.AccessibleRelation.COL_COUNT, "int"),
-    accessibleColIndex: buildRelation(Gtk.AccessibleRelation.COL_INDEX, "int"),
-    accessibleColIndexText: buildRelation(Gtk.AccessibleRelation.COL_INDEX_TEXT, "string"),
-    accessibleColSpan: buildRelation(Gtk.AccessibleRelation.COL_SPAN, "int"),
-    accessibleControls: buildRelation(Gtk.AccessibleRelation.CONTROLS, "list"),
-    accessibleDescribedBy: buildRelation(Gtk.AccessibleRelation.DESCRIBED_BY, "list"),
-    accessibleDetails: buildRelation(Gtk.AccessibleRelation.DETAILS, "list"),
-    accessibleErrorMessage: buildRelation(Gtk.AccessibleRelation.ERROR_MESSAGE, "list"),
-    accessibleFlowTo: buildRelation(Gtk.AccessibleRelation.FLOW_TO, "list"),
-    accessibleLabelledBy: buildRelation(Gtk.AccessibleRelation.LABELLED_BY, "list"),
-    accessibleOwns: buildRelation(Gtk.AccessibleRelation.OWNS, "list"),
-    accessiblePosInSet: buildRelation(Gtk.AccessibleRelation.POS_IN_SET, "int"),
-    accessibleRowCount: buildRelation(Gtk.AccessibleRelation.ROW_COUNT, "int"),
-    accessibleRowIndex: buildRelation(Gtk.AccessibleRelation.ROW_INDEX, "int"),
-    accessibleRowIndexText: buildRelation(Gtk.AccessibleRelation.ROW_INDEX_TEXT, "string"),
-    accessibleRowSpan: buildRelation(Gtk.AccessibleRelation.ROW_SPAN, "int"),
-    accessibleSetSize: buildRelation(Gtk.AccessibleRelation.SET_SIZE, "int"),
+    accessibleAutocomplete: buildProperty(Gtk.AccessibleProperty.AUTOCOMPLETE),
+    accessibleDescription: buildProperty(Gtk.AccessibleProperty.DESCRIPTION),
+    accessibleHasPopup: buildProperty(Gtk.AccessibleProperty.HAS_POPUP),
+    accessibleKeyShortcuts: buildProperty(Gtk.AccessibleProperty.KEY_SHORTCUTS),
+    accessibleLabel: buildProperty(Gtk.AccessibleProperty.LABEL),
+    accessibleLevel: buildProperty(Gtk.AccessibleProperty.LEVEL),
+    accessibleModal: buildProperty(Gtk.AccessibleProperty.MODAL),
+    accessibleMultiLine: buildProperty(Gtk.AccessibleProperty.MULTI_LINE),
+    accessibleMultiSelectable: buildProperty(Gtk.AccessibleProperty.MULTI_SELECTABLE),
+    accessibleOrientation: buildProperty(Gtk.AccessibleProperty.ORIENTATION),
+    accessiblePlaceholder: buildProperty(Gtk.AccessibleProperty.PLACEHOLDER),
+    accessibleReadOnly: buildProperty(Gtk.AccessibleProperty.READ_ONLY),
+    accessibleRequired: buildProperty(Gtk.AccessibleProperty.REQUIRED),
+    accessibleRoleDescription: buildProperty(Gtk.AccessibleProperty.ROLE_DESCRIPTION),
+    accessibleSort: buildProperty(Gtk.AccessibleProperty.SORT),
+    accessibleValueMax: buildProperty(Gtk.AccessibleProperty.VALUE_MAX),
+    accessibleValueMin: buildProperty(Gtk.AccessibleProperty.VALUE_MIN),
+    accessibleValueNow: buildProperty(Gtk.AccessibleProperty.VALUE_NOW),
+    accessibleValueText: buildProperty(Gtk.AccessibleProperty.VALUE_TEXT),
+    accessibleHelpText: buildProperty(Gtk.AccessibleProperty.HELP_TEXT),
+    accessibleBusy: buildState(Gtk.AccessibleState.BUSY),
+    accessibleChecked: buildState(Gtk.AccessibleState.CHECKED),
+    accessibleDisabled: buildState(Gtk.AccessibleState.DISABLED),
+    accessibleExpanded: buildState(Gtk.AccessibleState.EXPANDED),
+    accessibleHidden: buildState(Gtk.AccessibleState.HIDDEN),
+    accessibleInvalid: buildState(Gtk.AccessibleState.INVALID),
+    accessiblePressed: buildState(Gtk.AccessibleState.PRESSED),
+    accessibleSelected: buildState(Gtk.AccessibleState.SELECTED),
+    accessibleVisited: buildState(Gtk.AccessibleState.VISITED),
+    accessibleActiveDescendant: buildRelation(Gtk.AccessibleRelation.ACTIVE_DESCENDANT),
+    accessibleColCount: buildRelation(Gtk.AccessibleRelation.COL_COUNT),
+    accessibleColIndex: buildRelation(Gtk.AccessibleRelation.COL_INDEX),
+    accessibleColIndexText: buildRelation(Gtk.AccessibleRelation.COL_INDEX_TEXT),
+    accessibleColSpan: buildRelation(Gtk.AccessibleRelation.COL_SPAN),
+    accessibleControls: buildRelation(Gtk.AccessibleRelation.CONTROLS),
+    accessibleDescribedBy: buildRelation(Gtk.AccessibleRelation.DESCRIBED_BY),
+    accessibleDetails: buildRelation(Gtk.AccessibleRelation.DETAILS),
+    accessibleErrorMessage: buildRelation(Gtk.AccessibleRelation.ERROR_MESSAGE),
+    accessibleFlowTo: buildRelation(Gtk.AccessibleRelation.FLOW_TO),
+    accessibleLabelledBy: buildRelation(Gtk.AccessibleRelation.LABELLED_BY),
+    accessibleOwns: buildRelation(Gtk.AccessibleRelation.OWNS),
+    accessiblePosInSet: buildRelation(Gtk.AccessibleRelation.POS_IN_SET),
+    accessibleRowCount: buildRelation(Gtk.AccessibleRelation.ROW_COUNT),
+    accessibleRowIndex: buildRelation(Gtk.AccessibleRelation.ROW_INDEX),
+    accessibleRowIndexText: buildRelation(Gtk.AccessibleRelation.ROW_INDEX_TEXT),
+    accessibleRowSpan: buildRelation(Gtk.AccessibleRelation.ROW_SPAN),
+    accessibleSetSize: buildRelation(Gtk.AccessibleRelation.SET_SIZE),
 };
 
-function buildProperty(property: Gtk.AccessibleProperty, type: AccessibleValueType): AccessiblePropertyDescriptor {
+function buildProperty(property: Gtk.AccessibleProperty): AccessiblePropertyDescriptor {
     return {
         kind: "property",
         property,
-        type,
     };
 }
 
-function buildState(state: Gtk.AccessibleState, type: AccessibleValueType): AccessibleStateDescriptor {
+function buildState(state: Gtk.AccessibleState): AccessibleStateDescriptor {
     return {
         kind: "state",
         state,
-        type,
     };
 }
 
-function buildRelation(relation: Gtk.AccessibleRelation, type: AccessibleValueType): AccessibleRelationDescriptor {
+function buildRelation(relation: Gtk.AccessibleRelation): AccessibleRelationDescriptor {
     return {
         kind: "relation",
         relation,
-        type,
     };
 }
-
-const initValue = (gtype: GObject.Type, populate: (value: GObject.Value) => void): GObject.Value => {
-    const value = new GObject.Value();
-    value.init(gtype);
-    populate(value);
-
-    return value;
-};
-
-const buildValue = (descriptor: AccessibleDescriptor, jsValue: unknown): GObject.Value => {
-    switch (descriptor.type) {
-        case "string": {
-            return initValue(GObject.TYPE_STRING, (v) => {
-                v.setString(jsValue as string);
-            });
-        }
-        case "boolean": {
-            return initValue(GObject.TYPE_BOOLEAN, (v) => {
-                v.setBoolean(jsValue as boolean);
-            });
-        }
-        case "optionalBoolean": {
-            return initValue(GObject.TYPE_INT, (v) => {
-                v.setInt(jsValue === true ? 1 : 0);
-            });
-        }
-        case "int": {
-            return initValue(GObject.TYPE_INT, (v) => {
-                v.setInt(jsValue as number);
-            });
-        }
-        case "double": {
-            return initValue(GObject.TYPE_DOUBLE, (v) => {
-                v.setDouble(jsValue as number);
-            });
-        }
-        case "object": {
-            return initValue(GObject.TYPE_OBJECT, (v) => {
-                v.setObject(jsValue as GObject.Object | null);
-            });
-        }
-        case "list": {
-            const list = Gtk.AccessibleList.newFromList(jsValue as Gtk.Accessible[]);
-
-            return initValue(Gtk.AccessibleList.prototype.__type__, (v) => {
-                v.setBoxed(list);
-            });
-        }
-    }
-};
 
 const isAccessibleProp = (name: string): name is keyof AccessibleProps => Object.hasOwn(ACCESSIBLE_PROP_MAP, name);
 
@@ -263,9 +206,7 @@ const hasAccessibleProps = (props: Props): boolean => {
     return false;
 };
 
-function applyDescriptor(widget: Gtk.Accessible, descriptor: AccessibleDescriptor, newValue: unknown): void {
-    const value = buildValue(descriptor, newValue);
-
+function applyDescriptor(widget: Gtk.Accessible, descriptor: AccessibleDescriptor, value: AccessibleValue): void {
     switch (descriptor.kind) {
         case "property": {
             widget.updateProperty([descriptor.property], [value]);
@@ -303,7 +244,7 @@ const applyChangedProp = (widget: Gtk.Accessible, name: keyof AccessibleProps, n
     if (newValue == null) {
         resetDescriptor(widget, ACCESSIBLE_PROP_MAP[name]);
     } else {
-        applyDescriptor(widget, ACCESSIBLE_PROP_MAP[name], newValue);
+        applyDescriptor(widget, ACCESSIBLE_PROP_MAP[name], newValue as AccessibleValue);
     }
 };
 

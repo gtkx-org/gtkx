@@ -1,6 +1,6 @@
-import type * as GObject from "@gtkx/gi/gobject";
 import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwActionRow, AdwComboRow, AdwPreferencesGroup, AdwPreferencesPage } from "@gtkx/jsx/adw";
 import {
@@ -90,6 +90,50 @@ describe("reading accessible attributes from GTK", () => {
         await render(<GtkLabel ref={ref} accessibleChecked={Gtk.AccessibleTristate.MIXED} />);
 
         expect(ref.current).toHaveAccessibleState(Gtk.AccessibleState.CHECKED, Gtk.AccessibleTristate.MIXED);
+    });
+});
+
+describe("updating accessible attributes with plain values", () => {
+    it("stores a boolean for a state GTK reads as an integer", () => {
+        const button = new Gtk.Button();
+        button.updateState([Gtk.AccessibleState.SELECTED], [true]);
+        expect(button).toHaveAccessibleState(Gtk.AccessibleState.SELECTED, true);
+    });
+
+    it("stores a whole number for a floating-point property", () => {
+        const button = new Gtk.Button();
+        button.updateProperty([Gtk.AccessibleProperty.VALUE_NOW], [5]);
+        expect(button).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_NOW, 5);
+    });
+
+    it("passes a typed GObject.Value through unchanged", () => {
+        const button = new Gtk.Button();
+        const value = new GObject.Value();
+        value.init(GObject.TYPE_INT);
+        value.setInt(1);
+        button.updateState([Gtk.AccessibleState.SELECTED], [value]);
+        expect(button).toHaveAccessibleState(Gtk.AccessibleState.SELECTED, true);
+    });
+
+    it("labels an accessible with an array of accessibles", async () => {
+        const label = createRef<Gtk.Label>();
+        const subject = createRef<Gtk.Box>();
+        await render(
+            <GtkBox>
+                <GtkLabel ref={label}>Total</GtkLabel>
+                <GtkBox ref={subject} accessibleRole={Gtk.AccessibleRole.GROUP} />
+            </GtkBox>,
+        );
+        if (label.current === null) {
+            throw new Error("The relation label must be mounted");
+        }
+        subject.current?.updateRelation([Gtk.AccessibleRelation.LABELLED_BY], [[label.current]]);
+        expect(subject.current).toHaveAccessibleName("Total");
+    });
+
+    it("throws for a plain value without an attribute", () => {
+        const button = new Gtk.Button();
+        expect(() => button.updateState([], [true])).toThrow(RangeError);
     });
 });
 

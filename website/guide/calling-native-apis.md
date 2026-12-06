@@ -142,6 +142,8 @@ const prepareDrag = () => Gdk.ContentProvider.newForValue("Copied text");
 
 `onPrepare` returns its provider synchronously, so the handler creates it directly. Create long-lived GObjects through JSX.
 
+`Gtk.Accessible`'s `updateState`, `updateProperty` and `updateRelation` take each payload's type from its attribute instead, so `true` for `SELECTED` and an array of widgets for `LABELLED_BY` need no hand-built value.
+
 When the operation needs a type inference cannot select, such as an enumeration or an interface, initialize a `GObject.Value` yourself. Clipboards and drop targets match content by GType, and a file passed directly is offered as its implementation class, `GLocalFile`, rather than `GFile`:
 
 ```ts

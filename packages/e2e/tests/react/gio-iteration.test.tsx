@@ -1,0 +1,126 @@
+import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+const DATA = new Uint8Array(200_000).map((_, index) => index % 251);
+
+const memoryStream = (data: Uint8Array): Gio.MemoryInputStream =>
+    Gio.MemoryInputStream.newFromBytes(GLib.Bytes.new(data));
+
+const breakAfterFirst = async (iterable: AsyncIterable<unknown>): Promise<void> => {
+    for await (const _item of iterable) {
+        break;
+    }
+};
+
+const returnFirst = async <T,>(iterable: AsyncIterable<T>): Promise<T | undefined> => {
+    for await (const item of iterable) {
+        return item;
+    }
+
+    return undefined;
+};
+
+const throwOnFirst = async (iterable: AsyncIterable<unknown>): Promise<void> => {
+    for await (const _item of iterable) {
+        throw new RangeError("stop");
+    }
+};
+
+describe("reading a Gio.InputStream with for await", () => {
+    it("reads the stream to its end in chunks and closes it", async () => {
+        const stream = memoryStream(DATA);
+        const chunks: Uint8Array[] = [];
+
+        for await (const chunk of stream) {
+            chunks.push(chunk);
+        }
+
+        expect(Buffer.concat(chunks)).toEqual(Buffer.from(DATA));
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(stream.isClosed()).toBe(true);
+    });
+
+    it("closes the stream when the loop breaks", async () => {
+        const stream = memoryStream(DATA);
+        await breakAfterFirst(stream);
+        expect(stream.isClosed()).toBe(true);
+    });
+
+    it("closes the stream when the loop returns", async () => {
+        const stream = memoryStream(DATA);
+        expect((await returnFirst(stream))?.length).toBeGreaterThan(0);
+        expect(stream.isClosed()).toBe(true);
+    });
+
+    it("closes the stream when the loop throws", async () => {
+        const stream = memoryStream(DATA);
+        await expect(throwOnFirst(stream)).rejects.toThrow(RangeError);
+        expect(stream.isClosed()).toBe(true);
+    });
+
+    it("closes the stream and rejects when a read fails", async () => {
+        const stream = Gio.ConverterInputStream.new(
+            memoryStream(new TextEncoder().encode("not gzip data")),
+            Gio.ZlibDecompressor.new(Gio.ZlibCompressorFormat.GZIP),
+        );
+        await expect(breakAfterFirst(stream)).rejects.toThrow();
+        expect(stream.isClosed()).toBe(true);
+    });
+});
+
+describe("listing a Gio.FileEnumerator with for await", () => {
+    let directory = "";
+
+    const enumerate = (): Promise<Gio.FileEnumerator> =>
+        Gio.File.newForPath(directory).enumerateChildrenAsync(
+            "standard::name",
+            Gio.FileQueryInfoFlags.NONE,
+            GLib.PRIORITY_DEFAULT,
+        );
+
+    const createFiles = (count: number): string[] => {
+        directory = mkdtempSync(join(tmpdir(), "gtkx-enumerator-"));
+        const names = Array.from({ length: count }, (_, index) => `file-${String(index)}`);
+
+        for (const name of names) {
+            writeFileSync(join(directory, name), name);
+        }
+
+        return names;
+    };
+
+    afterEach(() => {
+        rmSync(directory, { recursive: true, force: true });
+    });
+
+    it("yields every file and closes the enumerator", async () => {
+        const names = createFiles(70);
+        const enumerator = await enumerate();
+        const listed: string[] = [];
+
+        for await (const info of enumerator) {
+            listed.push(info.getName());
+        }
+
+        expect(listed.toSorted()).toEqual(names.toSorted());
+        expect(enumerator.isClosed()).toBe(true);
+    });
+
+    it("closes the enumerator when the loop breaks", async () => {
+        createFiles(3);
+        const enumerator = await enumerate();
+        await breakAfterFirst(enumerator);
+        expect(enumerator.isClosed()).toBe(true);
+    });
+
+    it("closes the enumerator when the loop throws", async () => {
+        createFiles(3);
+        const enumerator = await enumerate();
+        await expect(throwOnFirst(enumerator)).rejects.toThrow(RangeError);
+        expect(enumerator.isClosed()).toBe(true);
+    });
+});

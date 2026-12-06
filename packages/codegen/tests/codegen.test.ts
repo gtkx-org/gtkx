@@ -1170,6 +1170,56 @@ describe("generated bindings", () => {
         });
     });
 
+    it("types input streams and file enumerators as async iterables of chunks and file infos", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import type { FileEnumerator, FileInfo, InputStream, MemoryInputStream } from "@gtkx/gi/gio";
+            export const read = async (stream: MemoryInputStream | InputStream): Promise<Uint8Array[]> => {
+                const chunks: Uint8Array[] = [];
+                for await (const chunk of stream) {
+                    chunks.push(chunk);
+                }
+                return chunks;
+            };
+            export const list = async (enumerator: FileEnumerator): Promise<FileInfo[]> => Array.fromAsync(enumerator);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("chains transform steps without a null check and keeps invert nullable", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gsk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { Point } from "@gtkx/gi/graphene";
+            import { Transform } from "@gtkx/gi/gsk";
+            const zoom = (factor: number): Transform =>
+                new Transform()
+                    .translate(new Point({ x: 50, y: 40 }))
+                    .scale(factor, factor)
+                    .translate(new Point({ x: -50, y: -40 }))
+                    .rotate(0);
+            export const view: Transform = zoom(1).skew(0, 0).transform(zoom(2));
+            // @ts-expect-error a transform that cannot be inverted has no inverse
+            export const inverse: Transform = zoom(0).invert();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("types plain values for accessible states, properties and relations", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { Value } from "@gtkx/gi/gobject";
+            import { AccessibleProperty, AccessibleRelation, AccessibleState, type Button, type Label } from "@gtkx/gi/gtk";
+            export const update = (button: Button, label: Label, typed: Value): void => {
+                button.updateState([AccessibleState.SELECTED, AccessibleState.BUSY], [true, typed]);
+                button.updateProperty([AccessibleProperty.VALUE_NOW, AccessibleProperty.LABEL], [5, "Total"]);
+                button.updateRelation([AccessibleRelation.LABELLED_BY, AccessibleRelation.ACTIVE_DESCENDANT], [[label], label]);
+                // @ts-expect-error an accessible value is a plain value or a GObject.Value
+                button.updateState([AccessibleState.SELECTED], [{ selected: true }]);
+            };`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("reads embedded records that hold pointers as read-only views like GJS", async () => {
         using directory = createProject();
         const libraries = ["PangoCairo-1.0"];
