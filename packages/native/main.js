@@ -16,6 +16,7 @@ export {
     newObject,
     openLibrary,
     quit,
+    readCountedArray,
     readField,
     registerClass,
     releaseHandle,
