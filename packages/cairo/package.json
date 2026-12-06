@@ -47,7 +47,7 @@
         "node": ">=26.7.0"
     },
     "peerDependencies": {
-        "@gtkx/runtime": "workspace:^"
+        "@gtkx/runtime": "workspace:*"
     },
     "devDependencies": {
         "@gtkx/runtime": "workspace:*",

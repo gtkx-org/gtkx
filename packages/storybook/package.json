@@ -59,13 +59,13 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
-        "@gtkx/components": "workspace:^",
-        "@gtkx/utils": "workspace:^",
+        "@gtkx/components": "workspace:*",
+        "@gtkx/utils": "workspace:*",
         "storybook": "11.0.1"
     },
     "peerDependencies": {
-        "@gtkx/react": "workspace:^",
-        "@gtkx/runtime": "workspace:^",
+        "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@types/react": "^19.3",
         "react": "^19.3"
     },

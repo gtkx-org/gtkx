@@ -48,12 +48,12 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
-        "@gtkx/components": "workspace:^",
-        "@gtkx/utils": "workspace:^"
+        "@gtkx/components": "workspace:*",
+        "@gtkx/utils": "workspace:*"
     },
     "peerDependencies": {
-        "@gtkx/react": "workspace:^",
-        "@gtkx/runtime": "workspace:^",
+        "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@types/react": "^19.3",
         "react": "^19.3",
         "react-hook-form": "^7.55"

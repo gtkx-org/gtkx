@@ -189,8 +189,8 @@ const isGtkxLockEntry = (path: string): boolean =>
 
 /**
  * Drops the GTKX packages from npm's lockfile so that npm resolves them afresh and keeps every other locked
- * dependency. Upgrading from releases that pinned exact sibling versions (1.x and the 2.0 betas up to
- * beta.12) otherwise fails with ERESOLVE, because npm checks the new releases against the locked ones.
+ * dependency. GTKX packages depend on the exact release of each other, so npm would otherwise fail with
+ * ERESOLVE, checking the new releases against the locked ones.
  */
 const releaseNpmLocks = (root: string): void => {
     const file = join(root, NPM_LOCKFILE);

@@ -3,6 +3,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempDisposableSync,
+    readdirSync,
     readFileSync,
     rmSync,
     symlinkSync,
@@ -107,6 +108,15 @@ if (${JSON.stringify(isInstallFailing)} && args[0] === "install") {
         root,
         write,
         read: (path: string) => readFileSync(join(root, path), "utf8"),
+        files: () =>
+            Object.fromEntries(
+                readdirSync(root, { recursive: true, withFileTypes: true })
+                    .filter((entry) => entry.isFile())
+                    .map((entry) => [
+                        join(entry.parentPath, entry.name),
+                        readFileSync(join(entry.parentPath, entry.name), "utf8"),
+                    ]),
+            ),
         commands: (): LoggedCommand[] =>
             existsSync(log)
                 ? readFileSync(log, "utf8")
@@ -256,15 +266,34 @@ describe("gtkx upgrade", () => {
         expect(output).toContain("GTKX packages are on 2.0.0-beta.13");
     });
 
-    it("fails when a GTKX peer range it cannot move still excludes the new version", async () => {
+    it("refuses a GTKX peer range it cannot move that excludes the new version before changing any file", async () => {
         using project = createTemporaryProject({
             "package.json": JSON.stringify({ name: "ui", peerDependencies: { "@gtkx/react": "1.5.x || 1.6.x" } }),
             "pnpm-lock.yaml": "",
         });
+        const files = project.files();
 
         await expect(invoke(["upgrade", "2.0.0-beta.13", "--cwd", project.root])).rejects.toThrow(
             "@gtkx/react 1.5.x || 1.6.x",
         );
+
+        expect(project.files()).toEqual(files);
+        expect(installs(project.commands())).toEqual([]);
+    });
+
+    it("refuses a release older than the installed one before changing any file", async () => {
+        using project = createTemporaryProject({
+            "package.json": manifest({ "@gtkx/react": `^${CLI_VERSION}` }, { "@gtkx/cli": `^${CLI_VERSION}` }),
+            "pnpm-lock.yaml": "",
+            "node_modules/@gtkx/react/package.json": JSON.stringify({ name: "@gtkx/react", version: CLI_VERSION }),
+            "node_modules/@gtkx/cli/package.json": JSON.stringify({ name: "@gtkx/cli", version: CLI_VERSION }),
+        });
+        const files = project.files();
+
+        await expect(invoke(["upgrade", "1.6.0", "--cwd", project.root])).rejects.toThrow();
+
+        expect(project.files()).toEqual(files);
+        expect(installs(project.commands())).toEqual([]);
     });
 
     it("fails when the install leaves GTKX packages on another version", async () => {

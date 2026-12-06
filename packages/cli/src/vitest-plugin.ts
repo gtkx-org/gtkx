@@ -19,7 +19,7 @@ const TEST_APPLICATION_ID = "org.gtkx.Test";
 
 /**
  * Vite plugin stack for testing a GTKX application: the generated bindings the tests import,
- * the dependencies built against `@gtkx/react`, the plugins the app is built with, the project's
+ * the dependencies built on GTKX packages, the plugins the app is built with, the project's
  * compiled GSettings schemas and its configured application icon exposed to every test worker, a
  * headless display per worker, and `?url` imports in the Node workers that tests start.
  *

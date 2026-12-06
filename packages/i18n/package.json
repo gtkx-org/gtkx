@@ -65,7 +65,7 @@
         "node": ">=26.7.0"
     },
     "peerDependencies": {
-        "@gtkx/runtime": "workspace:^",
+        "@gtkx/runtime": "workspace:*",
         "@types/react": "^19.3",
         "i18next": "^27",
         "react": "^19.3",

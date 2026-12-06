@@ -126,7 +126,9 @@ Build it with `tsc` into JavaScript and declarations. Start from a scaffolded ap
 }
 ```
 
-`gtkx dev`, `gtkx build` and the Vitest plugin load an installed package that depends on `@gtkx/react` through Vite, so the app needs no extra configuration, and `gtkx build` bundles the package and lists it in `BUNDLED-NOTICES`. Publish the package with your package manager after building it, for example `npm publish`.
+`gtkx dev`, `gtkx build` and the Vitest plugin load an installed package that depends on a GTKX package, such as `@gtkx/react` or `@gtkx/runtime`, through Vite, so the app needs no extra configuration, and `gtkx build` bundles the package and lists it in `BUNDLED-NOTICES`. Publish the package with your package manager after building it, for example `npm publish`.
+
+To try a library checkout in an app, install the packed library, such as the file `npm pack` writes, or make both packages of one [monorepo](#monorepos). A checkout with its own `node_modules` that the app links through `npm link`, a `link:` dependency or a relative import resolves its own copy of GTKX, and GTKX stops with an error naming both copies.
 
 A library whose registered classes take props through element behaviors exports those behaviors for each app to include, and names the same module in `elements.behaviors` of its own `gtkx.config.ts` for its tests. [Behaviors from a component library](/guide/jsx-elements#behaviors-from-a-component-library) shows both sides.
 

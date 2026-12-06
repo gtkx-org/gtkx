@@ -762,6 +762,60 @@ describe("gtkx dev", () => {
         }
     });
 
+    it("loads an installed package that imports the bindings without @gtkx/react once in tests", async () => {
+        using project = createProject({ codegen: true });
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "gio-utils": "*" },
+            }),
+        );
+        project.write(
+            "node_modules/gio-utils/package.json",
+            JSON.stringify({
+                name: "gio-utils",
+                type: "module",
+                exports: "./index.js",
+                peerDependencies: { "@gtkx/runtime": "*" },
+            }),
+        );
+        project.write(
+            "node_modules/gio-utils/index.js",
+            `import * as Gio from "@gtkx/gi/gio";
+            export const rootPath = () => Gio.File.newForPath("/").getPath();`,
+        );
+        project.write(
+            "tests/gio-utils.test.ts",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { rootPath } from "gio-utils";
+            import { expect, test } from "vitest";
+            test("uses a package that imports the bindings", () => {
+                expect(Gtk.getMajorVersion()).toBe(4);
+                expect(rootPath()).toBe("/");
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("runs apps of an isolated pnpm workspace that bind different libraries", { timeout: 900_000 }, async () => {
         using workspace = createPnpmWorkspace({
             journal: { applicationId: "org.gtkx.journal", codegen: true },

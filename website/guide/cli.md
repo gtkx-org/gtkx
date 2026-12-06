@@ -230,10 +230,10 @@ Moves every GTKX package in the project or its workspace to one version and inst
 gtkx upgrade [version] [options]
 ```
 
-| Option        | Default                                                                                                                                        | Description                    |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `[version]`   | The newest release on the project's dist-tag; on a prerelease, the stable release once it is newer than the newest prerelease on that dist-tag | Version or dist-tag to move to |
-| `--cwd <dir>` | Current directory                                                                                                                              | Project root                   |
+| Option        | Default                                                                                                                                        | Description                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `[version]`   | The newest release on the project's dist-tag; on a prerelease, the stable release once it is newer than the newest prerelease on that dist-tag | Version or dist-tag to move to, no older than the installed release |
+| `--cwd <dir>` | Current directory                                                                                                                              | Project root                                                        |
 
 ## `gtkx cleanup`
 
