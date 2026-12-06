@@ -1,8 +1,11 @@
 import type * as Adw from "@gtkx/gi/adw";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { AdwActionRow } from "@gtkx/jsx/adw";
-import { GtkBox, GtkButton, GtkDropDown, GtkLabel, GtkListBox, GtkStringList } from "@gtkx/jsx/gtk";
+import { GtkBox, type GtkBoxProps, GtkButton, GtkDropDown, GtkLabel, GtkListBox, GtkStringList } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
 import { expect, it } from "vitest";
@@ -56,6 +59,174 @@ it("replaces mutually exclusive properties and coerces native numeric ranges", a
     expect(ref.current).toHaveObjectProperty("opacity", 0);
     expect(ref.current).toHaveObjectProperty("marginTop", 2);
 });
+
+class NumberSinkBase extends Gtk.Box {
+    declare char: number;
+    declare uchar: number;
+    declare int: number;
+    declare uint: number;
+    declare long: number;
+    declare ulong: number;
+    declare int64: number;
+    declare uint64: number;
+    declare justification: Gtk.Justification;
+    declare bindingFlags: GObject.BindingFlags;
+}
+
+const NumberSink = registerClass(NumberSinkBase, {
+    typeName: "GtkxNumberSink",
+    properties: {
+        char: GObject.paramSpecChar("char", null, null, -128, 127, 0, GObject.ParamFlags.READWRITE),
+        uchar: GObject.paramSpecUchar("uchar", null, null, 0, 255, 0, GObject.ParamFlags.READWRITE),
+        int: GObject.paramSpecInt("int", null, null, -(2 ** 31), 2 ** 31 - 1, 0, GObject.ParamFlags.READWRITE),
+        uint: GObject.paramSpecUint("uint", null, null, 0, 2 ** 32 - 1, 0, GObject.ParamFlags.READWRITE),
+        long: GObject.paramSpecLong("long", null, null, -(2n ** 63n), 2n ** 63n - 1n, 0, GObject.ParamFlags.READWRITE),
+        ulong: GObject.paramSpecUlong("ulong", null, null, 0, 2n ** 64n - 1n, 0, GObject.ParamFlags.READWRITE),
+        int64: GObject.paramSpecInt64(
+            "int64",
+            null,
+            null,
+            -(2n ** 63n),
+            2n ** 63n - 1n,
+            0,
+            GObject.ParamFlags.READWRITE,
+        ),
+        uint64: GObject.paramSpecUint64("uint64", null, null, 0, 2n ** 64n - 1n, 0, GObject.ParamFlags.READWRITE),
+        justification: GObject.paramSpecEnum(
+            "justification",
+            null,
+            null,
+            Gtk.Justification,
+            Gtk.Justification.LEFT,
+            GObject.ParamFlags.READWRITE,
+        ),
+        bindingFlags: GObject.paramSpecFlags(
+            "binding-flags",
+            null,
+            null,
+            GObject.BindingFlags,
+            GObject.BindingFlags.DEFAULT,
+            GObject.ParamFlags.READWRITE,
+        ),
+    },
+});
+
+type NumberSink = InstanceType<typeof NumberSink>;
+
+const NUMBER_PROPS = [
+    "spacing",
+    "char",
+    "uchar",
+    "int",
+    "uint",
+    "long",
+    "ulong",
+    "int64",
+    "uint64",
+    "justification",
+    "bindingFlags",
+] as const;
+
+type NumberProps = Partial<Record<(typeof NUMBER_PROPS)[number], number>>;
+
+const NumberSinkElement = createElementComponent<GtkBoxProps<NumberSink> & NumberProps>("GtkxNumberSink", NumberSink);
+
+const numberProps = (value: number): NumberProps => Object.fromEntries(NUMBER_PROPS.map((name) => [name, value]));
+
+const readNumbers = (sink: NumberSink | null): Record<string, unknown> =>
+    Object.fromEntries(NUMBER_PROPS.map((name) => [name, sink?.[name]]));
+
+it.each([
+    {
+        value: 2.5,
+        fitted: {
+            spacing: 2,
+            char: 2,
+            uchar: 2,
+            int: 2,
+            uint: 2,
+            long: 2,
+            ulong: 2,
+            int64: 2,
+            uint64: 2,
+            justification: Gtk.Justification.CENTER,
+            bindingFlags: GObject.BindingFlags.SYNC_CREATE,
+        },
+    },
+    {
+        value: -2.5,
+        fitted: {
+            spacing: 0,
+            char: -2,
+            uchar: 0,
+            int: -2,
+            uint: 0,
+            long: -2,
+            ulong: 0,
+            int64: -2,
+            uint64: 0,
+            justification: Gtk.Justification.LEFT,
+            bindingFlags: GObject.BindingFlags.DEFAULT,
+        },
+    },
+    {
+        value: 2 ** 40,
+        fitted: {
+            spacing: 2 ** 31 - 1,
+            char: 127,
+            uchar: 255,
+            int: 2 ** 31 - 1,
+            uint: 2 ** 32 - 1,
+            long: 2 ** 40,
+            ulong: 2 ** 40,
+            int64: 2 ** 40,
+            uint64: 2 ** 40,
+            justification: Gtk.Justification.LEFT,
+            bindingFlags:
+                GObject.BindingFlags.BIDIRECTIONAL |
+                GObject.BindingFlags.SYNC_CREATE |
+                GObject.BindingFlags.INVERT_BOOLEAN,
+        },
+    },
+    {
+        value: -(2 ** 40),
+        fitted: {
+            spacing: 0,
+            char: -128,
+            uchar: 0,
+            int: -(2 ** 31),
+            uint: 0,
+            long: -(2 ** 40),
+            ulong: 0,
+            int64: -(2 ** 40),
+            uint64: 0,
+            justification: Gtk.Justification.LEFT,
+            bindingFlags: GObject.BindingFlags.DEFAULT,
+        },
+    },
+])("fits $value to integer, enum and flags props at mount as an update fits it", async ({ value, fitted }) => {
+    const mounted = createRef<NumberSink>();
+    const updated = createRef<NumberSink>();
+    const sinks = (props?: NumberProps) => (
+        <GtkBox>
+            <NumberSinkElement ref={updated} {...props} />
+            {props === undefined ? null : <NumberSinkElement ref={mounted} {...props} />}
+        </GtkBox>
+    );
+    const { rerender } = await render(sinks());
+    await rerender(sinks(numberProps(value)));
+    expect(readNumbers(mounted.current)).toEqual(fitted);
+    expect(readNumbers(updated.current)).toEqual(fitted);
+});
+
+it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    "rejects %d for integer props at mount as an update does",
+    async (value) => {
+        await expect(render(<NumberSinkElement {...numberProps(value)} />)).rejects.toThrow(RangeError);
+        const { rerender } = await render(<NumberSinkElement />);
+        await expect(rerender(<NumberSinkElement {...numberProps(value)} />)).rejects.toThrow(RangeError);
+    },
+);
 
 it("requires a new key when a construct-only property changes", async () => {
     const ref = createRef<Gtk.Box>();

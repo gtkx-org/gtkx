@@ -1,6 +1,6 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import { TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { getExactWrapperClass } from "@gtkx/runtime/internal";
+import { constructFitted, getExactWrapperClass } from "@gtkx/runtime/internal";
 import { createLogger, type Logger, pickBy } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type { Props } from "./registry.js";
@@ -67,7 +67,7 @@ const constructInput = (info: TypeInfo, props: Props): Props =>
 const instantiate = (typeName: string, type: bigint, input: Props): GObject.Object => {
     const cls = getExactWrapperClass(type, typeName) as WidgetConstructor;
 
-    return new cls(input);
+    return constructFitted(cls, input);
 };
 
 const createObject = (typeName: string, type: bigint, input: Props): { object: GObject.Object; initialized: Props } => {

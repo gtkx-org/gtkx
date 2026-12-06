@@ -2,6 +2,7 @@ import type { Application } from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, TYPE_INVALID, typeIsA, typeName, typeParent } from "@gtkx/runtime";
+import { constructFitted } from "@gtkx/runtime/internal";
 import { isDeepEqual, pickBy } from "@gtkx/utils";
 import { keepingFocus } from "./focus.js";
 import { typeInfoFor } from "./metadata.js";
@@ -445,7 +446,7 @@ const applicationCreator = <P extends Application, C extends Props>(base: new (p
     create: (props) => {
         const info = typeInfoFor(typeName(getClassType(base)) ?? "");
 
-        return new base(pickBy(props, (_value, name) => info.construct.has(name)) as C);
+        return constructFitted(base, pickBy(props, (_value, name) => info.construct.has(name)) as C);
     },
 });
 
