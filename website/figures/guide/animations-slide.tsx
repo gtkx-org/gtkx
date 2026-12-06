@@ -5,7 +5,7 @@ import { GtkButton, GtkFixed, GtkFixedLayoutChild } from "@gtkx/jsx/gtk";
 
 const AnimatedFixedLayoutChild = animated(GtkFixedLayoutChild);
 
-const translate = (x: number): Gsk.Transform | null =>
+const translate = (x: number): Gsk.Transform =>
     Gsk.Transform.new().translate(new Graphene.Point({ x, y: 0 }));
 
 export const Slide = ({ isOpen }: { isOpen: boolean }) => {

@@ -27,6 +27,7 @@ const OVERRIDES: Record<string, Override[]> = {
             exports: ["Application"],
             needsBootstrap: true,
         },
+        { module: "async-iteration", exports: [], needsBootstrap: true },
         { module: "settings", exports: ["Settings"], needsBootstrap: true },
     ],
     glib: [
@@ -53,8 +54,9 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "param-spec-getters", exports: "*", needsBootstrap: true },
         { module: "value", exports: "*", needsBootstrap: true },
     ],
+    gsk: [{ module: "transform", exports: [], needsBootstrap: true }],
     gtk: [
-        { module: "accessible", exports: [], interfaces: { Accessible: "extendAccessible" } },
+        { module: "accessible", exports: [], needsBootstrap: true, interfaces: { Accessible: "extendAccessible" } },
         { module: "application", exports: ["Application"], needsBootstrap: true },
         { module: "dialog-error", exports: ["DialogError"] },
         { module: "editable", exports: [], needsBootstrap: true },

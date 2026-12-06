@@ -34,8 +34,8 @@ const transformsDemo: Demo = {
     component: TransformsDemo,
 };
 
-const place = (x: number, y: number, angle: number): Gsk.Transform | null =>
-    Gsk.Transform.new().translate(new Graphene.Point({ x, y }))?.rotate(angle) ?? null;
+const place = (x: number, y: number, angle: number): Gsk.Transform =>
+    Gsk.Transform.new().translate(new Graphene.Point({ x, y })).rotate(angle);
 
 function TransformsDemo() {
     const [corner, setCorner] = useState<CornerName>("topLeft");
