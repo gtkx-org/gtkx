@@ -1,10 +1,9 @@
 import { indentOf } from "@gtkx/utils";
 import { readFileSync, writeFileSync } from "node:fs";
-import { relative } from "node:path";
 import { satisfies, valid, validRange } from "semver";
 import { isMap, isScalar, parseDocument, type Document } from "yaml";
 import { z } from "zod";
-import { type DependencyField, isGtkxPackage, manifestPath, parseManifest, readManifest } from "./manifest.js";
+import { type DependencyField, isGtkxPackage, manifestPath, parseManifest } from "./manifest.js";
 import type { Workspace } from "./workspace.js";
 
 type SpecChange = { file: string; location: string; name: string; from: string; to: string };
@@ -13,6 +12,7 @@ type KeptSpec = { file: string; name: string; spec: string };
 type UpgradePlan = {
     changes: SpecChange[];
     kept: KeptSpec[];
+    excludingPeers: KeptSpec[];
     write: () => void;
 };
 
@@ -59,6 +59,7 @@ const planManifest = (directory: string, version: string): UpgradePlan => {
     const manifest = parseManifest(document);
     const changes: SpecChange[] = [];
     const kept: KeptSpec[] = [];
+    const excludingPeers: KeptSpec[] = [];
 
     for (const field of UPGRADED_FIELDS) {
         const specs = manifest[field] ?? {};
@@ -69,6 +70,10 @@ const planManifest = (directory: string, version: string): UpgradePlan => {
             if (to === null) {
                 if (!spec.startsWith(CATALOG_PROTOCOL)) {
                     kept.push({ file, name, spec });
+                }
+
+                if (field === PEER_FIELD && validRange(spec) !== null && !acceptsVersion(spec, version)) {
+                    excludingPeers.push({ file, name, spec });
                 }
             } else if (to !== spec) {
                 specs[name] = to;
@@ -81,6 +86,7 @@ const planManifest = (directory: string, version: string): UpgradePlan => {
     return {
         changes,
         kept,
+        excludingPeers,
         write: () => {
             writeFileSync(
                 file,
@@ -131,6 +137,7 @@ const planCatalogs = (file: string, version: string): UpgradePlan => {
     return {
         changes,
         kept: [],
+        excludingPeers: [],
         write: () => {
             writeFileSync(file, document.toString());
         },
@@ -139,8 +146,8 @@ const planCatalogs = (file: string, version: string): UpgradePlan => {
 
 /**
  * Rewrites every GTKX spec of the workspace's manifests and pnpm catalogs to `version`, keeping each spec's
- * range operator. Peer ranges move only when they do not accept `version`. Nothing is written until `write`
- * runs.
+ * range operator. Peer ranges move only when they do not accept `version`; `excludingPeers` lists those it
+ * cannot move, such as a range combining several versions. Nothing is written until `write` runs.
  */
 const planUpgrade = (workspace: Workspace, version: string): UpgradePlan => {
     const plans = [
@@ -152,6 +159,7 @@ const planUpgrade = (workspace: Workspace, version: string): UpgradePlan => {
     return {
         changes: plans.flatMap((plan) => plan.changes),
         kept: plans.flatMap((plan) => plan.kept),
+        excludingPeers: plans.flatMap((plan) => plan.excludingPeers),
         write: () => {
             for (const plan of changed) {
                 plan.write();
@@ -160,16 +168,4 @@ const planUpgrade = (workspace: Workspace, version: string): UpgradePlan => {
     };
 };
 
-/**
- * Lists the GTKX peer dependency ranges of the workspace's manifests that do not accept `version`, such as a
- * range combining several versions that `planUpgrade` cannot move.
- */
-const excludingPeerRanges = (workspace: Workspace, version: string): string[] =>
-    workspace.members.flatMap((member) =>
-        Object.entries(readManifest(member).peerDependencies ?? {})
-            .filter(([name, range]) => isGtkxPackage(name) && validRange(range) !== null)
-            .filter(([, range]) => !acceptsVersion(range, version))
-            .map(([name, range]) => `${relative(workspace.root, manifestPath(member))} ${name} ${range}`),
-    );
-
-export { excludingPeerRanges, planUpgrade, type UpgradePlan };
+export { planUpgrade, type UpgradePlan };

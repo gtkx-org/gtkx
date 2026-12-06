@@ -1,10 +1,11 @@
 import type { Plugin, UserConfig } from "vite";
 import { viteProjectRoot } from "@gtkx/config/internal";
 import { crawlFrameworkPkgs } from "vitefu";
+import { isGtkxPackage } from "../upgrade/manifest.js";
 
-const dependsOnRenderer = (manifest: Record<string, Record<string, string> | undefined>): boolean =>
+const dependsOnGtkx = (manifest: Record<string, Record<string, string> | undefined>): boolean =>
     [manifest["dependencies"], manifest["peerDependencies"]].some(
-        (dependencies) => dependencies !== undefined && Object.hasOwn(dependencies, "@gtkx/react"),
+        (dependencies) => dependencies !== undefined && Object.keys(dependencies).some(isGtkxPackage),
     );
 
 function gtkxRendererLibraries(): Plugin {
@@ -16,7 +17,8 @@ function gtkxRendererLibraries(): Plugin {
                 root: viteProjectRoot(config),
                 isBuild: false,
                 viteUserConfig: config,
-                isFrameworkPkgByJson: dependsOnRenderer,
+                isFrameworkPkgByName: (name) => (isGtkxPackage(name) ? false : undefined),
+                isFrameworkPkgByJson: dependsOnGtkx,
             });
 
             return { ssr: { noExternal: crawled.ssr.noExternal } };

@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inc, prerelease, satisfies, type ReleaseType } from "semver";
 import { beforeAll, expect, test } from "vitest";
 
 type Manifest = {
@@ -47,33 +46,11 @@ const siblingRanges = (manifest: Manifest): [string, string][] =>
         ([name]) => published.has(name),
     );
 
-const releaseAfter = (version: string, type: ReleaseType): string => {
-    const next = inc(version, type);
-
-    if (next === null) {
-        throw new Error(`Cannot increment ${version}`);
-    }
-
-    return next;
-};
-
-const laterReleases = (version: string): string[] => {
-    const patch = releaseAfter(version, "patch");
-    const nextPrerelease = prerelease(version) === null ? [] : [releaseAfter(version, "prerelease")];
-
-    return [version, ...nextPrerelease, patch, releaseAfter(patch, "patch"), releaseAfter(patch, "minor")];
-};
-
-test("published packages accept later GTKX releases of the same major only", () => {
+test("published packages require their own release of every other GTKX package", () => {
     const mismatched = [...published.values()].flatMap((manifest) =>
-        siblingRanges(manifest).flatMap(([name, range]) => [
-            ...laterReleases(manifest.version)
-                .filter((version) => !satisfies(version, range))
-                .map((version) => `${manifest.name} -> ${name}@${range} rejects ${version}`),
-            ...[releaseAfter(releaseAfter(manifest.version, "patch"), "major")]
-                .filter((version) => satisfies(version, range))
-                .map((version) => `${manifest.name} -> ${name}@${range} accepts ${version}`),
-        ]),
+        siblingRanges(manifest)
+            .filter(([, range]) => range !== manifest.version)
+            .map(([name, range]) => `${manifest.name} -> ${name}@${range}`),
     );
 
     expect(mismatched).toEqual([]);

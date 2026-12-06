@@ -568,19 +568,19 @@ importers:
         specifier: ^2.0.12
         version: 2.0.12
       '@gtkx/codegen':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../codegen
       '@gtkx/config':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../config
       '@gtkx/mcp':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../mcp
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       '@gtkx/vitest':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../vitest
       '@swc/core':
         specifier: ^1.16.22
@@ -601,7 +601,7 @@ importers:
         specifier: ^0.2.2
         version: 0.2.2
       create-gtkx:
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../create-gtkx
       fast-xml-builder:
         specifier: ^1.3.2
@@ -710,19 +710,19 @@ importers:
   packages/codegen:
     dependencies:
       '@gtkx/cairo':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../cairo
       '@gtkx/config':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../config
       '@gtkx/native':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../native
       '@gtkx/runtime':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../runtime
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       '@types/node':
         specifier: 'catalog:'
@@ -756,7 +756,7 @@ importers:
   packages/components:
     dependencies:
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       react:
         specifier: ^19.3
@@ -787,7 +787,7 @@ importers:
   packages/config:
     dependencies:
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       c12:
         specifier: ^3.3.4
@@ -815,10 +815,10 @@ importers:
         specifier: ^1.9.0
         version: 1.9.0
       '@gtkx/config':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../config
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       citty:
         specifier: ^0.2.2
@@ -867,7 +867,7 @@ importers:
         specifier: ^1.3.3
         version: 1.3.3
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       postcss:
         specifier: ^8.5.34
@@ -925,10 +925,10 @@ importers:
   packages/forms:
     dependencies:
       '@gtkx/components':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../components
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       react:
         specifier: ^19.3
@@ -962,7 +962,7 @@ importers:
   packages/gl:
     dependencies:
       '@gtkx/native':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../native
     devDependencies:
       '@gtkx/codegen':
@@ -1030,16 +1030,16 @@ importers:
   packages/mcp:
     dependencies:
       '@gtkx/codegen':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../codegen
       '@gtkx/config':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../config
       '@gtkx/react':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../react
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
@@ -1104,13 +1104,13 @@ importers:
   packages/react:
     dependencies:
       '@gtkx/config':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../config
       '@gtkx/css':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../css
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       '@types/react-reconciler':
         specifier: ^0.34.1
@@ -1138,19 +1138,19 @@ importers:
   packages/runtime:
     dependencies:
       '@gtkx/native':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../native
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
 
   packages/storybook:
     dependencies:
       '@gtkx/components':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../components
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       react:
         specifier: ^19.3
@@ -1184,7 +1184,7 @@ importers:
   packages/testing:
     dependencies:
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       '@vitest/pretty-format':
         specifier: 5.1.2
@@ -1240,10 +1240,10 @@ importers:
   packages/vitest:
     dependencies:
       '@gtkx/config':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../config
       '@gtkx/utils':
-        specifier: workspace:^
+        specifier: workspace:*
         version: link:../utils
       '@homebridge/dbus-native':
         specifier: ^0.7.9

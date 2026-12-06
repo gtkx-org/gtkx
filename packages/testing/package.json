@@ -59,12 +59,12 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
-        "@gtkx/utils": "workspace:^",
+        "@gtkx/utils": "workspace:*",
         "@vitest/pretty-format": "5.1.2"
     },
     "peerDependencies": {
-        "@gtkx/react": "workspace:^",
-        "@gtkx/runtime": "workspace:^",
+        "@gtkx/react": "workspace:*",
+        "@gtkx/runtime": "workspace:*",
         "@types/react": "^19.3",
         "react": "^19.3",
         "vitest": ">=5"

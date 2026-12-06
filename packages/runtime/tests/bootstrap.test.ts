@@ -1,5 +1,8 @@
 import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { cpSync, mkdtempDisposableSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, test, vi } from "vitest";
 
@@ -33,4 +36,15 @@ test("importing the runtime again after vi.resetModules() throws", async () => {
     vi.resetModules();
 
     await expect(import("@gtkx/runtime")).rejects.toThrow();
+});
+
+test("importing a second copy of the runtime names both copies", async () => {
+    const original = fileURLToPath(new URL("..", import.meta.url));
+    using copy = mkdtempDisposableSync(join(tmpdir(), "gtkx-runtime-copy-"));
+    cpSync(join(original, "src"), join(copy.path, "src"), { recursive: true });
+    cpSync(join(original, "package.json"), join(copy.path, "package.json"));
+    const imported = import(pathToFileURL(join(copy.path, "src/index.ts")).href);
+
+    await expect(imported).rejects.toThrow(copy.path);
+    await expect(imported).rejects.toThrow(original.slice(0, -1));
 });

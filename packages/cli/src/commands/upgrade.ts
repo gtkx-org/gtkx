@@ -2,6 +2,7 @@ import { errorMessage, info } from "@gtkx/utils";
 import { defineCommand } from "citty";
 import { writeReleaseAgeExemptions } from "create-gtkx";
 import { relative } from "node:path";
+import { maxSatisfying } from "semver";
 import { cwdArg, resolveCwd } from "../internal/entry-arg.js";
 import {
     dedupeWorkspace,
@@ -11,7 +12,7 @@ import {
     resolveTargetVersion,
 } from "../upgrade/package-manager.js";
 import { snapshotUpgradeFiles } from "../upgrade/snapshot.js";
-import { excludingPeerRanges, planUpgrade, type UpgradePlan } from "../upgrade/specs.js";
+import { planUpgrade, type UpgradePlan } from "../upgrade/specs.js";
 import { installedGtkxPackages } from "../upgrade/version-skew.js";
 import { findWorkspace, type Workspace } from "../upgrade/workspace.js";
 import packageManifest from "../../package.json" with { type: "json" };
@@ -58,6 +59,33 @@ const installOrRestore = async (installer: Installer, restore: () => string[]): 
     }
 };
 
+/**
+ * Refuses an upgrade whose outcome is known before any file changes: a release older than an installed GTKX
+ * package, or a peer range the plan cannot move that excludes the release.
+ */
+const assertUpgradable = (workspace: Workspace, plan: UpgradePlan, version: string): void => {
+    const installed = workspace.members.flatMap(installedGtkxPackages).map((dependency) => dependency.version);
+    const newer = maxSatisfying(installed, `>${version}`, { includePrerelease: true });
+
+    if (newer !== null) {
+        throw new Error(
+            `GTKX ${version} is older than the installed ${newer}, and gtkx upgrade does not move a project ` +
+                "to an older release. To go back, restore package.json and the lockfile from version control.",
+        );
+    }
+
+    if (plan.excludingPeers.length > 0) {
+        const peers = plan.excludingPeers.map(
+            ({ file, name, spec }) => `${relative(workspace.root, file)} ${name} ${spec}`,
+        );
+
+        throw new Error(
+            `These GTKX peer dependency ranges do not accept ${version}: ${peers.join(", ")}. ` +
+                `Change them to accept ${version}.`,
+        );
+    }
+};
+
 const assertInstalledVersion = (workspace: Workspace, version: string): void => {
     const stale = [
         ...new Set(
@@ -75,15 +103,6 @@ const assertInstalledVersion = (workspace: Workspace, version: string): void => 
                 `resolutions or a range that also accepts newer releases. Set it to ${version} and install again.`,
         );
     }
-
-    const peers = excludingPeerRanges(workspace, version);
-
-    if (peers.length > 0) {
-        throw new Error(
-            `These GTKX peer dependency ranges do not accept ${version}: ${peers.join(", ")}. ` +
-                `Change them to accept ${version}.`,
-        );
-    }
 };
 
 const upgrade = defineCommand({
@@ -95,8 +114,9 @@ const upgrade = defineCommand({
         version: {
             type: "positional",
             description:
-                "Version or dist-tag to move to (default: the newest release on the project's dist-tag; on a " +
-                "prerelease, the stable release once it is newer than the newest prerelease on that dist-tag)",
+                "Version or dist-tag to move to, no older than the installed release (default: the newest " +
+                "release on the project's dist-tag; on a prerelease, the stable release once it is newer than " +
+                "the newest prerelease on that dist-tag)",
             required: false,
         },
         ...cwdArg,
@@ -106,6 +126,7 @@ const upgrade = defineCommand({
         const installer = await detectInstaller(workspace.root);
         const version = await resolveTargetVersion(installer, args.version, packageManifest.version);
         const plan = planUpgrade(workspace, version);
+        assertUpgradable(workspace, plan, version);
         info(`upgrade: moving GTKX packages to ${version}`);
         report(workspace.root, plan);
         const snapshot = snapshotUpgradeFiles(workspace);

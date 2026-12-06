@@ -50,7 +50,7 @@
         "@react-navigation/routers": "^7.6.6"
     },
     "peerDependencies": {
-        "@gtkx/react": "workspace:^",
+        "@gtkx/react": "workspace:*",
         "@react-navigation/core": "^7.22",
         "@types/react": "^19.3",
         "react": "^19.3"
