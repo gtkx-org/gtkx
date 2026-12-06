@@ -1,4 +1,5 @@
 import { alloc, getHandle, read, setHandle, t, write } from "@gtkx/runtime";
+import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("fixed and strided fields share the same bounded native storage", () => {
@@ -34,17 +35,17 @@ test("repeated field reads and writes leave no native memory behind", () => {
 
 test("string fields preserve Unicode, replacement, null and failed writes", () => {
     const storage = alloc(8);
-    const field = t.field(t.string(), 0);
+    const string = t.string();
 
-    expect(field.read(storage)).toBeNull();
-    field.write(storage, "\u{FEFF}café");
-    expect(field.read(storage)).toBe("\u{FEFF}café");
-    expect(() => field.write(storage, "a\0b")).toThrow();
-    expect(field.read(storage)).toBe("\u{FEFF}café");
-    field.write(storage, "");
-    expect(field.read(storage)).toBe("");
-    field.write(storage, null);
-    expect(field.read(storage)).toBeNull();
+    expect(readPointerField(storage, string, 0)).toBeNull();
+    writePointerField(storage, string, 0, "\u{FEFF}café");
+    expect(readPointerField(storage, string, 0)).toBe("\u{FEFF}café");
+    expect(() => writePointerField(storage, string, 0, "a\0b")).toThrow();
+    expect(readPointerField(storage, string, 0)).toBe("\u{FEFF}café");
+    writePointerField(storage, string, 0, "");
+    expect(readPointerField(storage, string, 0)).toBe("");
+    writePointerField(storage, string, 0, null);
+    expect(readPointerField(storage, string, 0)).toBeNull();
 });
 
 test("wrappers retain their assigned handle across field operations", () => {

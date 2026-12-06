@@ -1,4 +1,5 @@
 import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle, write } from "@gtkx/runtime";
+import { readPointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test.each([false, true])("callbacks sort native storage with user data set to %s", (hasUserData) => {
@@ -199,7 +200,7 @@ test.each([false, true])(
             (_source: unknown, completed: AsyncResult) => {
                 const error: { value: ExternalObject<Handle> | null } = { value: null };
                 if (propagate(getHandle(completed), error) && error.value !== null) {
-                    messages.push(read(error.value, t.string(), 8));
+                    messages.push(readPointerField(error.value, t.string(), 8));
                 }
             },
             quark("gtkx-runtime-variadic-callback"),
