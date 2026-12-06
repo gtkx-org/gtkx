@@ -1,4 +1,5 @@
-import { type ExternalObject, getHandle, type Handle, read, t, wrapHandle } from "@gtkx/runtime";
+import { type ExternalObject, getHandle, type Handle, t, wrapHandle } from "@gtkx/runtime";
+import { readCountedArray } from "@gtkx/runtime/internal";
 import type { PathData, Point } from "./types.js";
 import { PathDataType, type Status } from "./enums.js";
 import { checkStatus } from "./status.js";
@@ -11,7 +12,6 @@ const DATA_OFFSET = 8;
 const NUM_DATA_OFFSET = 16;
 const DOUBLE = t.fieldAt(t.float64);
 const INT = t.fieldAt(t.int32);
-const NUM_DATA = t.field(t.int32, NUM_DATA_OFFSET);
 
 const readPoint = (data: PathBuffer, base: number): Point => ({
     x: DOUBLE.read(data, base) as number,
@@ -40,17 +40,11 @@ const segmentReaders: Record<PathDataType, SegmentReader> = {
 
 const parsePath = (pathHandle: PathBuffer): PathData[] => {
     checkStatus(INT.read(pathHandle, 0) as Status, "path");
-    const numData = NUM_DATA.read(pathHandle) as number;
-
-    if (numData === 0) {
-        return [];
-    }
-
-    const data = read(pathHandle, t.struct("borrowed", { size: numData * ELEMENT_SIZE }), DATA_OFFSET) as PathBuffer;
+    const { length, data } = readCountedArray(pathHandle, DATA_OFFSET, NUM_DATA_OFFSET, ELEMENT_SIZE);
     const segments: PathData[] = [];
     let index = 0;
 
-    while (index < numData) {
+    while (index < length) {
         const base = index * ELEMENT_SIZE;
         const reader = segmentReaders[INT.read(data, base) as PathDataType];
         segments.push(reader(data, base));

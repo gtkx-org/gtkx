@@ -95,5 +95,11 @@ export {
 export { initializeWrapper } from "./wrapper-brand.js";
 export { onTerminationSignal } from "./exit-hook.js";
 export { keepAlive } from "./keep-alive.js";
-export { deferFinalization, releaseHandle, reportExternalMemory, setWrapperBorrow } from "./native.js";
+export {
+    deferFinalization,
+    readCountedArray,
+    releaseHandle,
+    reportExternalMemory,
+    setWrapperBorrow,
+} from "./native.js";
 export { resolveFunction } from "./native-bindings.js";
