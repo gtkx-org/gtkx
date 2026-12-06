@@ -49,10 +49,6 @@ function createAxis(x: number, y: number, z: number): Graphene.Vec3 {
     return axis;
 }
 
-function chainTransform(current: Gsk.Transform, next: Gsk.Transform | null): Gsk.Transform {
-    return next ?? current;
-}
-
 function createFaceTransform(face: CubeFace): Gsk.Transform {
     const w = FACE_SIZE / 2;
     const h = FACE_SIZE / 2;
@@ -66,18 +62,16 @@ function createFaceTransform(face: CubeFace): Gsk.Transform {
     forwardOffset.init(0, 0, d);
     const centeringOffset = new Graphene.Point3D();
     centeringOffset.init(-w, -h, 0);
-    let t = Gsk.Transform.new();
-    t = chainTransform(t, t.translate(centerPoint));
-    t = t.perspective(p);
-    t = chainTransform(t, t.rotate3d(-30, AXIS_X));
-    t = chainTransform(t, t.rotate3d(135, AXIS_Y));
-    t = chainTransform(t, t.translate3d(depthAdjust));
-    t = chainTransform(t, t.rotate3d(face.rotateX, AXIS_X));
-    t = chainTransform(t, t.rotate3d(face.rotateY, AXIS_Y));
-    t = chainTransform(t, t.translate3d(forwardOffset));
-    t = chainTransform(t, t.translate3d(centeringOffset));
-
-    return t;
+    return Gsk.Transform.new()
+        .translate(centerPoint)
+        .perspective(p)
+        .rotate3d(-30, AXIS_X)
+        .rotate3d(135, AXIS_Y)
+        .translate3d(depthAdjust)
+        .rotate3d(face.rotateX, AXIS_X)
+        .rotate3d(face.rotateY, AXIS_Y)
+        .translate3d(forwardOffset)
+        .translate3d(centeringOffset);
 }
 
 function FixedDemo() {

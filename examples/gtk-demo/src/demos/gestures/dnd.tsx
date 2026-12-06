@@ -242,12 +242,7 @@ function createRotationTransform(item: CanvasItem): Gsk.Transform | undefined {
     center.init(item.width / 2, item.height / 2);
     const offset = new Graphene.Point();
     offset.init(-item.width / 2, -item.height / 2);
-    let t: Gsk.Transform | undefined = Gsk.Transform.new();
-    t = t.translate(center) ?? undefined;
-    t = t?.rotate(angle) ?? undefined;
-    t = t?.translate(offset) ?? undefined;
-
-    return t;
+    return Gsk.Transform.new().translate(center).rotate(angle).translate(offset);
 }
 
 const createContentProvider = (itemId: string) => Gdk.ContentProvider.newForValue(itemId);

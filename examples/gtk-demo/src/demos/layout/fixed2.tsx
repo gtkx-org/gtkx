@@ -30,11 +30,7 @@ const fixed2Demo: Demo = {
     windowTitle: "Fixed Layout ‐ Transformations",
 };
 
-function orUndefined(transform: Gsk.Transform | null | undefined): Gsk.Transform | undefined {
-    return transform ?? undefined;
-}
-
-function computeFixedTransform(duration: number, label: Gtk.Label, fixed: Gtk.Fixed): Gsk.Transform | undefined {
+function computeFixedTransform(duration: number, label: Gtk.Label, fixed: Gtk.Fixed): Gsk.Transform {
     const angle = duration * 90;
     const scale = 2 + Math.sin(duration * Math.PI);
     const labelWidth = label.getWidth();
@@ -45,13 +41,7 @@ function computeFixedTransform(duration: number, label: Gtk.Label, fixed: Gtk.Fi
     centerPoint.init(containerWidth / 2, containerHeight / 2);
     const offsetPoint = new Graphene.Point();
     offsetPoint.init(-labelWidth / 2, -labelHeight / 2);
-    let t: Gsk.Transform | undefined = Gsk.Transform.new();
-    t = orUndefined(t.translate(centerPoint));
-    t = orUndefined(t?.rotate(angle));
-    t = orUndefined(t?.scale(scale, scale));
-    t = orUndefined(t?.translate(offsetPoint));
-
-    return t;
+    return Gsk.Transform.new().translate(centerPoint).rotate(angle).scale(scale, scale).translate(offsetPoint);
 }
 
 function updateFixedTransform(refs: FixedTransformRefs, frameClock: Gdk.FrameClock) {
@@ -65,8 +55,7 @@ function updateFixedTransform(refs: FixedTransformRefs, frameClock: Gdk.FrameClo
     const now = Number(frameClock.getFrameTime());
     refs.startTimeRef.current ??= now;
     const duration = (now - refs.startTimeRef.current) / 1_000_000;
-    const transform = computeFixedTransform(duration, label, fixed) ?? null;
-    fixed.setChildTransform(label, transform);
+    fixed.setChildTransform(label, computeFixedTransform(duration, label, fixed));
 }
 
 function Fixed2Demo() {
