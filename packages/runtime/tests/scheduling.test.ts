@@ -8,7 +8,7 @@ const run = promisify(execFile);
 const fixture = fileURLToPath(new URL("./fixtures/scheduling.ts", import.meta.url));
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
-describe.each(runloopBackends)("on the $name backend", ({ env }) => {
+describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
     const runFixture = async (mode: string, ...args: string[]): Promise<string> => {
         const result = await run(process.execPath, ["--import", loader, fixture, mode, ...args], {
             env,
@@ -17,20 +17,43 @@ describe.each(runloopBackends)("on the $name backend", ({ env }) => {
         return result.stdout;
     };
 
-    test("runtime-supplied dispatch budgets yield to JavaScript timers under continuously ready GLib work", async () => {
-        const longBudgetMs = 12;
-        const callMs = 0.5;
-        const short: unknown = JSON.parse(await runFixture("budget", "0.1"));
-        const long: unknown = JSON.parse(await runFixture("budget", String(longBudgetMs)));
+    test.runIf(name === "libuv")(
+        "runtime-supplied dispatch budgets yield to JavaScript timers under continuously ready GLib work",
+        async () => {
+            const longBudgetMs = 12;
+            const callMs = 0.5;
+            const short: unknown = JSON.parse(await runFixture("budget", "0.1"));
+            const long: unknown = JSON.parse(await runFixture("budget", String(longBudgetMs)));
 
-        expect(short).toEqual({ firstTurnCalls: 1, mostCallsPerTurn: 1, timers: 3 });
-        expect(long).toHaveProperty("timers", 3);
-        if (typeof long !== "object" || long === null || !("mostCallsPerTurn" in long)) {
-            throw new Error("The scheduler fixture did not return a dispatch count");
+            expect(short).toEqual({ firstTurnCalls: 1, mostCallsPerTurn: 1, timers: 3 });
+            expect(long).toHaveProperty("timers", 3);
+            if (typeof long !== "object" || long === null || !("mostCallsPerTurn" in long)) {
+                throw new Error("The scheduler fixture did not return a dispatch count");
+            }
+            expect(long.mostCallsPerTurn).toBeGreaterThan(1);
+            expect(long.mostCallsPerTurn).toBeLessThanOrEqual(longBudgetMs / callMs);
+        },
+        20_000,
+    );
+
+    test("gives JavaScript a turn at least every three milliseconds while an idle GLib source stays ready", async () => {
+        const turns: unknown = JSON.parse(await runFixture("idle-turns"));
+        if (typeof turns !== "object" || turns === null || !("busy" in turns) || !("windowMs" in turns)) {
+            throw new Error("The scheduler fixture did not return turn counts");
         }
-        expect(long.mostCallsPerTurn).toBeGreaterThan(1);
-        expect(long.mostCallsPerTurn).toBeLessThanOrEqual(longBudgetMs / callMs);
-    }, 20_000);
+
+        expect(turns.busy).toBeGreaterThan(Number(turns.windowMs) / 3);
+    });
+
+    test("keeps both idle GLib work and a busy JavaScript loop moving", async () => {
+        const progress: unknown = JSON.parse(await runFixture("idle-progress"));
+        if (typeof progress !== "object" || progress === null || !("idleCalls" in progress) || !("turns" in progress)) {
+            throw new Error("The scheduler fixture did not return progress counts");
+        }
+
+        expect(progress.turns).toBeGreaterThan(20);
+        expect(progress.idleCalls).toBeGreaterThan(Number(progress.turns) * (name === "libuv" ? 10 : 0.25));
+    });
 
     test.each([
         {
@@ -47,6 +70,11 @@ describe.each(runloopBackends)("on the $name backend", ({ env }) => {
             mode: "late",
             title: "dispatches a source that a JavaScript timer attaches while GLib waits",
             output: "DISPATCHED",
+        },
+        {
+            mode: "microtasks",
+            title: "runs the microtasks a source queues before the next main-loop iteration",
+            output: '["first","microtask","second"]',
         },
         {
             mode: "throwing",

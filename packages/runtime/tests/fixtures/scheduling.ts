@@ -156,6 +156,73 @@ const runLate = async (): Promise<void> => {
     process.stdout.write("DISPATCHED");
 };
 
+const runIdleTurns = async (): Promise<void> => {
+    const { idle, remove, quit } = await runtime();
+    const windowMs = 300;
+    const countTurns = async (): Promise<number> => {
+        let turns = 0;
+        let counting = true;
+        const turn = (): void => {
+            turns += 1;
+            if (counting) setImmediate(turn);
+        };
+        setImmediate(turn);
+        await new Promise((resolve) => setTimeout(resolve, windowMs));
+        counting = false;
+        return turns;
+    };
+    const source = idle(200, () => true);
+    const busy = await countTurns();
+    assert.equal(remove(source), true);
+    quit();
+    process.stdout.write(JSON.stringify({ busy, windowMs }));
+};
+
+const runIdleProgress = async (): Promise<void> => {
+    const { idle, remove, quit } = await runtime();
+    let idleCalls = 0;
+    let turns = 0;
+    let running = true;
+    const source = idle(200, () => {
+        idleCalls += 1;
+        return true;
+    });
+    const turn = (): void => {
+        turns += 1;
+        let now = performance.now();
+        const end = now + 2;
+        while (now < end) {
+            now = performance.now();
+        }
+        if (running) setImmediate(turn);
+    };
+    setImmediate(turn);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    running = false;
+    assert.equal(remove(source), true);
+    quit();
+    process.stdout.write(JSON.stringify({ idleCalls, turns }));
+};
+
+const runMicrotasks = async (): Promise<void> => {
+    const { idle, quit } = await runtime();
+    const events: string[] = [];
+    const done = completion();
+    idle(-100, () => {
+        events.push("first");
+        queueMicrotask(() => events.push("microtask"));
+        return false;
+    });
+    idle(0, () => {
+        events.push("second");
+        done.resolve();
+        return false;
+    });
+    await done.promise;
+    quit();
+    process.stdout.write(JSON.stringify(events));
+};
+
 const runThrowing = async (): Promise<void> => {
     const { idle, quit } = await runtime();
     const errors: string[] = [];
@@ -295,8 +362,7 @@ const runDescriptors = async (): Promise<void> => {
         return true;
     });
     await unwatchable.promise;
-    await nextTurn();
-    assert(unwatchableCalls > 1);
+    await waitUntil(() => unwatchableCalls > 1);
     assert.equal(remove(unwatchableSource), true);
     events.push("unwatchable");
     closeSync(regularFile);
@@ -363,6 +429,12 @@ if (mode === "budget") {
     await runTimeout();
 } else if (mode === "late") {
     await runLate();
+} else if (mode === "idle-turns") {
+    await runIdleTurns();
+} else if (mode === "idle-progress") {
+    await runIdleProgress();
+} else if (mode === "microtasks") {
+    await runMicrotasks();
 } else if (mode === "throwing") {
     await runThrowing();
 } else if (mode === "quit") {
