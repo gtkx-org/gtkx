@@ -1,6 +1,7 @@
 import type { I18nFormatModule, TOptions } from "i18next";
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
+import { namespaceDomains, translationDomain } from "virtual:gtkx-config";
 import { GETTEXT_RESOURCE_KEY, gettextBackend, type GettextCatalog, isGettextCatalog } from "./backend.js";
 import { locale } from "./locale.js";
 
@@ -123,6 +124,6 @@ void i18next.init({
     contextSeparator: "\u{4}",
     keySeparator: ".",
     lng: locale,
-    ns: ["translation"],
+    ns: [...new Set(["translation", translationDomain, ...Object.keys(namespaceDomains)])],
     nsSeparator: false,
 });

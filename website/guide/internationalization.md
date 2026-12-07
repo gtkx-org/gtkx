@@ -45,9 +45,9 @@ GTKX creates the template `po/<applicationId>.pot`, a PO file for each listed lo
 
 Run codegen again after changing messages. It updates the template and merges the changes into the catalogs. Review fuzzy entries before release; removed messages remain as obsolete entries.
 
-When `msginit` has no plural rule for a locale, such as `ar` or `zh_CN`, its catalog starts with a placeholder `Plural-Forms` header. Replace it before translating plural messages.
+Every catalog gets the `Plural-Forms` header that `msginit` writes for its locale, including a catalog that lacked one, before any plural message reaches it. When `msginit` has no plural rule for a locale, such as `ar` or `zh_CN`, the header is a placeholder. Replace it before translating plural messages.
 
-Messages come from the `src` directory, or the project root without one, and from the workspace packages the application uses from source, as described in [Workspace sources](/guide/workspaces#workspace-sources). Messages of packages installed from a registry are not extracted.
+Messages come from the `src` directory, or the project root without one, and from the workspace packages the application uses from source, as described in [Workspace sources](/guide/workspaces#workspace-sources). Messages of packages installed from a registry are not extracted: such a package translates its text with [its own catalogs](#translate-a-component-library).
 
 ## Plurals and context
 
@@ -118,7 +118,7 @@ Import `useTranslation` and `Trans` from `@gtkx/i18n`, not `react-i18next`. Impo
     <figcaption>The same component under a French locale, with a catalog that translates the message as <code v-pre>Bonjour, {{name}} !</code>.</figcaption>
 </figure>
 
-See [react-i18next's documentation](https://react.i18next.com/latest/usetranslation-hook) for its React APIs and [i18next's formatting guide](https://www.i18next.com/translation-function/formatting) for interpolation and formatting. GTKX supplies the catalog integration; gettext still uses one process-wide application domain.
+See [react-i18next's documentation](https://react.i18next.com/latest/usetranslation-hook) for its React APIs and [i18next's formatting guide](https://www.i18next.com/translation-function/formatting) for interpolation and formatting. GTKX supplies the catalog integration: the default namespace uses the application's domain, and the namespace of a [component library's domain](#translate-a-component-library) uses that library's catalogs.
 
 ## Keep messages extractable
 
@@ -188,6 +188,40 @@ gtkx build && vitest run --config vitest.i18n.config.ts
 ```
 
 The locale must be installed: `locale -a` lists it, and on Fedora 44 French comes with `glibc-langpack-fr`.
+
+## Translate a component library
+
+A [component library](/guide/workspaces#component-libraries) translates its own text with its own catalogs. Declare its gettext domain in `package.json`, publish its `po` directory, and list `@gtkx/i18n` as a peer dependency:
+
+```json [package.json]
+{
+    "name": "example-charts",
+    "files": ["dist", "po"],
+    "gtkx": { "translationDomain": "example-charts" },
+    "peerDependencies": { "@gtkx/i18n": "^2.2.0" }
+}
+```
+
+In the library, `po/` works as in an application: `gtkx codegen` writes the template `po/example-charts.pot` and updates the catalogs `po/LINGUAS` lists. Name the domain as the namespace of every message, because in an application the default namespace is the application's domain:
+
+```tsx
+const { t } = useTranslation("example-charts");
+
+<GtkLabel label={t("No data")} />;
+```
+
+Outside a component, pass the namespace as an option: `t("No data", { ns: "example-charts" })`.
+
+An application that installs the library, from a registry or from its workspace, compiles the library's catalogs with its own in `gtkx dev`, `gtkx build` and `gtkx deploy`, as the domain `<applicationId>.example-charts`, so the packages of two applications never install the same catalog file. The application needs its own `po/` for that, and its catalogs leave out the messages of the library's namespace. When two packages declare the same domain, or a package declares the application's own, GTKX warns and leaves the later package's catalogs out.
+
+GLib translates only into a language the application has a catalog for. A message the library has no translation for shows its source text.
+
+To test the library's translations, compile its catalogs and give the directory to the [Vitest plugin](#test-translations) as `localeDir`:
+
+```bash
+mkdir -p tests/locale/fr/LC_MESSAGES
+msgfmt --output-file tests/locale/fr/LC_MESSAGES/example-charts.mo po/fr.po
+```
 
 ## Text direction
 

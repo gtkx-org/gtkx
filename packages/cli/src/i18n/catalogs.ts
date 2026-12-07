@@ -1,9 +1,12 @@
-import { isPathInside } from "@gtkx/utils";
+import { declaredTranslationDomain } from "@gtkx/config/internal";
+import { isPathInside, warn } from "@gtkx/utils";
 import { type GetTextTranslationRecord, po } from "gettext-parser";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { readPackageManifest } from "../deploy/settings/package-manifest.js";
+import { libraryPackages } from "../internal/linked-packages.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
 import { runCliTool } from "../internal/run-cli-tool.js";
 import { projectSourceDirs, sourcePackageRoots } from "../internal/source-imports.js";
@@ -14,9 +17,16 @@ type Catalog = {
     path: string;
 };
 
+type LibraryCatalogs = {
+    catalogs: Catalog[];
+    domain: string;
+    namespace: string;
+};
+
 type CatalogProject = {
     catalogs: Catalog[];
     domain: string;
+    libraries: LibraryCatalogs[];
     linguasPath: string;
     locales: string[];
     packages: string[];
@@ -42,6 +52,7 @@ type WrittenCatalog = {
 const PO_DIRNAME = "po";
 const LOCALE_DIRNAME = "locale";
 const LINGUAS_FILENAME = "LINGUAS";
+const DEFAULT_NAMESPACE = "translation";
 const LOCALE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.@+-]*$/;
 const DOMAIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const MODE_MASK = 0o7777;
@@ -87,6 +98,61 @@ const hasI18nRuntime = (root: string): boolean => {
     }
 };
 
+const catalogsIn = (poDir: string): Catalog[] => {
+    const linguasPath = join(poDir, LINGUAS_FILENAME);
+    requireFile(linguasPath);
+
+    return parseLocales(linguasPath).map((locale) => ({ locale, path: join(poDir, `${locale}.po`) }));
+};
+
+const packageLabel = (directory: string): string => {
+    const { name, version } = readPackageManifest(directory);
+
+    return name === null ? directory : `${name}@${version ?? ""}`;
+};
+
+const warnings: Set<string> = new Set();
+
+const warnOnce = (message: string): void => {
+    if (!warnings.has(message)) {
+        warnings.add(message);
+        warn(message);
+    }
+};
+
+const libraryCatalogs = (root: string, domain: string): LibraryCatalogs[] => {
+    const owners: Map<string, string> = new Map([DEFAULT_NAMESPACE, domain].map((reserved) => [reserved, root]));
+
+    return libraryPackages(root).flatMap((directory) => {
+        const library = declaredTranslationDomain(directory);
+
+        if (library === null) {
+            return [];
+        }
+
+        if (!DOMAIN_PATTERN.test(library)) {
+            throw new Error(`Invalid translation domain in ${join(directory, "package.json")}: ${library}`);
+        }
+
+        const owner = owners.get(library);
+
+        if (owner !== undefined) {
+            warnOnce(
+                `${packageLabel(directory)} declares the translation domain ${library}, which ${packageLabel(owner)} ` +
+                    "already uses; its catalogs are left out",
+            );
+
+            return [];
+        }
+
+        owners.set(library, directory);
+
+        return [
+            { catalogs: catalogsIn(join(directory, PO_DIRNAME)), domain: `${domain}.${library}`, namespace: library },
+        ];
+    });
+};
+
 const resolveCatalogProject = (root: string, domain: string): CatalogProject | null => {
     const projectRoot = resolve(root);
     const poDir = join(projectRoot, PO_DIRNAME);
@@ -103,17 +169,15 @@ const resolveCatalogProject = (root: string, domain: string): CatalogProject | n
         throw new Error(`Invalid translation domain: ${domain}`);
     }
 
-    const linguasPath = join(poDir, LINGUAS_FILENAME);
-    requireFile(linguasPath);
-    const locales = parseLocales(linguasPath);
-    const catalogs = locales.map((locale) => ({ locale, path: join(poDir, `${locale}.po`) }));
+    const catalogs = catalogsIn(poDir);
     const packages = sourcePackageRoots(projectRoot);
 
     return {
         catalogs,
         domain,
-        linguasPath,
-        locales,
+        libraries: libraryCatalogs(projectRoot, domain),
+        linguasPath: join(poDir, LINGUAS_FILENAME),
+        locales: catalogs.map((catalog) => catalog.locale),
         packages,
         poDir,
         poFiles: catalogs.map((catalog) => catalog.path),
@@ -122,6 +186,9 @@ const resolveCatalogProject = (root: string, domain: string): CatalogProject | n
         template: join(poDir, `${domain}.pot`),
     };
 };
+
+const namespaceDomains = (project: CatalogProject | null): Record<string, string> =>
+    Object.fromEntries(project?.libraries.map(({ domain, namespace }): [string, string] => [namespace, domain]) ?? []);
 
 const hasTranslatedPlural = (translations: GetTextTranslationRecord): boolean =>
     Object.values(translations).some((context) =>
@@ -138,25 +205,30 @@ const catalogChecks = (path: string): string[] => {
     return isAwaitingPluralRule ? CHECKS_WITHOUT_PLURAL_RULE : STRICT_CHECKS;
 };
 
+const compileCatalog = (catalog: Catalog, domain: string, localeDir: string): string => {
+    const output = join(localeDir, catalog.locale, "LC_MESSAGES", `${domain}.mo`);
+    mkdirSync(dirname(output), { recursive: true });
+
+    runCliTool({
+        tool: "msgfmt",
+        args: [...catalogChecks(catalog.path), "--output-file", output, catalog.path],
+        target: catalog.path,
+    });
+
+    return output;
+};
+
 const compileCatalogs = (project: CatalogProject, outputDir: string): string[] => {
     const localeDir = resolve(outputDir);
+    const sources = [project, ...project.libraries].flatMap(({ catalogs, domain }) =>
+        catalogs.map((catalog) => ({ catalog, domain })),
+    );
 
-    for (const catalog of project.catalogs) {
+    for (const { catalog } of sources) {
         requireFile(catalog.path);
     }
 
-    return project.catalogs.map((catalog) => {
-        const output = join(localeDir, catalog.locale, "LC_MESSAGES", `${project.domain}.mo`);
-        mkdirSync(dirname(output), { recursive: true });
-
-        runCliTool({
-            tool: "msgfmt",
-            args: [...catalogChecks(catalog.path), "--output-file", output, catalog.path],
-            target: catalog.path,
-        });
-
-        return output;
-    });
+    return sources.map(({ catalog, domain }) => compileCatalog(catalog, domain, localeDir));
 };
 
 const initializeCatalog = (catalog: Catalog, template: string, output: string): void => {
@@ -174,26 +246,64 @@ const initializeCatalog = (catalog: Catalog, template: string, output: string): 
     });
 };
 
-const mergeCatalog = (catalog: Catalog, template: string, output: string): void => {
+const initializationTemplate = (template: string, stagingDir: string): string => {
+    const catalog = po.parse(readFileSync(template));
+    const output = join(stagingDir, "msginit.pot");
+    writeFileSync(
+        output,
+        po.compile(
+            { ...catalog, headers: { ...catalog.headers, "Plural-Forms": PLURAL_FORMS_PLACEHOLDER } },
+            { foldLength: 0 },
+        ),
+    );
+
+    return output;
+};
+
+const withPluralForms = (catalog: Catalog, initialization: string, output: string): string => {
+    const existing = po.parse(readFileSync(catalog.path));
+
+    if (existing.headers["Plural-Forms"] !== undefined) {
+        return catalog.path;
+    }
+
+    initializeCatalog(catalog, initialization, output);
+    const pluralForms = po.parse(readFileSync(output)).headers["Plural-Forms"] ?? PLURAL_FORMS_PLACEHOLDER;
+    writeFileSync(
+        output,
+        po.compile({ ...existing, headers: { ...existing.headers, "Plural-Forms": pluralForms } }, { foldLength: 0 }),
+    );
+
+    return output;
+};
+
+const mergeCatalog = (catalog: Catalog, template: string, initialization: string, output: string): void => {
     requireFile(catalog.path);
+    const source = withPluralForms(catalog, initialization, `${output}.source`);
 
     runCliTool({
         tool: "msgmerge",
-        args: ["--quiet", "--no-wrap", "--force-po", `--output-file=${output}`, catalog.path, template],
+        args: ["--quiet", "--no-wrap", "--force-po", `--output-file=${output}`, source, template],
         target: catalog.path,
     });
 
     chmodSync(output, statSync(catalog.path).mode & MODE_MASK);
 };
 
-const prepareCatalog = (catalog: Catalog, index: number, template: string, stagingDir: string): PreparedCatalog => {
+const prepareCatalog = (
+    catalog: Catalog,
+    index: number,
+    template: string,
+    initialization: string,
+    stagingDir: string,
+): PreparedCatalog => {
     const output = join(stagingDir, `${String(index)}.po`);
     const isExisting = existsSync(catalog.path);
 
     if (isExisting) {
-        mergeCatalog(catalog, template, output);
+        mergeCatalog(catalog, template, initialization, output);
     } else {
-        initializeCatalog(catalog, template, output);
+        initializeCatalog(catalog, initialization, output);
     }
 
     const content = readFileSync(output);
@@ -219,8 +329,9 @@ const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {
 
     requireFile(project.template);
     using stagingDir = createStagingDirectory(project.root, "catalog-");
+    const initialization = initializationTemplate(project.template, stagingDir.path);
     const merged = project.catalogs.map((catalog, index) =>
-        prepareCatalog(catalog, index, project.template, stagingDir.path),
+        prepareCatalog(catalog, index, project.template, initialization, stagingDir.path),
     );
 
     return merged.filter((catalog) => catalog.isChanged).map(replaceCatalog);
@@ -243,6 +354,7 @@ export {
     LOCALE_DIRNAME,
     compileCatalogs,
     isCatalogSource,
+    namespaceDomains,
     requiresCatalogInitialization,
     resolveCatalogProject,
     synchronizeCatalogs,

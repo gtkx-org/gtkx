@@ -548,6 +548,62 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
         ).resolves.toMatchObject({ stdout: "" });
     });
 
+    it("extracts the messages of a package's translation domain into its own catalogs, not the application's", async () => {
+        using project = createProject();
+        const app = join(project.root, "workspace/apps/recipes");
+        const charts = join(project.root, "workspace/packages/charts");
+        project.write(
+            "workspace/apps/recipes/package.json",
+            JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/charts": "*" } }),
+        );
+        project.write(
+            "workspace/apps/recipes/gtkx.config.ts",
+            'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
+        );
+        project.write("workspace/apps/recipes/po/LINGUAS", "");
+        project.write(
+            "workspace/apps/recipes/src/index.ts",
+            `${T_IMPORT}\nimport { chart } from "@studio/charts";\nexport const labels: string[] = [t("Recipes"), chart()];`,
+        );
+        project.write(
+            "workspace/packages/charts/package.json",
+            JSON.stringify({
+                name: "@studio/charts",
+                version: "0.1.0",
+                type: "module",
+                exports: "./src/index.ts",
+                gtkx: { translationDomain: "studio-charts" },
+                peerDependencies: { "@gtkx/i18n": "*" },
+            }),
+        );
+        project.write(
+            "workspace/packages/charts/gtkx.config.ts",
+            "export default { codegen: false, agents: { reference: false, rules: false } };",
+        );
+        project.write("workspace/packages/charts/po/LINGUAS", "fr\n");
+        project.write(
+            "workspace/packages/charts/src/index.ts",
+            `${T_IMPORT}
+import { useTranslation } from "@gtkx/i18n";
+export const chart = (): string => t("No data", { ns: "studio-charts" });
+export const close = (): string => t("Close");
+export const useLegend = (): string => {
+    const { t } = useTranslation("studio-charts");
+    return t("Legend");
+};`,
+        );
+        mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
+        symlinkSync("../../packages/charts", join(project.root, "workspace/node_modules/@studio/charts"), "dir");
+
+        await extract(app);
+        await extract(charts);
+
+        expect(readMessages(app).map((message) => message.msgid)).toEqual(["Close", "Recipes"]);
+        const chartMessages = po.parse(readFileSync(join(charts, "po/studio-charts.pot"))).translations[""] ?? {};
+        expect(Object.keys(chartMessages).filter((msgid) => msgid.length > 0)).toEqual(["No data", "Close", "Legend"]);
+        expect(po.parse(readFileSync(join(charts, "po/fr.po"))).headers.Language).toBe("fr");
+    });
+
     it("extracts imported hooks and components while ignoring shadowed bindings", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
@@ -671,6 +727,55 @@ function Local(t, Trans) {
             msgid_plural: "{{count}} installed",
             msgstr: ["", ""],
         });
+    });
+
+    it("gives a catalog created before the first plural message the placeholder plural rule", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "ar\n");
+        project.write("src/messages.ts", `${T_IMPORT}\nt("Inbox");`);
+
+        await extract(project.root);
+        project.write(
+            "src/messages.ts",
+            `${T_IMPORT}\nt("Inbox");\nt("{{count}} unread", { count, defaultValue_one: "{{count}} unread", defaultValue_other: "{{count}} unread" });`,
+        );
+        await extract(project.root);
+
+        const arabic = po.parse(readFileSync(join(project.root, "po/ar.po")));
+        expect(arabic.headers["Plural-Forms"]).toBe("nplurals=INTEGER; plural=EXPRESSION;");
+        expect(arabic.translations[""]?.["{{count}} unread"]?.msgid_plural).toBe("{{count}} unread");
+    });
+
+    it("adds the plural rule of its locale to an existing catalog without one before merging", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "ar\nit\n");
+        for (const locale of ["ar", "it"]) {
+            project.write(
+                `po/${locale}.po`,
+                `msgid ""\nmsgstr ""\n"Language: ${locale}\\n"\n"Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "Inbox"\nmsgstr "${locale}: Inbox"\n`,
+            );
+        }
+        project.write(
+            "src/messages.ts",
+            `${T_IMPORT}\nt("Inbox");\nt("{{count}} unread", { count, defaultValue_one: "{{count}} unread", defaultValue_other: "{{count}} unread" });`,
+        );
+
+        await extract(project.root);
+
+        const catalogs = ["ar", "it"].map((locale) => po.parse(readFileSync(join(project.root, `po/${locale}.po`))));
+        expect(catalogs.map((catalog) => catalog.headers["Plural-Forms"])).toEqual([
+            "nplurals=INTEGER; plural=EXPRESSION;",
+            "nplurals=2; plural=(n != 1);",
+        ]);
+        expect(catalogs.map((catalog) => catalog.translations[""]?.["Inbox"]?.msgstr)).toEqual([
+            ["ar: Inbox"],
+            ["it: Inbox"],
+        ]);
+        expect(() =>
+            execFileSync("msgfmt", ["--check", "--output-file=/dev/null", join(project.root, "po/it.po")], {
+                stdio: "pipe",
+            }),
+        ).not.toThrow();
     });
 
     it("keeps po to its tracked files while codegen updates the catalogs and after an interrupted run", async () => {

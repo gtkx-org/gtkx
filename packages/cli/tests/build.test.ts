@@ -629,6 +629,116 @@ describe("gtkx build", () => {
         });
 
         expect(JSON.parse(result.stdout)).toEqual(["url: helper ran", "path: helper ran", "beach.png"]);
+
+    it("compiles and binds the catalogs of installed and linked packages that declare a translation domain", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "Charts",
+                summary: "Shows a library's translations",
+                categories: ["Utility"],
+                description: ["An application whose chart libraries ship their own translations."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+            },
+        });
+        linkWorkspaceBindings(project.root);
+        project.write("LICENSE", "MIT License\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "example-charts": "1.0.0", "linked-charts": "*", "other-charts": "1.0.0" },
+            }),
+        );
+        project.write("po/LINGUAS", "fr\n");
+        project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+        const library = (directory: string, name: string, domain: string, translation: string) => {
+            project.write(
+                `${directory}/package.json`,
+                JSON.stringify({
+                    name,
+                    version: "1.0.0",
+                    type: "module",
+                    exports: "./index.js",
+                    gtkx: { translationDomain: domain },
+                    peerDependencies: { "@gtkx/i18n": "*" },
+                }),
+            );
+            project.write(`${directory}/po/LINGUAS`, "fr\n");
+            project.write(
+                `${directory}/po/fr.po`,
+                [
+                    'msgid ""',
+                    'msgstr ""',
+                    '"Language: fr\\n"',
+                    '"Content-Type: text/plain; charset=UTF-8\\n"',
+                    '"Plural-Forms: nplurals=2; plural=(n > 1);\\n"',
+                    "",
+                    'msgid "Chart of {{name}}"',
+                    `msgstr "${translation} {{name}}"`,
+                    "",
+                    'msgid "{{count}} point"',
+                    'msgid_plural "{{count}} points"',
+                    'msgstr[0] "{{count}} valeur"',
+                    'msgstr[1] "{{count}} valeurs"',
+                    "",
+                ].join("\n"),
+            );
+            project.write(
+                `${directory}/index.js`,
+                `import { t } from "@gtkx/i18n";
+                export const describe = (name, count) => [
+                    t("Chart of {{name}}", { ns: "${domain}", name }),
+                    t("{{count}} point", { ns: "${domain}", count, defaultValue_one: "{{count}} point", defaultValue_other: "{{count}} points" }),
+                ];`,
+            );
+        };
+        library("node_modules/example-charts", "example-charts", "example-charts", "Diagramme de");
+        library("node_modules/other-charts", "other-charts", "example-charts", "Graphique de");
+        library("packages/charts", "linked-charts", "linked-charts", "Courbe de");
+        symlinkSync("../packages/charts", join(project.root, "node_modules/linked-charts"), "dir");
+        project.write(
+            "src/index.ts",
+            `import { t } from "@gtkx/i18n";
+            import { describe } from "example-charts";
+            import { describe as describeLinked } from "linked-charts";
+            process.stdout.write(JSON.stringify([
+                t("Hello, {{name}}!", { name: "Ada" }),
+                ...describe("visits", 3),
+                ...describeLinked("signups", 1),
+            ]));`,
+        );
+        const run = async (bundle: string) => {
+            const { stdout } = await promisify(execFile)(process.execPath, [bundle], {
+                env: { ...process.env, LANG: "fr_FR.UTF-8", LC_ALL: "fr_FR.UTF-8", LANGUAGE: "fr" },
+                timeout: 30_000,
+            });
+            return stdout;
+        };
+        const translated = ["Bonjour, Ada !", "Diagramme de visits", "3 valeurs", "Courbe de signups", "1 valeur"];
+        const catalogs = [
+            "org.gtkx.example.example-charts.mo",
+            "org.gtkx.example.linked-charts.mo",
+            "org.gtkx.example.mo",
+        ];
+
+        const output = await invoke(["build", "--cwd", project.root]);
+        await invoke(["deploy", "--cwd", project.root, "--skip-build", "--print-manifests", "--target", "deb"]);
+
+        expect(JSON.parse(await run(join(project.root, "dist/bundle.mjs")))).toEqual(translated);
+        expect(readdirSync(join(project.root, "dist/locale/fr/LC_MESSAGES")).toSorted()).toEqual(catalogs);
+        expect(readFileSync(join(project.root, "po/org.gtkx.example.pot"), "utf8")).not.toContain("Chart of");
+        expect(output).toContain("other-charts@1.0.0");
+        expect(output).toContain("example-charts@1.0.0");
+        const stage = join(project.root, "build", process.arch, "stage");
+        expect(readdirSync(join(stage, "share/locale/fr/LC_MESSAGES")).toSorted()).toEqual(catalogs);
+        const [binary = ""] = readdirSync(join(stage, "lib"));
+        expect(JSON.parse(await run(join(stage, "lib", binary, "bundle.mjs")))).toEqual(translated);
     });
 
     it("warns once about a class a production bundle dropped, unless the app references it", async () => {
