@@ -980,5 +980,6 @@ export {
     renderByValueRecordDescriptor,
     renderParamDescriptor,
     renderCallbackType,
+    recordExpression,
     renderSelfDescriptor,
 };

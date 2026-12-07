@@ -102,6 +102,7 @@ type VfuncDescriptor = {
  * overrides each one.
  */
 type VfuncRegistry = Record<string, VfuncDescriptor>;
+type RecordDescriptor = Extract<Descriptor, { kind: "boxed" }>;
 type WrapperBinding = (handle: ExternalObject<Handle>, instance: object) => void;
 /**
  * Picks the wrapper class for one handle of a registered type, such as a subclass keyed on a tag the
@@ -150,7 +151,7 @@ const derivedClasses: WeakSet<AnyClass> = new WeakSet();
 const callScopedWrappers: WeakSet<object> = new WeakSet();
 const typeClassHandles: Map<bigint, ExternalObject<Handle>> = new Map();
 const wrapperClassResolvers: WeakMap<AnyClass, WrapperClassResolver> = new WeakMap();
-const recordSizes: WeakMap<AnyClass, number> = new WeakMap();
+const recordDescriptors: Map<bigint, RecordDescriptor> = new Map();
 const wrapperCollection = { isEnabled: false };
 
 function setClassType(cls: AnyClass, type: bigint): void {
@@ -207,42 +208,37 @@ function registerClassType(cls: AnyClass, type: bigint): void {
     setClassType(cls, type);
 }
 
+const isRecordDescriptor = (layout: VfuncRegistry | RecordDescriptor): layout is RecordDescriptor =>
+    layout.kind === "boxed";
+
 /**
- * Registers a wrapper class as the JS representation of a GType, optionally
- * installing a registry of virtual functions.
+ * Registers a wrapper class as the JS representation of a GType, with the layout its kind needs.
  * @param cls Wrapper class to associate with the type.
  * @param type GType the class wraps.
- * @param vfuncs Vtable slots the class exposes, so `registerClass` can bind the ones a subclass
- * overrides.
+ * @param layout For a class, the vtable slots it exposes, so `registerClass` can bind the ones a
+ * subclass overrides. For a boxed record, its descriptor, which decodes a value of the type converted
+ * from a `GValue` with the record's size.
  */
-function registerWrapperClass(cls: AnyClass, type: bigint, vfuncs?: VfuncRegistry): void {
+function registerWrapperClass(cls: AnyClass, type: bigint, layout?: VfuncRegistry | RecordDescriptor): void {
     registerClassType(cls, type);
 
     if (type !== TYPE_INVALID) {
         wrapperClasses.add(cls);
     }
 
-    if (vfuncs) {
-        registerVfuncRegistry(cls, vfuncs);
+    if (layout === undefined) {
+        return;
+    }
+
+    if (isRecordDescriptor(layout)) {
+        recordDescriptors.set(type, layout);
+    } else {
+        registerVfuncRegistry(cls, layout);
     }
 }
 
-/**
- * Records the byte size of a boxed record's native layout, so a value of its type converted from a `GValue` is
- * bounded by it, as a value decoded through a sized descriptor is.
- * @param cls Wrapper class of the record, registered through `registerWrapperClass`.
- * @param size The record's size in bytes.
- */
-function registerRecordSize(cls: AnyClass, size: number): void {
-    recordSizes.set(cls, size);
-}
-
-/** The byte size recorded for the wrapper class of `type`, or `undefined` when none is. */
-function getRecordSize(type: bigint): number | undefined {
-    const cls = classRegistry.get(type);
-
-    return cls === undefined ? undefined : recordSizes.get(cls);
-}
+/** The descriptor a boxed record's wrapper class was registered with for `type`, if any. */
+const getRecordDescriptor = (type: bigint): RecordDescriptor | undefined => recordDescriptors.get(type);
 
 /**
  * Registers a resolver for native subtypes sharing one GType, such as Cairo surface types.
@@ -845,13 +841,12 @@ export {
     getClassStructClass,
     getClassType,
     getInstanceType,
-    getRecordSize,
+    getRecordDescriptor,
     getTypeClassHandle,
     markDerivedClass,
     peekTypeClass,
     registerClassStruct,
     registerClassType,
-    registerRecordSize,
     registerWrapperClass,
     registerWrapperClassResolver,
     registerInterface,

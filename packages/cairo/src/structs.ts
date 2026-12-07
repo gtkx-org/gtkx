@@ -9,7 +9,6 @@ import {
     type StridedField,
     t,
 } from "@gtkx/runtime";
-import { registerRecordSize } from "@gtkx/runtime/internal";
 
 /** Initial field values for a `Rectangle`; a field left out or set to null keeps zero. */
 type RectangleConstructorProps = {
@@ -75,8 +74,7 @@ const writeInitial = (handle: ExternalObject<Handle>, field: StridedField, offse
 /** A rectangle with double-precision edges, as `copyClipRectangleList` and recording surfaces report. */
 class Rectangle {
     static {
-        registerWrapperClass(this, RECTANGLE_TYPE);
-        registerRecordSize(this, RECTANGLE_SIZE);
+        registerWrapperClass(this, RECTANGLE_TYPE, t.boxed("CairoRectangle", { size: RECTANGLE_SIZE }));
     }
 
     /** GType of `CairoRectangle`, the boxed type this struct is registered under. */
@@ -136,8 +134,7 @@ class Rectangle {
 /** A rectangle with integer edges, as Cairo regions use. */
 class RectangleInt {
     static {
-        registerWrapperClass(this, RECTANGLE_INT_TYPE);
-        registerRecordSize(this, RECTANGLE_INT_SIZE);
+        registerWrapperClass(this, RECTANGLE_INT_TYPE, t.boxed("CairoRectangleInt", { size: RECTANGLE_INT_SIZE }));
     }
 
     /** GType of `CairoRectangleInt`, the boxed type this struct is registered under. */
@@ -197,8 +194,7 @@ class RectangleInt {
 /** A `cairo_glyph_t`: one glyph index and where to draw it. */
 class Glyph {
     static {
-        registerWrapperClass(this, GLYPH_TYPE);
-        registerRecordSize(this, GLYPH_SIZE);
+        registerWrapperClass(this, GLYPH_TYPE, t.boxed("CairoGlyph", { size: GLYPH_SIZE }));
     }
 
     /** GType of `CairoGlyph`, the boxed type this struct is registered under. */
@@ -247,8 +243,7 @@ class Glyph {
 /** A `cairo_text_cluster_t`: how many bytes of text map to how many glyphs. */
 class TextCluster {
     static {
-        registerWrapperClass(this, TEXT_CLUSTER_TYPE);
-        registerRecordSize(this, TEXT_CLUSTER_SIZE);
+        registerWrapperClass(this, TEXT_CLUSTER_TYPE, t.boxed("CairoTextCluster", { size: TEXT_CLUSTER_SIZE }));
     }
 
     /** GType of `CairoTextCluster`, the boxed type this struct is registered under. */

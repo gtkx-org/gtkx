@@ -47,7 +47,7 @@ import {
     coerceGType,
     describeValueKind,
     getHandle,
-    getRecordSize,
+    getRecordDescriptor,
     getWrapperClass,
     wrapFundamentalHandle,
     wrapHandle,
@@ -255,10 +255,9 @@ const setStaticBoxedBind = (name: string) =>
 
 const dupBoxedBind = (type: bigint) => {
     const name = getBoxedTypeName(type);
-    const size = getRecordSize(type);
-    const descriptor = boxedT(name, { ownership: "full", sharedLibrary: LIB, ...(size === undefined ? {} : { size }) });
+    const descriptor = getRecordDescriptor(type) ?? boxedT(name, { sharedLibrary: LIB });
 
-    return dupBoxedCache(name, LIB, "g_value_dup_boxed", [VALUE_T], descriptor);
+    return dupBoxedCache(name, LIB, "g_value_dup_boxed", [VALUE_T], { ...descriptor, ownership: "full" });
 };
 
 const boxedValueType = (type: bigint): ValueType => ({

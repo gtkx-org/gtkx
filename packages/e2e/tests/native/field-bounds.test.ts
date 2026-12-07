@@ -13,15 +13,17 @@ import {
     alloc,
     type Descriptor,
     type ExternalObject,
+    fromValue,
     getHandle,
     type Handle,
     read,
     t,
+    toValueHandle,
     typeFromName,
     wrapHandle,
     write,
 } from "@gtkx/runtime";
-import { expect, test } from "vitest";
+import { assert, expect, test } from "vitest";
 
 const glib = "libglib-2.0.so.0";
 const gobject = "libgobject-2.0.so.0";
@@ -77,6 +79,18 @@ test("a record lent to a callback is bounded by its layout size", () => {
 
 test("a class structure is bounded by its class size", () => {
     expect(boundsOutcomes(getTypeClass(typeFromName("GEnum")), 32)).toEqual([true, true, true, true]);
+});
+
+test("a boxed value converted from a GValue is bounded by its record size, or refused without one", () => {
+    const object = new GIMarshallingTests.PropertiesObject({
+        someBoxedStruct: new GIMarshallingTests.BoxedStruct({ long: 6n }),
+    });
+    const boxed = object.someBoxedStruct;
+    assert(boxed !== null);
+    const bytes = fromValue(toValueHandle(GIMarshallingTests.gbytesFullReturn())) as object;
+
+    expect(boundsOutcomes(getHandle(boxed), 24)).toEqual([true, true, true, true]);
+    expect(() => read(getHandle(bytes), t.uint8, 0)).toThrow();
 });
 
 test("a boxed value with no known layout refuses field access", () => {
