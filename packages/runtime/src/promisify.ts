@@ -1,4 +1,5 @@
 import { normalizeError } from "@gtkx/utils";
+import { holdEventLoop } from "./keep-alive.js";
 import { getHandle } from "./registry.js";
 
 /**
@@ -65,6 +66,9 @@ const trimFinish =
  * promise, invoking the finish function to extract the result. Outside production,
  * the call site's stack is captured and attached as the rejection error's cause.
  *
+ * The pending promise holds the Node event loop open, as Node's own promise APIs do, until it
+ * settles or {@link quit} runs.
+ *
  * @param asyncFn The async function, called with the leading arguments, the cancellable, and a completion callback.
  * @param finish Extracts the result from the async result passed to the completion callback.
  * @param cancellable A cancellable object, or null/undefined for none.
@@ -82,10 +86,18 @@ const promisify = <R extends object, T>(
             process.env.NODE_ENV === "production" ? undefined : new Error("GTKX async operation started here");
 
         const cancellableHandle = cancellable == null ? null : getHandle(cancellable);
-
-        asyncFn(...leading, cancellableHandle, (_source: object | null, asyncResult: object) => {
+        const release = holdEventLoop();
+        const complete = (_source: object | null, asyncResult: object): void => {
+            release();
             settle({ finish, creationStack, resolve, reject }, asyncResult);
-        });
+        };
+
+        try {
+            asyncFn(...leading, cancellableHandle, complete);
+        } catch (error) {
+            release();
+            throw error;
+        }
     });
 
 export { promisify, trimFinish };
