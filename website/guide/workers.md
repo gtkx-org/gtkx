@@ -7,6 +7,8 @@ description: "Run computation away from the UI thread and manage native work out
 
 Move CPU-bound computation to a [Node worker](https://nodejs.org/api/worker_threads.html) so it doesn't block the interface. Native asynchronous I/O can stay on the application thread; [await it](/guide/calling-native-apis#async-operations) instead.
 
+Don't split such work into idle callbacks instead. GLib idle work yields to Node's I/O and timers: while Node is busy, GTKX runs idle-priority work for about a quarter of a millisecond per event-loop turn on Node, and on Bun and Deno an idle callback in JavaScript runs at most once per turn, so a long job split into `GLib.idleAdd` steps slows to a crawl under I/O load.
+
 ## Moving work to a worker
 
 Start the worker from the application and send its results back as messages:
@@ -106,14 +108,22 @@ player.setState(Gst.State.PLAYING);
 
 ## Keeping a helper process alive
 
-An application element, normally `AdwApplication`, keeps the Node event loop alive automatically. A plain Node helper has no application lifecycle, so pending GIO work alone does not keep the process alive. Hold the event loop around the operation with `keepAlive` from `@gtkx/runtime`:
+An application element, normally `AdwApplication`, keeps the Node event loop alive automatically. A pending promise from a GTKX method, such as `file.loadContentsAsync()`, keeps the process alive until it settles, as Node's own promise APIs do, so a plain Node helper can await GIO work, and an application's entry can await it before it mounts.
+
+GLib sources and signal handlers do not keep the process alive. A helper that waits for a `GLib.timeoutAdd` callback, a bus watch or a signal must hold the event loop with `keepAlive` from `@gtkx/runtime` until it has what it waits for:
 
 ```ts
+import * as GLib from "@gtkx/gi/glib";
 import { keepAlive } from "@gtkx/runtime";
 
 keepAlive(true);
 try {
-    await runGioWork();
+    await new Promise<void>((resolve) => {
+        GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 500, () => {
+            resolve();
+            return GLib.SOURCE_REMOVE;
+        });
+    });
 } finally {
     keepAlive(false);
 }

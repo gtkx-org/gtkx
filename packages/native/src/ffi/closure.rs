@@ -63,11 +63,17 @@ enum CallbackError {
     Infrastructure(anyhow::Error),
 }
 
+/// How many times native code has called a JavaScript callback on this thread.
+pub(crate) fn javascript_calls() -> u64 {
+    JAVASCRIPT_CALLS.get()
+}
+
 fn call_js_function<'e>(
     env: &'e Env,
     callback: &ClosureHandle,
     js_args: &[Unknown<'e>],
 ) -> Result<Unknown<'e>, CallbackError> {
+    JAVASCRIPT_CALLS.set(JAVASCRIPT_CALLS.get().wrapping_add(1));
     let raw_args: Vec<_> = js_args.iter().map(JsValue::raw).collect();
     let function: Function<'_, CallbackArgs, Unknown<'_>> = callback.get(env).map_err(|e| {
         CallbackError::Infrastructure(anyhow::anyhow!("retrieving callback function: {e}"))
@@ -211,6 +217,7 @@ impl Drop for ClosureState {
 thread_local! {
     static LIVE_CALLBACKS: RefCell<HashMap<usize, Weak<ClosureData>>> = RefCell::new(HashMap::new());
     static IMMORTAL_CLOSURES: RefCell<Vec<*mut ClosureState>> = const { RefCell::new(Vec::new()) };
+    static JAVASCRIPT_CALLS: Cell<u64> = const { Cell::new(0) };
 }
 
 impl ClosureState {

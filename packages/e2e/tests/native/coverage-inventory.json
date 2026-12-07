@@ -42,6 +42,7 @@
         "regress-coverage.test.ts",
         "regress-properties.test.ts",
         "regress-records.test.ts",
+        "runloop.test.ts",
         "scalar-abi.test.ts",
         "signals.test.ts",
         "strings.test.ts",

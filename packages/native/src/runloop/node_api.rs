@@ -4,10 +4,13 @@
 //! through an unreferenced threadsafe function, which wakes a host blocked in its poll but does not
 //! keep it alive. The wake schedules a dispatch round with `setImmediate`, and the round tells the
 //! helper what to wait for next, or to wake the owning thread again at once when a source is still
-//! ready after the budget. Hosts run threadsafe function calls that arrive while one runs within
-//! the same turn, so rounds only run from immediates, which give the host's timers and I/O a turn
-//! between them as libuv's zero timer does. The helper only waits: `GLib` never runs there, so
-//! every dispatch stays on the owning thread.
+//! ready. Hosts run threadsafe function calls that arrive while one runs within the same turn, so
+//! rounds only run from immediates, which give the host's timers and I/O a turn between them as
+//! libuv's zero timer does. A round dispatches as the libuv backend's prepare callback does, and
+//! also ends after an iteration that called JavaScript: it runs inside a task, and these hosts run
+//! microtasks only between tasks, so ending the round runs the microtasks that iteration queued
+//! before the next one, as the libuv backend does. The helper only waits: `GLib` never runs there,
+//! so every dispatch stays on the owning thread.
 //!
 //! The helper waits on a fresh copy of the descriptors after every dispatch and never registers
 //! them anywhere, so a descriptor `GLib` closes or reuses in the meantime can at most wake the
@@ -120,7 +123,7 @@ struct Runloop {
 
 impl Runloop {
     fn arm(&mut self) {
-        let sources = query_sources(self.ctx, &mut self.fds);
+        let sources = query_sources(self.ctx, &mut self.fds, false);
         let wakeup = wakeup_for(sources.timeout, sources.ready, false);
         WAITING.set(wakeup != Wakeup::Now);
         let deadline = match wakeup {
@@ -260,17 +263,23 @@ unsafe extern "C" fn on_round(
 ) -> sys::napi_value {
     ROUND_SCHEDULED.set(false);
     WAITING.set(false);
-    let Some((ctx, dispatch_budget)) = RUNLOOP.with_borrow(|slot| {
-        slot.as_ref()
-            .map(|state| (state.ctx, state.dispatch_budget))
+    let Some((ctx, dispatch_budget, mut fds)) = RUNLOOP.with_borrow_mut(|slot| {
+        slot.as_mut().map(|state| {
+            (
+                state.ctx,
+                state.dispatch_budget,
+                std::mem::take(&mut state.fds),
+            )
+        })
     }) else {
         return std::ptr::null_mut();
     };
 
-    dispatch_ready(ctx, dispatch_budget, is_installed);
+    dispatch_ready(ctx, &mut fds, dispatch_budget, is_installed, true);
 
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
+            state.fds = fds;
             state.arm();
         }
     });

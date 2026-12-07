@@ -2,14 +2,15 @@ use std::alloc::{Layout, alloc_zeroed, dealloc, handle_alloc_error};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
-use std::os::raw::c_int;
+use std::os::raw::{c_int, c_uint};
 use std::sync::Mutex;
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use glib::ffi::{
-    G_IO_IN, G_IO_OUT, G_IO_PRI, GFALSE, GMainContext, GPollFD, g_main_context_check,
-    g_main_context_default, g_main_context_iteration, g_main_context_prepare, g_main_context_query,
+    G_IO_IN, G_IO_OUT, G_IO_PRI, G_PRIORITY_DEFAULT_IDLE, GMainContext, GPollFD,
+    g_main_context_check, g_main_context_default, g_main_context_dispatch,
+    g_main_context_get_poll_func, g_main_context_prepare, g_main_context_query,
     g_main_context_release,
 };
 use libloading::os::unix::Library;
@@ -197,11 +198,15 @@ struct Sources {
     timeout: c_int,
     /// Whether a source is already ready to dispatch.
     ready: bool,
+    /// The priority of the work the iteration dispatches, when no polled descriptor turned out
+    /// ready: that of the most urgent source that was ready before polling.
+    priority: Option<c_int>,
 }
 
-/// Runs the prepare, query and check steps of an iteration without polling, leaving the
-/// descriptors `GLib` polls at the front of `fds`.
-fn query_sources(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>) -> Sources {
+/// Runs the prepare, query and check steps of an iteration, leaving the descriptors `GLib` polls at
+/// the front of `fds`. With `poll`, it polls them without waiting before the check, as a
+/// non-blocking iteration does; otherwise it checks the sources without polling.
+fn query_sources(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>, poll: bool) -> Sources {
     let mut max_priority: c_int = 0;
     let prepared_ready = unsafe { g_main_context_prepare(ctx, &raw mut max_priority) } != 0;
 
@@ -235,6 +240,19 @@ fn query_sources(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>) -> Sources {
         pfd.revents = 0;
     }
 
+    if poll && descriptors > 0 {
+        let poll_descriptors = unsafe { g_main_context_get_poll_func(ctx) }
+            .expect("a main context always has a poll function");
+        unsafe {
+            poll_descriptors(
+                fds.as_mut_ptr(),
+                c_uint::try_from(descriptors).unwrap_or(c_uint::MAX),
+                0,
+            )
+        };
+    }
+    let polled_ready = fds[..descriptors].iter().any(|pfd| pfd.revents != 0);
+
     let check_ready = unsafe {
         g_main_context_check(
             ctx,
@@ -248,19 +266,55 @@ fn query_sources(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>) -> Sources {
         descriptors,
         timeout,
         ready: prepared_ready || check_ready,
+        priority: (prepared_ready && !polled_ready).then_some(max_priority),
     }
 }
 
-/// Dispatches ready sources until none is left, the budget is spent, or a callback tears the
-/// runloop down.
-fn dispatch_ready(ctx: *mut GMainContext, dispatch_budget: Duration, installed: fn() -> bool) {
+/// Runs one iteration of the main context without blocking, as `g_main_context_iteration` does.
+fn iterate(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>) -> Sources {
+    let sources = query_sources(ctx, fds, true);
+    unsafe { g_main_context_dispatch(ctx) };
+    sources
+}
+
+/// How long a round keeps dispatching once it has run idle work, at `G_PRIORITY_DEFAULT_IDLE` or
+/// below. `GLib` would dispatch the host's I/O, as descriptor sources at default priority, before
+/// such work, so the round returns to the host soon after it starts. The budget trades the host's
+/// latency for idle throughput: every host turn waits up to this long while idle work stays ready,
+/// and idle work gets this long per turn while the host is busy.
+const IDLE_BUDGET: Duration = Duration::from_micros(250);
+
+/// Dispatches ready sources until none is left, the budget is spent, a callback tears the runloop
+/// down, or [`IDLE_BUDGET`] has passed since the round first ran idle work. Work above idle
+/// priority, such as GTK's frame clock and layout, keeps the whole budget. With
+/// `stop_after_javascript`, it also stops after an iteration that called JavaScript, for a host
+/// that runs the microtasks such an iteration queues only once the dispatch returns.
+fn dispatch_ready(
+    ctx: *mut GMainContext,
+    fds: &mut Vec<GPollFD>,
+    dispatch_budget: Duration,
+    installed: fn() -> bool,
+    stop_after_javascript: bool,
+) {
     let started = Instant::now();
+    let mut idle_started: Option<Instant> = None;
     loop {
-        let mut dispatched = false;
-        crate::host::node_env::run_dispatch_scope(|| {
-            dispatched = unsafe { g_main_context_iteration(ctx, GFALSE) } != 0;
-        });
-        if !dispatched || started.elapsed() >= dispatch_budget || !installed() {
+        let calls = crate::ffi::closure::javascript_calls();
+        let iteration_started = Instant::now();
+        let sources = crate::host::node_env::run_dispatch_scope(|| iterate(ctx, fds));
+        if sources
+            .priority
+            .is_some_and(|priority| priority >= G_PRIORITY_DEFAULT_IDLE)
+        {
+            idle_started.get_or_insert(iteration_started);
+        }
+        let ran_javascript = crate::ffi::closure::javascript_calls() != calls;
+        if !sources.ready
+            || idle_started.is_some_and(|idle| idle.elapsed() >= IDLE_BUDGET)
+            || (stop_after_javascript && ran_javascript)
+            || started.elapsed() >= dispatch_budget
+            || !installed()
+        {
             break;
         }
     }
@@ -289,7 +343,7 @@ struct RunloopState {
 
 impl RunloopState {
     fn arm_wakeups(&mut self) {
-        let sources = query_sources(self.ctx, &mut self.fds);
+        let sources = query_sources(self.ctx, &mut self.fds, false);
         self.n_fds = sources.descriptors;
         let has_unwatchable_fds = self.reconcile_watched();
         self.arm_timer(wakeup_for(
@@ -379,19 +433,29 @@ impl RunloopState {
 }
 
 unsafe extern "C" fn on_prepare(_handle: *mut c_void) {
-    let Some((ctx, dispatch_budget)) = RUNLOOP.with_borrow(|slot| {
-        slot.as_ref()
-            .map(|state| (state.ctx, state.dispatch_budget))
+    let Some((ctx, dispatch_budget, mut fds)) = RUNLOOP.with_borrow_mut(|slot| {
+        slot.as_mut().map(|state| {
+            (
+                state.ctx,
+                state.dispatch_budget,
+                std::mem::take(&mut state.fds),
+            )
+        })
     }) else {
         return;
     };
 
-    dispatch_ready(ctx, dispatch_budget, || {
-        RUNLOOP.with_borrow(Option::is_some)
-    });
+    dispatch_ready(
+        ctx,
+        &mut fds,
+        dispatch_budget,
+        || RUNLOOP.with_borrow(Option::is_some),
+        false,
+    );
 
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
+            state.fds = fds;
             state.arm_wakeups();
         }
     });

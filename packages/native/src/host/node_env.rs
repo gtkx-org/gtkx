@@ -133,7 +133,7 @@ pub fn invoke_on_install_thread(context: &'static str, work: impl FnOnce() + Sen
     release_queue::invoke_current(context, work);
 }
 
-pub fn run_dispatch_scope(dispatch: impl FnOnce()) {
+pub fn run_dispatch_scope<R>(dispatch: impl FnOnce() -> R) -> R {
     let raw = env().raw();
 
     unsafe {
@@ -151,10 +151,10 @@ pub fn run_dispatch_scope(dispatch: impl FnOnce()) {
             &raw mut callback_scope,
         ) == sys::Status::napi_ok;
 
-        {
+        let result = {
             let _errors = CallbackErrorScope::open_reporting(Env::from_raw(raw));
-            dispatch();
-        }
+            dispatch()
+        };
 
         report_pending_exception(raw);
 
@@ -162,6 +162,7 @@ pub fn run_dispatch_scope(dispatch: impl FnOnce()) {
             sys::napi_close_callback_scope(raw, callback_scope);
         }
         sys::napi_close_handle_scope(raw, handle_scope);
+        result
     }
 }
 

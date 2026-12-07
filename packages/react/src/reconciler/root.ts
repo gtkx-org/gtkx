@@ -158,4 +158,34 @@ const quit = (): typeof Gdk.EVENT_PROPAGATE | typeof Gdk.EVENT_STOP => {
 const createPortal = (children: ReactNode, container: Container, key?: string): ReactPortal =>
     reconciler.createPortal(children, container, null, key ?? null);
 
-export { createRoot, quit, onQuit, createPortal, type CaughtErrorInfo, type Root, type RootOptions };
+/**
+ * Runs `fn`, then commits the updates it scheduled, and any other pending synchronous updates, before returning, as
+ * React DOM's `flushSync` does.
+ *
+ * React commits the state updates a handler makes no earlier than the end of the GLib main-loop iteration that called
+ * the handler, and GTK can call other handlers in that iteration first: a `GtkGLArea` calls `onRender` right after
+ * `onResize`, and pointer motion arrives in the same iteration as the frame it moves. Wrap an update in `flushSync`
+ * when those handlers, or that frame, must see it. Every call renders and commits synchronously, so keep it to the
+ * updates that need it.
+ *
+ * Called while React renders or commits, such as from a component body or an effect, it runs `fn` without committing
+ * and logs an error outside production.
+ *
+ * @param fn The function whose updates to commit.
+ * @returns What `fn` returns.
+ */
+const flushSync = <R>(fn: () => R): R => {
+    const isRendering = reconciler.isAlreadyRendering();
+
+    try {
+        return reconciler.flushSyncFromReconciler(fn);
+    } finally {
+        if (isRendering && process.env.NODE_ENV !== "production") {
+            console.error(
+                "flushSync was called from inside a lifecycle method. React cannot flush when React is already rendering. Consider moving this call to a scheduler task or micro task.",
+            );
+        }
+    }
+};
+
+export { createRoot, quit, onQuit, createPortal, flushSync, type CaughtErrorInfo, type Root, type RootOptions };
