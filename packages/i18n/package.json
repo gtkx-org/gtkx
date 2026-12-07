@@ -77,7 +77,7 @@
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
         "@types/react": "catalog:",
-        "i18next": "^27.2.10",
+        "i18next": "^27.2.11",
         "react-i18next": "^18.0.2",
         "vitest": "catalog:"
     }
