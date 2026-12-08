@@ -513,7 +513,14 @@ type GtkConstraintLayoutProps = {
     vfl?: VflConstraints[] | null | undefined;
 };
 
-/** Props of `GtkTextChildAnchor`, which embeds either a child widget or a paintable in a text buffer. */
+/**
+ * Props of `GtkTextChildAnchor`, which embeds either a child widget or a paintable in a text buffer.
+ *
+ * GTK cannot move an anchor within its buffer, so a render that moves a keyed anchor past another anchor of the same
+ * buffer throws. Give the anchor that moves a new key so it is created anew. Moving another keyed child, such as a tag,
+ * across two or more anchors can also throw, because React carries out that move by moving the anchors; give the moved
+ * child a new key.
+ */
 type GtkTextChildAnchorProps = {
     /** Image inserted into the buffer instead of an anchored widget; giving both is an error. */
     paintable?: Gdk.Paintable | null | undefined;

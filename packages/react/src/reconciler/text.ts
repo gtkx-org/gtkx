@@ -191,11 +191,42 @@ const markTextDirty = (host: ElementNode): void => {
 
 const enclosingHost = (node: TextNode): ElementNode | null => mapElementParent(node.parent, getRootHost);
 
+const holdsPlacedAnchor = (node: ContentChild): boolean => {
+    if (node.kind === TEXT_KIND) {
+        return false;
+    }
+
+    if (node.contentKind === "tag") {
+        return node.content.some(holdsPlacedAnchor);
+    }
+
+    return node.object instanceof Gtk.TextChildAnchor && placedAnchors.has(node.object);
+};
+
+/** Throws when moving `child`, already in `content`, before `before` carries an anchor in the buffer past another. */
+const validateAnchorMove = (content: ContentChild[], child: ContentChild, before: ContentChild | null): void => {
+    if (!holdsPlacedAnchor(child)) {
+        return;
+    }
+
+    const from = content.indexOf(child);
+    const to = indexBeforeOrEnd(content, before, (item, target) => item === target);
+    const passed = to > from ? content.slice(from + 1, to) : content.slice(to, from);
+
+    if (passed.some(holdsPlacedAnchor)) {
+        throw new Error(
+            "<GtkTextChildAnchor> cannot move past another anchor in its buffer; " +
+                "give the anchor that moves a new key so it is created anew",
+        );
+    }
+};
+
 const addContent = (host: ElementNode, child: ContentChild, before: ContentChild | null): void => {
     const content = host.content;
     const existing = content.indexOf(child);
 
     if (existing !== -1) {
+        validateAnchorMove(content, child, before);
         content.splice(existing, 1);
     }
 
