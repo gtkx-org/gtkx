@@ -9,6 +9,15 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      * https://github.com/gtkx-org/gtkx/issues/1569
      */
     ["gtk_search_bar_connect_entry:entry", true],
+    /* TODO: Accept NULL, which selects polkit's default object path, until polkit annotates this parameter as nullable.
+     * Remove once every polkit release GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/1307
+     */
+    ["polkit_agent_listener_register:object_path", true],
+    ["polkit_agent_listener_register_with_options:object_path", true],
+    /* Unregistering reads through the registration handle, but GIR marks every gpointer parameter nullable.
+     */
+    ["polkit_agent_listener_unregister:registration_handle", false],
 ]);
 
 export { PARAMETER_NULLABILITY_OVERRIDES };

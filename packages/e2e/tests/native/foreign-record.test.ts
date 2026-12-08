@@ -51,8 +51,8 @@ const borrowedCopy = (
     };
     const signature = bindFunction(
         [
-            compileDescriptor({ kind: "buffer" }),
-            compileDescriptor({ kind: "buffer" }),
+            compileDescriptor({ kind: "buffer", ownership: "borrowed" }),
+            compileDescriptor({ kind: "buffer", ownership: "borrowed" }),
             compileDescriptor({ kind: "biguint64", isDirectWord: false }),
         ],
         compileDescriptor(record),

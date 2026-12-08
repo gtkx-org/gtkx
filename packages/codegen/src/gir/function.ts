@@ -4,6 +4,7 @@ import type { ParseContext } from "./type-id.js";
 import { PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
 import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
+import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import { type GirParameter, type GirReturnValue, parameterFromNode, parseCallable } from "./parameter.js";
 import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
@@ -68,6 +69,22 @@ const applyArrayLengthOverrides = (fn: GirFunction, node: RawNode, context: Pars
     }
 };
 
+const applyOpaqueHandleOverrides = (fn: GirFunction, context: ParseContext): void => {
+    const handle = RETURN_OPAQUE_HANDLE_OVERRIDES.get(fn.cIdentifier ?? "");
+
+    if (handle !== undefined) {
+        fn.returnValue.type = context.findType(handle);
+    }
+
+    for (const parameter of fn.parameters) {
+        const parameterHandle = PARAMETER_OPAQUE_HANDLE_OVERRIDES.get(`${fn.cIdentifier ?? ""}:${parameter.name}`);
+
+        if (parameterHandle !== undefined) {
+            parameter.type = context.findType(parameterHandle);
+        }
+    }
+};
+
 const isHiddenSymbol = (cIdentifier: string | undefined): boolean =>
     cIdentifier !== undefined && HIDDEN_SYMBOLS.has(cIdentifier);
 
@@ -111,6 +128,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
 
     normalizeCallerArrayLengths(fn, node);
     applyArrayLengthOverrides(fn, node, context);
+    applyOpaqueHandleOverrides(fn, context);
 
     return applyParameterOverrides(applyReturnTransfer(fn));
 };

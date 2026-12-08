@@ -55,7 +55,7 @@ test.each(["read", "write", "pointer"])(
         const value = new GObject.Value();
         value.init(GObject.typeFromName("gpointer"));
         const slot = alloc(8);
-        writeField(compileDescriptor({ kind: "buffer" }), slot, 0, source);
+        writeField(compileDescriptor({ kind: "buffer", ownership: "borrowed" }), slot, 0, source);
         const invoke = (): unknown => {
             switch (operation) {
                 case "read":

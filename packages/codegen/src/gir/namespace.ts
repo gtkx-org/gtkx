@@ -5,9 +5,10 @@ import { callbackFromNode, type GirCallback } from "./callback.js";
 import { classFromNode, type GirClass } from "./class.js";
 import { enumFromNode, type GirEnum } from "./enum.js";
 import { functionFromNode, type GirFunction } from "./function.js";
+import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import { attr, getChildren, nameAttr, rawAttr, type RawNode } from "./parse.js";
 import { type GirRecord, isVtableRecord, recordFromNode } from "./record.js";
-import { typeCTypeFromNode, typeRefFromNode } from "./type-ref.js";
+import { splitOptionalNamespace, typeCTypeFromNode, typeRefFromNode } from "./type-ref.js";
 
 type GirConstant = {
     name: string;
@@ -115,6 +116,14 @@ const aliasFromNode = (node: RawNode, context: ParseContext): GirAlias => {
     };
 };
 
+const opaqueHandleAliases = (namespace: string, context: ParseContext): GirAlias[] =>
+    [...new Set([...RETURN_OPAQUE_HANDLE_OVERRIDES.values(), ...PARAMETER_OPAQUE_HANDLE_OVERRIDES.values()])]
+        .map(splitOptionalNamespace)
+        .filter(([owner]) => owner === namespace)
+        .map(([, name]) =>
+            aliasFromNode({ "@_name": name, type: { "@_name": "gpointer", "@_c:type": "gpointer" } }, context),
+        );
+
 const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, context: ParseContext): void => {
     shell.classes = getChildren(namespaceNode, "class").map((klass) => classFromNode(klass, false, context));
     shell.interfaces = getChildren(namespaceNode, "interface").map((iface) => classFromNode(iface, true, context));
@@ -130,7 +139,10 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
         cType: typeCTypeFromNode(constant),
     }));
 
-    shell.aliases = getChildren(namespaceNode, "alias").map((alias) => aliasFromNode(alias, context));
+    shell.aliases = [
+        ...getChildren(namespaceNode, "alias").map((alias) => aliasFromNode(alias, context)),
+        ...opaqueHandleAliases(shell.name, context),
+    ];
 };
 
 const splitPrefixes = (raw: string | undefined): string[] =>

@@ -260,7 +260,7 @@ test("a class target retains its owning class across handle collection", async (
             [
                 compileDescriptor({ kind: "biguint64", isDirectWord: false }),
                 compileDescriptor({ kind: "uint32" }),
-                compileDescriptor({ kind: "buffer" }),
+                compileDescriptor({ kind: "buffer", ownership: "borrowed" }),
             ],
             compileDescriptor(objectReturn),
             "GObject.constructor",

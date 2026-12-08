@@ -27,6 +27,19 @@ const hasUnsupportedOpaquePointer = (
     transfer: ParameterTransfer,
 ): boolean => (isOpaquePointerAlias(library, type) ? transfer !== "none" : hasPrimitivePointer(library, type));
 
+/**
+ * Whether a function JavaScript calls cannot take or return a pointer. Unlike a callback's, a function's
+ * named handle may also change hands in full: JavaScript then holds it until it passes it back to the library.
+ */
+const hasUnsupportedFunctionPointer = (
+    library: Library,
+    type: TypeId | undefined,
+    transfer: ParameterTransfer,
+): boolean =>
+    isOpaquePointerAlias(library, type)
+        ? transfer !== "none" && transfer !== "full"
+        : hasPrimitivePointer(library, type);
+
 const isPointerValueParameter = (library: Library, parameter: GirParameter): boolean =>
     parameter.direction === "in" &&
     !isOpaquePointer(library, parameter.type) &&
@@ -49,7 +62,7 @@ const isIndirectScalarReturn = (library: Library, type: TypeId | undefined, cTyp
 
 const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter): boolean => {
     if (isOpaquePointer(library, parameter.type)) {
-        return parameter.direction !== "in" || parameter.transferOwnership !== "none";
+        return parameter.direction !== "in";
     }
     if (isIndirectScalarParameter(library, parameter) || isPointerValueParameter(library, parameter)) return false;
     const hasOutIndirection =
@@ -69,5 +82,6 @@ export {
     isOpaquePointer,
     isOpaquePointerAlias,
     hasUnsupportedOpaquePointer,
+    hasUnsupportedFunctionPointer,
     isIndirectScalarReturn,
 };

@@ -41,9 +41,14 @@ test("one compiled descriptor serves fields, function signatures, and pointer va
     });
     const integer = compileDescriptor({ kind: "int32" });
     const readVariant = bindFunction([descriptor], integer, "g_variant_get_int32", { argOrder: [0] });
-    const readPointer = bindFunction([compileDescriptor({ kind: "buffer" })], descriptor, "g_value_get_pointer", {
-        argOrder: [0],
-    });
+    const readPointer = bindFunction(
+        [compileDescriptor({ kind: "buffer", ownership: "borrowed" })],
+        descriptor,
+        "g_value_get_pointer",
+        {
+            argOrder: [0],
+        },
+    );
     const variantTarget = symbol(glib, "g_variant_get_int32");
     const pointerTarget = symbol("libgobject-2.0.so.0", "g_value_get_pointer");
     const source = newVariant(42);
@@ -94,7 +99,7 @@ test("compiled descriptor trees preserve their snapshot after JavaScript mutatio
     const integer = compileDescriptor({ kind: "int32" });
     writeField(integer, elements, 0, 512);
     writeField(integer, elements, 4, -7);
-    writeField(compileDescriptor({ kind: "buffer" }), field, 0, elements);
+    writeField(compileDescriptor({ kind: "buffer", ownership: "borrowed" }), field, 0, elements);
 
     expect(readField(descriptor, field, 0)).toEqual([512, -7]);
     expect(readField(integer, elements, 4)).toBe(-7);

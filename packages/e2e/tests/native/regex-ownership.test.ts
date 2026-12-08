@@ -244,8 +244,8 @@ test.each(["array", "hash table"] as const)("MatchInfo %s descriptors reject esc
 
 test("subject mutations during argument production are rejected before native matching", () => {
     const args: Descriptor[] = [
-        { kind: "buffer" },
-        { kind: "buffer" },
+        { kind: "buffer", ownership: "borrowed" },
+        { kind: "buffer", ownership: "borrowed" },
         { kind: "bigint64", isDirectWord: false },
         { kind: "int32" },
         { kind: "uint32" },
@@ -254,7 +254,7 @@ test("subject mutations during argument production are rejected before native ma
             innerDescriptor: { kind: "matchInfo", ownership: "full", subjectArgIndex: 1 },
             inout: false,
         },
-        { kind: "buffer" },
+        { kind: "buffer", ownership: "borrowed" },
     ];
     const signature = bindFunction(args.map(compileDescriptor), compileDescriptor({ kind: "int32" }), "regex match", {
         argOrder: args.map((_, index) => index),

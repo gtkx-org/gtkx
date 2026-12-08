@@ -28,7 +28,7 @@ import { hasUnsupportedNestedArrayOutput, hasUnsupportedNestedArrayParameter } f
 import { closureAndDestroyIndices } from "./param-structure.js";
 import {
     hasUnsupportedScalarParameter,
-    hasUnsupportedOpaquePointer,
+    hasUnsupportedFunctionPointer,
     isOpaquePointer,
     isIndirectScalarParameter,
     isPointerValueParameter,
@@ -352,12 +352,12 @@ const hasUnboundPointer = (context: ModuleContext, callable: GirFunction): boole
             hasScalarPointer(context.library, callable.returnValue.type, callable.returnValue.cType)) ||
         hasUnknownLengthArray(context.library, callable.returnValue.type) ||
         hasUnknownLengthArray(context.library, callable.instance?.type) ||
-        hasUnsupportedOpaquePointer(
+        hasUnsupportedFunctionPointer(
             context.library,
             callable.returnValue.type,
             callable.returnValue.transferOwnership,
         ) ||
-        hasUnsupportedOpaquePointer(context.library, callable.instance?.type, "none") ||
+        hasUnsupportedFunctionPointer(context.library, callable.instance?.type, "none") ||
         hasCallbackType(context.library, callable.returnValue.type) ||
         hasUnsupportedInlineRecordArray(context, callable.returnValue.type, callable.returnValue.transferOwnership, {
             direction: "from-native",
@@ -376,7 +376,7 @@ const hasUnboundPointer = (context: ModuleContext, callable: GirFunction): boole
                 hasUnsupportedNestedArrayParameter(context.library, parameter) ||
                 hasUnsupportedScalarParameter(context.library, parameter) ||
                 (parameter.direction !== "in" && hasUnknownLengthArray(context.library, parameter.type)) ||
-                hasUnsupportedOpaquePointer(context.library, parameter.type, parameter.transferOwnership) ||
+                hasUnsupportedFunctionPointer(context.library, parameter.type, parameter.transferOwnership) ||
                 hasUnsupportedInlineRecordArrayParameter(context, callable, parameter) ||
                 hasUnsupportedCallbackParam(context, callable, parameter)),
     );

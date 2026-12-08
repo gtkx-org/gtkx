@@ -41,6 +41,11 @@ type T = {
     unichar: typeof helpers.unicharT;
     /** Descriptor for an opaque `gpointer` argument. */
     buffer: typeof helpers.bufferT;
+    /**
+     * Descriptor for an opaque `gpointer` that changes hands in full. One a call returns stays allocated until it
+     * is passed back; a call that takes one accepts only such a handle and ends it, so passing it again throws.
+     */
+    transferredBuffer: typeof helpers.transferredBufferT;
     /** Builds a C-string descriptor with optional caller-allocated length. */
     string: typeof helpers.stringT;
     /** Builds a descriptor for a `GObject`, wrapped in the class registered for its runtime GType. */
@@ -113,6 +118,7 @@ const t: T = {
     void: helpers.voidT,
     unichar: helpers.unicharT,
     buffer: helpers.bufferT,
+    transferredBuffer: helpers.transferredBufferT,
     string: helpers.stringT,
     object: helpers.objectT,
     boxed: helpers.boxedT,

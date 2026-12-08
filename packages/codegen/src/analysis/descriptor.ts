@@ -66,6 +66,7 @@ const tUint8: string = descriptorName("uint8");
 const tUint64: string = descriptorName("uint64");
 const tGtype: string = descriptorName("gtype");
 const tBuffer: string = descriptorName("buffer");
+const tTransferredBuffer: string = descriptorName("transferredBuffer");
 
 const call = (name: DescriptorName, args: (string | undefined)[]): string =>
     `${descriptorName(name)}(${joinArgs(args)})`;
@@ -262,6 +263,7 @@ export {
     tUint64,
     tGtype,
     tBuffer,
+    tTransferredBuffer,
     tScalar,
     tString,
     tObject,
