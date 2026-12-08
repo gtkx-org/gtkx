@@ -28,6 +28,7 @@ type PlacedChild = {
     adopted: GObject.Object | null;
     slot: string;
     behavior: ElementBehavior | null;
+    attachOrder: number;
 };
 
 type ElementNode = SignalTarget & {
