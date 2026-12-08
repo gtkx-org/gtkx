@@ -10,6 +10,7 @@ import {
     type Descriptor as NativeDescriptor,
     getTypeClass,
 } from "@gtkx/native";
+import { typeFromName } from "@gtkx/runtime";
 import {
     alloc,
     type Descriptor,
@@ -18,13 +19,13 @@ import {
     getHandle,
     type Handle,
     read,
+    readPointerField,
     t,
     toValueHandle,
-    typeFromName,
     wrapHandle,
     write,
-} from "@gtkx/runtime";
-import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
+    writePointerField,
+} from "@gtkx/runtime/internal";
 import { assert, expect, test } from "vitest";
 
 const glib = "libglib-2.0.so.0";

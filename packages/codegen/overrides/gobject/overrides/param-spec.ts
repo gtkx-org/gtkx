@@ -1,5 +1,5 @@
-import { type AnyClass, type WrapperClass, wrapHandle } from "@gtkx/runtime";
-import { newParamSpecOverride } from "@gtkx/runtime/internal";
+import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
+import { newParamSpecOverride, wrapHandle } from "@gtkx/runtime/internal";
 import type {
     Camelized,
     Dashed,

@@ -1,4 +1,4 @@
-import { alloc, type ExternalObject, getHandle, type Handle, setHandle, t, wrapHandle } from "@gtkx/runtime";
+import { alloc, type ExternalObject, getHandle, type Handle, setHandle, t, wrapHandle } from "@gtkx/runtime/internal";
 import type { Status } from "./enums.js";
 import type { Distance, Point } from "./types.js";
 import { bindCairo, MATRIX_T } from "./lib.js";

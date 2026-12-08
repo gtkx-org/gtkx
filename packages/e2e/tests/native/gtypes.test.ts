@@ -14,16 +14,8 @@ import {
     registerClass as registerNativeClass,
     resolveSymbol,
 } from "@gtkx/native";
-import {
-    fromValue,
-    getClassType,
-    getHandle,
-    getInstanceType,
-    registerClass,
-    resolveType,
-    typeFromName,
-    withSignals,
-} from "@gtkx/runtime";
+import { getClassType, getInstanceType, registerClass, typeFromName, withSignals } from "@gtkx/runtime";
+import { fromValue, getHandle, resolveType } from "@gtkx/runtime/internal";
 import { assert, expect, test } from "vitest";
 
 const unregisteredType = 0x1000_0000n;

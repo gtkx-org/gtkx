@@ -1,5 +1,5 @@
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
-import { type Descriptor, t } from "@gtkx/runtime";
+import { type Descriptor, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

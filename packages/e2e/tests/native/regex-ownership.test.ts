@@ -9,8 +9,17 @@ import {
     openLibrary,
     resolveSymbol,
 } from "@gtkx/native";
-import { fromNative, fromValue, getHandle, t, wrapHandle, write } from "@gtkx/runtime";
-import { readPointerField, toValue, writePointerField } from "@gtkx/runtime/internal";
+import {
+    fromNative,
+    fromValue,
+    getHandle,
+    readPointerField,
+    t,
+    toValue,
+    wrapHandle,
+    write,
+    writePointerField,
+} from "@gtkx/runtime/internal";
 import { assert, expect, test } from "vitest";
 import { drainGC } from "./helpers/memory.js";
 

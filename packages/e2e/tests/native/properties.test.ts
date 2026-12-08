@@ -8,8 +8,8 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { registerClass, toClosure, wrapHandle } from "@gtkx/runtime";
-import { constructFitted } from "@gtkx/runtime/internal";
+import { registerClass } from "@gtkx/runtime";
+import { constructFitted, toClosure, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, expectTypeOf, test } from "vitest";
 

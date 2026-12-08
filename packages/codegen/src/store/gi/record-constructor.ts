@@ -233,8 +233,8 @@ const renderConstructedRecord = (
     constructorCall: string,
     slots: RecordFieldSlot[],
 ): string => {
-    context.addRuntimeImport("getHandle");
-    context.addRuntimeImport("setHandle");
+    context.addRuntimeInternalImport("getHandle");
+    context.addRuntimeInternalImport("setHandle");
 
     const statements = [
         ...(spec.isErrorSubclass ? ["super();"] : []),
@@ -269,8 +269,8 @@ const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructor
     }
 
     const superCall = isErrorSubclass ? ["super();"] : [];
-    context.addRuntimeImport("alloc");
-    context.addRuntimeImport("setHandle");
+    context.addRuntimeInternalImport("alloc");
+    context.addRuntimeInternalImport("setHandle");
 
     const statements = [
         ...superCall,
@@ -292,7 +292,7 @@ const allocArgs = (context: ModuleContext, record: GirRecord, size: number): str
 };
 
 const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): string => {
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("t");
 
     const descriptor = context.hoistDescriptor(
         renderDescriptor(context, entry.field.type, "none", {

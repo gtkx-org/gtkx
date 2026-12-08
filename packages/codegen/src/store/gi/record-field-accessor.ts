@@ -206,7 +206,7 @@ const emitFieldWrite = (context: ModuleContext, spec: FieldWriteSpec): string =>
     const write = fieldWriter(context);
 
     if (slot.bitWidth === undefined) {
-        context.addRuntimeImport("toNative");
+        context.addRuntimeInternalImport("toNative");
 
         return (
             `${write}(${targetExpr}, ${descriptor}, ${String(slot.byteOffset)}, ` +
@@ -879,8 +879,8 @@ const renderInlineArrayAccessor = (context: ModuleContext, target: StructArrayTa
     }
 
     const { field, jsName, slot } = target;
-    context.addRuntimeImport("getHandle");
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("getHandle");
+    context.addRuntimeInternalImport("t");
 
     const options: InlineArrayAccessorOptions = {
         context,
@@ -905,7 +905,7 @@ const renderInlineArrayAccessor = (context: ModuleContext, target: StructArrayTa
 
     if (field.writable) {
         context.addRuntimeInternalImport("fixedArrayEntries");
-        context.addRuntimeImport("toNative");
+        context.addRuntimeInternalImport("toNative");
         blocks.push(inlineArraySetterBlock(options));
     }
 
@@ -921,7 +921,7 @@ const renderStructArrayAccessor = (context: ModuleContext, target: StructArrayTa
 
     const { field, jsName, slot } = target;
     const { fieldType, elementFields, lengthOffset, elementSize } = resolution;
-    context.addRuntimeImport("getHandle");
+    context.addRuntimeInternalImport("getHandle");
 
     const options: StructArrayAccessorOptions = {
         context,
@@ -951,7 +951,7 @@ const renderStructArrayAccessor = (context: ModuleContext, target: StructArrayTa
 const getterBlock = (options: AccessorOptions): string => {
     const { context, jsName, readType, descriptor, slot, fieldType } = options;
     const read = fieldReader(context);
-    context.addRuntimeImport("getHandle");
+    context.addRuntimeInternalImport("getHandle");
 
     if (slot.bitWidth === undefined) {
         const valueExpression = `${read}(getHandle(this), ${descriptor}, ${String(slot.byteOffset)})`;
@@ -977,7 +977,7 @@ const getterBlock = (options: AccessorOptions): string => {
 
 const setterBlock = (options: AccessorOptions): string => {
     const { context, descriptor, slot } = options;
-    context.addRuntimeImport("getHandle");
+    context.addRuntimeInternalImport("getHandle");
 
     return renderBlock(
         `set ${options.jsName}(value: ${options.writeType})`,

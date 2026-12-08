@@ -10,7 +10,7 @@ import {
     Surface,
     SurfaceType,
 } from "@gtkx/cairo";
-import { type ExternalObject, getHandle, type Handle, t, wrapHandle } from "@gtkx/runtime";
+import { type ExternalObject, getHandle, type Handle, t, wrapHandle } from "@gtkx/runtime/internal";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

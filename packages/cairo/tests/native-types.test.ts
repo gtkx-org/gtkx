@@ -1,6 +1,6 @@
 import * as cairo from "@gtkx/cairo";
 import * as GObject from "@gtkx/gi/gobject";
-import { type ExternalObject, type Handle, resolveType, t, wrapHandle } from "@gtkx/runtime";
+import { type ExternalObject, type Handle, resolveType, t, wrapHandle } from "@gtkx/runtime/internal";
 import { describe, expect, it } from "vitest";
 
 const getEnumClass = t.bind("libgobject-2.0.so.0", "g_type_class_get", [t.gtype], t.struct("borrowed", { size: 32 }));

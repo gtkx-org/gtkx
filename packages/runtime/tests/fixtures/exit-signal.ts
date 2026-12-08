@@ -1,13 +1,13 @@
+import { onExit } from "@gtkx/runtime";
 import {
     type ExternalObject,
     getHandle,
     type Handle,
-    onExit,
     registerWrapperClass,
     resolveType,
     t,
     wrapHandle,
-} from "@gtkx/runtime";
+} from "@gtkx/runtime/internal";
 
 const HOLD_TIMEOUT_MS = 60_000;
 const HANDLED_MODE = "handled";

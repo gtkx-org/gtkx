@@ -23,7 +23,8 @@ if (isMainThread) {
     }
     process.stdout.write(JSON.stringify(results));
 } else {
-    const { quit, resolveType, t, typeName } = await import("@gtkx/runtime");
+    const { quit, typeName } = await import("@gtkx/runtime");
+    const { resolveType, t } = await import("@gtkx/runtime/internal");
     const absolute = t.bind("libc.so.6", "abs", [t.int32], t.int32);
     const before = absolute(-31);
     const registered = typeName(resolveType("libgobject-2.0.so.0", "g_bytes_get_type"));

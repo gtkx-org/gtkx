@@ -270,7 +270,7 @@ const renderPropertyDescriptor = (context: ModuleContext, property: GirProperty)
 
 const renderGenericGetBody = (context: ModuleContext, property: GirProperty, tsType: string): string => {
     context.addRuntimeInternalImport("getProperty");
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("t");
     const descriptor = renderPropertyDescriptor(context, property);
 
     return `return getProperty(this, ${sourceStringLiteral(property.name)}, ${descriptor}) as ${tsType};`;
@@ -278,7 +278,7 @@ const renderGenericGetBody = (context: ModuleContext, property: GirProperty, tsT
 
 const renderGenericSetBody = (context: ModuleContext, property: GirProperty): string => {
     context.addRuntimeInternalImport("setProperty");
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("t");
     const descriptor = renderPropertyDescriptor(context, property);
 
     return `setProperty(this, ${sourceStringLiteral(property.name)}, ${descriptor}, value);`;

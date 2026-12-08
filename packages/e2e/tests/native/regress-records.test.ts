@@ -1,7 +1,8 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import * as Utility from "@gtkx/gi/utility";
-import { alloc, getClassType, getHandle, wrapHandle } from "@gtkx/runtime";
+import { getClassType } from "@gtkx/runtime";
+import { alloc, getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("scanner record fields read and write caller-allocated memory", () => {

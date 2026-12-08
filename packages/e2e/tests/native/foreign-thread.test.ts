@@ -1,6 +1,6 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { connectSignal, disconnectSignal, getHandle, registerWrapperClass, t } from "@gtkx/runtime";
-import { getVfuncRegistry } from "@gtkx/runtime/internal";
+import { disconnectSignal } from "@gtkx/runtime";
+import { connectSignal, getHandle, getVfuncRegistry, registerWrapperClass, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

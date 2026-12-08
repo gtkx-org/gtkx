@@ -1,6 +1,5 @@
 import * as Regress from "@gtkx/gi/regress";
-import { getHandle, t } from "@gtkx/runtime";
-import { readPointerField } from "@gtkx/runtime/internal";
+import { getHandle, readPointerField, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

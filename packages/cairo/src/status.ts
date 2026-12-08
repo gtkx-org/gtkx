@@ -1,5 +1,4 @@
-import type { ExternalObject, Handle } from "@gtkx/runtime";
-import { t } from "@gtkx/runtime";
+import { type ExternalObject, type Handle, t } from "@gtkx/runtime/internal";
 import { Status } from "./enums.js";
 import { bindCairo, SURFACE_T } from "./lib.js";
 import { statusToString } from "./version.js";

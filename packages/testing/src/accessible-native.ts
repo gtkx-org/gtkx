@@ -1,5 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { getHandle, t } from "@gtkx/runtime";
+import { getHandle, t } from "@gtkx/runtime/internal";
 
 type CheckInt = (handle: unknown, attribute: number, expected: number) => string | null;
 type CheckString = (handle: unknown, attribute: number, expected: string | null) => string | null;

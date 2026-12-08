@@ -1,5 +1,14 @@
-import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle, write } from "@gtkx/runtime";
-import { readPointerField } from "@gtkx/runtime/internal";
+import {
+    alloc,
+    type ExternalObject,
+    getHandle,
+    type Handle,
+    read,
+    readPointerField,
+    t,
+    wrapHandle,
+    write,
+} from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test.each([false, true])("callbacks sort native storage with user data set to %s", (hasUserData) => {

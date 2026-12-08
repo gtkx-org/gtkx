@@ -10,8 +10,7 @@ import {
     type RecordConverterOptions,
     resolveSymbol,
 } from "@gtkx/native";
-import { getHandle, t } from "@gtkx/runtime";
-import { readPointerField } from "@gtkx/runtime/internal";
+import { getHandle, readPointerField, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const cairo = "libcairo.so.2";

@@ -1,5 +1,10 @@
-import { getHandle } from "@gtkx/runtime";
-import { initializeWrapper, propertyWriteComplete, resolveFunction, setWrapperBorrow } from "@gtkx/runtime/internal";
+import {
+    getHandle,
+    initializeWrapper,
+    propertyWriteComplete,
+    resolveFunction,
+    setWrapperBorrow,
+} from "@gtkx/runtime/internal";
 import { Window } from "../gtk.js";
 
 const methods: {

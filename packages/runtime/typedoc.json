@@ -1,9 +1,7 @@
 {
     "intentionallyNotExported": [
-        "EmitArg",
         "ErrorLike",
         "FinishResult",
-        "InterfaceLayout",
         "MixinReceiver",
         "NativeIdentityKeys",
         "PropertySpec",
@@ -11,9 +9,6 @@
         "RegisteredInstance",
         "RegisteredParts",
         "SignalBaseInstance",
-        "SignalConnectSpec",
-        "T",
-        "TrimmedFinish",
-        "VfuncRegistry"
+        "TrimmedFinish"
     ]
 }

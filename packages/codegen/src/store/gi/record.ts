@@ -55,7 +55,7 @@ const registeredDescriptor = (context: ModuleContext, record: GirRecord): string
         return undefined;
     }
 
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("t");
 
     return recordExpression(context, { kind: "record", namespace: context.namespace, value: record }, "borrowed");
 };

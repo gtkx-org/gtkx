@@ -1,6 +1,12 @@
 import * as Regress from "@gtkx/gi/regress";
-import { type ExternalObject, getHandle, type Handle, t } from "@gtkx/runtime";
-import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
+import {
+    type ExternalObject,
+    getHandle,
+    type Handle,
+    readPointerField,
+    t,
+    writePointerField,
+} from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 

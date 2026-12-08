@@ -1,14 +1,5 @@
-import {
-    alloc,
-    resolveType,
-    t,
-    TYPE_INVALID,
-    typeFromName,
-    typeInterfaces,
-    typeIsA,
-    typeName,
-    typeParent,
-} from "@gtkx/runtime";
+import { TYPE_INVALID, typeFromName, typeInterfaces, typeIsA, typeName, typeParent } from "@gtkx/runtime";
+import { alloc, resolveType, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const library = "libgobject-2.0.so.0";

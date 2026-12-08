@@ -1,4 +1,4 @@
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { execFile } from "node:child_process";
 import { mkdtempDisposableSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";

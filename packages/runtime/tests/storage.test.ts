@@ -1,5 +1,13 @@
-import { alloc, getHandle, read, setHandle, t, write } from "@gtkx/runtime";
-import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
+import {
+    alloc,
+    getHandle,
+    read,
+    readPointerField,
+    setHandle,
+    t,
+    write,
+    writePointerField,
+} from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("fixed and strided fields share the same bounded native storage", () => {

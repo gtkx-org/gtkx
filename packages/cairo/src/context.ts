@@ -3,12 +3,14 @@ import {
     type ExternalObject,
     getHandle,
     type Handle,
+    pointerFieldAt,
+    readCountedArray,
     registerWrapperClass,
+    releaseHandle,
     setHandle,
     t,
     wrapHandle,
-} from "@gtkx/runtime";
-import { pointerFieldAt, readCountedArray, releaseHandle } from "@gtkx/runtime/internal";
+} from "@gtkx/runtime/internal";
 import type {
     Antialias,
     Content,

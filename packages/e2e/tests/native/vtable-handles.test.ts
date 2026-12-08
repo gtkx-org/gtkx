@@ -14,7 +14,8 @@ import {
     registerClass,
     resolveSymbol,
 } from "@gtkx/native";
-import { resolveType, t, typeFromName } from "@gtkx/runtime";
+import { typeFromName } from "@gtkx/runtime";
+import { resolveType, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const gobject = "libgobject-2.0.so.0";

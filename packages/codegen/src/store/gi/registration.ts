@@ -22,7 +22,7 @@ const appendWrapperClassRegistration = (context: ModuleContext, registration: Wr
         return;
     }
 
-    context.addRuntimeImport("registerWrapperClass");
+    context.addRuntimeInternalImport("registerWrapperClass");
     const args = layout === undefined ? gtypeExpr : `${gtypeExpr}, ${layout}`;
     context.collectRegistration(`registerWrapperClass(${className}, ${args});`);
 };
@@ -34,7 +34,7 @@ const appendInterfaceRegistration = (context: ModuleContext, registration: Inter
         return;
     }
 
-    context.addRuntimeImport("registerInterface");
+    context.addRuntimeInternalImport("registerInterface");
     const base = `${className}, ${gtypeExpr}, ${makerName}`;
     const args = layout === undefined ? base : `${base}, ${layout}`;
     context.collectRegistration(`registerInterface(${args});`);

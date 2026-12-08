@@ -506,7 +506,7 @@ const renderPromisifiedCall = (
     const leadingExpressions: string[] = [];
 
     if (asyncFn.instance !== undefined) {
-        context.addRuntimeImport("getHandle");
+        context.addRuntimeInternalImport("getHandle");
         leadingExpressions.push(instanceHandleExpression(asyncFn.instance));
     }
 
@@ -562,7 +562,7 @@ const adaptedArguments = (context: ModuleContext, asyncFn: GirFunction, cancella
     const expressions = collectAdaptedArguments(promisify);
 
     if (asyncFn.instance !== undefined) {
-        context.addRuntimeImport("getHandle");
+        context.addRuntimeInternalImport("getHandle");
         expressions.unshift(instanceHandleExpression(asyncFn.instance));
     }
 
@@ -743,7 +743,7 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction): CallArgPlan[] =>
     const plan: CallArgPlan[] = [];
 
     if (fn.instance !== undefined) {
-        context.addRuntimeImport("getHandle");
+        context.addRuntimeInternalImport("getHandle");
 
         plan.push({
             paramLiteral: `{ type: ${renderSelfDescriptor(context, fn.instance)} }`,
@@ -879,7 +879,7 @@ const planOutParam = (
 
 const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex: ArgIndexOptions): CallArgPlan => {
     if (isCollectibleCallerOut(context, parameter)) {
-        context.addRuntimeImport("getHandle");
+        context.addRuntimeInternalImport("getHandle");
 
         return {
             paramLiteral: paramDescriptorLiteral(renderDescriptor(context, parameter.type, "none", argIndex), {
@@ -1000,27 +1000,27 @@ const planInParam = (
 const nullableHandleExpression = (name: string): string => `${name} == null ? null : getHandle(${name})`;
 
 const handleArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
-    context.addRuntimeImport("getHandle");
+    context.addRuntimeInternalImport("getHandle");
 
     return isNullable ? nullableHandleExpression(name) : `getHandle(${name})`;
 };
 
 const closureArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
     const helper = isNullable ? "tryToClosure" : "toClosure";
-    context.addRuntimeImport(helper);
+    context.addRuntimeInternalImport(helper);
 
     return `${helper}(${name})`;
 };
 
 const valueArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
     const helper = isNullable ? "tryToValueHandle" : "toValueHandle";
-    context.addRuntimeImport(helper);
+    context.addRuntimeInternalImport(helper);
 
     return `${helper}(${name})`;
 };
 
 const bytesArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
-    context.addRuntimeImport("getHandle");
+    context.addRuntimeInternalImport("getHandle");
     const bytes = `getHandle(${name} instanceof Uint8Array ? ${context.qualify("GLib", "Bytes")}.new(${name}) : ${name})`;
 
     return isNullable ? `${name} == null ? null : ${bytes}` : bytes;
@@ -1032,16 +1032,16 @@ const hashtableArgument = (
     name: string,
     isValueMarshalled: boolean,
 ): string => {
-    context.addRuntimeImport("toHashTableEntries");
+    context.addRuntimeInternalImport("toHashTableEntries");
 
     if (isValueMarshalled && isValueType(context, valueRef)) {
-        context.addRuntimeImport("toValueHandle");
+        context.addRuntimeInternalImport("toValueHandle");
 
         return `toHashTableEntries(${name})?.map(([k, v]) => [k, toValueHandle(v)]) ?? null`;
     }
 
     if (isHandlePassing(context, valueRef)) {
-        context.addRuntimeImport("getHandle");
+        context.addRuntimeInternalImport("getHandle");
 
         return `toHashTableEntries(${name})?.map(([k, v]) => [k, ${nullableHandleExpression("v")}]) ?? null`;
     }
@@ -1054,7 +1054,7 @@ const mapItemExpression = (name: string, isNullable: boolean, helper: string): s
 
 const itemHelper = (context: ModuleContext, element: TypeId, isValueMarshalled: boolean): string => {
     const helper = isValueMarshalled && isValueType(context, element) ? "toValueHandle" : "getHandle";
-    context.addRuntimeImport(helper);
+    context.addRuntimeInternalImport(helper);
 
     return helper;
 };

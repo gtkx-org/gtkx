@@ -1,5 +1,5 @@
-import { getHandle, type JsValue } from "@gtkx/runtime";
-import { getBoxedValue, setBoxedValue } from "@gtkx/runtime/internal";
+import { type JsValue } from "@gtkx/runtime";
+import { getBoxedValue, getHandle, setBoxedValue } from "@gtkx/runtime/internal";
 import { Value } from "../gobject.js";
 
 Value.prototype.getBoxed = function <T = unknown>(this: Value): T {

@@ -107,9 +107,9 @@ const renderCallerOutInstance = (context: ModuleContext, parameter: GirParameter
         return `new ${classExpression}()`;
     }
 
-    context.addRuntimeImport("alloc");
+    context.addRuntimeInternalImport("alloc");
     context.addRuntimeImport("getClassType");
-    context.addRuntimeImport("wrapHandle");
+    context.addRuntimeInternalImport("wrapHandle");
 
     return `wrapHandle(alloc(${String(allocation.size)}, getClassType(${classExpression})), ${classExpression})`;
 };

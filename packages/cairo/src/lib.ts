@@ -1,4 +1,4 @@
-import { resolveType, t } from "@gtkx/runtime";
+import { resolveType, t } from "@gtkx/runtime/internal";
 
 type Descriptor = Parameters<typeof t.bind>[3];
 type BoundFunction = ReturnType<typeof t.bind>;

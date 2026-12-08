@@ -70,7 +70,7 @@ const renderSourceGtype = (context: ModuleContext, source: TypeSource): string |
         return renderInternGtype(context, gtype.typeName);
     }
 
-    context.addRuntimeImport("resolveType");
+    context.addRuntimeInternalImport("resolveType");
 
     return `resolveType(${sourceStringLiteral(gtype.library)}, ${sourceStringLiteral(gtype.typeFnName)})`;
 };

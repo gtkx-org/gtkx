@@ -12,8 +12,7 @@ import {
     resolveSymbol,
 } from "@gtkx/native";
 import * as Gio from "@gtkx/gi/gio";
-import { getHandle, read, t } from "@gtkx/runtime";
-import { readPointerField } from "@gtkx/runtime/internal";
+import { getHandle, read, readPointerField, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 

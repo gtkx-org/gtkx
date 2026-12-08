@@ -2,8 +2,7 @@ import * as Adw from "@gtkx/gi/adw";
 import type * as Gdk from "@gtkx/gi/gdk";
 import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
-import { emitSignal, t } from "@gtkx/runtime";
-import { getObjectProperty } from "@gtkx/runtime/internal";
+import { emitSignal, getObjectProperty, t } from "@gtkx/runtime/internal";
 import { ancestorFor } from "../traversal.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 

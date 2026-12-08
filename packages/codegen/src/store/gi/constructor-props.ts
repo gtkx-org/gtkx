@@ -230,7 +230,7 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
 const renderRootConstructor = (context: ModuleContext): string => {
     context.addRuntimeTypeImport("AnyClass");
     context.addRuntimeImport("getClassType");
-    context.addRuntimeImport("newObjectWithProperties");
+    context.addRuntimeInternalImport("newObjectWithProperties");
     const body = "return newObjectWithProperties(getClassType(this.constructor as AnyClass), props, this);";
 
     return renderBlock("constructor(props: object = {})", body);
@@ -258,8 +258,8 @@ const renderTranslatingConstructor = (
     const admitted = props.filter((property) => isEmittableProperty(context.library, property));
 
     if (admitted.length > 0) {
-        context.addRuntimeImport("t");
-        context.addRuntimeImport("registerConstructProperties");
+        context.addRuntimeInternalImport("t");
+        context.addRuntimeInternalImport("registerConstructProperties");
         const bindings = renderConstructBindings(context, admitted);
         const target = privateName(className);
         context.collectRegistration(`registerConstructProperties(${target}, ${bindings});`);

@@ -3,13 +3,13 @@ import {
     type ExternalObject,
     getHandle,
     type Handle,
+    pointerFieldAt,
     registerWrapperClass,
     resolveType,
     setHandle,
     type StridedField,
     t,
-} from "@gtkx/runtime";
-import { pointerFieldAt } from "@gtkx/runtime/internal";
+} from "@gtkx/runtime/internal";
 
 /** Initial field values for a `Rectangle`; a field left out or set to null keeps zero. */
 type RectangleConstructorProps = {

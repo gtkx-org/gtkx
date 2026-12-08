@@ -1,6 +1,6 @@
 /// <reference types="@gtkx/react/env" />
 
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

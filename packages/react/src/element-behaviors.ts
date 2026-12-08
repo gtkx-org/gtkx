@@ -23,8 +23,8 @@ import {
     MENU_ITEM_ATTRIBUTES,
     SINGLE_CHILD_TYPES,
 } from "@gtkx/config/elements";
-import { getHandle, onceSignal, type SignalHandlerId } from "@gtkx/runtime";
-import { findNativeSignalHandler } from "@gtkx/runtime/internal";
+import { onceSignal, type SignalHandlerId } from "@gtkx/runtime";
+import { findNativeSignalHandler, getHandle } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import {

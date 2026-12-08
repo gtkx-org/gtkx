@@ -1,4 +1,4 @@
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 /** This isolated canary must fail in the shared afterEach hook before the real suite starts. */

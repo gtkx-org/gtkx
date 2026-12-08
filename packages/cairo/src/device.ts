@@ -1,4 +1,4 @@
-import { getHandle, registerWrapperClass, t } from "@gtkx/runtime";
+import { getHandle, registerWrapperClass, t } from "@gtkx/runtime/internal";
 import type { DeviceType, Status } from "./enums.js";
 import { bindCairo, cairoGType, DEVICE_T } from "./lib.js";
 
