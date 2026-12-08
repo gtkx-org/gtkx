@@ -2,10 +2,10 @@ import type { Descriptor } from "./descriptor-types.js";
 import { bind } from "./bind.js";
 import {
     type ArrayDescriptor,
-    biguint64T,
     booleanT,
     type BoxedDescriptor,
     type FundamentalDescriptor,
+    gtypeT,
     type HashTableDescriptor,
     isGtypeDescriptor,
     type ObjectDescriptor,
@@ -40,19 +40,19 @@ type TypedEnum = {
 type ResolvableKind = "enum" | "flags" | "boxed" | "matchInfo" | "fundamental" | "array";
 type ResolvableDescriptor = Extract<Descriptor, { kind: ResolvableKind }>;
 
-const gTypeFromName = bind(LIB, "g_type_from_name", [stringT("borrowed")], biguint64T);
-const gTypeIsA = bind(LIB, "g_type_is_a", [biguint64T, biguint64T], booleanT);
-const gTypeParent = bind(LIB, "g_type_parent", [biguint64T], biguint64T);
-const gTypeFundamental = bind(LIB, "g_type_fundamental", [biguint64T], biguint64T);
-const gTypeName = bind(LIB, "g_type_name", [biguint64T], stringT("borrowed"));
-const gTypeInterfaces = bind(LIB, "g_type_interfaces", [biguint64T, refT(uint32T)], sizedArrayT(biguint64T, 1, "full"));
+const gTypeFromName = bind(LIB, "g_type_from_name", [stringT("borrowed")], gtypeT);
+const gTypeIsA = bind(LIB, "g_type_is_a", [gtypeT, gtypeT], booleanT);
+const gTypeParent = bind(LIB, "g_type_parent", [gtypeT], gtypeT);
+const gTypeFundamental = bind(LIB, "g_type_fundamental", [gtypeT], gtypeT);
+const gTypeName = bind(LIB, "g_type_name", [gtypeT], stringT("borrowed"));
+const gTypeInterfaces = bind(LIB, "g_type_interfaces", [gtypeT, refT(uint32T)], sizedArrayT(gtypeT, 1, "full"));
 const fundamentals: Map<bigint, bigint> = new Map();
 
 const gTypeInterfacePrerequisites = bind(
     LIB,
     "g_type_interface_prerequisites",
-    [biguint64T, refT(uint32T)],
-    sizedArrayT(biguint64T, 1, "full"),
+    [gtypeT, refT(uint32T)],
+    sizedArrayT(gtypeT, 1, "full"),
 );
 
 /** GType tag for an invalid or uninitialized type. */
@@ -154,17 +154,26 @@ const isTypedClass = (value: unknown): value is TypedClass =>
 const isTypedEnum = (value: unknown): value is TypedEnum =>
     typeof value === "object" && value !== null && Object.hasOwn(value, enumTypeTag);
 
-/** Returns whether `type` is `ancestorType` or descends from it. */
+/**
+ * Returns whether `type` is `ancestorType` or descends from it.
+ * @throws When either type is not `TYPE_INVALID` or the id of a registered type.
+ */
 function typeIsA(type: bigint, ancestorType: bigint): boolean {
     return gTypeIsA(type, ancestorType) as boolean;
 }
 
-/** Returns the immediate parent GType of the given type. */
+/**
+ * Returns the immediate parent GType of the given type.
+ * @throws When `type` is not `TYPE_INVALID` or the id of a registered type.
+ */
 function typeParent(type: bigint): bigint {
     return gTypeParent(type) as bigint;
 }
 
-/** Returns the GTypes of the interfaces implemented by the given type. */
+/**
+ * Returns the GTypes of the interfaces implemented by the given type.
+ * @throws When `type` is not `TYPE_INVALID` or the id of a registered type.
+ */
 function typeInterfaces(type: bigint): bigint[] {
     const nInterfacesRef = { value: 0 };
 
@@ -186,7 +195,10 @@ function typeFundamental(type: bigint): bigint {
     return fundamentals.getOrInsertComputed(type, () => gTypeFundamental(type) as bigint);
 }
 
-/** Returns the registered name of a GType, or null if it has none. */
+/**
+ * Returns the registered name of a GType, or null for `TYPE_INVALID`.
+ * @throws When `type` is not `TYPE_INVALID` or the id of a registered type.
+ */
 function typeName(type: bigint): string | null {
     return (gTypeName(type) ?? null) as string | null;
 }

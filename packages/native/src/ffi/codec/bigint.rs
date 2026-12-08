@@ -2,6 +2,7 @@ use anyhow::bail;
 use libffi::middle as libffi;
 
 use super::prelude::*;
+use crate::api::names_registered_type;
 
 #[derive(Debug, Clone, Copy)]
 pub enum BigIntCodec {
@@ -9,6 +10,8 @@ pub enum BigIntCodec {
     U64,
     I64Word,
     U64Word,
+    /// A `GType`: a `guint64` that must be 0 or the id of a registered type.
+    Type,
 }
 
 impl BigIntCodec {
@@ -16,14 +19,32 @@ impl BigIntCodec {
         match self {
             Self::I64 | Self::I64Word => "bigint64",
             Self::U64 | Self::U64Word => "biguint64",
+            Self::Type => "GType",
         }
     }
 
     fn zero_stash(self) -> ffi::Stash {
         match self {
             Self::I64 | Self::I64Word => ffi::Stash::I64(0),
-            Self::U64 | Self::U64Word => ffi::Stash::U64(0),
+            Self::U64 | Self::U64Word | Self::Type => ffi::Stash::U64(0),
         }
+    }
+
+    fn checked_u64(self, value: i128) -> anyhow::Result<u64> {
+        let word = u64::try_from(value).map_err(|_| {
+            anyhow::anyhow!(
+                "Value {value} is out of range for {} [0, {}]",
+                self.name(),
+                u64::MAX
+            )
+        })?;
+        anyhow::ensure!(
+            !matches!(self, Self::Type)
+                || glib::ffi::GType::try_from(word)
+                    .is_ok_and(|gtype| gtype == 0 || names_registered_type(gtype)),
+            "Value {value} is not 0 or the id of a registered GType"
+        );
+        Ok(word)
     }
 
     fn integer_from_value(value: Unknown<'_>) -> anyhow::Result<i128> {
@@ -44,12 +65,7 @@ impl BigIntCodec {
                     i64::MAX
                 )
             }),
-            Self::U64 | Self::U64Word => u64::try_from(value).map(ffi::Stash::U64).map_err(|_| {
-                anyhow::anyhow!(
-                    "Value {value} is out of range for biguint64 [0, {}]",
-                    u64::MAX
-                )
-            }),
+            Self::U64 | Self::U64Word | Self::Type => self.checked_u64(value).map(ffi::Stash::U64),
         }
     }
 
@@ -65,7 +81,9 @@ impl BigIntCodec {
         unsafe {
             match self {
                 Self::I64 | Self::I64Word => i128::from(ptr.cast::<i64>().read_unaligned()),
-                Self::U64 | Self::U64Word => i128::from(ptr.cast::<u64>().read_unaligned()),
+                Self::U64 | Self::U64Word | Self::Type => {
+                    i128::from(ptr.cast::<u64>().read_unaligned())
+                }
             }
         }
     }
@@ -77,7 +95,9 @@ impl BigIntCodec {
         unsafe {
             match self {
                 Self::I64 | Self::I64Word => ffi::Stash::I64(ptr.cast::<i64>().read_unaligned()),
-                Self::U64 | Self::U64Word => ffi::Stash::U64(ptr.cast::<u64>().read_unaligned()),
+                Self::U64 | Self::U64Word | Self::Type => {
+                    ffi::Stash::U64(ptr.cast::<u64>().read_unaligned())
+                }
             }
         }
     }
@@ -114,13 +134,12 @@ impl BigIntCodec {
                 })
                 .collect::<anyhow::Result<Vec<i64>>>()
                 .map(Into::into),
-            Self::U64 | Self::U64Word => array
+            Self::U64 | Self::U64Word | Self::Type => array
                 .iter()
                 .enumerate()
                 .map(|(i, &v)| {
-                    u64::try_from(integer_at(i, v)?).map_err(|_| {
-                        anyhow::anyhow!("Array element {i}: value out of range for biguint64")
-                    })
+                    self.checked_u64(integer_at(i, v)?)
+                        .map_err(|e| anyhow::anyhow!("Array element {i}: {e}"))
                 })
                 .collect::<anyhow::Result<Vec<u64>>>()
                 .map(Into::into),
@@ -182,7 +201,7 @@ impl Encoder for BigIntCodec {
     fn libffi_type(&self) -> libffi::Type {
         match self {
             Self::I64 | Self::I64Word => libffi::Type::i64(),
-            Self::U64 | Self::U64Word => libffi::Type::u64(),
+            Self::U64 | Self::U64Word | Self::Type => libffi::Type::u64(),
         }
     }
 
@@ -195,7 +214,9 @@ impl Encoder for BigIntCodec {
         Ok(unsafe {
             match self {
                 Self::I64 | Self::I64Word => ffi::Stash::I64(cif.call::<i64>(ptr, args)),
-                Self::U64 | Self::U64Word => ffi::Stash::U64(cif.call::<u64>(ptr, args)),
+                Self::U64 | Self::U64Word | Self::Type => {
+                    ffi::Stash::U64(cif.call::<u64>(ptr, args))
+                }
             }
         })
     }
@@ -211,7 +232,7 @@ impl Decoder for BigIntCodec {
             },
             ReadSource::Value(ptr, _context) => match self {
                 Self::I64 | Self::I64Word => i128::from(ptr as i64),
-                Self::U64 | Self::U64Word => i128::from(ptr as u64),
+                Self::U64 | Self::U64Word | Self::Type => i128::from(ptr as u64),
             },
             ReadSource::Slot(ptr, _context) => unsafe { self.read_i128(ptr.cast()) },
         };

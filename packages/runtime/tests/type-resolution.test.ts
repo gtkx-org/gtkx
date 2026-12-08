@@ -1,4 +1,14 @@
-import { resolveType, TYPE_INVALID, typeFromName, typeName } from "@gtkx/runtime";
+import {
+    alloc,
+    resolveType,
+    t,
+    TYPE_INVALID,
+    typeFromName,
+    typeInterfaces,
+    typeIsA,
+    typeName,
+    typeParent,
+} from "@gtkx/runtime";
 import { expect, test } from "vitest";
 
 const library = "libgobject-2.0.so.0";
@@ -10,6 +20,22 @@ test("type registration functions resolve to their registered GTypes", () => {
     expect(typeName(type)).toBe("GBytes");
     expect(typeFromName("GBytes")).toBe(type);
     expect(resolveType(library, "g_bytes_get_type")).toBe(type);
+});
+
+test("type queries throw for a GType that names no registered type", () => {
+    const unregistered = 0x1000_0000n;
+    const bytes = resolveType(library, "g_bytes_get_type");
+    const nameOf = t.bind(library, "g_type_name", [t.gtype], t.string("borrowed"));
+
+    expect(() => typeName(unregistered)).toThrow();
+    expect(() => typeIsA(bytes, unregistered)).toThrow();
+    expect(() => typeIsA(unregistered, bytes)).toThrow();
+    expect(() => typeParent(unregistered)).toThrow();
+    expect(() => typeInterfaces(unregistered)).toThrow();
+    expect(() => nameOf(unregistered)).toThrow();
+    expect(() => alloc(24, unregistered)).toThrow();
+    expect(nameOf(typeParent(bytes))).toBe("GBoxed");
+    expect(typeName(TYPE_INVALID)).toBeNull();
 });
 
 test("absent type registration functions resolve to the invalid GType", () => {

@@ -15,6 +15,7 @@ import {
     type FundamentalDescriptor,
     fundamentalLifecycleFor,
     fundamentalT,
+    gtypeT,
     hashTableT,
     int8T,
     int32T,
@@ -119,12 +120,12 @@ const setStaticBoxedCache = createBindCache();
 const dupBoxedCache = createBindCache();
 const setInstanceCache = createBindCache();
 const peekPointerCache = createBindCache();
-const gValueInit = bind(LIB, "g_value_init", [VALUE_T, biguint64T], voidT);
+const gValueInit = bind(LIB, "g_value_init", [VALUE_T, gtypeT], voidT);
 const gValueCopy = bind(LIB, "g_value_copy", [VALUE_T, VALUE_T], voidT);
 const gValueTransform = bind(LIB, "g_value_transform", [VALUE_T, VALUE_T], booleanT);
-const gValueTypeTransformable = bind(LIB, "g_value_type_transformable", [biguint64T, biguint64T], booleanT);
+const gValueTypeTransformable = bind(LIB, "g_value_type_transformable", [gtypeT, gtypeT], booleanT);
 const booleanValueType = bindValueType("boolean", booleanT);
-const boundTypeValueType = bindValueType("gtype", biguint64T);
+const boundTypeValueType = bindValueType("gtype", gtypeT);
 
 const typeValueType: ValueType = {
     set: (value, jsValue) => {

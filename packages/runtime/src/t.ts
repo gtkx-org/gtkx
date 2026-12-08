@@ -27,7 +27,10 @@ type T = {
     bigint64: typeof helpers.bigint64T;
     /** Descriptor for a `guint64`, marshalled as a bigint so the full 64-bit range survives. */
     biguint64: typeof helpers.biguint64T;
-    /** Descriptor for a `GType`, marshalled as a bigint and recognized as a GType by GValue conversion. */
+    /**
+     * Descriptor for a `GType`, marshalled as a bigint and recognized as a GType by GValue conversion. Only 0
+     * and the ids of registered types encode; any other value throws.
+     */
     gtype: typeof helpers.gtypeT;
     /** Descriptor for a `gfloat`. */
     float32: typeof helpers.float32T;

@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::ffi::c_void;
 
 use crate::handle::{Handle, NULL_HANDLE};
@@ -165,7 +167,7 @@ pub(crate) fn type_from_bigint(
             format!("{label} type must be non-zero"),
         ));
     }
-    if is_unregistered_fundamental(gtype) {
+    if !names_registered_type(gtype) {
         return Err(napi::Error::new(
             napi::Status::InvalidArg,
             format!("{label} type {type_value} names no registered type"),
@@ -174,12 +176,61 @@ pub(crate) fn type_from_bigint(
     Ok(type_)
 }
 
-/// Whether the value sits in the fundamental range yet names no registered type. That range is
-/// indexed through a static table, so asking for the name is safe and answers null for a slot
-/// nothing claimed. Above the range a `GType` *is* a pointer to a type node that is dereferenced
-/// without checking, so nothing can be asked of it safely.
-fn is_unregistered_fundamental(gtype: glib::ffi::GType) -> bool {
-    const FUNDAMENTAL_MAX: glib::ffi::GType = 255 << 2;
+const FUNDAMENTAL_SHIFT: glib::ffi::GType = 2;
+const FUNDAMENTAL_MAX: glib::ffi::GType = 255 << FUNDAMENTAL_SHIFT;
+const TYPE_ID_MASK: glib::ffi::GType = (1 << FUNDAMENTAL_SHIFT) - 1;
 
-    gtype <= FUNDAMENTAL_MAX && unsafe { glib::gobject_ffi::g_type_name(gtype) }.is_null()
+/// The types `GLib` lists below its fundamentals, as of the type registration serial they were
+/// gathered at.
+#[derive(Default)]
+struct DerivedTypes {
+    serial: Option<u32>,
+    types: HashSet<glib::ffi::GType>,
+}
+
+thread_local! {
+    static DERIVED_TYPES: RefCell<DerivedTypes> = RefCell::default();
+}
+
+impl DerivedTypes {
+    fn contains(&mut self, node: glib::ffi::GType) -> bool {
+        if self.types.contains(&node) {
+            return true;
+        }
+        let serial = unsafe { glib::gobject_ffi::g_type_get_type_registration_serial() };
+        if self.serial == Some(serial) {
+            return false;
+        }
+        self.serial = Some(serial);
+        self.gather();
+        self.types.contains(&node)
+    }
+
+    fn gather(&mut self) {
+        use glib::translate::{FromGlib as _, IntoGlib as _};
+
+        let mut pending: Vec<glib::Type> = (1..=FUNDAMENTAL_MAX >> FUNDAMENTAL_SHIFT)
+            .map(|id| unsafe { glib::Type::from_glib(id << FUNDAMENTAL_SHIFT) })
+            .collect();
+        while let Some(type_) = pending.pop() {
+            for child in &type_.children() {
+                self.types.insert(child.into_glib());
+                pending.push(*child);
+            }
+        }
+    }
+}
+
+/// Whether `gtype` is the id of a type `GLib` has registered, ignoring the two low bits `GLib`
+/// itself ignores. `GLib` reads a value in the fundamental range from a static table, so asking for
+/// its name is safe and answers null for a slot nothing claimed. Above that range a `GType` is the
+/// address of a type node, which `GLib` reads without checking, so such a value is only compared
+/// with the types `GLib` lists below its fundamentals. `GLib` never frees a type node, so that set
+/// only grows: it is gathered again when a value is missing from it and a type has been registered
+/// since.
+pub(crate) fn names_registered_type(gtype: glib::ffi::GType) -> bool {
+    if gtype <= FUNDAMENTAL_MAX {
+        return !unsafe { glib::gobject_ffi::g_type_name(gtype) }.is_null();
+    }
+    DERIVED_TYPES.with_borrow_mut(|derived| derived.contains(gtype & !TYPE_ID_MASK))
 }

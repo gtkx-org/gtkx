@@ -326,6 +326,7 @@ describe("userEvent selection - AdwComboRow", () => {
         await expect(render(comboRow(GObject.typeFromName("GtkxUnregisteredEnum")))).rejects.toThrow(
             /cannot set property 'enum-type'/,
         );
+        await expect(render(comboRow(0x1000_0000n))).rejects.toThrow();
     });
 });
 

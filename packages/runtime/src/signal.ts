@@ -18,6 +18,7 @@ import {
     bufferT,
     boxedT,
     type CallbackDescriptor,
+    gtypeT,
     objectT,
     refT,
     sizedArrayT,
@@ -137,12 +138,12 @@ const connectionTable: WeakMap<object, SignalConnections> = new WeakMap();
 const signalDispatchTable: Map<number, SignalDispatch> = new Map();
 const pendingSignalDispatches: Map<string, PendingSignalDispatch[]> = new Map();
 const gQuarkFromString = bind(LIB, "g_quark_from_string", [stringT("borrowed")], uint32T);
-const gSignalLookup = bind(LIB, "g_signal_lookup", [stringT("borrowed"), biguint64T], uint32T);
+const gSignalLookup = bind(LIB, "g_signal_lookup", [stringT("borrowed"), gtypeT], uint32T);
 const gSignalName = bind(LIB, "g_signal_name", [uint32T], stringT("borrowed"));
 const gSignalQuery = bind(LIB, "g_signal_query", [uint32T, bufferT], voidT);
 const signalTypesCache: Map<number, { paramTypes: bigint[]; returnType: bigint }> = new Map();
 const signalNameCache: Map<bigint, string[]> = new Map();
-const gSignalListIds = bind(LIB, "g_signal_list_ids", [biguint64T, refT(uint32T)], sizedArrayT(uint32T, 1, "full"));
+const gSignalListIds = bind(LIB, "g_signal_list_ids", [gtypeT, refT(uint32T)], sizedArrayT(uint32T, 1, "full"));
 
 const signalTypes = (signalId: number): { paramTypes: bigint[]; returnType: bigint } =>
     signalTypesCache.getOrInsertComputed(signalId, () => {
@@ -171,12 +172,7 @@ const gSignalConnectClosure = bind(
     biguint64T,
 );
 
-const gSignalOverrideClassClosure = bind(
-    LIB,
-    "g_signal_override_class_closure",
-    [uint32T, biguint64T, CLOSURE_T],
-    voidT,
-);
+const gSignalOverrideClassClosure = bind(LIB, "g_signal_override_class_closure", [uint32T, gtypeT, CLOSURE_T], voidT);
 
 /** Returns the signal name without its detail suffix (the part after `::`). */
 const getSignalBaseName = (signal: string): string => {
