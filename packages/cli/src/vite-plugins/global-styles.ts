@@ -1,12 +1,11 @@
 import type { ParseResult, Plugin } from "vite";
 import { parseSync } from "vite";
 import { sourceLanguage } from "../internal/source-imports.js";
-import { INJECTED_CSS_ID_RE } from "./css.js";
+import { INJECTED_CSS_ID_RE, STYLESHEET_RUNTIME } from "./css.js";
 import { stripQuery } from "./strip-query.js";
 
 type ModuleRequest = ParseResult["module"]["staticImports"][number]["moduleRequest"];
 
-const CSS_SOURCE = "@gtkx/css";
 const OWNER_SPECIFIER_PREFIX = "virtual:gtkx-global-styles/";
 const OWNER_ID_PREFIX = "\0gtkx-global-styles:";
 const OWNER_SPECIFIER_RE = new RegExp(`^${OWNER_SPECIFIER_PREFIX}`);
@@ -14,9 +13,9 @@ const OWNER_ID_RE = new RegExp(`^${OWNER_ID_PREFIX}`);
 
 const ownedCssModule = (owner: string): string =>
     [
-        `export * from "${CSS_SOURCE}";`,
-        `import { injectGlobalFor } from "${CSS_SOURCE}/internal";`,
+        `import { injectGlobalFor, injectLibraryGlobalFor } from "${STYLESHEET_RUNTIME}";`,
         `export const injectGlobal = injectGlobalFor(${JSON.stringify(owner)});`,
+        `export const injectLibraryGlobal = injectLibraryGlobalFor(${JSON.stringify(owner)});`,
     ].join("\n");
 
 const cssRequests = (code: string, id: string): ModuleRequest[] => {
@@ -35,7 +34,7 @@ const cssRequests = (code: string, id: string): ModuleRequest[] => {
     const requests = [
         ...module.staticImports.map((statement) => statement.moduleRequest),
         ...module.staticExports.flatMap((statement) => statement.entries.map((entry) => entry.moduleRequest)),
-    ].filter((request): request is ModuleRequest => request?.value === CSS_SOURCE);
+    ].filter((request): request is ModuleRequest => request?.value === STYLESHEET_RUNTIME);
 
     return [...new Map(requests.map((request) => [request.start, request])).values()].sort((a, b) => b.start - a.start);
 };
@@ -74,7 +73,7 @@ function gtkxGlobalStyles(): Plugin {
         },
 
         transform: {
-            filter: { id: INJECTED_CSS_ID_RE, code: CSS_SOURCE },
+            filter: { id: INJECTED_CSS_ID_RE, code: STYLESHEET_RUNTIME },
 
             handler(code, id) {
                 const requests = cssRequests(code, id);

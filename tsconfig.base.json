@@ -25,6 +25,7 @@
             "@gtkx/animated": ["./packages/animated/src/index.ts"],
             "@gtkx/cairo": ["./packages/cairo/src/index.ts"],
             "@gtkx/cli/refresh-runtime": ["./packages/cli/src/refresh-runtime.ts"],
+            "@gtkx/cli/stylesheet-runtime": ["./packages/cli/src/stylesheet-runtime.ts"],
             "@gtkx/cli/vitest-plugin": ["./packages/cli/src/vitest-plugin.ts"],
             "@gtkx/codegen": ["./packages/codegen/src/index.ts"],
             "@gtkx/codegen/internal": ["./packages/codegen/src/internal.ts"],

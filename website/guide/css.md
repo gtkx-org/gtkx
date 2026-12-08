@@ -80,6 +80,8 @@ injectGlobal`
 
 A plain `.css` import also works: the GTKX CLI turns it into an `injectGlobal` call. Global rules remain installed for the application's lifetime.
 
+The stylesheets that a [component library](/guide/workspaces#component-libraries) imports rank below the application's, as Adwaita's do. An application rule overrides a library rule whatever the order of their imports and their specificity, so the application can restyle the library's widgets.
+
 Relative references in the file are bundled with the app. A relative `url()`, such as `background-image: url("../data/paper.png")`, becomes a [`?resource`](/guide/assets#resources) file, and a relative `@import` loads that stylesheet before the file's own rules.
 
 Other `url()` values reach GTK unchanged. A `resource://` or `file://` URI loads, but an absolute path such as `url("/com/example/Tasks/paper.png")` draws nothing, because the installed stylesheet has no location to resolve it against; `gtkx dev` and `gtkx build` warn about it. In `css` and `style`, interpolate a `?resource` import instead:

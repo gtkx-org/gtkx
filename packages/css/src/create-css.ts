@@ -123,9 +123,9 @@ const cxClassNames = (state: CssState, classNames: CxToken[]): string[] => {
     return [...rawClasses, cssClassName(state, [registeredStyles.join("")])];
 };
 
-const createCss = (): Css => {
+const createCss = (priority: number): Css => {
     const state: CssState = {
-        sheet: new StyleSheet(),
+        sheet: new StyleSheet(priority),
         global: new Set(),
         scoped: new Set(),
         registered: Object.create(null) as RegisteredCache,
