@@ -50,6 +50,12 @@ type Config = {
      * Additional GIR search directories, searched before the system ones. Relative paths are resolved from the
      * project root.
      *
+     * Bindings load a library's functions from the shared library its GIR names in the `shared-library` attribute.
+     * When the GIR has no such attribute, codegen takes the name from the library's typelib, as GJS does. It looks for
+     * the typelib beside the GIR, then in the typelib directory of the prefix the GIR is installed in, such as
+     * `/opt/example/lib/girepository-1.0` for `/opt/example/share/gir-1.0`, then on `GI_TYPELIB_PATH` and in the
+     * system typelib directories. Codegen fails for a library with functions to bind when it finds neither.
+     *
      * @defaultValue None: GTKX searches `/usr/share/gir-1.0` and the GIR directories pkg-config reports for
      * `gobject-introspection-1.0`
      */

@@ -11,7 +11,8 @@ type GeneratedLibraries = {
     libraries: string[];
     /**
      * Shared libraries each bound GIR library loads, keyed by GIR identifier, from the `shared-library` attribute of
-     * its GIR, such as `libgtk-4.so.1` for `Gtk-4.0`. Absent from stores generated before GTKX recorded them.
+     * its GIR or, without one, from its typelib, such as `libgtk-4.so.1` for `Gtk-4.0`. Absent from stores generated
+     * before GTKX recorded them.
      */
     sharedLibraries?: Record<string, string[]> | undefined;
 };

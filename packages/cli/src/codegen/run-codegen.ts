@@ -4,7 +4,7 @@ import {
     generateBindings,
     getShadowingStorePaths,
     isCodegenStale,
-    readGiStoreGirFiles,
+    readGiStoreInputFiles,
     resolveCodegenInputs,
     sweepProjectStaging,
 } from "@gtkx/codegen/internal";
@@ -229,7 +229,7 @@ const resolveConfigWatch = async (
 }> => {
     const { reload, resolvePaths } = await createConfigReloader(cwd, options, initialDependencies);
     const resolveInputs = (): string[] => [
-        ...readGiStoreGirFiles(resolveStore(cwd).gi.storeDir),
+        ...readGiStoreInputFiles(resolveStore(cwd).gi.storeDir),
         ...findLockfiles(cwd),
     ];
 

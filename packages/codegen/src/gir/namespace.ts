@@ -32,6 +32,7 @@ type GirNamespace = {
     name: string;
     girFile: string;
     sharedLibrary: string | undefined;
+    searchedTypelibs: string[] | undefined;
     cSymbolPrefixes: string[];
     includes: string[];
     classes: GirClass[];
@@ -82,11 +83,15 @@ const parseNamespaceHeader = (repositoryNode: RawNode, path: string): NamespaceH
     };
 };
 
-const createNamespaceShell = (header: NamespaceHeader, id: number): GirNamespace => ({
+const createNamespaceShell = (
+    header: NamespaceHeader,
+    id: number,
+    library: Pick<GirNamespace, "sharedLibrary" | "searchedTypelibs">,
+): GirNamespace => ({
     id,
     name: header.name,
     girFile: header.girFile,
-    sharedLibrary: header.sharedLibrary,
+    ...library,
     cSymbolPrefixes: header.cSymbolPrefixes,
     includes: header.includes.map((include) => include.name),
     classes: [],
@@ -143,6 +148,26 @@ const collectEnums = (namespaceNode: RawNode): GirEnum[] => [
     ...getChildren(namespaceNode, "bitfield").map((bitfield) => enumFromNode(bitfield, "bitfield")),
 ];
 
+/**
+ * The shared library a namespace's bindings load its functions from, as its GIR or typelib names it.
+ *
+ * @returns The library, or undefined when the namespace's typelib names none, as GObject Introspection's own GIRs for
+ * libraries such as Xlib do: codegen then binds none of the namespace's functions.
+ * @throws If neither the GIR nor a typelib names the library.
+ */
+const sharedLibraryOf = (namespace: GirNamespace): string | undefined => {
+    if (namespace.searchedTypelibs !== undefined) {
+        throw new Error(
+            `Cannot bind ${namespace.name}: its GIR at ${namespace.girFile} has no shared-library attribute, and no ` +
+                `typelib was found to name the library instead. Tried: ${namespace.searchedTypelibs.join(", ")}. ` +
+                "Install the library's typelib, or copy the GIR into a directory listed first in `girPath` and add " +
+                'shared-library="<the library\'s soname>" to its <namespace> element.',
+        );
+    }
+
+    return namespace.sharedLibrary;
+};
+
 const declaredTypeNames = (namespace: GirNamespace): Set<string> =>
     new Set(
         [
@@ -161,6 +186,7 @@ export {
     parseNamespaceHeader,
     createNamespaceShell,
     populateNamespaceBody,
+    sharedLibraryOf,
     type GirConstant,
     type GirAlias,
     type GirNamespace,

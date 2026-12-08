@@ -46,7 +46,7 @@ import {
 import { getDoc } from "./doc-spec.js";
 import { appendElementMetadata } from "./element-metadata.js";
 import { declareFoldedClass } from "./folded.js";
-import { gtypeMemberDeclaration, renderSourceGtype } from "./gtype-binding.js";
+import { gtypeMemberDeclaration, hasSourceGtype, renderSourceGtype } from "./gtype-binding.js";
 import { memberName, methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
 import { renderPropertyDeclarations } from "./properties.js";
@@ -60,6 +60,7 @@ type ImplementedRef = {
     makerRef: string;
     interfaceKlass: GirClass;
     interfaceNamespace: string;
+    isRegistered: boolean;
     conflicts: string[];
     signalMembers: string[];
 };
@@ -305,8 +306,8 @@ const appendMixinRegistration = (options: MixinRegistrationOptions): void => {
 };
 
 const appendInstallMixins = (context: ModuleContext, targetName: string, implemented: ImplementedRef[]): void => {
-    const registered = implemented.filter((ref) => ref.interfaceKlass.glibGetType !== undefined);
-    const unregistered = implemented.filter((ref) => ref.interfaceKlass.glibGetType === undefined);
+    const registered = implemented.filter((ref) => ref.isRegistered);
+    const unregistered = implemented.filter((ref) => !ref.isRegistered);
 
     appendMixinRegistration({
         context,
@@ -440,6 +441,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
         makerRef: context.qualify(resolved.namespace.name, `make${typeName}`),
         interfaceKlass: resolved.value,
         interfaceNamespace: resolved.namespace.name,
+        isRegistered: hasSourceGtype(resolved.namespace, resolved.value),
         conflicts,
         signalMembers: naturalSignalMemberNames(context, resolved.value).filter(
             (member) => !hasNaturalClassChainMember(context, klass, member),

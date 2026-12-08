@@ -11,11 +11,14 @@ import {
     type PropsDependencies,
 } from "./docs/props-dependencies.js";
 import { EXTERNAL_NAMESPACES } from "./gir/external-namespaces.js";
+import { resolveTypelibPath } from "./gir/gir-path.js";
 import { locateGirFile } from "./gir/libraries.js";
+import { locateTypelib } from "./gir/typelib.js";
 import { readJsonFile } from "./json.js";
 
 type GiInputs = {
     girFiles: string[];
+    typelibFiles: string[];
     libraries: string[];
     girPath: string[];
     storeVersion: string | undefined;
@@ -24,6 +27,7 @@ type GiInputs = {
 const giFingerprintSchema = z.object({
     value: z.string(),
     girFiles: z.array(z.string()),
+    typelibFiles: z.array(z.string()),
     libraries: z.array(z.string()),
     girPath: z.array(z.string()),
 });
@@ -185,9 +189,9 @@ const hashGi = (inputs: GiInputs): string => {
     hash.update(JSON.stringify(inputs.girPath));
     hash.update("\n");
     hash.update(String(inputs.storeVersion));
-    const girFiles = inputs.girFiles.toSorted();
+    const files = [...inputs.girFiles.toSorted(), ...inputs.typelibFiles.toSorted()];
 
-    for (const file of girFiles) {
+    for (const file of files) {
         hash.update("\n");
         hash.update(file);
         hash.update("\0");
@@ -200,6 +204,7 @@ const hashGi = (inputs: GiInputs): string => {
 const computeGiFingerprint = (inputs: GiInputs): GiFingerprint => ({
     value: hashGi(inputs),
     girFiles: inputs.girFiles,
+    typelibFiles: inputs.typelibFiles,
     libraries: inputs.libraries,
     girPath: inputs.girPath,
 });
@@ -213,11 +218,24 @@ const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | un
 
     try {
         const girFiles = sentinel.girFiles.map((file) => locateGirFile(basename(file, ".gir"), inputs.girPath));
+        const typelibFiles = locateRecordedTypelibs(sentinel.typelibFiles, girFiles);
 
-        return hashGi({ ...inputs, girFiles });
+        return typelibFiles === undefined ? undefined : hashGi({ ...inputs, girFiles, typelibFiles });
     } catch {
         return undefined;
     }
+};
+
+const locateRecordedTypelibs = (recorded: string[], girFiles: string[]): string[] | undefined => {
+    const typelibPath = recorded.length === 0 ? [] : resolveTypelibPath();
+    const located = recorded.map((file) => {
+        const identifier = basename(file, ".typelib");
+        const girFile = girFiles.find((gir) => basename(gir, ".gir") === identifier);
+
+        return girFile === undefined ? undefined : locateTypelib(identifier, girFile, typelibPath);
+    });
+
+    return located.every((file) => file !== undefined) ? located : undefined;
 };
 
 const isGiStoreFresh = (giStoreDir: string, inputs: GiInputs): boolean => {
@@ -226,10 +244,11 @@ const isGiStoreFresh = (giStoreDir: string, inputs: GiInputs): boolean => {
     return sentinel.success && isGiFingerprintFresh(sentinel.data, inputs);
 };
 
-const readGiStoreGirFiles = (giStoreDir: string): string[] => {
+/** The GIR files and typelibs a generated GI store was generated from, or none when its fingerprint is unreadable. */
+const readGiStoreInputFiles = (giStoreDir: string): string[] => {
     const sentinel = giFingerprintSchema.safeParse(readSentinel(giStoreDir));
 
-    return sentinel.success ? sentinel.data.girFiles : [];
+    return sentinel.success ? [...sentinel.data.girFiles, ...sentinel.data.typelibFiles] : [];
 };
 
 const isGiFingerprintFresh = (fingerprint: GiFingerprint, inputs: GiInputs): boolean =>
@@ -350,7 +369,7 @@ export {
     computeDocsFingerprint,
     isGiStoreFresh,
     isGiFingerprintFresh,
-    readGiStoreGirFiles,
+    readGiStoreInputFiles,
     isDocsOutputFresh,
     computeJsxFingerprint,
     hashElementConfig,

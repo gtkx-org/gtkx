@@ -57,6 +57,7 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
 
     const fingerprint = computeGiFingerprint({
         girFiles: library.girFiles,
+        typelibFiles: library.typelibFiles,
         libraries: [...libraries],
         girPath: [...girPath],
         storeVersion: gi.version,
