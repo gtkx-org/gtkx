@@ -151,6 +151,6 @@ pnpm nx run @gtkx/website:dev
 
 ## Prepare a change for review
 
-Add coverage in the suite that owns the behavior, then rely on CI's `Verify workspace` check; [Testing](/contributing/testing) describes coverage ownership and how to reproduce a failing target. Fork pull requests run the same jobs directly on Ubuntu 26.04 runners, without the remote cache; [CI environment](/contributing/testing#ci-environment) describes both setups.
+Add coverage in the suite that owns the behavior, then rely on CI's `Verify workspace` check; [Testing](/contributing/testing) describes coverage ownership and how to reproduce a failing target. Fork pull requests run the same jobs directly on Ubuntu 26.04 runners; [CI environment](/contributing/testing#ci-environment) describes both setups.
 
 Changes to public APIs, application behavior, or developer workflows need an Nx version plan from `pnpm plan`. The [contribution guide](https://github.com/gtkx-org/gtkx/blob/main/CONTRIBUTING.md#add-a-version-plan) explains which changes need one and how to write it. [Publishing Releases](/contributing/releases) is for maintainers.
