@@ -1062,14 +1062,71 @@ describe("generated bindings", () => {
 
     it("sizes each PIN of an asynchronous Gck PIN change by its own length", async () => {
         using directory = createProject();
+        const self = `<instance-parameter name="self" transfer-ownership="none">
+                <type name="Session" c:type="GckSession*"/>
+              </instance-parameter>`;
+        const pin = (name: string, length: number) => `
+              <parameter name="${name}" transfer-ownership="none" nullable="1" allow-none="1">
+                <array length="${String(length)}" zero-terminated="0" c:type="const guchar*">
+                  <type name="guint8" c:type="guchar"/>
+                </array>
+              </parameter>
+              <parameter name="n_${name}" transfer-ownership="none"><type name="gsize" c:type="gsize"/></parameter>`;
+        const cancellable = `<parameter name="cancellable" transfer-ownership="none" nullable="1" allow-none="1">
+                <type name="Gio.Cancellable" c:type="GCancellable*"/>
+              </parameter>`;
+        writeFileSync(
+            join(directory.path, "Gck-2.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <include name="Gio" version="2.0"/>
+               <namespace name="Gck" version="2" shared-library="libgck-2.so.2" c:identifier-prefixes="Gck"
+                 c:symbol-prefixes="gck">
+                 <class name="Session" c:symbol-prefix="session" c:type="GckSession" parent="GObject.Object"
+                   glib:type-name="GckSession" glib:get-type="gck_session_get_type">
+                   <method name="set_pin" c:identifier="gck_session_set_pin" throws="1" glib:async-func="set_pin_async">
+                     <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                     <parameters>${self}${pin("old_pin", 1)}${pin("new_pin", 3)}${cancellable}</parameters>
+                   </method>
+                   <method name="set_pin_async" c:identifier="gck_session_set_pin_async"
+                     glib:finish-func="set_pin_finish" glib:sync-func="set_pin">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     <parameters>
+                       ${self}${pin("old_pin", 3)}${pin("new_pin", 3)}${cancellable}
+                       <parameter name="callback" transfer-ownership="none" nullable="1" allow-none="1" scope="async"
+                         closure="6"><type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/></parameter>
+                       <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1">
+                         <type name="gpointer" c:type="gpointer"/>
+                       </parameter>
+                     </parameters>
+                   </method>
+                   <method name="set_pin_finish" c:identifier="gck_session_set_pin_finish" throws="1">
+                     <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                     <parameters>
+                       ${self}
+                       <parameter name="result" transfer-ownership="none">
+                         <type name="Gio.AsyncResult" c:type="GAsyncResult*"/>
+                       </parameter>
+                     </parameters>
+                   </method>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
         const { gi } = resolveStore(directory.path);
-        await runCodegen({ libraries: ["Gck-2"], girPath: resolveGirPath(undefined, directory.path), gi });
+        await runCodegen({ libraries: ["Gck-2"], girPath: resolveGirPath([directory.path], directory.path), gi });
         expect(
             diagnostics(
                 directory.path,
                 `import type { Session } from "@gtkx/gi/gck";
-                export const change = (session: Session): Promise<boolean> =>
-                    session.setPinAsync(new Uint8Array([1, 2, 3, 4]), new Uint8Array([5, 6, 7, 8, 9, 0]));`,
+                const oldPin = new Uint8Array([1, 2, 3, 4]);
+                const newPin = new Uint8Array([5, 6, 7, 8, 9, 0]);
+                export const change = (session: Session): [boolean, Promise<boolean>] => [
+                    session.setPin(oldPin, newPin, null),
+                    session.setPinAsync(oldPin, newPin),
+                ];`,
             ),
         ).toEqual([]);
         expect(lengthCheckedSymbols(gi.storeDir)).not.toContain("gck_session_set_pin_async");
