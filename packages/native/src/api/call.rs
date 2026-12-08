@@ -11,7 +11,7 @@ use super::bind::FunctionSignature;
 use super::native_result;
 use super::reference::ReferenceRequest;
 use crate::ffi::closure::ClosureData;
-use crate::ffi::codec::{CallbackScope, Codec, Decoder as _, Encoder as _};
+use crate::ffi::codec::{CallbackScope, Codec, Decoder as _, Encoder as _, ViewScope};
 use crate::ffi::{self};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
@@ -125,6 +125,7 @@ fn execute_call_inner<'e>(
         parsed_values.push(value);
         references.push(reference);
     }
+    let views = signature.view_access.map(ViewScope::open);
     let stashes = encode_arguments(
         *env,
         signature,
@@ -134,6 +135,9 @@ fn execute_call_inner<'e>(
     )?;
     if let Some(subjects) = &subjects {
         subjects.validate()?;
+    }
+    if let Some(views) = &views {
+        views.seal(*env)?;
     }
 
     let completion = AsyncCompletion::resolve(completion_index, arg_codecs, &stashes)
@@ -164,6 +168,7 @@ fn execute_call_inner<'e>(
     drop(ordered_args);
 
     let result = called.with_context(|| format!("calling {label}"))?;
+    let restored = views.as_ref().map_or(Ok(()), |views| views.restore(*env));
 
     commit_pending_transfers(completion.as_ref(), arg_codecs, &stashes);
 
@@ -178,6 +183,8 @@ fn execute_call_inner<'e>(
     if let Some(completion) = completion {
         completion.retain(stashes);
     }
+
+    restored.with_context(|| format!("restoring the views lent to {label}"))?;
 
     Ok(CallResult {
         value: return_value?,
