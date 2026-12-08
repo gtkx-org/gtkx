@@ -20,7 +20,7 @@ declare module "../gtk.js" {
          *
          * @param properties the properties to update
          * @param values one value for each property
-         * @throws A `RangeError` if a plain value has no property at its index.
+         * @throws A `RangeError` if `properties` and `values` differ in length.
          * @example
          * slider.updateProperty(
          *     [Gtk.AccessibleProperty.VALUE_NOW, Gtk.AccessibleProperty.VALUE_TEXT],
@@ -36,7 +36,7 @@ declare module "../gtk.js" {
          *
          * @param relations the relations to update
          * @param values one value for each relation
-         * @throws A `RangeError` if a plain value has no relation at its index.
+         * @throws A `RangeError` if `relations` and `values` differ in length.
          * @example
          * cell.updateRelation([Gtk.AccessibleRelation.LABELLED_BY, Gtk.AccessibleRelation.ROW_INDEX], [[header], 3]);
          */
@@ -49,7 +49,7 @@ declare module "../gtk.js" {
          *
          * @param states the states to update
          * @param values one value for each state
-         * @throws A `RangeError` if a plain value has no state at its index.
+         * @throws A `RangeError` if `states` and `values` differ in length.
          * @example
          * row.updateState([Gtk.AccessibleState.SELECTED, Gtk.AccessibleState.EXPANDED], [true, false]);
          */

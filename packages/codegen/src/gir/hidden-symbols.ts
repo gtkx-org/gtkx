@@ -51,6 +51,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "g_type_module_register_enum",
     "g_type_module_register_flags",
     "g_variant_get_data",
+    "gst_dsd_convert",
     "hb_blob_get_data_writable",
 ]);
 

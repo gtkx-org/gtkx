@@ -4,6 +4,7 @@ import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/uti
 import type { GirFunction } from "../../gir/function.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
+import { renderBlock } from "../../writer/emit.js";
 import {
     isSkippedPrimaryReturn,
     preserveNullableArray,
@@ -84,7 +85,7 @@ type PromisifyContext = {
     context: ModuleContext;
     asyncFn: GirFunction;
     closureIndices: Set<number>;
-    lengthSources: Map<number, number>;
+    lengthSources: Map<number, number[]>;
 };
 
 type AdaptedPromisifyContext = PromisifyContext & {
@@ -124,7 +125,7 @@ type PlanArgsContext = {
     fn: GirFunction;
     instanceOffset: number;
     argIndex: ArgIndexOptions;
-    lengthSources: Map<number, number>;
+    lengthSources: Map<number, number[]>;
     closureIndices: Set<number>;
     folded: Set<number>;
 };
@@ -139,6 +140,40 @@ const arrayLengthArgument = (source: GirParameter, sourceIndex: number): string 
 
     return isNullableInput(source) ? `(${identifier}?.length ?? 0)` : `${identifier}.length`;
 };
+
+const listFormat = new Intl.ListFormat("en");
+
+const renderSharedLengthGuard = (fn: GirFunction, indices: number[]): string[] => {
+    const arrays = indices.flatMap((index) => {
+        const parameter = fn.parameters[index];
+
+        return parameter === undefined || isOutParameter(parameter)
+            ? []
+            : [{ name: parameterIdentifier(parameter, index), length: arrayLengthArgument(parameter, index) }];
+    });
+    const count = arrays.at(-1);
+
+    if (count === undefined || arrays.length < 2) {
+        return [];
+    }
+
+    const condition = arrays
+        .slice(0, -1)
+        .map(({ length }) => `${length} !== ${count.length}`)
+        .join(" || ");
+    const names = listFormat.format(arrays.map(({ name }) => name));
+    const lengths = listFormat.format(arrays.map(({ length }) => `\${${length}}`));
+
+    return [
+        renderBlock(
+            `if (${condition})`,
+            `throw new RangeError(\`${names} must have the same length, got ${lengths}\`);`,
+        ),
+    ];
+};
+
+const renderSharedLengthGuards = (context: ModuleContext, fn: GirFunction): string[] =>
+    [...arrayLengthSources(context.library, fn).values()].flatMap((indices) => renderSharedLengthGuard(fn, indices));
 
 const withNullableReceiver = (context: ModuleContext, fn: GirFunction, parameters: string): string => {
     if (fn.instance?.nullable !== true) {
@@ -407,6 +442,17 @@ const renderPromisifiedBody = (
     asyncFn: GirFunction,
     finishTarget: { fn: GirFunction; expression: string },
     bindingExpression: string,
+): string =>
+    [
+        ...renderSharedLengthGuards(context, asyncFn),
+        renderPromisifiedCall(context, asyncFn, finishTarget, bindingExpression),
+    ].join("\n");
+
+const renderPromisifiedCall = (
+    context: ModuleContext,
+    asyncFn: GirFunction,
+    finishTarget: { fn: GirFunction; expression: string },
+    bindingExpression: string,
 ): string => {
     const cancellableIndex = findCancellableIndex(context, asyncFn.parameters);
 
@@ -529,7 +575,7 @@ const sideCallbackArgument = (parameter: GirParameter, index: number): string =>
 
 const promisifiedArgument = (promisify: PromisifyContext, parameter: GirParameter, index: number): string => {
     const { context, asyncFn, lengthSources } = promisify;
-    const sourceIndex = lengthSources.get(index);
+    const sourceIndex = lengthSources.get(index)?.at(-1);
     const source = sourceIndex === undefined ? undefined : asyncFn.parameters[sourceIndex];
 
     if (sourceIndex !== undefined && source !== undefined) {
@@ -608,8 +654,9 @@ const renderMethodBody = (context: ModuleContext, fn: GirFunction, options: Writ
 
     const callExpression = `${bindingExpression}(${inputs.join(", ")})`;
     const annotation = returnTypeOverride ?? renderMethodReturnType(context, fn);
+    const call = annotation === "void" ? `${callExpression};` : `return ${callExpression} as ${annotation};`;
 
-    return annotation === "void" ? `${callExpression};` : `return ${callExpression} as ${annotation};`;
+    return [...renderSharedLengthGuards(context, fn), call].join("\n");
 };
 
 const paramDescriptorLiteral = (descriptor: string, options: ParamDescriptorOptions): string => {
@@ -722,7 +769,7 @@ const planParameter = (
         return planInoutArgument(context, parameter, index, planContext);
     }
 
-    const sourceIndex = lengthSources.get(index);
+    const sourceIndex = lengthSources.get(index)?.at(-1);
 
     if (sourceIndex !== undefined) {
         return planLengthArgument(context, parameter, sourceIndex, planContext);
@@ -738,7 +785,7 @@ const planInoutArgument = (
     planContext: PlanArgsContext,
 ): CallArgPlan => {
     const { fn, folded, lengthSources } = planContext;
-    const lengthSourceIndex = lengthSources.get(index);
+    const lengthSourceIndex = lengthSources.get(index)?.at(-1);
     const lengthSourceParam = lengthSourceIndex === undefined ? undefined : fn.parameters[lengthSourceIndex];
 
     const lengthSource =

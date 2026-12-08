@@ -158,6 +158,32 @@ const addressDescriptors = (giStoreDir: string): string[] =>
         return found;
     });
 
+const lengthCheckedSymbols = (giStoreDir: string): string[] =>
+    ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
+        const text = readFileSync(file, "utf8");
+        const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true);
+        const symbols = new Map(
+            text
+                .matchAll(/const (\$\w+) = \/\* @__PURE__ \*\/ t\.fn\("[^"]*", "(\w+)"/g)
+                .map(([, name, symbol]) => [name, symbol]),
+        );
+        const checked: string[] = [];
+        const visit = (node: ts.Node): void => {
+            const [guard, call] =
+                ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node) ? (node.body?.statements ?? []) : [];
+            if (
+                guard !== undefined &&
+                ts.isIfStatement(guard) &&
+                /^\{\s*throw new RangeError\(/.test(guard.thenStatement.getText())
+            ) {
+                checked.push(...(call?.getText().match(/\$\w+/g) ?? []).flatMap((name) => symbols.get(name) ?? []));
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+        return checked;
+    });
+
 describe("generated bindings", () => {
     it("generates MatchInfo consumers through regex methods and callbacks", async () => {
         using directory = createProject();
@@ -1014,6 +1040,185 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual({ numGlyphs: 3, glyphs: 3, setter: true, stale: "function" });
+    });
+
+    it("checks the lengths of input arrays that share one count before every call that passes them", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi });
+        expect(lengthCheckedSymbols(gi.storeDir).toSorted()).toEqual([
+            "adw_breakpoint_add_settersv",
+            "g_object_getv",
+            "g_spawn_async_with_pipes_and_fds",
+            "gtk_accessible_update_property_value",
+            "gtk_accessible_update_relation_value",
+            "gtk_accessible_update_state_value",
+            "gtk_list_store_insert_with_valuesv",
+            "gtk_list_store_set_valuesv",
+            "gtk_tree_store_insert_with_valuesv",
+            "gtk_tree_store_set_valuesv",
+        ]);
+    });
+
+    it("sizes each PIN of an asynchronous Gck PIN change by its own length", async () => {
+        using directory = createProject();
+        const self = `<instance-parameter name="self" transfer-ownership="none">
+                <type name="Session" c:type="GckSession*"/>
+              </instance-parameter>`;
+        const pin = (name: string, length: number) => `
+              <parameter name="${name}" transfer-ownership="none" nullable="1" allow-none="1">
+                <array length="${String(length)}" zero-terminated="0" c:type="const guchar*">
+                  <type name="guint8" c:type="guchar"/>
+                </array>
+              </parameter>
+              <parameter name="n_${name}" transfer-ownership="none"><type name="gsize" c:type="gsize"/></parameter>`;
+        const cancellable = `<parameter name="cancellable" transfer-ownership="none" nullable="1" allow-none="1">
+                <type name="Gio.Cancellable" c:type="GCancellable*"/>
+              </parameter>`;
+        writeFileSync(
+            join(directory.path, "Gck-2.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <include name="Gio" version="2.0"/>
+               <namespace name="Gck" version="2" shared-library="libgck-2.so.2" c:identifier-prefixes="Gck"
+                 c:symbol-prefixes="gck">
+                 <class name="Session" c:symbol-prefix="session" c:type="GckSession" parent="GObject.Object"
+                   glib:type-name="GckSession" glib:get-type="gck_session_get_type">
+                   <method name="set_pin" c:identifier="gck_session_set_pin" throws="1" glib:async-func="set_pin_async">
+                     <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                     <parameters>${self}${pin("old_pin", 1)}${pin("new_pin", 3)}${cancellable}</parameters>
+                   </method>
+                   <method name="set_pin_async" c:identifier="gck_session_set_pin_async"
+                     glib:finish-func="set_pin_finish" glib:sync-func="set_pin">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     <parameters>
+                       ${self}${pin("old_pin", 3)}${pin("new_pin", 3)}${cancellable}
+                       <parameter name="callback" transfer-ownership="none" nullable="1" allow-none="1" scope="async"
+                         closure="6"><type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/></parameter>
+                       <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1">
+                         <type name="gpointer" c:type="gpointer"/>
+                       </parameter>
+                     </parameters>
+                   </method>
+                   <method name="set_pin_finish" c:identifier="gck_session_set_pin_finish" throws="1">
+                     <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                     <parameters>
+                       ${self}
+                       <parameter name="result" transfer-ownership="none">
+                         <type name="Gio.AsyncResult" c:type="GAsyncResult*"/>
+                       </parameter>
+                     </parameters>
+                   </method>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gck-2"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import type { Session } from "@gtkx/gi/gck";
+                const oldPin = new Uint8Array([1, 2, 3, 4]);
+                const newPin = new Uint8Array([5, 6, 7, 8, 9, 0]);
+                export const change = (session: Session): [boolean, Promise<boolean>] => [
+                    session.setPin(oldPin, newPin, null),
+                    session.setPinAsync(oldPin, newPin),
+                ];`,
+            ),
+        ).toEqual([]);
+        expect(lengthCheckedSymbols(gi.storeDir)).not.toContain("gck_session_set_pin_async");
+    });
+
+    it("throws before the call when arrays that share one count differ in length", async () => {
+        using directory = createProject();
+        const byteArray = `<array length="2" zero-terminated="0" c:type="const void*">
+                <type name="guint8" c:type="guint8"/>
+              </array>`;
+        const size = `<parameter name="size" transfer-ownership="none"><type name="gsize" c:type="size_t"/></parameter>`;
+        writeFileSync(
+            join(directory.path, "Shared-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <namespace name="Shared" version="1.0" shared-library="libc.so.6" c:identifier-prefixes="Shared"
+                 c:symbol-prefixes="shared">
+                 <function name="compare" c:identifier="memcmp">
+                   <return-value transfer-ownership="none"><type name="gint" c:type="int"/></return-value>
+                   <parameters>
+                     <parameter name="first" transfer-ownership="none">${byteArray}</parameter>
+                     <parameter name="second" transfer-ownership="none">${byteArray}</parameter>
+                     ${size}
+                   </parameters>
+                 </function>
+                 <function name="copy" c:identifier="memcpy">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="destination" direction="out" caller-allocates="1" transfer-ownership="none">
+                       ${byteArray}
+                     </parameter>
+                     <parameter name="source" transfer-ownership="none">${byteArray}</parameter>
+                     ${size}
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Shared-1.0", "GstAudio-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+        });
+        const consumer = `import { SpawnFlags, spawnAsyncWithPipesAndFds } from "@gtkx/gi/glib";
+            import { Element, ElementFactory, init } from "@gtkx/gi/gst";
+            import * as GstAudio from "@gtkx/gi/gstaudio";
+            import { compare, copy } from "@gtkx/gi/shared";
+            init([]);
+            const isRangeError = (call: () => unknown): boolean => {
+                try {
+                    call();
+                    return false;
+                } catch (error) {
+                    return error instanceof RangeError;
+                }
+            };
+            const make = (names: string[] | null, values: string[] | null): Element | null =>
+                ElementFactory.makeWithProperties("fakesrc", names, values);
+            const spawn = (sourceFds: number[] | null, targetFds: number[] | null): boolean =>
+                spawnAsyncWithPipesAndFds(null, ["true"], null, SpawnFlags.SEARCH_PATH, null, -1, -1, -1, sourceFds, targetFds)[0];
+            console.log(JSON.stringify({
+                compared: [compare([1, 2, 3], [1, 2, 3]), Math.sign(compare(new Uint8Array([1, 2, 4]), [1, 2, 3]))],
+                copied: Array.from(copy([7, 8, 9])),
+                made: [make(["name"], ["named"])?.getName(), make(null, null) instanceof Element, make([], null) instanceof Element],
+                spawned: [spawn([1], [10]), spawn(null, null), spawn([], null)],
+                dsdConvert: "dsdConvert" in GstAudio,
+                rejected: [
+                    isRangeError(() => compare([1, 2], [1, 2, 3])),
+                    isRangeError(() => compare([1, 2, 3], [1, 2])),
+                    isRangeError(() => make(["name", "name"], ["named"])),
+                    isRangeError(() => make(null, ["named"])),
+                    isRangeError(() => spawn([1, 2], [10])),
+                    isRangeError(() => spawn(null, [10])),
+                ],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            compared: [0, 1],
+            copied: [7, 8, 9],
+            made: ["named", true, true],
+            spawned: [true, true, true],
+            dsdConvert: false,
+            rejected: [true, true, true, true, true, true],
+        });
     });
 
     it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {
