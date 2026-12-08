@@ -629,6 +629,7 @@ describe("gtkx build", () => {
         });
 
         expect(JSON.parse(result.stdout)).toEqual(["url: helper ran", "path: helper ran", "beach.png"]);
+    });
 
     it("compiles and binds the catalogs of installed and linked packages that declare a translation domain", async () => {
         using project = createProject({

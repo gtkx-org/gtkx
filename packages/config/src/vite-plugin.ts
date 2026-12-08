@@ -22,8 +22,6 @@ type PluginState = {
     root: string;
 };
 
-type NamespaceDomains = (root: string, config: ResolvedConfig) => Record<string, string>;
-
 const VIRTUAL_IDS: Record<string, string> = {
     [GTKX_CONFIG_VIRTUAL_ID]: RESOLVED_GTKX_CONFIG_VIRTUAL_ID,
     [GTKX_ELEMENTS_VIRTUAL_ID]: RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID,
@@ -40,7 +38,7 @@ const loadVirtualModule = async (
     loadConfig: ConfigLoader,
     state: PluginState,
     localeDir: string | null | undefined,
-    namespaceDomains: NamespaceDomains | undefined,
+    namespaceDomains: ((root: string, config: ResolvedConfig) => Record<string, string>) | undefined,
 ): Promise<string | undefined> => {
     if (id === RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID) {
         return renderElementsModule(await loadConfig.resolve(state.root));
@@ -76,7 +74,7 @@ const createConfigPlugin = (options: {
      * Gives the gettext domain of each i18next namespace that has catalogs of its own, such as a component library's,
      * for the project root and its resolved configuration. Without it, every namespace uses the project's domain.
      */
-    namespaceDomains?: NamespaceDomains | undefined;
+    namespaceDomains?: ((root: string, config: ResolvedConfig) => Record<string, string>) | undefined;
     /** Extra Vite configuration contributed from the plugin's `config` hook, given the user's own configuration. */
     config?: (config: UserConfig) => Omit<UserConfig, "plugins">;
 }): Plugin => {
