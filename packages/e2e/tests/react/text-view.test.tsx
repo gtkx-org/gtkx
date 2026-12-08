@@ -16,7 +16,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { createRef, useState } from "react";
+import { Component, createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { countPaintables, lookupIconPaintable } from "../helpers/icon-paintable.js";
@@ -295,6 +295,50 @@ const buildKeyedAnchorChild = (anchorRef: RefObject<Gtk.TextChildAnchor | null>,
     </>
 );
 
+const isAnchorItem = (item: string): boolean => /^[A-Z]$/.test(item);
+
+const buildItemAnchor = (item: string): ReactNode => (
+    <GtkTextChildAnchor key={item}>
+        <GtkButton label={item} />
+    </GtkTextChildAnchor>
+);
+
+const buildAnchorsAmongTags = (items: string[]): ReactNode =>
+    items.map((item) =>
+        isAnchorItem(item) ? (
+            buildItemAnchor(item)
+        ) : (
+            <GtkTextTag key={item} name={item}>
+                {item}
+            </GtkTextTag>
+        ),
+    );
+
+const buildAnchorsAmongText = (items: string[]): ReactNode =>
+    items.map((item) => (isAnchorItem(item) ? buildItemAnchor(item) : item));
+
+const buildTaggedAnchors = (items: string[]): ReactNode =>
+    items.map((item) => (
+        <GtkTextTag key={item} name={item}>
+            {buildItemAnchor(item)}
+        </GtkTextTag>
+    ));
+
+const describeItems = (items: string[], tail: string): string =>
+    items.map((item) => (isAnchorItem(item) ? `[${item}]` : item)).join("") + tail;
+
+class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
+    }
+}
+
 const buildMixedContent = (paintable: Gdk.Paintable): ReactNode => (
     <GtkTextChildAnchor paintable={paintable}>
         <GtkButton label="Nope" />
@@ -393,6 +437,21 @@ const paintableAtOffset = (buffer: Gtk.TextBuffer, offset: number): Gdk.Paintabl
 
 const anchorAtOffset = (buffer: Gtk.TextBuffer, offset: number): Gtk.TextChildAnchor | null =>
     buffer.getIterAtOffset(offset).getChildAnchor();
+
+const anchorLabels = (anchor: Gtk.TextChildAnchor): string =>
+    anchor
+        .getWidgets()
+        .map((widget) => (widget instanceof Gtk.Button ? widget.getLabel() : null))
+        .join();
+
+const describeAnchoredText = (buffer: Gtk.TextBuffer): string =>
+    [...buffer.getSlice(buffer.getStartIter(), buffer.getEndIter(), true)]
+        .map((char, offset) => {
+            const anchor = anchorAtOffset(buffer, offset);
+
+            return anchor === null ? char : `[${anchorLabels(anchor)}]`;
+        })
+        .join("");
 
 const renderAnchorContent = async (build: (icon: Gtk.IconPaintable) => ReactNode): Promise<AnchorFixture> => {
     const icon = lookupIconPaintable("image-x-generic-symbolic");
@@ -970,6 +1029,46 @@ describe("render - TextChildAnchor identity", () => {
         expect(anchorAtOffset(buffer, 7)).toBe(anchor);
         expect(anchor?.getWidgets()).toEqual([second]);
         expect(getBufferText(buffer)).toBe("before  after");
+    });
+});
+
+describe("render - TextChildAnchor order", () => {
+    it.each([
+        ["keyed anchors", buildAnchorsAmongTags],
+        ["tags holding anchors", buildTaggedAnchors],
+    ])("throws to an error boundary when %s swap places, leaving the buffer as it was", async (_, build) => {
+        const viewRef = createRef<Gtk.TextView>();
+        const buildView = (items: string[]) => (
+            <Boundary>
+                <GtkTextView ref={viewRef} buffer={<GtkTextBuffer>{build(items)}tail</GtkTextBuffer>} />
+            </Boundary>
+        );
+        const { rerender } = await render(buildView(["A", "B"]));
+        const buffer = getTextBuffer(viewRef);
+        const first = anchorAtOffset(buffer, 0);
+        const second = anchorAtOffset(buffer, 1);
+        await rerender(buildView(["B", "A"]));
+        expect(screen.getByText("Recovered")).toBeDefined();
+        expect(getBufferText(buffer)).toBe("tail");
+        expect(anchorAtOffset(buffer, 0)).toBe(first);
+        expect(anchorAtOffset(buffer, 1)).toBe(second);
+    });
+
+    it.each([
+        ["an anchor added between others", buildAnchorsAmongTags, ["A", "C"], ["A", "B", "C"]],
+        ["an anchor removed from the middle", buildAnchorsAmongTags, ["A", "B", "C"], ["A", "C"]],
+        ["the same anchors in the same order", buildAnchorsAmongTags, ["A", "B"], ["A", "B"]],
+        ["a tag moved before an anchor", buildAnchorsAmongTags, ["A", "x"], ["x", "A"]],
+        ["tags moved between anchors", buildAnchorsAmongTags, ["x", "A", "y", "B"], ["y", "x", "A", "B"]],
+        ["text moved before an anchor", buildAnchorsAmongText, ["A", "t"], ["x", "t", "A"]],
+        ["text around anchors changing length", buildAnchorsAmongText, ["ab", "A", "cd", "B"], ["abcd", "A", "c", "B"]],
+    ])("keeps the anchors and later edits in place for %s", async (_, build, from, to) => {
+        const { buffer, rerender } = await renderAnchorContent(() => <>{build(from)}tail</>);
+        expect(describeAnchoredText(buffer)).toBe(describeItems(from, "tail"));
+        await rerender(<>{build(to)}tail</>);
+        expect(describeAnchoredText(buffer)).toBe(describeItems(to, "tail"));
+        await rerender(<>{build(to)}tail!</>);
+        expect(describeAnchoredText(buffer)).toBe(describeItems(to, "tail!"));
     });
 });
 
