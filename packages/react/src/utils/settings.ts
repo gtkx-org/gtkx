@@ -1,5 +1,5 @@
 import * as Gio from "@gtkx/gi/gio";
-import { Variant, VariantType, type VariantValue } from "@gtkx/gi/glib";
+import { Variant, type VariantInput, VariantType, type VariantValue } from "@gtkx/gi/glib";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 
@@ -7,18 +7,33 @@ import { future } from "virtual:gtkx-config";
 type SettingsSchemaKeys = Record<string, string>;
 /** Value type a key kind stands for: `number` for `enum` and `flags`, otherwise the unpacked GVariant. */
 type SettingKindValue<S extends string> = S extends "enum" | "flags" ? number : VariantValue<S>;
-/** Value type of key `P`, looked up by its kind in schema `K`, that reads and writes of that key take. */
-type SettingValue<
+/** Value type a write of a key kind takes: `number` for `enum` and `flags`, otherwise what a GVariant packs from. */
+type SettingKindInput<S extends string> = S extends "enum" | "flags" ? number : VariantInput<S>;
+/** `T`, narrowed to the nicks or choices that `V` declares for key `P` of schema `K`. */
+type DeclaredValue<
     K extends SettingsSchemaKeys,
     P extends keyof K,
-    V extends SettingsSchemaValues = Record<never, never>,
+    V extends SettingsSchemaValues,
+    T,
 > = P extends keyof V
     ? K[P] extends "enum"
         ? V[P][keyof V[P]]
         : V[P] extends readonly (infer C extends string)[]
-          ? WithChoices<SettingKindValue<K[P] & string>, C>
-          : SettingKindValue<K[P] & string>
-    : SettingKindValue<K[P] & string>;
+          ? WithChoices<T, C>
+          : T
+    : T;
+/** Value type of key `P`, looked up by its kind in schema `K`, that reads of that key return. */
+type SettingValue<
+    K extends SettingsSchemaKeys,
+    P extends keyof K,
+    V extends SettingsSchemaValues = Record<never, never>,
+> = DeclaredValue<K, P, V, SettingKindValue<K[P] & string>>;
+/** Value type that writes of key `P`, looked up by its kind in schema `K`, take. */
+type SettingInput<
+    K extends SettingsSchemaKeys,
+    P extends keyof K,
+    V extends SettingsSchemaValues = Record<never, never>,
+> = DeclaredValue<K, P, V, SettingKindInput<K[P] & string>>;
 
 type SettingsSchemaValues = Record<string, Readonly<Record<string, number>> | readonly string[]>;
 
@@ -200,6 +215,7 @@ export {
     type SettingsSchemaKeys,
     type SettingsSchemaOf,
     type SettingsSchemaValues,
+    type SettingInput,
     type SettingValue,
     type SettingsSchema,
 };

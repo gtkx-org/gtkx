@@ -9,7 +9,7 @@ Create a Linux desktop app with React and TypeScript, then edit it while its win
 
 ## What you need
 
-GTKX requires Linux, Node.js 26.7 or later, GTK 4.20 or later, libadwaita 1.8 or later, and GLib development files. Prebuilt GTKX binaries support x64 and arm64 Linux with glibc.
+GTKX requires Linux, Node.js 26.7 or later, GTK 4.20 or later, libadwaita 1.8 or later, and GLib development files. Type-checking a TypeScript app needs TypeScript 6 or later. Prebuilt GTKX binaries support x64 and arm64 Linux with glibc.
 
 Install [Node.js](https://nodejs.org/en/download) with your preferred version manager, then check the version in the terminal you will use for development:
 

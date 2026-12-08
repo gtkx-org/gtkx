@@ -140,7 +140,7 @@ impl TypedView {
         };
         check_status!(status, "Failed to read typed-array info")?;
         let kind = ViewKind::try_from(raw_kind)?;
-        Self::validate_backing_buffer(env, array_buffer)?;
+        Self::reject_detached_buffer(env, array_buffer)?;
         Ok(Self {
             ptr: data,
             byte_length: length * kind.element_size(),
@@ -165,7 +165,7 @@ impl TypedView {
             )
         };
         check_status!(status, "Failed to read DataView info")?;
-        Self::validate_backing_buffer(env, array_buffer)?;
+        Self::reject_detached_buffer(env, array_buffer)?;
         Ok(Self {
             ptr: data,
             byte_length,
@@ -174,16 +174,15 @@ impl TypedView {
         })
     }
 
-    fn validate_backing_buffer(env: &Env, buffer: sys::napi_value) -> Result<()> {
+    /// Refuses a view of a detached `ArrayBuffer`. A `SharedArrayBuffer` cannot be detached, so a
+    /// view of one always passes.
+    fn reject_detached_buffer(env: &Env, buffer: sys::napi_value) -> Result<()> {
         let mut is_array_buffer = false;
         let status =
             unsafe { sys::napi_is_arraybuffer(env.raw(), buffer, &raw mut is_array_buffer) };
         check_status!(status, "Failed to inspect a view's backing buffer")?;
         if !is_array_buffer {
-            return Err(Error::new(
-                Status::InvalidArg,
-                "SharedArrayBuffer-backed views cannot cross the FFI boundary",
-            ));
+            return Ok(());
         }
         let mut detached = false;
         let status =

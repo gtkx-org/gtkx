@@ -129,6 +129,15 @@ test("GBytes round trips as a boxed value", () => {
     GIMarshallingTests.gbytesNoneIn(GLib.Bytes.new([0, 49, 0xff, 51]));
 });
 
+test("a Uint8Array passed for a GBytes argument is copied into new bytes", async () => {
+    const view = new Uint8Array([0, 49, 0xff, 51]);
+    GIMarshallingTests.gbytesNoneIn(view);
+    const slice = GLib.Bytes.newFromBytes(view, 1, 2);
+    view.fill(0);
+    await drainGC();
+    expect(slice.getData()).toEqual(new Uint8Array([49, 0xff]));
+});
+
 test("GList and GSList of integers round trip through their pointer slots", () => {
     GIMarshallingTests.glistIntNoneIn([-1, 0, 1, 2]);
     GIMarshallingTests.gslistIntNoneIn([-1, 0, 1, 2]);

@@ -7,6 +7,7 @@ import {
     type SettingsSchemaKeys,
     type SettingsSchemaOf,
     type SettingsSchemaValues,
+    type SettingInput,
     type SettingValue,
 } from "../utils/settings.js";
 
@@ -31,7 +32,8 @@ function useSetting<T extends object, P extends keyof T & string>(
  * The instance comes from the nearest `SettingsProvider` rendered above for the same schema and path. A relocatable
  * schema's import, given without `at(path)`, reads from the nearest provider for its id, whatever its path. The value
  * has the key's unpacked GVariant type, such as a `number` for `i` and a `bigint` for `x`, or a `number` for a key
- * declared with `enum` or `flags`.
+ * declared with `enum` or `flags`. The setter takes whatever `new GLib.Variant` accepts for the key's type, such as any
+ * `Uint8Array` for an `ay` key or a safe integer `number` for an `x` key.
  *
  * The setter keeps its identity across renders while the instance and key stay the same, as a `useState` setter
  * does. When GSettings refuses a write, such as a value outside the key's range, the key keeps its value and GTKX
@@ -47,7 +49,7 @@ function useSetting<
 >(
     schema: SettingsSchema<K, V> | Omit<SettingsSchema<K, V>, "path">,
     key: P & string,
-): [SettingValue<K, P, V>, (value: SettingValue<K, P, V>) => void];
+): [SettingValue<K, P, V>, (value: SettingInput<K, P, V>) => void];
 function useSetting(schema: Omit<SettingsSchema, "path">, key: string): [unknown, (value: unknown) => void] {
     const { settings, store } = useSettingsScope(schema);
     const kind = getSettingKind(schema, key);
