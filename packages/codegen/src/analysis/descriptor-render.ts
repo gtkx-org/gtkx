@@ -299,12 +299,21 @@ const renderByValueRecordDescriptor = (context: ModuleContext, parameter: GirPar
 };
 
 const NULL_DISTINCT_FLAVORS: ReadonlySet<ListFlavor> = new Set(["gptrarray", "garray", "gbytearray"]);
+const NULL_EMPTY_FLAVORS: ReadonlySet<ListFlavor> = new Set(["glist", "gslist"]);
 
 const isTerminatedArray = (type: GirType | undefined): boolean =>
     type?.kind === "carray" &&
     type.isZeroTerminated &&
     type.lengthParameterIndex === undefined &&
     type.fixedSize === undefined;
+
+/**
+ * Whether a null pointer of the container stands for an empty one, so the bindings read it as an array and
+ * never return `null`: a `GList`, a `GSList` or a C array with a length or a fixed size.
+ */
+const isEmptyWhenNull = (type: GirType | undefined): boolean =>
+    (type?.kind === "carray" && !isTerminatedArray(type)) ||
+    (type?.kind === "list" && NULL_EMPTY_FLAVORS.has(type.flavor));
 
 const isNullDistinctArray = (library: Library, type: GirType | undefined): boolean =>
     isTerminatedArray(type) ||
@@ -974,6 +983,7 @@ const aliasExpression = (
 };
 
 export {
+    isEmptyWhenNull,
     isUnownableStruct,
     preserveNullableArray,
     transferOwnership,

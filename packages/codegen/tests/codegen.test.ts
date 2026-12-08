@@ -1561,6 +1561,77 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual(printed);
     });
 
+    it("types nullable lists and sized arrays as arrays and keeps null where C can return it", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Results-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Results" version="1.0" shared-library="libglib-2.0.so.0" c:identifier-prefixes="Results"
+                 c:symbol-prefixes="results">
+                 <function name="list_names" c:identifier="results_list_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <type name="GLib.List" c:type="GList*"><type name="utf8"/></type>
+                   </return-value>
+                 </function>
+                 <function name="slist_names" c:identifier="results_slist_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <type name="GLib.SList" c:type="GSList*"><type name="utf8"/></type>
+                   </return-value>
+                 </function>
+                 <function name="sized_values" c:identifier="results_sized_values">
+                   <return-value transfer-ownership="none" nullable="1">
+                     <array length="0" zero-terminated="0" c:type="const gint*"><type name="gint"/></array>
+                   </return-value>
+                   <parameters>
+                     <parameter name="n_values" direction="out" caller-allocates="0" transfer-ownership="full">
+                       <type name="gsize" c:type="gsize*"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="fixed_values" c:identifier="results_fixed_values">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="values" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+                       <array zero-terminated="0" fixed-size="4" c:type="gint**"><type name="gint"/></array>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="terminated_names" c:identifier="results_terminated_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <array c:type="gchar**"><type name="utf8"/></array>
+                   </return-value>
+                 </function>
+                 <function name="pointer_names" c:identifier="results_pointer_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <array name="GLib.PtrArray" c:type="GPtrArray*"><type name="utf8"/></array>
+                   </return-value>
+                 </function>
+                 <function name="array_values" c:identifier="results_array_values">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <array name="GLib.Array" c:type="GArray*"><type name="gint"/></array>
+                   </return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0", "Results-1.0"], girPath, gi });
+        const consumer = `import { arrayValues, fixedValues, listNames, pointerNames, sizedValues, slistNames, terminatedNames } from "@gtkx/gi/results";
+            export const lists: string[][] = [listNames(), slistNames()];
+            export const values: number[][] = [sizedValues(), fixedValues()];
+            // @ts-expect-error a zero-terminated array can be null
+            export const terminated: string[] = terminatedNames();
+            // @ts-expect-error a GPtrArray can be null
+            export const pointers: string[] = pointerNames();
+            // @ts-expect-error a GArray can be null
+            export const array: number[] = arrayValues();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("adds and removes tables of action entries on every action map like GJS", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
