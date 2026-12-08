@@ -1,10 +1,8 @@
 import { camelCase, sourceStringLiteral } from "@gtkx/utils";
 import type { GirClass, GirSignal } from "../../gir/class.js";
-import type { Library } from "../../gir/library.js";
 import type { GirCallable, GirParameter, GirReturnValue } from "../../gir/parameter.js";
 import type { GirProperty } from "../../gir/property.js";
 import type { ModuleContext } from "../../writer/context.js";
-import type { JsDocSpec } from "../../writer/doc.js";
 import type { Declaration } from "../../writer/module.js";
 import {
     fallbackReturnOption,
@@ -21,6 +19,7 @@ import {
     resolvePrerequisiteReference,
 } from "../../analysis/inheritance.js";
 import {
+    arrayLengthSources,
     renderHandlerParameters,
     renderHandlerResultType,
     renderSignalHandlerParameters,
@@ -34,7 +33,8 @@ import { isCallerAllocatedOut, isOutParameter } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
-import { getDoc, handlerSpec, signalHandlerSpec } from "./doc-spec.js";
+import { getDoc, signalHandlerSpec } from "./doc-spec.js";
+import { type ArrayExpression, arrayLengthArgument, isNullableInput, renderSharedLengthGuards } from "./method.js";
 import { isAllocatableCallerOut, isRecordInout, renderCallerOutInstance } from "./param-marshal.js";
 
 type SignalMapSpec = {
@@ -44,14 +44,13 @@ type SignalMapSpec = {
     isParentlessObjectSubclass: boolean;
     suffix: string;
     renderEntry: (context: ModuleContext, signal: GirCallable) => string | undefined;
-    docSpec: (library: Library, signal: GirCallable) => JsDocSpec;
 };
 
 type EmitArgOptions = {
     context: ModuleContext;
     parameter: GirParameter;
     descriptor: string;
-    argIndex: number;
+    value: string;
 };
 
 type SignalMemberMetadataOptions = {
@@ -169,21 +168,11 @@ const renderSignalDeclarations = (
     const declarations: Declaration[] = [
         {
             name: `${className}${SIGNALS_SUFFIX}`,
-            code: renderSignalMap({
-                ...base,
-                suffix: SIGNALS_SUFFIX,
-                renderEntry: renderSignalHandlerType,
-                docSpec: signalHandlerSpec,
-            }),
+            code: renderSignalMap({ ...base, suffix: SIGNALS_SUFFIX, renderEntry: renderSignalHandlerType }),
         },
         {
             name: `${className}${SIGNAL_EMIT_SUFFIX}`,
-            code: renderSignalMap({
-                ...base,
-                suffix: SIGNAL_EMIT_SUFFIX,
-                renderEntry: renderSignalEmitEntry,
-                docSpec: (_, signal) => handlerSpec(signal, signal.parameters),
-            }),
+            code: renderSignalMap({ ...base, suffix: SIGNAL_EMIT_SUFFIX, renderEntry: renderSignalEmitEntry }),
         },
     ];
 
@@ -204,7 +193,7 @@ const renderSignalDeclarations = (
 };
 
 const renderSignalMap = (spec: SignalMapSpec): string => {
-    const { context, klass, className, isParentlessObjectSubclass, suffix, renderEntry, docSpec } = spec;
+    const { context, klass, className, isParentlessObjectSubclass, suffix, renderEntry } = spec;
     const extendsRefs = signalMapParentRefs(context, klass, isParentlessObjectSubclass, suffix);
     const extendsClause = extendsRefs.length === 0 ? "" : ` extends ${extendsRefs.join(", ")}`;
     const signals = collectClassSignals(context, klass);
@@ -214,7 +203,7 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
         if (value === undefined) {
             return [];
         }
-        const doc = renderJsDoc(signal.doc, undefined, docSpec(context.library, signal));
+        const doc = renderJsDoc(signal.doc, undefined, signalHandlerSpec(context.library, signal));
         const entry = `${doc}${sourceStringLiteral(signal.name)}: ${value};`;
 
         if (!signal.isDetailed) {
@@ -367,7 +356,7 @@ const renderSignalEmitEntry = (context: ModuleContext, signal: GirCallable): str
         return undefined;
     }
     const args = renderHandlerParameters(
-        signal.parameters,
+        signalHandlerCallable(context.library, signal).parameters,
         (ref, nullable, transfer) =>
             renderParameterTsType(context, ref, {
                 isNullable: nullable,
@@ -394,39 +383,28 @@ const renderCallbackCase = (context: ModuleContext, signal: GirCallable): string
     return renderBlock(`case ${sourceStringLiteral(signal.name)}:`, `return ${callback};`);
 };
 
-const renderEmitArgLiteral = (options: EmitArgOptions): { literal: string; nextArgIndex: number } => {
-    const { context, parameter, descriptor, argIndex } = options;
+const renderEmitArgLiteral = (options: EmitArgOptions): string => {
+    const { context, parameter, descriptor, value } = options;
 
     if (isOutParameter(parameter)) {
-        return { literal: `{ type: ${descriptor}, direction: "out" }`, nextArgIndex: argIndex };
+        return `{ type: ${descriptor}, direction: "out" }`;
     }
 
     if (isCellInout(context.library, parameter)) {
-        return {
-            literal: `{ type: ${descriptor}, direction: "inout", value: args[${String(argIndex)}] }`,
-            nextArgIndex: argIndex + 1,
-        };
+        return `{ type: ${descriptor}, direction: "inout", value: ${value} }`;
     }
 
     if (isCallerAllocatedOut(parameter)) {
-        const value = renderCallerOutInstance(context, parameter);
+        const instance = renderCallerOutInstance(context, parameter);
 
-        return {
-            literal: `{ type: ${descriptor}, direction: "out", isCallerAllocated: true, value: ${value} }`,
-            nextArgIndex: argIndex,
-        };
+        return `{ type: ${descriptor}, direction: "out", isCallerAllocated: true, value: ${instance} }`;
     }
 
     if (isRecordInout(context, parameter)) {
-        return {
-            literal:
-                `{ type: ${descriptor}, direction: "inout", isCallerAllocated: true, ` +
-                `value: args[${String(argIndex)}] }`,
-            nextArgIndex: argIndex + 1,
-        };
+        return `{ type: ${descriptor}, direction: "inout", isCallerAllocated: true, value: ${value} }`;
     }
 
-    return { literal: `{ type: ${descriptor}, value: args[${String(argIndex)}] }`, nextArgIndex: argIndex + 1 };
+    return `{ type: ${descriptor}, value: ${value} }`;
 };
 
 const renderEmitReturnArg = (context: ModuleContext, returnValue: GirReturnValue): string => {
@@ -444,22 +422,31 @@ const renderEmitCase = (context: ModuleContext, signal: GirCallable): string => 
         return renderUnsupportedEmitCase(signal);
     }
 
-    let argIndex = 0;
+    const { parameters: passed } = signalHandlerCallable(context.library, signal);
+    const lengthSources = arrayLengthSources(context.library, signal);
+    const isPassed = (parameter: GirParameter): boolean => parameter.direction !== "out" && passed.includes(parameter);
+    const argument = (index: number): string => `args[${String(params.slice(0, index).filter(isPassed).length)}]`;
+    const arrayExpression: ArrayExpression = (parameter, index) =>
+        `(${argument(index)} as ArrayLike<unknown>${isNullableInput(parameter) ? " | null" : ""})`;
 
-    const argLiterals = params.map((parameter) => {
+    const argLiterals = params.map((parameter, index) => {
         const descriptor =
             parameter.direction === "in"
                 ? renderParamDescriptor(context, parameter, parameter.type)
                 : renderDescriptor(context, parameter.type, parameter.transferOwnership, { isReceived: true });
+        const sourceIndex = lengthSources.get(index)?.at(-1);
+        const source = sourceIndex === undefined ? undefined : signal.parameters[sourceIndex];
+        const value =
+            passed.includes(parameter) || sourceIndex === undefined || source === undefined
+                ? argument(index)
+                : arrayLengthArgument(source, sourceIndex, arrayExpression);
 
-        const rendered = renderEmitArgLiteral({ context, parameter, descriptor, argIndex });
-        argIndex = rendered.nextArgIndex;
-
-        return rendered.literal;
+        return renderEmitArgLiteral({ context, parameter, descriptor, value });
     });
 
     const returnArg = renderEmitReturnArg(context, signal.returnValue);
-    const body = `return emitSignal(instance, sigName, [${argLiterals.join(", ")}]${returnArg});`;
+    const call = `return emitSignal(instance, sigName, [${argLiterals.join(", ")}]${returnArg});`;
+    const body = [...renderSharedLengthGuards(context, signal, arrayExpression), call].join("\n");
 
     return renderBlock(`case ${sourceStringLiteral(signal.name)}:`, body);
 };

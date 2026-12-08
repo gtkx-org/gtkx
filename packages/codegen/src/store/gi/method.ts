@@ -28,7 +28,13 @@ import {
 } from "../../analysis/param-structure.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
-import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
+import {
+    type GirCallable,
+    type GirParameter,
+    isCallerAllocatedOut,
+    isInoutParameter,
+    isOutParameter,
+} from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
 import { areClosuresInvoked } from "./closure-invocation.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
@@ -132,26 +138,37 @@ type PlanArgsContext = {
     folded: Set<number>;
 };
 
+type ArrayExpression = (parameter: GirParameter, index: number) => string;
+
 const memberName = (girName: string): string => escapeIdentifierStart(camelCase(girName));
 const methodExportName = (fn: GirFunction): string => memberName(fn.name);
 
 const isNullableInput = (parameter: GirParameter): boolean => parameter.nullable || parameter.optional;
 
-const arrayLengthArgument = (source: GirParameter, sourceIndex: number): string => {
-    const identifier = parameterIdentifier(source, sourceIndex);
+const arrayLengthArgument = (
+    source: GirParameter,
+    sourceIndex: number,
+    arrayExpression: ArrayExpression = parameterIdentifier,
+): string => {
+    const identifier = arrayExpression(source, sourceIndex);
 
     return isNullableInput(source) ? `(${identifier}?.length ?? 0)` : `${identifier}.length`;
 };
 
 const listFormat = new Intl.ListFormat("en");
 
-const renderSharedLengthGuard = (fn: GirFunction, indices: number[]): string[] => {
+const renderSharedLengthGuard = (fn: GirCallable, indices: number[], arrayExpression: ArrayExpression): string[] => {
     const arrays = indices.flatMap((index) => {
         const parameter = fn.parameters[index];
 
         return parameter === undefined || isOutParameter(parameter)
             ? []
-            : [{ name: parameterIdentifier(parameter, index), length: arrayLengthArgument(parameter, index) }];
+            : [
+                  {
+                      name: parameterIdentifier(parameter, index),
+                      length: arrayLengthArgument(parameter, index, arrayExpression),
+                  },
+              ];
     });
     const count = arrays.at(-1);
 
@@ -174,8 +191,14 @@ const renderSharedLengthGuard = (fn: GirFunction, indices: number[]): string[] =
     ];
 };
 
-const renderSharedLengthGuards = (context: ModuleContext, fn: GirFunction): string[] =>
-    [...arrayLengthSources(context.library, fn).values()].flatMap((indices) => renderSharedLengthGuard(fn, indices));
+const renderSharedLengthGuards = (
+    context: ModuleContext,
+    fn: GirCallable,
+    arrayExpression: ArrayExpression = parameterIdentifier,
+): string[] =>
+    [...arrayLengthSources(context.library, fn).values()].flatMap((indices) =>
+        renderSharedLengthGuard(fn, indices, arrayExpression),
+    );
 
 const withNullableReceiver = (context: ModuleContext, fn: GirFunction, parameters: string): string => {
     if (fn.instance?.nullable !== true) {
@@ -1124,7 +1147,10 @@ const marshalledArgument = (options: MarshalledArgumentOptions): string | undefi
 };
 
 export {
+    type ArrayExpression,
+    arrayLengthArgument,
     isCallbackParameter,
+    isNullableInput,
     memberName,
     methodExportName,
     renderMethodSignature,
@@ -1136,5 +1162,6 @@ export {
     shouldTrimFinishBoolean,
     renderMethodBody,
     renderReturnDescriptor,
+    renderSharedLengthGuards,
     planCallArgs,
 };
