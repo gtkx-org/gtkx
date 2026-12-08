@@ -53,6 +53,7 @@ const TEMPLATE_LITERAL = String.raw`\`(?:[^\`\\]|\\[\s\S])*\``;
 const WORKER_URL = new RegExp(URL_CALL, "g");
 const HOISTED_WORKER_URL = new RegExp(URL_DECLARATION + URL_CALL, "g");
 const WORKER_CONSTRUCTION = /new\s+(?:\w+\.)?Worker\s*\(\s*$/;
+const FORK_CALL = /(?<![\w$.])(?:\w+\.)?fork\s*\(\s*(?:(?:\w+\.)?fileURLToPath\s*\(\s*)?$/;
 
 const NON_CODE = new RegExp(
     [BLOCK_COMMENT, LINE_COMMENT, DOUBLE_QUOTED, SINGLE_QUOTED, TEMPLATE_LITERAL].join("|"),
@@ -60,12 +61,6 @@ const NON_CODE = new RegExp(
 );
 
 const WORKER_DIR = "workers";
-
-const SUGGESTED_EXTENSIONS: Record<string, string[]> = {
-    ".js": [".ts", ".tsx"],
-    ".jsx": [".tsx"],
-    ".mjs": [".mts"],
-};
 
 const workerFileName = (root: string, id: string): string => {
     const path = stripQuery(id);
@@ -84,10 +79,14 @@ const nonCodeRanges = (code: string): SourceRange[] =>
 const isCodePosition = (scan: ScanContext, index: number): boolean =>
     scan.nonCode.every((range) => index < range.start || index >= range.end);
 
-const isWorkerConstruction = (code: string, matchIndex: number): boolean =>
-    WORKER_CONSTRUCTION.test(code.slice(0, matchIndex));
+const isEntryArgument = (code: string, matchIndex: number): boolean => {
+    const preceding = code.slice(0, matchIndex);
 
-const hasWorkerCandidate = (code: string): boolean => code.includes("import.meta.url") && code.includes("Worker");
+    return WORKER_CONSTRUCTION.test(preceding) || FORK_CALL.test(preceding);
+};
+
+const hasEntryCandidate = (code: string): boolean =>
+    code.includes("import.meta.url") && (code.includes("Worker") || code.includes("fork"));
 
 const workerUrlReference = (referenceId: string): string => `import.meta.ROLLUP_FILE_URL_${referenceId}`;
 
@@ -107,30 +106,11 @@ const hoistedWorkerError = (scan: ScanContext, hoisted: HoistedWorkerUrl): Error
             `written inside the construction. Write ${inlineWorkerExample(hoisted.specifier)} instead.`,
     );
 
-const unresolvedWorkerError = (scan: ScanContext, specifier: string, suggestion: string | null): Error =>
+const unresolvedEntryError = (scan: ScanContext, specifier: string): Error =>
     new Error(
-        `${stripQuery(scan.id)}: the worker specifier ${JSON.stringify(specifier)} does not resolve to a module, ` +
-            "so no worker chunk can be emitted. " +
-            (suggestion === null
-                ? "Correct the path so it names the worker source file as it exists on disk."
-                : `Write ${inlineWorkerExample(suggestion)} instead.`),
+        `${stripQuery(scan.id)}: the specifier ${JSON.stringify(specifier)} does not resolve to a module, ` +
+            "so no chunk can be emitted for it. Correct the path so it names the source file, or its `.js` name.",
     );
-
-const suggestionFor = async (emit: EmitContext, scan: ScanContext, specifier: string): Promise<string | null> => {
-    const extension = extname(specifier);
-    const stem = specifier.slice(0, specifier.length - extension.length);
-    const candidates = SUGGESTED_EXTENSIONS[extension] ?? [];
-
-    for (const candidate of candidates) {
-        const resolved = await emit.context.resolve(stem + candidate, scan.id);
-
-        if (resolved !== null) {
-            return stem + candidate;
-        }
-    }
-
-    return null;
-};
 
 const claimWorker = (emit: EmitContext, resolvedId: string): string => {
     const existing = emit.references.byModule.get(resolvedId);
@@ -152,7 +132,7 @@ const claimWorker = (emit: EmitContext, resolvedId: string): string => {
 };
 
 const isRewritableUrl = (scan: ScanContext, match: RegExpExecArray): boolean =>
-    isCodePosition(scan, match.index) && isWorkerConstruction(scan.code, match.index);
+    isCodePosition(scan, match.index) && isEntryArgument(scan.code, match.index);
 
 const replacementFor = async (
     emit: EmitContext,
@@ -168,7 +148,7 @@ const replacementFor = async (
     const resolved = await emit.context.resolve(specifier, scan.id);
 
     if (resolved === null) {
-        throw unresolvedWorkerError(scan, specifier, await suggestionFor(emit, scan, specifier));
+        throw unresolvedEntryError(scan, specifier);
     }
 
     return { start: match.index, end: match.index + match[0].length, referenceId: claimWorker(emit, resolved.id) };
@@ -221,7 +201,7 @@ const applyReplacements = (code: string, replacements: WorkerReplacement[]): str
 };
 
 const transformWorkerUrls = async (emit: EmitContext, code: string, id: string): Promise<TransformResult> => {
-    if (!hasWorkerCandidate(code)) {
+    if (!hasEntryCandidate(code)) {
         return null;
     }
 

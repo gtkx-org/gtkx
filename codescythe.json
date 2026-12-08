@@ -37,6 +37,8 @@
         "packages/components/gtkx.toast-show-errors.config.ts",
         "examples/hello-world/gtkx.untouched-environment.config.ts",
         "examples/hello-world/src/asset-check.tsx",
+        "examples/hello-world/src/fork-check.ts",
+        "examples/hello-world/src/fork-child.ts",
         "packages/e2e/gtkx.behaviors-module.config.ts",
         "**/vitest.config.ts",
         "vitest.config.base.ts",

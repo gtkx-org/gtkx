@@ -597,6 +597,40 @@ describe("gtkx build", () => {
         expect((await run("dist-helper/bundle.mjs")).stdout).toBe("beach.png");
     });
 
+    it("bundles the entries of child processes started with fork from a URL or its file path", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write("src/greeting.ts", 'export const greeting = "helper ran";');
+        project.write(
+            "src/helper.ts",
+            'import { greeting } from "./greeting.ts";\nprocess.send?.(`${process.argv[2]}: ${greeting}`);',
+        );
+        project.write(
+            "src/basename.ts",
+            'import { pathGetBasename } from "@gtkx/gi/glib";\nprocess.send?.(pathGetBasename("/photos/beach.png"));',
+        );
+        project.write(
+            "src/index.ts",
+            `import * as childProcess from "node:child_process";
+            import { once } from "node:events";
+            import { fileURLToPath } from "node:url";
+            const reply = async (child: childProcess.ChildProcess) => String((await once(child, "message"))[0]);
+            const replies = await Promise.all([
+                reply(childProcess.fork(new URL("./helper.ts", import.meta.url), ["url"])),
+                reply(childProcess.fork(fileURLToPath(new URL("./helper.ts", import.meta.url)), ["path"])),
+                reply(childProcess.fork(new URL("./basename.ts", import.meta.url))),
+            ]);
+            process.stdout.write(JSON.stringify(replies));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const result = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+            timeout: 30_000,
+        });
+
+        expect(JSON.parse(result.stdout)).toEqual(["url: helper ran", "path: helper ran", "beach.png"]);
+    });
+
     it("warns once about a class a production bundle dropped, unless the app references it", async () => {
         const buildEnumRow = async (itemCheck: string) => {
             const project = createProject();

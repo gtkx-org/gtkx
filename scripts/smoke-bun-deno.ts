@@ -6,7 +6,9 @@
  * `gtkx.untouched-environment.config.ts` into `untouched-environment/dist` must open its window too.
  * `src/asset-check.tsx`, built into `asset-check/dist` and, with that config, into
  * `untouched-environment/asset-check/dist`, must report that GTK finds the application icon and the
- * font it bundles. Needs `bun` and `deno` on `PATH`.
+ * font it bundles. `src/fork-check.ts`, built into `fork-check/dist`, must exit with status 0 after
+ * printing the reply of the child it forks, whose entry the build emitted and which imports GTKX
+ * itself. Needs `bun` and `deno` on `PATH`.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -21,6 +23,7 @@ type Run = { child: ChildProcess; exited: Promise<Exit>; output: () => string };
 
 const GLIB_EVENTS = "idle,timeout,late idle\n";
 const ASSETS_FOUND = '{"icon":true,"font":true}\n';
+const FORKED_REPLY = '"beach.png"\n';
 const WINDOW_TIMEOUT_MS = 30_000;
 const EXIT_TIMEOUT_MS = 15_000;
 const glibCheck = join(import.meta.dirname, "smoke-bun-deno-glib.ts");
@@ -30,6 +33,7 @@ const UNTOUCHED_FLAG = "future.v3UntouchedEnvironment";
 const untouchedDir = "untouched-environment/dist";
 const assetCheckDir = "asset-check/dist";
 const untouchedAssetCheckDir = "untouched-environment/asset-check/dist";
+const forkCheckDir = "fork-check/dist";
 const swaymsg = resolveExecutable("swaymsg");
 const runtimes: Runtime[] = [
     { name: "Bun", executable: resolveExecutable("bun"), args: [] },
@@ -123,6 +127,13 @@ const smoke = async (runtime: Runtime): Promise<void> => {
 
     await checkAssets(runtime, assetCheckDir, `${runtime.name} asset check`);
     await checkAssets(runtime, untouchedAssetCheckDir, `${runtime.name} asset check built with ${UNTOUCHED_FLAG}`);
+
+    const forked = start(runtime, resolve(forkCheckDir, "bundle.mjs"));
+    await expectExit(forked, { code: 0, signal: null }, `${runtime.name} fork check`);
+    if (!forked.output().endsWith(FORKED_REPLY)) {
+        throw new Error(`${runtime.name} fork check got no reply from its child:\n${forked.output()}`);
+    }
+    process.stdout.write(`${runtime.name}: a bundled child process imported GTKX and replied\n`);
 };
 
 const build = (args: string[], what: string): void => {
@@ -137,6 +148,7 @@ build(
     ["--config", UNTOUCHED_CONFIG, "--out", untouchedAssetCheckDir, "src/asset-check.tsx"],
     `of src/asset-check.tsx with ${UNTOUCHED_CONFIG}`,
 );
+build(["--out", forkCheckDir, "src/fork-check.ts"], "of src/fork-check.ts");
 
 const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({}));
 try {
