@@ -184,6 +184,28 @@ const lengthCheckedSymbols = (giStoreDir: string): string[] =>
         return checked;
     });
 
+const lengthCheckedEmissions = (giStoreDir: string): string[] =>
+    ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
+        const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
+        const checked: string[] = [];
+        const visit = (node: ts.Node): void => {
+            const [block] = ts.isCaseClause(node) ? node.statements : [];
+            const [guard, emission] = block !== undefined && ts.isBlock(block) ? block.statements : [];
+            if (
+                ts.isCaseClause(node) &&
+                guard !== undefined &&
+                ts.isIfStatement(guard) &&
+                /^\{\s*throw new RangeError\(/.test(guard.thenStatement.getText()) &&
+                emission?.getText().startsWith("return emitSignal(") === true
+            ) {
+                checked.push(node.expression.getText());
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+        return checked;
+    });
+
 const unboundGir = (attributes: string) => `<?xml version="1.0"?>
     <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
       xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
@@ -1373,6 +1395,52 @@ describe("generated bindings", () => {
         });
     });
 
+    it("emits signals without the count of arrays and checks arrays that share one under the flag", async () => {
+        using directory = createProject();
+        const bytes = (name: string, attributes = "") => `
+              <parameter name="${name}" transfer-ownership="none"${attributes}>
+                <array length="2" zero-terminated="0" c:type="gpointer"><type name="guint8" c:type="guint8"/></array>
+              </parameter>`;
+        writeFileSync(
+            join(directory.path, "Pairs-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Pairs" version="1.0" shared-library="libpairs.so" c:identifier-prefixes="Pairs"
+                 c:symbol-prefixes="pairs">
+                 <class name="Probe" c:type="PairsProbe" parent="GObject.Object" glib:type-name="PairsProbe"
+                   glib:get-type="pairs_probe_get_type">
+                   <glib:signal name="matched" when="last">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     <parameters>
+                       ${bytes("first")}${bytes("second", ' nullable="1" allow-none="1"')}
+                       <parameter name="count" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
+                     </parameters>
+                   </glib:signal>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Pairs-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+            future: { v3SignalHandlerArguments: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
+        const consumer = `import type { Probe } from "@gtkx/gi/pairs";
+            export const emit = (probe: Probe) => {
+                probe.emit("matched", [1, 2], new Uint8Array([3, 4]));
+                probe.emit("matched", [], null);
+                // @ts-expect-error the emission takes no count
+                probe.emit("matched", [1, 2], [3, 4], 2);
+            };`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        expect(lengthCheckedEmissions(gi.storeDir)).toEqual(['"matched"']);
+    });
+
     it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -1441,16 +1509,20 @@ describe("generated bindings", () => {
 
     it.each([
         {
-            mode: "the length of an array and the GValue itself by default",
+            mode: "the length of an array and the GValue itself, and emits none that takes a length, by default",
             v3SignalHandlerArguments: false,
             handlers: `app.connect("open", (files: File[], nFiles: number, hint: string) => files.length === nFiles && hint !== "");
             // @ts-expect-error the handler receives the length of the files
             app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
-            export const accept = (target: DropTarget) => target.connect("drop", (value: Value) => value.getObject() !== null);`,
-            received: [["/tmp/notes.txt"], 1, "view"],
+            export const accept = (target: DropTarget) => target.connect("drop", (value: Value) => value.getObject() !== null);
+            export const reopen = (files: File[]) => {
+                // @ts-expect-error a caller-supplied length could disagree with the files
+                app.emit("open", files, files.length, "edit");
+            };`,
+            received: [[["/tmp/notes.txt"], 1, "view"]],
         },
         {
-            mode: "arrays without their lengths and the values GValues hold when unpacked",
+            mode: "arrays without their lengths and the values GValues hold when unpacked, and emits them alike",
             v3SignalHandlerArguments: true,
             handlers: `app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
             // @ts-expect-error the handler receives no length
@@ -1459,8 +1531,16 @@ describe("generated bindings", () => {
                 target.connect("drop", (value: unknown) => value !== null);
                 // @ts-expect-error the handler receives what the value holds
                 target.connect("drop", (value: Value) => value.getObject() !== null);
-            };`,
-            received: [["/tmp/notes.txt"], "view"],
+            };
+            export const reopen = (files: File[]) => {
+                // @ts-expect-error the emission takes no length
+                app.emit("open", files, files.length, "edit");
+            };
+            app.emit("open", [File.newForPath("/tmp/todo.txt"), File.newForPath("/tmp/done.txt")], "edit");`,
+            received: [
+                [["/tmp/todo.txt", "/tmp/done.txt"], "edit"],
+                [["/tmp/notes.txt"], "view"],
+            ],
         },
     ])("types and passes signal handlers $mode", async ({ v3SignalHandlerArguments, handlers, received }) => {
         using directory = createProject();
@@ -1489,7 +1569,7 @@ describe("generated bindings", () => {
             stdio: "pipe",
             timeout: 20_000,
         });
-        expect(JSON.parse(output)).toEqual([received]);
+        expect(JSON.parse(output)).toEqual(received);
     });
 
     it.each([

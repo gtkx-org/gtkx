@@ -382,14 +382,17 @@ type FutureOptions = {
      * callbacks do, and what a `GObject.Value` argument holds rather than the value object, as methods return it. An
      * `open` handler on `Gio.Application` then receives `(files, hint)`, and the `onDrop` handler of a
      * `GtkDropTarget` receives what was dropped, such as a `Gdk.Texture` or a `Gdk.FileList`, typed `unknown` for
-     * `instanceof` to narrow. The handler may keep that value after it returns. Emitting a signal still takes the
-     * length of each array.
+     * `instanceof` to narrow. The handler may keep that value after it returns. Emitting a signal takes the same
+     * arguments, so `application.emit("open", files, hint)` passes the length of `files` itself. A `GObject.Value`
+     * argument accepts a plain value and infers its GType; pass a `GObject.Value` when the signal needs another one,
+     * such as `guint` for a number.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.
      *
      * @defaultValue `false`: a signal handler receives the length of an array as a separate argument, and the
-     * `GObject.Value` itself, which stays valid only until the handler returns
+     * `GObject.Value` itself, which stays valid only until the handler returns. A signal that takes an array with its
+     * length cannot be emitted.
      */
     v3SignalHandlerArguments?: boolean | undefined;
     /**

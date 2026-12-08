@@ -39,7 +39,8 @@ const canEmitSignal = (library: Library, signal: GirCallable): boolean =>
 
         return (
             type?.kind !== "carray" ||
-            (isUnboundedArray(type) && primitiveCategoryThroughAliases(library, type.element) === "string")
+            (isUnboundedArray(type) && primitiveCategoryThroughAliases(library, type.element) === "string") ||
+            (library.future.v3SignalHandlerArguments && type.lengthParameterIndex !== undefined)
         );
     });
 
