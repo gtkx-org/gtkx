@@ -111,7 +111,7 @@ impl ArrayCodec {
         }
 
         bail!(
-            "Could not extract size from parameter at index {size_param_index}: expected Ref<Integer> or Integer, got type {arg_codec:?} with ffi value {ffi_arg:?}"
+            "Could not extract size from parameter at index {size_param_index}: expected Ref<Integer> or Integer, got type {arg_codec} with ffi value {ffi_arg}"
         );
     }
 

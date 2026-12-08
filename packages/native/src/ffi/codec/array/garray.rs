@@ -42,7 +42,7 @@ impl ArrayContainer for GArrayCodec {
         let item_size = codec.item_element_size();
         let element_size = codec.element_size.or(item_size).ok_or_else(|| {
             anyhow::anyhow!(
-                "Cannot determine element size for GArray with item codec {:?}",
+                "Cannot determine element size for GArray with item codec {}",
                 codec.item_codec
             )
         })?;
@@ -51,7 +51,7 @@ impl ArrayContainer for GArrayCodec {
             && element_size != item_size
         {
             bail!(
-                "GArray element size override {element_size} does not match the {item_size}-byte layout of item codec {:?}",
+                "GArray element size override {element_size} does not match the {item_size}-byte layout of item codec {}",
                 codec.item_codec
             );
         }

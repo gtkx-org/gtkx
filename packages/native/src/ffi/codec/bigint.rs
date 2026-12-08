@@ -207,7 +207,7 @@ impl Decoder for BigIntCodec {
             ReadSource::Call(stash) => match stash {
                 ffi::Stash::I64(v) => i128::from(*v),
                 ffi::Stash::U64(v) => i128::from(*v),
-                other => bail!("Expected a 64-bit Stash for {}, got {other:?}", self.name()),
+                other => bail!("Expected a 64-bit Stash for {}, got {other}", self.name()),
             },
             ReadSource::Value(ptr, _context) => match self {
                 Self::I64 | Self::I64Word => i128::from(ptr as i64),

@@ -779,11 +779,11 @@ impl Handle {
         (!ptr.is_null()).then(|| ptr.cast::<glib::gobject_ffi::GObject>())
     }
 
-    /// The pointer a fundamental handle references, or `None` once its borrow has ended. An
+    /// The fundamental instance a handle references, or `None` once its borrow has ended. An
     /// invalidated handle keeps the pointer it was built over, so the check is what stops a reader
     /// from reaching memory a C caller only lent for the length of one invocation.
     #[must_use]
-    pub fn as_fundamental_ptr(&self) -> Option<*mut c_void> {
+    pub fn as_fundamental(&self) -> Option<&Fundamental> {
         if self.is_invalidated() {
             return None;
         }
@@ -792,32 +792,12 @@ impl Handle {
             return None;
         };
 
-        let ptr = fundamental.as_ptr();
-
-        (!ptr.is_null()).then_some(ptr)
+        (!fundamental.as_ptr().is_null()).then_some(fundamental)
     }
 
-    /// The pointer a fundamental handle references when the handle holds its own reference to the
-    /// instance, or `None` for a handle that merely borrows one. Only an owned pointer names the
-    /// same instance for the handle's whole lifetime, which is what makes it usable as an identity
-    /// key.
     #[must_use]
-    pub fn as_owned_fundamental_ptr(&self) -> Option<*mut c_void> {
-        if self.is_invalidated() {
-            return None;
-        }
-
-        let HandleKind::Fundamental(fundamental) = &self.inner.kind else {
-            return None;
-        };
-
-        if !fundamental.is_owned() {
-            return None;
-        }
-
-        let ptr = fundamental.as_ptr();
-
-        (!ptr.is_null()).then_some(ptr)
+    pub fn as_fundamental_ptr(&self) -> Option<*mut c_void> {
+        self.as_fundamental().map(Fundamental::as_ptr)
     }
 
     /// Hands the owned reference over to the caller, which becomes responsible for releasing it.

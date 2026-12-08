@@ -28,6 +28,7 @@ test.each(runloopBackends)(
         expect(output).toContain("EOS\n");
         expect(output).toContain("THREAD RETURNED null\n");
         expect(output).toContain("RAN WHILE BLOCKED 0\n");
+        expect(output).not.toMatch(/0x[0-9a-f]+/i);
         expect(exit).toEqual({ code: 0, signal: null });
     },
 );

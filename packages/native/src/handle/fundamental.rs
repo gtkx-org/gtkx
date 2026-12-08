@@ -1,13 +1,69 @@
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
+use std::rc::{Rc, Weak};
 
 pub type UnrefFn = unsafe extern "C" fn(*mut c_void);
 pub type RefFn = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
+
+thread_local! {
+    static INSTANCE_KEYS: RefCell<HashMap<usize, Weak<InstanceKey>>> = RefCell::new(HashMap::new());
+    static LAST_INSTANCE_KEY: Cell<i64> = const { Cell::new(0) };
+}
+
+/// A number naming one instance for as long as an owned wrapper of it holds the key. Numbers are
+/// handed out in sequence and never reused, so a key cannot name a later instance at the same
+/// address.
+#[derive(Debug)]
+struct InstanceKey {
+    address: usize,
+    value: i64,
+}
+
+impl InstanceKey {
+    fn acquire(ptr: *mut c_void) -> Rc<Self> {
+        let address = ptr as usize;
+        INSTANCE_KEYS.with_borrow_mut(|keys| {
+            if let Some(key) = keys.get(&address).and_then(Weak::upgrade) {
+                return key;
+            }
+            let value = LAST_INSTANCE_KEY.get() + 1;
+            LAST_INSTANCE_KEY.set(value);
+            let key = Rc::new(Self { address, value });
+            keys.insert(address, Rc::downgrade(&key));
+            key
+        })
+    }
+
+    fn find(ptr: *mut c_void) -> Option<i64> {
+        INSTANCE_KEYS.with_borrow(|keys| {
+            keys.get(&(ptr as usize))
+                .and_then(Weak::upgrade)
+                .map(|key| key.value)
+        })
+    }
+}
+
+impl Drop for InstanceKey {
+    fn drop(&mut self) {
+        let _ = INSTANCE_KEYS.try_with(|keys| {
+            let mut keys = keys.borrow_mut();
+            if keys
+                .get(&self.address)
+                .is_some_and(|key| key.strong_count() == 0)
+            {
+                keys.remove(&self.address);
+            }
+        });
+    }
+}
 
 #[derive(Debug)]
 pub struct Fundamental {
     ptr: *mut c_void,
     owned: bool,
     unref_fn: Option<UnrefFn>,
+    key: OnceCell<Rc<InstanceKey>>,
 }
 
 impl Fundamental {
@@ -33,6 +89,7 @@ impl Fundamental {
             ptr,
             owned: true,
             unref_fn,
+            key: OnceCell::new(),
         }
     }
 
@@ -52,6 +109,7 @@ impl Fundamental {
                 ptr: std::ptr::null_mut(),
                 owned: false,
                 unref_fn,
+                key: OnceCell::new(),
             };
         }
 
@@ -61,6 +119,7 @@ impl Fundamental {
             ptr: owned_ptr,
             owned: ref_fn.is_some(),
             unref_fn,
+            key: OnceCell::new(),
         }
     }
 
@@ -84,6 +143,22 @@ impl Fundamental {
     #[must_use]
     pub fn unref_fn(&self) -> Option<UnrefFn> {
         self.unref_fn
+    }
+
+    /// The number naming the instance, which is the same for every wrapper of it while an owned
+    /// wrapper holds it. A borrowed wrapper has a key only while an owned wrapper of the same
+    /// instance holds one.
+    #[must_use]
+    pub fn key(&self) -> Option<i64> {
+        if !self.owned {
+            return InstanceKey::find(self.ptr);
+        }
+
+        Some(
+            self.key
+                .get_or_init(|| InstanceKey::acquire(self.ptr))
+                .value,
+        )
     }
 }
 

@@ -140,8 +140,8 @@ impl BoxedCodec {
         match type_ {
             Some(_) => Ok(Handle::from_glib_borrow(ptr)),
             None => bail!(
-                "Cannot copy boxed type '{}': no type available. \
-                 Pointer {ptr:p} may become dangling if the source is freed",
+                "Cannot copy boxed type '{}': no type available, so nothing names the function \
+                 that would copy it",
                 self.type_name
             ),
         }

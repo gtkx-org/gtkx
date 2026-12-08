@@ -37,7 +37,7 @@ impl ArrayContainer for GPtrArrayCodec {
                     ItemCodec::from_codec(&codec.item_codec),
                     Some(ItemCodec::Float(_))
                 ),
-            "A GPtrArray cannot carry {:?} elements: every slot holds one pointer",
+            "A GPtrArray cannot carry {} elements: every slot holds one pointer",
             codec.item_codec
         );
 
