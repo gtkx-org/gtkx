@@ -16,7 +16,6 @@ import {
     hasScalarPointer,
     hasUnknownLengthArray,
     isByteSequence,
-    isScalarRef,
     isUnboundedArray,
     primitiveCategoryThroughAliases,
 } from "../../analysis/type-shape.js";
@@ -34,7 +33,6 @@ import { isValueMarshalable } from "./value-marshalable.js";
 
 type FieldWriteSpec = {
     descriptor: string;
-    isValue: boolean;
     slot: FieldSlot;
     targetExpr: string;
     valueExpr: string;
@@ -113,7 +111,6 @@ type AccessorOptions = {
     readType: string;
     writeType: string;
     descriptor: string;
-    isValue: boolean;
     slot: FieldSlot;
     fieldType: TypeId;
 };
@@ -187,32 +184,18 @@ const isEmittableField = (context: ModuleContext, field: GirField): field is Gir
     isPublicField(context, field) && isMarshalableField(context, field);
 
 /**
- * Whether the field holds a value the runtime's public `read` and `write` accept: a number, boolean or enum, or a
- * record embedded by value that holds no pointers. Other fields go through the internal pointer field accessors.
+ * The runtime's internal field reader. Generated accessors take their offsets and descriptors from the GIR, so they
+ * reach every field through it, including those of records whose layout holds pointers, which the public `read`
+ * refuses.
  */
-const isValueField = (context: ModuleContext, field: GirField & { type: TypeId }): boolean =>
-    isScalarRef(context.library, field.type) ||
-    (isInlineField(context, field) && !isEmbeddedPointerRecordField(context, field));
-
-const fieldReader = (context: ModuleContext, isValue: boolean): string => {
-    if (isValue) {
-        context.addRuntimeImport("read");
-
-        return "read";
-    }
-
+const fieldReader = (context: ModuleContext): string => {
     context.addRuntimeInternalImport("readPointerField");
 
     return "readPointerField";
 };
 
-const fieldWriter = (context: ModuleContext, isValue: boolean): string => {
-    if (isValue) {
-        context.addRuntimeImport("write");
-
-        return "write";
-    }
-
+/** The runtime's internal field writer, the counterpart of {@link fieldReader}. */
+const fieldWriter = (context: ModuleContext): string => {
     context.addRuntimeInternalImport("writePointerField");
 
     return "writePointerField";
@@ -220,7 +203,7 @@ const fieldWriter = (context: ModuleContext, isValue: boolean): string => {
 
 const emitFieldWrite = (context: ModuleContext, spec: FieldWriteSpec): string => {
     const { descriptor, slot, targetExpr, valueExpr } = spec;
-    const write = fieldWriter(context, spec.isValue);
+    const write = fieldWriter(context);
 
     if (slot.bitWidth === undefined) {
         context.addRuntimeImport("toNative");
@@ -231,16 +214,14 @@ const emitFieldWrite = (context: ModuleContext, spec: FieldWriteSpec): string =>
         );
     }
 
-    context.addRuntimeImport("read");
-
     const merged = mergeBitfield(
-        `(read(${targetExpr}, ${descriptor}, ${String(slot.byteOffset)}) as number)`,
+        `(${fieldReader(context)}(${targetExpr}, ${descriptor}, ${String(slot.byteOffset)}) as number)`,
         valueExpr,
         bitMask(slot.bitWidth),
         slot.bitOffset ?? 0,
     );
 
-    return `write(${targetExpr}, ${descriptor}, ${String(slot.byteOffset)}, ${merged});`;
+    return `${write}(${targetExpr}, ${descriptor}, ${String(slot.byteOffset)}, ${merged});`;
 };
 
 const admitField = (
@@ -373,7 +354,6 @@ const renderRecordFieldAccessor = (
         readType,
         writeType,
         descriptor,
-        isValue: isValueField(context, field),
         slot: slot.slot,
         fieldType: field.type,
     };
@@ -629,7 +609,7 @@ const elementAccessExpr = (reader: string, descriptor: string, offset: number): 
 
 const renderElementReadEntry = (context: ModuleContext, visit: InlineFieldVisit): string => {
     const { jsName, descriptor, offset, slot, type } = visit;
-    const access = elementAccessExpr(fieldReader(context, isScalarRef(context.library, type)), descriptor, offset);
+    const access = elementAccessExpr(fieldReader(context), descriptor, offset);
 
     if (slot.bitWidth === undefined) {
         return `${jsName}: ${access} as ${renderTsType(context, type, false)}`;
@@ -656,23 +636,23 @@ const renderElementReadObject = (context: ModuleContext, fields: GirField[], bas
 };
 
 const renderElementWriteStatement = (context: ModuleContext, visit: InlineFieldVisit, valuePath: string): string => {
-    const { jsName, descriptor, offset, slot, type } = visit;
+    const { jsName, descriptor, offset, slot } = visit;
     const valueExpr = `${valuePath}.${jsName}`;
 
-    if (slot.bitWidth === undefined) {
-        const write = fieldWriter(context, isScalarRef(context.library, type));
+    const write = fieldWriter(context);
 
+    if (slot.bitWidth === undefined) {
         return `${write}(__array, ${descriptor}, __base + ${String(offset)}, ${valueExpr});`;
     }
 
     const merged = mergeBitfield(
-        `(${elementAccessExpr(fieldReader(context, true), descriptor, offset)} as number)`,
+        `(${elementAccessExpr(fieldReader(context), descriptor, offset)} as number)`,
         valueExpr,
         bitMask(slot.bitWidth),
         slot.bitOffset ?? 0,
     );
 
-    return `write(__array, ${descriptor}, __base + ${String(offset)}, ${merged});`;
+    return `${write}(__array, ${descriptor}, __base + ${String(offset)}, ${merged});`;
 };
 
 const appendElementWriteStatements = (context: ModuleContext, options: ElementWriteOptions): void => {
@@ -855,7 +835,7 @@ const inlineArrayGetterBlock = (options: InlineArrayAccessorOptions): string => 
     const element = wrapReturnValue(context, {
         ref: resolution.element,
         isNullable: false,
-        valueExpression: `read(getHandle(this), ${descriptor}, ${inlineArrayElementOffset(options)})`,
+        valueExpression: `${fieldReader(context)}(getHandle(this), ${descriptor}, ${inlineArrayElementOffset(options)})`,
     });
 
     const body = [
@@ -870,11 +850,11 @@ const inlineArrayGetterBlock = (options: InlineArrayAccessorOptions): string => 
 };
 
 const inlineArraySetterBlock = (options: InlineArrayAccessorOptions): string => {
-    const { jsName, writeType, descriptor, resolution } = options;
+    const { context, jsName, writeType, descriptor, resolution } = options;
     const count = String(resolution.count);
 
     const write =
-        `write(getHandle(this), ${descriptor}, ${inlineArrayElementOffset(options)}, ` +
+        `${fieldWriter(context)}(getHandle(this), ${descriptor}, ${inlineArrayElementOffset(options)}, ` +
         `toNative(${descriptor}, __element));`;
 
     const body = [
@@ -899,7 +879,6 @@ const renderInlineArrayAccessor = (context: ModuleContext, target: StructArrayTa
     }
 
     const { field, jsName, slot } = target;
-    context.addRuntimeImport("read");
     context.addRuntimeImport("getHandle");
     context.addRuntimeImport("t");
 
@@ -926,7 +905,6 @@ const renderInlineArrayAccessor = (context: ModuleContext, target: StructArrayTa
 
     if (field.writable) {
         context.addRuntimeInternalImport("fixedArrayEntries");
-        context.addRuntimeImport("write");
         context.addRuntimeImport("toNative");
         blocks.push(inlineArraySetterBlock(options));
     }
@@ -972,7 +950,7 @@ const renderStructArrayAccessor = (context: ModuleContext, target: StructArrayTa
 
 const getterBlock = (options: AccessorOptions): string => {
     const { context, jsName, readType, descriptor, slot, fieldType } = options;
-    const read = fieldReader(context, options.isValue);
+    const read = fieldReader(context);
     context.addRuntimeImport("getHandle");
 
     if (slot.bitWidth === undefined) {
@@ -998,12 +976,12 @@ const getterBlock = (options: AccessorOptions): string => {
 };
 
 const setterBlock = (options: AccessorOptions): string => {
-    const { context, descriptor, isValue, slot } = options;
+    const { context, descriptor, slot } = options;
     context.addRuntimeImport("getHandle");
 
     return renderBlock(
         `set ${options.jsName}(value: ${options.writeType})`,
-        emitFieldWrite(context, { descriptor, isValue, slot, targetExpr: "getHandle(this)", valueExpr: "value" }),
+        emitFieldWrite(context, { descriptor, slot, targetExpr: "getHandle(this)", valueExpr: "value" }),
     );
 };
 
@@ -1014,7 +992,6 @@ export {
     isInlineField,
     isPublicField,
     isStorableFieldType,
-    isValueField,
     isVisibleField,
     emitFieldWrite,
     resolveRecordFieldEntry,

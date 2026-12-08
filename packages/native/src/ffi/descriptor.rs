@@ -14,6 +14,7 @@ use crate::ffi::lifecycle::{
     FunctionResolver, RecordConverter, RecordConverterOptions, TypeResolver,
 };
 use crate::ffi::match_info::MatchInfoPlan;
+use crate::handle::OpaqueName;
 
 const MAX_DESCRIPTOR_DEPTH: u32 = 32;
 
@@ -182,6 +183,10 @@ pub enum Descriptor {
     /// over and the handle ends, so a lent handle or a typed array is refused.
     Buffer {
         ownership: Ownership,
+        /// The name a library gives the pointer type, such as `Gst.ClockID`. A handle decoded
+        /// through the descriptor carries it, and an encoded value must be a handle that carries
+        /// it.
+        name: Option<String>,
     },
     /// A `GMatchInfo` whose subject is retained in a private boxed holder. The optional index
     /// names an enclosing outbound call's buffer argument, including in callback descriptors.
@@ -360,7 +365,10 @@ impl Descriptor {
             Self::Float32 => Codec::Float(FloatCodec::F32),
             Self::Float64 => Codec::Float(FloatCodec::F64),
             Self::Void => Codec::Void(VoidCodec),
-            Self::Buffer { ownership } => Codec::Buffer(BufferCodec { ownership }),
+            Self::Buffer { ownership, name } => Codec::Buffer(BufferCodec {
+                ownership,
+                name: name.as_deref().map(OpaqueName::intern),
+            }),
             Self::MatchInfo {
                 ownership,
                 subject_arg_index,

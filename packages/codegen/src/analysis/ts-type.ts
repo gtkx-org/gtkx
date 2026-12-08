@@ -15,6 +15,7 @@ import {
 } from "../gir/type-id.js";
 import { gtypeParamTsType, gtypeTsType } from "../store/gi/gtype-binding.js";
 import { isBytesTypeName, isValueTypeName } from "../store/gi/param-marshal.js";
+import { declaresPointerType } from "./scalar-pointer.js";
 import { isByteSequence, primitiveCategoryThroughAliases, underlyingType } from "./type-shape.js";
 
 type ReferenceName = {
@@ -295,9 +296,7 @@ const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullabl
     });
 
 const renderAliasTargetTsType = (context: ModuleContext, alias: GirAlias): string => {
-    const target = alias.target === undefined ? undefined : context.library.typeFor(alias.target);
-
-    if (target?.kind === "primitive" && target.category === "pointer") {
+    if (declaresPointerType(context.library, alias)) {
         return `${context.addRuntimeTypeImport("OpaquePointer")}<"${context.namespace.name}.${alias.name}">`;
     }
 

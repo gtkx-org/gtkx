@@ -4,8 +4,8 @@ mod fundamental;
 mod lease;
 pub(crate) mod surface;
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -35,6 +35,42 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
     static REFERENCE_HOLDERS: RefCell<HashMap<usize, std::rc::Weak<HandleInner>>> =
         RefCell::new(HashMap::new());
+    static OPAQUE_NAMES: RefCell<HashSet<Rc<str>>> = RefCell::new(HashSet::new());
+}
+
+/// The name a library gives an opaque pointer type, such as `Gst.ClockID`. Names are interned, so
+/// comparing two compares one address.
+#[derive(Debug, Clone)]
+pub struct OpaqueName(Rc<str>);
+
+impl OpaqueName {
+    #[must_use]
+    pub fn intern(name: &str) -> Self {
+        OPAQUE_NAMES.with_borrow_mut(|names| {
+            if let Some(interned) = names.get(name) {
+                return Self(Rc::clone(interned));
+            }
+
+            let interned: Rc<str> = Rc::from(name);
+            names.insert(Rc::clone(&interned));
+
+            Self(interned)
+        })
+    }
+}
+
+impl PartialEq for OpaqueName {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for OpaqueName {}
+
+impl std::fmt::Display for OpaqueName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 /// Collects every handle built over memory somebody else owns while the scope is open, so a caller
@@ -213,6 +249,8 @@ struct HandleInner {
     released: Cell<bool>,
     record_leases: Cell<usize>,
     allocated_bytes: Cell<Option<usize>>,
+    value_safe: Cell<bool>,
+    opaque_name: OnceCell<OpaqueName>,
     external_memory: ExternalMemory,
 }
 
@@ -258,6 +296,8 @@ impl From<HandleKind> for Handle {
                 released: Cell::new(false),
                 record_leases: Cell::new(0),
                 allocated_bytes: Cell::new(None),
+                value_safe: Cell::new(false),
+                opaque_name: OnceCell::new(),
                 external_memory: ExternalMemory::default(),
             }),
         }
@@ -398,7 +438,7 @@ impl Handle {
                     offset: *offset,
                 }
                 .into();
-                retained.with_declared_bytes(self.allocated_bytes())
+                retained.with_declared_layout(self.allocated_bytes(), self.is_value_safe())
             }
             HandleKind::Pointer { owner, ptr } => Self::pointer(*ptr, &owner.retain_owned()?),
             HandleKind::Function {
@@ -500,18 +540,67 @@ impl Handle {
         self
     }
 
-    /// Records the size of the instance a codec decoded, when its descriptor declares one.
+    /// Records the layout of the instance a codec decoded: its size, when its descriptor declares
+    /// one, and whether it holds plain values only.
     #[must_use]
-    pub fn with_declared_bytes(self, bytes: Option<usize>) -> Self {
-        match bytes {
+    pub fn with_declared_layout(self, bytes: Option<usize>, value_safe: bool) -> Self {
+        let handle = match bytes {
             Some(bytes) => self.with_allocated_bytes(bytes),
             None => self,
-        }
+        };
+
+        handle.with_value_safety(value_safe)
     }
 
     #[must_use]
     pub fn allocated_bytes(&self) -> Option<usize> {
         self.inner.allocated_bytes.get()
+    }
+
+    /// Records whether the memory behind the handle holds plain values only, with no pointer and
+    /// no `GType`: a block `alloc` made without a type, or a record whose descriptor marks its
+    /// layout value-safe. Only such memory is open to the public field accessors.
+    #[must_use]
+    pub fn with_value_safety(self, value_safe: bool) -> Self {
+        self.inner.value_safe.set(value_safe);
+
+        self
+    }
+
+    #[must_use]
+    pub fn is_value_safe(&self) -> bool {
+        self.inner.value_safe.get()
+    }
+
+    /// Records the name of the opaque pointer type a codec decoded the handle as, such as
+    /// `Gst.ClockID`, so that only a call that expects that name accepts it.
+    #[must_use]
+    pub fn with_opaque_name(self, name: Option<OpaqueName>) -> Self {
+        if let Some(name) = name {
+            self.inner
+                .opaque_name
+                .set(name)
+                .expect("a handle is named once, when a codec decodes it");
+        }
+
+        self
+    }
+
+    #[must_use]
+    pub fn opaque_name(&self) -> Option<&OpaqueName> {
+        self.inner.opaque_name.get()
+    }
+
+    /// Rejects a handle whose memory may hold a pointer or a `GType`, where a value read could
+    /// return an address and a value write could plant one.
+    pub(crate) fn check_value_safe(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.is_value_safe(),
+            "{} may hold pointers, so only its generated field accessors can read or write it",
+            self.description()
+        );
+
+        Ok(())
     }
 
     /// Counts `bytes` of native memory the instance keeps alive toward the garbage collector's
@@ -596,17 +685,20 @@ impl Handle {
         HandleKind::Static(ptr).into()
     }
 
-    /// A handle over the `offset` bytes into `owner`, aliasing the owner's memory instead of
-    /// copying it, and holding the owner alive for as long as the field handle exists.
+    /// A handle over the `size` bytes `offset` bytes into `owner`, aliasing the owner's memory
+    /// instead of copying it, and holding the owner alive for as long as the field handle exists.
+    /// `value_safe` says whether the field's own layout holds plain values only.
     #[must_use]
-    pub fn field(owner: &Self, offset: usize, size: usize) -> Self {
+    pub fn field(owner: &Self, offset: usize, size: usize, value_safe: bool) -> Self {
         let handle: Self = HandleKind::Field {
             owner: owner.clone(),
             offset,
         }
         .into();
 
-        handle.with_allocated_bytes(size)
+        handle
+            .with_allocated_bytes(size)
+            .with_value_safety(value_safe)
     }
 
     /// The store that adopts allocations written into this handle's fields, paired with the byte

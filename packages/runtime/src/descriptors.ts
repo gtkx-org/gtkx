@@ -234,6 +234,30 @@ const bufferT: BufferDescriptor = { kind: "buffer" };
  * C merely lent, and ends it, so passing it again throws instead of handing C an instance it no longer has.
  */
 const transferredBufferT: BufferDescriptor = { kind: "buffer", ownership: "full" };
+
+const opaqueNames = new Map<string, symbol>();
+
+/**
+ * Builds the descriptor of a pointer type a library names, such as `"Gst.ClockID"`. A handle decoded through it
+ * carries the name, and a call through a descriptor of that name accepts only a handle that carries it. The name is a
+ * symbol only this function makes, so a descriptor written by hand cannot claim it.
+ */
+const opaquePointerT = (name: string, ownership: Ownership = "borrowed"): BufferDescriptor => ({
+    kind: "buffer",
+    ownership,
+    name: opaqueNames.getOrInsertComputed(name, Symbol),
+});
+
+/** The type name behind a pointer descriptor's name, refusing a symbol {@link opaquePointerT} did not make. */
+const opaqueTypeName = (name: symbol): string => {
+    const typeName = name.description;
+
+    if (typeName === undefined || opaqueNames.get(typeName) !== name) {
+        throw new TypeError("A pointer descriptor's name must come from GTKX's own bindings");
+    }
+
+    return typeName;
+};
 const fundamentalLifecycles: Map<string, FundamentalLifecycle> = new Map();
 
 const isGtypeDescriptor = (descriptor: Descriptor): descriptor is TypeDescriptor =>
@@ -696,6 +720,8 @@ export {
     voidT,
     unicharT,
     bufferT,
+    opaquePointerT,
+    opaqueTypeName,
     transferredBufferT,
     stringT,
     objectT,

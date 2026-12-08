@@ -18,6 +18,7 @@ export {
     quit,
     readCountedArray,
     readField,
+    readValueField,
     registerClass,
     releaseHandle,
     reportExternalMemory,
@@ -28,4 +29,5 @@ export {
     setWrapper,
     setWrapperBorrow,
     writeField,
+    writeValueField,
 } from "./index.js";

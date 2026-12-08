@@ -1,5 +1,5 @@
 import { type ExternalObject, getHandle, type Handle, t, wrapHandle } from "@gtkx/runtime";
-import { readCountedArray } from "@gtkx/runtime/internal";
+import { pointerFieldAt, readCountedArray } from "@gtkx/runtime/internal";
 import type { PathData, Point } from "./types.js";
 import { PathDataType, type Status } from "./enums.js";
 import { checkStatus } from "./status.js";
@@ -10,8 +10,8 @@ type SegmentReader = (data: PathBuffer, base: number) => PathData;
 const ELEMENT_SIZE = 16;
 const DATA_OFFSET = 8;
 const NUM_DATA_OFFSET = 16;
-const DOUBLE = t.fieldAt(t.float64);
-const INT = t.fieldAt(t.int32);
+const DOUBLE = pointerFieldAt(t.float64);
+const INT = pointerFieldAt(t.int32);
 
 const readPoint = (data: PathBuffer, base: number): Point => ({
     x: DOUBLE.read(data, base) as number,

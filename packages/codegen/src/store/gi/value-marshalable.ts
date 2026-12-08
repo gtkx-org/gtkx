@@ -5,11 +5,12 @@ import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { type GirRecord, isBoxedRecord } from "../../gir/record.js";
+import { cTypePointerDepth } from "../../analysis/type-shape.js";
 
 type ValueMarshalContext = Pick<ModuleContext, "library">;
 type Scope = { context: ValueMarshalContext; seen: Set<string>; requiresWritableFields: boolean };
 
-const POINTER_CATEGORIES: Set<PrimitiveCategory> = new Set<PrimitiveCategory>(["string", "pointer"]);
+const POINTER_CATEGORIES: Set<PrimitiveCategory> = new Set<PrimitiveCategory>(["string", "pointer", "gtype"]);
 
 const recordKey = (namespaceName: string, record: GirRecord): string => `${namespaceName}.${record.name}`;
 
@@ -55,7 +56,7 @@ function isValueSafeType(scope: Scope, type: GirType): boolean {
 }
 
 function isValueSafeRef(scope: Scope, ref: TypeId | undefined, cType: string | undefined): boolean {
-    if (ref === undefined || cType?.endsWith("*") === true) {
+    if (ref === undefined || cTypePointerDepth(cType) > 0) {
         return false;
     }
 

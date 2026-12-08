@@ -473,6 +473,17 @@ impl Codec {
         }
     }
 
+    /// Whether the record this codec describes holds plain values only, with no pointer and no
+    /// `GType`, as its descriptor declares.
+    pub(crate) fn is_value_safe(&self) -> bool {
+        match self {
+            Self::Struct(codec) => codec.value_safe,
+            Self::Boxed(codec) => codec.value_safe,
+            Self::Fundamental(codec) => codec.value_safe,
+            _ => false,
+        }
+    }
+
     #[must_use]
     pub fn transfer(&self) -> Ownership {
         match self {

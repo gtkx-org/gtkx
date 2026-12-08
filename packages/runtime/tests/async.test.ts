@@ -2,12 +2,12 @@ import {
     createErrorDomain,
     getHandle,
     promisify,
-    read,
     registerWrapperClass,
     resolveType,
     t,
     trimFinish,
 } from "@gtkx/runtime";
+import { readPointerField } from "@gtkx/runtime/internal";
 import { runInNewContext } from "node:vm";
 import { expect, test } from "vitest";
 
@@ -44,11 +44,11 @@ test("finish failures reject the operation without losing the original error", a
 
 class NativeError extends Error {
     get domain(): number {
-        return read(getHandle(this), t.uint32, 0) as number;
+        return readPointerField(getHandle(this), t.uint32, 0) as number;
     }
 
     get code(): number {
-        return read(getHandle(this), t.int32, 4) as number;
+        return readPointerField(getHandle(this), t.int32, 4) as number;
     }
 }
 

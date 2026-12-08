@@ -210,6 +210,9 @@ const renderCommandsModule = (
 ): string => {
     const builder = new ModuleBuilder();
     builder.imports.addNamed("@gtkx/runtime", "t");
+    if (usedTypes.has("GLsync")) {
+        builder.imports.addNamed("@gtkx/runtime/internal", "opaquePointerT");
+    }
     appendTypeImports(builder, usedTypes);
     builder.appendBinding(LIB_CONSTANT);
     appendCommandBindings(builder, rendered);

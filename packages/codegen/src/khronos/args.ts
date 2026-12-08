@@ -7,7 +7,7 @@ import {
     tBoolean,
     tBuffer,
     tFixedArray,
-    tInlineStruct,
+    tOpaquePointer,
     tRef,
     tSizedArray,
     tString,
@@ -52,6 +52,7 @@ type BuildArgOptions = {
 
 const OUT_PLAN_KINDS: Set<string> = new Set(["ref-out", "ref-array-out", "ref-fixed-out", "string-out"]);
 const NUMERIC_LAYOUT: ArrayLayout = { isBytes: false };
+const SYNC_DESCRIPTOR: string = tOpaquePointer("GLsync", "borrowed");
 
 const scalarAliasOrGroup = (scalar: GlScalar, group: string | undefined): string =>
     group !== undefined && scalar.isGroupBearing === true ? group : scalar.tsAlias;
@@ -125,7 +126,7 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
             return inArg(name, "boolean", tBoolean);
         }
         case "sync": {
-            return inArg(name, track("GLsync"), tInlineStruct());
+            return inArg(name, track("GLsync"), SYNC_DESCRIPTOR);
         }
         case "string-in": {
             return inArg(name, "string", tString("borrowed"));
@@ -303,4 +304,13 @@ const scalarPrefixArgs = (plan: CommandPlan & { isOk: true }, usedTypes: Set<str
     return prefix;
 };
 
-export { returnPlanTsType, scalarAliasOrGroup, trackInto, planArgs, scalarPrefixArgs, type InArg, type OutArg };
+export {
+    returnPlanTsType,
+    scalarAliasOrGroup,
+    SYNC_DESCRIPTOR,
+    trackInto,
+    planArgs,
+    scalarPrefixArgs,
+    type InArg,
+    type OutArg,
+};

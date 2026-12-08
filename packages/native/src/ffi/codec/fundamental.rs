@@ -59,7 +59,7 @@ impl FundamentalCodec {
         } else {
             unsafe { Fundamental::from_glib_none(ptr, ref_fn, unref_fn) }
         };
-        Ok(Handle::from(fundamental).with_declared_bytes(self.instance_size()?))
+        Ok(Handle::from(fundamental).with_declared_layout(self.instance_size()?, self.value_safe))
     }
 }
 
@@ -138,7 +138,8 @@ impl Decoder for FundamentalCodec {
         if self.caller_allocated {
             return Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr).with_declared_bytes(self.instance_size()?),
+                Handle::from_glib_borrow(ptr)
+                    .with_declared_layout(self.instance_size()?, self.value_safe),
             )?);
         }
 

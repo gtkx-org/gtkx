@@ -268,7 +268,7 @@ impl Decoder for BoxedCodec {
 
             Ok(value::handle_to_unknown(
                 env,
-                handle.with_declared_bytes(self.size),
+                handle.with_declared_layout(self.size, self.value_safe),
             )?)
         })
     }
@@ -283,7 +283,7 @@ impl Decoder for BoxedCodec {
         };
         Ok(value::handle_to_unknown(
             env,
-            handle.with_declared_bytes(self.size),
+            handle.with_declared_layout(self.size, self.value_safe),
         )?)
     });
 
@@ -305,7 +305,7 @@ impl Decoder for BoxedCodec {
         self.decode_non_null(env, ptr, |ptr| {
             Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr).with_declared_bytes(self.size),
+                Handle::from_glib_borrow(ptr).with_declared_layout(self.size, self.value_safe),
             )?)
         })
     }

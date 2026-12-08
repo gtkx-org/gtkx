@@ -26,10 +26,14 @@ pub(crate) fn alloc_handle(size: usize, type_: Option<glib::Type>) -> Handle {
         None => Handle::owned_struct(ptr),
     };
 
-    handle.with_allocated_bytes(size)
+    handle
+        .with_allocated_bytes(size)
+        .with_value_safety(type_.is_none())
 }
 
 /// Allocates a zero-filled native memory block of `size` bytes and returns an opaque handle to it.
+/// A block allocated as a boxed `gtype` has that type's layout, which may hold pointers, so the
+/// public field accessors refuse it; a block without a type holds plain values.
 #[napi(catch_unwind)]
 pub fn alloc(size: f64, gtype: Option<BigInt>) -> Result<External<Handle>> {
     let type_ = boxed_type_from_bigint(gtype)?;

@@ -13,7 +13,10 @@ type OptionalMetadata<T, Keys extends keyof T> = Omit<T, Keys> & Partial<Pick<T,
 /** @inline */
 type BytesDescriptor = OptionalMetadata<Extract<NativeDescriptor, { kind: "bytes" }>, "hasOwnedStorage">;
 /** @inline */
-type BufferDescriptor = OptionalMetadata<Extract<NativeDescriptor, { kind: "buffer" }>, "ownership">;
+type BufferDescriptor = Omit<OptionalMetadata<Extract<NativeDescriptor, { kind: "buffer" }>, "ownership">, "name"> & {
+    /** The name of the pointer type, which only the runtime's own `opaquePointerT` makes. */
+    name?: symbol;
+};
 /** @inline */
 type ObjectDescriptor = Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: "object" }>, "isCallScoped">,

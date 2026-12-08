@@ -1,4 +1,4 @@
-import { type ExternalObject, type Handle, readField, writeField } from "./native.js";
+import { type ExternalObject, type Handle, readField, readValueField, writeField, writeValueField } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { compileDescriptor } from "./scalar-plan.js";
 
@@ -21,6 +21,11 @@ type StridedField = {
     read: (handle: ExternalObject<Handle>, offset: number) => unknown;
     /** Encodes `value` and writes it `offset` bytes into `handle`'s memory. */
     write: (handle: ExternalObject<Handle>, offset: number, value: unknown) => void;
+};
+
+type FieldAccess = {
+    read: typeof readField;
+    write: typeof writeField;
 };
 
 type FixedArrayValue<T> = {
@@ -64,6 +69,10 @@ const valueDescriptor = (descriptor: Descriptor): Descriptor => {
     return descriptor;
 };
 
+const ANY_MEMORY: FieldAccess = { read: readField, write: writeField };
+
+const VALUE_MEMORY: FieldAccess = { read: readValueField, write: writeValueField };
+
 const fixedArrayEntries = <T>(value: FixedArrayValue<T>, expectedLength: number): Iterable<[number, T]> => {
     if (value.length !== expectedLength) {
         throw new RangeError(
@@ -74,28 +83,33 @@ const fixedArrayEntries = <T>(value: FixedArrayValue<T>, expectedLength: number)
     return value.entries();
 };
 
-const compileField = (descriptor: Descriptor): StridedField => {
+const compileField = (descriptor: Descriptor, access: FieldAccess): StridedField => {
     const plan = compileDescriptor(descriptor);
     const compiled = plan.compiled;
 
     return {
-        read: (handle, offset) => plan.decode(readField(compiled, handle, offset)),
+        read: (handle, offset) => plan.decode(access.read(compiled, handle, offset)),
         write: (handle, offset, value) => {
-            writeField(compiled, handle, offset, plan.encode(value));
+            access.write(compiled, handle, offset, plan.encode(value));
         },
     };
 };
 
+const compileValueField = (descriptor: Descriptor): StridedField => compileField(descriptor, VALUE_MEMORY);
+
+const compilePointerField = (descriptor: Descriptor): StridedField => compileField(descriptor, ANY_MEMORY);
+
 /**
  * Compiles a struct field descriptor once, with a byte offset supplied on each access.
  * Use it to walk consecutive records in a buffer; use {@link field} for a fixed offset.
+ * The accessors take the same handles as {@link read}.
  *
  * @param descriptor Describes how the field's bytes are marshalled: a number, boolean, enum or flags
  * descriptor, or an inline record descriptor marked `isValueSafe`.
  * @returns Read/write accessors accepting a handle and byte offset.
  * @throws {TypeError} When the descriptor describes a pointer, such as a string, object, record pointer, array or callback.
  */
-const fieldAt = (descriptor: Descriptor): StridedField => compileField(valueDescriptor(descriptor));
+const fieldAt = (descriptor: Descriptor): StridedField => compileValueField(valueDescriptor(descriptor));
 
 /**
  * Compiles a struct field descriptor once and binds it to a fixed byte offset.
@@ -120,23 +134,36 @@ const field = (descriptor: Descriptor, offset: number): Field => {
     };
 };
 
-const compiledFields = new WeakMap<Descriptor, StridedField>();
+const valueFields = new WeakMap<Descriptor, StridedField>();
 
-const compiledField = (descriptor: Descriptor): StridedField =>
-    compiledFields.getOrInsertComputed(descriptor, compileField);
+const pointerFields = new WeakMap<Descriptor, StridedField>();
+
+const valueField = (descriptor: Descriptor): StridedField =>
+    valueFields.getOrInsertComputed(valueDescriptor(descriptor), compileValueField);
+
+/**
+ * Compiles a field descriptor of any kind, including pointers, with a byte offset supplied on each
+ * access, for accessors whose offsets and descriptors come from the GIR or from GTKX's own layouts.
+ * Unlike {@link fieldAt}, it reaches records whose layout holds pointers.
+ */
+const pointerFieldAt = (descriptor: Descriptor): StridedField =>
+    pointerFields.getOrInsertComputed(descriptor, compilePointerField);
 
 /**
  * Reads the field described by `descriptor` at `offset` bytes into `handle`'s memory. The field must
- * lie inside the memory the handle records the size of; a handle of unknown size is refused.
+ * lie inside the memory the handle records the size of; a handle of unknown size is refused. The memory
+ * must hold plain values only: a block `alloc` made without a type, or a record that holds no
+ * pointer and no GType. Read any other record through its generated field accessors.
  *
  * @param handle The memory to read from.
  * @param descriptor A number, boolean, enum or flags descriptor, or an inline record descriptor marked `isValueSafe`.
  * @param offset Byte offset of the field.
  * @returns The decoded value.
  * @throws {TypeError} When the descriptor describes a pointer.
+ * @throws {Error} When the handle's memory may hold a pointer or a GType, or the field lies outside it.
  */
 const read = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: number): unknown =>
-    compiledField(valueDescriptor(descriptor)).read(handle, offset);
+    valueField(descriptor).read(handle, offset);
 
 /**
  * Writes `value` into the field described by `descriptor` at `offset` bytes into `handle`'s memory,
@@ -147,9 +174,10 @@ const read = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: nu
  * @param offset Byte offset of the field.
  * @param value The value to encode.
  * @throws {TypeError} When the descriptor describes a pointer.
+ * @throws {Error} When the handle's memory may hold a pointer or a GType, or the field lies outside it.
  */
 const write = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: number, value: unknown): void => {
-    compiledField(valueDescriptor(descriptor)).write(handle, offset, value);
+    valueField(descriptor).write(handle, offset, value);
 };
 
 /**
@@ -157,7 +185,7 @@ const write = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: n
  * descriptor come from the GIR or from GTKX's own layouts.
  */
 const readPointerField = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: number): unknown =>
-    compiledField(descriptor).read(handle, offset);
+    pointerFieldAt(descriptor).read(handle, offset);
 
 /** Writes a field of any descriptor kind, the counterpart of {@link readPointerField}. */
 const writePointerField = (
@@ -166,7 +194,7 @@ const writePointerField = (
     offset: number,
     value: unknown,
 ): void => {
-    compiledField(descriptor).write(handle, offset, value);
+    pointerFieldAt(descriptor).write(handle, offset, value);
 };
 
 export {
@@ -176,6 +204,7 @@ export {
     type Field,
     fieldAt,
     fixedArrayEntries,
+    pointerFieldAt,
     readPointerField,
     type StridedField,
     writePointerField,

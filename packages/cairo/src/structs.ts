@@ -9,6 +9,7 @@ import {
     type StridedField,
     t,
 } from "@gtkx/runtime";
+import { pointerFieldAt } from "@gtkx/runtime/internal";
 
 /** Initial field values for a `Rectangle`; a field left out or set to null keeps zero. */
 type RectangleConstructorProps = {
@@ -61,9 +62,9 @@ const RECTANGLE_SIZE = 32;
 const RECTANGLE_INT_SIZE = 16;
 const GLYPH_SIZE = 24;
 const TEXT_CLUSTER_SIZE = 8;
-const DOUBLE = t.fieldAt(t.float64);
-const INT = t.fieldAt(t.int32);
-const ULONG = t.fieldAt(t.biguint64);
+const DOUBLE = pointerFieldAt(t.float64);
+const INT = pointerFieldAt(t.int32);
+const ULONG = pointerFieldAt(t.biguint64);
 
 const writeInitial = (handle: ExternalObject<Handle>, field: StridedField, offset: number, value: unknown): void => {
     if (value != null) {

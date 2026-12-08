@@ -1,4 +1,5 @@
 import type { Library } from "../gir/library.js";
+import type { GirAlias } from "../gir/namespace.js";
 import type { GirParameter, ParameterTransfer } from "../gir/parameter.js";
 import type { TypeId } from "../gir/type-id.js";
 import { isInoutParameter, isOutParameter } from "../gir/parameter.js";
@@ -20,6 +21,16 @@ const isOpaquePointer = (library: Library, type: TypeId | undefined): boolean =>
  */
 const isOpaquePointerAlias = (library: Library, type: TypeId | undefined): boolean =>
     type !== undefined && library.typeFor(type)?.kind === "alias" && isOpaquePointer(library, type);
+
+/**
+ * Whether an alias declares a pointer type of its own, such as `Gst.ClockID`, rather than renaming another alias. The
+ * bindings brand such a pointer with the alias's name, and calls check that name.
+ */
+const declaresPointerType = (library: Library, alias: GirAlias): boolean => {
+    const target = alias.target === undefined ? undefined : library.typeFor(alias.target);
+
+    return target?.kind === "primitive" && target.category === "pointer";
+};
 
 const hasUnsupportedOpaquePointer = (
     library: Library,
@@ -76,6 +87,7 @@ const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter
 };
 
 export {
+    declaresPointerType,
     hasUnsupportedScalarParameter,
     isIndirectScalarParameter,
     isPointerValueParameter,
