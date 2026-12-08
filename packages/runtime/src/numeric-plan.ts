@@ -1,4 +1,5 @@
 import type { Descriptor } from "./descriptor-types.js";
+import { isGtypeDescriptor } from "./descriptors.js";
 import type { Descriptor as NativeDescriptor } from "./native.js";
 
 type NumericKind =
@@ -86,7 +87,9 @@ const numericPlan = (descriptor: NumericDescriptor): NumericPlan => {
         return { abi, encode: (value: unknown) => BigInt(integer(value, kind)), decode: exactNumber };
     }
     if (kind === "bigint64" || kind === "biguint64") {
-        const abi: NativeDescriptor = { kind, isDirectWord: false };
+        const abi: NativeDescriptor = isGtypeDescriptor(descriptor)
+            ? { kind: "biguint64", isDirectWord: false, isType: true }
+            : { kind, isDirectWord: false };
         return {
             abi,
             encode: (value: unknown) => bigInteger(value, kind === "bigint64"),

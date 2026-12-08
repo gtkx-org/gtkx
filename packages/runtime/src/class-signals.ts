@@ -1,7 +1,7 @@
 import { type ExternalObject, type Handle, getTypeClass, resolveFunction } from "./native.js";
 import type { SignalSpec } from "./register-class.js";
 import { bind } from "./bind.js";
-import { biguint64T, booleanT, bufferT, sizedArrayT, stringT, structT, uint32T } from "./descriptors.js";
+import { booleanT, bufferT, gtypeT, sizedArrayT, stringT, structT, uint32T } from "./descriptors.js";
 import { LIB } from "./library.js";
 import { canonicalSignalName } from "./signal.js";
 import { TYPE_BOOLEAN, TYPE_INTERFACE, TYPE_NONE, typeIsA } from "./type.js";
@@ -21,12 +21,12 @@ type PreparedSignal = {
 };
 
 const signalIsValidName = bind(LIB, "g_signal_is_valid_name", [stringT("borrowed")], booleanT);
-const typeIsValue = bind(LIB, "g_type_check_is_value_type", [biguint64T], booleanT);
-const signalLookup = bind(LIB, "g_signal_lookup", [stringT("borrowed"), biguint64T], uint32T);
+const typeIsValue = bind(LIB, "g_type_check_is_value_type", [gtypeT], booleanT);
+const signalLookup = bind(LIB, "g_signal_lookup", [stringT("borrowed"), gtypeT], uint32T);
 const interfaceRef = bind(
     LIB,
     "g_type_default_interface_ref",
-    [biguint64T],
+    [gtypeT],
     structT("full", { sharedLibrary: LIB, freeFnName: "g_type_default_interface_unref" }),
 );
 const signalNew = bind(
@@ -34,15 +34,15 @@ const signalNew = bind(
     "g_signal_newv",
     [
         stringT("borrowed"),
-        biguint64T,
+        gtypeT,
         uint32T,
         bufferT,
         bufferT,
         bufferT,
         bufferT,
-        biguint64T,
+        gtypeT,
         uint32T,
-        sizedArrayT(biguint64T, 8, "borrowed"),
+        sizedArrayT(gtypeT, 8, "borrowed"),
     ],
     uint32T,
 );

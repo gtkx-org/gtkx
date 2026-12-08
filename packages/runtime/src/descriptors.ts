@@ -211,7 +211,10 @@ const uint64T: Uint64Descriptor = { kind: "uint64" };
 const bigint64T: BigInt64Descriptor = { kind: "bigint64" };
 /** Descriptor for a `guint64`, marshalled as a bigint so the full 64-bit range survives. */
 const biguint64T: BigUint64Descriptor = { kind: "biguint64" };
-/** Descriptor for a `GType`, marshalled as a bigint and recognized as a GType by GValue conversion. */
+/**
+ * Descriptor for a `GType`, marshalled as a bigint and recognized as a GType by GValue conversion. Only 0 and
+ * the ids of registered types encode; any other value throws.
+ */
 const gtypeT: TypeDescriptor = { kind: "biguint64", type: true };
 /** Descriptor for a `gfloat`. */
 const float32T: Float32Descriptor = { kind: "float32" };

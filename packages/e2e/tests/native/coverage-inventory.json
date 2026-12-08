@@ -24,6 +24,7 @@
         "foreign-thread.test.ts",
         "function-signatures.test.ts",
         "fundamentals.test.ts",
+        "gtypes.test.ts",
         "gvalues.test.ts",
         "hashtables.test.ts",
         "inout-coverage.test.ts",

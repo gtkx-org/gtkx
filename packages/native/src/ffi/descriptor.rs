@@ -158,6 +158,8 @@ pub enum Descriptor {
     },
     Biguint64 {
         is_direct_word: bool,
+        /// The value is a `GType`, so it encodes only as 0 or the id of a registered type.
+        is_type: Option<bool>,
     },
     Float32,
     Float64,
@@ -347,10 +349,13 @@ impl Descriptor {
             } else {
                 BigIntCodec::I64
             }),
-            Self::Biguint64 { is_direct_word } => Codec::BigInt(if is_direct_word {
-                BigIntCodec::U64Word
-            } else {
-                BigIntCodec::U64
+            Self::Biguint64 {
+                is_direct_word,
+                is_type,
+            } => Codec::BigInt(match (is_type == Some(true), is_direct_word) {
+                (true, _) => BigIntCodec::Type,
+                (false, true) => BigIntCodec::U64Word,
+                (false, false) => BigIntCodec::U64,
             }),
             Self::Float32 => Codec::Float(FloatCodec::F32),
             Self::Float64 => Codec::Float(FloatCodec::F64),

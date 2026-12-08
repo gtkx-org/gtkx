@@ -3,7 +3,7 @@ import { type AnyClass, camelCase, kebabCase, toCamelIdentifier } from "@gtkx/ut
 import type { Descriptor } from "./descriptor-types.js";
 import type { ElementPropertyEntry } from "./element-metadata.js";
 import { bind } from "./bind.js";
-import { biguint64T, fundamentalT, refT, sizedArrayT, stringT, structT, uint32T, voidT } from "./descriptors.js";
+import { fundamentalT, gtypeT, refT, sizedArrayT, stringT, structT, uint32T, voidT } from "./descriptors.js";
 import { LIB, PARAM_T, VALUE_T } from "./library.js";
 import {
     getParamFlags,
@@ -153,7 +153,7 @@ const classOverrideProperty = bind(
 const defaultInterfaceRef = bind(
     LIB,
     "g_type_default_interface_ref",
-    [biguint64T],
+    [gtypeT],
     structT("full", { sharedLibrary: LIB, freeFnName: "g_type_default_interface_unref" }),
 );
 const interfaceFindProperty = bind(LIB, "g_object_interface_find_property", [CLASS_T, stringT("borrowed")], PARAM_T);
