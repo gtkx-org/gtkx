@@ -1,7 +1,8 @@
 import type { GirAnnotations } from "../../gir/annotations.js";
+import type { Library } from "../../gir/library.js";
 import type { GirCallable, GirParameter } from "../../gir/parameter.js";
 import type { JsDocSpec } from "../../writer/doc.js";
-import { documentedHandlerParameters, handlerRenames } from "../../analysis/param-structure.js";
+import { documentedHandlerParameters, handlerRenames, signalHandlerCallable } from "../../analysis/param-structure.js";
 import { renderJsDoc } from "../../writer/doc.js";
 
 type DocumentedNode = { doc: string | undefined; annotations: GirAnnotations };
@@ -29,10 +30,13 @@ const handlerSpec = (
     returns: callable.returnValue.doc,
 });
 
-const selfHandlerSpec = (signal: GirCallable): JsDocSpec => {
-    const spec = handlerSpec(signal, signal.parameters);
+const signalHandlerSpec = (library: Library, signal: GirCallable): JsDocSpec =>
+    handlerSpec(signal, signalHandlerCallable(library, signal).parameters, handlerRenames(signal.parameters));
+
+const selfHandlerSpec = (library: Library, signal: GirCallable): JsDocSpec => {
+    const spec = signalHandlerSpec(library, signal);
 
     return { ...spec, params: [...(spec.params ?? []), { name: "self", doc: SELF_PARAM_DOC }] };
 };
 
-export { annotationSpec, getDoc, handlerSpec, selfHandlerSpec, THROWS_TEXT };
+export { annotationSpec, getDoc, handlerSpec, selfHandlerSpec, signalHandlerSpec, THROWS_TEXT };

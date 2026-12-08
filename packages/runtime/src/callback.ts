@@ -1,4 +1,4 @@
-import { type CompiledDescriptor, compileDescriptor, type ExternalObject, writeField } from "./native.js";
+import { type CompiledDescriptor, compileDescriptor, type ExternalObject, type Handle, writeField } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { CallbackDescriptor, RefDescriptor } from "./descriptors.js";
 import {
@@ -12,16 +12,25 @@ import { fromNative, toNative } from "./native-value.js";
 import { describeValueKind, getHandle } from "./registry.js";
 import { signalDefaultReturn } from "./scalar-plan.js";
 import { splitTupleResult } from "./tuple.js";
-import { copyValue } from "./value.js";
+import { copyValue, unpackValueHandle } from "./value.js";
 import { popSeedFrame, pushSeedFrame, type RefSeeds } from "./vfunc-seeds.js";
 
 type Callback = (...args: unknown[]) => unknown;
-type CallbackKind = "vfunc" | "static-vfunc" | "signal" | "signal-class" | "callback";
+type CallbackKind =
+    | "vfunc"
+    | "static-vfunc"
+    | "signal"
+    | "signal-class"
+    | "unpacked-signal"
+    | "unpacked-signal-class"
+    | "callback";
 type CallbackTraits = {
     isInstanceBound: boolean;
     hasInstanceArg: boolean;
     hasFoldedLengths: boolean;
     hasFoldedInputs: boolean;
+    hasUnpackedValues: boolean;
+    isSignal: boolean;
 };
 type OutParam = { value: unknown; descriptor: Descriptor; argIndex: number };
 type CollectedArgs = { params: OutParam[]; argIndex: number; isFolded: boolean };
@@ -48,14 +57,66 @@ type CallbackPlan = {
     hasRefOutParams: boolean;
     isSignal: boolean;
     foldedInputIndices: ReadonlySet<number>;
+    unpackedValueIndices: ReadonlySet<number>;
 };
 
 const CALLBACK_TRAITS: Record<CallbackKind, CallbackTraits> = {
-    "static-vfunc": { isInstanceBound: false, hasInstanceArg: false, hasFoldedLengths: true, hasFoldedInputs: true },
-    callback: { isInstanceBound: false, hasInstanceArg: false, hasFoldedLengths: true, hasFoldedInputs: true },
-    signal: { isInstanceBound: false, hasInstanceArg: true, hasFoldedLengths: false, hasFoldedInputs: false },
-    "signal-class": { isInstanceBound: true, hasInstanceArg: true, hasFoldedLengths: false, hasFoldedInputs: false },
-    vfunc: { isInstanceBound: true, hasInstanceArg: true, hasFoldedLengths: true, hasFoldedInputs: true },
+    "static-vfunc": {
+        isInstanceBound: false,
+        hasInstanceArg: false,
+        hasFoldedLengths: true,
+        hasFoldedInputs: true,
+        hasUnpackedValues: false,
+        isSignal: false,
+    },
+    callback: {
+        isInstanceBound: false,
+        hasInstanceArg: false,
+        hasFoldedLengths: true,
+        hasFoldedInputs: true,
+        hasUnpackedValues: false,
+        isSignal: false,
+    },
+    signal: {
+        isInstanceBound: false,
+        hasInstanceArg: true,
+        hasFoldedLengths: false,
+        hasFoldedInputs: false,
+        hasUnpackedValues: false,
+        isSignal: true,
+    },
+    "signal-class": {
+        isInstanceBound: true,
+        hasInstanceArg: true,
+        hasFoldedLengths: false,
+        hasFoldedInputs: false,
+        hasUnpackedValues: false,
+        isSignal: true,
+    },
+    "unpacked-signal": {
+        isInstanceBound: false,
+        hasInstanceArg: true,
+        hasFoldedLengths: true,
+        hasFoldedInputs: true,
+        hasUnpackedValues: true,
+        isSignal: true,
+    },
+    "unpacked-signal-class": {
+        isInstanceBound: true,
+        hasInstanceArg: true,
+        hasFoldedLengths: true,
+        hasFoldedInputs: true,
+        hasUnpackedValues: true,
+        isSignal: true,
+    },
+    vfunc: {
+        isInstanceBound: true,
+        hasInstanceArg: true,
+        hasFoldedLengths: true,
+        hasFoldedInputs: true,
+        hasUnpackedValues: false,
+        isSignal: false,
+    },
 };
 
 const inlineRecords = new Map<number, ExternalObject<CompiledDescriptor>>();
@@ -232,11 +293,13 @@ const applyCallback = (plan: CallbackPlan, thisArg: unknown, inputs: unknown[], 
 const getThisArg = (isInstanceBound: boolean, wrapped: unknown[]): unknown =>
     isInstanceBound ? (wrapped[0] ?? null) : null;
 
-const wrapCallbackArgs = (effectiveTypes: Descriptor[], rawArgs: unknown[]): void => {
+const wrapCallbackArgs = (plan: CallbackPlan, rawArgs: unknown[]): void => {
     let index = 0;
 
-    for (const descriptor of effectiveTypes) {
-        rawArgs[index] = fromNative(descriptor, rawArgs[index]);
+    for (const descriptor of plan.effectiveTypes) {
+        rawArgs[index] = plan.unpackedValueIndices.has(index)
+            ? unpackValueHandle(rawArgs[index] as ExternalObject<Handle> | null)
+            : fromNative(descriptor, rawArgs[index]);
         index += 1;
     }
 };
@@ -263,8 +326,7 @@ const runCallbackWithoutOutputs = (plan: CallbackPlan, thisArg: unknown, rawArgs
 };
 
 const runCallback = (plan: CallbackPlan, rawArgs: unknown[]): unknown => {
-    const { effectiveTypes } = plan;
-    wrapCallbackArgs(effectiveTypes, rawArgs);
+    wrapCallbackArgs(plan, rawArgs);
     const thisArg = getThisArg(plan.isInstanceBound, rawArgs);
 
     if (!plan.hasOutParams) {
@@ -316,6 +378,19 @@ const wrapCallbackValue = (spec: CallbackDescriptor, callback: unknown): unknown
 const planFoldedInputIndices = (spec: CallbackSpec, hasFoldedInputs: boolean): ReadonlySet<number> =>
     hasFoldedInputs ? foldedLengthArgIndices(spec) : new Set<number>();
 
+const isValueInput = (descriptor: Descriptor): boolean =>
+    descriptor.kind === "boxed" && descriptor.typeName === "GValue" && !isCallerAllocatedOut(descriptor);
+
+const planUnpackedValueIndices = (effectiveTypes: Descriptor[], hasUnpackedValues: boolean): ReadonlySet<number> =>
+    hasUnpackedValues
+        ? new Set(
+              effectiveTypes
+                  .entries()
+                  .filter(([, descriptor]) => isValueInput(descriptor))
+                  .map(([index]) => index),
+          )
+        : new Set<number>();
+
 /** Thrown when a value passed where a callback, signal handler or vfunc is expected cannot be called. */
 class CallbackMarshalError extends TypeError {
     /** Name callers match on when the error is caught as a plain `TypeError`. */
@@ -324,7 +399,8 @@ class CallbackMarshalError extends TypeError {
 
 function wrapCallback(fn: Callback, spec: CallbackSpec, kind: CallbackKind): Callback {
     const effectiveTypes = getEffectiveTypes(spec);
-    const { isInstanceBound, hasInstanceArg, hasFoldedLengths, hasFoldedInputs } = CALLBACK_TRAITS[kind];
+    const { isInstanceBound, hasInstanceArg, hasFoldedLengths, hasFoldedInputs, hasUnpackedValues, isSignal } =
+        CALLBACK_TRAITS[kind];
     const start = hasInstanceArg ? 1 : 0;
 
     const plan: CallbackPlan = {
@@ -337,8 +413,9 @@ function wrapCallback(fn: Callback, spec: CallbackSpec, kind: CallbackKind): Cal
         lengthSources: planLengthSources(spec, hasFoldedLengths),
         hasOutParams: haveOutParamArgs(effectiveTypes, start),
         hasRefOutParams: haveRefOutParamArgs(effectiveTypes, start),
-        isSignal: kind === "signal" || kind === "signal-class",
+        isSignal,
         foldedInputIndices: planFoldedInputIndices(spec, hasFoldedInputs),
+        unpackedValueIndices: planUnpackedValueIndices(effectiveTypes, hasUnpackedValues),
     };
 
     return (...rawArgs: unknown[]): unknown => runCallback(plan, rawArgs);

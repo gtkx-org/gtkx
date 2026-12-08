@@ -13,8 +13,7 @@ import { fromNative, toNative } from "./native-value.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
-import { TYPE_INVALID } from "./type.js";
-import { fromValue, getValueType } from "./value.js";
+import { unpackValueHandle } from "./value.js";
 
 /** The signature a native function is bound against. */
 type FnSpec = {
@@ -140,14 +139,6 @@ const buildNativeValues = (plans: ArgSpec[], inputs: unknown[], seeds: RefSeeds 
         }
     }
     return values;
-};
-
-const unpackValueHandle = (handle: ExternalObject<Handle> | null): unknown => {
-    if (handle === null || getValueType(handle) === TYPE_INVALID) {
-        return null;
-    }
-
-    return fromValue(handle);
 };
 
 const readCallerAllocated = (plan: ArgSpec, inputs: unknown[]): unknown => {

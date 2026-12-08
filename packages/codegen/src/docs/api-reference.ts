@@ -56,6 +56,8 @@ type ApiReferenceOptions = {
     acceptedChildTypes?: Record<string, string[]>;
     /** Elements their parent container creates; without it their pages show construct-only props they reject. */
     lazyElements?: string[];
+    /** Whether signal handlers receive arrays without their lengths and the values `GValue` arguments hold. */
+    hasUnpackedSignalArguments?: boolean;
 };
 
 /** Narrows an `ApiReference.symbols` enumeration. */
@@ -499,13 +501,16 @@ class ApiReference {
         this.props = options.props ?? {};
         this.omittedProps = options.omittedProps ?? {};
         this.acceptedChildTypes = options.acceptedChildTypes ?? {};
-        this.library = Library.load(options.libraries, options.girPath);
+        this.library = Library.load(options.libraries, options.girPath, {
+            hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
+        });
         this.giInputs = {
             libraries: options.libraries,
             girPath: options.girPath,
             girFiles: this.library.girFiles,
             typelibFiles: this.library.typelibFiles,
             storeVersion: undefined,
+            hasUnpackedSignalArguments: this.library.hasUnpackedSignalArguments,
         };
         this.giFingerprint = computeGiFingerprint(this.giInputs);
         const resolveFrom = resolve(options.resolveFrom ?? process.cwd());

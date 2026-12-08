@@ -9,6 +9,7 @@ import { readJsonFile } from "../json.js";
 const sharedProjectSchema = z.object({
     libraries: z.array(z.string()),
     girPath: z.array(z.string()),
+    hasUnpackedSignalArguments: z.boolean(),
     jsx: z.string().nullable(),
 });
 
@@ -62,6 +63,10 @@ const describeDifference = (project: SharedProject, required: SharedProject): st
         return "the projects search different GIR directories (`girPath`)";
     }
 
+    if (required.hasUnpackedSignalArguments !== project.hasUnpackedSignalArguments) {
+        return "only one of the projects sets `future.v3SignalHandlerArguments`";
+    }
+
     if ((required.jsx === null) !== (project.jsx === null)) {
         return "only one of the projects uses @gtkx/react";
     }
@@ -81,8 +86,8 @@ type SharedStore = { libraries: string[]; others: [string, SharedProject][] };
  * libraries when it is alone, otherwise the union of every project's libraries.
  *
  * @param isForced Leaves out the other projects whose requirements conflict instead of failing.
- * @throws If another project that shares the store needs a different GIR search path, element configuration
- * or React support, or binds another version of a namespace, unless `isForced` is set.
+ * @throws If another project that shares the store needs a different GIR search path, signal handler arguments,
+ * element configuration or React support, or binds another version of a namespace, unless `isForced` is set.
  */
 const shareStore = (
     storeDir: string,

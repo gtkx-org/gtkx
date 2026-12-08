@@ -27,6 +27,12 @@ type DiscoveredNamespace = {
     shell: GirNamespace;
 };
 
+/** Generation behavior a project opts into through its `future` config. */
+type FutureBehavior = {
+    /** Whether signal handlers receive arrays without their lengths and the values `GValue` arguments hold. */
+    hasUnpackedSignalArguments?: boolean;
+};
+
 const INTERNAL_NS_ID = 0;
 
 const readRepositoryNode = (path: string): RawNode => {
@@ -59,13 +65,15 @@ class Library {
         library.girFilesValue = girFiles;
     }
 
-    static load(libraries: string[], girPath: string[]): Library {
+    static load(libraries: string[], girPath: string[], future: FutureBehavior = {}): Library {
         const library = new Library();
+        library.hasUnpackedSignalArgumentsValue = future.hasUnpackedSignalArguments === true;
         this.drive(library, libraries, girPath);
 
         return library;
     }
 
+    private hasUnpackedSignalArgumentsValue = false;
     private namespacesByName: Map<string, GirNamespace> = new Map();
     private namespaceById: (GirNamespace | undefined)[] = [];
     private nsNameById: string[] = [];
@@ -314,6 +322,11 @@ class Library {
 
     public get girFiles(): string[] {
         return this.girFilesValue;
+    }
+
+    /** Whether signal handlers receive arrays without their lengths and the values `GValue` arguments hold. */
+    public get hasUnpackedSignalArguments(): boolean {
+        return this.hasUnpackedSignalArgumentsValue;
     }
 
     /** The typelibs read for the shared library of a namespace whose GIR names none. */

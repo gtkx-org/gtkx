@@ -160,7 +160,7 @@ const fileProvider = (file: Gio.File) => {
 };
 ```
 
-A binding that fills a value, such as `Gdk.ContentProvider.getValue`, takes a `GObject.Value` you create; its documentation says whether to initialize it first. Signal handlers receive the value object rather than its payload.
+A binding that fills a value, such as `Gdk.ContentProvider.getValue`, takes a `GObject.Value` you create; its documentation says whether to initialize it first. Signal handlers receive the value object rather than its payload, or the payload under the [`v3SignalHandlerArguments`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3signalhandlerarguments) future flag.
 
 For nullable value parameters, `null` means no value object. To represent a typed null payload, create a value with the required type and set its payload to null.
 
