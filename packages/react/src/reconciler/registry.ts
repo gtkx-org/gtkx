@@ -51,9 +51,9 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
     /** Places a child, claiming it by returning anything other than `undefined`. */
     attach?: (object: T, child: GObject.Object, info: PlaceInfo) => unknown;
     /**
-     * Moves an already-attached child. Without it, the moved child and the children after it, or the children
-     * after a child inserted before the end, are detached and re-attached in order, and the widget among them
-     * that held the focus takes it back.
+     * Moves an already-attached child. Without it, a child inserted before the end is attached after the others, and
+     * at the end of the commit the children from the first one out of order onwards are detached and re-attached in
+     * order, once for the whole commit; the widget among them that held the focus takes it back.
      */
     reorder?: (object: T, child: GObject.Object, info: PlaceInfo) => unknown;
     /** Removes a child this behavior attached. */

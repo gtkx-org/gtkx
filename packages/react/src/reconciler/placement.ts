@@ -2,7 +2,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runtime";
 import { getObjectProperty } from "@gtkx/runtime/internal";
-import { createLogger, drain, indexBeforeOrEnd, type Logger } from "@gtkx/utils";
+import { createLogger, drain, type Logger } from "@gtkx/utils";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import {
     applyAdoptedProps,
@@ -48,7 +48,10 @@ const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const uncommittedLazyProps: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const uncommittedAttaches: WeakMap<ElementNode, Map<PlacedChild, ElementBehavior>> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
+const pendingReattaches: Map<ElementNode, Set<string>> = new Map();
+const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
 const log: Logger = createLogger("react");
+let attachCount = 0;
 
 const createEntry = (slot: string, node: PlaceableNode): PlacedChild | null => {
     const leaf = leafElement(node);
@@ -64,6 +67,7 @@ const createEntry = (slot: string, node: PlaceableNode): PlacedChild | null => {
         adopted: null,
         slot,
         behavior: null,
+        attachOrder: 0,
     };
 };
 
@@ -75,14 +79,20 @@ const placeInfo = (
     entry: PlacedChild,
     index: number,
     sibling: GObject.Object | null,
-): PlaceInfo => ({
-    slot: entry.slot,
-    index,
-    sibling,
-    adopted: entry.adopted,
-    props: entry.node.props,
-    children: (parent.placements.get(entry.slot) ?? []).map((child) => child.object),
-});
+): PlaceInfo => {
+    const entries = parent.placements.get(entry.slot) ?? [];
+
+    return {
+        slot: entry.slot,
+        index,
+        sibling,
+        adopted: entry.adopted,
+        props: entry.node.props,
+        get children() {
+            return entries.map((child) => child.object);
+        },
+    };
+};
 
 const adoptedFrom = (parent: ElementNode, entry: PlacedChild, behavior: ElementBehavior, claim: unknown): void => {
     if (behavior.resolve !== undefined) {
@@ -383,6 +393,8 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number, sibli
 };
 
 const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sibling: GObject.Object | null): void => {
+    attachCount += 1;
+    entry.attachOrder = attachCount;
     applyPlacement(parent, () => {
         runAttach(parent, entry, index, sibling);
     });
@@ -410,14 +422,18 @@ const commitAttaches = (parent: ElementNode): void => {
 const detachInfo = (
     entry: PlacedChild,
     index: number,
-    remaining: readonly PlacedChild[],
+    remaining: () => readonly PlacedChild[],
     isParentRemoved: boolean,
 ): DetachInfo => ({
     index,
     slot: entry.slot,
     adopted: entry.adopted,
     props: entry.node.props,
-    remaining: remaining.filter((other) => other.behavior === entry.behavior).map((other) => other.object),
+    get remaining() {
+        return remaining()
+            .filter((other) => other.behavior === entry.behavior)
+            .map((other) => other.object);
+    },
     isParentRemoved,
 });
 
@@ -449,7 +465,7 @@ const detachEntry = (
     parent: ElementNode,
     entry: PlacedChild,
     index: number,
-    remaining: readonly PlacedChild[],
+    remaining: () => readonly PlacedChild[],
     isParentRemoved: boolean,
 ): void => {
     const info = detachInfo(entry, index, remaining, isParentRemoved);
@@ -468,12 +484,11 @@ const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
     [entry.adopted, entry.object].filter((object) => object instanceof Gtk.Widget);
 
 const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], start: number): void => {
-    const kept = entries.slice(0, start);
     const rebuilt = entries.slice(start);
 
     keepingFocus(rebuilt.flatMap(placedWidgets), () => {
         for (const [offset, entry] of rebuilt.entries()) {
-            detachEntry(parent, entry, start, [...kept, ...rebuilt.slice(offset + 1)], false);
+            detachEntry(parent, entry, start, () => [...entries.slice(0, start), ...rebuilt.slice(offset + 1)], false);
         }
 
         for (const [offset, entry] of rebuilt.entries()) {
@@ -483,8 +498,43 @@ const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], start: number)
     });
 };
 
-const getPosition = (entries: PlacedChild[], before: PlaceableNode | null): number =>
-    indexBeforeOrEnd(entries, before, (entry, target) => entry.node === target);
+const isAttachedBeforePrevious = (entry: PlacedChild, index: number, entries: readonly PlacedChild[]): boolean =>
+    entry.attachOrder < (entries[index - 1]?.attachOrder ?? 0);
+
+/**
+ * Detaches and re-attaches in order, once per commit, the children of each slot that cannot reorder in place from the
+ * first child the commit left out of order, so the container holds them in React's order.
+ */
+const flushReattaches = (): void => {
+    for (const [parent, slots] of pendingReattaches) {
+        pendingReattaches.delete(parent);
+
+        for (const slot of slots) {
+            const entries = parent.placements.get(slot) ?? [];
+            const start = entries.findIndex(isAttachedBeforePrevious);
+
+            if (start !== -1) {
+                rebuildFrom(parent, entries, start);
+            }
+        }
+    }
+};
+
+const queueReattach = (parent: ElementNode, slot: string): void => {
+    pendingReattaches.getOrInsertComputed(parent, () => new Set()).add(slot);
+};
+
+const indexOfNode = (entries: readonly PlacedChild[], node: PlaceableNode): number => {
+    const entry = placedEntries.get(node);
+
+    return entry === undefined ? -1 : entries.indexOf(entry);
+};
+
+const getPosition = (entries: PlacedChild[], before: PlaceableNode | null): number => {
+    const index = before === null ? -1 : indexOfNode(entries, before);
+
+    return index === -1 ? entries.length : index;
+};
 
 const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[], index: number): void => {
     attachEntry(parent, entry, index, siblingAt(entries, index));
@@ -492,7 +542,7 @@ const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[
     const isCannotReorderInPlace = entry.behavior !== null && entry.behavior.reorder === undefined;
 
     if (isInsertedBeforeEnd && isCannotReorderInPlace) {
-        rebuildFrom(parent, entries, index + 1);
+        queueReattach(parent, entry.slot);
     }
 };
 
@@ -500,8 +550,14 @@ const moveEntry = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild
     const behavior = entry.behavior;
     const reorder = behavior?.reorder;
 
-    if (behavior === null || reorder === undefined) {
+    if (behavior === null) {
         rebuildFrom(parent, entries, index);
+
+        return;
+    }
+
+    if (reorder === undefined) {
+        queueReattach(parent, entry.slot);
 
         return;
     }
@@ -554,8 +610,17 @@ const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: str
         throw parentOwnedConstructOnlyError(parent, slot, node, constructOnlyProp);
     }
 
-    const entry: PlacedChild = { node, object, typeName: node.typeName, adopted: object, slot, behavior: null };
+    const entry: PlacedChild = {
+        node,
+        object,
+        typeName: node.typeName,
+        adopted: object,
+        slot,
+        behavior: null,
+        attachOrder: 0,
+    };
     entries.push(entry);
+    placedEntries.set(node, entry);
 
     if (mountedParentOwned.has(node)) {
         applyLazyProps(entry);
@@ -589,7 +654,7 @@ const flushParentOwned = (): void => {
 
 const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, before: PlaceableNode | null): void => {
     const entries = parent.placements.getOrInsertComputed(slot, () => []);
-    const existing = entries.findIndex((entry) => entry.node === node);
+    const existing = indexOfNode(entries, node);
 
     if (node.kind === LAZY_KIND && node.isParentOwned) {
         if (existing === -1) {
@@ -613,6 +678,7 @@ const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, befo
 
     const index = getPosition(entries, before);
     entries.splice(index, 0, entry);
+    placedEntries.set(node, entry);
 
     if (isMove) {
         moveEntry(parent, entry, entries, index);
@@ -632,16 +698,17 @@ const unplaceChild = (parent: ElementNode, slot: string, node: PlaceableNode): v
         return;
     }
 
-    const index = entries.findIndex((entry) => entry.node === node);
+    const index = indexOfNode(entries, node);
 
     if (index === -1) {
         return;
     }
 
     const [entry] = entries.splice(index, 1);
+    placedEntries.delete(node);
 
     if (entry !== undefined) {
-        detachEntry(parent, entry, index, entries, false);
+        detachEntry(parent, entry, index, () => entries, false);
     }
 };
 
@@ -652,7 +719,7 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
             if (parent.externalChildren.has(entry.node)) {
                 retained.push(entry);
             } else {
-                detachEntry(parent, entry, 0, [...retained, ...entries.slice(index + 1)], isParentRemoved);
+                detachEntry(parent, entry, 0, () => [...retained, ...entries.slice(index + 1)], isParentRemoved);
             }
         }
         if (retained.length === 0) {
@@ -670,6 +737,7 @@ export {
     flushSlotChecks,
     commitParentOwned,
     flushParentOwned,
+    flushReattaches,
     queueSlotCheck,
     placeChild,
     recordConstructedSlots,

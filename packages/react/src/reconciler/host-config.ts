@@ -55,6 +55,7 @@ import {
     commitLazy,
     commitParentOwned,
     flushParentOwned,
+    flushReattaches,
     queueSlotCheck,
     recordConstructedSlots,
     teardownPlacements,
@@ -156,6 +157,7 @@ const hostConfig = {
     getPublicInstance,
     prepareForCommit: (): null => null,
     resetAfterCommit: (): void => {
+        flushReattaches();
         countCommit();
         flushDependentProps();
         flushParentOwned();

@@ -166,22 +166,27 @@ function* walk(widget: Gtk.Widget): IterableIterator<Gtk.Widget> {
     }
 }
 
-const getRowTitles = (ref: RefObject<Adw.PreferencesGroup | null>): string[] => {
+const getRows = (ref: RefObject<Adw.PreferencesGroup | null>): Adw.PreferencesRow[] => {
     const group = ref.current;
 
     if (group === null) {
         throw new Error("expected the preferences group ref to be assigned");
     }
 
-    const titles: string[] = [];
+    return [...walk(group)].filter((widget) => widget instanceof Adw.PreferencesRow);
+};
 
-    for (const widget of walk(group)) {
-        if (widget instanceof Adw.PreferencesRow) {
-            titles.push(widget.getTitle());
-        }
-    }
+const getRowTitles = (ref: RefObject<Adw.PreferencesGroup | null>): string[] =>
+    getRows(ref).map((row) => row.getTitle());
 
-    return titles;
+const countParentNotifications = (widget: Gtk.Widget): (() => number) => {
+    let notifications = 0;
+
+    widget.connect("notify::parent", () => {
+        notifications += 1;
+    });
+
+    return () => notifications;
 };
 
 const buildGroup = (ref: RefObject<Adw.PreferencesGroup | null>) => (items: string[]) => (
@@ -562,6 +567,25 @@ describe("reinsert fallback - add/remove container without insert", () => {
 
     it("removes and reorders together via full rebuild", async () => {
         await expectRebuiltTitles(["A", "B", "C", "D"], ["D", "A", "C"]);
+    });
+
+    it.each([
+        [["H", "X", "B", "A", "D", "Y", "F", "G"]],
+        [["B", "D", "F", "X", "A", "C", "E", "H"]],
+        [["X", "G", "F", "E", "D", "Y", "C", "B"]],
+        [["A", "C", "B", "Y", "E", "D", "G", "F", "X"]],
+    ])("keeps the order of inserts, moves and removals made in one commit: %j", async (rebuilt) => {
+        await expectRebuiltTitles(["A", "B", "C", "D", "E", "F", "G", "H"], rebuilt);
+    });
+
+    it("re-adds each row after the first insertion once for a commit that inserts several", async () => {
+        const ref = createRef<Adw.PreferencesGroup>();
+        const { rerender } = await renderChildren(["A", "B", "C", "D", "E", "F"], buildGroup(ref));
+        const parentNotifications = getRows(ref).map(countParentNotifications);
+        await rerender(["A", "X", "B", "C", "Y", "D", "E", "Z", "F"]);
+
+        expect(getRowTitles(ref)).toEqual(["A", "X", "B", "C", "Y", "D", "E", "Z", "F"]);
+        expect(parentNotifications.map((count) => count())).toEqual([0, 2, 2, 2, 2, 2]);
     });
 });
 
