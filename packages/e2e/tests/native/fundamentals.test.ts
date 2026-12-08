@@ -4,9 +4,11 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
+import { getFundamentalIdentity } from "@gtkx/native";
+
 import { fromValue, getClassType, getHandle, typeFromName, typeIsA, typeName, typeParent } from "@gtkx/runtime";
 
-import { expect, test } from "vitest";
+import { assert, expect, test } from "vitest";
 
 import { didSettle, drainGC } from "./helpers/memory.js";
 
@@ -70,6 +72,16 @@ test("the same fundamental instance reaches JS as one wrapper", () => {
     noGetSetValue.initFromInstance(noGetSet);
     expect(fromValue(getHandle(noGetSetValue))).toBe(noGetSet);
     expect(fromValue(getHandle(noGetSetValue))).not.toBe(sub);
+});
+
+test("a fundamental instance's identity is a sequence number rather than its address", () => {
+    const [first, second] = ["first", "second"].map((name) =>
+        getFundamentalIdentity(getHandle(Regress.TestFundamentalSubObject.new(name))),
+    );
+
+    assert(first && second);
+    expect(typeof first.key).toBe("number");
+    expect(second.key - first.key).toBe(1);
 });
 
 test("a transfer full fundamental argument leaves the wrapper usable", () => {

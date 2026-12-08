@@ -14,6 +14,7 @@
         "cairo-coverage.test.ts",
         "callbacks.test.ts",
         "compiled-descriptors.test.ts",
+        "diagnostics.test.ts",
         "enums-flags.test.ts",
         "errors.test.ts",
         "field-bounds.test.ts",

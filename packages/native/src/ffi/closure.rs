@@ -972,7 +972,7 @@ unsafe fn describe_emission(
         unsafe { (*(*instance.cast::<gobject_ffi::GTypeInstance>()).g_class).g_type };
     let type_name = unsafe { c_str_lossy(gobject_ffi::g_type_name(instance_type)) }?;
     Some(format!(
-        "The JavaScript handler for signal '{name}{detail}' on {type_name} {instance:p}"
+        "The JavaScript handler for signal '{name}{detail}' on {type_name}"
     ))
 }
 

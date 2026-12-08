@@ -46,7 +46,7 @@ impl CursorArrayCodec {
 
         anyhow::ensure!(
             offset.is_multiple_of(stride) && offset / stride <= items,
-            "A cursor array points {offset} bytes into a buffer of {items} elements of {stride} bytes"
+            "A cursor array does not point at an element boundary of its buffer of {items} elements of {stride} bytes"
         );
 
         Ok(items - offset / stride)

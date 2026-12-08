@@ -32,6 +32,18 @@ pub enum Stash {
     Void,
 }
 
+impl std::fmt::Display for Stash {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Ptr(_) => write!(f, "Ptr"),
+            Self::Inline(_) => write!(f, "Inline"),
+            Self::Storage(_) => write!(f, "Storage"),
+            Self::Callback(_) => write!(f, "Callback"),
+            scalar => write!(f, "{scalar:?}"),
+        }
+    }
+}
+
 pub struct CallbackValue {
     fn_ptr: *mut c_void,
     state_ptr: *mut c_void,
@@ -181,7 +193,7 @@ impl Stash {
             Self::F32(value) => unsafe { slot.cast::<f32>().write_unaligned(*value) },
             Self::F64(value) => unsafe { slot.cast::<f64>().write_unaligned(*value) },
             Self::Ptr(_) | Self::Inline(_) | Self::Storage(_) | Self::Callback(_) | Self::Void => {
-                anyhow::bail!("{self:?} has no scalar payload for an out-parameter slot")
+                anyhow::bail!("{self} has no scalar payload for an out-parameter slot")
             }
         }
         Ok(())
@@ -192,7 +204,7 @@ impl Stash {
             Self::Ptr(ptr) | Self::Inline(ptr) => Ok(*ptr),
             Self::Storage(storage) => Ok(storage.ptr()),
             ffi_numeric_with!(Self::Callback(_) | Self::Void) => {
-                anyhow::bail!("Expected a pointer Stash for {type_name}, got {self:?}")
+                anyhow::bail!("Expected a pointer Stash for {type_name}, got {self}")
             }
         }
     }
@@ -206,7 +218,7 @@ impl Stash {
         match self {
             Self::Storage(storage) => Ok(Some(storage)),
             Self::Ptr(ptr) if ptr.is_null() => Ok(None),
-            _ => anyhow::bail!("Expected a Storage ffi::Stash for {kind}, got {self:?}"),
+            _ => anyhow::bail!("Expected a Storage ffi::Stash for {kind}, got {self}"),
         }
     }
 
@@ -224,7 +236,7 @@ impl Stash {
             Self::F32(value) => Ok(f64::from(*value)),
             Self::F64(value) => Ok(*value),
             Self::Ptr(_) | Self::Inline(_) | Self::Storage(_) | Self::Callback(_) | Self::Void => {
-                anyhow::bail!("Expected a numeric Stash, got {self:?}")
+                anyhow::bail!("Expected a numeric Stash, got {self}")
             }
         }
     }
@@ -239,7 +251,7 @@ impl Stash {
             Self::U32(value) => Ok(i128::from(*value)),
             Self::I64(value) => Ok(i128::from(*value)),
             Self::U64(value) => Ok(i128::from(*value)),
-            _ => anyhow::bail!("Expected an integer Stash, got {self:?}"),
+            _ => anyhow::bail!("Expected an integer Stash, got {self}"),
         }
     }
 

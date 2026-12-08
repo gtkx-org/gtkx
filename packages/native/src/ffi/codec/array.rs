@@ -50,7 +50,7 @@ impl ArrayCodec {
         );
         anyhow::ensure!(
             !is_bytes || ItemCodec::from_codec(&item_codec).is_some_and(ItemCodec::is_byte),
-            "A byte array descriptor needs a u8 item codec, got {item_codec:?}"
+            "A byte array descriptor needs a u8 item codec, got {item_codec}"
         );
 
         if element_ownership == ElementOwnership::Container {
@@ -567,7 +567,7 @@ impl ArrayCodec {
             .or_else(|| self.item_element_size())
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "Unsupported item codec for a stride-based array: {:?}",
+                    "Unsupported item codec for a stride-based array: {}",
                     self.item_codec
                 )
             })
@@ -650,9 +650,8 @@ impl ArrayCodec {
     }
 
     fn item_codec(&self, context: &str) -> anyhow::Result<ItemCodec> {
-        ItemCodec::from_codec(&self.item_codec).ok_or_else(|| {
-            anyhow::anyhow!("Unsupported {context} item codec: {:?}", self.item_codec)
-        })
+        ItemCodec::from_codec(&self.item_codec)
+            .ok_or_else(|| anyhow::anyhow!("Unsupported {context} item codec: {}", self.item_codec))
     }
 
     fn encode_items(

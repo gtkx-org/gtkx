@@ -194,7 +194,7 @@ fn boxed_entry(stash: &ffi::Stash) -> anyhow::Result<*mut c_void> {
         ffi::Stash::F64(v) => Ok(memdup(&v.to_ne_bytes())),
         ffi::Stash::I64(v) => Ok(memdup(&v.to_ne_bytes())),
         ffi::Stash::U64(v) => Ok(memdup(&v.to_ne_bytes())),
-        other => bail!("Expected a scalar Stash for a GHashTable element, got {other:?}"),
+        other => bail!("Expected a scalar Stash for a GHashTable element, got {other}"),
     }
 }
 
@@ -360,11 +360,11 @@ impl Encoder for HashTableCodec {
         }
 
         let key_encoder = HashTableEntryCodec::from_codec(&self.key_codec).ok_or_else(|| {
-            anyhow::anyhow!("Unsupported GHashTable key codec: {:?}", self.key_codec)
+            anyhow::anyhow!("Unsupported GHashTable key codec: {}", self.key_codec)
         })?;
         let value_encoder =
             HashTableEntryCodec::from_codec(&self.value_codec).ok_or_else(|| {
-                anyhow::anyhow!("Unsupported GHashTable value codec: {:?}", self.value_codec)
+                anyhow::anyhow!("Unsupported GHashTable value codec: {}", self.value_codec)
             })?;
 
         self.encode_hashtable(&tuples, &key_encoder, &value_encoder)

@@ -1,7 +1,7 @@
-type Registration = { key: bigint; token: symbol };
+type Registration = { key: number; token: symbol };
 type Entry = Registration & { reference: WeakRef<object> };
 
-const wrappers = new Map<bigint, Entry>();
+const wrappers = new Map<number, Entry>();
 const registrations = new WeakMap<object, Entry>();
 const finalizers = new FinalizationRegistry<Registration>(({ key, token }) => {
     if (wrappers.get(key)?.token === token) {
@@ -9,7 +9,7 @@ const finalizers = new FinalizationRegistry<Registration>(({ key, token }) => {
     }
 });
 
-function getFundamentalWrapper(key: bigint): object | undefined {
+function getFundamentalWrapper(key: number): object | undefined {
     return wrappers.get(key)?.reference.deref();
 }
 
@@ -27,7 +27,7 @@ function forgetFundamentalWrapper(wrapper: object): void {
     registrations.delete(wrapper);
 }
 
-function setFundamentalWrapper(key: bigint, wrapper: object): void {
+function setFundamentalWrapper(key: number, wrapper: object): void {
     forgetFundamentalWrapper(wrapper);
     const token = Symbol();
     const entry = { key, token, reference: new WeakRef(wrapper) };

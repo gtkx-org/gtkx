@@ -211,7 +211,7 @@ fn commit_pending_transfers(
 fn completion_callback(stash: &ffi::Stash) -> anyhow::Result<&ffi::CallbackValue> {
     match stash {
         ffi::Stash::Callback(callback) => Ok(callback),
-        _ => anyhow::bail!("the completion callback was marshalled as {stash:?}"),
+        _ => anyhow::bail!("the completion callback was marshalled as {stash}"),
     }
 }
 
