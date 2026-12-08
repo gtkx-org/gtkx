@@ -238,7 +238,7 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
         omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
         lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
         acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
-        hasUnpackedSignalArguments: config.future?.v3SignalHandlerArguments === true,
+        future: config.future,
     });
 
     const watched = [

@@ -148,7 +148,7 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
     const members = [
         renderBlock("callback(signal: string): ReturnType<typeof t.callback>", callbackSwitch),
         renderBlock("emit(instance: object, sigName: string, args: unknown[]): unknown", emitSwitch),
-        ...(context.library.hasUnpackedSignalArguments ? ["hasUnpackedArguments: true"] : []),
+        ...(context.library.future.v3SignalHandlerArguments ? ["hasUnpackedArguments: true"] : []),
     ];
     const names = signals.map((signal) => sourceStringLiteral(signal.name.replaceAll("_", "-"))).join(", ");
 

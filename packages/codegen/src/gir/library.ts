@@ -1,3 +1,4 @@
+import type { FutureOptions } from "@gtkx/config";
 import type { PrimitiveCategory } from "./primitives.js";
 import type { CArrayType, HashTableType, ListType, ParseContext, TypeId } from "./type-id.js";
 import type { GirType } from "./type.js";
@@ -27,11 +28,18 @@ type DiscoveredNamespace = {
     shell: GirNamespace;
 };
 
-/** Generation behavior a project opts into through its `future` config. */
-type FutureBehavior = {
-    /** Whether signal handlers receive arrays without their lengths and the values `GValue` arguments hold. */
-    hasUnpackedSignalArguments?: boolean;
-};
+/** The `future` flags that change the generated bindings. */
+const BINDING_FLAGS = ["v3SignalHandlerArguments", "v3InterfaceMethodPrecedence", "v3NullArrayReturns"] as const;
+
+/** The `future` flags that change the generated bindings, each resolved to whether it is on. */
+type BindingFlags = Record<(typeof BINDING_FLAGS)[number], boolean>;
+
+/** Resolves the `future` flags that change the generated bindings from a project's `future` config. */
+const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags => ({
+    v3SignalHandlerArguments: future?.v3SignalHandlerArguments === true,
+    v3InterfaceMethodPrecedence: future?.v3InterfaceMethodPrecedence === true,
+    v3NullArrayReturns: future?.v3NullArrayReturns === true,
+});
 
 const INTERNAL_NS_ID = 0;
 
@@ -65,15 +73,15 @@ class Library {
         library.girFilesValue = girFiles;
     }
 
-    static load(libraries: string[], girPath: string[], future: FutureBehavior = {}): Library {
+    static load(libraries: string[], girPath: string[], future?: FutureOptions): Library {
         const library = new Library();
-        library.hasUnpackedSignalArgumentsValue = future.hasUnpackedSignalArguments === true;
+        library.futureValue = resolveBindingFlags(future);
         this.drive(library, libraries, girPath);
 
         return library;
     }
 
-    private hasUnpackedSignalArgumentsValue = false;
+    private futureValue: BindingFlags = resolveBindingFlags(undefined);
     private namespacesByName: Map<string, GirNamespace> = new Map();
     private namespaceById: (GirNamespace | undefined)[] = [];
     private nsNameById: string[] = [];
@@ -324,9 +332,9 @@ class Library {
         return this.girFilesValue;
     }
 
-    /** Whether signal handlers receive arrays without their lengths and the values `GValue` arguments hold. */
-    public get hasUnpackedSignalArguments(): boolean {
-        return this.hasUnpackedSignalArgumentsValue;
+    /** The `future` flags that change the generated bindings. */
+    public get future(): BindingFlags {
+        return this.futureValue;
     }
 
     /** The typelibs read for the shared library of a namespace whose GIR names none. */
@@ -378,4 +386,4 @@ class Library {
     }
 }
 
-export { Library };
+export { BINDING_FLAGS, type BindingFlags, Library, resolveBindingFlags };
