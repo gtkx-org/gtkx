@@ -21,7 +21,8 @@ use smallvec::SmallVec;
 use crate::ffi::Stash;
 use crate::ffi::codec::{
     CallbackCodec, CallbackScope, Codec, Decoder as _, DestroyNotifyKind, Encoder as _,
-    PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full, read_bytes,
+    PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full, keep_lent_originals,
+    lends_javascript_memory, read_bytes,
 };
 use crate::handle::{BorrowScope, Handle};
 use crate::host::callback_error::CallbackErrorScope;
@@ -767,7 +768,7 @@ impl ClosureData {
         value: &Result<Unknown<'_>, ()>,
     ) {
         let built = match value {
-            Ok(value) => self.return_codec.encode(env, *value).ok(),
+            Ok(value) => self.return_codec.encode_owned(env, *value).ok(),
             Err(()) => None,
         };
         let ptr = built
@@ -1209,6 +1210,25 @@ unsafe fn call_on_owner(
         unsafe { call_native_parent(cif, result, args, data) };
         return;
     }
+    if lends_javascript_memory() {
+        // SAFETY: `logical_args` are the arguments this callback was invoked with, in order.
+        let subject = unsafe { data.describe_foreign_call(logical_args) };
+        CallbackErrorScope::deliver(
+            node_env::env(),
+            napi::Error::new(
+                Status::GenericFailure,
+                format!(
+                    "{subject} was skipped: native code called it while a call read or wrote the \
+                     memory of a typed array directly"
+                ),
+            ),
+        );
+        // SAFETY: `cif`, `result` and `args` are the trampoline's own, as for any skipped call.
+        unsafe { call_native_parent(cif, result, args, data) };
+        data.release_skipped_oneshot();
+        return;
+    }
+    keep_lent_originals();
     let state_ptr = {
         let _javascript = release_queue::mark_activity(false);
         unsafe { data.handle_call(logical_args.as_ptr(), (&raw mut *result).cast::<c_void>()) }

@@ -13,6 +13,7 @@ import {
 import { EXTERNAL_NAMESPACES } from "./gir/external-namespaces.js";
 import { resolveTypelibPath } from "./gir/gir-path.js";
 import { locateGirFile } from "./gir/libraries.js";
+import type { BindingFlags } from "./gir/library.js";
 import { locateTypelib } from "./gir/typelib.js";
 import { readJsonFile } from "./json.js";
 
@@ -22,7 +23,7 @@ type GiInputs = {
     libraries: string[];
     girPath: string[];
     storeVersion: string | undefined;
-    hasUnpackedSignalArguments: boolean;
+    future: BindingFlags;
 };
 
 const giFingerprintSchema = z.object({
@@ -191,7 +192,7 @@ const hashGi = (inputs: GiInputs): string => {
     hash.update("\n");
     hash.update(String(inputs.storeVersion));
     hash.update("\n");
-    hash.update(String(inputs.hasUnpackedSignalArguments));
+    hash.update(JSON.stringify(inputs.future));
     const files = [...inputs.girFiles.toSorted(), ...inputs.typelibFiles.toSorted()];
 
     for (const file of files) {

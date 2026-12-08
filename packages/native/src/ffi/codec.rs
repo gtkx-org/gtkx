@@ -25,6 +25,7 @@ mod object;
 mod prelude;
 mod r#ref;
 mod r#struct;
+mod view_lending;
 mod void;
 
 pub(crate) use admission::{validate_call_signature, validate_callback_signature};
@@ -45,6 +46,9 @@ pub(crate) use object::{
 };
 pub use r#ref::RefCodec;
 pub use r#struct::StructCodec;
+pub(crate) use view_lending::{
+    ViewAccess, ViewScope, keep_lent_originals, lends_javascript_memory,
+};
 pub use void::VoidCodec;
 
 /// Ownership transfer mode for a marshalled value: `borrowed` leaves the native side owning it,
@@ -505,6 +509,38 @@ impl Codec {
     #[must_use]
     pub fn is_scalar(&self) -> bool {
         matches!(self, Codec::Integer(_) | Codec::BigInt(_) | Codec::Float(_))
+    }
+
+    /// Whether an argument encoded by this codec can hand the callee a view's memory.
+    fn can_lend_view(&self) -> bool {
+        match self {
+            Self::Buffer(_) | Self::Array(_) => true,
+            Self::Ref(reference) => matches!(reference.inner_codec(), Self::Array(_)),
+            _ => false,
+        }
+    }
+
+    /// Whether a callee handed this value can run JavaScript: a callback, an object whose signal
+    /// handlers, vfunc overrides or finalizer can be JavaScript, or a record or container that can
+    /// hold either.
+    fn reaches_javascript(&self) -> bool {
+        match self {
+            Self::Callback(_)
+            | Self::Object(_)
+            | Self::Fundamental(_)
+            | Self::Boxed(_)
+            | Self::Struct(_)
+            | Self::MatchInfo(_)
+            | Self::HashTable(_) => true,
+            Self::Array(array) => array.item_codec.reaches_javascript(),
+            Self::Ref(reference) => reference.inner_codec().reaches_javascript(),
+            Self::Integer(_)
+            | Self::BigInt(_)
+            | Self::Float(_)
+            | Self::Bytes(_)
+            | Self::Void(_)
+            | Self::Buffer(_) => false,
+        }
     }
 }
 

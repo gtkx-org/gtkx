@@ -1,3 +1,4 @@
+import type { FutureOptions } from "@gtkx/config";
 import { sanitizeIdentifier, sanitizeTypeIdentifier, sortStrings, sortStringsBy } from "@gtkx/utils";
 import { resolve } from "node:path";
 import type { GirClass } from "../gir/class.js";
@@ -56,8 +57,11 @@ type ApiReferenceOptions = {
     acceptedChildTypes?: Record<string, string[]>;
     /** Elements their parent container creates; without it their pages show construct-only props they reject. */
     lazyElements?: string[];
-    /** Whether signal handlers receive arrays without their lengths and the values `GValue` arguments hold. */
-    hasUnpackedSignalArguments?: boolean;
+    /**
+     * The project's `future` flags. Those that change the generated bindings apply to the pages:
+     * `v3SignalHandlerArguments`, `v3InterfaceMethodPrecedence` and `v3NullArrayReturns`.
+     */
+    future?: FutureOptions | undefined;
 };
 
 /** Narrows an `ApiReference.symbols` enumeration. */
@@ -501,16 +505,14 @@ class ApiReference {
         this.props = options.props ?? {};
         this.omittedProps = options.omittedProps ?? {};
         this.acceptedChildTypes = options.acceptedChildTypes ?? {};
-        this.library = Library.load(options.libraries, options.girPath, {
-            hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
-        });
+        this.library = Library.load(options.libraries, options.girPath, options.future);
         this.giInputs = {
             libraries: options.libraries,
             girPath: options.girPath,
             girFiles: this.library.girFiles,
             typelibFiles: this.library.typelibFiles,
             storeVersion: undefined,
-            hasUnpackedSignalArguments: this.library.hasUnpackedSignalArguments,
+            future: this.library.future,
         };
         this.giFingerprint = computeGiFingerprint(this.giInputs);
         const resolveFrom = resolve(options.resolveFrom ?? process.cwd());

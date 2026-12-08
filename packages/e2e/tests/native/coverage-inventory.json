@@ -57,6 +57,7 @@
         "transfer-overrides.test.ts",
         "value-transforms.test.ts",
         "vfuncs-interfaces.test.ts",
+        "view-lifetime.test.ts",
         "vtable-handles.test.ts",
         "wrapper-collection.test.ts",
         "wrapper-lifetime.test.ts"

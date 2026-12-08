@@ -357,7 +357,7 @@ impl Encoder for ArrayCodec {
         if let Some(view) = TypedView::from_unknown(env, value)? {
             return self
                 .container
-                .encode_buffer_view(self, &view, ViewEncoding::Passthrough);
+                .encode_buffer_view(self, &view, ViewEncoding::Lent);
         }
         match value.get_type()? {
             ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
@@ -916,10 +916,10 @@ impl ArrayCodec {
             // array always hands the callee a copy carrying one zero element past the view.
             return Ok(ffi::Stash::Storage(terminated_view_storage(view)));
         }
-        Ok(match encoding {
-            ViewEncoding::Passthrough => ffi::Stash::Ptr(view.ptr()),
-            ViewEncoding::Copy => ffi::Stash::Storage(owned_view_storage(view)),
-        })
+        match encoding {
+            ViewEncoding::Lent => super::view_lending::lend(view),
+            ViewEncoding::Copy => Ok(ffi::Stash::Storage(owned_view_storage(view))),
+        }
     }
 
     fn decode_ptr_item<'e>(

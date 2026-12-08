@@ -4,12 +4,13 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { getNamespace } from "../gir/libraries.js";
+import { BINDING_FLAGS } from "../gir/library.js";
 import { readJsonFile } from "../json.js";
 
 const sharedProjectSchema = z.object({
     libraries: z.array(z.string()),
     girPath: z.array(z.string()),
-    hasUnpackedSignalArguments: z.boolean(),
+    future: z.record(z.enum(BINDING_FLAGS), z.boolean()),
     jsx: z.string().nullable(),
 });
 
@@ -63,8 +64,10 @@ const describeDifference = (project: SharedProject, required: SharedProject): st
         return "the projects search different GIR directories (`girPath`)";
     }
 
-    if (required.hasUnpackedSignalArguments !== project.hasUnpackedSignalArguments) {
-        return "only one of the projects sets `future.v3SignalHandlerArguments`";
+    const flag = BINDING_FLAGS.find((name) => required.future[name] !== project.future[name]);
+
+    if (flag !== undefined) {
+        return `only one of the projects sets \`future.${flag}\``;
     }
 
     if ((required.jsx === null) !== (project.jsx === null)) {
@@ -86,8 +89,9 @@ type SharedStore = { libraries: string[]; others: [string, SharedProject][] };
  * libraries when it is alone, otherwise the union of every project's libraries.
  *
  * @param isForced Leaves out the other projects whose requirements conflict instead of failing.
- * @throws If another project that shares the store needs a different GIR search path, signal handler arguments,
- * element configuration or React support, or binds another version of a namespace, unless `isForced` is set.
+ * @throws If another project that shares the store needs a different GIR search path, `future` flag that changes
+ * the bindings, element configuration or React support, or binds another version of a namespace, unless `isForced`
+ * is set.
  */
 const shareStore = (
     storeDir: string,

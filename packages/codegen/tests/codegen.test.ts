@@ -526,7 +526,9 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, jsx: undefined })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, userLazyElements: ["GtkLabel"] })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, girPath: [consumer, ...girPath] })).rejects.toThrow();
-        await expect(runCodegen({ ...sharedOptions, hasUnpackedSignalArguments: true })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3SignalHandlerArguments: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3InterfaceMethodPrecedence: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3NullArrayReturns: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -1440,7 +1442,7 @@ describe("generated bindings", () => {
     it.each([
         {
             mode: "the length of an array and the GValue itself by default",
-            hasUnpackedSignalArguments: false,
+            v3SignalHandlerArguments: false,
             handlers: `app.connect("open", (files: File[], nFiles: number, hint: string) => files.length === nFiles && hint !== "");
             // @ts-expect-error the handler receives the length of the files
             app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
@@ -1449,7 +1451,7 @@ describe("generated bindings", () => {
         },
         {
             mode: "arrays without their lengths and the values GValues hold when unpacked",
-            hasUnpackedSignalArguments: true,
+            v3SignalHandlerArguments: true,
             handlers: `app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
             // @ts-expect-error the handler receives no length
             app.connect("open", (files: File[], nFiles: number, hint: string) => files.length === nFiles && hint !== "");
@@ -1460,11 +1462,11 @@ describe("generated bindings", () => {
             };`,
             received: [["/tmp/notes.txt"], "view"],
         },
-    ])("types and passes signal handlers $mode", async ({ hasUnpackedSignalArguments, handlers, received }) => {
+    ])("types and passes signal handlers $mode", async ({ v3SignalHandlerArguments, handlers, received }) => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
-        await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, hasUnpackedSignalArguments });
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, future: { v3SignalHandlerArguments } });
         const consumer = `import { Application, ApplicationFlags, File } from "@gtkx/gi/gio";
             import type { Value } from "@gtkx/gi/gobject";
             import type { DropTarget } from "@gtkx/gi/gtk";
@@ -1488,6 +1490,146 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual([received]);
+    });
+
+    it.each([
+        {
+            mode: "to the inherited method by default",
+            v3InterfaceMethodPrecedence: false,
+            calls: `const value = new Value();
+            value.init(typeFromName("gchararray"));
+            bin.getProperty("name", value);
+            // @ts-expect-error Gst.Bin keeps the getProperty of GObject.Object
+            export const proxy: ChildProxy = bin;
+            console.log(JSON.stringify([value.getString()]));`,
+            printed: ["outer"],
+        },
+        {
+            mode: "to the interface under future.v3InterfaceMethodPrecedence",
+            v3InterfaceMethodPrecedence: true,
+            calls: `const proxy: ChildProxy = bin;
+            bin.setProperty("inner::max-size-buffers", 7);
+            // @ts-expect-error the getProperty of Gst.ChildProxy takes only the name
+            bin.getProperty("name", new Value());
+            console.log(JSON.stringify([proxy.getProperty("inner::max-size-buffers"), bin.getProperty("name")]));`,
+            printed: [7, "outer"],
+        },
+    ])("resolves clashing interface methods $mode", async ({ v3InterfaceMethodPrecedence, calls, printed }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath, gi, future: { v3InterfaceMethodPrecedence } });
+        const consumer = `import { typeFromName, Value } from "@gtkx/gi/gobject";
+            import { Bin, type ChildProxy, ElementFactory, init } from "@gtkx/gi/gst";
+            init();
+            const bin = new Bin({ name: "outer" });
+            const queue = ElementFactory.make("queue", "inner");
+            if (queue === null) throw new Error("GStreamer has no queue element");
+            bin.add(queue);
+            ${calls}`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(printed);
+    });
+
+    it.each([
+        { mode: "as empty arrays by default", v3NullArrayReturns: false, printed: [[], []] },
+        { mode: "as null under future.v3NullArrayReturns", v3NullArrayReturns: true, printed: [null, null] },
+    ])("returns nullable pointer arrays that C leaves NULL $mode", async ({ v3NullArrayReturns, printed }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3NullArrayReturns } });
+        const consumer = `import { TlsCertificate } from "@gtkx/gi/gio";
+            import { registerClass } from "@gtkx/runtime";
+            class BareCertificateBase extends TlsCertificate {}
+            const BareCertificate = registerClass(BareCertificateBase, { typeName: "ConsumerBareCertificate" });
+            const certificate = new BareCertificate();
+            console.log(JSON.stringify([certificate.getDnsNames(), certificate.getIpAddresses()]));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(printed);
+    });
+
+    it("types nullable lists and sized arrays as arrays and keeps null where C can return it", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Results-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Results" version="1.0" shared-library="libglib-2.0.so.0" c:identifier-prefixes="Results"
+                 c:symbol-prefixes="results">
+                 <function name="list_names" c:identifier="results_list_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <type name="GLib.List" c:type="GList*"><type name="utf8"/></type>
+                   </return-value>
+                 </function>
+                 <function name="slist_names" c:identifier="results_slist_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <type name="GLib.SList" c:type="GSList*"><type name="utf8"/></type>
+                   </return-value>
+                 </function>
+                 <function name="sized_values" c:identifier="results_sized_values">
+                   <return-value transfer-ownership="none" nullable="1">
+                     <array length="0" zero-terminated="0" c:type="const gint*"><type name="gint"/></array>
+                   </return-value>
+                   <parameters>
+                     <parameter name="n_values" direction="out" caller-allocates="0" transfer-ownership="full">
+                       <type name="gsize" c:type="gsize*"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="fixed_values" c:identifier="results_fixed_values">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="values" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+                       <array zero-terminated="0" fixed-size="4" c:type="gint**"><type name="gint"/></array>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="terminated_names" c:identifier="results_terminated_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <array c:type="gchar**"><type name="utf8"/></array>
+                   </return-value>
+                 </function>
+                 <function name="pointer_names" c:identifier="results_pointer_names">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <array name="GLib.PtrArray" c:type="GPtrArray*"><type name="utf8"/></array>
+                   </return-value>
+                 </function>
+                 <function name="array_values" c:identifier="results_array_values">
+                   <return-value transfer-ownership="full" nullable="1">
+                     <array name="GLib.Array" c:type="GArray*"><type name="gint"/></array>
+                   </return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0", "Results-1.0"], girPath, gi });
+        const consumer = `import { arrayValues, fixedValues, listNames, pointerNames, sizedValues, slistNames, terminatedNames } from "@gtkx/gi/results";
+            export const lists: string[][] = [listNames(), slistNames()];
+            export const values: number[][] = [sizedValues(), fixedValues()];
+            // @ts-expect-error a zero-terminated array can be null
+            export const terminated: string[] = terminatedNames();
+            // @ts-expect-error a GPtrArray can be null
+            export const pointers: string[] = pointerNames();
+            // @ts-expect-error a GArray can be null
+            export const array: number[] = arrayValues();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("adds and removes tables of action entries on every action map like GJS", async () => {

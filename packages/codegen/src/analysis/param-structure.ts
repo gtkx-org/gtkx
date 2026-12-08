@@ -248,7 +248,7 @@ const renderHandlerParameters = (
 
 /** The signal as its handlers see it: without the lengths of its arrays when the library unpacks signal arguments. */
 const signalHandlerCallable = (library: Library, signal: GirCallable): GirCallable => {
-    if (!library.hasUnpackedSignalArguments) {
+    if (!library.future.v3SignalHandlerArguments) {
         return signal;
     }
 
@@ -261,7 +261,7 @@ const isUnpackedSignalValue = (library: Library, parameter: GirParameter): boole
     const name = parameter.type === undefined ? undefined : library.nameFor(parameter.type);
 
     return (
-        library.hasUnpackedSignalArguments &&
+        library.future.v3SignalHandlerArguments &&
         parameter.direction === "in" &&
         name !== undefined &&
         isValueTypeName(name)

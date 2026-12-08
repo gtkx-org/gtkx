@@ -9,6 +9,15 @@ pub struct BufferCodec {
 }
 
 impl BufferCodec {
+    /// Encodes a pointer stored past the call that encodes it, which a view's memory cannot be.
+    fn encode_stored(self, env: Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+        anyhow::ensure!(
+            !value.is_typedarray()? && !value.is_dataview()?,
+            "A typed array or DataView can lend its memory only to an argument of a native call"
+        );
+        self.encode(&env, value)
+    }
+
     /// Passes the callee the instance an owned handle references and ends the handle, so passing
     /// it again throws instead of handing C an instance it has already taken.
     fn hand_over(value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
@@ -30,7 +39,7 @@ impl Encoder for BufferCodec {
             return Self::hand_over(value);
         }
         if let Some(view) = value::TypedView::from_unknown(env, value)? {
-            return Ok(ffi::Stash::Ptr(view.ptr()));
+            return super::view_lending::lend(&view);
         }
         match value.get_type()? {
             ValueType::External => Ok(ffi::Stash::Ptr(value::opaque_ptr(value, "buffer")?)),
@@ -106,7 +115,7 @@ impl PtrWriter for BufferCodec {
         value: Unknown<'_>,
         _init: SlotInit,
     ) -> anyhow::Result<Option<ffi::PendingTransfer>> {
-        let encoded = self.encode(env, value)?;
+        let encoded = self.encode_stored(*env, value)?;
         unsafe { slot.store(encoded.as_ptr("pointer value")?) };
         Ok(None)
     }
@@ -119,7 +128,7 @@ impl PtrWriter for BufferCodec {
     ) {
         let pointer = match value {
             Ok(value) => self
-                .encode(env, *value)
+                .encode_stored(*env, *value)
                 .and_then(|encoded| encoded.as_ptr("pointer return"))
                 .unwrap_or_else(|error| {
                     reject_callback_return(*env, &error);
