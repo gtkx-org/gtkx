@@ -78,7 +78,7 @@
         "@gtkx/mcp": "workspace:*",
         "@gtkx/utils": "workspace:*",
         "@gtkx/vitest": "workspace:*",
-        "@swc/core": "^1.16.22",
+        "@swc/core": "^1.16.30",
         "@types/react-refresh": "^0.14.7",
         "babel-plugin-react-compiler": "^1.0.0",
         "chokidar": "^6.0.0",
