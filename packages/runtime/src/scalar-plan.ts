@@ -18,7 +18,7 @@ import { cairoPathConverter } from "./foreign-record.js";
 import { numericPlan } from "./numeric-plan.js";
 import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
 import { callbackFailure } from "./callback-error.js";
-import { isGtypeDescriptor } from "./descriptors.js";
+import { isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
 import { toHashTableEntries } from "./hash-table.js";
 import { LIB } from "./library.js";
 import {
@@ -694,8 +694,13 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
             };
         }
         case "buffer": {
+            const ownership = descriptor.ownership ?? "borrowed";
+
             return {
-                abi: { ...descriptor, ownership: descriptor.ownership ?? "borrowed" },
+                abi:
+                    descriptor.name === undefined
+                        ? { kind: "buffer", ownership }
+                        : { kind: "buffer", ownership, name: opaqueTypeName(descriptor.name) },
                 encode: identity,
                 decode: identity,
             };

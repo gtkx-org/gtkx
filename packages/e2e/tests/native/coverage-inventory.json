@@ -39,6 +39,7 @@
         "objects.test.ts",
         "opaque-handle-overrides.test.ts",
         "opaque-handles.test.ts",
+        "opaque-names.test.ts",
         "outputs.test.ts",
         "pointer-callbacks.test.ts",
         "properties.test.ts",

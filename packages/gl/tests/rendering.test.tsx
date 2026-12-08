@@ -1,6 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as gl from "@gtkx/gl";
 import { GtkGLArea } from "@gtkx/jsx/gtk";
+import { alloc } from "@gtkx/runtime";
 import { render, waitFor } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
 
@@ -181,6 +182,27 @@ describe("a GL area rendered from React", () => {
         expect(typeof result.timestamp).toBe("bigint");
         expect(result.timestamp).toBeGreaterThan(0n);
         expect(result.signedTimestamp).toBe(result.timestamp);
+    });
+
+    it("takes only a sync object where one is expected", async () => {
+        const outcomes = await inGlContext(() => {
+            const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            const memory = alloc(16);
+            let refused = false;
+
+            try {
+                gl.isSync(memory);
+            } catch {
+                refused = true;
+            }
+
+            const isSync = gl.isSync(sync);
+            gl.deleteSync(sync);
+
+            return { refused, isSync };
+        });
+
+        expect(outcomes).toEqual({ refused: true, isSync: true });
     });
 
     it("omits unsupported driver debug entrypoints", () => {

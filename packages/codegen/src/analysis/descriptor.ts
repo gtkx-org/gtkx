@@ -68,6 +68,10 @@ const tGtype: string = descriptorName("gtype");
 const tBuffer: string = descriptorName("buffer");
 const tTransferredBuffer: string = descriptorName("transferredBuffer");
 
+/** The descriptor of a pointer type a library names, whose calls take only a handle of that name. */
+const tOpaquePointer = (name: string, ownership: Ownership): string =>
+    `opaquePointerT(${joinArgs([sourceStringLiteral(name), ownership === "full" ? sourceStringLiteral(ownership) : undefined])})`;
+
 const call = (name: DescriptorName, args: (string | undefined)[]): string =>
     `${descriptorName(name)}(${joinArgs(args)})`;
 
@@ -264,6 +268,7 @@ export {
     tGtype,
     tBuffer,
     tTransferredBuffer,
+    tOpaquePointer,
     tScalar,
     tString,
     tObject,

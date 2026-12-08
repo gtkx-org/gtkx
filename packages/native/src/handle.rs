@@ -4,8 +4,8 @@ mod fundamental;
 mod lease;
 pub(crate) mod surface;
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -35,6 +35,42 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
     static REFERENCE_HOLDERS: RefCell<HashMap<usize, std::rc::Weak<HandleInner>>> =
         RefCell::new(HashMap::new());
+    static OPAQUE_NAMES: RefCell<HashSet<Rc<str>>> = RefCell::new(HashSet::new());
+}
+
+/// The name a library gives an opaque pointer type, such as `Gst.ClockID`. Names are interned, so
+/// comparing two compares one address.
+#[derive(Debug, Clone)]
+pub struct OpaqueName(Rc<str>);
+
+impl OpaqueName {
+    #[must_use]
+    pub fn intern(name: &str) -> Self {
+        OPAQUE_NAMES.with_borrow_mut(|names| {
+            if let Some(interned) = names.get(name) {
+                return Self(Rc::clone(interned));
+            }
+
+            let interned: Rc<str> = Rc::from(name);
+            names.insert(Rc::clone(&interned));
+
+            Self(interned)
+        })
+    }
+}
+
+impl PartialEq for OpaqueName {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for OpaqueName {}
+
+impl std::fmt::Display for OpaqueName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
 /// Collects every handle built over memory somebody else owns while the scope is open, so a caller
@@ -214,6 +250,7 @@ struct HandleInner {
     record_leases: Cell<usize>,
     allocated_bytes: Cell<Option<usize>>,
     value_safe: Cell<bool>,
+    opaque_name: OnceCell<OpaqueName>,
     external_memory: ExternalMemory,
 }
 
@@ -260,6 +297,7 @@ impl From<HandleKind> for Handle {
                 record_leases: Cell::new(0),
                 allocated_bytes: Cell::new(None),
                 value_safe: Cell::new(false),
+                opaque_name: OnceCell::new(),
                 external_memory: ExternalMemory::default(),
             }),
         }
@@ -532,6 +570,25 @@ impl Handle {
     #[must_use]
     pub fn is_value_safe(&self) -> bool {
         self.inner.value_safe.get()
+    }
+
+    /// Records the name of the opaque pointer type a codec decoded the handle as, such as
+    /// `Gst.ClockID`, so that only a call that expects that name accepts it.
+    #[must_use]
+    pub fn with_opaque_name(self, name: Option<OpaqueName>) -> Self {
+        if let Some(name) = name {
+            self.inner
+                .opaque_name
+                .set(name)
+                .expect("a handle is named once, when a codec decodes it");
+        }
+
+        self
+    }
+
+    #[must_use]
+    pub fn opaque_name(&self) -> Option<&OpaqueName> {
+        self.inner.opaque_name.get()
     }
 
     /// Rejects a handle whose memory may hold a pointer or a `GType`, where a value read could

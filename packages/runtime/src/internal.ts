@@ -24,7 +24,7 @@ type SignalMethodReceiver<T, K extends SignalMethodMember> = NonNullable<
     (T & { [naturalSignalMember]?: Record<SignalMethodMember, unknown> })[typeof naturalSignalMember]
 >[K];
 
-export { preserveArrayNull } from "./descriptors.js";
+export { opaquePointerT, preserveArrayNull } from "./descriptors.js";
 export { registerGeneratedClasses } from "./dropped-classes.js";
 /** @internal */
 export { registerElementMetadata } from "./element-metadata.js";

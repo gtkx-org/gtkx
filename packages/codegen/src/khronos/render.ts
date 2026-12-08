@@ -3,7 +3,15 @@ import type { GlDocContext } from "./doc-context.js";
 import type { CommandPlan, GlScalar, ReturnPlan } from "./plan.js";
 import type { GlSymbolProvenance } from "./select.js";
 import { tBind, tInlineStruct, tRef, tString, tUint8, tVoid } from "../analysis/descriptor.js";
-import { type InArg, type OutArg, planArgs, returnPlanTsType, scalarPrefixArgs, trackInto } from "./args.js";
+import {
+    type InArg,
+    type OutArg,
+    planArgs,
+    returnPlanTsType,
+    scalarPrefixArgs,
+    SYNC_DESCRIPTOR,
+    trackInto,
+} from "./args.js";
 import { commandJsDoc, derivedJsDoc, inParamDocLine } from "./jsdoc.js";
 import { commandExportName } from "./notes.js";
 
@@ -71,7 +79,7 @@ const buildEmittedReturn = (
             return { tsType, descriptor: tString("borrowed"), expr: cast };
         }
         case "sync": {
-            return { tsType, descriptor: tInlineStruct(), expr: cast };
+            return { tsType, descriptor: SYNC_DESCRIPTOR, expr: cast };
         }
         case "opaque-pointer": {
             return { tsType, descriptor: tInlineStruct(), expr: cast };

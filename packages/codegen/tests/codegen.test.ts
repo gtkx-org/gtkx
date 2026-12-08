@@ -1059,6 +1059,7 @@ describe("generated bindings", () => {
                <namespace name="Opaque" version="1.0" shared-library="libglib-2.0.so.0"
                  c:identifier-prefixes="Opaque" c:symbol-prefixes="opaque">
                  <alias name="Name" c:type="OpaqueName"><type name="gconstpointer" c:type="gconstpointer"/></alias>
+                 <alias name="Other" c:type="OpaqueOther"><type name="gconstpointer" c:type="gconstpointer"/></alias>
                  <function name="intern" c:identifier="g_quark_from_string">
                    ${returns("guint32", "GQuark")}${takes(["utf8", "const gchar*"])}
                  </function>
@@ -1067,6 +1068,9 @@ describe("generated bindings", () => {
                  </function>
                  <function name="same" c:identifier="g_str_equal">
                    ${returns("gboolean", "gboolean")}${takes(["Name", "OpaqueName"], ["Name", "OpaqueName"])}
+                 </function>
+                 <function name="other" c:identifier="g_intern_string">
+                   ${returns("Other", "OpaqueOther")}${takes(["utf8", "const gchar*"])}
                  </function>
                  <function name="address" c:identifier="g_quark_to_string">
                    ${returns("gconstpointer", "gconstpointer")}${takes(["guint32", "GQuark"])}
@@ -1088,13 +1092,28 @@ describe("generated bindings", () => {
         });
         expect(sourceDiagnostics(gi.storeDir, "opaque")).toEqual([]);
         const consumer = `import * as Opaque from "@gtkx/gi/opaque";
-            import { intern, type Name, name, same } from "@gtkx/gi/opaque";
+            import { intern, type Name, name, other, same } from "@gtkx/gi/opaque";
+            import { t } from "@gtkx/runtime";
             const probe: Name = name(intern("probe"));
             // @ts-expect-error an address is not a name
             const forged: Name = 0x1234n;
+            const throws = (action: () => unknown): boolean => {
+                try {
+                    action();
+                } catch {
+                    return true;
+                }
+                return false;
+            };
+            const otherName: unknown = other("probe");
+            const memory: unknown = new Uint8Array(8);
+            const unnamed: unknown = t.bind("libglib-2.0.so.0", "g_quark_to_string", [t.uint32], t.buffer)(intern("probe"));
             console.log(JSON.stringify({
                 same: same(probe, name(intern("probe"))),
                 other: same(probe, name(intern("other"))),
+                otherName: throws(() => same(otherName as Name, probe)),
+                unnamed: throws(() => same(unnamed as Name, probe)),
+                memory: throws(() => same(memory as Name, probe)),
                 name: typeof probe,
                 forged: typeof forged,
                 address: "address" in Opaque,
@@ -1111,6 +1130,9 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({
             same: true,
             other: false,
+            otherName: true,
+            unnamed: true,
+            memory: true,
             name: "object",
             forged: "bigint",
             address: false,

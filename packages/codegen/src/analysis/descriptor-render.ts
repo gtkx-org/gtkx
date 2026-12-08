@@ -21,7 +21,12 @@ import { type CArrayType, hasUnknownArrayLength, type ListFlavor, type ListType,
 import { isRecordInout } from "../store/gi/param-marshal.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
 import { isValueMarshalable } from "../store/gi/value-marshalable.js";
-import { isIndirectScalarParameter, isPointerValueParameter, isIndirectScalarReturn } from "./scalar-pointer.js";
+import {
+    declaresPointerType,
+    isIndirectScalarParameter,
+    isPointerValueParameter,
+    isIndirectScalarReturn,
+} from "./scalar-pointer.js";
 import { callbackUserDataIndex } from "./callback-shape.js";
 import { inoutHandleIndirection } from "./inout-handle.js";
 import { byValueRecordAbi } from "./record-value-abi.js";
@@ -32,6 +37,7 @@ import {
     type ScalarDescriptorName,
     tArray,
     tBuffer,
+    tOpaquePointer,
     tTransferredBuffer,
     tIndirect,
     tPointerValue,
@@ -886,6 +892,12 @@ const expressionForResolved = (
             return enumExpression(resolved);
         }
         case "alias": {
+            if (declaresPointerType(context.library, resolved.value)) {
+                context.addRuntimeInternalImport("opaquePointerT");
+
+                return tOpaquePointer(`${resolved.namespace.name}.${resolved.value.name}`, ownership);
+            }
+
             return aliasExpression(context, resolved.value.target, transfer, options);
         }
     }
