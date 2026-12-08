@@ -7,7 +7,7 @@ use napi_derive::napi;
 
 use crate::api::descriptor::CompiledDescriptor;
 use crate::ffi::codec::{
-    Codec, Encoder as _, validate_call_signature, validate_callback_signature,
+    Codec, Encoder as _, ViewAccess, validate_call_signature, validate_callback_signature,
 };
 use crate::ffi::match_info::MatchInfoPlan;
 
@@ -33,6 +33,7 @@ pub struct FunctionPlan {
     /// The return word of a callback call that cannot run JavaScript.
     pub(crate) fallback_return: u64,
     pub(crate) match_info: Option<MatchInfoPlan>,
+    pub(crate) view_access: Option<ViewAccess>,
     call_error: Option<String>,
     callback_error: Option<String>,
 }
@@ -213,6 +214,7 @@ pub(crate) fn prepare(
         None => Builder::new().res(return_type).args(arg_types).into_cif(),
     };
     let match_info = MatchInfoPlan::compile(&arg_codecs, &return_codec);
+    let view_access = ViewAccess::of_call(&arg_codecs);
 
     Ok(FunctionSignature(Rc::new(FunctionPlan {
         label,
@@ -225,6 +227,7 @@ pub(crate) fn prepare(
         can_throw,
         fallback_return,
         match_info,
+        view_access,
         call_error,
         callback_error,
     })))

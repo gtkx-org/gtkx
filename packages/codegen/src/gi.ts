@@ -61,7 +61,7 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
         libraries: [...libraries],
         girPath: [...girPath],
         storeVersion: gi.version,
-        hasUnpackedSignalArguments: library.hasUnpackedSignalArguments,
+        future: library.future,
     });
 
     const store = writeGiStore(gi, namespaces, externalPackages, {

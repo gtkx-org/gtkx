@@ -77,7 +77,7 @@ const docs = defineCommand({
             acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
             omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
             lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
-            hasUnpackedSignalArguments: config.future?.v3SignalHandlerArguments === true,
+            future: config.future,
             isForced: args.force,
         });
 

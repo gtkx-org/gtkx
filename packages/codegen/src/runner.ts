@@ -1,3 +1,4 @@
+import type { FutureOptions } from "@gtkx/config";
 import type { ElementPropsExport } from "@gtkx/config/elements";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -7,7 +8,7 @@ import type { OmittedProps } from "./store/jsx/omitted-props.js";
 import { checkModules } from "./compile.js";
 import { hashElementConfig, isGiStoreFresh } from "./fingerprint.js";
 import { runGiCodegen } from "./gi.js";
-import { Library } from "./gir/library.js";
+import { Library, resolveBindingFlags } from "./gir/library.js";
 import { generateGlModules, type GlGenerationReport } from "./khronos/pipeline.js";
 import { acquireStoreLocks, sweepStagingDirs } from "./staging.js";
 import { checkConsumers, resolvesStoreIn } from "./store/resolve-store.js";
@@ -54,10 +55,10 @@ type CodegenRunnerOptions = {
     /** Props the project drops from the generated element props, keyed by GLib type name. */
     userOmittedProps?: OmittedProps;
     /**
-     * Generates signal handlers that receive arrays without their lengths and the values `GValue` arguments hold;
-     * defaults to false.
+     * The project's `future` flags. Those that change the generated bindings apply: `v3SignalHandlerArguments`,
+     * `v3InterfaceMethodPrecedence` and `v3NullArrayReturns`.
      */
-    hasUnpackedSignalArguments?: boolean;
+    future?: FutureOptions | undefined;
     /** Regenerates both stores even when their fingerprints are fresh. */
     isForced?: boolean;
     /**
@@ -193,7 +194,7 @@ const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library):
         libraries,
         girPath,
         storeVersion: gi.version,
-        hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
+        future: resolveBindingFlags(options.future),
     };
     const isRegenerated = options.isForced === true || !isGiStoreFresh(gi.storeDir, giInputs);
 
@@ -210,7 +211,7 @@ const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library):
 const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
     libraries: options.libraries,
     girPath: options.girPath,
-    hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
+    future: resolveBindingFlags(options.future),
     jsx:
         options.jsx === undefined
             ? null
@@ -249,10 +250,7 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
     }
 
     let library: Library | undefined;
-    const loadLibrary = (): Library =>
-        (library ??= Library.load(libraries, girPath, {
-            hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
-        }));
+    const loadLibrary = (): Library => (library ??= Library.load(libraries, girPath, options.future));
     const giResult = emitGiStore(options, loadLibrary);
     let jsxStore: PreparedStore | undefined;
     let intrinsicElements = 0;

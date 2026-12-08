@@ -140,7 +140,7 @@ pub(super) enum BufferViewSupport {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ViewEncoding {
-    Passthrough,
+    Lent,
     Copy,
 }
 

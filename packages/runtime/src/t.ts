@@ -42,7 +42,11 @@ type T = {
     void: typeof helpers.voidT;
     /** Descriptor for a `gunichar`, marshalled as a single-character string or a codepoint number. */
     unichar: typeof helpers.unicharT;
-    /** Descriptor for an opaque `gpointer` argument. */
+    /**
+     * Descriptor for an opaque `gpointer` argument. An argument may be a typed array or `DataView`,
+     * whose memory the callee reads and writes for the length of the call; a callback cannot return
+     * one.
+     */
     buffer: typeof helpers.bufferT;
     /**
      * Descriptor for an opaque `gpointer` that changes hands in full. One a call returns stays allocated until it
