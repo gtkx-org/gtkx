@@ -2214,7 +2214,12 @@ const prepareSourceCatalog = async (project: CatalogProject, paths: string[]): P
     const schemaFiles = catalogSchemaFiles(project);
     writePotfiles(project, [...sourceFiles.filter((path) => !storyFiles.has(path)), ...schemaFiles]);
 
-    return { messages: withoutStoryLocations(project.root, messages, storyFiles), schemaFiles };
+    return {
+        messages: withoutStoryLocations(project.root, messages, storyFiles).filter((message) =>
+            project.libraries.every((library) => library.namespace !== message.namespace),
+        ),
+        schemaFiles,
+    };
 };
 
 const extractSourceCatalogTo = async (project: CatalogProject, paths: string[], output: string): Promise<void> => {

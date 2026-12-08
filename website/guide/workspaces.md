@@ -66,11 +66,11 @@ An app's [Storybook](/guide/storybook#stories-from-a-shared-package) configurati
 
 GTKX treats the sources of the workspace packages an app uses as part of the app. These are the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the app's dependencies, directly or through other such packages, link from outside `node_modules`: workspace packages and `link:` or `file:` directories. Codegen, `gtkx dev`, `gtkx build` and `gtkx deploy` read their `src` directories as they read the app's:
 
-- Their [messages](/guide/internationalization) go into the app's gettext template, `po/POTFILES.in` and translation types, at locations relative to the app such as `../../packages/ui/src/rating.tsx:18`, so the app's catalogs translate them. Their stories stay out of the catalogs.
+- Their [messages](/guide/internationalization) go into the app's gettext template, `po/POTFILES.in` and translation types, at locations relative to the app such as `../../packages/ui/src/rating.tsx:18`, so the app's catalogs translate them. Their stories stay out of the catalogs, and so do the messages of a package's [own translation domain](/guide/internationalization#translate-a-component-library).
 - Their `?icon=<name>` and `?resource=<path>` [imports](/guide/assets) are declared in the app's `node_modules/.gtkx/env.d.ts`, and their GSettings schemas get [types beside each schema](/guide/settings#your-app-s-schema), so the app's `tsc` accepts them. The app bundles and installs those schemas, and `gtkx deploy` requires a schema's file name to start with the app's ID, as for the app's own, and schema files that share a name must be identical.
 - Saving one of their files in `gtkx dev` updates the app's template and declarations, as saving one of the app's does.
 
-Packages installed from a registry stay outside: their messages are not extracted, so a published [component library](#component-libraries) should take translated text from the app, for example as props.
+Packages installed from a registry stay outside: their messages are not extracted, so a published [component library](#component-libraries) translates its text with [its own catalogs](/guide/internationalization#translate-a-component-library).
 
 ## Component libraries
 

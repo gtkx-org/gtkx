@@ -382,7 +382,7 @@ type McpSettings = {
 type ResolvedConfig = {
     /** The GApplication identifier the app registers under. */
     applicationId: string;
-    /** The gettext domain, which is the `applicationId` production builds use. */
+    /** The gettext domain: the one the project's `package.json` declares, or the `applicationId` production builds use. */
     translationDomain: string;
     /** React Compiler options for the build, or `null` when the compiler is disabled. */
     reactCompiler: ResolvedReactCompilerOptions | null;

@@ -20,6 +20,7 @@ import {
     validateConfig,
 } from "./config.ts";
 import { assertSupportedNodeVersion } from "./node-version.ts";
+import { declaredTranslationDomain } from "./translation-domain.ts";
 
 /** Result of loading a project's `gtkx.config.ts` file. */
 type LoadedConfig = {
@@ -35,8 +36,8 @@ type LoadedConfig = {
     /** Absolute path of the project root the configuration was resolved against. */
     root: string;
     /**
-     * The gettext domain: the `applicationId` production builds use, so a `$development` application ID
-     * shares the production catalogs.
+     * The gettext domain: the `gtkx.translationDomain` that the project's `package.json` declares, or else the
+     * `applicationId` production builds use, so a `$development` application ID shares the production catalogs.
      */
     translationDomain: string;
 };
@@ -219,7 +220,7 @@ const loadConfig = async (cwd: string, options: LoadConfigOptions = {}): Promise
             isApplication: authored.applicationId !== undefined,
             configFile: loadedConfigFile,
             root,
-            translationDomain: productionApplicationId(layers, config),
+            translationDomain: declaredTranslationDomain(root) ?? productionApplicationId(layers, config),
         };
         setConfigDependencies(loaded, dependencies);
 

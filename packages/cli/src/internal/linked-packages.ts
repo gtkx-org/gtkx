@@ -69,4 +69,48 @@ const usesApplicationSources = (manifest: Manifest): boolean =>
 const applicationSourcePackages = (root: string): string[] =>
     linkedSourcePackages(root).filter((directory) => usesApplicationSources(readManifest(directory)));
 
-export { applicationSourcePackages, installedDirectory, linkedSourcePackages, PACKAGE_FIELDS, PROJECT_FIELDS };
+/**
+ * Lists the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the project at `root` uses, installed or
+ * linked, as resolved directories: its own dependencies first, then theirs, one level at a time. The project's
+ * dependencies are followed through `dependencies`, `devDependencies` and `optionalDependencies`, and each listed
+ * package's through `dependencies`, `optionalDependencies` and `peerDependencies`. GTKX packages are never followed.
+ */
+const libraryPackages = (root: string): string[] => {
+    const project = realpathSync(root);
+    const found: Set<string> = new Set([project]);
+    let level: [string, readonly DependencyField[]][] = existsSync(manifestPath(project))
+        ? [[project, PROJECT_FIELDS]]
+        : [];
+
+    while (level.length > 0) {
+        const next: [string, readonly DependencyField[]][] = [];
+
+        for (const [directory, fields] of level) {
+            const manifest = readManifest(directory);
+
+            for (const name of new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {})))) {
+                const library = isGtkxPackage(name) ? null : installedDirectory(directory, name);
+
+                if (library !== null && !found.has(library) && usesApplicationSources(readManifest(library))) {
+                    found.add(library);
+                    next.push([library, PACKAGE_FIELDS]);
+                }
+            }
+        }
+
+        level = next;
+    }
+
+    found.delete(project);
+
+    return [...found];
+};
+
+export {
+    applicationSourcePackages,
+    installedDirectory,
+    libraryPackages,
+    linkedSourcePackages,
+    PACKAGE_FIELDS,
+    PROJECT_FIELDS,
+};

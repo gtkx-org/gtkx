@@ -1,14 +1,15 @@
 import { createConfigLoader } from "@gtkx/config/internal";
 import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
-import { cpSync, readFileSync, readdirSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "vite";
 import { describe, expect, it } from "vitest";
+import { createVitest } from "vitest/node";
 import { createCommand } from "../dist/command.js";
 import { gtkxVitePlugins } from "../dist/vite-plugins/index.js";
 import gtkx from "../dist/vitest-plugin.js";
-import { createProject } from "./project.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 const frenchEnvironment = { ...process.env, LANG: "fr_FR.UTF-8", LC_ALL: "fr_FR.UTF-8", LANGUAGE: "fr" };
 const chineseEnvironment = { ...process.env, LANG: "zh_CN.UTF-8", LC_ALL: "zh_CN.UTF-8", LANGUAGE: "zh_CN" };
@@ -123,6 +124,60 @@ describe("runtime configuration", () => {
                 rawArgs: ["deploy", "--cwd", project.root, "--skip-build", "--print-manifests", "--target", "deb"],
             }),
         ).rejects.toThrow("Run `gtkx build` again");
+    });
+
+    it("translates a package's own translation domain in its Vitest run", async () => {
+        using project = createProject({ applicationId: undefined });
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "example-charts",
+                version: "1.0.0",
+                type: "module",
+                gtkx: { translationDomain: "example-charts" },
+            }),
+        );
+        project.write("po/LINGUAS", "fr\n");
+        project.write(
+            "po/fr.po",
+            'msgid ""\nmsgstr ""\n"Language: fr\\n"\n"Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "No data"\nmsgstr "Aucune donnée"\n',
+        );
+        mkdirSync(join(project.root, "locale/fr/LC_MESSAGES"), { recursive: true });
+        execFileSync("msgfmt", [
+            "--output-file",
+            join(project.root, "locale/fr/LC_MESSAGES/example-charts.mo"),
+            join(project.root, "po/fr.po"),
+        ]);
+        project.write(
+            "tests/charts.test.ts",
+            `import { t } from "@gtkx/i18n";
+            import { expect, it } from "vitest";
+            it("translates the package's messages", () => {
+                expect(t("No data", { ns: "example-charts" })).toBe("Aucune donnée");
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default {
+                plugins: [gtkx({ localeDir: "locale" })],
+                test: { include: ["tests/*.test.ts"], env: ${JSON.stringify({ LANG: "fr_FR.UTF-8", LC_ALL: "fr_FR.UTF-8", LANGUAGE: "fr" })} },
+            };`,
+        );
+
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
     });
 
     it("keeps two Vite projects' schema directories independent through shutdown", async () => {
