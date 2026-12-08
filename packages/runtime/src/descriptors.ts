@@ -225,6 +225,12 @@ const voidT: VoidDescriptor = { kind: "void" };
 const unicharT: UnicharDescriptor = { kind: "unichar" };
 /** Descriptor for an opaque `gpointer`. */
 const bufferT: BufferDescriptor = { kind: "buffer" };
+/**
+ * Descriptor for an opaque `gpointer` that changes hands in full. A call that returns one hands JavaScript an instance
+ * that nothing frees until it is passed back to the library. A call that takes one accepts only such a handle, never one
+ * C merely lent, and ends it, so passing it again throws instead of handing C an instance it no longer has.
+ */
+const transferredBufferT: BufferDescriptor = { kind: "buffer", ownership: "full" };
 const fundamentalLifecycles: Map<string, FundamentalLifecycle> = new Map();
 
 const isGtypeDescriptor = (descriptor: Descriptor): descriptor is TypeDescriptor =>
@@ -687,6 +693,7 @@ export {
     voidT,
     unicharT,
     bufferT,
+    transferredBufferT,
     stringT,
     objectT,
     refT,

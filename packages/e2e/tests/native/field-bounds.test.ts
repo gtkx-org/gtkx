@@ -124,7 +124,7 @@ test("the user data of a callback a C caller passes refuses field access", () =>
     const callback: NativeDescriptor = {
         kind: "callback",
         signature: bindFunction(
-            [compileDescriptor({ kind: "buffer" })],
+            [compileDescriptor({ kind: "buffer", ownership: "borrowed" })],
             compileDescriptor({ kind: "int32" }),
             "user data callback",
             { argOrder: [0] },

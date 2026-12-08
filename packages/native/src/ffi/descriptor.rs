@@ -175,7 +175,12 @@ pub enum Descriptor {
         type_resolver: Option<TypeResolver>,
     },
     Void,
-    Buffer,
+    /// An opaque pointer: a typed array's memory, a native handle, or null. With full ownership a
+    /// decoded handle owns its instance, and an encoded one must: the callee takes the instance
+    /// over and the handle ends, so a lent handle or a typed array is refused.
+    Buffer {
+        ownership: Ownership,
+    },
     /// A `GMatchInfo` whose subject is retained in a private boxed holder. The optional index
     /// names an enclosing outbound call's buffer argument, including in callback descriptors.
     /// Inputs must be borrowed; full ownership is supported for received values only.
@@ -350,7 +355,7 @@ impl Descriptor {
             Self::Float32 => Codec::Float(FloatCodec::F32),
             Self::Float64 => Codec::Float(FloatCodec::F64),
             Self::Void => Codec::Void(VoidCodec),
-            Self::Buffer => Codec::Buffer(BufferCodec),
+            Self::Buffer { ownership } => Codec::Buffer(BufferCodec { ownership }),
             Self::MatchInfo {
                 ownership,
                 subject_arg_index,

@@ -693,9 +693,15 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
                 decode: identity,
             };
         }
-        case "matchInfo":
-        case "void":
         case "buffer": {
+            return {
+                abi: { ...descriptor, ownership: descriptor.ownership ?? "borrowed" },
+                encode: identity,
+                decode: identity,
+            };
+        }
+        case "matchInfo":
+        case "void": {
             return { abi: descriptor, encode: identity, decode: identity };
         }
     }

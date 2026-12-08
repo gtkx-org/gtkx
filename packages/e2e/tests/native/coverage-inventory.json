@@ -36,6 +36,8 @@
         "numbers.test.ts",
         "numeric-transport.test.ts",
         "objects.test.ts",
+        "opaque-handle-overrides.test.ts",
+        "opaque-handles.test.ts",
         "outputs.test.ts",
         "pointer-callbacks.test.ts",
         "properties.test.ts",

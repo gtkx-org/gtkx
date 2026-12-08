@@ -1095,6 +1095,70 @@ describe("generated bindings", () => {
         });
     });
 
+    it("binds polkit agent registration through a named handle and the default object path", async () => {
+        using directory = createProject();
+        const register = (name: string, identifier: string) => `
+            <method name="${name}" c:identifier="${identifier}" throws="1">
+              <return-value transfer-ownership="full" nullable="1"><type name="gpointer" c:type="gpointer"/></return-value>
+              <parameters>
+                <instance-parameter name="listener" transfer-ownership="none">
+                  <type name="Listener" c:type="PolkitAgentListener*"/>
+                </instance-parameter>
+                <parameter name="object_path" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
+              </parameters>
+            </method>`;
+        writeFileSync(
+            join(directory.path, "PolkitAgent-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="PolkitAgent" version="1.0" shared-library="libpolkit-agent-1.so.0"
+                 c:identifier-prefixes="PolkitAgent" c:symbol-prefixes="polkit_agent">
+                 <class name="Listener" c:symbol-prefix="listener" c:type="PolkitAgentListener" parent="GObject.Object"
+                   abstract="1" glib:type-name="PolkitAgentListener" glib:get-type="polkit_agent_listener_get_type">
+                   <function name="unregister" c:identifier="polkit_agent_listener_unregister">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     <parameters>
+                       <parameter name="registration_handle" transfer-ownership="none" nullable="1" allow-none="1">
+                         <type name="gpointer" c:type="gpointer"/>
+                       </parameter>
+                     </parameters>
+                   </function>
+                   ${register("register", "polkit_agent_listener_register")}
+                   ${register("register_with_options", "polkit_agent_listener_register_with_options")}
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["PolkitAgent-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as PolkitAgent from "@gtkx/gi/polkitagent";
+            import type { OpaquePointer } from "@gtkx/runtime";
+            declare const listener: PolkitAgent.Listener;
+            declare const clock: OpaquePointer<"Gst.ClockID">;
+            const handles: (PolkitAgent.RegistrationHandle | null)[] = [
+                listener.register("/org/gtkx/Agent"),
+                listener.registerWithOptions("/org/gtkx/Agent"),
+                listener.register(null),
+                listener.registerWithOptions(null),
+            ];
+            for (const handle of handles) {
+                if (handle !== null) PolkitAgent.Listener.unregister(handle);
+            }
+            // @ts-expect-error a registration handle is not an address
+            PolkitAgent.Listener.unregister(0x1234n);
+            // @ts-expect-error unregistering reads through the handle
+            PolkitAgent.Listener.unregister(null);
+            // @ts-expect-error a handle another library names is not a registration handle
+            PolkitAgent.Listener.unregister(clock);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(reference.lookup("PolkitAgent.RegistrationHandle")).toMatchObject({ outcome: "page" });
+    });
+
     it("keeps a count that sizes a pointer array read-only", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

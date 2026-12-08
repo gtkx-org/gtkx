@@ -25,7 +25,7 @@ const STRUCT_SIZE_HINT: usize = 256;
 
 pub const INVALIDATED_HANDLE: &str = "the instance a dispose or finalize override receives is only valid until the override returns, and memory a C caller lends to a callback only until that callback returns";
 
-pub const RELEASED_HANDLE: &str = "the value was released early, such as by `[Symbol.dispose]()` or a `using` declaration, so nothing remains to reach through it";
+pub const RELEASED_HANDLE: &str = "the value was released early, such as by `[Symbol.dispose]()`, a `using` declaration or a call that took it over, so nothing remains to reach through it";
 
 pub const NULL_HANDLE: &str =
     "the handle points at nothing, so there is no memory to reach through it";
@@ -182,6 +182,7 @@ enum HandleKind {
         free_fn: Option<BoxedFreeFn>,
     },
     Borrowed(*mut c_void),
+    OwnedOpaque(*mut c_void),
     Static(*mut c_void),
     CallbackData {
         ptr: *mut c_void,
@@ -231,6 +232,7 @@ impl std::fmt::Debug for Handle {
             HandleKind::Fundamental(_) => "Fundamental",
             HandleKind::Struct { .. } => "Struct",
             HandleKind::Borrowed(_) => "Borrowed",
+            HandleKind::OwnedOpaque(_) => "OwnedOpaque",
             HandleKind::Static(_) => "Static",
             HandleKind::CallbackData { .. } => "CallbackData",
             HandleKind::Pointer { .. } => "Pointer",
@@ -435,6 +437,26 @@ impl Handle {
         handle
     }
 
+    /// A handle over an opaque instance a call handed over in full, which JavaScript now owns.
+    /// Nothing here knows how to free the instance, so dropping the handle leaves it allocated;
+    /// only [`Handle::hand_over`] passes it on.
+    #[must_use]
+    pub fn owned_opaque(ptr: *mut c_void) -> Self {
+        HandleKind::OwnedOpaque(ptr).into()
+    }
+
+    /// Ends an owned opaque handle as a call takes its instance over, so every later use throws
+    /// instead of handing C an instance it no longer has. Any other handle is refused: an
+    /// instance C only lent is not JavaScript's to give away.
+    pub fn hand_over(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            matches!(self.inner.kind, HandleKind::OwnedOpaque(_)),
+            "Only a handle a call handed over in full can be passed on in full, not one it lent"
+        );
+        self.inner.released.set(true);
+        Ok(())
+    }
+
     #[must_use]
     pub fn owned_struct(ptr: *mut c_void) -> Self {
         Self::owned_struct_with_free_fn(ptr, None)
@@ -558,7 +580,9 @@ impl Handle {
             HandleKind::Struct { .. } | HandleKind::Borrowed(_) => "a native record".to_owned(),
             HandleKind::Static(_) => "a class structure".to_owned(),
             HandleKind::CallbackData { .. } => "callback user data".to_owned(),
-            HandleKind::Pointer { .. } => "a native pointer".to_owned(),
+            HandleKind::OwnedOpaque(_) | HandleKind::Pointer { .. } => {
+                "a native pointer".to_owned()
+            }
             HandleKind::Function { .. } => "a native function".to_owned(),
             HandleKind::Field { owner, .. } => format!("a field of {}", owner.description()),
         }
@@ -737,6 +761,7 @@ impl Handle {
             HandleKind::Fundamental(_) => HandleClass::Fundamental,
             HandleKind::Struct { .. } => HandleClass::Struct,
             HandleKind::Borrowed(_)
+            | HandleKind::OwnedOpaque(_)
             | HandleKind::Static(_)
             | HandleKind::Field { .. }
             | HandleKind::Pointer { .. }
@@ -895,6 +920,7 @@ impl Handle {
         match &self.inner.kind {
             HandleKind::Object { ptr, .. } | HandleKind::Struct { ptr, .. } => ptr.get(),
             HandleKind::Borrowed(ptr)
+            | HandleKind::OwnedOpaque(ptr)
             | HandleKind::Static(ptr)
             | HandleKind::Pointer { ptr, .. }
             | HandleKind::Function { ptr, .. }
@@ -921,6 +947,7 @@ impl Handle {
             HandleKind::Fundamental(_) => Fundamental::SIZE_HINT,
             HandleKind::Struct { .. } => STRUCT_SIZE_HINT,
             HandleKind::Borrowed(_)
+            | HandleKind::OwnedOpaque(_)
             | HandleKind::Static(_)
             | HandleKind::Field { .. }
             | HandleKind::Pointer { .. }

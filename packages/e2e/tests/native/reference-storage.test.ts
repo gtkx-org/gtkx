@@ -168,7 +168,7 @@ test("callback reference cells cannot change native storage after their invocati
         releaseWithCompletion: false,
     };
     const sort = nativeBind("qsort", [
-        { kind: "buffer" },
+        { kind: "buffer", ownership: "borrowed" },
         { kind: "biguint64", isDirectWord: false },
         { kind: "biguint64", isDirectWord: false },
         callback,

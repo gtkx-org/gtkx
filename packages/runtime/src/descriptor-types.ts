@@ -13,6 +13,8 @@ type OptionalMetadata<T, Keys extends keyof T> = Omit<T, Keys> & Partial<Pick<T,
 /** @inline */
 type BytesDescriptor = OptionalMetadata<Extract<NativeDescriptor, { kind: "bytes" }>, "hasOwnedStorage">;
 /** @inline */
+type BufferDescriptor = OptionalMetadata<Extract<NativeDescriptor, { kind: "buffer" }>, "ownership">;
+/** @inline */
 type ObjectDescriptor = Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: "object" }>, "isCallScoped">,
     "typeResolver"
@@ -70,6 +72,7 @@ type Descriptor =
           NativeDescriptor,
           {
               kind:
+                  | "buffer"
                   | "bytes"
                   | "object"
                   | "boxed"
@@ -88,6 +91,7 @@ type Descriptor =
     | { kind: "uint64" }
     | { kind: "bigint64" }
     | { kind: "biguint64" }
+    | BufferDescriptor
     | BytesDescriptor
     | (Omit<BytesDescriptor, "kind"> & { kind: "string" })
     | ObjectDescriptor

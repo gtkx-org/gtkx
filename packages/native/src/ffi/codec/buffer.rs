@@ -2,10 +2,33 @@ use super::prelude::*;
 use crate::handle::Handle;
 
 #[derive(Debug, Clone, Copy)]
-pub struct BufferCodec;
+pub struct BufferCodec {
+    /// Whether the instance a handle references changes hands with the call: a decoded one
+    /// becomes JavaScript's, and an encoded one must be JavaScript's and passes to the callee.
+    pub ownership: Ownership,
+}
+
+impl BufferCodec {
+    /// Passes the callee the instance an owned handle references and ends the handle, so passing
+    /// it again throws instead of handing C an instance it has already taken.
+    fn hand_over(value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+        match value.get_type()? {
+            ValueType::External => {
+                let pointer = value::opaque_ptr(value, "buffer")?;
+                value::read_handle(value)?.hand_over()?;
+                Ok(ffi::Stash::Ptr(pointer))
+            }
+            ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
+            other => bail_expected!(format!("a native handle or null, got {other:?}"), "buffer"),
+        }
+    }
+}
 
 impl Encoder for BufferCodec {
     fn encode(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+        if self.ownership.is_full() {
+            return Self::hand_over(value);
+        }
         if let Some(view) = value::TypedView::from_unknown(env, value)? {
             return Ok(ffi::Stash::Ptr(view.ptr()));
         }
@@ -22,6 +45,9 @@ impl Encoder for BufferCodec {
     }
 
     fn encode_owned(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+        if self.ownership.is_full() {
+            return Self::hand_over(value);
+        }
         match value::TypedView::from_unknown(env, value)? {
             Some(view) => Ok(ffi::Stash::Storage(owned_view_storage(&view))),
             None if value.get_type()? == ValueType::External => {
@@ -48,7 +74,7 @@ impl Decoder for BufferCodec {
                 env,
                 stash.as_ptr("pointer return")?,
                 "pointer return",
-                Ownership::Borrowed,
+                self.ownership,
             )
         }
     }
@@ -58,15 +84,17 @@ impl Decoder for BufferCodec {
         env: &'e Env,
         ptr: *mut c_void,
         _context: &str,
-        _transfer: Ownership,
+        transfer: Ownership,
     ) -> anyhow::Result<Unknown<'e>> {
         if ptr.is_null() {
             return Ok(value::js_null(env)?);
         }
-        Ok(value::handle_to_unknown(
-            env,
-            Handle::from_glib_borrow(ptr),
-        )?)
+        let handle = if transfer.is_full() {
+            Handle::owned_opaque(ptr)
+        } else {
+            Handle::from_glib_borrow(ptr)
+        };
+        Ok(value::handle_to_unknown(env, handle)?)
     }
 }
 

@@ -32,6 +32,7 @@ import {
     type ScalarDescriptorName,
     tArray,
     tBuffer,
+    tTransferredBuffer,
     tIndirect,
     tPointerValue,
     tBoxed,
@@ -469,7 +470,7 @@ const primitiveExpression = (category: PrimitiveCategory, ownership: Ownership, 
     }
 
     if (category === "pointer") {
-        return tBuffer;
+        return ownership === "full" ? tTransferredBuffer : tBuffer;
     }
 
     if (category === "gtype") {
