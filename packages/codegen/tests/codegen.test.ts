@@ -840,6 +840,28 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ lines: ["a", "", "b", null], empty: {} });
     });
 
+    it("returns byte arrays web APIs accept and takes a Uint8Array for a GLib.Bytes argument", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { File, MemoryInputStream } from "@gtkx/gi/gio";
+            const written = new TextEncoder().encode("hello");
+            const stream = MemoryInputStream.newFromBytes(written);
+            written.fill(0);
+            const read = stream.readBytes(5, null).getData() ?? new Uint8Array();
+            const [, contents] = File.newForPath("package.json").loadContents(null);
+            const digest = await crypto.subtle.digest("SHA-256", contents);
+            console.log(JSON.stringify({ text: await new Blob([read]).text(), digest: digest.byteLength }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ text: "hello", digest: 32 });
+    });
+
     it("omits asynchronous reads into caller-allocated buffers like GJS", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0"];

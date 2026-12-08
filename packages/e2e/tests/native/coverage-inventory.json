@@ -46,6 +46,7 @@
         "regress-records.test.ts",
         "runloop.test.ts",
         "scalar-abi.test.ts",
+        "shared-buffers.test.ts",
         "signals.test.ts",
         "strings.test.ts",
         "structs.test.ts",

@@ -32,6 +32,7 @@ import type { TypeId } from "../../gir/type-id.js";
 import { areClosuresInvoked } from "./closure-invocation.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
 import {
+    isBytesType,
     isClosureType,
     isCollectibleCallerOut,
     isFixedArrayCallerOut,
@@ -219,6 +220,8 @@ const requiresClosureAnnotation = (context: ModuleContext, fn: GirFunction, para
 const isValueRead = (parameter: GirParameter): boolean =>
     !isInoutParameter(parameter) && parameter.cType?.includes("const ") === true;
 
+const isBytesRead = (parameter: GirParameter): boolean => parameter.direction === "in";
+
 const parameterAnnotation = (
     context: ModuleContext,
     fn: GirFunction,
@@ -238,6 +241,7 @@ const parameterAnnotation = (
             ? renderParameterTsType(context, parameter.type, {
                   isNullable,
                   isValueWidened: isValueRead(parameter),
+                  isBytesWidened: isBytesRead(parameter),
                   canAcceptTypedArrayViews: parameter.transferOwnership === "none",
               })
             : renderTsType(context, parameter.type, isNullable);
@@ -986,6 +990,13 @@ const valueArgument = (context: ModuleContext, name: string, isNullable: boolean
     return `${helper}(${name})`;
 };
 
+const bytesArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
+    context.addRuntimeImport("getHandle");
+    const bytes = `getHandle(${name} instanceof Uint8Array ? ${context.qualify("GLib", "Bytes")}.new(${name}) : ${name})`;
+
+    return isNullable ? `${name} == null ? null : ${bytes}` : bytes;
+};
+
 const hashtableArgument = (
     context: ModuleContext,
     valueRef: TypeId,
@@ -1064,6 +1075,10 @@ const parameterCallExpression = (
 
     if (requiresClosureMarshal(context, fn, ref)) {
         return closureArgument(context, name, isNullable);
+    }
+
+    if (isBytesRead(parameter) && isBytesType(context, ref)) {
+        return bytesArgument(context, name, isNullable);
     }
 
     const marshalled = marshalledArgument({

@@ -850,7 +850,7 @@ const inlineArrayElementOffset = (options: InlineArrayAccessorOptions): string =
 
 const inlineArrayGetterBlock = (options: InlineArrayAccessorOptions): string => {
     const { context, jsName, readType, descriptor, resolution } = options;
-    const container = resolution.isTypedByteArray ? `new ${readType}(${String(resolution.count)})` : "[]";
+    const container = resolution.isTypedByteArray ? `new Uint8Array(${String(resolution.count)})` : "[]";
 
     const element = wrapReturnValue(context, {
         ref: resolution.element,

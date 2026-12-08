@@ -21,7 +21,7 @@ declare module "../gio.js" {
          * }
          * const text = new TextDecoder().decode(Buffer.concat(chunks));
          */
-        [Symbol.asyncIterator](): AsyncGenerator<Uint8Array, void, undefined>;
+        [Symbol.asyncIterator](): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined>;
     }
 
     interface FileEnumerator {
@@ -48,7 +48,7 @@ declare module "../gio.js" {
 
 InputStream.prototype[Symbol.asyncIterator] = async function* (
     this: InputStream,
-): AsyncGenerator<Uint8Array, void, undefined> {
+): AsyncGenerator<Uint8Array<ArrayBuffer>, void, undefined> {
     try {
         for (;;) {
             const chunk = (await this.readBytesAsync(CHUNK_SIZE, PRIORITY_DEFAULT)).getData() ?? new Uint8Array();

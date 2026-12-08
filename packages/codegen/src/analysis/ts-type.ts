@@ -14,7 +14,7 @@ import {
     type TypeId,
 } from "../gir/type-id.js";
 import { gtypeParamTsType, gtypeTsType } from "../store/gi/gtype-binding.js";
-import { isValueTypeName } from "../store/gi/param-marshal.js";
+import { isBytesTypeName, isValueTypeName } from "../store/gi/param-marshal.js";
 import { isByteSequence, primitiveCategoryThroughAliases, underlyingType } from "./type-shape.js";
 
 type ReferenceName = {
@@ -35,6 +35,7 @@ type TsTypeTarget = {
 type ModuleTypeOptions = {
     byteArrayType: string;
     isValueWidened: boolean;
+    isBytesWidened: boolean;
     isGtypeWidened: boolean;
     isInput: boolean;
     canAcceptTypedArrayViews: boolean;
@@ -43,6 +44,7 @@ type ModuleTypeOptions = {
 type ParameterTsTypeOptions = {
     isNullable?: boolean;
     isValueWidened?: boolean;
+    isBytesWidened?: boolean;
     canAcceptTypedArrayViews?: boolean;
 };
 
@@ -51,7 +53,7 @@ type RecordTypeTargetOptions = {
     canAcceptTypedArrayViews?: boolean;
 };
 
-const BYTE_ARRAY_TYPE = "Uint8Array";
+const BYTE_ARRAY_TYPE = "Uint8Array<ArrayBuffer>";
 const BYTE_ARRAY_INPUT_TYPE = "Uint8Array | Uint8ClampedArray | number[]";
 const TYPED_ARRAY_INPUT_TYPES: Partial<Record<PrimitiveCategory, string>> = {
     int8: "Int8Array",
@@ -250,6 +252,10 @@ const renderNamedModuleType = (
         return `${qualified} | JsValue`;
     }
 
+    if (options.isBytesWidened && isBytesTypeName(name)) {
+        return `${qualified} | Uint8Array`;
+    }
+
     if (options.isInput && isNativeInstanceType(context.library, resolved)) {
         return `${context.addRuntimeTypeImport("NativeInstance")}<${qualified}>`;
     }
@@ -282,6 +288,7 @@ const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullabl
     renderModuleType(context, ref, isNullable, {
         byteArrayType: BYTE_ARRAY_TYPE,
         isValueWidened: false,
+        isBytesWidened: false,
         isGtypeWidened: false,
         isInput: false,
         canAcceptTypedArrayViews: false,
@@ -304,11 +311,17 @@ const renderParameterTsType = (
     ref: TypeId | undefined,
     options: ParameterTsTypeOptions = {},
 ): string => {
-    const { isNullable = false, isValueWidened = true, canAcceptTypedArrayViews = true } = options;
+    const {
+        isNullable = false,
+        isValueWidened = true,
+        isBytesWidened = false,
+        canAcceptTypedArrayViews = true,
+    } = options;
 
     return renderModuleType(context, ref, isNullable, {
         byteArrayType: BYTE_ARRAY_INPUT_TYPE,
         isValueWidened,
+        isBytesWidened,
         isGtypeWidened: true,
         isInput: true,
         canAcceptTypedArrayViews,

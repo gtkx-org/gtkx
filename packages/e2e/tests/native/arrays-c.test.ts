@@ -304,7 +304,7 @@ test("fixed-size arrays reject wrong element counts", () => {
     expect(() => Regress.testArrayFixedSizeIntIn([1, 2, 3])).toThrow();
 });
 
-test("typed-array views reject mismatched kinds and shared buffers", () => {
+test("typed-array views reject mismatched kinds", () => {
     expect(() => {
         // @ts-expect-error an Int32Array does not match a uint8 array
         GIMarshallingTests.arrayUint8In(new Int32Array([97, 98, 99, 100]));
@@ -312,10 +312,5 @@ test("typed-array views reject mismatched kinds and shared buffers", () => {
     expect(() => {
         // @ts-expect-error a Uint8Array does not match a boolean array
         GIMarshallingTests.arrayBoolIn(new Uint8Array([1, 0, 1, 1]));
-    }).toThrow();
-    expect(() => {
-        const shared = new Uint8Array(new SharedArrayBuffer(4));
-        shared.set([97, 98, 99, 100]);
-        GIMarshallingTests.arrayUint8In(shared);
     }).toThrow();
 });

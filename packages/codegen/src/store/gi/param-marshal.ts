@@ -233,9 +233,18 @@ const isGObjectTypeNamed = (context: ModuleContext, ref: TypeId, typeName: strin
 const isClosureType = (context: ModuleContext, ref: TypeId): boolean => isGObjectTypeNamed(context, ref, "Closure");
 const isValueType = (context: ModuleContext, ref: TypeId): boolean => isGObjectTypeNamed(context, ref, "Value");
 const isValueTypeName = (name: TypeName): boolean => name.namespaceName === "GObject" && name.typeName === "Value";
+const isBytesTypeName = (name: TypeName): boolean => name.namespaceName === "GLib" && name.typeName === "Bytes";
+
+const isBytesType = (context: ModuleContext, ref: TypeId): boolean => {
+    const name = context.library.nameFor(ref);
+
+    return name !== undefined && isBytesTypeName(name);
+};
 
 export {
     isAllocatableCallerOut,
+    isBytesType,
+    isBytesTypeName,
     isClosureType,
     isValueType,
     isValueTypeName,

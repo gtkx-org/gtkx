@@ -172,7 +172,7 @@ GTKX keeps signed and unsigned 64-bit values as `bigint` to preserve their full 
 
 ## Generated return values
 
-Returned byte arrays are `Uint8Array`; byte inputs accept `Uint8Array`, `Uint8ClampedArray` or `number[]`. A returned `GObject.Value` is unpacked to its payload, typed as `unknown`. Inout records and boxed values are updated in place rather than repeated in the return value. [Async operations](#async-operations) covers what promisified operations resolve to.
+Returned byte arrays are copies typed `Uint8Array<ArrayBuffer>`, which web APIs such as `Blob` and `crypto.subtle` accept. Byte inputs accept `Uint8Array`, `Uint8ClampedArray` or `number[]`, and a `GLib.Bytes` parameter also accepts a `Uint8Array`, which the call copies into new bytes. A typed array input may be a view of a `SharedArrayBuffer`: a synchronous call reads and writes the shared memory while it runs, and an asynchronous call copies it first. A returned `GObject.Value` is unpacked to its payload, typed as `unknown`. Inout records and boxed values are updated in place rather than repeated in the return value. [Async operations](#async-operations) covers what promisified operations resolve to.
 
 ## Records passed to callbacks
 
