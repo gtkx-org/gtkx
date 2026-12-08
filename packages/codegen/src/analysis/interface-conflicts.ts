@@ -166,6 +166,34 @@ const protectedVfuncNames = (options: InterfaceConflictOptions): string[] => {
     return vfuncMemberNames(context, ifaceNamespace, iface).filter((key) => protectedKeys.has(key));
 };
 
+/**
+ * The interface's own methods that replace a method of the same name the class inherits, under
+ * `future.v3InterfaceMethodPrecedence`: those the class does not define itself and no interface it adopts
+ * earlier claims.
+ */
+const precedentInterfaceMethods = (options: InterfaceConflictOptions, claimed: ClaimedMembers): GirFunction[] => {
+    const { context, klass, iface } = options;
+
+    if (!context.library.future.v3InterfaceMethodPrecedence) {
+        return [];
+    }
+
+    const own = new Set(
+        klass.methods.filter((method) => isEmittableCallable(context, method)).map((method) => memberName(method.name)),
+    );
+
+    return iface.methods.filter((method) => {
+        const name = memberName(method.name);
+
+        return (
+            isEmittableCallable(context, method) &&
+            claimed.inherited.has(name) &&
+            !own.has(name) &&
+            !claimed.interfaces.has(name)
+        );
+    });
+};
+
 const interfaceConflicts = (options: InterfaceConflictOptions, claimed: ClaimedMembers): string[] => {
     const names = [...conflictingMemberNames(options, claimed), ...protectedVfuncNames(options)];
 
@@ -261,5 +289,6 @@ export {
     interfaceConflicts,
     omittedKeys,
     omittedTypeRef,
+    precedentInterfaceMethods,
     prerequisiteConflicts,
 };

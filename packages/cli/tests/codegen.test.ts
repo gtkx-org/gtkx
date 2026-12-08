@@ -249,6 +249,53 @@ describe("gtkx codegen", () => {
         }
     });
 
+    it("lets interface methods take inherited names and keeps null pointer arrays under their future flags", async () => {
+        using project = createProject({
+            codegen: true,
+            future: { v3InterfaceMethodPrecedence: true, v3NullArrayReturns: true },
+        });
+        project.write(
+            "tests/bindings.test.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { registerClass } from "@gtkx/runtime";
+            import { expect, test } from "vitest";
+            test("activates an action of a window's own group by its unprefixed name", () => {
+                const window = new Gtk.ApplicationWindow();
+                const action = new Gio.SimpleAction({ name: "save" });
+                let activations = 0;
+                action.on("activate", () => {
+                    activations += 1;
+                });
+                window.addAction(action);
+                window.activateAction("save", null);
+                expect(activations).toBe(1);
+            });
+            test("returns null for a nullable GPtrArray that C leaves NULL", () => {
+                class BareCertificateBase extends Gio.TlsCertificate {}
+                const BareCertificate = registerClass(BareCertificateBase, { typeName: "ExampleBareCertificate" });
+                expect(new BareCertificate().getDnsNames()).toBeNull();
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("compiles the components of an app and its workspace packages in tests, but not the test files", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

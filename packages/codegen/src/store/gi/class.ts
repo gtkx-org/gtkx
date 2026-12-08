@@ -19,6 +19,7 @@ import {
     interfaceConflicts,
     omittedKeys,
     omittedTypeRef,
+    precedentInterfaceMethods,
 } from "../../analysis/interface-conflicts.js";
 import { ancestorChain, getParentRef, type ResolvedAncestor } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
@@ -34,6 +35,7 @@ import {
     isEmittableCallable,
     renderClassInstanceMember,
     renderShadowingClassInstanceMember,
+    renderShadowingInstanceMethodSignature,
     renderStaticHead,
     staticMembers,
 } from "./callables.js";
@@ -63,6 +65,7 @@ type ImplementedRef = {
     isRegistered: boolean;
     conflicts: string[];
     signalMembers: string[];
+    precedentMethods: GirFunction[];
 };
 
 type MemberDeclarationsOptions = {
@@ -107,7 +110,14 @@ type MixinRegistrationOptions = {
     overrides: string[];
 };
 
+type InterfaceMerge = { typeRef: string; members: string[] };
+
 const SIGNAL_MEMBER_NAMES = ["connect", "disconnect", "emit", "off", "on", "once"];
+
+const overrideNames = (ref: ImplementedRef): string[] => [
+    ...ref.signalMembers,
+    ...ref.precedentMethods.map(methodExportName),
+];
 
 type ExtendsClauseOptions = {
     context: ModuleContext;
@@ -207,11 +217,13 @@ const appendInterfaceMerge = (
         return;
     }
 
-    const mergeRefs = implemented.map((ref) => interfaceMergeRef(context, klass, ref));
+    const merges = implemented.map((ref) => interfaceMerge(context, klass, ref));
+    const members = merges.flatMap((merge) => merge.members);
+    const body = members.length === 0 ? "{}" : `{\n${indentMembers(members)}\n}`;
 
     context.declare({
         name: className,
-        code: `export interface ${className} extends ${mergeRefs.join(", ")} {}`,
+        code: `export interface ${className} extends ${merges.map((merge) => merge.typeRef).join(", ")} ${body}`,
     });
 };
 
@@ -314,14 +326,14 @@ const appendInstallMixins = (context: ModuleContext, targetName: string, impleme
         targetName,
         runtimeName: "installInterfaces",
         refs: registered.map((ref) => ref.typeRef),
-        overrides: [...new Set(registered.flatMap((ref) => ref.signalMembers))],
+        overrides: [...new Set(registered.flatMap(overrideNames))],
     });
     appendMixinRegistration({
         context,
         targetName,
         runtimeName: "installMixins",
         refs: unregistered.map((ref) => ref.makerRef),
-        overrides: [...new Set(unregistered.flatMap((ref) => ref.signalMembers))],
+        overrides: [...new Set(unregistered.flatMap(overrideNames))],
     });
 };
 
@@ -394,7 +406,7 @@ const inheritedInterfaceKeys = (context: ModuleContext, klass: GirClass): Set<st
     return keys;
 };
 
-const interfaceMergeRef = (context: ModuleContext, klass: GirClass, ref: ImplementedRef): string => {
+const interfaceMerge = (context: ModuleContext, klass: GirClass, ref: ImplementedRef): InterfaceMerge => {
     const omissions = collectInterfaceMergeOmissions(context, klass, {
         klass: ref.interfaceKlass,
         namespaceName: ref.interfaceNamespace,
@@ -406,7 +418,13 @@ const interfaceMergeRef = (context: ModuleContext, klass: GirClass, ref: Impleme
         mergeOmissions.push("emit");
     }
 
-    return omittedTypeRef(ref.typeRef, mergeOmissions);
+    const scope = instanceScope(ref.interfaceKlass.name, ref.interfaceKlass);
+    const members = ref.precedentMethods
+        .filter((method) => mergeOmissions.includes(methodExportName(method)))
+        .map((method) => renderShadowingInstanceMethodSignature(context, method, scope))
+        .filter((member): member is string => member !== undefined);
+
+    return { typeRef: omittedTypeRef(ref.typeRef, mergeOmissions), members };
 };
 
 const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | undefined => {
@@ -434,6 +452,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
         hasNaturalClassChainMember(context, klass, member),
     );
     const conflicts = [...new Set([...interfaceConflicts(conflictOptions, options.claimed), ...classSignalMembers])];
+    const precedentMethods = precedentInterfaceMethods(conflictOptions, options.claimed);
     claimInterfaceMembers(conflictOptions, options.claimed);
 
     return {
@@ -446,6 +465,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
         signalMembers: naturalSignalMemberNames(context, resolved.value).filter(
             (member) => !hasNaturalClassChainMember(context, klass, member),
         ),
+        precedentMethods,
     };
 };
 

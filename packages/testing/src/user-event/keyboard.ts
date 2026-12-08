@@ -401,7 +401,7 @@ const hasMatchingAccel = (
 const didActivateDetailedAction = (window: Gtk.Window, detailedActionName: string): boolean => {
     const [isParsed, actionName, target] = Gio.Action.parseDetailedName(detailedActionName);
 
-    return isParsed && window.activateAction(actionName, target);
+    return isParsed && Gtk.Widget.prototype.activateAction.call(window, actionName, target);
 };
 
 const didDispatchAccelsOnWindow = (window: Gtk.Window, keyval: number, modifiers: number): boolean => {

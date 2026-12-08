@@ -392,6 +392,35 @@ type FutureOptions = {
      * `GObject.Value` itself, which stays valid only until the handler returns
      */
     v3SignalHandlerArguments?: boolean | undefined;
+    /**
+     * Whether a method of an interface that a class implements replaces the method of the same name the class
+     * inherits, as in GJS. `activateAction` on a `Gtk.ApplicationWindow` then calls `Gio.ActionGroup`'s, which
+     * activates an action of the window's own group by its unprefixed name and returns nothing, instead of
+     * `Gtk.Widget`'s, which takes prefixed names such as `win.save` and `app.quit` and returns whether it found the
+     * action. `realize` and `unrealize` on windows and popovers then call `Gtk.Native`'s, which only implementations
+     * of `Gtk.Native` should call. Call the inherited method through its class instead, as in
+     * `Gtk.Widget.prototype.activateAction.call(window, "win.save", null)`.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
+     * must set it alike.
+     *
+     * @defaultValue `false`: the inherited method keeps the name, so the interface's method cannot be called on such
+     * a class, as with `Gst.ChildProxy.getProperty` on a `Gst.Bin`
+     */
+    v3InterfaceMethodPrecedence?: boolean | undefined;
+    /**
+     * Whether a `GPtrArray`, `GArray` or `GByteArray` that a function returns, directly or through an out argument,
+     * is `null` when C gives NULL, as its `| null` type says and as GJS does. Only results the GIR marks nullable
+     * change: `Gio.TlsCertificate.getDnsNames` then returns `null` when the certificate cannot provide the names,
+     * which differs from an empty array of names.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
+     * must set it alike.
+     *
+     * @defaultValue `false`: such a result is an empty array when C gives NULL, or an empty `Uint8Array` for a
+     * `GByteArray`
+     */
+    v3NullArrayReturns?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -421,6 +450,8 @@ type ResolvedConfig = {
         v3CollectWrappers: boolean;
         v3UntouchedEnvironment: boolean;
         v3SignalHandlerArguments: boolean;
+        v3InterfaceMethodPrecedence: boolean;
+        v3NullArrayReturns: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -537,6 +568,8 @@ const futureSchema = z.strictObject({
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
     v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
+    v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
+    v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -690,6 +723,8 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
         v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
+        v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
+        v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

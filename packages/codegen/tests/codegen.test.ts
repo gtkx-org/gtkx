@@ -526,7 +526,9 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, jsx: undefined })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, userLazyElements: ["GtkLabel"] })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, girPath: [consumer, ...girPath] })).rejects.toThrow();
-        await expect(runCodegen({ ...sharedOptions, hasUnpackedSignalArguments: true })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3SignalHandlerArguments: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3InterfaceMethodPrecedence: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3NullArrayReturns: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -1440,7 +1442,7 @@ describe("generated bindings", () => {
     it.each([
         {
             mode: "the length of an array and the GValue itself by default",
-            hasUnpackedSignalArguments: false,
+            v3SignalHandlerArguments: false,
             handlers: `app.connect("open", (files: File[], nFiles: number, hint: string) => files.length === nFiles && hint !== "");
             // @ts-expect-error the handler receives the length of the files
             app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
@@ -1449,7 +1451,7 @@ describe("generated bindings", () => {
         },
         {
             mode: "arrays without their lengths and the values GValues hold when unpacked",
-            hasUnpackedSignalArguments: true,
+            v3SignalHandlerArguments: true,
             handlers: `app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
             // @ts-expect-error the handler receives no length
             app.connect("open", (files: File[], nFiles: number, hint: string) => files.length === nFiles && hint !== "");
@@ -1460,11 +1462,11 @@ describe("generated bindings", () => {
             };`,
             received: [["/tmp/notes.txt"], "view"],
         },
-    ])("types and passes signal handlers $mode", async ({ hasUnpackedSignalArguments, handlers, received }) => {
+    ])("types and passes signal handlers $mode", async ({ v3SignalHandlerArguments, handlers, received }) => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
-        await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, hasUnpackedSignalArguments });
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, future: { v3SignalHandlerArguments } });
         const consumer = `import { Application, ApplicationFlags, File } from "@gtkx/gi/gio";
             import type { Value } from "@gtkx/gi/gobject";
             import type { DropTarget } from "@gtkx/gi/gtk";
@@ -1488,6 +1490,75 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual([received]);
+    });
+
+    it.each([
+        {
+            mode: "to the inherited method by default",
+            v3InterfaceMethodPrecedence: false,
+            calls: `const value = new Value();
+            value.init(typeFromName("gchararray"));
+            bin.getProperty("name", value);
+            // @ts-expect-error Gst.Bin keeps the getProperty of GObject.Object
+            export const proxy: ChildProxy = bin;
+            console.log(JSON.stringify([value.getString()]));`,
+            printed: ["outer"],
+        },
+        {
+            mode: "to the interface under future.v3InterfaceMethodPrecedence",
+            v3InterfaceMethodPrecedence: true,
+            calls: `const proxy: ChildProxy = bin;
+            bin.setProperty("inner::max-size-buffers", 7);
+            // @ts-expect-error the getProperty of Gst.ChildProxy takes only the name
+            bin.getProperty("name", new Value());
+            console.log(JSON.stringify([proxy.getProperty("inner::max-size-buffers"), bin.getProperty("name")]));`,
+            printed: [7, "outer"],
+        },
+    ])("resolves clashing interface methods $mode", async ({ v3InterfaceMethodPrecedence, calls, printed }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath, gi, future: { v3InterfaceMethodPrecedence } });
+        const consumer = `import { typeFromName, Value } from "@gtkx/gi/gobject";
+            import { Bin, type ChildProxy, ElementFactory, init } from "@gtkx/gi/gst";
+            init();
+            const bin = new Bin({ name: "outer" });
+            const queue = ElementFactory.make("queue", "inner");
+            if (queue === null) throw new Error("GStreamer has no queue element");
+            bin.add(queue);
+            ${calls}`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(printed);
+    });
+
+    it.each([
+        { mode: "as empty arrays by default", v3NullArrayReturns: false, printed: [[], []] },
+        { mode: "as null under future.v3NullArrayReturns", v3NullArrayReturns: true, printed: [null, null] },
+    ])("returns nullable pointer arrays that C leaves NULL $mode", async ({ v3NullArrayReturns, printed }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3NullArrayReturns } });
+        const consumer = `import { TlsCertificate } from "@gtkx/gi/gio";
+            import { registerClass } from "@gtkx/runtime";
+            class BareCertificateBase extends TlsCertificate {}
+            const BareCertificate = registerClass(BareCertificateBase, { typeName: "ConsumerBareCertificate" });
+            const certificate = new BareCertificate();
+            console.log(JSON.stringify([certificate.getDnsNames(), certificate.getIpAddresses()]));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(printed);
     });
 
     it("adds and removes tables of action entries on every action map like GJS", async () => {

@@ -361,7 +361,14 @@ const collectInheritedMethods = (context: ModuleContext, klass: GirClass): Inher
 
     forEachAncestor(context, klass, (ancestor, interfaces) => {
         absorbInheritedMethods(context, ancestor.klass, accumulator);
-        inheritedInterfaces.push(interfaces);
+
+        if (context.library.future.v3InterfaceMethodPrecedence) {
+            for (const iface of interfaces) {
+                absorbInheritedMethods(context, iface.klass, accumulator);
+            }
+        } else {
+            inheritedInterfaces.push(interfaces);
+        }
     });
 
     for (const interfaces of inheritedInterfaces.toReversed()) {
