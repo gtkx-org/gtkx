@@ -13,6 +13,7 @@ import {
 } from "@gtkx/native";
 import * as Gio from "@gtkx/gi/gio";
 import { getHandle, read, t } from "@gtkx/runtime";
+import { readPointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
@@ -188,10 +189,10 @@ test("callback reference cells cannot change native storage after their invocati
             return 0;
         },
     ]);
-    expect([read(source, t.string(), 0), read(source, t.string(), 8)]).toEqual([null, null]);
+    expect([readPointerField(source, t.string(), 0), readPointerField(source, t.string(), 8)]).toEqual([null, null]);
     if (held.cell === undefined) throw new Error("The comparator did not receive reference storage");
     held.cell.value = encoder.encode("after return");
-    expect([read(source, t.string(), 0), read(source, t.string(), 8)]).toEqual([null, null]);
+    expect([readPointerField(source, t.string(), 0), readPointerField(source, t.string(), 8)]).toEqual([null, null]);
 });
 
 test("failed public output conversion releases later owned reference outputs", async () => {
@@ -342,6 +343,7 @@ test("asynchronous reference storage owns typed seeds until completion", async (
     const pointer: Descriptor = {
         kind: "struct",
         ownership: "borrowed",
+        size: 8,
         isCallerAllocated: false,
         isInline: false,
         isValueSafe: false,
@@ -382,7 +384,7 @@ test("asynchronous reference storage owns typed seeds until completion", async (
             0,
             100,
             (slot: ExternalObject<Handle>) => {
-                const data = read(slot, t.struct(), 0) as ExternalObject<Handle>;
+                const data = readPointerField(slot, t.struct("borrowed", { size: 3 }), 0) as ExternalObject<Handle>;
                 resolve([read(data, t.uint8, 0), read(data, t.uint8, 1), read(data, t.uint8, 2)] as number[]);
                 return 0;
             },

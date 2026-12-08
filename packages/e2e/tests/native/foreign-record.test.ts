@@ -45,6 +45,7 @@ const borrowedCopy = (
         isCallerAllocated: false,
         isInline: false,
         isValueSafe: false,
+        size: 24,
         freeResolver: release,
         copyConverter,
     };

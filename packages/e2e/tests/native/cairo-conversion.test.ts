@@ -30,6 +30,7 @@ const path = t.struct("borrowed", {
     sharedLibrary: library,
     freeFnName: "cairo_path_destroy",
     copyStrategy: "cairo-path",
+    size: 24,
 });
 const copy = t.bind("libc.so.6", "memmove", [t.buffer, t.buffer, t.biguint64], path);
 const ownerCounts = (): unknown[] => [activeOwners(0), activeOwners(1), activeOwners(2)];

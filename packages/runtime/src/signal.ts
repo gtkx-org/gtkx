@@ -1,4 +1,11 @@
-import { addWrapperHandler, alloc, emitSignal as gSignalEmitv, type ExternalObject, type Handle } from "./native.js";
+import {
+    addWrapperHandler,
+    alloc,
+    emitSignal as gSignalEmitv,
+    type ExternalObject,
+    type Handle,
+    readCountedArray,
+} from "./native.js";
 import { type AnyClass, toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import { type Arg, isCallerAllocatedArg, isInoutArg, isOutputArg } from "./arg.js";
@@ -11,7 +18,6 @@ import {
     bufferT,
     boxedT,
     type CallbackDescriptor,
-    fixedArrayT,
     objectT,
     refT,
     sizedArrayT,
@@ -135,8 +141,8 @@ const signalTypes = (signalId: number): { paramTypes: bigint[]; returnType: bigi
     signalTypesCache.getOrInsertComputed(signalId, () => {
         const query = alloc(56);
         gSignalQuery(signalId, query);
-        const count = read(query, uint32T, 40) as number;
-        const paramTypes = read(query, fixedArrayT(biguint64T, count), 48) as bigint[];
+        const { length, data } = readCountedArray(query, 48, 40, 8);
+        const paramTypes = Array.from({ length }, (_, index) => read(data, biguint64T, index * 8) as bigint);
         const returnType = read(query, biguint64T, 32) as bigint;
         return { paramTypes: paramTypes.map((type) => type & ~1n), returnType: returnType & ~1n };
     });

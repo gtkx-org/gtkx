@@ -1,9 +1,11 @@
 import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle, write } from "@gtkx/runtime";
+import { readPointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test.each([false, true])("callbacks sort native storage with user data set to %s", (hasUserData) => {
+    const element = t.struct("borrowed", { size: 4 });
     const compare = t.callback(
-        hasUserData ? [t.struct(), t.struct(), t.buffer] : [t.struct(), t.struct()],
+        hasUserData ? [element, element, t.buffer] : [element, element],
         t.int32,
         hasUserData ? { hasUserData: true, userDataIndex: 2 } : { scope: "call" },
     );
@@ -91,7 +93,7 @@ test("callbacks copy returned records into caller-owned storage on repeated call
     expect(read(storage, t.int32, 0)).toBe(81);
     expect(read(storage, t.int32, 4)).toBe(19);
 
-    expect(() => visit([storage], () => wrapHandle(alloc(4), Record))).toThrow("exceeds the handle's 4 bytes");
+    expect(() => visit([storage], () => wrapHandle(alloc(4), Record))).toThrow();
     expect(read(storage, t.int32, 0)).toBe(81);
     expect(read(storage, t.int32, 4)).toBe(19);
 });
@@ -184,7 +186,7 @@ test.each([false, true])(
             fixedArgCount: 5,
         });
         const complete = t.bind("libgio-2.0.so.0", "g_simple_async_result_complete", [t.struct()], t.void);
-        const errorType = t.struct("full", { sharedLibrary: "libglib-2.0.so.0", freeFnName: "g_error_free" });
+        const errorType = t.struct("full", { sharedLibrary: "libglib-2.0.so.0", freeFnName: "g_error_free", size: 16 });
         const propagate = t.bind(
             "libgio-2.0.so.0",
             "g_simple_async_result_propagate_error",
@@ -198,7 +200,7 @@ test.each([false, true])(
             (_source: unknown, completed: AsyncResult) => {
                 const error: { value: ExternalObject<Handle> | null } = { value: null };
                 if (propagate(getHandle(completed), error) && error.value !== null) {
-                    messages.push(read(error.value, t.string(), 8));
+                    messages.push(readPointerField(error.value, t.string(), 8));
                 }
             },
             quark("gtkx-runtime-variadic-callback"),

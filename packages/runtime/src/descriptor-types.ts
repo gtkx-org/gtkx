@@ -42,7 +42,7 @@ interface StructDescriptor extends RecordDescriptor<"struct"> {
 /** @inline */
 type FundamentalDescriptor = Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: "fundamental" }>, InstanceDefaults>,
-    "refResolver" | "unrefResolver" | "unrefLabel"
+    "refResolver" | "unrefResolver" | "unrefLabel" | "typeResolver"
 > & {
     sharedLibrary: string;
     refFnName: string;

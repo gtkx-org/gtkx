@@ -4,6 +4,7 @@ type WrapperClassRegistration = {
     className: string;
     gtypeExpr?: string | undefined;
     vfuncs?: string | undefined;
+    descriptor?: string | undefined;
 };
 
 type InterfaceRegistration = {
@@ -14,14 +15,15 @@ type InterfaceRegistration = {
 };
 
 const appendWrapperClassRegistration = (context: ModuleContext, registration: WrapperClassRegistration): void => {
-    const { className, gtypeExpr, vfuncs } = registration;
+    const { className, gtypeExpr, vfuncs, descriptor } = registration;
+    const layout = vfuncs ?? descriptor;
 
     if (gtypeExpr === undefined) {
         return;
     }
 
     context.addRuntimeImport("registerWrapperClass");
-    const args = vfuncs === undefined ? gtypeExpr : `${gtypeExpr}, ${vfuncs}`;
+    const args = layout === undefined ? gtypeExpr : `${gtypeExpr}, ${layout}`;
     context.collectRegistration(`registerWrapperClass(${className}, ${args});`);
 };
 

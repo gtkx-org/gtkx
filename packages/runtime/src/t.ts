@@ -87,9 +87,9 @@ type T = {
     callback: typeof helpers.callbackT;
     /** Binds a native function with argument directions, errors, and packed outputs. */
     fn: typeof fn;
-    /** Binds a struct field at a fixed offset. */
+    /** Binds a number, boolean, enum or pointer-free inline record field at a fixed offset. */
     field: typeof field;
-    /** Binds a struct field whose offset is supplied per access. */
+    /** Binds a number, boolean, enum or pointer-free inline record field whose offset is supplied per access. */
     fieldAt: typeof fieldAt;
 };
 

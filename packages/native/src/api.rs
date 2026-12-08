@@ -101,6 +101,17 @@ pub(crate) fn handle_memory_ptr(handle: &Handle, label: &str) -> napi::Result<*m
     Ok(ptr)
 }
 
+/// The bytes a field of `codec` occupies, rejecting a field stored inline whose size its descriptor
+/// does not declare, since nothing then bounds the memory the field spans.
+pub(crate) fn field_size(codec: &crate::ffi::codec::Codec, label: &str) -> napi::Result<usize> {
+    codec.field_size().ok_or_else(|| {
+        napi::Error::new(
+            napi::Status::InvalidArg,
+            format!("{label}: the descriptor of a field stored inline must declare its size"),
+        )
+    })
+}
+
 pub(crate) fn handle_memory_range(
     handle: &Handle,
     offset: usize,

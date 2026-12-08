@@ -34,7 +34,7 @@ export {
     registeredElementProperties,
     registeredElementSignals,
 } from "./element-metadata.js";
-export { fixedArrayEntries } from "./field.js";
+export { fixedArrayEntries, readPointerField, writePointerField } from "./field.js";
 export { markSyntheticSignalMembers };
 export { constructFitted, getObjectProperty, getProperty, registerConstructFactory, setProperty } from "./object.js";
 export { getParamSpecFlags, getParamSpecOwnerType, getParamSpecValueType } from "./param-spec.js";
@@ -94,5 +94,11 @@ export {
 export { initializeWrapper } from "./wrapper-brand.js";
 export { onTerminationSignal } from "./exit-hook.js";
 export { keepAlive } from "./keep-alive.js";
-export { deferFinalization, releaseHandle, reportExternalMemory, setWrapperBorrow } from "./native.js";
+export {
+    deferFinalization,
+    readCountedArray,
+    releaseHandle,
+    reportExternalMemory,
+    setWrapperBorrow,
+} from "./native.js";
 export { resolveFunction } from "./native-bindings.js";
