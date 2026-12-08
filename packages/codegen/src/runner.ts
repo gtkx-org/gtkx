@@ -182,7 +182,7 @@ const jsxUserOptions = (options: CodegenRunnerOptions) => ({
 
 const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library): GiStoreResult => {
     const { gi, libraries, girPath } = options;
-    const giInputs = { girFiles: [] as string[], libraries, girPath, storeVersion: gi.version };
+    const giInputs = { girFiles: [], typelibFiles: [], libraries, girPath, storeVersion: gi.version };
     const isRegenerated = options.isForced === true || !isGiStoreFresh(gi.storeDir, giInputs);
 
     if (!isRegenerated) {

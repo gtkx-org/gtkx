@@ -35,7 +35,7 @@ const addEnvironment = (variables: string[], prefixes: string[]): void => {
     add(names.map((name) => [name, process.env[name]]));
 };
 
-const addGirDirectory = (path: string): void => {
+const addDirectory = (path: string, extension: string): void => {
     add(path);
 
     if (!existsSync(path)) {
@@ -43,7 +43,7 @@ const addGirDirectory = (path: string): void => {
     }
 
     const names = readdirSync(path)
-        .filter((entry) => entry.endsWith(".gir"))
+        .filter((entry) => entry.endsWith(extension))
         .toSorted(compare);
 
     for (const name of names) {
@@ -82,6 +82,7 @@ const addRuntime = (): void => {
     addLibrary("webkitgtk-6.0", "libwebkitgtk-6.0.so.4");
     const pkgConfigGirPath = query("pkg-config", ["--variable=girdir", "gobject-introspection-1.0"]);
     const pkgConfigLibPath = query("pkg-config", ["--variable=libdir", "gobject-introspection-1.0"]);
+    const pkgConfigTypelibPath = query("pkg-config", ["--variable=typelibdir", "gobject-introspection-1.0"]);
     const paths = [
         ...(process.env.GTKX_GIR_PATH ?? "").split(":"),
         "/usr/share/gir-1.0",
@@ -90,9 +91,24 @@ const addRuntime = (): void => {
     ];
 
     const directories = new Set(paths.filter(Boolean).map((entry) => resolve(process.cwd(), entry)));
+    const typelibDirectories = new Set(
+        [
+            ...directories,
+            ...(process.env.GI_TYPELIB_PATH ?? "").split(":"),
+            pkgConfigTypelibPath,
+            "/usr/lib64/girepository-1.0",
+            "/usr/lib/girepository-1.0",
+        ]
+            .filter(Boolean)
+            .map((entry) => resolve(process.cwd(), entry)),
+    );
 
     for (const path of directories) {
-        addGirDirectory(path);
+        addDirectory(path, ".gir");
+    }
+
+    for (const path of typelibDirectories) {
+        addDirectory(path, ".typelib");
     }
 };
 

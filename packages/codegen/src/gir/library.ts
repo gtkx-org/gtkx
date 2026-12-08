@@ -72,6 +72,7 @@ class Library {
     private nsIdByName: Map<string, number> = new Map();
     private typeTables: TypeTable[] = [];
     private girFilesValue: string[] = [];
+    private typelibFilesValue: string[] = [];
     private typelibPath: string[] | undefined;
 
     constructor() {
@@ -98,12 +99,17 @@ class Library {
 
     private registerNamespace(header: NamespaceHeader, identifier: string): GirNamespace {
         const nsId = this.ensureNsId(header.name);
-        const library = resolveNamespaceLibrary(
+        const { typelibFile, ...library } = resolveNamespaceLibrary(
             identifier,
             header.girFile,
             header.sharedLibrary,
             () => (this.typelibPath ??= resolveTypelibPath()),
         );
+
+        if (typelibFile !== undefined) {
+            this.typelibFilesValue.push(typelibFile);
+        }
+
         const shell = createNamespaceShell(header, nsId, library);
         this.namespaceById[nsId] = shell;
         this.namespacesByName.set(header.name, shell);
@@ -308,6 +314,11 @@ class Library {
 
     public get girFiles(): string[] {
         return this.girFilesValue;
+    }
+
+    /** The typelibs read for the shared library of a namespace whose GIR names none. */
+    public get typelibFiles(): string[] {
+        return this.typelibFilesValue;
     }
 
     typeFor(tid: TypeId): GirType | undefined {

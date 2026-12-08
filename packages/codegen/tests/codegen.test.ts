@@ -1852,6 +1852,23 @@ describe("generated bindings", () => {
         });
     });
 
+    it("regenerates bindings when the typelib that names their shared library changes", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        const typelibDirectory = join(directory.path, "lib/girepository-1.0");
+        compileTypelib(gir, typelibDirectory, "libgio-2.0.so.0");
+        const { gi } = resolveStore(directory.path);
+        const options = { libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi };
+        await runCodegen(options);
+        expect(await runCodegen(options)).toMatchObject({ isRegenerated: false });
+
+        compileTypelib(gir, typelibDirectory, "libgio-2.0.so.0,libglib-2.0.so.0");
+        expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
+        expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
+            "Unbound-1.0": ["libgio-2.0.so.0", "libglib-2.0.so.0"],
+        });
+    });
+
     it("prefers the shared library a GIR names over the one its typelib names", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path, 'shared-library="libgio-2.0.so.0"');

@@ -346,8 +346,9 @@ const outDirRefusal = (outDir: string, reason: string): Error =>
             "empty directory or at one gtkx generated, or remove it yourself first.",
     );
 
-const giInputs = (options: DocsOptions, girFiles: string[]): GiInputs => ({
+const giInputs = (options: DocsOptions, girFiles: string[], typelibFiles: string[]): GiInputs => ({
     girFiles,
+    typelibFiles,
     libraries: options.libraries,
     girPath: options.girPath,
     storeVersion: undefined,
@@ -401,7 +402,7 @@ const cachedDocsResult = (
         return undefined;
     }
 
-    if (!isDocsOutputFresh(options.outDir, giInputs(options, []), input)) {
+    if (!isDocsOutputFresh(options.outDir, giInputs(options, [], []), input)) {
         return undefined;
     }
 
@@ -447,7 +448,8 @@ const writeDocs = (options: DocsOptions): DocsResult => {
         props: input.props,
         resolveFrom: input.resolveFrom,
         declarationDir:
-            options.declarationDir ?? freshDeclarationDir(input.resolveFrom, giInputs(options, library.girFiles)),
+            options.declarationDir ??
+            freshDeclarationDir(input.resolveFrom, giInputs(options, library.girFiles, library.typelibFiles)),
     });
     const { pages, namespaces } = generatePages({
         options,
@@ -462,7 +464,11 @@ const writeDocs = (options: DocsOptions): DocsResult => {
     const manifest: DocsManifest = { generator: MANIFEST_GENERATOR, namespaces };
     writeFileSync(manifestPath, JSON.stringify(manifest));
     writePages(options.outDir, pages);
-    const fingerprint = computeDocsFingerprint(giInputs(options, library.girFiles), input, props.dependencies);
+    const fingerprint = computeDocsFingerprint(
+        giInputs(options, library.girFiles, library.typelibFiles),
+        input,
+        props.dependencies,
+    );
     writeFileSync(join(options.outDir, FINGERPRINT_FILENAME), JSON.stringify(fingerprint));
 
     return { isRegenerated: true, namespaces };

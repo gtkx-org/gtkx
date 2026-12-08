@@ -3,7 +3,7 @@ import { endianness } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { GirNamespace } from "./namespace.js";
 
-type NamespaceLibrary = Pick<GirNamespace, "sharedLibrary" | "searchedTypelibs">;
+type NamespaceLibrary = Pick<GirNamespace, "sharedLibrary" | "searchedTypelibs"> & { typelibFile: string | undefined };
 
 const TYPELIB_MAGIC = "GOBJ\nMETADATA\r\n\x1a";
 const TYPELIB_MAJOR_VERSION = 4;
@@ -81,9 +81,18 @@ const typelibCandidates = (identifier: string, girFile: string, typelibPath: str
 };
 
 /**
+ * Finds the typelib of a namespace beside its GIR, then in the typelib directory of the GIR's installation prefix,
+ * then on the typelib path.
+ *
+ * @returns The typelib's path, or undefined when none exists.
+ */
+const locateTypelib = (identifier: string, girFile: string, typelibPath: string[]): string | undefined =>
+    typelibCandidates(identifier, girFile, typelibPath).find(existsSync);
+
+/**
  * Settles where a namespace's bindings load its functions from: the `shared-library` attribute of its GIR, or, when
- * the GIR has none, the list its typelib records, as GJS reads it. The typelib is looked up beside the GIR, then in
- * the typelib directory of the GIR's installation prefix, then on the typelib path.
+ * the GIR has none, the list its typelib records, as GJS reads it. The typelib is found as `locateTypelib` finds it,
+ * and its path is returned with the library.
  *
  * @param identifier GIR identifier of the namespace, such as `AstalBluetooth-0.1`.
  * @param girFile Path of the GIR file the namespace was read from.
@@ -98,15 +107,15 @@ const resolveNamespaceLibrary = (
     typelibPath: () => string[],
 ): NamespaceLibrary => {
     if (attribute !== undefined) {
-        return { sharedLibrary: attribute, searchedTypelibs: undefined };
+        return { sharedLibrary: attribute, searchedTypelibs: undefined, typelibFile: undefined };
     }
 
     const candidates = typelibCandidates(identifier, girFile, typelibPath());
-    const typelib = candidates.find(existsSync);
+    const typelibFile = candidates.find(existsSync);
 
-    return typelib === undefined
-        ? { sharedLibrary: undefined, searchedTypelibs: candidates }
-        : { sharedLibrary: readTypelibSharedLibrary(typelib), searchedTypelibs: undefined };
+    return typelibFile === undefined
+        ? { sharedLibrary: undefined, searchedTypelibs: candidates, typelibFile }
+        : { sharedLibrary: readTypelibSharedLibrary(typelibFile), searchedTypelibs: undefined, typelibFile };
 };
 
-export { resolveNamespaceLibrary };
+export { locateTypelib, resolveNamespaceLibrary };

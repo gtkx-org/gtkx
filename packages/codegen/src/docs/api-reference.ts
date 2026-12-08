@@ -504,6 +504,7 @@ class ApiReference {
             libraries: options.libraries,
             girPath: options.girPath,
             girFiles: this.library.girFiles,
+            typelibFiles: this.library.typelibFiles,
             storeVersion: undefined,
         };
         this.giFingerprint = computeGiFingerprint(this.giInputs);
@@ -833,7 +834,7 @@ class ApiReference {
     }
 
     get inputFiles(): string[] {
-        return [...this.library.girFiles, ...this.propsCatalog.dependencies.files];
+        return [...this.library.girFiles, ...this.library.typelibFiles, ...this.propsCatalog.dependencies.files];
     }
 
     hasFreshInputs(): boolean {
