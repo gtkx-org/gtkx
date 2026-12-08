@@ -6,7 +6,7 @@ Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report conduct concerns to eug
 
 ## Choose what to work on
 
-We fix open issues ourselves unless one is labelled [`help wanted`](https://github.com/gtkx-org/gtkx/labels/help%20wanted). A pull request for any other issue will be closed without review. If you would like to take an issue that lacks the label, please ask on it before you start.
+We fix open issues ourselves unless one is labelled [`help wanted`](https://github.com/gtkx-org/gtkx/labels/help%20wanted). A pull request that links no issue, or links one without the label, will be closed without review. If you would like to take an issue that lacks the label, please ask on it before you start, and open an issue first for a change that has none.
 
 Please run what you submit. Before you open a pull request, build the change and see it work: run every code sample a documentation change adds, and the tests a code change touches. This applies however the change was written, AI tools included, and we will close a pull request whose author has not run it.
 
