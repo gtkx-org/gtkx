@@ -1,4 +1,5 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import {
     bindFunction,
@@ -23,6 +24,7 @@ import {
     wrapHandle,
     write,
 } from "@gtkx/runtime";
+import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
 import { assert, expect, test } from "vitest";
 
 const glib = "libglib-2.0.so.0";
@@ -39,17 +41,28 @@ const refuses = (action: () => unknown): boolean => {
 };
 
 const rewriteLastByte = (handle: ExternalObject<Handle>, size: number): void => {
-    write(handle, t.uint8, size - 1, read(handle, t.uint8, size - 1));
+    writePointerField(handle, t.uint8, size - 1, readPointerField(handle, t.uint8, size - 1));
 };
 
 const boundsOutcomes = (handle: ExternalObject<Handle>, size: number): boolean[] => {
     rewriteLastByte(handle, size);
 
     return [
-        refuses(() => read(handle, t.uint8, size)),
-        refuses(() => write(handle, t.uint8, size, 0)),
-        refuses(() => read(handle, t.uint32, size - 3)),
-        refuses(() => write(handle, t.uint32, size - 3, 0)),
+        refuses(() => readPointerField(handle, t.uint8, size)),
+        refuses(() => writePointerField(handle, t.uint8, size, 0)),
+        refuses(() => readPointerField(handle, t.uint32, size - 3)),
+        refuses(() => writePointerField(handle, t.uint32, size - 3, 0)),
+    ];
+};
+
+const valueAccessOutcomes = (handle: ExternalObject<Handle>): boolean[] => {
+    const current = readPointerField(handle, t.uint8, 0);
+
+    return [
+        refuses(() => read(handle, t.uint8, 0)),
+        refuses(() => write(handle, t.uint8, 0, current)),
+        refuses(() => t.field(t.uint8, 0).read(handle)),
+        refuses(() => t.fieldAt(t.uint8).write(handle, 0, current)),
     ];
 };
 
@@ -60,6 +73,34 @@ test("an allocated record is read and written up to its last byte and no further
     expect(read(record, t.uint32, 12)).toBe(7);
     expect(boundsOutcomes(record, 16)).toEqual([true, true, true, true]);
     expect(read(record, t.uint32, 12)).toBe(7);
+});
+
+test("read, write and fields refuse memory that may hold a pointer or a GType", () => {
+    const outcomes: boolean[][] = [];
+    const iface = GObject.typeDefaultInterfaceRef(typeFromName("GListModel"));
+
+    try {
+        outcomes.push(
+            valueAccessOutcomes(getHandle(new GObject.Value())),
+            valueAccessOutcomes(getHandle(GIMarshallingTests.BoxedStruct.returnv())),
+            valueAccessOutcomes(getHandle(iface)),
+            valueAccessOutcomes(getTypeClass(typeFromName("GEnum"))),
+        );
+        GIMarshallingTests.callbackOwnedBoxed((box) => {
+            outcomes.push(valueAccessOutcomes(getHandle(box)));
+        });
+    } finally {
+        GObject.typeDefaultInterfaceUnref(iface);
+    }
+
+    expect(outcomes).toEqual(Array.from({ length: 5 }, () => [true, true, true, true]));
+});
+
+test("read and write reach a record from C whose layout holds plain values only", () => {
+    const record = getHandle(GIMarshallingTests.SimpleStruct.returnv());
+
+    write(record, t.int8, 8, -5);
+    expect(read(record, t.int8, 8)).toBe(-5);
 });
 
 test("a record returned from C is bounded by its layout size", () => {
@@ -90,21 +131,21 @@ test("a boxed value converted from a GValue is bounded by its record size, or re
     const bytes = fromValue(toValueHandle(GIMarshallingTests.gbytesFullReturn())) as object;
 
     expect(boundsOutcomes(getHandle(boxed), 24)).toEqual([true, true, true, true]);
-    expect(() => read(getHandle(bytes), t.uint8, 0)).toThrow();
+    expect(() => readPointerField(getHandle(bytes), t.uint8, 0)).toThrow();
 });
 
 test("a boxed value with no known layout refuses field access", () => {
     const bytes = getHandle(GIMarshallingTests.gbytesFullReturn());
 
-    expect(() => read(bytes, t.uint8, 0)).toThrow();
-    expect(() => write(bytes, t.uint8, 0, 0)).toThrow();
+    expect(() => readPointerField(bytes, t.uint8, 0)).toThrow();
+    expect(() => writePointerField(bytes, t.uint8, 0, 0)).toThrow();
 });
 
 test("a GObject instance refuses field access", () => {
     const object = getHandle(new GIMarshallingTests.Object({ int: 42 }));
 
-    expect(() => read(object, t.int32, 0)).toThrow();
-    expect(() => write(object, t.int32, 0, 0)).toThrow();
+    expect(() => readPointerField(object, t.int32, 0)).toThrow();
+    expect(() => writePointerField(object, t.int32, 0, 0)).toThrow();
 });
 
 test("a pointer the buffer codec decodes refuses field access", () => {
@@ -113,8 +154,8 @@ test("a pointer the buffer codec decodes refuses field access", () => {
     const copy = duplicate("bounded") as ExternalObject<Handle>;
 
     try {
-        expect(() => read(copy, t.uint8, 0)).toThrow();
-        expect(() => write(copy, t.uint8, 0, 0)).toThrow();
+        expect(() => readPointerField(copy, t.uint8, 0)).toThrow();
+        expect(() => writePointerField(copy, t.uint8, 0, 0)).toThrow();
     } finally {
         free(copy);
     }
@@ -145,8 +186,8 @@ test("the user data of a callback a C caller passes refuses field access", () =>
         ({ userData }: DecodedCallback) => {
             if (userData !== null) {
                 outcomes.push(
-                    refuses(() => read(userData, t.int32, 0)),
-                    refuses(() => write(userData, t.int32, 0, 0)),
+                    refuses(() => readPointerField(userData, t.int32, 0)),
+                    refuses(() => writePointerField(userData, t.int32, 0, 0)),
                 );
             }
         },

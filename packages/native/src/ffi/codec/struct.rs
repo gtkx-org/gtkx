@@ -154,7 +154,7 @@ impl StructCodec {
             self.borrow_or_copy(ptr)?
         };
 
-        Ok(handle.with_declared_bytes(self.size))
+        Ok(handle.with_declared_layout(self.size, self.value_safe))
     }
 
     fn write_inline(
@@ -224,7 +224,7 @@ impl Decoder for StructCodec {
         let handle = if self.caller_allocated {
             Self::ensure_lent(transfer, CALLER_ALLOCATED_LENT_ONLY)?;
 
-            Handle::from_glib_borrow(ptr).with_declared_bytes(self.size)
+            Handle::from_glib_borrow(ptr).with_declared_layout(self.size, self.value_safe)
         } else {
             self.acquire(ptr, transfer)?
         };
@@ -244,7 +244,7 @@ impl Decoder for StructCodec {
         self.decode_non_null(env, ptr, |ptr| {
             Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr).with_declared_bytes(self.size),
+                Handle::from_glib_borrow(ptr).with_declared_layout(self.size, self.value_safe),
             )?)
         })
     }

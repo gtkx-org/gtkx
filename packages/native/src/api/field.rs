@@ -7,7 +7,7 @@ use napi_derive::napi;
 use crate::api::descriptor::CompiledDescriptor;
 use crate::api::read::read_field_at;
 use crate::api::write::write_field_at;
-use crate::api::{byte_count_from_f64, handle_memory_range};
+use crate::api::{byte_count_from_f64, handle_memory_range, native_result};
 use crate::handle::{Handle, LeaseScope};
 
 /// Reads and decodes the field described by `descriptor`, sitting `offset` bytes
@@ -40,6 +40,36 @@ pub fn write_field<'env>(
     let offset = byte_count_from_f64(offset, "field write: offset")?;
 
     write_field_at(env, handle, descriptor, offset, value)
+}
+
+/// Reads a field like [`read_field`], from memory that holds plain values only: a block `alloc`
+/// made without a type, a record whose descriptor marks its layout value-safe, or an inline field
+/// of such a layout. Any other handle is refused, since its memory may hold a pointer or a `GType`.
+#[napi(catch_unwind)]
+pub fn read_value_field<'env>(
+    env: &'env Env,
+    descriptor: &External<CompiledDescriptor>,
+    handle: &External<Handle>,
+    offset: f64,
+) -> Result<Unknown<'env>> {
+    native_result("field read", handle.check_value_safe())?;
+
+    read_field(env, descriptor, handle, offset)
+}
+
+/// Writes a field like [`write_field`], into memory that holds plain values only, as
+/// [`read_value_field`] requires.
+#[napi(catch_unwind)]
+pub fn write_value_field<'env>(
+    env: &'env Env,
+    descriptor: &External<CompiledDescriptor>,
+    handle: &External<Handle>,
+    offset: f64,
+    value: Unknown<'_>,
+) -> Result<Unknown<'env>> {
+    native_result("field write", handle.check_value_safe())?;
+
+    write_field(env, descriptor, handle, offset, value)
 }
 
 /// An array a record points to, with the element count the record stores beside the pointer.

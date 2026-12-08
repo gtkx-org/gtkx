@@ -10,7 +10,8 @@ import {
     type RecordConverterOptions,
     resolveSymbol,
 } from "@gtkx/native";
-import { getHandle, read, t } from "@gtkx/runtime";
+import { getHandle, t } from "@gtkx/runtime";
+import { readPointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const cairo = "libcairo.so.2";
@@ -75,15 +76,15 @@ test("compiled record copy operations retain their snapshot and resolve lazily f
     };
     expect(resolved).toEqual([]);
     const source = getHandle(Regress.testCairoPathFullReturn());
-    const count = read(source, t.int32, 16);
+    const count = readPointerField(source, t.int32, 16);
 
     const first = copy(source);
     const second = copy(source);
 
-    expect(read(first, t.int32, 0)).toBe(0);
-    expect(read(first, t.int32, 16)).toBe(count);
-    expect(read(second, t.int32, 16)).toBe(count);
-    expect(read(source, t.int32, 0)).toBe(0);
+    expect(readPointerField(first, t.int32, 0)).toBe(0);
+    expect(readPointerField(first, t.int32, 16)).toBe(count);
+    expect(readPointerField(second, t.int32, 16)).toBe(count);
+    expect(readPointerField(source, t.int32, 0)).toBe(0);
     expect(resolved).toHaveLength(8);
     expect(new Set(resolved).size).toBe(8);
 });
@@ -108,9 +109,9 @@ test("throwing record operation resolution preserves the exact exception and can
     }
 
     expect(thrown).toBe(failure);
-    expect(read(source, t.int32, 0)).toBe(0);
+    expect(readPointerField(source, t.int32, 0)).toBe(0);
     failing = false;
-    expect(read(copy(source), t.int32, 0)).toBe(0);
+    expect(readPointerField(copy(source), t.int32, 0)).toBe(0);
 });
 
 test("native record conversion rejects an incompatible release operation without changing the source", () => {
@@ -121,5 +122,5 @@ test("native record conversion rejects an incompatible release operation without
     const source = getHandle(Regress.testCairoPathFullReturn());
 
     expect(() => copy(source)).toThrow("declared native release operation");
-    expect(read(source, t.int32, 0)).toBe(0);
+    expect(readPointerField(source, t.int32, 0)).toBe(0);
 });

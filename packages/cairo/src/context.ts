@@ -3,13 +3,12 @@ import {
     type ExternalObject,
     getHandle,
     type Handle,
-    read,
     registerWrapperClass,
     setHandle,
     t,
     wrapHandle,
 } from "@gtkx/runtime";
-import { readCountedArray, releaseHandle } from "@gtkx/runtime/internal";
+import { pointerFieldAt, readCountedArray, releaseHandle } from "@gtkx/runtime/internal";
 import type {
     Antialias,
     Content,
@@ -76,7 +75,8 @@ import {
 const CONTEXT_TYPE = cairoGType("cairo_gobject_context_get_type");
 const RECTANGLE_SIZE = 32;
 const RECTANGLE_LIST_COUNT_OFFSET = 16;
-const DOUBLE = t.fieldAt(t.float64);
+const DOUBLE = pointerFieldAt(t.float64);
+const INT = pointerFieldAt(t.int32);
 const RECTANGLE_LIST_DATA_OFFSET = 8;
 const POINT_ARGS = [CONTEXT_T, t.float64, t.float64];
 const EXTENTS_ARGS = [CONTEXT_T, t.ref(t.float64), t.ref(t.float64), t.ref(t.float64), t.ref(t.float64)];
@@ -255,7 +255,7 @@ const readRectangle = (rects: ExternalObject<Handle>, base: number): RectangleDa
 });
 
 const readRectangleList = (listHandle: ExternalObject<Handle>): RectangleData[] => {
-    checkStatus(read(listHandle, t.int32, 0) as Status, "clip rectangle list");
+    checkStatus(INT.read(listHandle, 0) as Status, "clip rectangle list");
     const { length, data } = readCountedArray(
         listHandle,
         RECTANGLE_LIST_DATA_OFFSET,

@@ -1,5 +1,6 @@
 import * as Regress from "@gtkx/gi/regress";
-import { getHandle, read, t } from "@gtkx/runtime";
+import { getHandle, t } from "@gtkx/runtime";
+import { readPointerField } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -48,7 +49,7 @@ test.each([
     try {
         expect(() => copy(source, source, 0n)).toThrow(message);
         expect(ownerCounts()).toEqual([0, 0, 0]);
-        expect(read(source, t.int32, 0)).toBe(0);
+        expect(readPointerField(source, t.int32, 0)).toBe(0);
     } finally {
         setFailure(0);
     }
@@ -71,5 +72,5 @@ test("failed argument preparation rolls back a converted transfer and preserves 
 
     expect(() => destroy(source, "invalid integer")).toThrow();
     expect(ownerCounts()).toEqual([0, 0, 0]);
-    expect(read(source, t.int32, 0)).toBe(0);
+    expect(readPointerField(source, t.int32, 0)).toBe(0);
 });

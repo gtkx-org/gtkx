@@ -29,7 +29,7 @@ import {
     uint32T,
     voidT,
 } from "./descriptors.js";
-import { read, readPointerField, writePointerField } from "./field.js";
+import { readPointerField, writePointerField } from "./field.js";
 import { LIB, PARAM_T, VALUE_SIZE, VALUE_T, VARIANT_T } from "./library.js";
 import { fromNative, toNative } from "./native-value.js";
 import { wrapCallbackValue } from "./callback.js";
@@ -337,7 +337,7 @@ const fundamentalValueType = (type: bigint): ValueType => {
 };
 
 function getValueType(value: ExternalObject<Handle>): bigint {
-    return read(value, biguint64T, 0) as bigint;
+    return readPointerField(value, biguint64T, 0) as bigint;
 }
 
 function copyValue(dest: ExternalObject<Handle>, src: ExternalObject<Handle>): void {

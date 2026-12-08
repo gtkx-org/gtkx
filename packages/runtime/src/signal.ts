@@ -26,7 +26,7 @@ import {
     uint32T,
     voidT,
 } from "./descriptors.js";
-import { read } from "./field.js";
+import { readPointerField } from "./field.js";
 import { LIB } from "./library.js";
 import { getClassType, getHandle, getInstanceType } from "./registry.js";
 import { packTupleResult } from "./tuple.js";
@@ -150,8 +150,11 @@ const signalTypes = (signalId: number): { paramTypes: bigint[]; returnType: bigi
         const query = alloc(56);
         gSignalQuery(signalId, query);
         const { length, data } = readCountedArray(query, 48, 40, 8);
-        const paramTypes = Array.from({ length }, (_, index) => read(data, biguint64T, index * 8) as bigint);
-        const returnType = read(query, biguint64T, 32) as bigint;
+        const paramTypes = Array.from(
+            { length },
+            (_, index) => readPointerField(data, biguint64T, index * 8) as bigint,
+        );
+        const returnType = readPointerField(query, biguint64T, 32) as bigint;
         return { paramTypes: paramTypes.map((type) => type & ~1n), returnType: returnType & ~1n };
     });
 

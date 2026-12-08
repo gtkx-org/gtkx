@@ -29,7 +29,10 @@ pub(crate) fn read_field_at<'e>(
     let field_ptr = handle_memory_range(handle, offset, size, "field read")?;
 
     if field_codec.is_inline() {
-        return value::handle_to_unknown(env, Handle::field(handle, offset, size));
+        return value::handle_to_unknown(
+            env,
+            Handle::field(handle, offset, size, field_codec.is_value_safe()),
+        );
     }
 
     if let Codec::Callback(callback) = field_codec {

@@ -1,7 +1,7 @@
 import type { ExternalObject, Handle } from "./native.js";
 import { bind } from "./bind.js";
 import { biguint64T, booleanT, fundamentalT, stringT, uint32T } from "./descriptors.js";
-import { read } from "./field.js";
+import { readPointerField } from "./field.js";
 import { LIB, PARAM_T, VALUE_T } from "./library.js";
 import { getHandle, getInstanceType } from "./registry.js";
 import {
@@ -102,13 +102,14 @@ const newParamSpecBoolean = bind(
     fundamentalT(LIB, "g_param_spec_ref_sink", "g_param_spec_unref", { typeName: "GParam" }),
 );
 
-const getParamFlags = (pspec: ExternalObject<Handle>): number => read(pspec, uint32T, FLAGS_BYTE_OFFSET) as number;
+const getParamFlags = (pspec: ExternalObject<Handle>): number =>
+    readPointerField(pspec, uint32T, FLAGS_BYTE_OFFSET) as number;
 
 const getParamValueType = (pspec: ExternalObject<Handle>): bigint =>
-    read(pspec, biguint64T, VALUE_TYPE_BYTE_OFFSET) as bigint;
+    readPointerField(pspec, biguint64T, VALUE_TYPE_BYTE_OFFSET) as bigint;
 
 const getParamOwnerType = (pspec: ExternalObject<Handle>): bigint =>
-    read(pspec, biguint64T, OWNER_TYPE_BYTE_OFFSET) as bigint;
+    readPointerField(pspec, biguint64T, OWNER_TYPE_BYTE_OFFSET) as bigint;
 
 /**
  * Reads the `GParamFlags` bitfield of a `GObject.ParamSpec`.

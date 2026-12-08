@@ -1,5 +1,6 @@
 import * as Regress from "@gtkx/gi/regress";
-import { type ExternalObject, getHandle, type Handle, read, t, write } from "@gtkx/runtime";
+import { type ExternalObject, getHandle, type Handle, t } from "@gtkx/runtime";
+import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
@@ -57,14 +58,14 @@ test("borrowed Cairo results survive collection of the source owner", async () =
             const original = getHandle(Regress.testCairoPathFullReturn());
             return {
                 source: new WeakRef(original),
-                count: read(original, t.int32, 16),
+                count: readPointerField(original, t.int32, 16),
                 copied: copyBorrowedPath(original, original, 0n) as ExternalObject<Handle>,
             };
         })();
         expect(await didSettle(() => source.deref() === undefined)).toBe(true);
 
-        expect(read(copied, t.int32, 0)).toBe(0);
-        expect(read(copied, t.int32, 16)).toBe(count);
+        expect(readPointerField(copied, t.int32, 0)).toBe(0);
+        expect(readPointerField(copied, t.int32, 16)).toBe(count);
     } finally {
         context.newPath();
     }
@@ -72,12 +73,12 @@ test("borrowed Cairo results survive collection of the source owner", async () =
 
 test("failed Cairo status conversion cleans temporary owners and preserves the source", () => {
     const original = getHandle(Regress.testCairoPathFullReturn());
-    write(original, t.int32, 0, 1);
+    writePointerField(original, t.int32, 0, 1);
     expect(() => copyBorrowedPath(original, original, 0n)).toThrow("Cairo path copy failed with status 1");
-    expect(read(original, t.int32, 0)).toBe(1);
-    write(original, t.int32, 0, 0);
+    expect(readPointerField(original, t.int32, 0)).toBe(1);
+    writePointerField(original, t.int32, 0, 0);
     const copied = copyBorrowedPath(original, original, 0n) as ExternalObject<Handle>;
-    expect(read(copied, t.int32, 0)).toBe(0);
+    expect(readPointerField(copied, t.int32, 0)).toBe(0);
 });
 
 test("full Cairo callback returns survive source collection and expire the callback borrow", async () => {
@@ -99,7 +100,7 @@ test("full Cairo callback returns survive source collection and expire the callb
         const original = getHandle(Regress.testCairoPathFullReturn());
         return {
             source: new WeakRef(original),
-            count: read(original, t.int32, 16),
+            count: readPointerField(original, t.int32, 16),
             copied: copyList([original], (source: ExternalObject<Handle>) => {
                 callbackSource = source;
                 return source;
@@ -110,12 +111,12 @@ test("full Cairo callback returns survive source collection and expire the callb
 
     expect(copied).toHaveLength(1);
     for (const result of copied) {
-        expect(read(result, t.int32, 0)).toBe(0);
-        expect(read(result, t.int32, 16)).toBe(count);
+        expect(readPointerField(result, t.int32, 0)).toBe(0);
+        expect(readPointerField(result, t.int32, 16)).toBe(count);
     }
     if (callbackSource === undefined) {
         throw new Error("The native copy callback did not run");
     }
     const expired = callbackSource;
-    expect(() => read(expired, t.int32, 0)).toThrow("only until that callback returns");
+    expect(() => readPointerField(expired, t.int32, 0)).toThrow("only until that callback returns");
 });

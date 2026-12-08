@@ -385,7 +385,7 @@ test("asynchronous reference storage owns typed seeds until completion", async (
             100,
             (slot: ExternalObject<Handle>) => {
                 const data = readPointerField(slot, t.struct("borrowed", { size: 3 }), 0) as ExternalObject<Handle>;
-                resolve([read(data, t.uint8, 0), read(data, t.uint8, 1), read(data, t.uint8, 2)] as number[]);
+                resolve([0, 1, 2].map((index) => readPointerField(data, t.uint8, index)) as number[]);
                 return 0;
             },
             { value: seed },

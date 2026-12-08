@@ -3,7 +3,7 @@ import { readPointerField } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test.each([false, true])("callbacks sort native storage with user data set to %s", (hasUserData) => {
-    const element = t.struct("borrowed", { size: 4 });
+    const element = t.struct("borrowed", { size: 4, isValueSafe: true });
     const compare = t.callback(
         hasUserData ? [element, element, t.buffer] : [element, element],
         t.int32,
@@ -58,7 +58,7 @@ test("callbacks copy returned records into caller-owned storage on repeated call
     class Record {}
 
     const callback = t.callback(
-        [t.struct("borrowed", { size: 8, isCallerAllocated: true, wrapperClass: Record }), t.buffer],
+        [t.struct("borrowed", { size: 8, isCallerAllocated: true, isValueSafe: true, wrapperClass: Record }), t.buffer],
         t.void,
         { scope: "call", hasUserData: true, userDataIndex: 1 },
     );
