@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   close-unsolicited:
-    name: Close pull requests for issues without help wanted
+    name: Close outside pull requests without a help wanted issue
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
@@ -19,10 +19,11 @@ jobs:
       pull-requests: write
 
     steps:
-      - name: Close open outside pull requests whose linked issues lack help wanted
+      - name: Close open outside pull requests that link no issue labelled help wanted
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
           MARKER: "<!-- outside-pull-requests -->"
           QUERY: |
             query($owner: String!, $name: String!) {
@@ -45,12 +46,12 @@ jobs:
             | select(.author.__typename != "Bot")
             | select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR") | not)
             | select(any(.comments.nodes[]; .body | contains(env.MARKER)) | not)
-            | select(.closingIssuesReferences.nodes | length > 0)
+            | select(env.EVENT != "pull_request_target" or (.closingIssuesReferences.nodes | length > 0))
             | select(any(.closingIssuesReferences.nodes[]; any(.labels.nodes[]; .name == "help wanted")) | not)
             | .number
         run: |
           gh api graphql -f query="$QUERY" -F owner='{owner}' -F name='{repo}' --jq "$UNSOLICITED" | while read -r number; do
-            gh pr close "$number" --comment "Thanks for the pull request. We fix open issues ourselves unless one is labelled \`help wanted\`, and the issue this one links is not, so we are closing it without review. If you would like to take an issue that lacks the label, please ask on it first. See [Choose what to work on](https://github.com/$GH_REPO/blob/main/CONTRIBUTING.md#choose-what-to-work-on).
+            gh pr close "$number" --comment "Thanks for the pull request. We only take outside pull requests for issues labelled \`help wanted\`, and this one links no such issue, so we are closing it without review. If you would like to take an issue that lacks the label, or to propose a change that has no issue yet, please ask on the issue or open one first. See [Choose what to work on](https://github.com/$GH_REPO/blob/main/CONTRIBUTING.md#choose-what-to-work-on).
 
           $MARKER"
           done
