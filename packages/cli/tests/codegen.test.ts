@@ -249,7 +249,7 @@ describe("gtkx codegen", () => {
         }
     });
 
-    it("lets interface methods take inherited names and keeps null pointer arrays under their future flags", async () => {
+    it("lets interface methods meant for callers take inherited names and keeps null pointer arrays under their flags", async () => {
         using project = createProject({
             codegen: true,
             future: { v3InterfaceMethodPrecedence: true, v3NullArrayReturns: true },
@@ -270,6 +270,11 @@ describe("gtkx codegen", () => {
                 window.addAction(action);
                 window.activateAction("save", null);
                 expect(activations).toBe(1);
+            });
+            test("keeps the realize of Gtk.Widget, which Gtk.Native means for its implementers", () => {
+                const window = new Gtk.Window();
+                window.realize();
+                expect(window.getRealized()).toBe(true);
             });
             test("returns null for a nullable GPtrArray that C leaves NULL", () => {
                 class BareCertificateBase extends Gio.TlsCertificate {}

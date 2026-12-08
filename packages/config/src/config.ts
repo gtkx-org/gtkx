@@ -397,9 +397,9 @@ type FutureOptions = {
      * inherits, as in GJS. `activateAction` on a `Gtk.ApplicationWindow` then calls `Gio.ActionGroup`'s, which
      * activates an action of the window's own group by its unprefixed name and returns nothing, instead of
      * `Gtk.Widget`'s, which takes prefixed names such as `win.save` and `app.quit` and returns whether it found the
-     * action. `realize` and `unrealize` on windows and popovers then call `Gtk.Native`'s, which only implementations
-     * of `Gtk.Native` should call. Call the inherited method through its class instead, as in
-     * `Gtk.Widget.prototype.activateAction.call(window, "win.save", null)`.
+     * action. Call the inherited method through its class instead, as in
+     * `Gtk.Widget.prototype.activateAction.call(window, "win.save", null)`. An interface method meant only for
+     * implementers, such as `Gtk.Native`'s `realize`, does not replace the inherited one.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.

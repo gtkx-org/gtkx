@@ -13,7 +13,7 @@ import {
 import { memberName } from "../store/gi/method.js";
 import { protectedChainSlotKeys, vfuncCallables, vfuncMemberNames } from "../store/gi/vtable.js";
 import { comparisonContextFor } from "../writer/comparison-context.js";
-import { collectInheritedMethods } from "./inheritance.js";
+import { canTakeInheritedName, collectInheritedMethods } from "./inheritance.js";
 import { inputParameters } from "./param-structure.js";
 import { typeKey } from "./type-key.js";
 
@@ -168,8 +168,8 @@ const protectedVfuncNames = (options: InterfaceConflictOptions): string[] => {
 
 /**
  * The interface's own methods that replace a method of the same name the class inherits, under
- * `future.v3InterfaceMethodPrecedence`: those the class does not define itself and no interface it adopts
- * earlier claims.
+ * `future.v3InterfaceMethodPrecedence`: those the class does not define itself, no interface it adopts earlier
+ * claims and `IMPLEMENTER_METHOD_OVERRIDES` does not keep for implementers.
  */
 const precedentInterfaceMethods = (options: InterfaceConflictOptions, claimed: ClaimedMembers): GirFunction[] => {
     const { context, klass, iface } = options;
@@ -187,6 +187,7 @@ const precedentInterfaceMethods = (options: InterfaceConflictOptions, claimed: C
 
         return (
             isEmittableCallable(context, method) &&
+            canTakeInheritedName(method) &&
             claimed.inherited.has(name) &&
             !own.has(name) &&
             !claimed.interfaces.has(name)
