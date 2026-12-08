@@ -2,7 +2,7 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gio from "@gtkx/gi/gio";
 import { getInstanceType } from "@gtkx/runtime";
-import { propertyValueType, type WritableProperties } from "@gtkx/runtime/internal";
+import { propertyValueType, type UndeclaredName, type WritableProperties } from "@gtkx/runtime/internal";
 import { kebabCase } from "@gtkx/utils";
 import { useLayoutEffect } from "react";
 import type { SettingsSchema, SettingsSchemaKeys } from "../utils/settings.js";
@@ -57,8 +57,12 @@ type UseBindSettingOptions<
     key: P;
     /** Object holding the property; nothing is bound while it is absent. */
     object: T | null | undefined;
-    /** camelCase name of a writable property of the object, of a type GSettings can bind the key to. */
-    property: BindablePropertyName<T, K[P]>;
+    /**
+     * camelCase name of a writable property of the object, of a type GSettings can bind the key to. A property no
+     * generated type declares, such as the `volume` of GStreamer's `playbin`, is named with `GObject.undeclared`, and
+     * its type is checked when the hook binds it.
+     */
+    property: BindablePropertyName<T, K[P]> | UndeclaredName;
     /** Direction and conversion behavior of the bind; defaults to `Gio.SettingsBindFlags.DEFAULT`. */
     flags?: Gio.SettingsBindFlags;
 };

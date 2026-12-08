@@ -30,7 +30,8 @@ import { readPointerField } from "./field.js";
 import { LIB } from "./library.js";
 import { getClassType, getHandle, getInstanceType } from "./registry.js";
 import { packTupleResult } from "./tuple.js";
-import { TYPE_INVALID, type TypedClass, typeInterfaces, typeName, typeParent } from "./type.js";
+import { TYPE_INVALID, TYPE_NONE, type TypedClass, typeInterfaces, typeName, typeParent } from "./type.js";
+import type { UndeclaredName } from "./undeclared.js";
 import {
     fromValue,
     fromValueForDescriptor,
@@ -68,13 +69,22 @@ type SignalEmission = { args: unknown[]; result: unknown };
  * polymorphic `this` of a subclass body as well as against concrete instances.
  */
 type SignalMap<T> = NonNullable<(T & { __signals__?: unknown })["__signals__"]>;
-type SignalName<T> = keyof SignalMap<T> & string;
+type DeclaredSignalName<T> = keyof SignalMap<T> & string;
+/** A signal `T` declares, or one marked with `undeclared`. */
+type SignalName<T> = DeclaredSignalName<T> | UndeclaredName;
 type SignalBaseName<K extends string> = K extends `${infer TBase}::${string}` ? TBase : K;
-type SignalHandlerFor<T, K extends string> = SignalMap<T>[SignalBaseName<K> & SignalName<T>];
+type SignalHandlerFor<T, K extends string> = K extends UndeclaredName
+    ? SignalHandler
+    : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
 type SignalEmitMap<T> = NonNullable<(T & { __signalEmit__?: unknown })["__signalEmit__"]>;
-type SignalEmitName<T> = keyof SignalEmitMap<T> & string;
-type SignalEmitArguments<T, K extends SignalEmitName<T>> = (SignalEmitMap<T>[K] & SignalEmission)["args"];
-type SignalEmitResult<T, K extends SignalEmitName<T>> = (SignalEmitMap<T>[K] & SignalEmission)["result"];
+type DeclaredSignalEmitName<T> = keyof SignalEmitMap<T> & string;
+/** A signal `T` declares an emission for, or one marked with `undeclared`. */
+type SignalEmitName<T> = DeclaredSignalEmitName<T> | UndeclaredName;
+type SignalEmissionFor<T, K extends string> = K extends UndeclaredName
+    ? SignalEmission
+    : SignalEmitMap<T>[K & DeclaredSignalEmitName<T>] & SignalEmission;
+type SignalEmitArguments<T, K extends SignalEmitName<T>> = SignalEmissionFor<T, K>["args"];
+type SignalEmitResult<T, K extends SignalEmitName<T>> = SignalEmissionFor<T, K>["result"];
 
 type SignalConnector = (instance: object, signal: string, handler: SignalHandler, isAfter?: boolean) => SignalHandlerId;
 type SignalEmitter = (instance: object, signal: string, args: unknown[]) => unknown;
@@ -601,6 +611,22 @@ const resolvePendingSignalDispatch = (signalId: number, name: string): SignalDis
 const signalDispatchForId = (signalId: number, name: string): SignalDispatch | undefined =>
     signalDispatchTable.get(signalId) ?? resolvePendingSignalDispatch(signalId, name);
 
+const queriedSignalTypes = (instance: object, signal: string): DeclaredSignalTypes => {
+    const { paramTypes, returnType } = signalTypes(getSignalId(instance, signal));
+
+    return returnType === TYPE_NONE ? { paramTypes } : { paramTypes, returnType };
+};
+
+/**
+ * Connects and emits a signal no generated class or registered subclass describes, such as one a GStreamer plugin
+ * registers at run time, through the types `g_signal_query` reports: a handler receives each argument as
+ * `GObject.Value` reads it, and an emission takes one value for each of the signal's parameters.
+ */
+const undeclaredSignalDispatch: SignalDispatch = {
+    connect: (instance, signal, handler, isAfter) => connectClosureSignal(instance, signal, handler, isAfter ?? false),
+    emit: (instance, signal, args) => emitDeclaredSignal(instance, signal, queriedSignalTypes(instance, signal), args),
+};
+
 const signalDispatchFor = (instance: object, signal: string): SignalDispatch | undefined => {
     const name = canonicalSignalName(signal);
     const instanceType = getInstanceType(instance);
@@ -615,7 +641,7 @@ const signalDispatchFor = (instance: object, signal: string): SignalDispatch | u
         return undefined;
     }
 
-    return signalDispatchForId(signalId, name);
+    return signalDispatchForId(signalId, name) ?? undeclaredSignalDispatch;
 };
 
 const unknownSignalError = (operation: string, instance: object, signal: string): TypeError => {
@@ -669,7 +695,7 @@ function signalEmit<T extends object, K extends SignalEmitName<NoInfer<T>>>(
     signal: K,
     ...args: SignalEmitArguments<NoInfer<T>, K>
 ): SignalEmitResult<NoInfer<T>, K> {
-    return emitSignalByName(instance, signal, args) as SignalEmitResult<NoInfer<T>, K>;
+    return emitSignalByName(instance, signal, args);
 }
 
 export {

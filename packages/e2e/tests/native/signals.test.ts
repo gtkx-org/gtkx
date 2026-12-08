@@ -76,7 +76,7 @@ GObject.signalOverrideClassClosure(GObject.signalLookup("test", Quieting), Quiet
 test("the test signal runs its connected handler with no arguments", () => {
     const obj = new Regress.TestObj({});
     const calls: unknown[][] = [];
-    const emit: (signal: "test") => unknown = obj.emit.bind(obj);
+    const emit = (signal: "test"): unknown => obj.emit(signal);
     const handlerId = obj.connect("test", (...args) => {
         calls.push(args);
     });

@@ -120,7 +120,7 @@ When the main thread stays inside one native call for about 100 ms while such a 
 Gtkx-WARNING **: The JavaScript handler for signal 'new-sample' on GstAppSink 0x55d0c2a1e0f0 was called on another thread and was skipped. …
 ```
 
-Gapless playback is the common case. Set the next track's URI from `about-to-finish`, as a C player does, and `playbin` or `playbin3` switches to it without a gap. No GIR file describes these elements, so connect the handler with `GObject.signalConnectClosure`:
+Gapless playback is the common case. Set the next track's URI from `about-to-finish`, as a C player does, and `playbin` or `playbin3` switches to it without a gap. No GIR file describes these elements, so name the signal with [`GObject.undeclared`](/guide/native-state#names-no-gir-declares):
 
 ```ts
 import * as GObject from "@gtkx/gi/gobject";
@@ -135,15 +135,10 @@ const player = Gst.ElementFactory.make("playbin", "player");
 if (player === null)
     throw new Error("GStreamer's playbin element is not installed");
 
-GObject.signalConnectClosure(
-    player,
-    "about-to-finish",
-    () => {
-        const next = tracks.shift();
-        if (next !== undefined) player.setProperty("uri", next);
-    },
-    false,
-);
+player.on(GObject.undeclared("about-to-finish"), () => {
+    const next = tracks.shift();
+    if (next !== undefined) player.setProperty("uri", next);
+});
 player.setProperty("uri", tracks.shift() ?? null);
 player.setState(Gst.State.PLAYING);
 ```

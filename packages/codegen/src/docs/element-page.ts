@@ -11,7 +11,12 @@ import { ancestorChain } from "../gir/ancestry.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { type GirProperty, isConstructableProperty } from "../gir/property.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
-import { resolveAccessor, type ResolvedAccessor, resolvePropertyMetadata } from "../store/gi/property-accessor.js";
+import {
+    isDescriptorFreeRead,
+    resolveAccessor,
+    type ResolvedAccessor,
+    resolvePropertyMetadata,
+} from "../store/gi/property-accessor.js";
 import { acceptedChildTypesFor } from "../store/jsx/accepted-child-types.js";
 import { elementPropTypeFor } from "../store/jsx/element-prop-imports.js";
 import { LAZY_CHILDREN_PROP } from "../store/jsx/element-prop-types.js";
@@ -130,7 +135,7 @@ const hierarchySection = (entry: GlibNamedClass, context: ElementPageContext): s
 };
 
 const hasDescriptorFreeGetter = (accessor: ResolvedAccessor | undefined): boolean =>
-    accessor?.supportsDescriptorFreeAccess === true && accessor.hasGetter;
+    accessor !== undefined && isDescriptorFreeRead(accessor);
 
 const hasDescriptorFreeSetter = (accessor: ResolvedAccessor | undefined): boolean =>
     accessor?.supportsDescriptorFreeAccess === true && accessor.isWritable;
