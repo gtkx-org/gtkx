@@ -1,5 +1,5 @@
 import type * as Gio from "@gtkx/gi/gio";
-import type { SettingsSchemaKeys, SettingsSchemaValues, SettingValue } from "@gtkx/react/internal";
+import type { SettingInput, SettingsSchemaKeys, SettingsSchemaValues, SettingValue } from "@gtkx/react/internal";
 import type { RenderHookResult } from "@gtkx/testing";
 import { GSettings } from "@gtkx/jsx/gio";
 import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
@@ -40,7 +40,7 @@ const resetSettingsKey = async (schemaId: string, key: string): Promise<void> =>
 const renderSetting = async <K extends SettingsSchemaKeys, P extends keyof K, V extends SettingsSchemaValues>(
     schema: SettingsSchema<K, V>,
     key: P & string,
-): Promise<RenderHookResult<[SettingValue<K, P, V>, (value: SettingValue<K, P, V>) => void], undefined>> =>
+): Promise<RenderHookResult<[SettingValue<K, P, V>, (value: SettingInput<K, P, V>) => void], undefined>> =>
     renderHook(() => useSetting(schema, key), { wrapper: settingsWrapper(schema) });
 
 const renderHookWithSettings = async <Result,>(
@@ -67,7 +67,7 @@ const expectSettingRoundTrip = async <K extends SettingsSchemaKeys, P extends ke
     schema: SettingsSchema<K, V>,
     key: P & string,
     initial: SettingValue<K, P, V>,
-    next: SettingValue<K, P, V>,
+    next: SettingInput<K, P, V>,
 ): Promise<void> => {
     await resetSettingsKey(schema.id, key);
     const { result } = await renderSetting(schema, key);

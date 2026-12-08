@@ -1,4 +1,4 @@
-import type { SettingValue } from "@gtkx/react/internal";
+import type { SettingInput, SettingValue } from "@gtkx/react/internal";
 import { execFileSync } from "node:child_process";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,6 +31,7 @@ import {
 
 type TestSchemaKeys = typeof schema.keys;
 type Value<P extends keyof TestSchemaKeys> = SettingValue<TestSchemaKeys, P, typeof schema.values>;
+type Input<P extends keyof TestSchemaKeys> = SettingInput<TestSchemaKeys, P, typeof schema.values>;
 
 const SCHEMA_ID = schema.id;
 
@@ -485,7 +486,24 @@ describe("useSetting (hand-written schema objects)", () => {
 describe("useSetting (variant types: arrays)", () => {
     it("reads and writes byte arrays as Uint8Array", async () => {
         expectTypeOf<Value<"payload">>().toEqualTypeOf<Uint8Array<ArrayBuffer>>();
+        expectTypeOf<Input<"payload">>().toEqualTypeOf<string | Uint8Array | number[]>();
         await expectSettingRoundTrip(schema, "payload", new Uint8Array([1, 2]), new Uint8Array([3, 4, 5]));
+    });
+
+    it("writes byte arrays from any Uint8Array, a SharedArrayBuffer view included", async () => {
+        await resetSettingsKey(SCHEMA_ID, "payload");
+        const { result } = await renderHook(() => useSetting(schema, "payload"), { wrapper: settingsWrapper(schema) });
+        const shared = new Uint8Array(new SharedArrayBuffer(2));
+        shared.set([6, 7]);
+        const view: Uint8Array = shared;
+
+        await act(() => {
+            result.current[1](view);
+        });
+
+        await waitFor(() => {
+            expect(result.current[0]).toEqual(new Uint8Array([6, 7]));
+        });
     });
 
     it("reads and writes int64 arrays as bigint arrays", async () => {
