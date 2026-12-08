@@ -82,12 +82,14 @@ type SignalDispatch = {
     connect: SignalConnector;
     emit: SignalEmitter;
     callback?: SignalCallback;
+    hasUnpackedArguments?: boolean;
 };
 type SignalDispatchSpec =
     | SignalDispatch
     | {
           callback: SignalCallback;
           emit: SignalEmitter;
+          hasUnpackedArguments?: boolean;
       };
 type PendingSignalDispatch = {
     ownerType: bigint;
@@ -110,6 +112,11 @@ type SignalConnectSpec = {
     handler: SignalHandler;
     /** When true, run the handler after the class's default handler instead of before it. */
     isAfter: boolean;
+    /**
+     * When true, the handler receives an array without the argument that holds its length, and the value a
+     * `GObject.Value` argument holds instead of the value object, as `future.v3SignalHandlerArguments` asks.
+     */
+    hasUnpackedArguments?: boolean;
 };
 
 type EmitValues = {
@@ -386,13 +393,15 @@ const getSignalId = (instance: object, signal: string): number => signalIdFor(ge
  * the instance's JavaScript object is garbage-collected.
  * @param instance Emitter to connect to.
  * @param signal Signal name, optionally including a `::detail` suffix.
- * @param spec Callback descriptor, handler function, and whether to run after the default handler.
+ * @param spec Callback descriptor, handler function, whether to run after the default handler, and whether the handler
+ * receives unpacked arguments.
  */
 function connectSignal(instance: object, signal: string, spec: SignalConnectSpec): SignalHandlerId {
-    const { callback, handler, isAfter } = spec;
+    const { callback, handler, isAfter, hasUnpackedArguments } = spec;
     const receiver = new WeakRef(instance);
     const reference: SignalHandlerReference = { id: 0n };
-    const wrapped = wrapCallback(createSignalDispatcher(receiver, reference), callback, "signal");
+    const kind = hasUnpackedArguments === true ? "unpacked-signal" : "signal";
+    const wrapped = wrapCallback(createSignalDispatcher(receiver, reference), callback, kind);
     const type: bigint = (instance as TypedClass).__type__;
     const key = `${String(type)}\0${getSignalBaseName(signal)}`;
     const closure = newCCallbackClosure(key, callback, wrapped, releaseConnection(receiver, reference));
@@ -414,7 +423,11 @@ function overrideSignalClassClosure(type: bigint, signalId: number, handler: Sig
             : newCCallbackClosure(
                   `${String(type)}\0${signal}`,
                   callback,
-                  wrapCallback(handler, callback, "signal-class"),
+                  wrapCallback(
+                      handler,
+                      callback,
+                      dispatch?.hasUnpackedArguments === true ? "unpacked-signal-class" : "signal-class",
+                  ),
               );
     gSignalOverrideClassClosure(signalId, type, closure);
 }
@@ -550,6 +563,7 @@ const createSignalDispatch = (spec: SignalDispatchSpec): SignalDispatch => {
                 callback: spec.callback(signal),
                 handler,
                 isAfter: isAfter ?? false,
+                hasUnpackedArguments: spec.hasUnpackedArguments === true,
             });
         },
     };

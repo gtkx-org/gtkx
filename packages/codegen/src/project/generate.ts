@@ -58,6 +58,7 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
         userProps: resolveElementProps(config.elements, options.cwd),
         userLazyElements: resolveLazyElements(config.elements),
         userOmittedProps: resolveOmittedProps(config.elements),
+        hasUnpackedSignalArguments: config.future?.v3SignalHandlerArguments === true,
         isForced,
         isSharingForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,

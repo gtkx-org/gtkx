@@ -53,6 +53,11 @@ type CodegenRunnerOptions = {
     userProps?: Record<string, ElementPropsExport>;
     /** Props the project drops from the generated element props, keyed by GLib type name. */
     userOmittedProps?: OmittedProps;
+    /**
+     * Generates signal handlers that receive arrays without their lengths and the values `GValue` arguments hold;
+     * defaults to false.
+     */
+    hasUnpackedSignalArguments?: boolean;
     /** Regenerates both stores even when their fingerprints are fresh. */
     isForced?: boolean;
     /**
@@ -182,7 +187,14 @@ const jsxUserOptions = (options: CodegenRunnerOptions) => ({
 
 const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library): GiStoreResult => {
     const { gi, libraries, girPath } = options;
-    const giInputs = { girFiles: [], typelibFiles: [], libraries, girPath, storeVersion: gi.version };
+    const giInputs = {
+        girFiles: [],
+        typelibFiles: [],
+        libraries,
+        girPath,
+        storeVersion: gi.version,
+        hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
+    };
     const isRegenerated = options.isForced === true || !isGiStoreFresh(gi.storeDir, giInputs);
 
     if (!isRegenerated) {
@@ -198,6 +210,7 @@ const emitGiStore = (options: CodegenRunnerOptions, loadLibrary: () => Library):
 const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
     libraries: options.libraries,
     girPath: options.girPath,
+    hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
     jsx:
         options.jsx === undefined
             ? null
@@ -236,7 +249,10 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
     }
 
     let library: Library | undefined;
-    const loadLibrary = (): Library => (library ??= Library.load(libraries, girPath));
+    const loadLibrary = (): Library =>
+        (library ??= Library.load(libraries, girPath, {
+            hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
+        }));
     const giResult = emitGiStore(options, loadLibrary);
     let jsxStore: PreparedStore | undefined;
     let intrinsicElements = 0;

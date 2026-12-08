@@ -481,7 +481,7 @@ const ownerSignalEntries = (
             name,
             signature: renderDocsSignalSignature(context.library, signal, selfType),
             doc: docMarkdown(signal.doc),
-            tags: signalTags(signal, true),
+            tags: signalTags(context.library, signal, true),
             origin: owner.origin,
         });
     }

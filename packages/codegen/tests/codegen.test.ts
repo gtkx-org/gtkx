@@ -526,6 +526,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, jsx: undefined })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, userLazyElements: ["GtkLabel"] })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, girPath: [consumer, ...girPath] })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, hasUnpackedSignalArguments: true })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -1370,6 +1371,59 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual(["from a value", "from JavaScript"]);
+    });
+
+    it.each([
+        {
+            mode: "the length of an array and the GValue itself by default",
+            hasUnpackedSignalArguments: false,
+            handlers: `app.connect("open", (files: File[], nFiles: number, hint: string) => files.length === nFiles && hint !== "");
+            // @ts-expect-error the handler receives the length of the files
+            app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
+            export const accept = (target: DropTarget) => target.connect("drop", (value: Value) => value.getObject() !== null);`,
+            received: [["/tmp/notes.txt"], 1, "view"],
+        },
+        {
+            mode: "arrays without their lengths and the values GValues hold when unpacked",
+            hasUnpackedSignalArguments: true,
+            handlers: `app.connect("open", (files: File[], hint: string) => files.length > 0 && hint !== "");
+            // @ts-expect-error the handler receives no length
+            app.connect("open", (files: File[], nFiles: number, hint: string) => files.length === nFiles && hint !== "");
+            export const accept = (target: DropTarget) => {
+                target.connect("drop", (value: unknown) => value !== null);
+                // @ts-expect-error the handler receives what the value holds
+                target.connect("drop", (value: Value) => value.getObject() !== null);
+            };`,
+            received: [["/tmp/notes.txt"], "view"],
+        },
+    ])("types and passes signal handlers $mode", async ({ hasUnpackedSignalArguments, handlers, received }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, hasUnpackedSignalArguments });
+        const consumer = `import { Application, ApplicationFlags, File } from "@gtkx/gi/gio";
+            import type { Value } from "@gtkx/gi/gobject";
+            import type { DropTarget } from "@gtkx/gi/gtk";
+            const app = new Application({
+                applicationId: "org.gtkx.Viewer",
+                flags: ApplicationFlags.HANDLES_OPEN | ApplicationFlags.NON_UNIQUE,
+            });
+            const received: unknown[][] = [];
+            app.connect("open", (...args: unknown[]) => {
+                received.push(args);
+            });
+            ${handlers}
+            app.register(null);
+            app.open([File.newForPath("/tmp/notes.txt")], "view");
+            console.log(JSON.stringify(received.map(([files, ...rest]) => [(files as File[]).map((file) => file.getPath()), ...rest])));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([received]);
     });
 
     it("adds and removes tables of action entries on every action map like GJS", async () => {

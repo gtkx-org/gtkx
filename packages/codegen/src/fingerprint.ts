@@ -22,6 +22,7 @@ type GiInputs = {
     libraries: string[];
     girPath: string[];
     storeVersion: string | undefined;
+    hasUnpackedSignalArguments: boolean;
 };
 
 const giFingerprintSchema = z.object({
@@ -189,6 +190,8 @@ const hashGi = (inputs: GiInputs): string => {
     hash.update(JSON.stringify(inputs.girPath));
     hash.update("\n");
     hash.update(String(inputs.storeVersion));
+    hash.update("\n");
+    hash.update(String(inputs.hasUnpackedSignalArguments));
     const files = [...inputs.girFiles.toSorted(), ...inputs.typelibFiles.toSorted()];
 
     for (const file of files) {

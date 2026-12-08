@@ -1,4 +1,3 @@
-import type * as GObject from "@gtkx/gi/gobject";
 import type { ParamListBase, RouteProp } from "@react-navigation/core";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
@@ -394,7 +393,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
         return record.page;
     };
 
-    const drop = (page: Adw.TabPage, value: GObject.Value): boolean => {
+    const drop = (page: Adw.TabPage, value: Parameters<Adw.TabBarSignals["extra-drag-drop"]>[1]): boolean => {
         const route = routeOf(page);
 
         return route === undefined ? false : (onExtraDragDrop?.(route, value) ?? false);

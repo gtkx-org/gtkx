@@ -869,6 +869,15 @@ function fromValue(value: ExternalObject<Handle>): unknown {
     return get(value);
 }
 
+/** Returns what a `GValue` holds, or `null` for no value or one that holds no type. */
+const unpackValueHandle = (handle: ExternalObject<Handle> | null): unknown => {
+    if (handle === null || getValueType(handle) === TYPE_INVALID) {
+        return null;
+    }
+
+    return fromValue(handle);
+};
+
 const fromObjectPropertyValue = (value: ExternalObject<Handle>): unknown =>
     getValueType(value) === getStrvType() ? nullableStrvValueType.get(value) : fromValue(value);
 
@@ -1019,6 +1028,7 @@ export {
     tryToValueHandle,
     ValueMarshalError,
     fromValue,
+    unpackValueHandle,
     fromObjectPropertyValue,
     fromValueForDescriptor,
     fromPropertyValueForDescriptor,

@@ -8,7 +8,11 @@ import type { TypeId } from "../../gir/type-id.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { requiredConstructPropNames } from "../../analysis/construct-properties.js";
 import { forEachAncestor } from "../../analysis/inheritance.js";
-import { renderHandlerParameters, renderHandlerResultType } from "../../analysis/param-structure.js";
+import {
+    renderHandlerResultType,
+    renderSignalHandlerParameters,
+    signalHandlerCallable,
+} from "../../analysis/param-structure.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { isEmittableSignal } from "../../analysis/signal-admission.js";
 import { isNativeInstanceType, recordTypeTarget, renderBaseType, type TsTypeTarget } from "../../analysis/ts-type.js";
@@ -220,8 +224,9 @@ const acceptCollectorSignal = (state: PropCollectorState, signal: GirCallable): 
         return;
     }
 
-    const signature = renderSignalHandler({ types: state.types, signal, selfType: "Self" });
-    const doc = renderJsDoc(signal.doc, undefined, selfHandlerSpec(signal));
+    const handler = signalHandlerCallable(state.owner.library, signal);
+    const signature = renderSignalHandler({ types: state.types, signal: handler, selfType: "Self" });
+    const doc = renderJsDoc(signal.doc, undefined, selfHandlerSpec(state.owner.library, signal));
     state.propLines.push(`${doc}${handlerName}?: (${signature}) | undefined;`);
 };
 
@@ -402,7 +407,7 @@ const renderSignalHandler = (options: SignalRenderOptions): string => {
     const { types, signal, selfType } = options;
 
     const params = [
-        ...renderHandlerParameters(signal.parameters, (ref, nullable) =>
+        ...renderSignalHandlerParameters(types.library, signal, (ref, nullable) =>
             renderReactPropType(types, ref, { isNullable: nullable }),
         ),
         `self: ${selfType}`,

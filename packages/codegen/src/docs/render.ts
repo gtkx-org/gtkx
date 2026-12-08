@@ -9,7 +9,11 @@ import type { GirCallable } from "../gir/parameter.js";
 import type { GirProperty } from "../gir/property.js";
 import type { TypeId } from "../gir/type-id.js";
 import type { JsDocDeprecation, JsDocParam, JsDocSpec } from "../writer/doc-tags.js";
-import { renderHandlerParameters, renderHandlerResultType } from "../analysis/param-structure.js";
+import {
+    renderHandlerResultType,
+    renderSignalHandlerParameters,
+    signalHandlerCallable,
+} from "../analysis/param-structure.js";
 import { recordTypeTarget, renderBaseType, type TsTypeTarget } from "../analysis/ts-type.js";
 import { callableNote, callableSpec } from "../store/gi/callable-doc.js";
 import {
@@ -21,7 +25,7 @@ import {
     renderInstanceMethodSignature,
     renderStaticSignature,
 } from "../store/gi/callables.js";
-import { annotationSpec, handlerSpec, selfHandlerSpec } from "../store/gi/doc-spec.js";
+import { annotationSpec, selfHandlerSpec, signalHandlerSpec } from "../store/gi/doc-spec.js";
 import { methodExportName } from "../store/gi/method.js";
 import { ModuleContext } from "../writer/context.js";
 import { stripDocMedia } from "../writer/doc-tags.js";
@@ -115,16 +119,20 @@ const renderDocsHandlerResultType = (library: Library, signal: GirCallable): str
     });
 
 const renderDocsHandlerParameters = (library: Library, signal: GirCallable): string[] =>
-    renderHandlerParameters(signal.parameters, (ref, nullable) => renderDocsType(library, ref, nullable));
+    renderSignalHandlerParameters(library, signal, (ref, nullable) => renderDocsType(library, ref, nullable));
 
 const renderDocsSignalSignature = (library: Library, signal: GirCallable, selfType: string): string => {
-    const params = [...renderDocsHandlerParameters(library, signal), `self: ${selfType}`];
+    const handler = signalHandlerCallable(library, signal);
+    const params = [...renderDocsHandlerParameters(library, handler), `self: ${selfType}`];
 
-    return `(${params.join(", ")}) => ${renderDocsHandlerResultType(library, signal)}`;
+    return `(${params.join(", ")}) => ${renderDocsHandlerResultType(library, handler)}`;
 };
 
-const renderDocsSignalHandlerType = (library: Library, signal: GirCallable): string =>
-    `(${renderDocsHandlerParameters(library, signal).join(", ")}) => ${renderDocsHandlerResultType(library, signal)}`;
+const renderDocsSignalHandlerType = (library: Library, signal: GirCallable): string => {
+    const handler = signalHandlerCallable(library, signal);
+
+    return `(${renderDocsHandlerParameters(library, handler).join(", ")}) => ${renderDocsHandlerResultType(library, handler)}`;
+};
 
 const enumDefaultValue = (library: Library, property: GirProperty, value: string): string | undefined => {
     const resolved = property.type === undefined ? undefined : library.typeFor(property.type);
@@ -296,8 +304,8 @@ const deprecationMeta = (annotations: GirAnnotations): string[] => {
 
 const annotationNotes = (annotations: GirAnnotations): string[] => tagNotes(annotationSpec(annotations));
 
-const signalTags = (signal: GirCallable, isSelfIncluded: boolean): JsDocSpec =>
-    isSelfIncluded ? selfHandlerSpec(signal) : handlerSpec(signal, signal.parameters);
+const signalTags = (library: Library, signal: GirCallable, isSelfIncluded: boolean): JsDocSpec =>
+    isSelfIncluded ? selfHandlerSpec(library, signal) : signalHandlerSpec(library, signal);
 
 const metaBlock = (entry: MetaDocEntry): string => {
     const lines = [`### \`${entry.name}\``, "", entry.meta];

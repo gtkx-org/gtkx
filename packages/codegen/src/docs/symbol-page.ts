@@ -433,7 +433,7 @@ const ownerSignalEntries = (owner: MemberOwner, library: Library, seen: Set<stri
             name: signal.name,
             signature: renderDocsSignalHandlerType(library, signal),
             doc: docMarkdown(signal.doc),
-            tags: signalTags(signal, false),
+            tags: signalTags(library, signal, false),
             origin: owner.origin,
         });
     }

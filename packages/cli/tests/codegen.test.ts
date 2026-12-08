@@ -180,6 +180,75 @@ describe("gtkx codegen", () => {
         expect(await runTests()).toEqual(["passed"]);
     });
 
+    it("hands signal handlers arrays without their lengths and dropped values under future.v3SignalHandlerArguments", async () => {
+        using project = createProject({ codegen: true, future: { v3SignalHandlerArguments: true } });
+        project.write(
+            "tests/signals.test.tsx",
+            `import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkDrawingArea, GtkDropTarget } from "@gtkx/jsx/gtk";
+            import { render, screen, userEvent } from "@gtkx/testing";
+            import { expect, test } from "vitest";
+            test("hands an open handler the files and the hint", () => {
+                const app = new Gio.Application({
+                    applicationId: "org.gtkx.example.Viewer",
+                    flags: Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.NON_UNIQUE,
+                });
+                const calls: unknown[][] = [];
+                app.on("open", (...args: unknown[]) => {
+                    calls.push(args);
+                });
+                app.register(null);
+                app.open([Gio.File.newForPath("/tmp/notes.txt")], "view");
+                expect(calls).toEqual([[[expect.any(Gio.File)], "view"]]);
+            });
+            test("hands a drop handler the files that were dropped", async () => {
+                const value = new GObject.Value();
+                value.init(Gdk.FileList);
+                value.setBoxed(Gdk.FileList.newFromArray([Gio.File.newForPath("/tmp/notes.txt")]));
+                const dropped: unknown[] = [];
+                await render(
+                    <GtkDrawingArea
+                        contentWidth={100}
+                        contentHeight={100}
+                        accessibleRole={Gtk.AccessibleRole.IMG}
+                        accessibleLabel="Canvas"
+                        controllers={
+                            <GtkDropTarget
+                                actions={Gdk.DragAction.COPY}
+                                types={[Gdk.FileList]}
+                                onDrop={(payload) => dropped.push(payload) > 0}
+                            />
+                        }
+                    />,
+                );
+                await userEvent.drop(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" }), value);
+                expect(
+                    dropped.map((payload) => payload instanceof Gdk.FileList && payload.getFiles().map((file) => file.getPath())),
+                ).toEqual([["/tmp/notes.txt"]]);
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("compiles the components of an app and its workspace packages in tests, but not the test files", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

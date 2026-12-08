@@ -50,6 +50,7 @@ type DocsOptions = {
     omittedProps?: OmittedProps;
     acceptedChildTypes?: Record<string, string[]>;
     lazyElements?: string[];
+    hasUnpackedSignalArguments?: boolean;
     isForced?: boolean;
 };
 
@@ -352,6 +353,7 @@ const giInputs = (options: DocsOptions, girFiles: string[], typelibFiles: string
     libraries: options.libraries,
     girPath: options.girPath,
     storeVersion: undefined,
+    hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
 });
 
 const assertOwnedOutDir = (options: DocsOptions, manifest: DocsManifest | undefined): void => {
@@ -442,7 +444,9 @@ const writeDocs = (options: DocsOptions): DocsResult => {
     }
 
     assertOwnedOutDir(options, previous);
-    const library = Library.load(options.libraries, options.girPath);
+    const library = Library.load(options.libraries, options.girPath, {
+        hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
+    });
     const props = createPropsCatalog({
         library,
         props: input.props,

@@ -10,12 +10,20 @@ import {
     isOutParameter,
     type ParameterTransfer,
 } from "../gir/parameter.js";
+import { isValueTypeName } from "../store/gi/param-marshal.js";
 import { isCellInout, isVoidPrimaryReturn } from "./descriptor-render.js";
 
 type InputParameter = {
     parameter: GirParameter;
     index: number;
 };
+
+type RenderHandlerType = (
+    ref: TypeId | undefined,
+    isNullable: boolean,
+    transfer: ParameterTransfer,
+    parameter: GirParameter,
+) => string;
 
 type HandlerResultOptions = {
     library: Library;
@@ -225,7 +233,7 @@ const renamesWithInstance = (parameters: GirParameter[], instance: GirParameter 
 
 const renderHandlerParameters = (
     parameters: GirParameter[],
-    renderType: (ref: TypeId | undefined, isNullable: boolean, transfer: ParameterTransfer) => string,
+    renderType: RenderHandlerType,
     shouldExclude: (parameter: GirParameter) => boolean = () => false,
 ): string[] =>
     handlerParameters(parameters, shouldExclude).map(
@@ -234,7 +242,43 @@ const renderHandlerParameters = (
                 parameter.type,
                 parameter.nullable,
                 parameter.transferOwnership,
+                parameter,
             )}`,
+    );
+
+/** The signal as its handlers see it: without the lengths of its arrays when the library unpacks signal arguments. */
+const signalHandlerCallable = (library: Library, signal: GirCallable): GirCallable => {
+    if (!library.hasUnpackedSignalArguments) {
+        return signal;
+    }
+
+    const folded = foldedLengthParameters(library, signal);
+
+    return { ...signal, parameters: signal.parameters.filter((parameter) => !folded.has(parameter)) };
+};
+
+const isUnpackedSignalValue = (library: Library, parameter: GirParameter): boolean => {
+    const name = parameter.type === undefined ? undefined : library.nameFor(parameter.type);
+
+    return (
+        library.hasUnpackedSignalArguments &&
+        parameter.direction === "in" &&
+        name !== undefined &&
+        isValueTypeName(name)
+    );
+};
+
+/**
+ * Renders the parameters of a handler {@link signalHandlerCallable} describes, typing a `GValue` the library unpacks
+ * as `unknown`.
+ */
+const renderSignalHandlerParameters = (
+    library: Library,
+    handler: GirCallable,
+    renderType: RenderHandlerType,
+): string[] =>
+    renderHandlerParameters(handler.parameters, (ref, isNullable, transfer, parameter) =>
+        isUnpackedSignalValue(library, parameter) ? "unknown" : renderType(ref, isNullable, transfer, parameter),
     );
 
 const foldOutParamShape = (primary: string | undefined, outTypes: string[]): string => {
@@ -318,6 +362,8 @@ export {
     renamesWithInstance,
     handlerParameters,
     renderHandlerParameters,
+    renderSignalHandlerParameters,
+    signalHandlerCallable,
     foldOutParamShape,
     renderHandlerResultType,
     type InputParameter,

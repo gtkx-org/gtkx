@@ -377,6 +377,21 @@ type FutureOptions = {
      * it starts, which reaches GLib on Node and Deno but not on Bun
      */
     v3UntouchedEnvironment?: boolean | undefined;
+    /**
+     * Whether a signal handler receives an array without the separate argument that holds its length, as methods and
+     * callbacks do, and what a `GObject.Value` argument holds rather than the value object, as methods return it. An
+     * `open` handler on `Gio.Application` then receives `(files, hint)`, and the `onDrop` handler of a
+     * `GtkDropTarget` receives what was dropped, such as a `Gdk.Texture` or a `Gdk.FileList`, typed `unknown` for
+     * `instanceof` to narrow. The handler may keep that value after it returns. Emitting a signal still takes the
+     * length of each array.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
+     * must set it alike.
+     *
+     * @defaultValue `false`: a signal handler receives the length of an array as a separate argument, and the
+     * `GObject.Value` itself, which stays valid only until the handler returns
+     */
+    v3SignalHandlerArguments?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -405,6 +420,7 @@ type ResolvedConfig = {
         v3StyleManagerElementErrors: boolean;
         v3CollectWrappers: boolean;
         v3UntouchedEnvironment: boolean;
+        v3SignalHandlerArguments: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -520,6 +536,7 @@ const futureSchema = z.strictObject({
     v3StyleManagerElementErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
+    v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -672,6 +689,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3StyleManagerElementErrors: config.future?.v3StyleManagerElementErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
+        v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

@@ -1,8 +1,10 @@
 import { camelCase, sourceStringLiteral } from "@gtkx/utils";
 import type { GirClass, GirSignal } from "../../gir/class.js";
+import type { Library } from "../../gir/library.js";
 import type { GirCallable, GirParameter, GirReturnValue } from "../../gir/parameter.js";
 import type { GirProperty } from "../../gir/property.js";
 import type { ModuleContext } from "../../writer/context.js";
+import type { JsDocSpec } from "../../writer/doc.js";
 import type { Declaration } from "../../writer/module.js";
 import {
     fallbackReturnOption,
@@ -18,7 +20,12 @@ import {
     forEachAncestor,
     resolvePrerequisiteReference,
 } from "../../analysis/inheritance.js";
-import { renderHandlerParameters, renderHandlerResultType } from "../../analysis/param-structure.js";
+import {
+    renderHandlerParameters,
+    renderHandlerResultType,
+    renderSignalHandlerParameters,
+    signalHandlerCallable,
+} from "../../analysis/param-structure.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { canEmitSignal, isEmittableSignal } from "../../analysis/signal-admission.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
@@ -27,7 +34,7 @@ import { isCallerAllocatedOut, isOutParameter } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
-import { getDoc, handlerSpec } from "./doc-spec.js";
+import { getDoc, handlerSpec, signalHandlerSpec } from "./doc-spec.js";
 import { isAllocatableCallerOut, isRecordInout, renderCallerOutInstance } from "./param-marshal.js";
 
 type SignalMapSpec = {
@@ -37,6 +44,7 @@ type SignalMapSpec = {
     isParentlessObjectSubclass: boolean;
     suffix: string;
     renderEntry: (context: ModuleContext, signal: GirCallable) => string | undefined;
+    docSpec: (library: Library, signal: GirCallable) => JsDocSpec;
 };
 
 type EmitArgOptions = {
@@ -140,6 +148,7 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
     const members = [
         renderBlock("callback(signal: string): ReturnType<typeof t.callback>", callbackSwitch),
         renderBlock("emit(instance: object, sigName: string, args: unknown[]): unknown", emitSwitch),
+        ...(context.library.hasUnpackedSignalArguments ? ["hasUnpackedArguments: true"] : []),
     ];
     const names = signals.map((signal) => sourceStringLiteral(signal.name.replaceAll("_", "-"))).join(", ");
 
@@ -160,11 +169,21 @@ const renderSignalDeclarations = (
     const declarations: Declaration[] = [
         {
             name: `${className}${SIGNALS_SUFFIX}`,
-            code: renderSignalMap({ ...base, suffix: SIGNALS_SUFFIX, renderEntry: renderSignalHandlerType }),
+            code: renderSignalMap({
+                ...base,
+                suffix: SIGNALS_SUFFIX,
+                renderEntry: renderSignalHandlerType,
+                docSpec: signalHandlerSpec,
+            }),
         },
         {
             name: `${className}${SIGNAL_EMIT_SUFFIX}`,
-            code: renderSignalMap({ ...base, suffix: SIGNAL_EMIT_SUFFIX, renderEntry: renderSignalEmitEntry }),
+            code: renderSignalMap({
+                ...base,
+                suffix: SIGNAL_EMIT_SUFFIX,
+                renderEntry: renderSignalEmitEntry,
+                docSpec: (_, signal) => handlerSpec(signal, signal.parameters),
+            }),
         },
     ];
 
@@ -185,7 +204,7 @@ const renderSignalDeclarations = (
 };
 
 const renderSignalMap = (spec: SignalMapSpec): string => {
-    const { context, klass, className, isParentlessObjectSubclass, suffix, renderEntry } = spec;
+    const { context, klass, className, isParentlessObjectSubclass, suffix, renderEntry, docSpec } = spec;
     const extendsRefs = signalMapParentRefs(context, klass, isParentlessObjectSubclass, suffix);
     const extendsClause = extendsRefs.length === 0 ? "" : ` extends ${extendsRefs.join(", ")}`;
     const signals = collectClassSignals(context, klass);
@@ -195,7 +214,8 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
         if (value === undefined) {
             return [];
         }
-        const entry = `${signalDoc(signal)}${sourceStringLiteral(signal.name)}: ${value};`;
+        const doc = renderJsDoc(signal.doc, undefined, docSpec(context.library, signal));
+        const entry = `${doc}${sourceStringLiteral(signal.name)}: ${value};`;
 
         if (!signal.isDetailed) {
             return [entry];
@@ -208,9 +228,6 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
 
     return renderBracedOrEmpty(`export interface ${className}${suffix}${extendsClause}`, entries.join("\n"));
 };
-
-const signalDoc = (signal: GirCallable): string =>
-    renderJsDoc(signal.doc, undefined, handlerSpec(signal, signal.parameters));
 
 const renderNotifyDetailEntries = (context: ModuleContext, klass: GirClass, suffix: string): string[] => {
     const notifyValue = `${gobjectObjectMapRef(context, suffix)}["notify"]`;
@@ -314,9 +331,12 @@ const appendSignalMemberMetadata = (options: SignalMemberMetadataOptions): void 
 };
 
 const renderSignalHandlerType = (context: ModuleContext, signal: GirCallable): string => {
-    const params = renderHandlerParameters(signal.parameters, (ref, nullable) => renderTsType(context, ref, nullable));
+    const handler = signalHandlerCallable(context.library, signal);
+    const params = renderSignalHandlerParameters(context.library, handler, (ref, nullable) =>
+        renderTsType(context, ref, nullable),
+    );
 
-    return `(${params.join(", ")}) => ${renderResultType(context, signal, {
+    return `(${params.join(", ")}) => ${renderResultType(context, handler, {
         shouldIncludeCallerAllocated: false,
         isOptOut: true,
         direction: "to-native",

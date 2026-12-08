@@ -1,6 +1,5 @@
 import type * as Adw from "@gtkx/gi/adw";
 import type * as Gio from "@gtkx/gi/gio";
-import type * as GObject from "@gtkx/gi/gobject";
 import type { AdwTabDropProps } from "@gtkx/react/internal";
 import type {
     DefaultNavigatorOptions,
@@ -185,8 +184,14 @@ type TabViewNavigationConfig = {
     renderMenu?: (ref: (menu: Gio.MenuModel | null) => void) => ReactNode;
     /** Additional content accepted by drops on tabs. */
     extraDropTarget?: TabViewExtraDropTarget | null;
-    /** Handles content dropped on a tab; returns whether the drop was accepted. */
-    onExtraDragDrop?: (route: RouteProp<ParamListBase>, value: GObject.Value) => boolean;
+    /**
+     * Handles content dropped on a tab; returns whether the drop was accepted. It receives the dropped
+     * `GObject.Value`, or what the value holds under `future.v3SignalHandlerArguments`.
+     */
+    onExtraDragDrop?: (
+        route: RouteProp<ParamListBase>,
+        value: Parameters<Adw.TabBarSignals["extra-drag-drop"]>[1],
+    ) => boolean;
     /** Returns the view of a new window when a tab is dragged out of this one. */
     onCreateWindow?: () => Adw.TabView | null;
     /** Called with the tab whose context menu opens, or `null` when it closes, after the chosen menu action has run. */
