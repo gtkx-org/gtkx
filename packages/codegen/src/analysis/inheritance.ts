@@ -9,6 +9,7 @@ import type { TypeId } from "../gir/type-id.js";
 import type { ModuleContext } from "../writer/context.js";
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../gir/ancestry.js";
 import { isEmittableEntity } from "../gir/emittable.js";
+import { IMPLEMENTER_METHOD_OVERRIDES } from "../gir/implementer-method-overrides.js";
 import {
     type InstanceScope,
     instanceScope,
@@ -362,6 +363,12 @@ const collectInheritedMethods = (context: ModuleContext, klass: GirClass): Inher
     forEachAncestor(context, klass, (ancestor, interfaces) => {
         absorbInheritedMethods(context, ancestor.klass, accumulator);
         inheritedInterfaces.push(interfaces);
+
+        if (context.library.future.v3InterfaceMethodPrecedence) {
+            for (const iface of interfaces) {
+                absorbInheritedMethods(context, iface.klass, accumulator, canTakeInheritedName);
+            }
+        }
     });
 
     for (const interfaces of inheritedInterfaces.toReversed()) {
@@ -379,15 +386,20 @@ const collectInheritedMethods = (context: ModuleContext, klass: GirClass): Inher
     return accumulator;
 };
 
+/** Whether an interface method may replace a method of the same name a class inherits, as GJS lets it. */
+const canTakeInheritedName = (method: GirFunction): boolean =>
+    method.cIdentifier === undefined || !IMPLEMENTER_METHOD_OVERRIDES.has(method.cIdentifier);
+
 const absorbInheritedMethods = (
     context: ModuleContext,
     owner: GirClass | GirRecord,
     accumulator: InheritedMethods,
+    isAbsorbed: (method: GirFunction) => boolean = () => true,
 ): void => {
     const scope = instanceScope(owner.name, owner);
 
     for (const method of owner.methods) {
-        if (!isEmittableCallable(context, method)) {
+        if (!isEmittableCallable(context, method) || !isAbsorbed(method)) {
             continue;
         }
 
@@ -582,6 +594,7 @@ const hasNaturalClassChainMember = (context: ModuleContext, klass: GirClass, nam
 
 export {
     ancestorClassMethodNames,
+    canTakeInheritedName,
     resolvePrerequisiteReference,
     forEachAncestor,
     collectInterfaceProperties,

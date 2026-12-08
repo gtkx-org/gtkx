@@ -1,3 +1,4 @@
+import type { FutureOptions } from "@gtkx/config";
 import { sortStringsBy } from "@gtkx/utils";
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -8,7 +9,7 @@ import {
     type GiInputs,
     isDocsOutputFresh,
 } from "../fingerprint.js";
-import { Library } from "../gir/library.js";
+import { Library, resolveBindingFlags } from "../gir/library.js";
 import { namespaceDirectory } from "../gir/namespace.js";
 import { arrayGuard, hasFields, isString } from "../guards.js";
 import { readJsonFile } from "../json.js";
@@ -50,7 +51,7 @@ type DocsOptions = {
     omittedProps?: OmittedProps;
     acceptedChildTypes?: Record<string, string[]>;
     lazyElements?: string[];
-    hasUnpackedSignalArguments?: boolean;
+    future?: FutureOptions | undefined;
     isForced?: boolean;
 };
 
@@ -353,7 +354,7 @@ const giInputs = (options: DocsOptions, girFiles: string[], typelibFiles: string
     libraries: options.libraries,
     girPath: options.girPath,
     storeVersion: undefined,
-    hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
+    future: resolveBindingFlags(options.future),
 });
 
 const assertOwnedOutDir = (options: DocsOptions, manifest: DocsManifest | undefined): void => {
@@ -444,9 +445,7 @@ const writeDocs = (options: DocsOptions): DocsResult => {
     }
 
     assertOwnedOutDir(options, previous);
-    const library = Library.load(options.libraries, options.girPath, {
-        hasUnpackedSignalArguments: options.hasUnpackedSignalArguments === true,
-    });
+    const library = Library.load(options.libraries, options.girPath, options.future);
     const props = createPropsCatalog({
         library,
         props: input.props,

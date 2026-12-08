@@ -298,6 +298,9 @@ const renderByValueRecordDescriptor = (context: ModuleContext, parameter: GirPar
     return `{ ...${descriptor}, size: ${String(size)}, abiFields: [${fields.join(", ")}] }`;
 };
 
+const NULL_DISTINCT_FLAVORS: ReadonlySet<ListFlavor> = new Set(["gptrarray", "garray", "gbytearray"]);
+const NULL_EMPTY_FLAVORS: ReadonlySet<ListFlavor> = new Set(["glist", "gslist"]);
+
 const isTerminatedArray = (type: GirType | undefined): boolean =>
     type?.kind === "carray" &&
     type.isZeroTerminated &&
@@ -305,8 +308,21 @@ const isTerminatedArray = (type: GirType | undefined): boolean =>
     type.fixedSize === undefined;
 
 /**
+ * Whether a null pointer of the container stands for an empty one, so the bindings read it as an array and
+ * never return `null`: a `GList`, a `GSList` or a C array with a length or a fixed size.
+ */
+const isEmptyWhenNull = (type: GirType | undefined): boolean =>
+    (type?.kind === "carray" && !isTerminatedArray(type)) ||
+    (type?.kind === "list" && NULL_EMPTY_FLAVORS.has(type.flavor));
+
+const isNullDistinctArray = (library: Library, type: GirType | undefined): boolean =>
+    isTerminatedArray(type) ||
+    (library.future.v3NullArrayReturns && type?.kind === "list" && NULL_DISTINCT_FLAVORS.has(type.flavor));
+
+/**
  * Keeps `null` from a zero-terminated array that GIR marks nullable, as GJS does, so a caller can
- * tell a missing array, such as the end of `Gio.DataInputStream.readLine`, from an empty one.
+ * tell a missing array, such as the end of `Gio.DataInputStream.readLine`, from an empty one, and
+ * under `future.v3NullArrayReturns` from a nullable `GPtrArray`, `GArray` or `GByteArray`.
  * Other arrays still read a null pointer as empty.
  */
 const preserveNullableArray = (
@@ -314,7 +330,7 @@ const preserveNullableArray = (
     source: { type?: TypeId | undefined; nullable: boolean },
     descriptor: string,
 ): string => {
-    if (!source.nullable || !isTerminatedArray(underlyingType(context.library, source.type))) {
+    if (!source.nullable || !isNullDistinctArray(context.library, underlyingType(context.library, source.type))) {
         return descriptor;
     }
 
@@ -967,6 +983,7 @@ const aliasExpression = (
 };
 
 export {
+    isEmptyWhenNull,
     isUnownableStruct,
     preserveNullableArray,
     transferOwnership,

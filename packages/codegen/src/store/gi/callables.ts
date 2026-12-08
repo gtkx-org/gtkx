@@ -114,6 +114,12 @@ const renderInstanceMethodSignature: InstanceMemberRenderer = instanceMemberRend
         `${memberDoc(context, callable, finishFn)}${memberSignatureText(context, callable, name, { finishFn })};`,
 );
 
+const renderShadowingInstanceMethodSignature: InstanceMemberRenderer = instanceMemberRenderer(
+    (context, callable, { name, finishFn }) =>
+        `${memberDoc(context, callable, finishFn)}${memberSignatureText(context, callable, name, { finishFn })};\n` +
+        `${name}(this: never, ...args: never[]): any;`,
+);
+
 const renderClassInstanceMember: InstanceMemberRenderer = instanceMemberRenderer(
     (context, callable, { name, finishFn }, scope) =>
         finishFn === undefined
@@ -618,6 +624,7 @@ export {
     renderInstanceMethodReturnType,
     renderClassInstanceMember,
     renderShadowingClassInstanceMember,
+    renderShadowingInstanceMethodSignature,
     instanceMemberSpec,
     instanceMemberNote,
     instanceScope,

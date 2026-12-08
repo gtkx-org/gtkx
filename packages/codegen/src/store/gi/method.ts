@@ -6,6 +6,7 @@ import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderBlock } from "../../writer/emit.js";
 import {
+    isEmptyWhenNull,
     isSkippedPrimaryReturn,
     preserveNullableArray,
     renderCallbackType,
@@ -26,7 +27,7 @@ import {
     parameterIdentifier,
 } from "../../analysis/param-structure.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
-import { primitiveCategoryFor } from "../../analysis/type-shape.js";
+import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
 import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
 import { areClosuresInvoked } from "./closure-invocation.js";
@@ -355,8 +356,11 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
         });
     }
 
-    return renderTsType(context, parameter.type, parameter.nullable);
+    return renderTsType(context, parameter.type, isNullableResult(context, parameter));
 };
+
+const isNullableResult = (context: ModuleContext, value: { type?: TypeId | undefined; nullable: boolean }): boolean =>
+    value.nullable && !isEmptyWhenNull(underlyingType(context.library, value.type));
 
 const primaryReturnType = (
     context: ModuleContext,
@@ -368,15 +372,17 @@ const primaryReturnType = (
         return undefined;
     }
 
+    const isNullable = direction === "to-native" ? fn.returnValue.nullable : isNullableResult(context, fn.returnValue);
+
     if (override === undefined) {
         return renderReturnedTsType(context, fn.returnValue.type, {
-            isNullable: fn.returnValue.nullable,
+            isNullable,
             transferOwnership: fn.returnValue.transferOwnership,
             direction,
         });
     }
 
-    return fn.returnValue.nullable ? `${override} | null` : override;
+    return isNullable ? `${override} | null` : override;
 };
 
 const renderMethodReturnType = (
