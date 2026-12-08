@@ -3,6 +3,7 @@ import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
+import { sharedLibraryOf } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
 import { callableDoc, callableNote, callableSpec } from "./callable-doc.js";
@@ -161,8 +162,11 @@ const dedupeCallables = (callables: GirFunction[]): GirFunction[] =>
         (callable) => callable.cIdentifier,
     );
 
+/** The C identifier of a callable of the module's own namespace that the module binds, and so declares and calls. */
 const getEmittableCIdentifier = (context: ModuleContext, callable: GirFunction): string | undefined =>
-    isEmittableCallable(context, callable) ? callable.cIdentifier : undefined;
+    isEmittableCallable(context, callable) && sharedLibraryOf(context.namespace) !== undefined
+        ? callable.cIdentifier
+        : undefined;
 
 const renderBinding = (
     context: ModuleContext,
@@ -330,7 +334,7 @@ const resolveInstanceMember = (
     scope: InstanceScope,
     nameOverride?: string,
 ): ResolvedInstanceMember | undefined => {
-    if (!isEmittableCallable(context, callable)) {
+    if (getEmittableCIdentifier(context, callable) === undefined) {
         return undefined;
     }
 
@@ -431,7 +435,7 @@ const renderPromisifiedCallable = (
     finishFn: GirFunction,
     member: { name: string; isStatic: boolean; ownerName: string },
 ): string | undefined => {
-    const cIdentifier = callable.cIdentifier;
+    const cIdentifier = getEmittableCIdentifier(context, callable);
 
     if (cIdentifier === undefined) {
         return undefined;
@@ -619,6 +623,7 @@ export {
     instanceScope,
     dedupeCallables,
     generateBindings,
+    getEmittableCIdentifier,
     matchStaticFinishFunction,
     isEmittableCallable,
     renderStaticSignature,

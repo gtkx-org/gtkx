@@ -3,6 +3,7 @@ import type { CArrayType, HashTableType, ListType, ParseContext, TypeId } from "
 import type { GirType } from "./type.js";
 import { callbackFromNode } from "./callback.js";
 import { inferNamespaceClosures } from "./closure-convention.js";
+import { resolveTypelibPath } from "./gir-path.js";
 import { locateGirFile } from "./libraries.js";
 import {
     createNamespaceShell,
@@ -13,6 +14,7 @@ import {
 } from "./namespace.js";
 import { parseGirFile, type RawNode } from "./parse.js";
 import { splitOptionalNamespace } from "./type-ref.js";
+import { resolveNamespaceLibrary } from "./typelib.js";
 
 type TypeTable = {
     types: (GirType | undefined)[];
@@ -70,6 +72,7 @@ class Library {
     private nsIdByName: Map<string, number> = new Map();
     private typeTables: TypeTable[] = [];
     private girFilesValue: string[] = [];
+    private typelibPath: string[] | undefined;
 
     constructor() {
         this.typeTables[INTERNAL_NS_ID] = { types: [], names: [], index: new Map() };
@@ -93,9 +96,15 @@ class Library {
         return nsId;
     }
 
-    private registerNamespace(header: NamespaceHeader): GirNamespace {
+    private registerNamespace(header: NamespaceHeader, identifier: string): GirNamespace {
         const nsId = this.ensureNsId(header.name);
-        const shell = createNamespaceShell(header, nsId);
+        const library = resolveNamespaceLibrary(
+            identifier,
+            header.girFile,
+            header.sharedLibrary,
+            () => (this.typelibPath ??= resolveTypelibPath()),
+        );
+        const shell = createNamespaceShell(header, nsId, library);
         this.namespaceById[nsId] = shell;
         this.namespacesByName.set(header.name, shell);
 
@@ -265,7 +274,7 @@ class Library {
         const path = locateGirFile(identifier, girPath);
         girFiles.push(path);
         const header = parseNamespaceHeader(readRepositoryNode(path), path);
-        const shell = this.registerNamespace(header);
+        const shell = this.registerNamespace(header, identifier);
         discovered.push({ header, shell });
 
         for (const include of header.includes) {

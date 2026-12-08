@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
 import { resolveExecutable, upperFirst } from "@gtkx/utils";
@@ -183,6 +183,69 @@ const lengthCheckedSymbols = (giStoreDir: string): string[] =>
         visit(source);
         return checked;
     });
+
+const unboundGir = (attributes: string) => `<?xml version="1.0"?>
+    <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+      xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+      <include name="GObject" version="2.0"/>
+      <namespace name="Unbound" version="1.0" ${attributes} c:identifier-prefixes="G" c:symbol-prefixes="g">
+        <interface name="ListModel" c:type="GListModel" glib:type-name="GListModel" glib:get-type="g_list_model_get_type">
+          <prerequisite name="GObject.Object"/>
+          <method name="get_n_items" c:identifier="g_list_model_get_n_items">
+            <return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>
+            <parameters>
+              <instance-parameter name="list" transfer-ownership="none"><type name="ListModel" c:type="GListModel*"/></instance-parameter>
+            </parameters>
+          </method>
+        </interface>
+        <class name="ListStore" c:type="GListStore" parent="GObject.Object" glib:type-name="GListStore"
+          glib:get-type="g_list_store_get_type">
+          <implements name="ListModel"/>
+          <constructor name="new" c:identifier="g_list_store_new">
+            <return-value transfer-ownership="full"><type name="ListStore" c:type="GListStore*"/></return-value>
+            <parameters>
+              <parameter name="item_type" transfer-ownership="none"><type name="GType" c:type="GType"/></parameter>
+            </parameters>
+          </constructor>
+        </class>
+        <function name="dbus_is_name" c:identifier="g_dbus_is_name">
+          <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+          <parameters>
+            <parameter name="string" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
+          </parameters>
+        </function>
+      </namespace>
+    </repository>`;
+
+const writeUnboundGir = (directory: string, attributes = ""): string => {
+    const gir = join(directory, "share/gir-1.0/Unbound-1.0.gir");
+    mkdirSync(dirname(gir), { recursive: true });
+    writeFileSync(gir, unboundGir(attributes));
+    return gir;
+};
+
+const compileTypelib = (gir: string, directory: string, sharedLibrary?: string): string => {
+    const typelib = join(directory, basename(gir).replace(/\.gir$/, ".typelib"));
+    const library = sharedLibrary === undefined ? [] : ["--shared-library", sharedLibrary];
+    mkdirSync(directory, { recursive: true });
+    execFileSync(resolveExecutable("g-ir-compiler"), [gir, "-o", typelib, ...library], { stdio: "pipe" });
+    return typelib;
+};
+
+const runUnbound = (cwd: string): unknown =>
+    JSON.parse(
+        execFileSync(
+            process.execPath,
+            [
+                "--input-type=module",
+                "-e",
+                `import { Object as GObject } from "@gtkx/gi/gobject";
+                import { ListStore, dbusIsName } from "@gtkx/gi/unbound";
+                console.log(JSON.stringify([ListStore.new(GObject).getNItems(), dbusIsName("org.gtkx.Unbound")]));`,
+            ],
+            { cwd, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
+        ),
+    );
 
 describe("generated bindings", () => {
     it("generates MatchInfo consumers through regex methods and callbacks", async () => {
@@ -1770,6 +1833,95 @@ describe("generated bindings", () => {
             { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
         );
         expect(JSON.parse(cancelled)).toEqual([false, true]);
+    });
+
+    it("binds a namespace whose GIR names no shared library through the library its typelib names", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        compileTypelib(gir, join(directory.path, "lib/girepository-1.0"), "libgio-2.0.so.0");
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Unbound-1.0"],
+            girPath: resolveGirPath([dirname(gir)]),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "unbound")).toEqual([]);
+        expect(runUnbound(directory.path)).toEqual([0, true]);
+        expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
+            "Unbound-1.0": ["libgio-2.0.so.0"],
+        });
+    });
+
+    it("prefers the shared library a GIR names over the one its typelib names", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path, 'shared-library="libgio-2.0.so.0"');
+        compileTypelib(gir, join(directory.path, "lib/girepository-1.0"), "libgtkx-missing.so.0");
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi });
+        expect(runUnbound(directory.path)).toEqual([0, true]);
+    });
+
+    it("binds none of the functions of a namespace whose typelib names no shared library", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        compileTypelib(gir, dirname(gir));
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Unbound-1.0"],
+            girPath: resolveGirPath([dirname(gir)]),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "unbound")).toEqual([]);
+        const consumer = `import type { ListStore } from "@gtkx/gi/unbound";
+            declare const store: ListStore;
+            // @ts-expect-error the namespace binds no functions
+            store.getNItems();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const exported = execFileSync(
+            process.execPath,
+            [
+                "--input-type=module",
+                "-e",
+                `import * as Unbound from "@gtkx/gi/unbound";
+                console.log(JSON.stringify([typeof Unbound.ListStore, typeof Unbound.ListStore.new, typeof Unbound.dbusIsName]));`,
+            ],
+            { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
+        );
+        expect(JSON.parse(exported)).toEqual(["function", "undefined", "undefined"]);
+    });
+
+    it("refuses to bind a namespace whose shared library neither its GIR nor a typelib names", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        const { gi } = resolveStore(directory.path);
+        await expect(
+            runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi }),
+        ).rejects.toThrow();
+        expect(existsSync(join(gi.linkDir, "unbound"))).toBe(false);
+    });
+
+    it.each([
+        ["a truncated typelib", (typelib: Buffer) => typelib.subarray(0, 64)],
+        ["a typelib longer than its header records", (typelib: Buffer) => Buffer.concat([typelib, Buffer.alloc(1)])],
+        ["a file that is not a typelib", () => Buffer.from("<repository/>")],
+        [
+            "a typelib naming its shared library past its end",
+            (typelib: Buffer) => {
+                const corrupt = Buffer.from(typelib);
+                corrupt.writeUInt32LE(corrupt.length, 52);
+                return corrupt;
+            },
+        ],
+    ])("refuses to bind a namespace through %s", async (_case, corrupt) => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        const typelib = compileTypelib(gir, dirname(gir), "libgio-2.0.so.0");
+        writeFileSync(typelib, corrupt(readFileSync(typelib)));
+        const { gi } = resolveStore(directory.path);
+        await expect(
+            runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi }),
+        ).rejects.toThrow();
+        expect(existsSync(join(gi.linkDir, "unbound"))).toBe(false);
     });
 
     it("types a method named like a GObject.TypeInstance method with its own signature", async () => {

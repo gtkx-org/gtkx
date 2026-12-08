@@ -14,6 +14,7 @@ import {
     type Callables,
     constructorMemberName,
     dedupeCallables,
+    getEmittableCIdentifier,
     isEmittableCallable,
     matchStaticFinishFunction,
     staticMembers,
@@ -204,8 +205,9 @@ const renderUnconstructibleGuard = (context: ModuleContext, spec: RecordConstruc
 
 const defaultConstructorCall = (context: ModuleContext, spec: RecordConstructorSpec): string | undefined => {
     const constructor = defaultRecordConstructor(context, context.namespace.name, spec.record);
+    const cIdentifier = constructor === undefined ? undefined : getEmittableCIdentifier(context, constructor);
 
-    return constructor?.cIdentifier === undefined ? undefined : `${nativeBindingName(constructor.cIdentifier)}()`;
+    return cIdentifier === undefined ? undefined : `${nativeBindingName(cIdentifier)}()`;
 };
 
 const renderEmptyConstructor = (className: string, isErrorSubclass: boolean): string =>

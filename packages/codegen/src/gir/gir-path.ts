@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const SYSTEM_GIR_PATH = "/usr/share/gir-1.0";
+const SYSTEM_TYPELIB_PATHS = ["/usr/lib64/girepository-1.0", "/usr/lib/girepository-1.0"];
 
 /**
  * The directories to search for `.gir` files, in precedence order: the config's own `girPath`, then
@@ -82,4 +83,19 @@ const queryPkgConfigGirDirs = (): string[] => {
     );
 };
 
-export { resolveGirPath };
+/**
+ * The system directories to search for typelibs, in precedence order: `GI_TYPELIB_PATH`, which GObject Introspection
+ * searches first, then the typelibdir pkg-config reports for gobject-introspection-1.0, then
+ * `/usr/lib64/girepository-1.0` and `/usr/lib/girepository-1.0`. Duplicates are dropped.
+ *
+ * @throws If pkg-config is installed but fails while being queried.
+ */
+const resolveTypelibPath = (): string[] => {
+    const envPath = (process.env.GI_TYPELIB_PATH ?? "").split(":").filter((path) => path.length > 0);
+    const pkgConfig = resolvePkgConfig();
+    const typelibDir = pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir");
+
+    return [...new Set([...envPath, ...(typelibDir === undefined ? [] : [typelibDir]), ...SYSTEM_TYPELIB_PATHS])];
+};
+
+export { resolveGirPath, resolveTypelibPath };
