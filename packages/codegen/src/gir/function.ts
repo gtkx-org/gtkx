@@ -1,4 +1,5 @@
 import type { GirAnnotations } from "./annotations.js";
+import { PARAMETER_ARRAY_LENGTH_OVERRIDES } from "./array-length-overrides.js";
 import type { ParseContext } from "./type-id.js";
 import { PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
@@ -6,6 +7,7 @@ import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { type GirParameter, type GirReturnValue, parameterFromNode, parseCallable } from "./parameter.js";
 import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
+import { typeRefFromNode } from "./type-ref.js";
 
 type GirFunction = {
     name: string;
@@ -47,6 +49,23 @@ const applyParameterOverrides = (fn: GirFunction): GirFunction => {
     }
 
     return fn;
+};
+
+const applyArrayLengthOverrides = (fn: GirFunction, node: RawNode, context: ParseContext): void => {
+    const rawParameters = getChildren(getChild(node, "parameters"), "parameter");
+
+    for (const [index, parameter] of fn.parameters.entries()) {
+        const length = PARAMETER_ARRAY_LENGTH_OVERRIDES.get(`${fn.cIdentifier ?? ""}:${parameter.name}`);
+        const raw = rawParameters[index];
+
+        if (length !== undefined && raw !== undefined) {
+            const array = {
+                ...getChild(raw, "array"),
+                "@_length": String(fn.parameters.findIndex(({ name }) => name === length)),
+            };
+            parameter.type = typeRefFromNode({ ...raw, array }, context);
+        }
+    }
 };
 
 const isHiddenSymbol = (cIdentifier: string | undefined): boolean =>
@@ -91,6 +110,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     }
 
     normalizeCallerArrayLengths(fn, node);
+    applyArrayLengthOverrides(fn, node, context);
 
     return applyParameterOverrides(applyReturnTransfer(fn));
 };

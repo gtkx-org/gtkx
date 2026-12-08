@@ -101,3 +101,8 @@ test("string vectors and pointer-array ownership preserve their contents", () =>
 test("parallel arrays share their inferred length while preserving value types", () => {
     expect(() => GIMarshallingTests.multiArrayKeyValueIn(["one", "two", "three"], [1, 2, 3])).not.toThrow();
 });
+
+test("parallel arrays of different lengths throw before the call", () => {
+    expect(() => GIMarshallingTests.multiArrayKeyValueIn(["one", "two"], [1, 2, 3])).toThrow(RangeError);
+    expect(() => GIMarshallingTests.multiArrayKeyValueIn(["one", "two", "three"], [1, 2])).toThrow(RangeError);
+});

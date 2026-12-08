@@ -116,14 +116,14 @@ const carrayLengthIndex = (library: Library, ref: TypeId | undefined): number | 
     return type.lengthParameterIndex;
 };
 
-const arrayLengthSources = (library: Library, fn: GirCallable): Map<number, number> => {
-    const map: Map<number, number> = new Map();
+const arrayLengthSources = (library: Library, fn: GirCallable): Map<number, number[]> => {
+    const map: Map<number, number[]> = new Map();
 
     for (const [index, parameter] of fn.parameters.entries()) {
         const lengthIndex = carrayLengthIndex(library, parameter.type);
 
         if (lengthIndex !== undefined && !isCallerAllocatedOut(parameter)) {
-            map.set(lengthIndex, index);
+            map.set(lengthIndex, [...(map.get(lengthIndex) ?? []), index]);
         }
     }
 
