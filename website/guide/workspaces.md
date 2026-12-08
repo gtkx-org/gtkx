@@ -103,14 +103,14 @@ For building and testing, add the peer packages, `@gtkx/cairo`, `@gtkx/cli`, `@g
     },
     "files": ["dist"],
     "scripts": {
-        "build": "gtkx codegen && tsc -p tsconfig.build.json",
+        "build": "gtkx codegen && tsc -p tsconfig.build.json && rsync -a --exclude='*.ts' --exclude='*.tsx' src/ dist/",
         "typecheck": "gtkx codegen && tsc",
         "test": "vitest run"
     }
 }
 ```
 
-Build it with `tsc` into JavaScript and declarations. Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@gtkx/jsx` to the generated bindings, and copy its `src/gtkx-env.d.ts`, which types `import.meta.env` and asset imports such as `?icon`. Then add a build configuration that emits only the sources:
+Build it with `tsc` into JavaScript and declarations. `tsc` copies no other file, so the `rsync` step of the build script copies the stylesheets and other assets the components import to the same place in `dist`, where the app's build finds them. Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@gtkx/jsx` to the generated bindings, and copy its `src/gtkx-env.d.ts`, which types `import.meta.env` and asset imports such as `?icon`. Then add a build configuration that emits only the sources:
 
 ```json [tsconfig.build.json]
 {
