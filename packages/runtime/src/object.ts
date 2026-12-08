@@ -11,6 +11,7 @@ import type { ReadableProperties, WritableProperties } from "./property-types.js
 import { preserveArrayNull } from "./descriptors.js";
 import { fromNative } from "./native-value.js";
 import {
+    assertReadableWithoutDescriptor,
     type ConstructProperty,
     constructPropertyFor,
     constructValueForDescriptor,
@@ -22,6 +23,7 @@ import {
 import { propertyWriteComplete } from "./property-brand.js";
 import { getHandle, getInstanceType, registerWrapper } from "./registry.js";
 import { TYPE_OBJECT, typeIsA } from "./type.js";
+import type { UndeclaredName } from "./undeclared.js";
 import { fromObjectPropertyValue, fromPropertyValueForDescriptor, newValueForType, toValueForType } from "./value.js";
 
 /**
@@ -36,6 +38,7 @@ type ResolvedBindings = { generation: number; bindings: ConstructBindings };
 const constructFactories: WeakMap<object, () => object> = new WeakMap();
 const fittedProps: WeakSet<object> = new WeakSet();
 const declaredBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
+const readOnlyBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
 const resolvedBindings: WeakMap<AnyClass, ResolvedBindings> = new WeakMap();
 const declarations = { generation: 0 };
 const NO_BINDINGS: ConstructBindings = Object.create(null) as ConstructBindings;
@@ -98,6 +101,29 @@ function constructBindingsFor(cls: AnyClass | undefined): ConstructBindings {
 function registerConstructProperties(cls: AnyClass, bindings: ConstructBindings): void {
     declaredBindings.set(cls, bindings);
     declarations.generation += 1;
+}
+
+/**
+ * Declares the read-only properties of a wrapper class whose values only a descriptor can read, such as a `GPtrArray`
+ * of objects, so `GObject.getProperty` reads them without one. A class inherits the declarations of its ancestors.
+ *
+ * @param cls The wrapper class the properties are declared on.
+ * @param bindings CamelCased property names mapped to their canonical name and descriptor.
+ */
+function registerReadOnlyProperties(cls: AnyClass, bindings: ConstructBindings): void {
+    readOnlyBindings.set(cls, bindings);
+}
+
+function readOnlyBindingFor(cls: AnyClass, name: string): ConstructBinding | undefined {
+    for (let current: AnyClass | null = cls; current !== null; current = getParentClass(current)) {
+        const binding = readOnlyBindings.get(current)?.[name];
+
+        if (binding !== undefined) {
+            return binding;
+        }
+    }
+
+    return undefined;
 }
 
 function registerConstructFactory<T extends object>(cls: AnyClass<T>, factory: () => T): void {
@@ -204,6 +230,18 @@ function constructFitted<P extends object, T>(cls: new (props: P) => T, props: P
 }
 
 /**
+ * Reads a GObject property no generated type declares, named with `GObject.undeclared`, such as the `paintable` of
+ * GStreamer's `gtk4paintablesink`. The value is converted as the property's `GObject.ParamSpec` says, as
+ * `GObject.Value` reads it: an object arrives wrapped in its class, so narrow it with `instanceof`.
+ *
+ * @param obj The object to read from.
+ * @param propertyName The GLib or camelCase property name, marked with `GObject.undeclared`.
+ * @throws {TypeError} When the object has no such property, the property is write-only, or it holds a `GPtrArray`,
+ * `GArray`, `GHashTable` or `gpointer`, whose elements GObject does not record the type of; read one of those with a
+ * descriptor.
+ */
+function getProperty(obj: object, propertyName: UndeclaredName): unknown;
+/**
  * Reads a GObject property using the object's generated property types. On a registered class, the names are the
  * declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value type is
  * the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a `Gdk.RGBA` boxed spec.
@@ -247,9 +285,15 @@ function getProperty(obj: object, propertyName: string, descriptor?: Descriptor)
 
 function getObjectProperty(obj: object, propertyName: string): unknown {
     const property = readableObjectPropertyFor(obj, propertyName);
-    const retained = readObjectProperty(getHandle(obj), property.name, property.value);
+    const cls = obj.constructor as AnyClass;
+    const name = toCamelIdentifier(property.name);
+    const descriptor = (constructBindingsFor(cls)[name] ?? readOnlyBindingFor(cls, name))?.[1];
 
-    const descriptor = constructBindingsFor(obj.constructor as AnyClass)[toCamelIdentifier(property.name)]?.[1];
+    if (descriptor === undefined) {
+        assertReadableWithoutDescriptor(obj, propertyName);
+    }
+
+    const retained = readObjectProperty(getHandle(obj), property.name, property.value);
     const result =
         retained !== undefined && descriptor?.kind === "callback"
             ? fromNative(descriptor, retained)
@@ -316,6 +360,7 @@ export {
     getProperty,
     registerConstructProperties,
     registerConstructFactory,
+    registerReadOnlyProperties,
     setProperty,
     type ConstructBinding,
     type ConstructBindings,

@@ -26,6 +26,8 @@ type ResolvedAccessor = {
     isWritable: boolean;
     hasInheritedTypes: boolean;
     supportsDescriptorFreeAccess: boolean;
+    /** Whether its class registers the descriptor that reads it, a read-only container property. */
+    registersReadDescriptor: boolean;
 };
 
 type PropertyAccessorArgs = {
@@ -121,6 +123,18 @@ const canAccessPropertyWithoutDescriptor = (context: ModuleContext, ref: TypeId 
     }
 };
 
+const CONTAINER_KINDS: ReadonlySet<string> = new Set(["carray", "list", "hashtable"]);
+
+const isContainerType = (context: LibraryContext, ref: TypeId | undefined): boolean => {
+    const type = ref === undefined ? undefined : underlyingType(context.library, ref);
+
+    return type !== undefined && CONTAINER_KINDS.has(type.kind);
+};
+
+/** Whether `GObject.getProperty` and `useProperty` read the property by name alone. */
+const isDescriptorFreeRead = (accessor: ResolvedAccessor): boolean =>
+    accessor.hasGetter && (accessor.supportsDescriptorFreeAccess || accessor.registersReadDescriptor);
+
 const isSkippedAccessor = (args: PropertyAccessorArgs, jsName: string): boolean =>
     !args.property.introspectable ||
     args.claimedNames.has(jsName) ||
@@ -143,6 +157,8 @@ const resolvePropertyMetadata = (
     }
 
     const hasGetter = property.readable;
+    const supportsDescriptorFreeAccess =
+        isConstructableProperty(property) || canAccessPropertyWithoutDescriptor(context, property.type);
 
     return {
         property,
@@ -152,8 +168,8 @@ const resolvePropertyMetadata = (
         hasGetter,
         isWritable,
         hasInheritedTypes: inheritedTypes !== undefined,
-        supportsDescriptorFreeAccess:
-            isConstructableProperty(property) || canAccessPropertyWithoutDescriptor(context, property.type),
+        supportsDescriptorFreeAccess,
+        registersReadDescriptor: hasGetter && !supportsDescriptorFreeAccess && isContainerType(context, property.type),
     };
 };
 
@@ -356,7 +372,9 @@ const delegatedSetBody = (
 };
 
 export {
+    isDescriptorFreeRead,
     isNullableProperty,
+    renderPropertyDescriptor,
     resolveAccessor,
     resolvePropertyMetadata,
     resolveAccessorTypes,

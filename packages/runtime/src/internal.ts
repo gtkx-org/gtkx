@@ -36,7 +36,14 @@ export {
 } from "./element-metadata.js";
 export { fixedArrayEntries, pointerFieldAt, readPointerField, writePointerField } from "./field.js";
 export { markSyntheticSignalMembers };
-export { constructFitted, getObjectProperty, getProperty, registerConstructFactory, setProperty } from "./object.js";
+export {
+    constructFitted,
+    getObjectProperty,
+    getProperty,
+    registerConstructFactory,
+    registerReadOnlyProperties,
+    setProperty,
+} from "./object.js";
 export { getParamSpecFlags, getParamSpecOwnerType, getParamSpecValueType } from "./param-spec.js";
 export {
     getObjectPropertyDefault,
@@ -82,6 +89,7 @@ export {
 } from "./signal.js";
 export { retainWrapperClasses };
 export { defineEnumType, defineStatics } from "./statics.js";
+export { undeclared, type UndeclaredName } from "./undeclared.js";
 export { fromValue, getBoxedValue, getValueType, intoValue, setBoxedValue, toValue } from "./value.js";
 export { registerClassOption } from "./class-options.js";
 export {

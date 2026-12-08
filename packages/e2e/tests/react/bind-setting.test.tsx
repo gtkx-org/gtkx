@@ -1,12 +1,15 @@
 import type * as Gtk from "@gtkx/gi/gtk";
 import * as Gio from "@gtkx/gi/gio";
+import * as GObject from "@gtkx/gi/gobject";
 import { GtkLabel, GtkSwitch } from "@gtkx/jsx/gtk";
 import { type SettingsSchema, useBindSetting } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { act, render, renderHook, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { com_gtkx_test_useSetting_profile as profile } from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
 import { renderHookWithSettings, renderSettings, resetSettingsKey, settingsWrapper } from "../helpers/settings.js";
+import { createTypeNameFactory } from "../helpers/unique-name.js";
 
 const SCHEMA_ID = "com.gtkx.test.useSetting";
 
@@ -27,6 +30,15 @@ const useReadOnlyProperty = (toggle: Gtk.Switch) =>
 const useMismatchedProperty = (toggle: Gtk.Switch) =>
     // @ts-expect-error a string key does not bind to a boolean property
     useBindSetting({ schema: SCHEMA, key: "label", object: toggle, property: "active" });
+
+const uniqueName = createTypeNameFactory("_");
+
+const Captioned = registerClass(class Captioned extends GObject.Object {}, {
+    typeName: uniqueName("GtkxBindSettingCaptioned"),
+    properties: {
+        caption: GObject.paramSpecString("caption", null, null, "none", GObject.ParamFlags.READWRITE),
+    },
+});
 
 const renderSwitch = async (): Promise<Gtk.Switch> => {
     const ref = createRef<Gtk.Switch>();
@@ -116,6 +128,31 @@ describe("useBindSetting", () => {
             settings.setBoolean("enabled", false);
         });
         expect(toggle.getActive()).toBe(false);
+    });
+
+    it("binds a property no type declares when its name is marked", async () => {
+        await resetSettingsKey(SCHEMA_ID, "label");
+        const captioned = new Captioned({});
+        const caption = (): unknown => GObject.getProperty(captioned, GObject.undeclared("caption"));
+        const { settings } = await renderHookWithSettings(SCHEMA, () => {
+            useBindSetting({
+                schema: SCHEMA,
+                key: "label",
+                object: captioned,
+                property: GObject.undeclared("caption"),
+            });
+        });
+
+        expect(caption()).toBe("initial");
+        await act(() => {
+            settings.setString("label", "from settings");
+        });
+        expect(caption()).toBe("from settings");
+        await act(() => {
+            captioned.setProperty("caption", "from the object");
+        });
+        expect(settings.getString("label")).toBe("from the object");
+        await resetSettingsKey(SCHEMA_ID, "label");
     });
 
     it("rejects a property the object does not have", async () => {

@@ -111,6 +111,29 @@ export const PasteButton = ({ onPaste }: { onPaste: () => void }) => {
 
 For a signal of an element you render, use its `on…` prop instead.
 
+## Names no GIR declares
+
+GStreamer plugins and other loadable modules register their types at run time, so no GIR declares their properties and signals, and TypeScript rejects their names. Mark such a name with `GObject.undeclared`, and the hooks, `GObject.getProperty`, `on` and `emit` accept it. GObject looks it up on the instance, and the values it reads or hands a handler are typed `unknown`:
+
+```tsx [src/components/volume.tsx]
+import * as GObject from "@gtkx/gi/gobject";
+import * as Gst from "@gtkx/gi/gst";
+import { GtkLabel } from "@gtkx/jsx/gtk";
+import { useProperty, useSignal } from "@gtkx/react";
+
+export const Volume = ({ playbin }: { playbin: Gst.Element }) => {
+    const volume = useProperty(playbin, GObject.undeclared("volume"));
+
+    useSignal(playbin, GObject.undeclared("source-setup"), (source) => {
+        if (source instanceof Gst.Element) source.setProperty("blocksize", 65536);
+    });
+
+    return <GtkLabel label={`Volume ${String(volume)}`} />;
+};
+```
+
+A name the types declare needs no mark, so `tsc` still catches a misspelt one.
+
 ## The application
 
 `useApplication()` returns the `Gtk.Application` of the nearest [application element](/guide/application-lifecycle#the-application-element), and throws outside one:

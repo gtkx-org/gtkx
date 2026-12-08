@@ -1141,6 +1141,72 @@ describe("generated bindings", () => {
         });
     });
 
+    it("reads read-only container properties by name through the descriptors their GIR declares", async () => {
+        using directory = createProject();
+        const library = join(directory.path, "libgtkx-shelf.so");
+        const flags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+            encoding: "utf8",
+        });
+        execFileSync(resolveExecutable("gcc"), [
+            "-shared",
+            "-fPIC",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            join(import.meta.dirname, "fixtures/shelf.c"),
+            "-o",
+            library,
+            ...flags.trim().split(/\s+/),
+        ]);
+        const property = (name: string, type: string) =>
+            `<property name="${name}" writable="0" transfer-ownership="none">${type}</property>`;
+        writeFileSync(
+            join(directory.path, "Shelf-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Shelf" version="1.0" shared-library="${library}"
+                 c:identifier-prefixes="Gtkx" c:symbol-prefixes="gtkx">
+                 <class name="Shelf" c:type="GtkxShelf" parent="GObject.Object" glib:type-name="GtkxShelf"
+                   glib:get-type="gtkx_shelf_get_type">
+                   <constructor name="new" c:identifier="gtkx_shelf_new">
+                     <return-value transfer-ownership="full"><type name="Shelf" c:type="GtkxShelf*"/></return-value>
+                   </constructor>
+                   ${property("items", '<array name="GLib.PtrArray"><type name="GObject.Object"/></array>')}
+                   ${property("names", '<type name="GLib.List"><type name="utf8"/></type>')}
+                   ${property("labels", '<type name="GLib.HashTable"><type name="utf8"/><type name="utf8"/></type>')}
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Shelf-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import { Shelf } from "@gtkx/gi/shelf";
+            const shelf = Shelf.new();
+            const items: GObject.Object[] | null = GObject.getProperty(shelf, "items");
+            const names: string[] | null = GObject.getProperty(shelf, "names");
+            const labels = GObject.getProperty(shelf, "labels");
+            console.log(JSON.stringify({
+                items: items?.map((item) => item instanceof GObject.Object),
+                names,
+                labels: labels === null ? null : Object.fromEntries(labels),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            items: [true, true],
+            names: ["first", "second"],
+            labels: { mode: "shuffle" },
+        });
+    });
+
     it("binds polkit agent registration through a named handle and the default object path", async () => {
         using directory = createProject();
         const register = (name: string, identifier: string) => `

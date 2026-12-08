@@ -202,6 +202,9 @@ const useAnnotatedProperty = (annotated: Annotated) =>
     // @ts-expect-error a properties map annotated Record<string, ParamSpec> names nothing in particular
     useProperty(annotated, "caption");
 
+const useMarkedCaption = (annotated: Annotated) => useProperty(annotated, GObject.undeclared("caption"));
+const useMarkedOptionalCaption = (annotated: Annotated | null) => useProperty(annotated, GObject.undeclared("caption"));
+
 describe("useProperty", () => {
     it("reads the initial property value", async () => {
         const label = await renderMountedLabel({ label: "Hello" });
@@ -467,6 +470,53 @@ describe("useProperty (addressable names)", () => {
         expectTypeOf(useMisspelledInstalledProperty).toBeFunction();
         expectTypeOf(usePlainField).toBeFunction();
         expectTypeOf(useAnnotatedProperty).toBeFunction();
+    });
+});
+
+describe("useProperty (undeclared names)", () => {
+    it("follows a property no type declares when its name is marked", async () => {
+        const annotated = new Annotated({});
+        annotated.setProperty("caption", "first");
+        const { result } = await renderHook(() => useProperty(annotated, GObject.undeclared("caption")));
+        expect(result.current).toBe("first");
+
+        await act(() => {
+            annotated.setProperty("caption", "second");
+        });
+
+        expect(result.current).toBe("second");
+    });
+
+    it("types the value of a marked name unknown", () => {
+        expectTypeOf(useMarkedCaption).returns.toBeUnknown();
+        expectTypeOf(useMarkedOptionalCaption).returns.toBeUnknown();
+    });
+});
+
+describe("useSignal (undeclared names)", () => {
+    it("connects a signal by a marked name and hands the handler unknown arguments", async () => {
+        const button = new Gtk.Button({});
+        const seen: unknown[][] = [];
+        await renderHook(() =>
+            useSignal(button, GObject.undeclared("clicked"), (...args) => {
+                expectTypeOf(args).toEqualTypeOf<unknown[]>();
+                seen.push(args);
+            }),
+        );
+
+        await act(() => {
+            button.emit("clicked");
+        });
+
+        expect(seen).toEqual([[]]);
+    });
+
+    it("rejects a misspelt signal name that is not marked", () => {
+        const useMisspeltSignal = (button: Gtk.Button) =>
+            // @ts-expect-error "clickd" is not a signal of Gtk.Button
+            useSignal(button, "clickd", () => undefined);
+
+        expectTypeOf(useMisspeltSignal).toBeFunction();
     });
 });
 

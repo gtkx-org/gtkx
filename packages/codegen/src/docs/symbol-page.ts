@@ -32,7 +32,12 @@ import {
     renderMethodSignature,
     renderPromisifiedSignature,
 } from "../store/gi/method.js";
-import { resolveAccessor, type ResolvedAccessor, resolvePropertyMetadata } from "../store/gi/property-accessor.js";
+import {
+    isDescriptorFreeRead,
+    resolveAccessor,
+    type ResolvedAccessor,
+    resolvePropertyMetadata,
+} from "../store/gi/property-accessor.js";
 import { delegatedRecordConstructor } from "../store/gi/record-constructor.js";
 import { resolveRecordFieldEntry } from "../store/gi/record-field-accessor.js";
 import { computeRecordFieldSlots } from "../store/gi/record-layout.js";
@@ -355,7 +360,7 @@ const documentedAccessorType = (accessor: ResolvedAccessor): string =>
 
 const hiddenPropertyAccessNotes = (accessor: ResolvedAccessor): string[] => [
     ...getAccessNotes(accessor),
-    ...(accessor.hasGetter && accessor.supportsDescriptorFreeAccess ? ["read with `GObject.getProperty`"] : []),
+    ...(isDescriptorFreeRead(accessor) ? ["read with `GObject.getProperty`"] : []),
     ...(accessor.isWritable && accessor.supportsDescriptorFreeAccess ? ["write with `GObject.setProperty`"] : []),
 ];
 

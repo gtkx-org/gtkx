@@ -51,7 +51,7 @@ import { declareFoldedClass } from "./folded.js";
 import { gtypeMemberDeclaration, hasSourceGtype, renderSourceGtype } from "./gtype-binding.js";
 import { memberName, methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
-import { renderPropertyDeclarations } from "./properties.js";
+import { appendReadOnlyPropertyRegistration, renderPropertyDeclarations } from "./properties.js";
 import { renderResolvedPropertyAccessor, resolveAccessor } from "./property-accessor.js";
 import { appendWrapperClassRegistration } from "./registration.js";
 import { renderSignalDeclarations, renderSignalMembers, renderSignalRegistration } from "./signal.js";
@@ -350,6 +350,7 @@ const appendClassRegistrations = (context: ModuleContext, klass: GirClass, targe
         appendElementMetadata(context, klass);
     }
 
+    appendReadOnlyPropertyRegistration(context, klass, targetName);
     appendClassStructRegistration(context, klass, targetName, gtypeExpr);
 };
 

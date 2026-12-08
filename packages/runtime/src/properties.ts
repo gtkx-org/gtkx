@@ -113,6 +113,7 @@ const GET_PROPERTY_VFUNC = "vfuncGetProperty";
 const SET_PROPERTY_VFUNC = "vfuncSetProperty";
 const READ_ONLY_REASON = "the property is read-only";
 const CONSTRUCT_ONLY_REASON = "the property can only be set when the object is constructed";
+const UNDESCRIBED_CONTAINERS: ReadonlySet<string> = new Set(["GPtrArray", "GArray", "GHashTable"]);
 const CLASS_T = structT("borrowed");
 const CANONICAL_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const DECLARED_NAMES = Symbol("gtkx:declaredPropertyNames");
@@ -272,8 +273,11 @@ function describeValue(value: unknown): string {
     return String(value);
 }
 
+/** The name of an object's GType, or of its JavaScript class while no native instance is bound, as during construction. */
+const ownerLabel = (instance: object): string => typeName(getInstanceType(instance)) ?? instanceClassName(instance);
+
 function propertyMessage(instance: object, check: PropertyCheck, tail: string): string {
-    return `${instanceClassName(instance)}.${check.name}: ${tail}`;
+    return `${ownerLabel(instance)}.${check.name}: ${tail}`;
 }
 
 function refusalTail(check: PropertyCheck, value: unknown, reason: string): string {
@@ -470,7 +474,7 @@ function constructValueForDescriptor(
     const check = propertyCheckFor(gtype, name);
 
     if (check === null) {
-        throw new TypeError(`No GObject property named '${name}'`);
+        throw new TypeError(`${typeLabel(gtype)} has no GObject property named '${name}'`);
     }
 
     const fitted = isFitting ? fittedNumberValue(check, value) : undefined;
@@ -489,7 +493,7 @@ function constructValueForDescriptor(
 
 function propertyValueType(gtype: bigint, name: string): bigint {
     const check = propertyCheckFor(gtype, name);
-    if (check === null) throw new TypeError(`No GObject property named '${name}'`);
+    if (check === null) throw new TypeError(`${typeLabel(gtype)} has no GObject property named '${name}'`);
     return check.valueType;
 }
 
@@ -498,10 +502,33 @@ function objectPropertyCheckFor(instance: object, name: string): PropertyCheck {
     const check = typeIsA(gtype, TYPE_OBJECT) ? propertyCheckFor(gtype, name) : null;
 
     if (check === null) {
-        throw new TypeError(`${instanceClassName(instance)} has no GObject property named '${name}'`);
+        throw new TypeError(`${ownerLabel(instance)} has no GObject property named '${name}'`);
     }
 
     return check;
+}
+
+const holdsUndescribedElements = (valueType: bigint): boolean =>
+    UNDESCRIBED_CONTAINERS.has(typeLabel(valueType)) ||
+    (typeFundamental(valueType) === TYPE_POINTER && valueType !== TYPE_GTYPE);
+
+/**
+ * Throws when a property holds a `GPtrArray`, `GArray`, `GHashTable` or `gpointer`, whose elements GObject does not
+ * record the type of, so only a descriptor that names them can read it.
+ */
+function assertReadableWithoutDescriptor(instance: object, name: string): void {
+    const check = objectPropertyCheckFor(instance, name);
+
+    if (holdsUndescribedElements(check.valueType)) {
+        throw new TypeError(
+            propertyMessage(
+                instance,
+                check,
+                `cannot read property '${check.propertyName}' without a descriptor; GObject does not record what ` +
+                    `a '${typeLabel(check.valueType)}' holds`,
+            ),
+        );
+    }
 }
 
 function readableObjectPropertyFor(instance: object, name: string): ConstructProperty {
@@ -1142,6 +1169,7 @@ function installInterfaceProperties(klass: ExternalObject<Handle>, type: bigint,
 }
 
 export {
+    assertReadableWithoutDescriptor,
     buildPropertyDispatch,
     coerceObjectProperty,
     getDeclaredPropertyName,

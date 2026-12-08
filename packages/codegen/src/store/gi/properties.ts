@@ -1,4 +1,4 @@
-import { sanitizeTypeIdentifier, sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
+import { sanitizeTypeIdentifier, sourceStringLiteral, toCamelIdentifier, uniqBy } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { GirProperty } from "../../gir/property.js";
 import type { ModuleContext } from "../../writer/context.js";
@@ -9,7 +9,12 @@ import { declaredTypeNames, type GirNamespace } from "../../gir/namespace.js";
 import { renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
 import { getDoc } from "./doc-spec.js";
-import { type ResolvedAccessor, resolvePropertyMetadata } from "./property-accessor.js";
+import {
+    isDescriptorFreeRead,
+    renderPropertyDescriptor,
+    type ResolvedAccessor,
+    resolvePropertyMetadata,
+} from "./property-accessor.js";
 
 const PROPERTIES_SUFFIX = "Properties";
 const WRITABLE_PROPERTIES_SUFFIX = "WritableProperties";
@@ -32,7 +37,7 @@ const PROPERTY_MAP_SPECS: PropertyMapSpec[] = [
     {
         member: "__properties__",
         suffix: PROPERTIES_SUFFIX,
-        accepts: (accessor) => accessor.hasGetter && accessor.supportsDescriptorFreeAccess,
+        accepts: isDescriptorFreeRead,
         valueType: (accessor) => accessor.readType,
     },
     {
@@ -197,4 +202,25 @@ const renderInterfacePropertyDeclarations = (
     return declarations;
 };
 
-export { renderInterfacePropertyDeclarations, renderPropertyDeclarations };
+const appendReadOnlyPropertyRegistration = (context: ModuleContext, klass: GirClass, targetName: string): void => {
+    const properties = uniqBy(
+        [...klass.properties, ...collectInterfaceProperties(context, klass).map((entry) => entry.property)],
+        (property) => toCamelIdentifier(property.name),
+    ).filter((property) => resolvePropertyMetadata(context, property)?.registersReadDescriptor === true);
+
+    if (properties.length === 0) {
+        return;
+    }
+
+    context.addRuntimeInternalImport("registerReadOnlyProperties");
+    context.addRuntimeImport("t");
+    const entries = properties.map((property) => {
+        const key = sourceStringLiteral(toCamelIdentifier(property.name));
+
+        return `${key}: [${sourceStringLiteral(property.name)}, ${renderPropertyDescriptor(context, property)}],`;
+    });
+
+    context.collectRegistration(`registerReadOnlyProperties(${targetName}, ${renderBraced(entries.join("\n"))});`);
+};
+
+export { appendReadOnlyPropertyRegistration, renderInterfacePropertyDeclarations, renderPropertyDeclarations };

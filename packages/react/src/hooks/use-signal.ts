@@ -1,5 +1,5 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import type { SignalMap, SignalName } from "@gtkx/runtime/internal";
+import type { SignalHandlerFor, SignalName } from "@gtkx/runtime/internal";
 import { offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { useEffectEvent, useLayoutEffect } from "react";
 
@@ -17,7 +17,8 @@ type UseSignalOptions = {
  * Each emission runs the handler from the latest committed render, so it does not have to be stable and a changing
  * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
  * object is not a subscription target. A registered class's declared signals are accepted by name; annotate the
- * handler's parameters.
+ * handler's parameters. A signal no generated type declares, such as `source-setup` on GStreamer's `playbin`, is named
+ * with `GObject.undeclared`, and its handler receives `unknown` arguments, converted as their GTypes say.
  *
  * @param signal The signal name, optionally with a `::detail` suffix.
  * @param options `isAfter` runs the handler after the default handler; `isImmediate` also invokes it on connect.
@@ -25,7 +26,7 @@ type UseSignalOptions = {
 function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S extends SignalName<T>>(
     object: T | null | undefined,
     signal: S,
-    handler: SignalMap<T>[S],
+    handler: SignalHandlerFor<T, S>,
     { isAfter = false, isImmediate = false }: UseSignalOptions = {},
 ): void {
     const emit = useEffectEvent(handler as SignalHandler);
