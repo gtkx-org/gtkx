@@ -1,24 +1,13 @@
 import "./exit-hook.js";
 
 export { CallbackMarshalError } from "./callback.js";
-export { type ClosureCallback, ClosureMarshalError, toClosure, tryToClosure } from "./closure.js";
-export type { Descriptor } from "./descriptor-types.js";
+export { type ClosureCallback, ClosureMarshalError } from "./closure.js";
 export { createErrorDomain, type ErrorDomain } from "./error.js";
-export { type Field, type StridedField } from "./field.js";
-export { read, write } from "./field.js";
 export { onExit, quit } from "./lifecycle.js";
-export { toHashTableEntries } from "./hash-table.js";
 export { keepAlive } from "./keep-alive.js";
 export { offSignal, onceSignal, onSignal } from "./listeners.js";
 export { installMixins, type Mixin } from "./mixin.js";
-export { fromNative, toNative } from "./native-value.js";
 export type { OpaquePointer } from "./opaque-pointer.js";
-export {
-    type ConstructBinding,
-    type ConstructBindings,
-    newObjectWithProperties,
-    registerConstructProperties,
-} from "./object.js";
 export { promisify, trimFinish } from "./promisify.js";
 export { coerceObjectProperty, getDeclaredPropertyName, isReadableProperty } from "./properties.js";
 export {
@@ -33,35 +22,22 @@ export {
 } from "./register-class.js";
 export {
     getClassType,
-    getHandle,
     getInstanceType,
     getWrapperClass,
-    installInterfaces,
     type InterfaceClass,
-    registerClassStruct,
-    registerInterface,
-    registerWrapperClass,
-    registerWrapperClassResolver,
     type StaticBase,
-    setHandle,
-    wrapHandle,
     type WrapperClass,
     type NativeIdentity,
     type NativeInstance,
-    type WrapperClassResolver,
 } from "./registry.js";
 export {
-    connectSignal,
     disconnectSignal,
-    emitSignal,
     getSignalBaseName,
     type SignalHandler,
     type SignalHandlerId,
     signalForHandlerName,
 } from "./signal.js";
-export { t } from "./t.js";
 export {
-    resolveType,
     TYPE_BOOLEAN,
     TYPE_BOXED,
     TYPE_CHAR,
@@ -95,7 +71,6 @@ export {
     typeParent,
     valueIsA,
 } from "./type.js";
-export { fromValue, type JsValue, toValueHandle, tryToValueHandle, ValueMarshalError } from "./value.js";
-export { callParent, callVfunc } from "./vfunc-call.js";
-export { alloc, type ExternalObject, type Handle } from "./native.js";
+export { type JsValue, ValueMarshalError } from "./value.js";
+export { callParent } from "./vfunc-call.js";
 export { type AnyClass } from "@gtkx/utils";

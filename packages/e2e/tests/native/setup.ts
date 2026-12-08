@@ -1,4 +1,4 @@
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import assert from "node:assert/strict";
 import { afterEach, inject } from "vitest";
 import type {} from "./context.d.ts";

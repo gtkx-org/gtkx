@@ -1,5 +1,12 @@
-import { type ExternalObject, getHandle, type Handle, t, wrapHandle } from "@gtkx/runtime";
-import { pointerFieldAt, readCountedArray } from "@gtkx/runtime/internal";
+import {
+    type ExternalObject,
+    getHandle,
+    type Handle,
+    pointerFieldAt,
+    readCountedArray,
+    t,
+    wrapHandle,
+} from "@gtkx/runtime/internal";
 import type { PathData, Point } from "./types.js";
 import { PathDataType, type Status } from "./enums.js";
 import { checkStatus } from "./status.js";

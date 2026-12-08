@@ -1,4 +1,11 @@
-import { type ExternalObject, getHandle, type Handle, registerWrapperClass, setHandle, t } from "@gtkx/runtime";
+import {
+    type ExternalObject,
+    getHandle,
+    type Handle,
+    registerWrapperClass,
+    setHandle,
+    t,
+} from "@gtkx/runtime/internal";
 import type { Antialias, HintMetrics, HintStyle, Status, SubpixelOrder } from "./enums.js";
 import { bindCairo, cairoGType, FONT_OPTIONS_FULL_T, FONT_OPTIONS_T } from "./lib.js";
 

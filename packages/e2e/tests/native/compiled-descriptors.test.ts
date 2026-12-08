@@ -14,7 +14,7 @@ import {
     setValuePointer,
     writeField,
 } from "@gtkx/native";
-import { getHandle, t } from "@gtkx/runtime";
+import { getHandle, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { didSettle } from "./helpers/memory.js";
 

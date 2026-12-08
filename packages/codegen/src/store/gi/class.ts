@@ -312,7 +312,12 @@ const appendMixinRegistration = (options: MixinRegistrationOptions): void => {
         return;
     }
 
-    context.addRuntimeImport(runtimeName);
+    if (runtimeName === "installInterfaces") {
+        context.addRuntimeInternalImport(runtimeName);
+    } else {
+        context.addRuntimeImport(runtimeName);
+    }
+
     const overrideArg = overrides.length === 0 ? "" : `, [${overrides.map((name) => JSON.stringify(name)).join(", ")}]`;
     context.collectRegistration(`${runtimeName}(${targetName}, [${refs.join(", ")}]${overrideArg});`);
 };
@@ -373,7 +378,7 @@ const appendClassStructRegistration = (
     }
 
     const structName = sanitizeTypeIdentifier(resolved.value.name);
-    context.addRuntimeImport("registerClassStruct");
+    context.addRuntimeInternalImport("registerClassStruct");
     context.collectRegistration(`registerClassStruct(${targetName}, ${structName});`);
 };
 

@@ -1,8 +1,9 @@
-import { getHandle, getInstanceType } from "@gtkx/runtime";
+import { getInstanceType } from "@gtkx/runtime";
 import {
     connectNativeSignal,
     disconnectNativeSignalHandlers,
     findNativeSignalHandler,
+    getHandle,
     initializeWrapper,
     isNativeHandleAlive,
     type NativeHandle,

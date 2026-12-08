@@ -1,13 +1,5 @@
-import {
-    type AnyClass,
-    callParent,
-    getClassType,
-    registerClass,
-    registerWrapperClass,
-    typeName,
-    type WrapperClass,
-} from "@gtkx/runtime";
-import { getVfuncRegistry, keepAlive, onTerminationSignal } from "@gtkx/runtime/internal";
+import { type AnyClass, callParent, getClassType, registerClass, typeName, type WrapperClass } from "@gtkx/runtime";
+import { getVfuncRegistry, keepAlive, onTerminationSignal, registerWrapperClass } from "@gtkx/runtime/internal";
 import { Application as GeneratedApplication, ApplicationFlags } from "../gio.js";
 
 /** An application with GTKX-managed asynchronous lifecycle methods. */

@@ -10,7 +10,7 @@ import {
     NavigationContainer,
     useNavigation,
 } from "@gtkx/navigation";
-import { getHandle, t } from "@gtkx/runtime";
+import { getHandle, t } from "@gtkx/runtime/internal";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { expect, test } from "vitest";
 import { sidebarRow } from "./helpers/drawer-fixtures.js";

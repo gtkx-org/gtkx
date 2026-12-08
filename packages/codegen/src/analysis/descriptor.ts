@@ -1,5 +1,5 @@
 import type { Ownership } from "@gtkx/native";
-import type { Descriptor, t } from "@gtkx/runtime";
+import type { Descriptor, t } from "@gtkx/runtime/internal";
 import { sourceStringLiteral } from "@gtkx/utils";
 import { joinArgs, pure } from "../writer/emit.js";
 

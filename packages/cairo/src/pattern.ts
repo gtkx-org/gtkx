@@ -8,7 +8,7 @@ import {
     t,
     wrapHandle,
     type WrapperClassResolver,
-} from "@gtkx/runtime";
+} from "@gtkx/runtime/internal";
 import type { ColorStop, LinearPoints, PathData, Point, RadialCircles, RgbaColor } from "./types.js";
 import { type Extend, type Filter, PatternType, type Status } from "./enums.js";
 import {

@@ -6,7 +6,8 @@ import * as Regress from "@gtkx/gi/regress";
 
 import { getFundamentalIdentity } from "@gtkx/native";
 
-import { fromValue, getClassType, getHandle, typeFromName, typeIsA, typeName, typeParent } from "@gtkx/runtime";
+import { getClassType, typeFromName, typeIsA, typeName, typeParent } from "@gtkx/runtime";
+import { fromValue, getHandle } from "@gtkx/runtime/internal";
 
 import { assert, expect, test } from "vitest";
 

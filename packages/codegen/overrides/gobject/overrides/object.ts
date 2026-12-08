@@ -1,22 +1,22 @@
 import {
     disconnectSignal,
-    getHandle,
     offSignal,
     onceSignal,
     onSignal,
     type SignalHandler,
     type SignalHandlerId,
-    t,
-    toClosure,
-    tryToClosure,
 } from "@gtkx/runtime";
 import {
     type BindingTransform,
     fromValue,
+    getHandle,
     intoValue,
     type SignalHandlerFor,
     type SignalMethodReceiver,
     type SignalName,
+    t,
+    toClosure,
+    tryToClosure,
 } from "@gtkx/runtime/internal";
 import { Binding, BindingGroup, type Closure, Object as GObject, type Value } from "../gobject.js";
 

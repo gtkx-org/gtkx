@@ -1,5 +1,5 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { getHandle, t } from "@gtkx/runtime";
+import { getHandle, getProperty, setProperty, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -139,17 +139,30 @@ describe("properties no GIR declares", () => {
 
     it("read containers through a descriptor that names their elements", () => {
         const player = createPlayer();
-        const items = GObject.getProperty(player, "items", t.ptrArray(t.object("borrowed")));
-        const options = GObject.getProperty(player, "options", t.hashTable(t.string("borrowed"), t.string("borrowed")));
+        const items = getProperty(player, "items", t.ptrArray(t.object("borrowed")));
+        const options = getProperty(player, "options", t.hashTable(t.string("borrowed"), t.string("borrowed")));
 
         expect(items).toEqual([expect.any(GObject.Object), expect.any(GObject.Object)]);
         expect(options).toEqual(new Map([["mode", "gapless"]]));
     });
 
+    it("ignore a descriptor given to GObject.getProperty or GObject.setProperty", () => {
+        const player = createPlayer();
+        player.setProperty("volume", 0.25);
+
+        expect(() => {
+            Reflect.apply(GObject.getProperty, undefined, [player, "items", t.ptrArray(t.object("borrowed"))]);
+        }).toThrow(TypeError);
+        expect(() => {
+            Reflect.apply(GObject.setProperty, undefined, [player, "volume", t.float64, 0.5]);
+        }).toThrow(TypeError);
+        expect(GObject.getProperty(player, GObject.undeclared("volume"))).toBe(0.25);
+    });
+
     it("name the object's type in their errors", () => {
         const player = createPlayer();
 
-        expect(() => GObject.getProperty(player, "volumee", t.float64)).toThrow(/GtkxUndeclaredPlayer/);
-        expect(() => GObject.setProperty(player, "volumee", t.float64, 1)).toThrow(/GtkxUndeclaredPlayer/);
+        expect(() => getProperty(player, "volumee", t.float64)).toThrow(/GtkxUndeclaredPlayer/);
+        expect(() => setProperty(player, "volumee", t.float64, 1)).toThrow(/GtkxUndeclaredPlayer/);
     });
 });

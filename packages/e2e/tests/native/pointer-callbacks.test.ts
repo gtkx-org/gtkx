@@ -2,20 +2,21 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import { setObjectProperty } from "@gtkx/native";
+import { disconnectSignal, offSignal, onSignal, registerClass } from "@gtkx/runtime";
 import {
     connectSignal,
-    disconnectSignal,
     emitSignal,
     getHandle,
-    offSignal,
-    onSignal,
-    registerClass,
+    getProperty,
+    getVfuncRegistry,
+    installSignalDispatch,
     registerConstructProperties,
     registerWrapperClass,
+    setProperty,
     t,
     toClosure,
-} from "@gtkx/runtime";
-import { getProperty, getVfuncRegistry, installSignalDispatch, setProperty, toValue } from "@gtkx/runtime/internal";
+    toValue,
+} from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

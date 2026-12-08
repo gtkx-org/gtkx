@@ -2,8 +2,8 @@
  * Run by Bun and Deno from `smoke-bun-deno.ts`: dispatches an idle and a timeout source, then an
  * idle a JavaScript timer attaches while GLib waits, prints their order and exits on its own.
  */
-import { quit, t } from "@gtkx/runtime";
-import { keepAlive } from "@gtkx/runtime/internal";
+import { quit } from "@gtkx/runtime";
+import { keepAlive, t } from "@gtkx/runtime/internal";
 
 const callback = t.callback([t.buffer], t.boolean, { hasUserData: true, hasDestroy: true, userDataIndex: 0 });
 const idle = t.bind("libglib-2.0.so.0", "g_idle_add_full", [t.int32, callback], t.uint32);

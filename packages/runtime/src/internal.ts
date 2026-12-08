@@ -24,6 +24,8 @@ type SignalMethodReceiver<T, K extends SignalMethodMember> = NonNullable<
     (T & { [naturalSignalMember]?: Record<SignalMethodMember, unknown> })[typeof naturalSignalMember]
 >[K];
 
+export { toClosure, tryToClosure } from "./closure.js";
+export type { Descriptor } from "./descriptor-types.js";
 export { opaquePointerT, preserveArrayNull } from "./descriptors.js";
 export { registerGeneratedClasses } from "./dropped-classes.js";
 /** @internal */
@@ -34,15 +36,32 @@ export {
     registeredElementProperties,
     registeredElementSignals,
 } from "./element-metadata.js";
-export { fixedArrayEntries, pointerFieldAt, readPointerField, writePointerField } from "./field.js";
-export { markSyntheticSignalMembers };
 export {
+    type Field,
+    fixedArrayEntries,
+    pointerFieldAt,
+    read,
+    readPointerField,
+    type StridedField,
+    write,
+    writePointerField,
+} from "./field.js";
+export { toHashTableEntries } from "./hash-table.js";
+export { markSyntheticSignalMembers };
+export { fromNative, toNative } from "./native-value.js";
+export {
+    type ConstructBinding,
+    type ConstructBindings,
     constructFitted,
     getObjectProperty,
     getProperty,
+    getPropertyByName,
+    newObjectWithProperties,
     registerConstructFactory,
+    registerConstructProperties,
     registerReadOnlyProperties,
     setProperty,
+    setPropertyByName,
 } from "./object.js";
 export { getParamSpecFlags, getParamSpecOwnerType, getParamSpecValueType } from "./param-spec.js";
 export {
@@ -66,10 +85,19 @@ export { createRegexBindings } from "./regex.js";
 export {
     collectWrappers,
     getExactWrapperClass,
+    getHandle,
     getVfuncRegistry,
+    installInterfaces,
     keepWrapper,
     peekTypeClass,
+    registerClassStruct,
+    registerInterface,
+    registerWrapperClass,
+    registerWrapperClassResolver,
     resolveWrapperClass,
+    setHandle,
+    wrapHandle,
+    type WrapperClassResolver,
 } from "./registry.js";
 export type { SignalMethodReceiver };
 export { classSignalMember, naturalSignalMember, signalEmitMapOverride, signalMapOverride } from "./signal-brand.js";
@@ -77,7 +105,9 @@ export { emitSignalByName, signalConnect, signalEmit };
 export { hasSignalListener } from "./signal.js";
 export {
     canonicalSignalName,
+    connectSignal,
     connectSignalByName,
+    emitSignal,
     installSignalDispatch,
     type SignalEmitArguments,
     type SignalEmitName,
@@ -89,8 +119,20 @@ export {
 } from "./signal.js";
 export { retainWrapperClasses };
 export { defineEnumType, defineStatics } from "./statics.js";
+export { t } from "./t.js";
+export { resolveType } from "./type.js";
 export { undeclared, type UndeclaredName } from "./undeclared.js";
-export { fromValue, getBoxedValue, getValueType, intoValue, setBoxedValue, toValue } from "./value.js";
+export {
+    fromValue,
+    getBoxedValue,
+    getValueType,
+    intoValue,
+    setBoxedValue,
+    toValue,
+    toValueHandle,
+    tryToValueHandle,
+} from "./value.js";
+export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
 export {
     connectNativeSignal,
@@ -103,7 +145,10 @@ export { initializeWrapper } from "./wrapper-brand.js";
 export { onTerminationSignal } from "./exit-hook.js";
 export { keepAlive } from "./keep-alive.js";
 export {
+    alloc,
     deferFinalization,
+    type ExternalObject,
+    type Handle,
     readCountedArray,
     releaseHandle,
     reportExternalMemory,

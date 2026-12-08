@@ -213,7 +213,7 @@ const appendReadOnlyPropertyRegistration = (context: ModuleContext, klass: GirCl
     }
 
     context.addRuntimeInternalImport("registerReadOnlyProperties");
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("t");
     const entries = properties.map((property) => {
         const key = sourceStringLiteral(toCamelIdentifier(property.name));
 

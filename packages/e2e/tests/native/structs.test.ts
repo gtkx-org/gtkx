@@ -2,7 +2,7 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { getHandle, wrapHandle } from "@gtkx/runtime";
+import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, test } from "vitest";
 

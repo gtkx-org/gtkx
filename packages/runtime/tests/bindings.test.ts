@@ -1,4 +1,4 @@
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("bound libc calls preserve strings across repeated calls", () => {

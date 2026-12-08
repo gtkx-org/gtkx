@@ -11,7 +11,7 @@ import {
     setValuePointer,
     writeField,
 } from "@gtkx/native";
-import { getHandle, read, t, write } from "@gtkx/runtime";
+import { getHandle, read, t, write } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const glib = "libglib-2.0.so.0";

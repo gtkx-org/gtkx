@@ -1,4 +1,4 @@
-import { alloc, type ExternalObject, type Handle, t } from "@gtkx/runtime";
+import { alloc, type ExternalObject, type Handle, t } from "@gtkx/runtime/internal";
 import type { CairoGlyph, CairoTextCluster, FontExtents, TextExtents } from "./types.js";
 
 const GLYPH_SIZE = 24;

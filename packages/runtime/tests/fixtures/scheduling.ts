@@ -6,8 +6,8 @@ import { isMainThread, parentPort, Worker } from "node:worker_threads";
 const mode = isMainThread ? process.argv[2] : "workers";
 
 const runtime = async () => {
-    const { keepAlive } = await import("@gtkx/runtime/internal");
-    const { quit, t } = await import("@gtkx/runtime");
+    const { keepAlive, t } = await import("@gtkx/runtime/internal");
+    const { quit } = await import("@gtkx/runtime");
     const callback = t.callback([t.buffer], t.boolean, {
         hasUserData: true,
         hasDestroy: true,

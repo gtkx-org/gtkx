@@ -4,17 +4,8 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import {
-    connectSignal,
-    disconnectSignal,
-    getHandle,
-    getInstanceType,
-    offSignal,
-    registerClass,
-    t,
-    withSignals,
-} from "@gtkx/runtime";
-import { findNativeSignalHandler } from "@gtkx/runtime/internal";
+import { disconnectSignal, getInstanceType, offSignal, registerClass, withSignals } from "@gtkx/runtime";
+import { connectSignal, findNativeSignalHandler, getHandle, t } from "@gtkx/runtime/internal";
 
 import { expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";

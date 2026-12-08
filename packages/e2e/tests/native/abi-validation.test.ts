@@ -1,5 +1,5 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { type Descriptor, getHandle, t } from "@gtkx/runtime";
+import { type Descriptor, getHandle, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const bindRecord = (descriptor: Descriptor) =>

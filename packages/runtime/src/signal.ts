@@ -317,7 +317,7 @@ const createClosureDispatcher =
 /**
  * Disconnects the handler an instance connected under the given id, and forgets the connection.
  * @param instance Emitter the handler was connected to.
- * @param handlerId Id {@link connectSignal} returned for the handler.
+ * @param handlerId Id that the instance's `connect` or `GObject.signalConnect` returned for the handler.
  */
 const disconnectSignal = (instance: object, handlerId: SignalHandlerId | number): void => {
     const isConnected = isSignalHandlerConnected(instance, handlerId);

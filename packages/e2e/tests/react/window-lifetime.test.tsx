@@ -1,8 +1,7 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getHandle, t } from "@gtkx/runtime";
-import { isNativeHandleAlive, type NativeHandle, resolveFunction } from "@gtkx/runtime/internal";
+import { getHandle, isNativeHandleAlive, type NativeHandle, resolveFunction, t } from "@gtkx/runtime/internal";
 import { waitFor } from "@gtkx/testing";
 import { expect, it } from "vitest";
 

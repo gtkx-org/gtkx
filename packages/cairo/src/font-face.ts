@@ -7,7 +7,7 @@ import {
     setHandle,
     t,
     type WrapperClassResolver,
-} from "@gtkx/runtime";
+} from "@gtkx/runtime/internal";
 import { type FontSlant, FontType, type FontWeight, type Status } from "./enums.js";
 import { bindCairo, cairoGType, FONT_FACE_FULL_T, FONT_FACE_T } from "./lib.js";
 

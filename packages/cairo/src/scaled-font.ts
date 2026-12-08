@@ -6,7 +6,7 @@ import {
     setHandle,
     t,
     wrapHandle,
-} from "@gtkx/runtime";
+} from "@gtkx/runtime/internal";
 import type { FontType, Status } from "./enums.js";
 import type { CairoGlyph, FontExtents, TextExtents } from "./types.js";
 import { FontFace } from "./font-face.js";

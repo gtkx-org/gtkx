@@ -1093,7 +1093,7 @@ describe("generated bindings", () => {
         expect(sourceDiagnostics(gi.storeDir, "opaque")).toEqual([]);
         const consumer = `import * as Opaque from "@gtkx/gi/opaque";
             import { intern, type Name, name, other, same } from "@gtkx/gi/opaque";
-            import { t } from "@gtkx/runtime";
+            import { t } from "@gtkx/runtime/internal";
             const probe: Name = name(intern("probe"));
             // @ts-expect-error an address is not a name
             const forged: Name = 0x1234n;

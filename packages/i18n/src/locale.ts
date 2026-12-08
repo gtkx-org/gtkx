@@ -1,4 +1,4 @@
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { localeDir, namespaceDomains, translationDomain } from "virtual:gtkx-config";

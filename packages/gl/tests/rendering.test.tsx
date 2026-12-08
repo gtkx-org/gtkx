@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as gl from "@gtkx/gl";
 import { GtkGLArea } from "@gtkx/jsx/gtk";
-import { alloc } from "@gtkx/runtime";
+import { alloc } from "@gtkx/runtime/internal";
 import { render, waitFor } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
 

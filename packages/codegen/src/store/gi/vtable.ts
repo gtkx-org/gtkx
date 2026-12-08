@@ -575,7 +575,7 @@ const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {
     }
 
     if (mode === "implementation") {
-        context.addRuntimeImport("callVfunc");
+        context.addRuntimeInternalImport("callVfunc");
     }
 
     const protectedKeys = protectedSlotKeys(options, slots);

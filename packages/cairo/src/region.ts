@@ -7,7 +7,7 @@ import {
     setHandle,
     t,
     wrapHandle,
-} from "@gtkx/runtime";
+} from "@gtkx/runtime/internal";
 import type { RegionOverlap, Status } from "./enums.js";
 import type { RectangleData } from "./types.js";
 import {

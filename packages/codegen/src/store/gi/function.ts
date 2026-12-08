@@ -66,7 +66,7 @@ const renderFnExpression = (context: ModuleContext, fn: GirFunction): string | u
         return undefined;
     }
 
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("t");
     const params = planCallArgs(context, fn).map((arg) => arg.paramLiteral);
     const returnPlan = renderReturnDescriptor(context, fn);
 

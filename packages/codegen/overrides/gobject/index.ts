@@ -28,7 +28,13 @@ export {
     TYPE_VARIANT,
 } from "@gtkx/runtime";
 export { disconnectSignal as signalDisconnect } from "@gtkx/runtime";
-export { getProperty, setProperty, signalConnect, signalEmit, undeclared } from "@gtkx/runtime/internal";
+export {
+    getPropertyByName as getProperty,
+    setPropertyByName as setProperty,
+    signalConnect,
+    signalEmit,
+    undeclared,
+} from "@gtkx/runtime/internal";
 export * from "./gobject.js";
 
 export function signalHandlerDisconnect(instance: NativeInstance<GObjectObject>, handlerId: bigint | number): void {

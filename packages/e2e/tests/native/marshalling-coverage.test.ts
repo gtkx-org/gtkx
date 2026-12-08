@@ -1,7 +1,8 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
-import { callParent, getHandle, registerClass, wrapHandle } from "@gtkx/runtime";
+import { callParent, registerClass } from "@gtkx/runtime";
+import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("static constructor slots preserve their first out argument", () => {

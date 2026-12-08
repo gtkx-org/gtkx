@@ -4,7 +4,8 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import * as Utility from "@gtkx/gi/utility";
-import { alloc, type ExternalObject, type Handle, registerClass, t, wrapHandle } from "@gtkx/runtime";
+import { registerClass } from "@gtkx/runtime";
+import { alloc, type ExternalObject, type Handle, t, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { drainGC } from "./helpers/memory.js";
 

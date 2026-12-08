@@ -1,4 +1,4 @@
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import type { Status } from "./enums.js";
 import { bindCairo } from "./lib.js";
 

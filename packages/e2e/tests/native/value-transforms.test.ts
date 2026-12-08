@@ -1,5 +1,5 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

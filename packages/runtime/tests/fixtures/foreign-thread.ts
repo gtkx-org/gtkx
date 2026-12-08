@@ -1,16 +1,15 @@
+import { keepAlive, quit } from "@gtkx/runtime";
 import {
     connectSignal,
     type ExternalObject,
     getHandle,
     type Handle,
-    keepAlive,
-    quit,
     registerWrapperClass,
     resolveType,
     t,
     toClosure,
     wrapHandle,
-} from "@gtkx/runtime";
+} from "@gtkx/runtime/internal";
 
 const gst = "libgstreamer-1.0.so.0";
 const glib = "libglib-2.0.so.0";

@@ -1,5 +1,5 @@
 import * as GLib from "@gtkx/gi/glib";
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { closeSync, readSync, writeSync } from "node:fs";
 import { expect, test } from "vitest";
 

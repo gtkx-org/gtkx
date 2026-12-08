@@ -1,5 +1,5 @@
-import { getClassType, registerWrapperClass, type WrapperClass } from "@gtkx/runtime";
-import { getVfuncRegistry } from "@gtkx/runtime/internal";
+import { getClassType, type WrapperClass } from "@gtkx/runtime";
+import { getVfuncRegistry, registerWrapperClass } from "@gtkx/runtime/internal";
 import {
     Settings as GeneratedSettings,
     SettingsSchema,

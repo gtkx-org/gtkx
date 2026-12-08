@@ -2,7 +2,7 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GObject from "@gtkx/gi/gobject";
 import * as GLib from "@gtkx/gi/glib";
 import * as Regress from "@gtkx/gi/regress";
-import { toClosure, wrapHandle } from "@gtkx/runtime";
+import { toClosure, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("multiple outputs retain their declared order", () => {

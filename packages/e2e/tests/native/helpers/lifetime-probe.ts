@@ -1,6 +1,6 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { getHandle, registerClass, registerWrapperClass, t } from "@gtkx/runtime";
-import { installSignalDispatch } from "@gtkx/runtime/internal";
+import { registerClass } from "@gtkx/runtime";
+import { getHandle, installSignalDispatch, registerWrapperClass, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";

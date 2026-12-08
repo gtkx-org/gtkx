@@ -1,4 +1,4 @@
-import { t } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const glib = "libglib-2.0.so.0";

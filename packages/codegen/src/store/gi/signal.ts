@@ -130,10 +130,10 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
         return marker;
     }
 
-    context.addRuntimeImport("emitSignal");
+    context.addRuntimeInternalImport("emitSignal");
     context.addRuntimeInternalImport("canonicalSignalName");
     context.addRuntimeInternalImport("installSignalDispatch");
-    context.addRuntimeImport("t");
+    context.addRuntimeInternalImport("t");
     const callbackCases = signals.map((signal) => renderCallbackCase(context, signal));
     const emitCases = signals
         .filter((signal) => canEmitSignal(context.library, signal))

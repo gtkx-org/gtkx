@@ -1,4 +1,4 @@
-import { alloc, read, t, write } from "@gtkx/runtime";
+import { alloc, read, t, write } from "@gtkx/runtime/internal";
 import { describe, expect, test } from "vitest";
 
 const codecs = [

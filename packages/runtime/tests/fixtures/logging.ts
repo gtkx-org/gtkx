@@ -1,5 +1,5 @@
-const { keepAlive } = await import("@gtkx/runtime/internal");
-const { quit, t } = await import("@gtkx/runtime");
+const { keepAlive, t } = await import("@gtkx/runtime/internal");
+const { quit } = await import("@gtkx/runtime");
 
 const library = process.argv[2];
 if (library === undefined) {

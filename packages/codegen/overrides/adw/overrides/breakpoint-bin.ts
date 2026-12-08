@@ -1,5 +1,4 @@
-import { getHandle } from "@gtkx/runtime";
-import { deferFinalization } from "@gtkx/runtime/internal";
+import { deferFinalization, getHandle } from "@gtkx/runtime/internal";
 import { signalAddEmissionHook, signalLookup, typeClassRef } from "@gtkx/gi/gobject";
 import { type Widget, Window } from "@gtkx/gi/gtk";
 import { Breakpoint, BreakpointBin } from "../adw.js";

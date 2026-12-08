@@ -1,5 +1,5 @@
-import { type AnyClass, type WrapperClass, wrapHandle } from "@gtkx/runtime";
-import { peekTypeClass, registerClassOption } from "@gtkx/runtime/internal";
+import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
+import { peekTypeClass, registerClassOption, wrapHandle } from "@gtkx/runtime/internal";
 import { Widget, WidgetClass as GeneratedWidgetClass } from "../gtk.js";
 
 registerClassOption("cssName", (klass, name) => {

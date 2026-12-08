@@ -2,10 +2,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { propertyNotFoundError, type SerializedProperty } from "@gtkx/mcp/internal";
 import {
-    type ExternalObject,
-    getHandle,
     getInstanceType,
-    type Handle,
     isReadableProperty,
     TYPE_BOXED,
     TYPE_ENUM,
@@ -13,7 +10,7 @@ import {
     typeIsA,
     typeName,
 } from "@gtkx/runtime";
-import { fromValue, getValueType } from "@gtkx/runtime/internal";
+import { type ExternalObject, fromValue, getHandle, getValueType, type Handle } from "@gtkx/runtime/internal";
 import { errorMessage, kebabCase } from "@gtkx/utils";
 import type { WidgetRegistry } from "./widget-registry.js";
 

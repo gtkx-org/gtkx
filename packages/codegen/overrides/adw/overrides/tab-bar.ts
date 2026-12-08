@@ -1,5 +1,4 @@
-import { getHandle } from "@gtkx/runtime";
-import { connectNativeSignal, initializeWrapper, isNativeHandleAlive } from "@gtkx/runtime/internal";
+import { connectNativeSignal, getHandle, initializeWrapper, isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { ConnectFlags } from "@gtkx/gi/gobject";
 import { ScrolledWindow, type Widget } from "@gtkx/gi/gtk";
 import { TabBar } from "../adw.js";

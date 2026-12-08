@@ -1,5 +1,6 @@
 import { openLibrary, resolveSymbol } from "@gtkx/native";
-import { type Descriptor, t, TYPE_INVALID, typeFromName } from "@gtkx/runtime";
+import { TYPE_INVALID, typeFromName } from "@gtkx/runtime";
+import { type Descriptor, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const glib = "libglib-2.0.so.0";

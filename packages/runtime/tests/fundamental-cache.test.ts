@@ -1,5 +1,14 @@
-import { alloc, type ExternalObject, fromNative, getHandle, type Handle, setHandle, t } from "@gtkx/runtime";
-import { readPointerField, writePointerField } from "@gtkx/runtime/internal";
+import {
+    alloc,
+    type ExternalObject,
+    fromNative,
+    getHandle,
+    type Handle,
+    readPointerField,
+    setHandle,
+    t,
+    writePointerField,
+} from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 class Variant {}

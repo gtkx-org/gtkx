@@ -69,7 +69,7 @@ const wrapAlias = (
     target === undefined ? valueExpression : wrapReturnValue(context, { ref: target, isNullable, valueExpression });
 
 const wrapValue = (context: ModuleContext, ref: TypeId, valueExpression: string): string => {
-    context.addRuntimeImport("fromNative");
+    context.addRuntimeInternalImport("fromNative");
     const descriptor = context.hoistDescriptor(renderDescriptor(context, ref, "none", { isReceived: true }));
 
     return `(fromNative(${descriptor}, ${valueExpression}) as ${renderTsType(context, ref, false)})`;

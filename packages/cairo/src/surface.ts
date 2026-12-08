@@ -5,13 +5,13 @@ import {
     type Handle,
     registerWrapperClass,
     registerWrapperClassResolver,
+    reportExternalMemory,
     setHandle,
     t,
     wrapHandle,
     type WrapperClassResolver,
     write,
-} from "@gtkx/runtime";
-import { reportExternalMemory } from "@gtkx/runtime/internal";
+} from "@gtkx/runtime/internal";
 import type { DeviceOffset, DeviceScale, FallbackResolution, InkExtents, RectangleData } from "./types.js";
 import { Device } from "./device.js";
 import { type Content, type Format, type Status, SurfaceType } from "./enums.js";
