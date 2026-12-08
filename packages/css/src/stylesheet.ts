@@ -5,18 +5,23 @@ import { attachParsingErrorLogger, registerProviderForDefaultDisplay } from "./p
 const log = createLogger("css");
 
 class StyleSheet {
+    private readonly priority: number;
     private readonly sections: string[][] = [];
     private readonly ownedSections: Map<string, string[]> = new Map();
     private sharedSection: string[] | null = null;
     private provider: Gtk.CssProvider | null = null;
     private updateScheduled = false;
 
+    constructor(priority: number) {
+        this.priority = priority;
+    }
+
     private ensureProvider(): Gtk.CssProvider {
         if (this.provider) {
             return this.provider;
         }
 
-        const provider = registerProviderForDefaultDisplay();
+        const provider = registerProviderForDefaultDisplay({ priority: this.priority });
         this.provider = provider;
         attachParsingErrorLogger(provider, log, "CSS");
 

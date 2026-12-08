@@ -1,8 +1,9 @@
 import type { Plugin } from "vite";
-import { isRecord } from "@gtkx/utils";
+import { isPathWithin, isRecord } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import postcss from "postcss";
+import { libraryPackages } from "../internal/linked-packages.js";
 import { RESOURCE_RESOLVE_OPTION } from "./resource-shared.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
@@ -11,6 +12,7 @@ type CssResolveRequest = Parameters<typeof resolveToVirtual>[1];
 type CssLoadContext = { addWatchFile: (file: string) => void; warn: (message: string) => void };
 
 const CSS_RE = /\.css$/i;
+const STYLESHEET_RUNTIME = "@gtkx/cli/stylesheet-runtime";
 const INJECT_SUFFIX = ".js";
 const VIRTUAL_PREFIX = "\0gtkx-css:";
 const VIRTUAL_ID_RE = new RegExp(`^${VIRTUAL_PREFIX}`);
@@ -123,13 +125,16 @@ const injectedCssExpression = (css: string): string =>
         )
         .join(" + ");
 
-const loadInjectedCss = (ctx: CssLoadContext, id: string): string | undefined => {
+const loadInjectedCss = (ctx: CssLoadContext, id: string, libraries: readonly string[]): string | undefined => {
     if (!isVirtual(id) || !id.endsWith(INJECT_SUFFIX)) {
         return;
     }
 
     const filePath = fromVirtualId(id.slice(0, -INJECT_SUFFIX.length));
     const { imports, urls, absolutePaths, css } = bundleStylesheet(filePath, readFileSync(filePath, "utf8"));
+    const inject = libraries.some((library) => isPathWithin(library, filePath))
+        ? "injectLibraryGlobal"
+        : "injectGlobal";
     ctx.addWatchFile(filePath);
 
     for (const path of absolutePaths) {
@@ -140,19 +145,25 @@ const loadInjectedCss = (ctx: CssLoadContext, id: string): string | undefined =>
     }
 
     return [
-        'import { injectGlobal } from "@gtkx/css";',
+        `import { ${inject} } from ${JSON.stringify(STYLESHEET_RUNTIME)};`,
         ...imports.map((target) => `import ${JSON.stringify(target)};`),
         ...urls.map(
             (target, index) => `import stylesheetUrl${String(index)} from ${JSON.stringify(`${target}?resource`)};`,
         ),
-        `injectGlobal(${injectedCssExpression(css)});`,
+        `${inject}(${injectedCssExpression(css)});`,
     ].join("\n");
 };
 
 function gtkxCss(): Plugin {
+    const state: { libraries: readonly string[] } = { libraries: [] };
+
     return {
         name: "gtkx:css",
         enforce: "pre",
+
+        configResolved(config) {
+            state.libraries = libraryPackages(config.root);
+        },
 
         resolveId: {
             filter: { id: CSS_RE },
@@ -166,10 +177,10 @@ function gtkxCss(): Plugin {
             filter: { id: VIRTUAL_ID_RE },
 
             handler(id) {
-                return loadInjectedCss(this, id);
+                return loadInjectedCss(this, id, state.libraries);
             },
         },
     };
 }
 
-export { gtkxCss, INJECTED_CSS_ID_RE, injectedCssId, stylesheetTargets };
+export { gtkxCss, INJECTED_CSS_ID_RE, injectedCssId, STYLESHEET_RUNTIME, stylesheetTargets };

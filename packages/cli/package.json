@@ -39,6 +39,12 @@
             "require": null,
             "default": "./dist/refresh-runtime.js"
         },
+        "./stylesheet-runtime": {
+            "types": "./dist/stylesheet-runtime.d.ts",
+            "import": "./dist/stylesheet-runtime.js",
+            "require": null,
+            "default": "./dist/stylesheet-runtime.js"
+        },
         "./vitest-plugin": {
             "types": "./dist/vitest-plugin.d.ts",
             "import": "./dist/vitest-plugin.js",
@@ -68,6 +74,7 @@
         "@cantoo/fontkit": "^2.0.12",
         "@gtkx/codegen": "workspace:*",
         "@gtkx/config": "workspace:*",
+        "@gtkx/css": "workspace:*",
         "@gtkx/mcp": "workspace:*",
         "@gtkx/utils": "workspace:*",
         "@gtkx/vitest": "workspace:*",

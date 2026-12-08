@@ -90,6 +90,74 @@ const startDevToolsFrontend = async () => {
     };
 };
 
+/**
+ * An app whose `Legend` component, in `src/legend.tsx`, imports `stylesheets` in order and renders a `legend` box of
+ * empty boxes with the `swatches` classes. `widths` measures the swatches; the entry writes them to `readyPath`.
+ */
+const writeLegendApp = (
+    project: ReturnType<typeof createProject>,
+    readyPath: string,
+    stylesheets: string[],
+    swatches: string[],
+) => {
+    linkWorkspaceBindings(project.root);
+    project.write(
+        "src/legend.tsx",
+        `${stylesheets.map((specifier) => `import ${JSON.stringify(specifier)};`).join("\n")}
+        import * as Gtk from "@gtkx/gi/gtk";
+        import { GtkBox } from "@gtkx/jsx/gtk";
+        export const widths = (legend: Gtk.Widget) => {
+            const measured: number[] = [];
+            for (let swatch = legend.getFirstChild(); swatch; swatch = swatch.getNextSibling()) {
+                measured.push(swatch.measure(Gtk.Orientation.HORIZONTAL, -1)[0]);
+            }
+            return measured;
+        };
+        export const Legend = ({ onMap }: { onMap: (legend: Gtk.Box) => void }) => (
+            <GtkBox cssClasses={["legend"]} onMap={onMap}>
+                ${swatches.map((swatch) => `<GtkBox cssClasses={[${JSON.stringify(swatch)}]} />`).join("")}
+            </GtkBox>
+        );`,
+    );
+    project.write(
+        "src/index.tsx",
+        `import * as Gtk from "@gtkx/gi/gtk";
+        import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+        import { createRoot } from "@gtkx/react";
+        import { renameSync, writeFileSync } from "node:fs";
+        import { Legend, widths } from "./legend.tsx";
+        const report = (legend: Gtk.Widget) => {
+            writeFileSync(${JSON.stringify(`${readyPath}.tmp`)}, JSON.stringify(widths(legend)));
+            renameSync(${JSON.stringify(`${readyPath}.tmp`)}, ${JSON.stringify(readyPath)});
+            if (process.env.NODE_ENV === "production") process.exit(0);
+        };
+        createRoot().render(
+            <AdwApplication applicationId="org.gtkx.example">
+                <AdwApplicationWindow>
+                    <Legend onMap={(legend) => void setTimeout(() => report(legend), 100)} />
+                </AdwApplicationWindow>
+            </AdwApplication>
+        );`,
+    );
+};
+
+const expectLegendWidths = async (root: string, readyPath: string, expected: number[]) => {
+    const widths = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
+    await withSession("dev", root, readyPath, () => {
+        expect(widths()).toEqual(expected);
+        return Promise.resolve();
+    });
+    rmSync(readyPath);
+    await invoke(["build", "--cwd", root]);
+    const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+    try {
+        await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], { timeout: 30_000 });
+        expect(widths()).toEqual(expected);
+    } finally {
+        stopDisplay();
+    }
+};
+
 afterEach(() => {
     vi.unstubAllEnvs();
 });
@@ -170,6 +238,84 @@ describe("gtkx dev", () => {
         } finally {
             stopDisplay();
         }
+    });
+
+    it("ranks the stylesheets of installed and linked libraries below the app's in development and production", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "widths.json");
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "installed-legend": "1.0.0", "linked-legend": "*" },
+            }),
+        );
+        const library = (directory: string, name: string, swatch: string) => {
+            project.write(
+                `${directory}/package.json`,
+                JSON.stringify({
+                    name,
+                    version: "1.0.0",
+                    type: "module",
+                    exports: "./index.js",
+                    peerDependencies: { "@gtkx/react": "*" },
+                }),
+            );
+            project.write(`${directory}/index.js`, 'import "./legend.css";');
+            project.write(`${directory}/legend.css`, `.legend .${swatch} { min-width: 10px; }`);
+        };
+        library("node_modules/installed-legend", "installed-legend", "installed-swatch");
+        library("packages/legend", "linked-legend", "linked-swatch");
+        symlinkSync("../packages/legend", join(project.root, "node_modules/linked-legend"), "dir");
+        project.write("src/first.css", ".legend .installed-swatch { min-width: 30px; }");
+        project.write("src/last.css", ".linked-swatch { min-width: 40px; }");
+        writeLegendApp(
+            project,
+            readyPath,
+            ["./first.css", "installed-legend", "linked-legend", "./last.css"],
+            ["installed-swatch", "linked-swatch"],
+        );
+        await expectLegendWidths(project.root, readyPath, [30, 40]);
+    });
+
+    it("applies imported CSS in a project that does not list @gtkx/css in development, tests and production", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "widths.json");
+        rmSync(join(project.root, "node_modules/@gtkx/css"));
+        project.write("src/theme.css", ".legend .unlisted-swatch { min-width: 30px; }");
+        writeLegendApp(project, readyPath, ["./theme.css"], ["unlisted-swatch"]);
+        project.write(
+            "tests/legend.test.tsx",
+            `import { render } from "@gtkx/testing";
+            import { expect, test } from "vitest";
+            import { Legend, widths } from "../src/legend.tsx";
+            test("applies the imported stylesheet", async () => {
+                const mapped = Promise.withResolvers();
+                await render(<Legend onMap={mapped.resolve} />);
+                const legend = await mapped.promise;
+                await expect.poll(() => widths(legend)).toEqual([30]);
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        await expectLegendWidths(project.root, readyPath, [30]);
     });
 
     it("runs workers with asset imports in development, tests and production, restarts for their edits and rejects web worker imports", async () => {
