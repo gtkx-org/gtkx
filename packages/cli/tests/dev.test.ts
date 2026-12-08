@@ -375,6 +375,88 @@ describe("gtkx dev", () => {
         });
     });
 
+    it("loads workers and forked children by the .js names of their sources in development, tests and production", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "replies.json");
+        const expected = { worker: "label.ts", existing: "plain.js", child: "label.ts" };
+        project.write("src/label.ts", 'export const label: string = "label.ts";');
+        project.write(
+            "src/workers/labelled.ts",
+            'import { parentPort } from "node:worker_threads";\nimport { label } from "../label.js";\nparentPort?.postMessage(label);',
+        );
+        project.write(
+            "src/workers/plain.ts",
+            'import { parentPort } from "node:worker_threads";\nparentPort?.postMessage("plain.ts");',
+        );
+        project.write(
+            "src/workers/plain.js",
+            'import { parentPort } from "node:worker_threads";\nparentPort?.postMessage("plain.js");',
+        );
+        project.write("src/child.ts", 'import { label } from "./label.js";\nprocess.send?.(label);');
+        project.write(
+            "src/replies.ts",
+            `import { type ChildProcess, fork } from "node:child_process";
+            import { Worker } from "node:worker_threads";
+            const reply = (source: ChildProcess | Worker) =>
+                new Promise<string>((resolve, reject) => {
+                    source.once("message", (value) => resolve(String(value)));
+                    source.once("error", reject);
+                    source.once("exit", (code) => reject(new Error("exited with " + String(code))));
+                });
+            export const replies = async () => {
+                const [worker, existing, child] = await Promise.all(
+                    [
+                        new Worker(new URL("./workers/labelled.js", import.meta.url)),
+                        new Worker(new URL("./workers/plain.js", import.meta.url)),
+                        fork(new URL("./child.js", import.meta.url)),
+                    ].map(reply),
+                );
+                return { worker, existing, child };
+            };`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            import { replies } from "./replies.ts";
+            const result = await replies().catch((error: unknown) => ({ error: String(error) }));
+            writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(result));`,
+        );
+        project.write(
+            "tests/replies.test.ts",
+            `import { expect, test } from "vitest";
+            import { replies } from "../src/replies.ts";
+            test("loads workers and forked children by their .js names", async () => {
+                expect(await replies()).toEqual(${JSON.stringify(expected)});
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const result = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
+
+        await withSession("dev", project.root, readyPath, async () => {
+            await expect.poll(result).toEqual(expected);
+        });
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        rmSync(readyPath);
+        await invoke(["build", "--cwd", project.root]);
+        await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+        expect(result()).toEqual(expected);
+    });
+
     it("refreshes component state and restarts for import and bundled asset changes", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "resources.json");

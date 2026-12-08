@@ -61,6 +61,8 @@
                 "{workspaceRoot}/scripts/smoke-bun-deno-glib.ts",
                 "{projectRoot}/gtkx.untouched-environment.config.ts",
                 "{projectRoot}/src/asset-check.tsx",
+                "{projectRoot}/src/fork-check.ts",
+                "{projectRoot}/src/fork-child.ts",
                 "{projectRoot}/data/asset-check.ttf",
                 "sharedGlobals",
                 {

@@ -22,11 +22,13 @@ worker.on("message", setRows);
 
 Only one thread in a process can own GTKX's GLib integration, and in an application that is the main thread. A worker uses Node APIs and posts plain data to the main thread; it cannot import generated GI modules or make GTKX native calls.
 
-For `gtkx build` to emit the worker, its URL must appear directly inside `new Worker(...)` and name the source file through a relative path.
+For `gtkx build` to emit the worker, its URL must appear directly inside `new Worker(...)` and name the worker through a relative path, either by its source file, `./indexer.ts`, or by the `.js` name that `tsc` would give it, `./indexer.js`.
 
-During `gtkx dev` and Vitest, Node loads the worker's source directly, and `gtkx dev` restarts the app when a file the worker loaded changes. The worker's relative imports must name source files or [project files](#importing-files-in-a-worker), and its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Exercise workers in tests as well as builds, since the production bundle can accept syntax that direct loading cannot.
+`gtkx dev`, `gtkx build`, Vitest and `gtkx storybook` resolve the worker's URL and its relative imports by the same rule. A file that exists under the name written loads as it is. Otherwise a `.js` name loads the `.ts` file of the same name, or the `.tsx` file when there is no `.ts` file, `.mjs` loads `.mts`, `.cjs` loads `.cts`, and `.jsx` loads `.tsx`.
 
-For imports of TypeScript files, add `"allowImportingTsExtensions": true` to the scaffold's `compilerOptions`; it already uses `NodeNext` and `noEmit`. Add `"erasableSyntaxOnly": true` as well, so `tsc` rejects syntax that Node cannot strip, such as enums and parameter properties, which would otherwise fail with a `SyntaxError` only when the worker starts in `gtkx dev` or Vitest.
+During `gtkx dev` and Vitest, Node loads the worker's source directly, and `gtkx dev` restarts the app when a file the worker loaded changes. The worker's relative imports must name source files, their `.js` names or [project files](#importing-files-in-a-worker), and its syntax must work with [Node's type stripping](https://nodejs.org/api/typescript.html#type-stripping). Exercise workers in tests as well as builds, since the production bundle can accept syntax that direct loading cannot.
+
+For imports that name `.ts` files, add `"allowImportingTsExtensions": true` to the scaffold's `compilerOptions`; it already uses `NodeNext` and `noEmit`. Add `"erasableSyntaxOnly": true` as well, so `tsc` rejects syntax that Node cannot strip, such as enums and parameter properties, which would otherwise fail with a `SyntaxError` only when the worker starts in `gtkx dev` or Vitest.
 
 ## Importing files in a worker
 
@@ -39,7 +41,47 @@ import captionsPath from "../../data/captions.txt?url";
 const captions = readFileSync(captionsPath, "utf8");
 ```
 
-During `gtkx dev` and Vitest, a worker started with its own `execArgv` must include `process.execArgv` to keep this support. `?resource`, `?icon` and `?font` make assets available to GTK, so import them from the main thread.
+During `gtkx dev` and Vitest, a worker started with its own `execArgv` must include `process.execArgv` to keep this support and the `.js` names above. `?resource`, `?icon` and `?font` make assets available to GTK, so import them from the main thread.
+
+## Workers in a component library
+
+A [component library](/guide/workspaces#component-libraries) built with `tsc` names its worker by the `.js` name that `tsc` gives it, because `tsc` copies the URL into the code it emits unchanged:
+
+```ts [src/sum.ts]
+import { Worker } from "node:worker_threads";
+
+export const sum = (values: number[]): Promise<number> =>
+    new Promise((resolve, reject) => {
+        const worker = new Worker(new URL("./worker.js", import.meta.url));
+        worker.once("message", (total: number) => {
+            void worker.terminate();
+            resolve(total);
+        });
+        worker.once("error", reject);
+        worker.postMessage(values);
+    });
+```
+
+`tsc` emits `src/worker.ts` as `dist/worker.js` beside `dist/sum.js`, and the library's `"files": ["dist"]` publishes it. The worker needs no entry in `exports`, since the URL names the file. Write the worker's own relative imports with `.js` names as well, as `tsc` expects.
+
+The same line then works wherever the library runs. The library's own tests and Storybook, and an app in its workspace that imports the library's sources, load `src/worker.ts`. An app that installs the published package loads `dist/worker.js` under `gtkx dev` and Vitest, and `gtkx build` bundles it like the app's own workers.
+
+## Child processes
+
+An app can run a Node program as a child process, such as a language server or a long export, and bundle it as it bundles a worker:
+
+```ts
+import { fork } from "node:child_process";
+
+const child = fork(new URL("./exporter.ts", import.meta.url));
+child.on("message", setProgress);
+```
+
+`gtkx build` emits the child's entry when the URL appears directly inside `fork(...)`, or inside `fileURLToPath(...)` there, as in `fork(fileURLToPath(new URL("./exporter.ts", import.meta.url)))`. The call may also go through a namespace import, as `childProcess.fork(...)`. The URL names the child through a relative path and resolves by the same rule as a worker's. A URL that is bound to a variable first, or passed to `spawn`, `execFile` or `exec`, stays as written, and `gtkx build` emits no file for it.
+
+During `gtkx dev` and Vitest, Node runs the child's source directly, as it loads a worker's, and a child started with its own `execArgv` must include `process.execArgv` to keep the `.js` names above. `gtkx deploy` installs the child's entry with the rest of the build, and `fork` starts it with the runtime that runs the app.
+
+A child is a separate process with its own event loop, so it can import GTKX itself, for example to run a GStreamer pipeline away from the application's main loop, which a worker cannot do. It shares no memory with the app, so exchange plain data with `process.send()` in the child and `child.on("message")` in the app.
 
 ## Standalone workers that own GTKX
 

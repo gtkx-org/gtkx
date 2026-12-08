@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { sep } from "node:path";
+import { extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { lookup } from "mrmime";
@@ -15,6 +15,30 @@ type AssetModule = {
 const FILE_PROTOCOL = "file:";
 const RAW_QUERY_RE = /[?&]raw(?:&|$)/;
 const INLINE_QUERY_RE = /[?&]inline(?:&|$)/;
+const TYPESCRIPT_SIBLINGS: Record<string, string[]> = {
+    ".js": [".ts", ".tsx"],
+    ".jsx": [".tsx"],
+    ".mjs": [".mts"],
+    ".cjs": [".cts"],
+};
+
+const missingModuleUrl = (error: unknown): URL | undefined =>
+    error instanceof Error &&
+    "code" in error &&
+    error.code === "ERR_MODULE_NOT_FOUND" &&
+    "url" in error &&
+    typeof error.url === "string"
+        ? new URL(error.url)
+        : undefined;
+
+const typeScriptSibling = (missing: URL): URL | undefined => {
+    const extension = extname(missing.pathname);
+    const stem = missing.pathname.slice(0, missing.pathname.length - extension.length);
+
+    return (TYPESCRIPT_SIBLINGS[extension] ?? [])
+        .map((sibling) => new URL(stem + sibling + missing.search, missing))
+        .find(existsSync);
+};
 
 const inlineValue = (path: string, contents: Buffer): string =>
     path.endsWith(".css")
@@ -42,6 +66,23 @@ const assetModule = (url: string, path: string): AssetModule | undefined => {
 
     return undefined;
 };
+
+registerHooks({
+    resolve(specifier, context, nextResolve) {
+        try {
+            return nextResolve(specifier, context);
+        } catch (error) {
+            const missing = missingModuleUrl(error);
+            const sibling = missing === undefined ? undefined : typeScriptSibling(missing);
+
+            if (sibling === undefined) {
+                throw error;
+            }
+
+            return nextResolve(sibling.href, context);
+        }
+    },
+});
 
 if (!isMainThread) {
     const sources = openWorkerSources();
