@@ -14,6 +14,7 @@ import {
     GtkCheckButton,
     GtkEntry,
     GtkEntryBuffer,
+    GtkEventControllerFocus,
     GtkGLArea,
     GtkLabel,
     GtkListView,
@@ -784,6 +785,42 @@ describe("user event signals", () => {
 
         expect(handleUnmap.calls).toHaveLength(1);
         expect(contexts).toEqual([expect.any(Gdk.GLContext)]);
+    });
+
+    it("keeps a removed widget's focus handlers quiet while the focus moves out of it", async () => {
+        const log: string[] = [];
+        const editorRef = createRef<Gtk.Text>();
+        const panel = (isEditing: boolean) => (
+            <GtkBox>
+                {isEditing && (
+                    <GtkText
+                        ref={editorRef}
+                        onNotifyHasFocus={() => {
+                            log.push("notify::has-focus");
+                        }}
+                        onUnmap={() => {
+                            log.push("unmap");
+                        }}
+                        controllers={
+                            <GtkEventControllerFocus
+                                onLeave={() => {
+                                    log.push("leave");
+                                }}
+                            />
+                        }
+                    />
+                )}
+                <GtkButton label="Other" />
+            </GtkBox>
+        );
+        const { rerender } = await render(panel(true));
+        editorRef.current?.grabFocus();
+        expect(editorRef.current).toHaveFocus();
+        log.length = 0;
+        await rerender(panel(false));
+
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Other" })).toHaveFocus();
+        expect(log).toEqual(["unmap"]);
     });
 
     it("delivers the notify of a property the widget changes in reaction to a commit write", async () => {

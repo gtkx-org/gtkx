@@ -62,7 +62,13 @@ import {
     teardownPlacements,
 } from "./placement.js";
 import { isRootElement, type RootElement } from "./root-element.js";
-import { applyMutation, disconnectAllHandlers, scheduleQueuedNotifies, whileRendering } from "./signals.js";
+import {
+    applyMutation,
+    disconnectAllHandlers,
+    scheduleQueuedNotifies,
+    whileRendering,
+    whileSilenced,
+} from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
 import {
     didUpdateTextSurgically,
@@ -310,12 +316,16 @@ const destroyWindow = (window: Gtk.Window): void => {
     });
 };
 
-const detachElement = (instance: ElementNode): SignalTarget[] => {
+const removedChildren = (instance: ElementNode): AnyNode[] =>
+    [...renderedChildren(instance)].filter((child) => !instance.externalChildren.has(child));
+
+const detachElement = (instance: ElementNode): void => {
     discardAccessible(instance);
     releaseTextResource(instance);
-    const removed = [...renderedChildren(instance)]
-        .filter((child) => !instance.externalChildren.has(child))
-        .flatMap(detachSubtree);
+
+    for (const child of removedChildren(instance)) {
+        detachSubtree(child);
+    }
 
     teardownPlacements(instance, true);
     instance.children = instance.children.filter((child) => instance.externalChildren.has(child));
@@ -329,34 +339,42 @@ const detachElement = (instance: ElementNode): SignalTarget[] => {
     if (instance.object instanceof Gtk.Window) {
         destroyWindow(instance.object);
     }
-
-    return [instance, ...removed];
 };
 
-/** Releases what `instance` and the nodes below it hold, and returns the signal targets whose handlers to disconnect. */
-const detachSubtree = (instance: AnyNode): SignalTarget[] => {
-    if (instance.kind === TEXT_KIND) {
-        return [];
-    }
-
+const detachSubtree = (instance: AnyNode): void => {
     if (instance.kind === ELEMENT_KIND) {
-        return detachElement(instance);
+        detachElement(instance);
+
+        return;
     }
 
-    const removed = childNodes(instance).flatMap(detachSubtree);
+    for (const child of childNodes(instance)) {
+        detachSubtree(child);
+    }
+};
 
-    return instance.kind === LAZY_KIND && instance.adopted !== null
-        ? [lazyTarget(instance, instance.adopted), ...removed]
-        : removed;
+/** The signal targets of `node` and of the nodes React removes with it. */
+const removedTargets = (node: AnyNode): SignalTarget[] => {
+    if (node.kind === ELEMENT_KIND) {
+        return [node, ...removedChildren(node).flatMap(removedTargets)];
+    }
+
+    const below = childNodes(node).flatMap(removedTargets);
+
+    return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted), ...below] : below;
 };
 
 /**
- * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements stay
- * connected while GTK unparents their widgets, so `onUnmap` and `onUnrealize` run, and are disconnected afterwards.
+ * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements do not
+ * hear GTKX move the focus out of them, stay connected while GTK unparents their widgets, so `onUnmap` and
+ * `onUnrealize` run, and are disconnected afterwards.
  */
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
-    releaseFocus(child);
-    const removed = detachSubtree(child);
+    const removed = removedTargets(child);
+    whileSilenced(removed, () => {
+        releaseFocus(child);
+    });
+    detachSubtree(child);
     detach();
 
     for (const target of removed) {

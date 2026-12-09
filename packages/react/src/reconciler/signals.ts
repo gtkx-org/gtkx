@@ -19,6 +19,7 @@ const heldNotifies: WeakMap<SignalTarget, Map<HandlerRecord, Map<string, () => u
 const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
 const retainedShutdownHandlers: Set<HandlerRecord> = new Set();
+const silencedHandlers: Set<HandlerRecord> = new Set();
 let isFlushScheduled = false;
 let renderingDepth = 0;
 
@@ -50,6 +51,26 @@ const whileRendering = <T>(render: () => T): T => {
         return render();
     } finally {
         renderingDepth -= 1;
+    }
+};
+
+/**
+ * Runs `change`, which GTKX makes to elements React is removing before it unparents them, without calling the handlers
+ * of `targets` for the signals it causes.
+ */
+const whileSilenced = (targets: readonly SignalTarget[], change: () => void): void => {
+    const records = targets.flatMap((target) => [...target.handlers.values()]);
+
+    for (const record of records) {
+        silencedHandlers.add(record);
+    }
+
+    try {
+        change();
+    } finally {
+        for (const record of records) {
+            silencedHandlers.delete(record);
+        }
     }
 };
 
@@ -241,7 +262,7 @@ const wrapHandler =
     (...args: unknown[]): unknown => {
         const record = reference.deref();
 
-        if (record === undefined) {
+        if (record === undefined || silencedHandlers.has(record)) {
             return undefined;
         }
 
@@ -360,5 +381,6 @@ export {
     releaseNotifies,
     scheduleQueuedNotifies,
     whileRendering,
+    whileSilenced,
     settleQueuedNotifies,
 };
