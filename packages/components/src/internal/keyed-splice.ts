@@ -90,4 +90,4 @@ function keyedSplices(
     return splices;
 }
 
-export { keyedSplices, type KeyedSplice };
+export { keyedSplices };
