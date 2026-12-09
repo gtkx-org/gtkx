@@ -1037,6 +1037,38 @@ describe("gtkx build", () => {
         }
     });
 
+    it("compiles a registered class with declared properties and keeps fields without a value, as tsc does", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/index.tsx",
+            `import * as GObject from "@gtkx/gi/gobject";
+            import { registerClass } from "@gtkx/runtime";
+            class TaggedBase extends GObject.Object {
+                declare tag: string;
+                note?: string;
+            }
+            const Tagged = registerClass(TaggedBase, {
+                typeName: "ExampleCompiledTagged",
+                properties: { tag: GObject.paramSpecString("tag", null, null, "", GObject.ParamFlags.READWRITE) },
+            });
+            const tagged = new Tagged();
+            let notified = 0;
+            tagged.connect("notify::tag", () => notified++);
+            tagged.tag = "volume";
+            export const Tag = () => <>{tagged.tag}</>;
+            const ownFields = ["tag", "note"].filter((name) => Object.hasOwn(tagged, name));
+            process.stdout.write(JSON.stringify({ notified, ownFields }));`,
+        );
+
+        await invoke(["build", "--cwd", project.root, "src/index.tsx"]);
+        const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+            timeout: 30_000,
+        });
+
+        expect(JSON.parse(stdout)).toEqual({ notified: 1, ownFields: ["note"] });
+    });
+
     it("names the library to declare when a build imports bindings the store lacks", async () => {
         using project = createProject({ codegen: true, libraries: ["GLib-2.0"] });
         project.write(

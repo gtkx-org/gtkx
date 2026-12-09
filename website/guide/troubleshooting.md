@@ -118,6 +118,10 @@ if (!(pipeline instanceof Gst.Bin)) throw new TypeError("Expected a bin");
 const sink = pipeline.getByName("sink");
 ```
 
+### A property of a registered class does not update
+
+A field such as `tag!: string` or `tag?: string` gives each instance a JavaScript property that hides the native one, so writes never reach GObject; declare native properties with `declare tag: string;` instead, as [Subclassing](/guide/subclassing#properties) shows.
+
 ### A navigation guard blocks leaving a screen
 
 React Navigation 7 depends on `use-latest-callback` 0.2, which outside a browser updates the guard's callback in a passive effect. A passive effect that leaves the screen, such as `useEffect(() => { if (sent) navigation.goBack(); }, [sent])`, and runs before that update still sees the old `preventRemove` value, so the guard blocks a leave it should allow. Version 0.3 fixes this. Until React Navigation 7 accepts it, override the version: with npm, add it to `"overrides"` in `package.json`; with Yarn, to `"resolutions"`; with pnpm, to `overrides` in `pnpm-workspace.yaml`. For npm:
