@@ -58,10 +58,11 @@ Use Adwaita for application structure and adaptive patterns, with GTK4 for lower
 
 ## Prefer declarative GObject creation
 
-Create widgets and non-widget GObjects through JSX so React owns their creation, updates, relationships, and removal. There are two exceptions:
+Create widgets and non-widget GObjects through JSX so React owns their creation, updates, relationships, and removal. There are three exceptions:
 
 - A synchronous GTK signal needs a newly created object as an immediate return value or out parameter, before the handler returns.
 - `useToast().show()` creates an ephemeral `Adw.Toast`; the overlay owns its presentation and dismissal.
+- A hook may create the object it returns and own it for the component's lifetime, as `useListModel` and `useItemFactory` do.
 
 Persistent models still belong in JSX. Ordinary handlers, effects, setup code, helpers, and convenient native constructors do not create further exceptions.
 
