@@ -1,12 +1,11 @@
 import type * as GLib from "@gtkx/gi/glib";
-import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwAlertDialog } from "@gtkx/jsx/adw";
 import { GListStore } from "@gtkx/jsx/gio";
 import { GtkBox, GtkButton, GtkFileDialog, GtkFileFilter, GtkHeaderBar, GtkPicture, GtkSvg } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
 import { errorMessage } from "@gtkx/utils";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import type { Demo, DemoProviderProps } from "../types.js";
 import nodeEditorSvgPath from "../../../data/demos/drawing/org.gtk.gtk4.NodeEditor.Devel.svg?resource";
 import { isCancellation } from "../../is-cancellation.js";
@@ -64,25 +63,25 @@ const usePaintableSvgContext = (): PaintableSvgContextValue => {
 function useSvgFileDialog() {
     const [dialog, setDialog] = useState<Gtk.FileDialog | null>(null);
     const [filter, setFilter] = useState<Gtk.FileFilter | null>(null);
-    const [filters, setFilters] = useState<Gio.ListStore | null>(null);
     const cancellable = useCancellable();
-
-    useEffect(() => {
-        if (filters !== null && filter !== null) {
-            filters.splice(0, filters.getNItems(), [filter]);
-        }
-    }, [filter, filters]);
 
     const portal = createPortal(
         <>
-            <GtkFileFilter
-                ref={setFilter}
-                name="SVG images"
-                mimeTypes={["image/svg+xml", "image/x-gtk-path-animation"]}
-                patterns={["*.svg", "*.gpa"]}
+            <GtkFileDialog
+                ref={setDialog}
+                title="Open SVG image"
+                filters={
+                    <GListStore itemType={Gtk.FileFilter.prototype.__type__}>
+                        <GtkFileFilter
+                            ref={setFilter}
+                            name="SVG images"
+                            mimeTypes={["image/svg+xml", "image/x-gtk-path-animation"]}
+                            patterns={["*.svg", "*.gpa"]}
+                        />
+                    </GListStore>
+                }
+                defaultFilter={filter}
             />
-            <GListStore ref={setFilters} itemType={Gtk.FileFilter.prototype.__type__} />
-            <GtkFileDialog ref={setDialog} title="Open SVG image" filters={filters} defaultFilter={filter} />
             {cancellable.element}
         </>,
         rootElement,
