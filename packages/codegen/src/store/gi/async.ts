@@ -1,9 +1,11 @@
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
 import type { GirNamespace } from "../../gir/namespace.js";
+import type { GirParameter } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
-import { inputParameters } from "../../analysis/param-structure.js";
+import { type InputParameter, inputParameters } from "../../analysis/param-structure.js";
 import { primitiveCategoryFor } from "../../analysis/type-shape.js";
+import { FINISH_FUNC_OVERRIDES } from "../../gir/finish-func-overrides.js";
 
 const ASYNC_SUFFIX = "_async";
 const FINISH_SUFFIX = "_finish";
@@ -98,12 +100,37 @@ const isVoidCallback = (library: Library, ref: TypeId | undefined): boolean => {
     return resolved?.kind === "callback" && primitiveCategoryFor(library, resolved.value.returnValue.type) === "void";
 };
 
-const hasPromisifiableCallbacks = (library: Library, fn: GirFunction): boolean => {
-    const callbackParameters = fn.parameters.filter((parameter) => isCallbackParameter(library, parameter.type));
-    const readyCallbacks = callbackParameters.filter((parameter) => isAsyncReadyCallback(library, parameter.type));
-    const sideCallbacks = callbackParameters.filter((parameter) => !isAsyncReadyCallback(library, parameter.type));
+/** The callback type of a parameter: its own type, or the one a closure parameter is invoked as. */
+const callbackTypeOf = (parameter: GirParameter): TypeId | undefined => parameter.closureSignature ?? parameter.type;
 
-    return readyCallbacks.length === 1 && sideCallbacks.every((parameter) => isVoidCallback(library, parameter.type));
+const sideCallbacks = (library: Library, fn: GirFunction): GirParameter[] =>
+    fn.parameters.filter(
+        (parameter) =>
+            isCallbackParameter(library, callbackTypeOf(parameter)) &&
+            !isAsyncReadyCallback(library, callbackTypeOf(parameter)),
+    );
+
+const hasPromisifiableCallbacks = (library: Library, fn: GirFunction): boolean =>
+    fn.parameters.filter((parameter) => isAsyncReadyCallback(library, callbackTypeOf(parameter))).length === 1 &&
+    sideCallbacks(library, fn).every(
+        (parameter) => parameter.nullable || isVoidCallback(library, callbackTypeOf(parameter)),
+    );
+
+/**
+ * The ready callback a promisified function also takes as its last argument, and then returns nothing, as every call
+ * did before GTKX paired it: its finish function comes from the finish-function table, it has a side callback that
+ * returns a value, or its ready callback is a closure.
+ */
+const keptReadyCallback = (library: Library, fn: GirFunction): InputParameter | undefined => {
+    const last = inputParameters(library, fn).at(-1);
+    const isKept =
+        last !== undefined &&
+        isAsyncReadyCallback(library, callbackTypeOf(last.parameter)) &&
+        (FINISH_FUNC_OVERRIDES.has(fn.cIdentifier ?? "") ||
+            last.parameter.closureSignature !== undefined ||
+            sideCallbacks(library, fn).some((parameter) => !isVoidCallback(library, callbackTypeOf(parameter))));
+
+    return isKept ? last : undefined;
 };
 
 const isPromisifiableFinish = (library: Library, finishFn: GirFunction): boolean => {
@@ -152,4 +179,4 @@ const externalFinishOwner = (library: Library, fn: GirFunction): ExternalFinishO
     return undefined;
 };
 
-export { externalFinishOwner, matchAsyncFinish };
+export { callbackTypeOf, externalFinishOwner, keptReadyCallback, matchAsyncFinish };

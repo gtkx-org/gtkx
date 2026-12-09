@@ -3,6 +3,7 @@ import { PARAMETER_ARRAY_LENGTH_OVERRIDES } from "./array-length-overrides.js";
 import { PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
 import type { ParseContext } from "./type-id.js";
 import { PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
+import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
 import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
@@ -190,7 +191,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
         cIdentifier,
         movedTo: attr(node, "moved-to"),
         shadowedBy: attr(node, "shadowed-by"),
-        finishFunc: attr(node, "glib:finish-func"),
+        finishFunc: FINISH_FUNC_OVERRIDES.get(cIdentifier ?? "") ?? attr(node, "glib:finish-func"),
         instance: instanceNode === undefined ? undefined : parameterFromNode(instanceNode, context),
     };
 

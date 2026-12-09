@@ -779,9 +779,10 @@ const functionSignature = (context: ModuleContext, name: string, fn: GirFunction
     const finishFn = matchStaticFinishFunction(context, fn, siblings);
 
     if (finishFn !== undefined) {
-        const { signature, returnType } = renderPromisifiedSignature(context, fn, finishFn);
+        const { signature, returnType, callbackSignature } = renderPromisifiedSignature(context, fn, finishFn);
+        const promised = `function ${name}(${signature}): ${returnType}`;
 
-        return `function ${name}(${signature}): ${returnType}`;
+        return callbackSignature === undefined ? promised : `${promised}\nfunction ${name}(${callbackSignature}): void`;
     }
 
     return `function ${name}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;

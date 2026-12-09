@@ -1088,6 +1088,154 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ progress: ["bigint"], results: [true, true], exists: true });
     });
 
+    it("promisifies async methods GIR leaves unpaired and keeps the ready callback they took", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath, gi });
+        writeFileSync(join(directory.path, "source.txt"), "GTKX");
+        const run = (consumer: string, command = [process.execPath, "consumer.ts"]): unknown => {
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+            const [file = "", ...args] = command;
+            return JSON.parse(
+                execFileSync(file, args, {
+                    cwd: directory.path,
+                    encoding: "utf8",
+                    stdio: "pipe",
+                    timeout: 20_000,
+                }),
+            );
+        };
+        const files = run(`import { File, FileCopyFlags, FileCreateFlags } from "@gtkx/gi/gio";
+            import { Bytes } from "@gtkx/gi/glib";
+            const target = File.newForPath("target.txt");
+            const encode = (text: string) => new TextEncoder().encode(text);
+            const read = (path: string) => new TextDecoder().decode(File.newForPath(path).loadContents(null)[1]);
+            const etag: string | null = await target.replaceContentsBytesAsync(
+                Bytes.new(encode("promise")),
+                null,
+                false,
+                FileCreateFlags.NONE,
+            );
+            const awaited = read("target.txt");
+            const pending = setInterval(() => {}, 1000);
+            const finished = await new Promise<string | null>((resolve) => {
+                target.replaceContentsBytesAsync(encode("callback"), null, false, FileCreateFlags.NONE, null, (_source, result) =>
+                    resolve(target.replaceContentsFinish(result)[1]),
+                );
+            });
+            clearInterval(pending);
+            const progress: bigint[] = [];
+            const copied: boolean = await File.newForPath("source.txt").copyAsync(
+                File.newForPath("copy.txt"),
+                FileCopyFlags.NONE,
+                0,
+                null,
+                (current) => progress.push(current),
+            );
+            const moved: boolean = await File.newForPath("copy.txt").moveAsync(
+                File.newForPath("moved.txt"),
+                FileCopyFlags.NONE,
+                0,
+            );
+            console.log(JSON.stringify({
+                etags: [typeof etag, typeof finished],
+                contents: [awaited, read("target.txt"), read("moved.txt")],
+                copied,
+                moved,
+                progress: progress.length > 0 && progress.every((current) => typeof current === "bigint"),
+            }));`);
+        expect(files).toEqual({
+            etags: ["string", "string"],
+            contents: ["promise", "callback", "GTKX"],
+            copied: true,
+            moved: true,
+            progress: true,
+        });
+        const manager = run(
+            `import { BusType, DBusObjectManagerClient, DBusObjectManagerClientFlags } from "@gtkx/gi/gio";
+            const manager: DBusObjectManagerClient = await DBusObjectManagerClient.newForBus(
+                BusType.SESSION,
+                DBusObjectManagerClientFlags.DO_NOT_AUTO_START,
+                "org.gtkx.Absent",
+                "/org/gtkx/Absent",
+            );
+            console.log(JSON.stringify({ isManager: manager instanceof DBusObjectManagerClient, owner: manager.getNameOwner() }));`,
+            [resolveExecutable("dbus-run-session"), "--", process.execPath, "consumer.ts"],
+        );
+        expect(manager).toEqual({ isManager: true, owner: null });
+        const reference = loadApiReference({ libraries: ["Gio-2.0"], girPath, resolveFrom: directory.path });
+        const page = reference.lookup("Gio.File");
+        expect(page.outcome === "page" ? page.markdown : "").toContain(
+            "cancellable: NativeInstance<Gio.Cancellable> | null, callback: Gio.AsyncReadyCallback | null): void",
+        );
+    });
+
+    it("pairs a namespace function with the finish function its documentation names", async () => {
+        using directory = createProject();
+        const store = (name: string, identifier: string, attributes: string) => `
+            <function name="${name}" c:identifier="${identifier}" ${attributes}>
+              <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              <parameters>
+                <parameter name="label" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
+                <parameter name="cancellable" transfer-ownership="none" nullable="1" allow-none="1">
+                  <type name="Gio.Cancellable" c:type="GCancellable*"/>
+                </parameter>
+                <parameter name="callback" transfer-ownership="none" nullable="1" allow-none="1" scope="async"
+                  closure="3"><type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/></parameter>
+                <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1">
+                  <type name="gpointer" c:type="gpointer"/>
+                </parameter>
+              </parameters>
+            </function>`;
+        writeFileSync(
+            join(directory.path, "Secret-1.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gio" version="2.0"/>
+               <namespace name="Secret" version="1" shared-library="libsecret-1.so.0" c:identifier-prefixes="Secret"
+                 c:symbol-prefixes="secret">
+                 ${store("password_storev_binary", "secret_password_storev_binary", 'shadows="password_store_binary"')}
+                 ${store("password_clearv", "secret_password_clearv", 'shadows="password_clear" glib:finish-func="password_clear_finish"')}
+                 <function name="password_store_finish" c:identifier="secret_password_store_finish" throws="1">
+                   <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                   <parameters>
+                     <parameter name="result" transfer-ownership="none">
+                       <type name="Gio.AsyncResult" c:type="GAsyncResult*"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="password_clear_finish" c:identifier="secret_password_clear_finish" throws="1">
+                   <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                   <parameters>
+                     <parameter name="result" transfer-ownership="none">
+                       <type name="Gio.AsyncResult" c:type="GAsyncResult*"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Secret-1"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi: { ...gi, shouldKeepSources: true } });
+        expect(sourceDiagnostics(gi.storeDir, "secret")).toEqual([]);
+        const consumer = `import * as Secret from "@gtkx/gi/secret";
+            export const stored: Promise<boolean> = Secret.passwordStoreBinary("label");
+            Secret.passwordStoreBinary("label", null, (_source, result) => Secret.passwordStoreFinish(result));
+            export const cleared: Promise<boolean> = Secret.passwordClear("label");
+            // @ts-expect-error a function GIR pairs with its finish function returns only a promise
+            Secret.passwordClear("label", null, (_source, result) => Secret.passwordClearFinish(result));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = reference.lookup("Secret.passwordStoreBinary");
+        expect(page.outcome === "page" ? page.markdown : "").toContain(
+            "function passwordStoreBinary(label: string, cancellable: NativeInstance<Gio.Cancellable> | null, callback: Gio.AsyncReadyCallback | null): void",
+        );
+    });
+
     it("omits functions that keep reading a borrowed buffer after they return", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0", "GdkPixbuf-2.0", "Gst-1.0"];

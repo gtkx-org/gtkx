@@ -16,7 +16,7 @@ import {
     renderMethodBody,
     renderMethodReturnType,
     renderMethodSignature,
-    renderPromisifiedBody,
+    renderPromisifiedDefinition,
     renderPromisifiedSignature,
 } from "./method.js";
 import {
@@ -63,7 +63,9 @@ type StaticMember = {
     name: string;
 };
 
-type MemberSignature = Pick<RuntimeOverride, "signature" | "returnType" | "generics">;
+type MemberSignature = Pick<RuntimeOverride, "signature" | "returnType" | "generics"> & {
+    callbackSignature?: string | undefined;
+};
 
 type MemberSignatureOptions = {
     finishFn: GirFunction | undefined;
@@ -393,7 +395,7 @@ const memberSignature = (
     const returnType =
         promisified?.returnType ?? options.returnTypeOverride ?? renderMethodReturnType(context, callable);
 
-    return { signature, returnType };
+    return { signature, returnType, callbackSignature: promisified?.callbackSignature };
 };
 
 const memberSignatureText = (
@@ -402,9 +404,10 @@ const memberSignatureText = (
     name: string,
     options: MemberSignatureOptions,
 ): string => {
-    const { signature, returnType, generics = "" } = memberSignature(context, callable, options);
+    const { signature, returnType, generics = "", callbackSignature } = memberSignature(context, callable, options);
+    const text = `${name}${generics}(${signature}): ${returnType}`;
 
-    return `${name}${generics}(${signature}): ${returnType}`;
+    return callbackSignature === undefined ? text : `${text};\n${name}(${callbackSignature}): void`;
 };
 
 const renderInstanceMethodReturnType = (context: ModuleContext, callable: GirFunction, scope: InstanceScope): string =>
@@ -447,19 +450,16 @@ const renderPromisifiedCallable = (
         return undefined;
     }
 
-    const { signature, returnType } = renderPromisifiedSignature(context, callable, finishFn);
-
-    const body = renderPromisifiedBody(
+    const prefix = member.isStatic ? "static " : "";
+    const definition = renderPromisifiedDefinition(
         context,
         callable,
         { fn: finishFn, expression: finishCallExpression(callable, finishFn, member.ownerName) },
         nativeBindingName(cIdentifier),
+        (signature, returnType) => `${prefix}${member.name}(${signature}): ${returnType}`,
     );
 
-    const prefix = member.isStatic ? "static " : "";
-    const header = `${prefix}${member.name}(${signature}): ${returnType}`;
-
-    return `${memberDoc(context, callable, finishFn)}${renderBlock(header, body)}`;
+    return `${memberDoc(context, callable, finishFn)}${definition}`;
 };
 
 const indexMethodsByName = (methods: GirFunction[]): Map<string, GirFunction> => {
