@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-A full restart under `gtkx dev` now quits the application before it starts it again, as stopping `gtkx dev` does, so the application's children unmount and their effect cleanups run. An application that has not stopped 5 seconds after a restart begins is ended, so a cleanup that never returns no longer stalls `gtkx dev`.
+A full restart under `gtkx dev` now quits the application first, so effect cleanups run; `gtkx dev` names the signal when the application dies from one, and no longer prints duplicate watch and type registration errors around restarts.
