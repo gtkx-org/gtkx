@@ -959,8 +959,8 @@ importers:
         specifier: 'catalog:'
         version: 19.3.3
       react-hook-form:
-        specifier: ^7.92.0
-        version: 7.92.0(@types/react@19.3.3)(react@19.3.1)
+        specifier: ^7.93.0
+        version: 7.93.0(@types/react@19.3.3)(react@19.3.1)
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -1098,8 +1098,8 @@ importers:
         specifier: workspace:*
         version: link:../vitest
       '@react-navigation/core':
-        specifier: ^7.25.0
-        version: 7.25.0(react@19.3.1)
+        specifier: ^7.25.1
+        version: 7.25.1(react@19.3.1)
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
@@ -1292,8 +1292,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/testing
       '@react-navigation/core':
-        specifier: ^7.25.0
-        version: 7.25.0(react@19.3.1)
+        specifier: ^7.25.1
+        version: 7.25.1(react@19.3.1)
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -3783,8 +3783,8 @@ packages:
     peerDependencies:
       typescript: '>3.0.0'
 
-  '@react-navigation/core@7.25.0':
-    resolution: {integrity: sha512-LL3ivnErFci5TDWOQzxmORo5++RXfVt0fmkaDCIUuB2MjlXBkCIbJ8olB/C9FC6wn2bZHvou772YGYf+XilCmw==}
+  '@react-navigation/core@7.25.1':
+    resolution: {integrity: sha512-P9rY62h8BJsehAcBZWyt5UexCXIRpMu3D7r++WQgO1MCpW+aWUu+kVE02zcUYZyDfmyQpfEfhEzmclfleMgeHw==}
     peerDependencies:
       react: '>= 18.2.0'
 
@@ -6284,8 +6284,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-hook-form@7.92.0:
-    resolution: {integrity: sha512-O5ILyY5fYHN7N13Pfxpe55KboyNFsJdM03BHpshQkClJd8raugiAUGY7VjifITrfhVxyx81ko25azXCoayhf1w==}
+  react-hook-form@7.93.0:
+    resolution: {integrity: sha512-2SOCGeOwo6l9e9ztFj43WaqfxHYmum0hPtESqbfLxMJVdcDtHk6SU0Jp5ErBDNYilCO6hRJeMu79cqZuMQAhsA==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       '@types/react': '*'
@@ -9264,7 +9264,7 @@ snapshots:
       esquery: 1.7.0
       typescript: '@typescript/typescript6@6.0.2'
 
-  '@react-navigation/core@7.25.0(react@19.3.1)':
+  '@react-navigation/core@7.25.1(react@19.3.1)':
     dependencies:
       '@react-navigation/routers': 7.6.6
       escape-string-regexp: 4.0.0
@@ -12098,7 +12098,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
 
-  react-hook-form@7.92.0(@types/react@19.3.3)(react@19.3.1):
+  react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:

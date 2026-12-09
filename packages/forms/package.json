@@ -65,7 +65,7 @@
         "@gtkx/testing": "workspace:*",
         "@gtkx/vitest": "workspace:*",
         "@types/react": "catalog:",
-        "react-hook-form": "^7.92.0",
+        "react-hook-form": "^7.93.0",
         "vitest": "catalog:"
     }
 }
