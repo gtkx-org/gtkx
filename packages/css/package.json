@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/css",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "description": "CSS-in-JS styling for GTK widgets in GTKX.",
     "keywords": [
         "gtkx",

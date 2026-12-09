@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/navigation",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "description": "React Navigation navigators for GTK and Adwaita apps.",
     "keywords": [
         "gtkx",
