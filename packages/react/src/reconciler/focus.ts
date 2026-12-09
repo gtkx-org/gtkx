@@ -99,4 +99,4 @@ const releaseFocus = (node: AnyNode): void => {
     }
 };
 
-export { keepingFocus, releaseFocus };
+export { focusWithin, keepingFocus, releaseFocus };
