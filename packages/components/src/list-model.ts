@@ -53,6 +53,8 @@ class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     positions: Map<ItemKey, number> = new Map();
     objects: Map<ItemKey, ItemObject<T>> = new Map();
     splicing: Splicing<T> | null = null;
+    section: ItemObject | null = null;
+    shouldSplitMoves = false;
 
     vfuncGetItemType(): typeof ItemObject {
         return ItemObjectClass;
@@ -78,6 +80,7 @@ const KeyedListModelClass = sharedClass(Symbol.for("gtkx.components.keyed-list-m
     registerClass(KeyedListModel, { typeName: "GtkxKeyedListModel", implements: [Gio.ListModel] }),
 );
 const valuesListeners: Set<ValuesListener> = new Set();
+const sections: WeakMap<GObject.Object, ItemObject> = new WeakMap();
 
 function sharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
     const cached: unknown = Reflect.get(globalThis, key);
@@ -115,6 +118,10 @@ function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | 
     const created = new ItemObjectClass(key, array.items[index] as T);
     model.objects.set(key, created);
 
+    if (model.section !== null) {
+        sections.set(created, model.section);
+    }
+
     return created;
 }
 
@@ -125,8 +132,8 @@ function positionsOf(keys: readonly ItemKey[]): Map<ItemKey, number> {
         const repeated = keys.find((key, position) => positions.get(key) !== position);
 
         throw new Error(
-            `useListModel was given the key ${JSON.stringify(repeated)} for more than one item. Give each item a key ` +
-                "of its own.",
+            `A list model was given the key ${JSON.stringify(repeated)} for more than one item of the same list. Give ` +
+                "each item a key of its own.",
         );
     }
 
@@ -165,7 +172,7 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf
     const next = { items, keys: items.map(key) };
     const positions = positionsOf(next.keys);
 
-    for (const splice of keyedSplices(previous.keys, next.keys, model.positions, positions)) {
+    for (const splice of keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves)) {
         model.splicing = {
             previous,
             next,
@@ -178,13 +185,7 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf
     model.splicing = null;
     model.current = next;
     model.positions = positions;
-    const changed = refreshValues(model);
-
-    if (changed.size > 0) {
-        for (const listener of valuesListeners) {
-            listener(changed);
-        }
-    }
+    notifyValues(refreshValues(model));
 }
 
 function createListModel<T>(items: readonly T[], key: KeyOf<T>): ListModelStore<T> {
@@ -192,6 +193,19 @@ function createListModel<T>(items: readonly T[], key: KeyOf<T>): ListModelStore<
     applyItems(model, items, key);
 
     return model;
+}
+
+function notifyValues(changed: ReadonlySet<GObject.Object>): void {
+    if (changed.size > 0) {
+        for (const listener of valuesListeners) {
+            listener(changed);
+        }
+    }
+}
+
+/** The section object of an item of a section from {@link useFlattenListModel}, and `null` for any other object. */
+function sectionOf(object: GObject.Object): ItemObject | null {
+    return sections.get(object) ?? null;
 }
 
 /** Calls `listener` with the item objects whose value a model changed, after each change that changed any. */
@@ -236,4 +250,16 @@ function useListModel<T>(items: readonly T[], options: ListModelOptions<T>): Gio
     return model;
 }
 
-export { ItemObject, ItemObjectClass, subscribeItemValues, useListModel };
+export {
+    applyItems,
+    assignValue,
+    createListModel,
+    ItemObject,
+    ItemObjectClass,
+    notifyValues,
+    positionsOf,
+    sectionOf,
+    subscribeItemValues,
+    useListModel,
+    type ListModelStore,
+};

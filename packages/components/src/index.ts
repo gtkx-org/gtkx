@@ -1,13 +1,15 @@
 export { ColumnView } from "./column-view.js";
 export { ComboRow } from "./combo-row.js";
 export { DropDown } from "./drop-down.js";
+export { useFlattenListModel } from "./flatten-list-model.js";
 export { GridView } from "./grid-view.js";
-export { useItemFactory } from "./item-factory.js";
+export { useHeaderFactory, useItemFactory } from "./item-factory.js";
 export { ListItemFactory } from "./list-item-factory.js";
 export { ItemObject, useListModel } from "./list-model.js";
 export { ListView } from "./list-view.js";
 export { StatefulAction } from "./stateful-action.js";
 export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
+export { useTreeListModel } from "./tree-list-model.js";
 export type {
     ColumnViewColumn,
     ColumnViewOwnProps,
@@ -19,8 +21,10 @@ export type {
     ExpanderDescriptions,
     ExpansionProps,
     FlatnessProps,
+    FlattenListModelOptions,
     GridViewOwnProps,
     GridViewProps,
+    HeaderFactoryRenderArgs,
     ItemFactoryOptions,
     ItemFactoryRenderArgs,
     ItemKey,
@@ -48,5 +52,6 @@ export type {
     ToastController,
     ToastOptions,
     ToastProviderProps,
+    TreeListModelOptions,
     TypedStatefulActionProps,
 } from "./types.js";

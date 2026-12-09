@@ -13,17 +13,20 @@ import {
     useState,
     useSyncExternalStore,
 } from "react";
-import type { ItemFactoryOptions, ItemFactoryRenderArgs } from "./types.js";
-import { ItemObjectClass, subscribeItemValues } from "./list-model.js";
+import type { HeaderFactoryRenderArgs, ItemFactoryOptions, ItemFactoryRenderArgs } from "./types.js";
+import { type ItemObject, ItemObjectClass, sectionOf, subscribeItemValues } from "./list-model.js";
+
+type CellHost = Gtk.ListItem | Gtk.ListHeader;
 
 type BoundItem = {
     object: GObject.Object;
     row: Gtk.TreeListRow | null;
+    section: ItemObject | null;
 };
 
-type CellRecord = {
+type CellRecord<H extends CellHost> = {
     key: string;
-    listItem: Gtk.ListItem;
+    host: H;
     bound: BoundItem | null;
     keyedObject: GObject.Object | null;
     itemKey: string;
@@ -38,43 +41,47 @@ type CellHandlers = {
     onTeardown: (object: GObject.Object) => void;
 };
 
-type CellStore = {
+type CellStore<H extends CellHost> = {
     handlers: CellHandlers;
-    records: Map<Gtk.ListItem, CellRecord>;
-    snapshot: CellRecord[] | null;
+    records: Map<H, CellRecord<H>>;
+    snapshot: CellRecord<H>[] | null;
     listeners: Set<() => void>;
     outlets: number;
     serial: number;
     hasCheckedOutlet: boolean;
-    prepare: ((listItem: Gtk.ListItem) => void) | undefined;
+    isHost: (object: GObject.Object) => object is H;
+    prepare: ((host: H) => void) | undefined;
     subscribe: (listener: () => void) => () => void;
-    getSnapshot: () => CellRecord[];
+    getSnapshot: () => CellRecord<H>[];
 };
 
-type CellRender = (record: CellRecord, bound: BoundItem) => ReactNode;
+type CellRender<H extends CellHost> = (record: CellRecord<H>, bound: BoundItem) => ReactNode;
 
-type ItemCellsProps = {
-    store: CellStore;
-    render: CellRender;
+type ItemCellsProps<H extends CellHost> = {
+    store: CellStore<H>;
+    render: CellRender<H>;
     shouldRecycle: boolean;
 };
 
-type CellProps = Omit<ItemCellsProps, "store"> & {
-    record: CellRecord;
+type CellProps<H extends CellHost> = Omit<ItemCellsProps<H>, "store"> & {
+    record: CellRecord<H>;
     version: number;
 };
 
-type ItemFactory = {
-    store: CellStore;
+type CellFactory<H extends CellHost> = {
+    store: CellStore<H>;
     factory: Gtk.SignalListItemFactory;
 };
 
-const Cell = memo(CellImpl);
+const Cell = memo(CellImpl) as typeof CellImpl;
 const log: Logger = createLogger("components");
 
 const nextVersion = (version: number): number => version + 1;
+const isListItem = (object: GObject.Object): object is Gtk.ListItem => object instanceof Gtk.ListItem;
+const isListHeader = (object: GObject.Object): object is Gtk.ListHeader => object instanceof Gtk.ListHeader;
+const unwrap = (object: GObject.Object): unknown => (object instanceof ItemObjectClass ? object.value : object);
 
-function changed(store: CellStore): void {
+function changed<H extends CellHost>(store: CellStore<H>): void {
     store.snapshot = null;
 
     for (const listener of store.listeners) {
@@ -82,12 +89,12 @@ function changed(store: CellStore): void {
     }
 }
 
-function touch(store: CellStore, record: CellRecord): void {
+function touch<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     record.version += 1;
     changed(store);
 }
 
-function checkOutlet(store: CellStore): void {
+function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
     if (process.env.NODE_ENV === "production" || store.hasCheckedOutlet) {
         return;
     }
@@ -96,19 +103,20 @@ function checkOutlet(store: CellStore): void {
     queueMicrotask(() => {
         if (store.outlets === 0) {
             log.warn(
-                "useItemFactory set up a list cell, but the cells element it returned is not rendered, so the cell " +
-                    "stays empty. Return that element from the component that calls useItemFactory.",
+                "A factory from useItemFactory or useHeaderFactory set up a list cell, but the element the hook " +
+                    "returned with it is not rendered, so the cell stays empty. Return that element from the " +
+                    "component that calls the hook.",
             );
         }
     });
 }
 
-function setupCell(store: CellStore, listItem: Gtk.ListItem): void {
-    store.prepare?.(listItem);
+function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
+    store.prepare?.(host);
     store.serial += 1;
-    store.records.set(listItem, {
+    store.records.set(host, {
         key: `gtkx-cell-${String(store.serial)}`,
-        listItem,
+        host,
         bound: null,
         keyedObject: null,
         itemKey: "",
@@ -119,8 +127,8 @@ function setupCell(store: CellStore, listItem: Gtk.ListItem): void {
     changed(store);
 }
 
-function bindCell(store: CellStore, record: CellRecord): void {
-    const item = record.listItem.getItem();
+function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    const item = record.host.getItem();
 
     if (item === null) {
         return;
@@ -128,50 +136,56 @@ function bindCell(store: CellStore, record: CellRecord): void {
 
     const row = item instanceof Gtk.TreeListRow ? item : null;
     const object = row?.getItem() ?? item;
+    const section = record.host instanceof Gtk.ListHeader ? sectionOf(object) : null;
+    const keyedObject = section ?? object;
 
-    if (object !== record.keyedObject) {
+    if (keyedObject !== record.keyedObject) {
         store.serial += 1;
-        record.keyedObject = object;
+        record.keyedObject = keyedObject;
         record.itemKey = String(store.serial);
     }
 
-    record.bound = { object, row };
-    store.prepare?.(record.listItem);
+    record.bound = { object, row, section };
+    store.prepare?.(record.host);
     touch(store, record);
 }
 
-function unbindCell(store: CellStore, record: CellRecord): void {
+function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     record.bound = null;
     touch(store, record);
 }
 
-function teardownCell(store: CellStore, record: CellRecord): void {
-    store.records.delete(record.listItem);
+function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    store.records.delete(record.host);
 
     if (record.positionHandler !== null) {
-        record.listItem.disconnect(record.positionHandler);
+        record.host.disconnect(record.positionHandler);
     }
 
     changed(store);
 }
 
-function withRecord(
-    store: CellStore,
+function withRecord<H extends CellHost>(
+    store: CellStore<H>,
     object: GObject.Object,
-    run: (store: CellStore, record: CellRecord) => void,
+    run: (store: CellStore<H>, record: CellRecord<H>) => void,
 ): void {
-    const record = object instanceof Gtk.ListItem ? store.records.get(object) : undefined;
+    const record = store.isHost(object) ? store.records.get(object) : undefined;
 
     if (record !== undefined) {
         run(store, record);
     }
 }
 
-function refreshValues(store: CellStore, objects: ReadonlySet<GObject.Object>): void {
+function isBoundTo({ bound }: CellRecord<CellHost>, objects: ReadonlySet<GObject.Object>): boolean {
+    return bound !== null && (objects.has(bound.object) || (bound.section !== null && objects.has(bound.section)));
+}
+
+function refreshValues<H extends CellHost>(store: CellStore<H>, objects: ReadonlySet<GObject.Object>): void {
     let isChanged = false;
 
     for (const record of store.records.values()) {
-        if (record.bound !== null && objects.has(record.bound.object)) {
+        if (isBoundTo(record, objects)) {
             record.version += 1;
             isChanged = true;
         }
@@ -182,7 +196,7 @@ function refreshValues(store: CellStore, objects: ReadonlySet<GObject.Object>): 
     }
 }
 
-function openOutlet(store: CellStore): () => void {
+function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
     store.outlets += 1;
     const unsubscribe = subscribeItemValues((objects) => {
         refreshValues(store, objects);
@@ -195,17 +209,20 @@ function openOutlet(store: CellStore): () => void {
 }
 
 /** Subscribes the cell to its list item's position, so that a cell whose render reads the position follows it. */
-function trackPosition(store: CellStore, record: CellRecord): void {
-    record.positionHandler ??= record.listItem.connect("notify::position", () => {
+function trackPosition(store: CellStore<Gtk.ListItem>, record: CellRecord<Gtk.ListItem>): void {
+    record.positionHandler ??= record.host.connect("notify::position", () => {
         touch(store, record);
     });
 }
 
-function createCellStore(prepare?: (listItem: Gtk.ListItem) => void): CellStore {
-    const store: CellStore = {
+function createCellStore<H extends CellHost>(
+    isHost: (object: GObject.Object) => object is H,
+    prepare?: (host: H) => void,
+): CellStore<H> {
+    const store: CellStore<H> = {
         handlers: {
             onSetup: (object) => {
-                if (object instanceof Gtk.ListItem) {
+                if (isHost(object)) {
                     setupCell(store, object);
                 }
             },
@@ -225,6 +242,7 @@ function createCellStore(prepare?: (listItem: Gtk.ListItem) => void): CellStore 
         outlets: 0,
         serial: 0,
         hasCheckedOutlet: false,
+        isHost,
         prepare,
         subscribe: (listener) => {
             store.listeners.add(listener);
@@ -247,7 +265,7 @@ function createCellStore(prepare?: (listItem: Gtk.ListItem) => void): CellStore 
  * Reads the store's cells. GTK can set cells up while React commits the component that renders them, before the store
  * subscription React makes after the commit, so a layout effect renders the cells again before GTK paints.
  */
-function useCellRecords(store: CellStore): CellRecord[] {
+function useCellRecords<H extends CellHost>(store: CellStore<H>): CellRecord<H>[] {
     const records = useSyncExternalStore(store.subscribe, store.getSnapshot);
     const [, renderAgain] = useReducer(nextVersion, 0);
 
@@ -263,28 +281,28 @@ function useCellRecords(store: CellStore): CellRecord[] {
 }
 
 /**
- * Portals a cell's content into its list item, inside a `Suspense` boundary of its own. GTK tears down the cells of a
- * list view it hides, so content that suspended to a boundary above the list would be set up and suspend again each
- * time that boundary revealed the list.
+ * Portals a cell's content into its list item or header, inside a `Suspense` boundary of its own. GTK tears down the
+ * cells of a list view it hides, so content that suspended to a boundary above the list would be set up and suspend
+ * again each time that boundary revealed the list.
  */
-function CellImpl({ record, render, shouldRecycle }: CellProps): ReactNode {
+function CellImpl<H extends CellHost>({ record, render, shouldRecycle }: CellProps<H>): ReactNode {
     const content = record.bound === null ? null : render(record, record.bound);
 
     return createPortal(
         <Suspense key={shouldRecycle ? undefined : record.itemKey}>{content}</Suspense>,
-        record.listItem,
+        record.host,
         record.key,
     );
 }
 
-function ItemCells({ store, render, shouldRecycle }: ItemCellsProps): ReactNode {
+function ItemCells<H extends CellHost>({ store, render, shouldRecycle }: ItemCellsProps<H>): ReactNode {
     return useCellRecords(store).map((record) => (
         <Cell key={record.key} record={record} version={record.version} render={render} shouldRecycle={shouldRecycle} />
     ));
 }
 
-function createItemFactory(): ItemFactory {
-    const store = createCellStore();
+function createCellFactory<H extends CellHost>(isHost: (object: GObject.Object) => object is H): CellFactory<H> {
+    const store = createCellStore(isHost);
     const factory = new Gtk.SignalListItemFactory();
     factory.connect("setup", store.handlers.onSetup);
     factory.connect("bind", store.handlers.onBind);
@@ -294,11 +312,15 @@ function createItemFactory(): ItemFactory {
     return { store, factory };
 }
 
-function itemArgs<T>(store: CellStore, record: CellRecord, { object, row }: BoundItem): ItemFactoryRenderArgs<T> {
-    const { listItem } = record;
+function itemArgs<T>(
+    store: CellStore<Gtk.ListItem>,
+    record: CellRecord<Gtk.ListItem>,
+    { object, row }: BoundItem,
+): ItemFactoryRenderArgs<T> {
+    const listItem = record.host;
 
     return {
-        item: (object instanceof ItemObjectClass ? object.value : object) as T,
+        item: unwrap(object) as T,
         listItem,
         row,
         get position() {
@@ -339,7 +361,7 @@ function useItemFactory<T>(
     render: (args: ItemFactoryRenderArgs<T>) => ReactNode,
     options?: ItemFactoryOptions,
 ): [factory: Gtk.SignalListItemFactory, cells: ReactNode] {
-    const [{ store, factory }] = useState(createItemFactory);
+    const [{ store, factory }] = useState(() => createCellFactory(isListItem));
     const shouldRecycle = options?.shouldRecycle ?? false;
     const cells = useMemo(
         () => (
@@ -355,4 +377,51 @@ function useItemFactory<T>(
     return [factory, cells];
 }
 
-export { createCellStore, ItemCells, trackPosition, useItemFactory, type BoundItem, type CellRecord, type CellStore };
+function headerArgs<T, S>(listHeader: Gtk.ListHeader, { object, section }: BoundItem): HeaderFactoryRenderArgs<T, S> {
+    return { item: unwrap(object) as T, section: section?.value as S | undefined, listHeader };
+}
+
+/**
+ * Returns a `Gtk.SignalListItemFactory` whose section headers React renders, and the element that renders them. Pass
+ * the factory as a list view's or column view's `headerFactory`, and return `headers` anywhere in the component's
+ * output, as with {@link useItemFactory}. The view shows headers when its model is a `Gtk.SectionModel`: a model from
+ * {@link useFlattenListModel}, or another one such as a `Gtk.SortListModel` with a section sorter.
+ *
+ * The factory never changes. `headers` changes when `render` changes, and then every header renders again, so keep
+ * `render` stable with the React Compiler or `useCallback`. A header's content and its state stay with its section,
+ * or with the section's first item when the model is not from {@link useFlattenListModel}. A header renders again
+ * when GTK binds it again, and when the value of its section or of its first item changes. `render` must not call
+ * hooks: put them in a component that `render` returns.
+ *
+ * @param render Renders the content of one header.
+ * @returns The factory, and the element that renders its headers.
+ */
+function useHeaderFactory<T, S = undefined>(
+    render: (args: HeaderFactoryRenderArgs<T, S>) => ReactNode,
+): [factory: Gtk.SignalListItemFactory, headers: ReactNode] {
+    const [{ store, factory }] = useState(() => createCellFactory(isListHeader));
+    const headers = useMemo(
+        () => (
+            <ItemCells
+                store={store}
+                render={(record, bound) => render(headerArgs<T, S>(record.host, bound))}
+                shouldRecycle={false}
+            />
+        ),
+        [store, render],
+    );
+
+    return [factory, headers];
+}
+
+export {
+    createCellStore,
+    isListItem,
+    ItemCells,
+    trackPosition,
+    useHeaderFactory,
+    useItemFactory,
+    type BoundItem,
+    type CellRecord,
+    type CellStore,
+};
