@@ -66,6 +66,7 @@ import {
     applyMutation,
     disconnectAllHandlers,
     scheduleQueuedNotifies,
+    whileInserting,
     whileRendering,
     whileSilenced,
 } from "./signals.js";
@@ -186,15 +187,17 @@ const hostConfig = {
     preparePortalMount: (): void => undefined,
     clearContainer: (): void => undefined,
     appendChild: (parent: Instance, child: AnyNode): void => {
-        commitInserted(child);
-        attachChild(parent, child, null);
+        insertSubtree(child, () => {
+            attachChild(parent, child, null);
+        });
     },
     appendChildToContainer: (container: Container, child: AnyNode): void => {
         attachToContainer(container, child, null);
     },
     insertBefore: (parent: Instance, child: AnyNode, before: AnyNode): void => {
-        commitInserted(child);
-        attachChild(parent, child, before);
+        insertSubtree(child, () => {
+            attachChild(parent, child, before);
+        });
     },
     insertInContainerBefore: (container: Container, child: AnyNode, before: AnyNode): void => {
         attachToContainer(container, child, before);
@@ -385,16 +388,15 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
 /**
  * Commits the instances React commits for the first time by inserting `node`, children first: each element, lazy
  * node and parent-owned node queues the work the end of the commit does for it, and each element has its slots checked
- * in development. An element React committed before, and the instances below it, are left alone.
+ * in development. An element React committed before, and the instances below it, are left alone. Returns the elements
+ * it commits.
  */
-const commitInserted = (node: AnyNode): void => {
+const commitInserted = (node: AnyNode): ElementNode[] => {
     if (node.kind === ELEMENT_KIND && !isUncommitted(node)) {
-        return;
+        return [];
     }
 
-    for (const child of renderedChildren(node)) {
-        commitInserted(child);
-    }
+    const inserted = [...renderedChildren(node)].flatMap(commitInserted);
 
     if (node.kind === LAZY_KIND && node.isParentOwned) {
         commitParentOwned(node);
@@ -407,7 +409,16 @@ const commitInserted = (node: AnyNode): void => {
         if (process.env.NODE_ENV !== "production") {
             queueSlotCheck(node);
         }
+
+        return [node, ...inserted];
     }
+
+    return inserted;
+};
+
+/** Commits the instances React inserts with `child`, then places it with `attach`, as {@link whileInserting} says. */
+const insertSubtree = (child: AnyNode, attach: () => void): void => {
+    whileInserting(commitInserted(child), attach);
 };
 
 const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
@@ -429,13 +440,13 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
 };
 
 const attachToContainer = (container: Container, child: AnyNode, before: AnyNode | null): void => {
-    commitInserted(child);
-
-    if (!isRootElement(container)) {
-        const parent = getOrCreateContainerNode(container);
-        parent.externalChildren.add(child);
-        attachChild(parent, child, before);
-    }
+    insertSubtree(child, () => {
+        if (!isRootElement(container)) {
+            const parent = getOrCreateContainerNode(container);
+            parent.externalChildren.add(child);
+            attachChild(parent, child, before);
+        }
+    });
 };
 
 const detachFromContainer = (container: Container, child: AnyNode): void => {

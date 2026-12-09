@@ -34,7 +34,7 @@ import { GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, createPortal } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, useLayoutEffect, useState } from "react";
+import { createRef, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { recordCalls } from "../helpers/record-calls.js";
 
@@ -785,6 +785,37 @@ describe("user event signals", () => {
 
         expect(handleUnmap.calls).toHaveLength(1);
         expect(contexts).toEqual([expect.any(Gdk.GLContext)]);
+    });
+
+    it.each([
+        ["in the window's first render", false],
+        ["added to a shown window", true],
+    ])("runs realize and map handlers of a panel %s after its refs and layout effects", async (_, isAddedLater) => {
+        const log: string[] = [];
+        const Panel = () => {
+            const label = useRef<Gtk.Label>(null);
+            useLayoutEffect(() => {
+                log.push("layout effect");
+            }, []);
+            const record = (signal: string) => () => {
+                log.push(`${signal}, ref ${label.current === null ? "null" : "set"}`);
+            };
+
+            return (
+                <GtkBox onRealize={record("realize")} onMap={record("map")}>
+                    <GtkLabel ref={label} label="Panel" />
+                </GtkBox>
+            );
+        };
+        const { rerender } = await render(isAddedLater ? <GtkBox /> : <Panel />);
+
+        if (isAddedLater) {
+            await rerender(<Panel />);
+        }
+
+        await waitFor(() => {
+            expect(log).toEqual(["layout effect", "realize, ref set", "map, ref set"]);
+        });
     });
 
     it("keeps a removed widget's focus handlers quiet while the focus moves out of it", async () => {

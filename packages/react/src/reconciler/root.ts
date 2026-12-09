@@ -5,6 +5,7 @@ import { ConcurrentRoot } from "react-reconciler/constants.js";
 import { injectIntoDevTools } from "./devtools.js";
 import { type Container, reconciler } from "./host-config.js";
 import { rootElement } from "./root-element.js";
+import { flushQueuedNotifies } from "./signals.js";
 
 type OpaqueRoot = { [opaqueRoot]: true };
 
@@ -160,7 +161,8 @@ const createPortal = (children: ReactNode, container: Container, key?: string): 
 
 /**
  * Runs `fn`, then commits the updates it scheduled, and any other pending synchronous updates, before returning, as
- * React DOM's `flushSync` does.
+ * React DOM's `flushSync` does. The handlers that the commit holds until its layout effects have run, such as the
+ * `onRealize` of an element it adds to a shown window, also run before it returns.
  *
  * React commits the state updates a handler makes no earlier than the end of the GLib main-loop iteration that called
  * the handler, and GTK can call other handlers in that iteration first: a `GtkGLArea` calls `onRender` right after
@@ -178,7 +180,13 @@ const flushSync = <R>(fn: () => R): R => {
     const isRendering = reconciler.isAlreadyRendering();
 
     try {
-        return reconciler.flushSyncFromReconciler(fn);
+        const result = reconciler.flushSyncFromReconciler(fn);
+
+        if (!isRendering) {
+            flushQueuedNotifies();
+        }
+
+        return result;
     } finally {
         if (isRendering && process.env.NODE_ENV !== "production") {
             console.error(
