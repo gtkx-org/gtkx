@@ -190,6 +190,36 @@ describe("gtkx build", () => {
         expect(notices).not.toContain("@studio/kit");
     });
 
+    it("lists the licenses that bundled packages declare in the deprecated license object and licenses array", async () => {
+        using project = createProject();
+        const legacyPackages = {
+            format: { licenses: [{ type: "MIT", url: "http://sjs.mit-license.org" }] },
+            "dual-licensed": { licenses: [{ type: "MIT" }, { type: "Apache-2.0" }] },
+            "typed-license": { license: { type: "ISC", url: "https://opensource.org/licenses/ISC" } },
+        };
+        for (const [name, fields] of Object.entries(legacyPackages)) {
+            project.write(
+                `node_modules/${name}/package.json`,
+                JSON.stringify({ name, version: "1.0.0", type: "module", exports: "./index.js", ...fields }),
+            );
+            project.write(`node_modules/${name}/index.js`, `export const label = ${JSON.stringify(name)};`);
+        }
+        project.write(
+            "src/index.ts",
+            Object.keys(legacyPackages)
+                .map((name, index) => `import { label as label${String(index)} } from "${name}";`)
+                .concat("process.stdout.write(label0 + label1 + label2);")
+                .join("\n"),
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const notices = readFileSync(join(project.root, "dist/BUNDLED-NOTICES"), "utf8");
+
+        expect(notices).toContain("format 1.0.0\nLicense: MIT\n");
+        expect(notices).toContain("dual-licensed 1.0.0\nLicense: (MIT OR Apache-2.0)\n");
+        expect(notices).toContain("typed-license 1.0.0\nLicense: ISC\n");
+    });
+
     it("builds identical output for the same project at another path", async () => {
         const build = async () => {
             using project = createProject();

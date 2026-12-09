@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs";
 import { dirname, sep } from "node:path";
 import { BINDING_FILENAME } from "../deploy/native-addon.js";
 import { bundledNotices } from "../deploy/notices/bundled.js";
+import { warnUndeclaredDependencies } from "../deploy/notices/dependencies.js";
 import { packageNotice } from "../deploy/notices/packages.js";
 import { renderNoticeSections } from "../deploy/notices/render.js";
 import { type PackageManifest, readPackageManifest } from "../deploy/settings/package-manifest.js";
@@ -80,6 +81,7 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
             const ids = Object.values(bundle).flatMap((output) => (output.type === "chunk" ? output.moduleIds : []));
 
             const packages = packagesFor(ids);
+            warnUndeclaredDependencies(packages);
             const manifest: BuildManifest = {
                 generator: BUILD_MANIFEST_GENERATOR,
                 formatVersion: BUILD_MANIFEST_FORMAT_VERSION,
