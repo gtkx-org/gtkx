@@ -1,5 +1,6 @@
 import type { GlCommand, GlParam } from "./model.js";
 import { tScalar } from "../analysis/descriptor.js";
+import { type CommandChecks, type GlCheckPolicy, planChecks } from "./checks.js";
 
 type GlScalar = {
     descriptor: string;
@@ -22,11 +23,11 @@ type ParamPlan =
     | { kind: "string-in" }
     | { kind: "string-array-in" }
     | { kind: "array-in"; scalar: GlScalar; isNullable: boolean }
-    | { kind: "ref-out"; scalar: GlScalar }
+    | { kind: "ref-out"; scalar: GlScalar; capacity: number }
     | { kind: "ref-array-out"; scalar: GlScalar; lenParamName: string }
     | { kind: "ref-fixed-out"; scalar: GlScalar; length: number }
     | { kind: "string-out"; lenParamName: string }
-    | { kind: "buffer" }
+    | { kind: "buffer"; isNullable: boolean }
     | { kind: "byte-offset" }
     | { kind: "byte-offset-array" };
 
@@ -35,19 +36,23 @@ type ReturnPlan =
     | { kind: "scalar"; scalar: GlScalar }
     | { kind: "boolean" }
     | { kind: "string" }
-    | { kind: "sync" }
-    | { kind: "opaque-pointer" };
+    | { kind: "sync" };
 
 type GlExclusionReason =
     | "callback-parameter"
     | "compsize-output"
     | "computed-output-length"
     | "unsupported-shape"
-    | "override-owned";
+    | "override-owned"
+    | "native-address"
+    | "unknown-length"
+    | "unvalidated-draw";
 
-type GlPlanPolicy = {
+type GlPlanPolicy = GlCheckPolicy & {
     byteOffsetParams: Set<string>;
+    syncPointerParams: Set<string>;
     singleValuedQueries: Set<string>;
+    queryCapacities: Map<string, number>;
 };
 
 type CommandPlan =
@@ -56,6 +61,7 @@ type CommandPlan =
           command: GlCommand;
           params: ParamPlan[];
           returnPlan: ReturnPlan;
+          checks: CommandChecks;
       }
     | { isOk: false; command: GlCommand; reason: GlExclusionReason };
 
@@ -108,9 +114,13 @@ const parseCType = (cType: string): ParsedCType => {
 
 const isCompsize = (len: string): boolean => len.includes("COMPSIZE(");
 
+const refOut = (command: GlCommand, scalar: GlScalar, policy: GlPlanPolicy): ParamOutcome => ({
+    plan: { kind: "ref-out", scalar, capacity: policy.queryCapacities.get(command.name) ?? 1 },
+});
+
 const planCompsizeOut = (command: GlCommand, scalar: GlScalar, policy: GlPlanPolicy): ParamOutcome => {
     if (policy.singleValuedQueries.has(command.name)) {
-        return { plan: { kind: "ref-out", scalar } };
+        return refOut(command, scalar, policy);
     }
 
     return { reason: "compsize-output" };
@@ -120,7 +130,7 @@ const planPointerOut = (command: GlCommand, param: GlParam, scalar: GlScalar, po
     const len = param.len;
 
     if (len === undefined || len === "1") {
-        return { plan: { kind: "ref-out", scalar } };
+        return refOut(command, scalar, policy);
     }
 
     if (isCompsize(len)) {
@@ -219,12 +229,20 @@ const planScalarParam = (
     return { reason: "unsupported-shape" };
 };
 
-const planVoidParam = (parsed: ParsedCType): ParamOutcome => {
-    if (parsed.pointers === 1) {
-        return { plan: { kind: "buffer" } };
+const planVoidParam = (command: GlCommand, param: GlParam, parsed: ParsedCType, policy: GlPlanPolicy): ParamOutcome => {
+    const key = `${command.name}:${param.name}`;
+
+    if (parsed.pointers !== 1) {
+        return { reason: "unsupported-shape" };
     }
 
-    return { reason: "unsupported-shape" };
+    if (policy.syncPointerParams.has(key)) {
+        return { plan: { kind: "sync" } };
+    }
+
+    const isNullable = policy.nullableDataCommands.has(command.name) || policy.pixelTransferParams.has(key);
+
+    return { plan: { kind: "buffer", isNullable } };
 };
 
 const planBooleanParam = (parsed: ParsedCType): ParamOutcome => {
@@ -255,7 +273,7 @@ const planByBase = (command: GlCommand, param: GlParam, parsed: ParsedCType, pol
     }
 
     if (base === "void") {
-        return planVoidParam(parsed);
+        return planVoidParam(command, param, parsed, policy);
     }
 
     return planCharOrBoolean(command, param, parsed) ?? planScalarParam(command, param, parsed, policy);
@@ -299,10 +317,6 @@ const planScalarReturn = (base: string): ReturnPlan | undefined => {
 };
 
 const planPointerReturn = (base: string): ReturnPlan | undefined => {
-    if (base === "void") {
-        return { kind: "opaque-pointer" };
-    }
-
     if (base === "GLubyte" || base === GL_CHAR) {
         return { kind: "string" };
     }
@@ -327,8 +341,18 @@ const planReturn = (command: GlCommand): ReturnPlan => {
     throw new Error(`Unmapped return type "${command.returnCType}" on ${command.name}`);
 };
 
+const isNativeAddressReturn = (command: GlCommand): boolean => {
+    const { base, pointers } = parseCType(command.returnCType);
+
+    return base === "void" && pointers > 0;
+};
+
 const planCommand = (command: GlCommand, policy: GlPlanPolicy): CommandPlan => {
     const params: ParamPlan[] = [];
+
+    if (isNativeAddressReturn(command)) {
+        return { isOk: false, command, reason: "native-address" };
+    }
 
     for (const param of command.params) {
         const outcome = planParam(command, param, policy);
@@ -340,7 +364,13 @@ const planCommand = (command: GlCommand, policy: GlPlanPolicy): CommandPlan => {
         params.push(outcome.plan);
     }
 
-    return { isOk: true, command, params, returnPlan: planReturn(command) };
+    const checks = planChecks(command, params, policy);
+
+    if (checks === undefined) {
+        return { isOk: false, command, reason: "unknown-length" };
+    }
+
+    return { isOk: true, command, params, returnPlan: planReturn(command), checks };
 };
 
 export {

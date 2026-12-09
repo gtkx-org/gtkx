@@ -25,6 +25,7 @@ type InArg = {
 type OutArg = {
     isOut: true;
     cellName: string;
+    value: string;
     seed: string;
     tsType: string;
     descriptor: string;
@@ -33,7 +34,7 @@ type OutArg = {
 
 type PlannedArg = InArg | OutArg;
 type OutArgCell = Pick<OutArg, "isOut" | "cellName" | "paramIndex">;
-type OutArgFields = Pick<OutArg, "seed" | "tsType" | "descriptor">;
+type OutArgFields = Pick<OutArg, "value" | "seed" | "tsType" | "descriptor">;
 
 type OutArgFieldsOptions = {
     command: GlCommand;
@@ -80,9 +81,6 @@ const returnPlanTsType = (plan: ReturnPlan, group: string | undefined): string =
         }
         case "sync": {
             return "GLsync";
-        }
-        case "opaque-pointer": {
-            return "GLpointer";
         }
     }
 };
@@ -143,7 +141,7 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
             return inArg(name, plan.isNullable ? `${tsType} | null` : tsType, descriptor);
         }
         case "buffer": {
-            return inArg(name, `ArrayBufferView | ${track("GLpointer")} | null`, tBuffer);
+            return inArg(name, plan.isNullable ? "ArrayBufferView | null" : "ArrayBufferView", tBuffer);
         }
         case "byte-offset": {
             return inArg(name, track("GLintptr"), tUint64);
@@ -160,14 +158,38 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
     }
 };
 
+const capacityRefOut = (
+    plan: Extract<ParamPlan, { kind: "ref-out" }>,
+    cellName: string,
+    tsType: string,
+): OutArgFields => {
+    const types = new Array<string>(plan.capacity).fill(tsType).join(", ");
+    const zeros = new Array<string>(plan.capacity).fill(scalarZero(plan.scalar)).join(", ");
+
+    return {
+        value: `${cellName}.value[0]`,
+        seed: `const ${cellName}: { value: [${types}] } = { value: [${zeros}] };`,
+        tsType,
+        descriptor: tRef(tFixedArray(plan.scalar.descriptor, plan.capacity, undefined, NUMERIC_LAYOUT)),
+    };
+};
+
 const outArgFields = (options: OutArgFieldsOptions): OutArgFields => {
     const { command, plan, param, cellName, track } = options;
+    const value = `${cellName}.value`;
 
     switch (plan.kind) {
         case "ref-out": {
+            const tsType = track(scalarAliasOrGroup(plan.scalar, param.group));
+
+            if (plan.capacity > 1) {
+                return capacityRefOut(plan, cellName, tsType);
+            }
+
             return {
+                value,
                 seed: `const ${cellName} = { value: ${scalarZero(plan.scalar)} };`,
-                tsType: track(scalarAliasOrGroup(plan.scalar, param.group)),
+                tsType,
                 descriptor: tRef(plan.scalar.descriptor),
             };
         }
@@ -176,6 +198,7 @@ const outArgFields = (options: OutArgFieldsOptions): OutArgFields => {
             const lenIdentifier = toCamelIdentifier(plan.lenParamName);
 
             return {
+                value,
                 seed: `const ${cellName} = { value: ${scalarArraySeed(plan.scalar, lenIdentifier)} };`,
                 tsType: `${track(scalarAliasOrGroup(plan.scalar, param.group))}[]`,
                 descriptor: tRef(tSizedArray(plan.scalar.descriptor, sizeIndex, undefined, NUMERIC_LAYOUT)),
@@ -183,6 +206,7 @@ const outArgFields = (options: OutArgFieldsOptions): OutArgFields => {
         }
         case "ref-fixed-out": {
             return {
+                value,
                 seed: `const ${cellName} = { value: ${scalarArraySeed(plan.scalar, String(plan.length))} };`,
                 tsType: `${track(plan.scalar.tsAlias)}[]`,
                 descriptor: tRef(tFixedArray(plan.scalar.descriptor, plan.length, undefined, NUMERIC_LAYOUT)),
@@ -190,6 +214,7 @@ const outArgFields = (options: OutArgFieldsOptions): OutArgFields => {
         }
         case "string-out": {
             return {
+                value,
                 seed: `const ${cellName} = { value: "" };`,
                 tsType: "string",
                 descriptor: tRef(tString("borrowed", toCamelIdentifier(plan.lenParamName))),

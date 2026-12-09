@@ -2,7 +2,7 @@ import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GlDocContext } from "./doc-context.js";
 import type { CommandPlan, GlScalar, ReturnPlan } from "./plan.js";
 import type { GlSymbolProvenance } from "./select.js";
-import { tBind, tInlineStruct, tRef, tString, tUint8, tVoid } from "../analysis/descriptor.js";
+import { tBind, tRef, tString, tUint8, tVoid } from "../analysis/descriptor.js";
 import {
     type InArg,
     type OutArg,
@@ -19,6 +19,7 @@ type RenderedCommand = {
     exportName: string;
     binding?: string;
     declaration: string;
+    helpers: string[];
 };
 
 type SingularContext = {
@@ -81,9 +82,6 @@ const buildEmittedReturn = (
         case "sync": {
             return { tsType, descriptor: SYNC_DESCRIPTOR, expr: cast };
         }
-        case "opaque-pointer": {
-            return { tsType, descriptor: tInlineStruct(), expr: cast };
-        }
     }
 };
 
@@ -109,7 +107,7 @@ const returnStatements = (call: string, returned: EmittedReturn, outs: OutArg[])
         return returnNoOut(call, returned);
     }
 
-    const outValues = outs.map((out) => `${out.cellName}.value`);
+    const outValues = outs.map((out) => out.value);
 
     if (returned.expr === undefined) {
         const [single] = outValues;
@@ -121,6 +119,34 @@ const returnStatements = (call: string, returned: EmittedReturn, outs: OutArg[])
     }
 
     return [`const __result = ${call};`, `return [${returned.expr("__result")}, ${outValues.join(", ")}];`];
+};
+
+const indentBody = (lines: string[]): string =>
+    lines
+        .flatMap((line) => line.split("\n"))
+        .map((line) => `    ${line}`)
+        .join("\n");
+
+const renderCall = (call: string, returned: EmittedReturn, outs: OutArg[], after: string[]): string[] => {
+    if (after.length === 0) {
+        return returnStatements(call, returned, outs);
+    }
+
+    const [out, ...rest] = outs;
+
+    if (returned.expr !== undefined || rest.length > 0) {
+        throw new Error(`A call followed by statements must return nothing or one output: ${call}`);
+    }
+
+    if (out === undefined) {
+        return [`${call};`, ...after];
+    }
+
+    return [
+        `${call};`,
+        ...after.map((statement) => statement.replaceAll("__returned", out.value)),
+        `return ${out.value};`,
+    ];
 };
 
 const renderCommand = (
@@ -137,24 +163,24 @@ const renderCommand = (
     const argNames = args.map((arg) => (arg.isOut ? arg.cellName : arg.name)).join(", ");
     const descriptors = renderDescriptorList(args.map((arg) => arg.descriptor));
     const tsReturn = returnTsType(returned, outs);
-    const jsDoc = commandJsDoc({ plan, provenance, ins, outs, docs });
+    const jsDoc = commandJsDoc({ plan, provenance, ins, outs, docs, throws: plan.checks.throws });
     const seeds = outs.map((out) => out.seed);
     const bindExpression = glBind(command.name, descriptors, returned.descriptor);
     const isInline = plan.params.some((paramPlan) => paramPlan.kind === "string-out");
     const bindingName = isInline ? "__binding" : toCamelIdentifier(command.name);
 
-    const body = [
+    const body = indentBody([
+        ...plan.checks.before,
         ...seeds,
         ...(isInline ? [`const ${bindingName} = ${bindExpression};`] : []),
-        ...returnStatements(`${bindingName}(${argNames})`, returned, outs),
-    ]
-        .map((line) => `    ${line}`)
-        .join("\n");
+        ...renderCall(`${bindingName}(${argNames})`, returned, outs, plan.checks.after),
+    ]);
 
     return {
         exportName,
         ...(!isInline && { binding: `const ${bindingName} = ${bindExpression};` }),
         declaration: `${jsDoc}\nexport function ${exportName}(${signature}): ${tsReturn} {\n${body}\n}`,
+        helpers: plan.checks.helpers,
     };
 };
 
@@ -261,11 +287,13 @@ const deriveGenSingular = (
     const callArgs = [...prefix.map((arg) => arg.name), "1", "__out"].join(", ");
     const jsDoc = genSingularJsDoc({ plan, provenance, docs }, prefix, shape);
 
-    const body = [
-        "    const __out = { value: 0 };",
-        `    ${bindingName}(${callArgs});`,
-        "    return __out.value;",
-    ].join("\n");
+    const body = indentBody([
+        ...plan.checks.before,
+        "const __out = { value: 0 };",
+        `${bindingName}(${callArgs});`,
+        ...plan.checks.after.map((statement) => statement.replaceAll("__returned", "[__out.value]")),
+        "return __out.value;",
+    ]);
 
     const binding = glBind(plan.command.name, renderDescriptorList(descriptors), tVoid);
 
@@ -273,6 +301,7 @@ const deriveGenSingular = (
         exportName,
         binding: `const ${bindingName} = ${binding};`,
         declaration: `${jsDoc}\nexport function ${exportName}(${signature}): ${outScalar.tsAlias} {\n${body}\n}`,
+        helpers: plan.checks.helpers,
     };
 };
 
@@ -343,7 +372,8 @@ const deriveDeleteSingular = (
         exportName,
         declaration:
             `${jsDoc}\nexport function ${exportName}(name: ${scalarAlias}): void {\n` +
-            `    ${plan.command.name}(1, [name]);\n}`,
+            `    ${commandExportName(plan.command.name)}(1, [name]);\n}`,
+        helpers: [],
     };
 };
 

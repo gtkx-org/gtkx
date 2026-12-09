@@ -143,9 +143,6 @@ const tStruct = (ownership: Ownership, options: StructOptions): string =>
         ]),
     ]);
 
-const tInlineStruct = (): string =>
-    tStruct("borrowed", { size: undefined, wrapperClass: undefined, isCallerAllocated: false });
-
 const tFundamental = (lib: string, refFunc: string, unrefFunc: string, options: FundamentalOptions): string =>
     call("fundamental", [
         sourceStringLiteral(lib),
@@ -273,7 +270,6 @@ export {
     tMatchInfo,
     tBoxed,
     tStruct,
-    tInlineStruct,
     tFundamental,
     tRef,
     tPointerValue,

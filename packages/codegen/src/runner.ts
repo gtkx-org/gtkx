@@ -1,7 +1,7 @@
 import type { FutureOptions } from "@gtkx/config";
 import type { ElementPropsExport } from "@gtkx/config/elements";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import ts from "typescript";
 import type { ModuleExport } from "./react/element-config.js";
 import type { OmittedProps } from "./store/jsx/omitted-props.js";
@@ -28,6 +28,7 @@ import { writeSharedStoreViews } from "./store/store-views.js";
 type GlCodegenOptions = {
     registryPath: string;
     overridePath: string;
+    checksPaths: string[];
     outputDir: string;
     resolveFrom: string;
 };
@@ -164,8 +165,14 @@ const runGlCodegen = (options: GlCodegenOptions): GlGenerationReport => {
         overrideExports: moduleExportNames(options.overridePath),
     });
 
+    const sourceDir = dirname(options.overridePath);
+    const outputName = relative(sourceDir, options.outputDir);
+
     checkModules({
-        modules: [...files].map(([fileName, source]) => ({ fileName, source })),
+        modules: [
+            ...[...files].map(([fileName, source]) => ({ fileName: join(outputName, fileName), source })),
+            ...options.checksPaths.map((path) => ({ fileName: basename(path), source: readFileSync(path, "utf8") })),
+        ],
         resolveFrom: options.resolveFrom,
         label: "the generated gl modules",
     });

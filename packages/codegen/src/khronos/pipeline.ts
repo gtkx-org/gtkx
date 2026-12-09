@@ -1,8 +1,15 @@
 import { sanitizeIdentifier, sortStrings, sortStringsBy } from "@gtkx/utils";
 import { buildDocContext, type GlDocContext } from "./doc-context.js";
 import { buildExtensionIndex } from "./extensions.js";
-import { type GlEnum, loadGlRegistry } from "./model.js";
-import { type EnumRow, renderCommandsModule, renderEnumsModule, renderTypesModule } from "./modules.js";
+import type { GlPixelTransfer, GlTrackedCommand } from "./checks.js";
+import { type GlCommand, type GlEnum, type GlRegistry, loadGlRegistry } from "./model.js";
+import {
+    type EnumRow,
+    renderCommandsModule,
+    renderEnumsModule,
+    renderLibModule,
+    renderTypesModule,
+} from "./modules.js";
 import { paramPairAt } from "./param-pair.js";
 import {
     type CommandPlan,
@@ -78,6 +85,430 @@ const BYTE_OFFSET_PARAMS: Set<string> = new Set([
     "glDrawElementsIndirect:indirect",
     "glMultiDrawArraysIndirect:indirect",
     "glMultiDrawElementsIndirect:indirect",
+    "glMultiDrawArraysIndirectCount:indirect",
+    "glMultiDrawElementsIndirectCount:indirect",
+]);
+
+const UNVALIDATED_DRAWS: Set<string> = new Set([
+    "glDrawTransformFeedback",
+    "glDrawTransformFeedbackInstanced",
+    "glDrawTransformFeedbackStream",
+    "glDrawTransformFeedbackStreamInstanced",
+]);
+
+const NEEDS_CONTEXT = "When no `GdkGLContext` is current.";
+const CHANGED_ARRAY = "When the bound vertex array was changed outside these bindings.";
+const UNKNOWN_BUFFER = "When a buffer was not created through these bindings or has been deleted.";
+const UNAVAILABLE = "When the command is not available in the current context.";
+
+const DRAW_THROWS = [
+    NEEDS_CONTEXT,
+    CHANGED_ARRAY,
+    "When an enabled vertex attribute array has no buffer or its buffer has been deleted.",
+    "When the draw reads vertices or instances past the end of an enabled vertex attribute's buffer, or a count is negative.",
+];
+
+const INDEXED_THROWS = [
+    ...DRAW_THROWS,
+    "When no element array buffer is bound, or the indices are misaligned, negative or run past its end.",
+];
+
+const INDIRECT_THROWS = [
+    "When the context is not OpenGL 4.2 or later, or no buffer is bound to `GL_DRAW_INDIRECT_BUFFER`.",
+    "When the commands run past the end of the indirect buffer, or the offset or stride is misaligned.",
+];
+
+const BIND_THROWS = [
+    NEEDS_CONTEXT,
+    UNKNOWN_BUFFER,
+    "When the target is unknown or not available in the current context.",
+    "When a buffer that holds indices is bound to a target other than `GL_ELEMENT_ARRAY_BUFFER` or a copy target, or a buffer that holds other data to `GL_ELEMENT_ARRAY_BUFFER`.",
+];
+
+const DATA_THROWS = [
+    NEEDS_CONTEXT,
+    "When no buffer is bound to the target, or the buffer was not created through these bindings or has been deleted.",
+    "When the buffer bound to the target was changed outside these bindings.",
+    "When the size, offset or usage is invalid, the range runs past the end of the buffer, or the buffer's storage does not allow the write.",
+];
+
+const WRITE_THROWS = [
+    ...DATA_THROWS,
+    "When the buffer can hold indices and the data is a view of a `SharedArrayBuffer`.",
+];
+
+const ARRAY_THROWS = [
+    NEEDS_CONTEXT,
+    UNAVAILABLE,
+    CHANGED_ARRAY,
+    "When an index, size, type, stride, offset or binding is outside what the context accepts.",
+];
+
+const NAMED_ARRAY_THROWS = [
+    NEEDS_CONTEXT,
+    UNAVAILABLE,
+    "When the vertex array or a buffer was not created through these bindings.",
+    "When an index, size, type, stride, offset or binding is outside what the context accepts.",
+];
+
+const tracked = (
+    helper: string,
+    args: string,
+    commits: GlTrackedCommand["commits"],
+    throws: string[],
+): GlTrackedCommand => ({ helper, args, commits, throws });
+
+const TRACKED_COMMANDS: Map<string, GlTrackedCommand> = new Map([
+    ["glDrawArrays", tracked("requireArraysDraw", "first, count, 1, 0", "none", DRAW_THROWS)],
+    ["glDrawArraysInstanced", tracked("requireArraysDraw", "first, count, instancecount, 0", "none", DRAW_THROWS)],
+    [
+        "glDrawArraysInstancedBaseInstance",
+        tracked("requireArraysDraw", "first, count, instancecount, baseinstance", "none", DRAW_THROWS),
+    ],
+    ["glMultiDrawArrays", tracked("requireMultiArraysDraw", "first, count, drawcount", "none", DRAW_THROWS)],
+    ["glDrawElements", tracked("requireIndexedDraw", "type, indices, count, 1, 0, 0", "none", INDEXED_THROWS)],
+    [
+        "glDrawElementsBaseVertex",
+        tracked("requireIndexedDraw", "type, indices, count, 1, basevertex, 0", "none", INDEXED_THROWS),
+    ],
+    [
+        "glDrawElementsInstanced",
+        tracked("requireIndexedDraw", "type, indices, count, instancecount, 0, 0", "none", INDEXED_THROWS),
+    ],
+    [
+        "glDrawElementsInstancedBaseInstance",
+        tracked("requireIndexedDraw", "type, indices, count, instancecount, 0, baseinstance", "none", INDEXED_THROWS),
+    ],
+    [
+        "glDrawElementsInstancedBaseVertex",
+        tracked("requireIndexedDraw", "type, indices, count, instancecount, basevertex, 0", "none", INDEXED_THROWS),
+    ],
+    [
+        "glDrawElementsInstancedBaseVertexBaseInstance",
+        tracked(
+            "requireIndexedDraw",
+            "type, indices, count, instancecount, basevertex, baseinstance",
+            "none",
+            INDEXED_THROWS,
+        ),
+    ],
+    [
+        "glDrawRangeElements",
+        tracked("requireRangeIndexedDraw", "start, end, type, indices, count, 0", "none", [
+            ...INDEXED_THROWS,
+            "When `end` is less than `start`, or the declared range is past the end of an enabled vertex attribute's buffer.",
+        ]),
+    ],
+    [
+        "glDrawRangeElementsBaseVertex",
+        tracked("requireRangeIndexedDraw", "start, end, type, indices, count, basevertex", "none", [
+            ...INDEXED_THROWS,
+            "When `end` is less than `start`, or the declared range is past the end of an enabled vertex attribute's buffer.",
+        ]),
+    ],
+    [
+        "glMultiDrawElements",
+        tracked("requireMultiIndexedDraw", "type, indices, count, drawcount, null", "none", INDEXED_THROWS),
+    ],
+    [
+        "glMultiDrawElementsBaseVertex",
+        tracked("requireMultiIndexedDraw", "type, indices, count, drawcount, basevertex", "none", INDEXED_THROWS),
+    ],
+    [
+        "glDrawArraysIndirect",
+        tracked("requireArraysIndirectDraw", "indirect, 1, 0", "none", [...DRAW_THROWS, ...INDIRECT_THROWS]),
+    ],
+    [
+        "glMultiDrawArraysIndirect",
+        tracked("requireArraysIndirectDraw", "indirect, drawcount, stride", "none", [
+            ...DRAW_THROWS,
+            ...INDIRECT_THROWS,
+        ]),
+    ],
+    [
+        "glMultiDrawArraysIndirectCount",
+        tracked("requireArraysIndirectDraw", "indirect, indirectCount(drawcount, maxdrawcount), stride", "none", [
+            ...DRAW_THROWS,
+            ...INDIRECT_THROWS,
+            "When no buffer is bound to `GL_PARAMETER_BUFFER` or the count runs past its end.",
+        ]),
+    ],
+    [
+        "glDrawElementsIndirect",
+        tracked("requireIndexedIndirectDraw", "type, indirect, 1, 0", "none", [...INDEXED_THROWS, ...INDIRECT_THROWS]),
+    ],
+    [
+        "glMultiDrawElementsIndirect",
+        tracked("requireIndexedIndirectDraw", "type, indirect, drawcount, stride", "none", [
+            ...INDEXED_THROWS,
+            ...INDIRECT_THROWS,
+        ]),
+    ],
+    [
+        "glMultiDrawElementsIndirectCount",
+        tracked(
+            "requireIndexedIndirectDraw",
+            "type, indirect, indirectCount(drawcount, maxdrawcount), stride",
+            "none",
+            [
+                ...INDEXED_THROWS,
+                ...INDIRECT_THROWS,
+                "When no buffer is bound to `GL_PARAMETER_BUFFER` or the count runs past its end.",
+            ],
+        ),
+    ],
+    ["glGenBuffers", tracked("trackGenBuffers", "", "result", [NEEDS_CONTEXT])],
+    ["glCreateBuffers", tracked("trackCreateBuffers", "", "result", [NEEDS_CONTEXT])],
+    ["glDeleteBuffers", tracked("trackDeleteBuffers", "n, buffers", "call", [NEEDS_CONTEXT])],
+    ["glBindBuffer", tracked("trackBindBuffer", "target, buffer", "call", [...BIND_THROWS, CHANGED_ARRAY])],
+    ["glBindBufferBase", tracked("trackBindBufferIndexed", "target, buffer", "call", BIND_THROWS)],
+    ["glBindBufferRange", tracked("trackBindBufferIndexed", "target, buffer", "call", BIND_THROWS)],
+    ["glBindBuffersBase", tracked("trackBindBuffersIndexed", "target, count, buffers", "call", BIND_THROWS)],
+    ["glBindBuffersRange", tracked("trackBindBuffersIndexed", "target, count, buffers", "call", BIND_THROWS)],
+    ["glTexBuffer", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glTexBufferRange", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glTextureBuffer", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glTextureBufferRange", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glGetQueryBufferObjecti64v", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glGetQueryBufferObjectiv", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glGetQueryBufferObjectui64v", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glGetQueryBufferObjectuiv", tracked("trackTextureBuffer", "buffer", "call", BIND_THROWS)],
+    ["glBufferData", tracked("trackBufferData", "target, size, data, usage", "call", WRITE_THROWS)],
+    ["glNamedBufferData", tracked("trackNamedBufferData", "buffer, size, data, usage", "call", WRITE_THROWS)],
+    ["glBufferStorage", tracked("trackBufferStorage", "target, size, data, flags", "call", WRITE_THROWS)],
+    ["glNamedBufferStorage", tracked("trackNamedBufferStorage", "buffer, size, data, flags", "call", WRITE_THROWS)],
+    ["glBufferSubData", tracked("trackBufferSubData", "target, offset, size, data", "call", WRITE_THROWS)],
+    ["glNamedBufferSubData", tracked("trackNamedBufferSubData", "buffer, offset, size, data", "call", WRITE_THROWS)],
+    [
+        "glCopyBufferSubData",
+        tracked("trackCopyBufferSubData", "readTarget, writeTarget, readOffset, writeOffset, size", "call", [
+            ...DATA_THROWS,
+            "When the copy is between a buffer that holds indices and one that holds other data.",
+        ]),
+    ],
+    [
+        "glCopyNamedBufferSubData",
+        tracked("trackCopyNamedBufferSubData", "readBuffer, writeBuffer, readOffset, writeOffset, size", "call", [
+            ...DATA_THROWS,
+            "When the copy is between a buffer that holds indices and one that holds other data.",
+        ]),
+    ],
+    [
+        "glClearBufferData",
+        tracked("trackClearBuffer", "target", "call", [...DATA_THROWS, "When the buffer holds indices."]),
+    ],
+    [
+        "glClearBufferSubData",
+        tracked("trackClearBuffer", "target", "call", [...DATA_THROWS, "When the buffer holds indices."]),
+    ],
+    [
+        "glClearNamedBufferData",
+        tracked("trackNamedBufferEdit", "buffer", "call", [...DATA_THROWS, "When the buffer holds indices."]),
+    ],
+    [
+        "glClearNamedBufferSubData",
+        tracked("trackNamedBufferEdit", "buffer", "call", [...DATA_THROWS, "When the buffer holds indices."]),
+    ],
+    [
+        "glInvalidateBufferData",
+        tracked("trackNamedBufferEdit", "buffer", "call", [...DATA_THROWS, "When the buffer holds indices."]),
+    ],
+    [
+        "glInvalidateBufferSubData",
+        tracked("trackNamedBufferEdit", "buffer", "call", [...DATA_THROWS, "When the buffer holds indices."]),
+    ],
+    ["glGenVertexArrays", tracked("trackGenVertexArrays", "", "result", [NEEDS_CONTEXT])],
+    ["glCreateVertexArrays", tracked("trackCreateVertexArrays", "", "result", [NEEDS_CONTEXT])],
+    ["glDeleteVertexArrays", tracked("trackDeleteVertexArrays", "n, arrays", "call", [NEEDS_CONTEXT])],
+    [
+        "glBindVertexArray",
+        tracked("trackBindVertexArray", "array", "call", [
+            NEEDS_CONTEXT,
+            "When the vertex array was not created through these bindings.",
+        ]),
+    ],
+    [
+        "glVertexAttribPointer",
+        tracked("trackVertexAttribPointer", "index, size, type, normalized, stride, pointer", "call", [
+            ...ARRAY_THROWS,
+            "When `pointer` is not 0 and no buffer is bound to `GL_ARRAY_BUFFER`, or the buffer bound there was changed outside these bindings.",
+        ]),
+    ],
+    [
+        "glVertexAttribIPointer",
+        tracked("trackVertexAttribIPointer", "index, size, type, stride, pointer", "call", [
+            ...ARRAY_THROWS,
+            "When `pointer` is not 0 and no buffer is bound to `GL_ARRAY_BUFFER`, or the buffer bound there was changed outside these bindings.",
+        ]),
+    ],
+    [
+        "glVertexAttribLPointer",
+        tracked("trackVertexAttribLPointer", "index, size, type, stride, pointer", "call", [
+            ...ARRAY_THROWS,
+            "When `pointer` is not 0 and no buffer is bound to `GL_ARRAY_BUFFER`, or the buffer bound there was changed outside these bindings.",
+        ]),
+    ],
+    ["glEnableVertexAttribArray", tracked("trackEnableVertexAttribArray", "index", "call", ARRAY_THROWS)],
+    ["glDisableVertexAttribArray", tracked("trackDisableVertexAttribArray", "index", "call", ARRAY_THROWS)],
+    ["glVertexAttribDivisor", tracked("trackVertexAttribDivisor", "index, divisor", "call", ARRAY_THROWS)],
+    [
+        "glVertexAttribFormat",
+        tracked("trackVertexAttribFormat", "attribindex, size, type, normalized, relativeoffset", "call", ARRAY_THROWS),
+    ],
+    [
+        "glVertexAttribIFormat",
+        tracked("trackVertexAttribIFormat", "attribindex, size, type, relativeoffset", "call", ARRAY_THROWS),
+    ],
+    [
+        "glVertexAttribLFormat",
+        tracked("trackVertexAttribLFormat", "attribindex, size, type, relativeoffset", "call", ARRAY_THROWS),
+    ],
+    ["glVertexAttribBinding", tracked("trackVertexAttribBinding", "attribindex, bindingindex", "call", ARRAY_THROWS)],
+    [
+        "glBindVertexBuffer",
+        tracked("trackBindVertexBuffer", "bindingindex, buffer, offset, stride", "call", [
+            ...ARRAY_THROWS,
+            UNKNOWN_BUFFER,
+        ]),
+    ],
+    [
+        "glBindVertexBuffers",
+        tracked("trackBindVertexBuffers", "first, count, buffers, offsets, strides", "call", [
+            ...ARRAY_THROWS,
+            UNKNOWN_BUFFER,
+        ]),
+    ],
+    ["glVertexBindingDivisor", tracked("trackVertexBindingDivisor", "bindingindex, divisor", "call", ARRAY_THROWS)],
+    ["glEnableVertexArrayAttrib", tracked("trackEnableVertexArrayAttrib", "vaobj, index", "call", NAMED_ARRAY_THROWS)],
+    [
+        "glDisableVertexArrayAttrib",
+        tracked("trackDisableVertexArrayAttrib", "vaobj, index", "call", NAMED_ARRAY_THROWS),
+    ],
+    [
+        "glVertexArrayAttribFormat",
+        tracked(
+            "trackVertexArrayAttribFormat",
+            "vaobj, attribindex, size, type, normalized, relativeoffset",
+            "call",
+            NAMED_ARRAY_THROWS,
+        ),
+    ],
+    [
+        "glVertexArrayAttribIFormat",
+        tracked(
+            "trackVertexArrayAttribIFormat",
+            "vaobj, attribindex, size, type, relativeoffset",
+            "call",
+            NAMED_ARRAY_THROWS,
+        ),
+    ],
+    [
+        "glVertexArrayAttribLFormat",
+        tracked(
+            "trackVertexArrayAttribLFormat",
+            "vaobj, attribindex, size, type, relativeoffset",
+            "call",
+            NAMED_ARRAY_THROWS,
+        ),
+    ],
+    [
+        "glVertexArrayAttribBinding",
+        tracked("trackVertexArrayAttribBinding", "vaobj, attribindex, bindingindex", "call", NAMED_ARRAY_THROWS),
+    ],
+    [
+        "glVertexArrayBindingDivisor",
+        tracked("trackVertexArrayBindingDivisor", "vaobj, bindingindex, divisor", "call", NAMED_ARRAY_THROWS),
+    ],
+    [
+        "glVertexArrayVertexBuffer",
+        tracked(
+            "trackVertexArrayVertexBuffer",
+            "vaobj, bindingindex, buffer, offset, stride",
+            "call",
+            NAMED_ARRAY_THROWS,
+        ),
+    ],
+    [
+        "glVertexArrayVertexBuffers",
+        tracked(
+            "trackVertexArrayVertexBuffers",
+            "vaobj, first, count, buffers, offsets, strides",
+            "call",
+            NAMED_ARRAY_THROWS,
+        ),
+    ],
+    [
+        "glVertexArrayElementBuffer",
+        tracked("trackVertexArrayElementBuffer", "vaobj, buffer", "call", [
+            ...NAMED_ARRAY_THROWS,
+            "When the buffer holds other data.",
+        ]),
+    ],
+]);
+
+const PIXEL_TRANSFER_PARAMS: Map<string, GlPixelTransfer> = new Map([
+    ["glTexImage1D:pixels", "unpack"],
+    ["glTexImage2D:pixels", "unpack"],
+    ["glTexImage3D:pixels", "unpack"],
+    ["glTexSubImage1D:pixels", "unpack"],
+    ["glTexSubImage2D:pixels", "unpack"],
+    ["glTexSubImage3D:pixels", "unpack"],
+    ["glTextureSubImage1D:pixels", "unpack"],
+    ["glTextureSubImage2D:pixels", "unpack"],
+    ["glTextureSubImage3D:pixels", "unpack"],
+    ["glCompressedTexImage1D:data", "compressed-unpack"],
+    ["glCompressedTexImage2D:data", "compressed-unpack"],
+    ["glCompressedTexImage3D:data", "compressed-unpack"],
+    ["glCompressedTexSubImage1D:data", "compressed-unpack"],
+    ["glCompressedTexSubImage2D:data", "compressed-unpack"],
+    ["glCompressedTexSubImage3D:data", "compressed-unpack"],
+    ["glCompressedTextureSubImage1D:data", "compressed-unpack"],
+    ["glCompressedTextureSubImage2D:data", "compressed-unpack"],
+    ["glCompressedTextureSubImage3D:data", "compressed-unpack"],
+    ["glReadPixels:pixels", "pack"],
+    ["glReadnPixels:data", "pack"],
+    ["glGetnTexImage:pixels", "pack"],
+    ["glGetTextureImage:pixels", "pack"],
+    ["glGetTextureSubImage:pixels", "pack"],
+    ["glGetnCompressedTexImage:pixels", "pack"],
+    ["glGetCompressedTextureImage:pixels", "pack"],
+    ["glGetCompressedTextureSubImage:pixels", "pack"],
+]);
+
+const NULLABLE_DATA_COMMANDS: Set<string> = new Set([
+    "glTexImage1D",
+    "glTexImage2D",
+    "glTexImage3D",
+    "glBufferData",
+    "glNamedBufferData",
+    "glBufferStorage",
+    "glNamedBufferStorage",
+    "glClearBufferData",
+    "glClearBufferSubData",
+    "glClearNamedBufferData",
+    "glClearNamedBufferSubData",
+    "glClearTexImage",
+    "glClearTexSubImage",
+]);
+
+const VALUE_COUNT_GROUPS: Map<string, string> = new Map([
+    ["TextureParameterName", "textureParameterValues"],
+    ["SamplerParameterF", "textureParameterValues"],
+    ["SamplerParameterI", "textureParameterValues"],
+    ["PointParameterNameARB", "pointParameterValues"],
+    ["PatchParameterName", "patchParameterValues"],
+    ["Buffer", "clearValueCount"],
+]);
+
+const SYNC_POINTER_PARAMS: Set<string> = new Set(["glObjectPtrLabel:ptr", "glGetObjectPtrLabel:ptr"]);
+
+const LENGTH_CORRECTIONS: Map<string, string> = new Map([
+    ["glTextureSubImage1D:pixels", "COMPSIZE(format,type,width)"],
+    ["glTextureSubImage2D:pixels", "COMPSIZE(format,type,width,height)"],
+    ["glTextureSubImage3D:pixels", "COMPSIZE(format,type,width,height,depth)"],
+    ["glViewportArrayv:v", "count*4"],
+    ["glScissorArrayv:v", "count*4"],
+    ["glDepthRangeArrayv:v", "count*2"],
 ]);
 
 const SINGLE_VALUED_QUERIES: Set<string> = new Set([
@@ -98,6 +529,16 @@ const SINGLE_VALUED_QUERIES: Set<string> = new Set([
     "glGetVertexArrayiv",
 ]);
 
+const QUERY_CAPACITIES: Map<string, number> = new Map([
+    ["glGetProgramiv", 3],
+    ["glGetTextureParameterfv", 4],
+    ["glGetTextureParameteriv", 4],
+    ["glGetTextureParameterIiv", 4],
+    ["glGetTextureParameterIuiv", 4],
+    ["glGetVertexAttribIiv", 4],
+    ["glGetVertexAttribIuiv", 4],
+]);
+
 const OVERRIDE_OWNED: Set<string> = new Set([
     "glGetShaderInfoLog",
     "glGetProgramInfoLog",
@@ -106,8 +547,32 @@ const OVERRIDE_OWNED: Set<string> = new Set([
 
 const PLAN_POLICY: GlPlanPolicy = {
     byteOffsetParams: BYTE_OFFSET_PARAMS,
+    syncPointerParams: SYNC_POINTER_PARAMS,
     singleValuedQueries: SINGLE_VALUED_QUERIES,
+    queryCapacities: QUERY_CAPACITIES,
+    trackedCommands: TRACKED_COMMANDS,
+    pixelTransferParams: PIXEL_TRANSFER_PARAMS,
+    nullableDataCommands: NULLABLE_DATA_COMMANDS,
+    valueCountGroups: VALUE_COUNT_GROUPS,
 };
+
+const TRACKED_COMMAND_NAME =
+    /^gl((Multi)?Draw(Arrays|Elements|RangeElements|TransformFeedback)|(Gen|Create|Delete)(Buffers|VertexArrays)$|Bind(Buffer|Buffers|VertexArray|VertexBuffer)|(Named)?Buffer(Data|SubData|Storage)$|Copy(Named)?BufferSubData|Clear(Named)?Buffer(Sub)?Data|InvalidateBuffer|Tex(ture)?Buffer|GetQueryBufferObject|VertexAttrib[IL]?(Pointer|Format|Binding|Divisor)|VertexBindingDivisor|(Enable|Disable)Vertex|VertexArray(Attrib|Binding|VertexBuffer|ElementBuffer))/;
+
+const POLICY_COMMANDS: string[] = [
+    ...TRACKED_COMMANDS.keys(),
+    ...UNVALIDATED_DRAWS,
+    ...NULLABLE_DATA_COMMANDS,
+    ...QUERY_CAPACITIES.keys(),
+    ...SINGLE_VALUED_QUERIES,
+];
+
+const POLICY_PARAMS: string[] = [
+    ...BYTE_OFFSET_PARAMS,
+    ...PIXEL_TRANSFER_PARAMS.keys(),
+    ...SYNC_POINTER_PARAMS,
+    ...LENGTH_CORRECTIONS.keys(),
+];
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
@@ -200,15 +665,56 @@ const collectGroupAliases = (plans: OkPlan[]): Map<string, string> => {
     return aliases;
 };
 
-const planSelectedCommand = (registry: ReturnType<typeof loadGlRegistry>, name: string): OkPlan | GlExclusion => {
-    const command = registry.commands.get(name);
+const assertPolicyNames = (registry: GlRegistry): void => {
+    const unknownCommands = POLICY_COMMANDS.filter((name) => !registry.commands.has(name));
 
-    if (command === undefined) {
+    const unknownParams = POLICY_PARAMS.filter((key) => {
+        const [commandName = "", paramName] = key.split(":");
+
+        return registry.commands.get(commandName)?.params.some((param) => param.name === paramName) !== true;
+    });
+
+    const unknown = [...unknownCommands, ...unknownParams];
+
+    if (unknown.length > 0) {
+        throw new Error(`The GL plan policy names symbols the registry does not define: ${unknown.join(", ")}`);
+    }
+};
+
+const assertChecksCover = (commands: Iterable<string>): void => {
+    const uncovered = [...commands].filter(
+        (name) => TRACKED_COMMAND_NAME.test(name) && !TRACKED_COMMANDS.has(name) && !UNVALIDATED_DRAWS.has(name),
+    );
+
+    if (uncovered.length > 0) {
+        throw new Error(`The GL plan policy does not track these draw or state commands: ${uncovered.join(", ")}`);
+    }
+};
+
+const correctLengths = (command: GlCommand): GlCommand => ({
+    ...command,
+    params: command.params.map((param) => {
+        const len = LENGTH_CORRECTIONS.get(`${command.name}:${param.name}`);
+
+        return len === undefined ? param : { ...param, len };
+    }),
+});
+
+const planSelectedCommand = (registry: ReturnType<typeof loadGlRegistry>, name: string): OkPlan | GlExclusion => {
+    const registered = registry.commands.get(name);
+
+    if (registered === undefined) {
         throw new Error(`Selected command ${name} is not defined in the registry`);
     }
 
+    const command = correctLengths(registered);
+
     if (OVERRIDE_OWNED.has(name)) {
         return { command: name, reason: "override-owned" };
+    }
+
+    if (UNVALIDATED_DRAWS.has(name)) {
+        return { command: name, reason: "unvalidated-draw" };
     }
 
     if (name === "glGetDebugMessageLog") {
@@ -350,7 +856,9 @@ const assertExportNamesDisjoint = (
 const generateGlModules = (options: GlGenerationOptions): GlGenerationResult => {
     const selection = GL_SELECTION;
     const registry = loadGlRegistry(options.registryPath);
+    assertPolicyNames(registry);
     const subset = selectSubset(registry, selection);
+    assertChecksCover(subset.commands.keys());
     const { okPlans, planFeatures, exclusions } = planSelectedCommands(registry, subset.commands);
     const { rows, enumExclusions } = buildEnumRows(registry, subset.enums, selection);
     const groupAliases = collectGroupAliases(okPlans);
@@ -367,6 +875,7 @@ const generateGlModules = (options: GlGenerationOptions): GlGenerationResult => 
     assertExportNamesDisjoint(rendered, singulars, rows, options.overrideExports);
 
     const files: Map<string, string> = new Map([
+        ["lib.ts", renderLibModule(docs)],
         ["types.ts", renderTypesModule(groupAliases, docs)],
         ["enums.ts", renderEnumsModule(rows, docs)],
         ["commands.ts", renderCommandsModule(rendered, singulars, usedTypes, docs)],

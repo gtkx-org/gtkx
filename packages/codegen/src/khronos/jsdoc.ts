@@ -30,6 +30,7 @@ type CommandJsDocOptions = {
     ins: InArg[];
     outs: OutArg[];
     docs: GlDocContext;
+    throws: string[];
 };
 
 type DerivedJsDocOptions = {
@@ -41,7 +42,7 @@ type DerivedJsDocOptions = {
 };
 
 const GROUPED_PLAN_KINDS: Set<string> = new Set(["scalar", "array-in", "ref-out", "ref-array-out"]);
-const LENGTHLESS_PLAN_KINDS: Set<string> = new Set(["byte-offset", "byte-offset-array", "ref-out"]);
+const LENGTHLESS_PLAN_KINDS: Set<string> = new Set(["byte-offset", "ref-out"]);
 
 const OFFSET_NOTES: Map<string, string> = new Map([
     ["byte-offset", "byte offset into the bound buffer"],
@@ -96,8 +97,13 @@ const groupEntry = (param: GlParam, paramPlan: ParamPlan): { group?: string } =>
 const lengthEntry = (param: GlParam, paramPlan: ParamPlan): { len?: string } =>
     param.len === undefined || LENGTHLESS_PLAN_KINDS.has(paramPlan.kind) ? {} : { len: param.len };
 
+const capacityNote = (paramPlan: ParamPlan): string | undefined =>
+    paramPlan.kind === "ref-out" && paramPlan.capacity > 1
+        ? `the first of up to ${String(paramPlan.capacity)} values`
+        : undefined;
+
 const paramShape = (param: GlParam, paramPlan: ParamPlan, type: string): MetadataNotesOptions => {
-    const note = OFFSET_NOTES.get(paramPlan.kind);
+    const note = OFFSET_NOTES.get(paramPlan.kind) ?? capacityNote(paramPlan);
 
     return {
         type,
@@ -187,13 +193,14 @@ const derivedJsDoc = ({ command, provenance, summary, body, docs }: DerivedJsDoc
         " */",
     ].join("\n");
 
-const commandJsDoc = ({ plan, provenance, ins, outs, docs }: CommandJsDocOptions): string => {
+const commandJsDoc = ({ plan, provenance, ins, outs, docs, throws }: CommandJsDocOptions): string => {
     const { command } = plan;
     const returnsLine = returnsDocLine(plan, outs);
 
     const tags = [
         ...ins.map((arg) => inParamDocLine(plan, arg, docs)),
         ...(returnsLine === undefined ? [] : [returnsLine]),
+        ...throws.map((sentence) => ` * @throws {RangeError} ${sentence}`),
     ];
 
     return [

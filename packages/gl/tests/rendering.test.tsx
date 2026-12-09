@@ -1,11 +1,8 @@
-import * as Gdk from "@gtkx/gi/gdk";
 import * as gl from "@gtkx/gl";
-import { GtkGLArea } from "@gtkx/jsx/gtk";
-import { alloc } from "@gtkx/runtime/internal";
-import { render, waitFor } from "@gtkx/testing";
+import { alloc, opaquePointerT, t } from "@gtkx/runtime/internal";
 import { describe, expect, it } from "vitest";
+import { errorFrom, inGlContext } from "./helpers/gl-context.js";
 
-type Outcome<T> = { result: T } | null;
 type Frame = { size: number; pixels: Uint8Array; error: number; status: number };
 
 const FRAME_SIZE = 4;
@@ -26,32 +23,6 @@ out vec4 FragColor;
 void main() { FragColor = vec4(0.0, 1.0, 0.0, 1.0); }`;
 
 const TRIANGLE = new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0]);
-
-const inGlContext = async <T,>(work: () => T): Promise<T> => {
-    const outcome: { current: Outcome<T> } = { current: null };
-
-    await render(
-        <GtkGLArea
-            vexpand
-            allowedApis={Gdk.GLAPI.GL}
-            onRender={() => {
-                outcome.current ??= { result: work() };
-
-                return true;
-            }}
-        />,
-    );
-
-    await waitFor(() => {
-        expect(outcome.current).not.toBeNull();
-    });
-
-    if (outcome.current === null) {
-        throw new Error("expected the GL area to have rendered");
-    }
-
-    return outcome.current.result;
-};
 
 const compileShader = (type: number, source: string): number => {
     const shader = gl.createShader(type);
@@ -203,6 +174,29 @@ describe("a GL area rendered from React", () => {
         });
 
         expect(outcomes).toEqual({ refused: true, isSync: true });
+    });
+
+    it("labels and waits on a sync object and keeps it apart from handles of other types", async () => {
+        const outcomes = await inGlContext(() => {
+            const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            gl.objectPtrLabel(sync, -1, "frame fence");
+            const [, label] = gl.getObjectPtrLabel(sync, 32);
+            const status = gl.clientWaitSync(sync, gl.SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000n);
+            const isOtherName = t.bind(gl.LIB, "glIsSync", [opaquePointerT("GLsyncOther")], t.uint8);
+            const otherName = errorFrom(() => isOtherName(sync));
+            const unlabeled = errorFrom(() => {
+                gl.objectPtrLabel(alloc(16), -1, "not a fence");
+            });
+            gl.deleteSync(sync);
+
+            return { label, status, otherName, unlabeled, error: gl.getError() };
+        });
+
+        expect(outcomes.label).toBe("frame fence");
+        expect([gl.ALREADY_SIGNALED, gl.CONDITION_SATISFIED]).toContain(outcomes.status);
+        expect(outcomes.otherName).toBeInstanceOf(Error);
+        expect(outcomes.unlabeled).toBeInstanceOf(Error);
+        expect(outcomes.error).toBe(gl.NO_ERROR);
     });
 
     it("omits unsupported driver debug entrypoints", () => {

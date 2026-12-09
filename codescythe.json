@@ -12,6 +12,7 @@
         "packages/css/src/index.ts",
         "packages/forms/src/index.ts",
         "packages/gl/src/index.ts",
+        "packages/gl/src/checks.ts",
         "packages/i18n/src/index.ts",
         "packages/navigation/src/index.ts",
         "packages/react/src/index.ts",

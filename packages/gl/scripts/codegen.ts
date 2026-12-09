@@ -17,7 +17,8 @@ const registryPath = join(
 const glSrcDir = join(scriptDir, "..", "src");
 const outputDir = join(glSrcDir, "generated");
 const overridePath = join(glSrcDir, "overrides.ts");
-const report = runGlCodegen({ registryPath, overridePath, outputDir, resolveFrom: join(scriptDir, "..") });
+const checksPaths = [join(glSrcDir, "checks.ts"), join(glSrcDir, "state.ts")];
+const report = runGlCodegen({ registryPath, overridePath, checksPaths, outputDir, resolveFrom: join(scriptDir, "..") });
 const exclusionCounts: Map<string, number> = new Map();
 
 function summarizeCounts(counts: Map<string, number>): string {

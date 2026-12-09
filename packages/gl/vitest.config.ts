@@ -6,6 +6,6 @@ export default mergeConfig(
     sourceResolveConfig,
     defineConfig({
         plugins: [gtkx()],
-        test: { name: "gl", fsModuleCache: true },
+        test: { name: "gl", fsModuleCache: true, execArgv: ["--expose-gc"] },
     }),
 );

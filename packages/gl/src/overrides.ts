@@ -1,7 +1,8 @@
 import { t } from "@gtkx/runtime/internal";
 import type { GLenum, GLint, GLuint } from "./generated/types.js";
-import { getProgramiv, getProgramPipelineiv, getShaderiv, LIB } from "./generated/commands.js";
+import { getProgramiv, getProgramPipelineiv, getShaderiv } from "./generated/commands.js";
 import { INFO_LOG_LENGTH } from "./generated/enums.js";
+import { LIB } from "./generated/lib.js";
 
 type LengthQuery = (id: GLuint, pname: GLenum) => GLint;
 

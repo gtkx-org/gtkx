@@ -17,6 +17,8 @@ type EnumRow = {
 const LIB_CONSTANT =
     "/** The shared library the generated OpenGL bindings are loaded from. */\n" + 'export const LIB = "libGL.so.1";';
 
+const CHECKS_MODULE = "../checks.js";
+
 const SYNC_SUMMARY = "An opaque `GLsync` fence handle";
 const TS_PRIMITIVES: Set<string> = new Set(["boolean", "string", "void", "number"]);
 
@@ -165,13 +167,6 @@ const renderTypesModule = (groupAliases: Map<string, string>, docs: GlDocContext
         code: `${syncJsDoc(docs)}\nexport type GLsync = ExternalObject<Handle>;`,
     });
 
-    builder.appendDeclaration({
-        name: "GLpointer",
-        code:
-            "/** An opaque native pointer handle (e.g. a `glMapBufferRange` mapping). */\n" +
-            "export type GLpointer = ExternalObject<Handle>;",
-    });
-
     appendScalarAliases(builder, docs);
     appendGroupAliases(builder, groupAliases, docs);
 
@@ -202,6 +197,19 @@ const appendCommandDeclarations = (builder: ModuleBuilder, commands: RenderedCom
     }
 };
 
+const appendHelperImports = (builder: ModuleBuilder, commands: RenderedCommand[]): void => {
+    for (const helper of sortStrings(new Set(commands.flatMap((command) => command.helpers)))) {
+        builder.imports.addNamed(CHECKS_MODULE, helper);
+    }
+};
+
+const renderLibModule = (docs: GlDocContext): string => {
+    const builder = new ModuleBuilder();
+    builder.appendDeclaration({ name: "LIB", code: LIB_CONSTANT });
+
+    return `${generatedHeader(docs)}\n\n${builder.toSource()}`;
+};
+
 const renderCommandsModule = (
     rendered: RenderedCommand[],
     singulars: RenderedCommand[],
@@ -213,8 +221,9 @@ const renderCommandsModule = (
     if (usedTypes.has("GLsync")) {
         builder.imports.addNamed("@gtkx/runtime/internal", "opaquePointerT");
     }
+    builder.imports.addNamed("./lib.js", "LIB");
     appendTypeImports(builder, usedTypes);
-    builder.appendBinding(LIB_CONSTANT);
+    appendHelperImports(builder, rendered);
     appendCommandBindings(builder, rendered);
     appendCommandBindings(builder, singulars);
     appendCommandDeclarations(builder, rendered);
@@ -223,4 +232,4 @@ const renderCommandsModule = (
     return `${generatedHeader(docs)}\n\n${builder.toSource()}`;
 };
 
-export { renderEnumsModule, renderTypesModule, renderCommandsModule, type EnumRow };
+export { renderEnumsModule, renderTypesModule, renderCommandsModule, renderLibModule, type EnumRow };
