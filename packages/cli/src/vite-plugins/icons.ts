@@ -2,11 +2,12 @@ import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, Rolldown, UserConfig } from "vite";
 import { viteProjectRoot } from "@gtkx/config/internal";
 import { info } from "@gtkx/utils";
+import { MagicString } from "magic-string";
 import { readFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import type { AssetEmitter } from "./asset-emitter.js";
 import { prependBanner } from "../internal/banner.js";
-import { importStatement, prependStatement } from "../internal/entry-imports.js";
+import { type EditedCode, editedCode, importStatement, prependStatement } from "../internal/entry-imports.js";
 import { relativeIconPath, resolveApplicationIcon, type ResolvedApplicationIcon } from "../internal/icon-path.js";
 import { type ListedFile, listFilesRecursive } from "../internal/list-files.js";
 import { xdgDataDirsBanner } from "../internal/xdg-banner.js";
@@ -97,7 +98,7 @@ const importAppIcons = async (
     state: PluginState,
     code: string,
     id: string,
-): Promise<string | undefined> => {
+): Promise<EditedCode | undefined> => {
     if (
         state.appIconsModule === null ||
         state.entryPath !== resolve(stripQuery(id)) ||
@@ -106,7 +107,7 @@ const importAppIcons = async (
         return undefined;
     }
 
-    return prependStatement(code, importStatement(APP_ICONS_ID));
+    return editedCode(prependStatement(new MagicString(code), importStatement(APP_ICONS_ID)));
 };
 
 function gtkxIcons(loadConfig: ConfigLoader, entryPath: string | undefined): Plugin {

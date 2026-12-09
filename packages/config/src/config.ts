@@ -96,6 +96,16 @@ type Config = {
      */
     reactCompiler?: boolean | ReactCompilerOptions | undefined;
     /**
+     * Whether `gtkx build` writes source maps beside the bundle and the built app applies them as it starts, so the
+     * stack trace of an error names lines in the app's sources and in the files of its libraries instead of positions
+     * in the minified bundle. Node.js and Deno apply them on the app's main thread; on Bun, in worker threads and in
+     * forked processes, stack traces keep their positions in the bundle. Deployed packages include the maps, and with
+     * them the sources they cover.
+     *
+     * @defaultValue `false`: stack traces point into the bundle
+     */
+    sourceMaps?: boolean | undefined;
+    /**
      * Whether GTKX generates project bindings. Set to `false` to reuse an installed binding store. In a project that
      * sets it to `false`, the MCP server's API reference tools answer with an error, since there are no generated
      * bindings to document; pass another project's root as `projectRoot`.
@@ -600,6 +610,7 @@ const configSchema = z.strictObject({
     settingsSchemas: textList("schema id", "must be an array of schema ids if provided").optional(),
     applicationId: applicationIdSchema.optional(),
     reactCompiler: reactCompilerSchema.optional(),
+    sourceMaps: z.boolean({ error: "must be a boolean" }).optional(),
     codegen: z.boolean({ error: "must be a boolean" }).optional(),
     userEventSignals: userEventSignalsSchema.optional(),
     elements: elementsSchema.optional(),

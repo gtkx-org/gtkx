@@ -3,16 +3,18 @@ import { BUNDLE_FILENAME } from "./esm-extension.js";
 
 const LOADER_ID = "\0gtkx-bundle-loader";
 
-// Node compiles every module of a static import graph before it runs the first, so the compile cache must be enabled
-// before the app is imported. Deno's node:module has no enableCompileCache.
-const loaderModule = (entryPath: string): string =>
+// Node compiles every module of a static import graph before it runs the first, and parses only the source maps of
+// modules loaded after their support is enabled, so both are enabled before the app is imported. Deno's node:module
+// has neither function, and Bun's lacks setSourceMapsSupport.
+const loaderModule = (entryPath: string, shouldApplySourceMaps: boolean): string =>
     [
         'import * as nodeModule from "node:module";',
         "nodeModule.enableCompileCache?.();",
+        ...(shouldApplySourceMaps ? ["nodeModule.setSourceMapsSupport?.(true, { nodeModules: true });"] : []),
         `await import(${JSON.stringify(entryPath)});`,
     ].join("\n");
 
-function gtkxBundleLoader(entryPath: string): Plugin {
+function gtkxBundleLoader(entryPath: string, shouldApplySourceMaps: boolean): Plugin {
     return {
         name: "gtkx:bundle-loader",
         apply: "build",
@@ -26,7 +28,7 @@ function gtkxBundleLoader(entryPath: string): Plugin {
         },
 
         load(id) {
-            return id === LOADER_ID ? loaderModule(entryPath) : null;
+            return id === LOADER_ID ? loaderModule(entryPath, shouldApplySourceMaps) : null;
         },
     };
 }

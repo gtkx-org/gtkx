@@ -1,4 +1,4 @@
-import type { Plugin } from "vite";
+import type { Plugin, Rollup } from "vite";
 import { readFileSync } from "node:fs";
 import { arch, platform } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -58,7 +58,7 @@ const transformLoader = (
     id: string,
     loaderPath: string,
     bindingReferenceId: string | null,
-): string | null => {
+): Rollup.SourceDescription | null => {
     if (stripQuery(id) !== loaderPath) {
         return null;
     }
@@ -67,7 +67,7 @@ const transformLoader = (
         throw new Error("Cannot render the native loader before its binary has been emitted");
     }
 
-    return rewriteLoader(code, bindingReferenceId);
+    return { code: rewriteLoader(code, bindingReferenceId), map: { mappings: "" } };
 };
 
 const isBundledAddon = (id: string): boolean => id.startsWith("/") && !id.includes("?") && id.endsWith(ADDON_EXTENSION);
