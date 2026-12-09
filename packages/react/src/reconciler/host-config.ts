@@ -418,9 +418,15 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
     return inserted;
 };
 
-/** Commits the instances React inserts with `child`, then places it with `attach`, as {@link whileInserting} says. */
+/**
+ * Commits the instances React inserts with `child`, then places it with `attach`, holding the signals of the inserted
+ * widgets as {@link whileInserting} says.
+ */
 const insertSubtree = (child: AnyNode, attach: () => void): void => {
-    whileInserting(commitInserted(child), attach);
+    whileInserting(
+        commitInserted(child).filter((node) => node.object instanceof Gtk.Widget),
+        attach,
+    );
 };
 
 const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
