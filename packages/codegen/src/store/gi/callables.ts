@@ -16,6 +16,7 @@ import {
     renderMethodBody,
     renderMethodReturnType,
     renderMethodSignature,
+    READY_CALLBACK_DEPRECATION,
     renderPromisifiedDefinition,
     renderPromisifiedSignature,
 } from "./method.js";
@@ -407,7 +408,9 @@ const memberSignatureText = (
     const { signature, returnType, generics = "", callbackSignature } = memberSignature(context, callable, options);
     const text = `${name}${generics}(${signature}): ${returnType}`;
 
-    return callbackSignature === undefined ? text : `${text};\n${name}(${callbackSignature}): void`;
+    return callbackSignature === undefined
+        ? text
+        : `${text};\n${READY_CALLBACK_DEPRECATION}${name}(${callbackSignature}): void`;
 };
 
 const renderInstanceMethodReturnType = (context: ModuleContext, callable: GirFunction, scope: InstanceScope): string =>

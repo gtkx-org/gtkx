@@ -63,8 +63,9 @@ const readyCallbackNote = (
     const name = parameterIdentifier(ready.parameter, ready.index);
 
     return (
-        `Passing \`${name}\` as the last argument returns nothing and calls it when the operation finishes, ` +
-        `with the result to pass to \`${toCamelIdentifier(finishFn.name)}\`.`
+        `Passing \`${name}\` as the last argument is deprecated since 2.3 and will stop working in 3.0. The call ` +
+        `then returns nothing and calls \`${name}\` when the operation finishes, with the result to pass to ` +
+        `\`${toCamelIdentifier(finishFn.name)}\`.`
     );
 };
 

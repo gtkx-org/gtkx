@@ -122,6 +122,31 @@ const diagnostics = (root: string, source: string, options: ts.CompilerOptions =
         .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
 };
 
+const deprecatedCalls = (root: string, source: string): boolean[] => {
+    const file = join(root, "consumer.ts");
+    writeFileSync(file, source);
+    const program = ts.createProgram([file], {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    });
+    const checker = program.getTypeChecker();
+    const calls: boolean[] = [];
+    const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node)) {
+            const declaration = checker.getResolvedSignature(node)?.getDeclaration();
+            calls.push(declaration !== undefined && ts.getJSDocDeprecatedTag(declaration) !== undefined);
+        }
+        ts.forEachChild(node, visit);
+    };
+    const consumer = program.getSourceFile(file);
+    if (consumer !== undefined) visit(consumer);
+    return calls;
+};
+
 const isCallbackUserData = (descriptor: ts.PropertyAccessExpression): boolean => {
     const { parent } = descriptor;
     const call = parent.parent;
@@ -1164,6 +1189,15 @@ describe("generated bindings", () => {
             [resolveExecutable("dbus-run-session"), "--", process.execPath, "consumer.ts"],
         );
         expect(manager).toEqual({ isManager: true, owner: null });
+        expect(
+            deprecatedCalls(
+                directory.path,
+                `import { File, FileCreateFlags } from "@gtkx/gi/gio";
+                declare const file: File;
+                void file.replaceContentsBytesAsync(new Uint8Array(), null, false, FileCreateFlags.NONE);
+                file.replaceContentsBytesAsync(new Uint8Array(), null, false, FileCreateFlags.NONE, null, () => {});`,
+            ),
+        ).toEqual([false, true]);
         const reference = loadApiReference({ libraries: ["Gio-2.0"], girPath, resolveFrom: directory.path });
         const page = reference.lookup("Gio.File");
         expect(page.outcome === "page" ? page.markdown : "").toContain(
@@ -1229,6 +1263,14 @@ describe("generated bindings", () => {
             // @ts-expect-error a function GIR pairs with its finish function returns only a promise
             Secret.passwordClear("label", null, (_source, result) => Secret.passwordClearFinish(result));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+        expect(
+            deprecatedCalls(
+                directory.path,
+                `import * as Secret from "@gtkx/gi/secret";
+                void Secret.passwordStoreBinary("label");
+                Secret.passwordStoreBinary("label", null, () => {});`,
+            ),
+        ).toEqual([false, true]);
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const page = reference.lookup("Secret.passwordStoreBinary");
         expect(page.outcome === "page" ? page.markdown : "").toContain(

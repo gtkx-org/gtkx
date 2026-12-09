@@ -13,7 +13,7 @@ GTKX turns compatible GIR async/finish pairs into promise-returning methods. Awa
 
 The promise resolves to what the finish function returns: one value directly, several as a tuple. When a finish function that can fail returns a success boolean along with output values, the promise drops the boolean, because failure rejects instead. For example, `loadContentsAsync` resolves to `[contents, etag]` and `replaceContentsAsync` to the new etag. A finish function that returns only a boolean still resolves to it, and calling a finish method such as `loadContentsFinish` yourself returns its full native tuple.
 
-Check the generated signature for the libraries your project binds. Not every method ending in `Async` returns a promise. A method that an earlier release bound with only a callback, such as `copyAsync`, still accepts that callback as its last argument, and then returns nothing.
+Check the generated signature for the libraries your project binds. Not every method ending in `Async` returns a promise. A method that an earlier release bound with only a callback, such as `copyAsync`, still accepts that callback as its last argument until 3.0, but that form is deprecated: leave the callback out and await the result.
 
 ### Awaiting async operations
 

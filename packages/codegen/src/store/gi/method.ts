@@ -4,6 +4,7 @@ import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/uti
 import type { GirFunction } from "../../gir/function.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
+import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock } from "../../writer/emit.js";
 import {
     isEmptyWhenNull,
@@ -597,9 +598,17 @@ const renderPromisifiedSignature = (
     };
 };
 
+/** Deprecates the overload that takes the ready callback a promisified function keeps. */
+const READY_CALLBACK_DEPRECATION: string = renderJsDoc(undefined, undefined, {
+    deprecated: {
+        since: "2.3",
+        doc: "Leave out the callback and await the returned promise. This overload will be removed in 3.0.",
+    },
+});
+
 /**
- * Renders a promisified function that `header` declares from a signature and a return type, with an overload that
- * takes the ready callback when the function keeps it.
+ * Renders a promisified function that `header` declares from a signature and a return type, with a deprecated
+ * overload that takes the ready callback when the function keeps it.
  */
 const renderPromisifiedDefinition = (
     context: ModuleContext,
@@ -623,7 +632,7 @@ const renderPromisifiedDefinition = (
 
     return [
         `${header(signature, returnType)};`,
-        `${header(renderMethodSignature(context, asyncFn), "void")};`,
+        `${READY_CALLBACK_DEPRECATION}${header(renderMethodSignature(context, asyncFn), "void")};`,
         renderBlock(
             header(implementation, `${returnType} | void`),
             `${renderBlock(`if (${name} !== undefined)`, `${callbackCall}\nreturn;`)}\n${body}`,
@@ -1116,4 +1125,5 @@ export {
     renderMethodBody,
     renderReturnDescriptor,
     planCallArgs,
+    READY_CALLBACK_DEPRECATION,
 };
