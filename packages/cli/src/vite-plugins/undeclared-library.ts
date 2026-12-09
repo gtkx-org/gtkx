@@ -16,6 +16,7 @@ type PluginState = {
     root: string;
     loadConfig: ConfigLoader;
     settings: ProjectSettings | null;
+    stores: Map<string, StoreOptions | null>;
 };
 
 type GeneratedModule = {
@@ -57,7 +58,7 @@ const parseGeneratedModule = (source: string, importer: string | undefined): Gen
     return { source, kind, namespace, importer: importer ?? "the project's sources" };
 };
 
-const getStoreOptions = (root: string, kind: string): StoreOptions | null => {
+const resolveStoreOptions = (root: string, kind: string): StoreOptions | null => {
     try {
         const store = resolveStore(root);
 
@@ -65,6 +66,14 @@ const getStoreOptions = (root: string, kind: string): StoreOptions | null => {
     } catch {
         return null;
     }
+};
+
+const loadStoreOptions = (state: PluginState, kind: string): StoreOptions | null => {
+    if (!state.stores.has(kind)) {
+        state.stores.set(kind, resolveStoreOptions(state.root, kind));
+    }
+
+    return state.stores.get(kind) ?? null;
 };
 
 const hasStoreModule = (storeDir: string, exportKey: string): boolean => {
@@ -128,29 +137,33 @@ const reusedStoreError = (source: string, namespace: string, girPath: string[]):
     );
 };
 
-const unsharedLibraryError = (source: string, namespace: string, girPath: string[]): Error => {
-    const identifier = findGirIdentifier(girPath, namespace) ?? namespace;
+const unsharedLibraryError = (generated: GeneratedModule, girPath: string[]): Error => {
+    const identifier = findGirIdentifier(girPath, generated.namespace) ?? generated.namespace;
 
     return new Error(
-        `Cannot resolve "${source}": "${identifier}" is not in this project's \`libraries\`. Another project ` +
-            "sharing the generated bindings declares it, but each project can import only the libraries it " +
-            `declares and their dependencies. Add "${identifier}" to \`libraries\` in gtkx.config.ts, then run ` +
-            "gtkx dev or gtkx build again.",
+        `Cannot resolve "${generated.source}" from ${generated.importer}: "${identifier}" is not in this ` +
+            "project's `libraries`. Another project sharing the generated bindings declares it, but a project, " +
+            "and every package it uses, can import only the libraries the project declares and their dependencies. " +
+            `Add "${identifier}" to \`libraries\` in gtkx.config.ts, then run gtkx dev or gtkx build again.`,
     );
 };
 
 const isOutsideView = (root: string, options: StoreOptions, namespace: string): boolean => {
     const viewDir = storeViewDir(root, options);
 
-    return viewDir !== null && !existsSync(join(viewDir, namespace, "index.js"));
+    return (
+        viewDir !== null &&
+        existsSync(join(viewDir, "package.json")) &&
+        !existsSync(join(viewDir, namespace, "index.js"))
+    );
 };
 
-const unresolvedModuleError = async (
+const unavailableModuleError = async (
     state: PluginState,
     generated: GeneratedModule,
     resolverError?: unknown,
 ): Promise<unknown> => {
-    const options = getStoreOptions(state.root, generated.kind);
+    const options = loadStoreOptions(state, generated.kind);
     const exportKey = `./${generated.namespace}`;
 
     if (options === null || !hasStoreModule(options.storeDir, exportKey)) {
@@ -164,7 +177,7 @@ const unresolvedModuleError = async (
     if (isOutsideView(state.root, options, generated.namespace)) {
         const { girPath } = await loadProjectSettings(state);
 
-        return unsharedLibraryError(generated.source, generated.namespace, girPath);
+        return unsharedLibraryError(generated, girPath);
     }
 
     return resolverError ?? unreachableStoreError(generated, options);
@@ -175,6 +188,7 @@ function gtkxUndeclaredLibrary(loadConfig: ConfigLoader = createConfigLoader()):
         root: "",
         loadConfig,
         settings: null,
+        stores: new Map(),
     };
 
     return {
@@ -197,15 +211,14 @@ function gtkxUndeclaredLibrary(loadConfig: ConfigLoader = createConfigLoader()):
 
                 const resolved = await this.resolve(source, importer, { ...options, skipSelf: true }).catch(
                     async (error: unknown) => {
-                        throw await unresolvedModuleError(state, generated, error);
+                        throw await unavailableModuleError(state, generated, error);
                     },
                 );
+                const store = loadStoreOptions(state, generated.kind);
 
-                if (resolved !== null) {
-                    return;
+                if (resolved === null || (store !== null && isOutsideView(state.root, store, generated.namespace))) {
+                    throw await unavailableModuleError(state, generated);
                 }
-
-                throw await unresolvedModuleError(state, generated);
             },
         },
     };

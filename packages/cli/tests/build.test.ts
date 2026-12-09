@@ -1039,6 +1039,66 @@ describe("gtkx build", () => {
         );
     });
 
+    it("fails a build whose bundled code loads a file beside its own module that the build does not emit", async () => {
+        using project = createProject();
+        project.write(
+            "node_modules/@studio/pool/package.json",
+            JSON.stringify({ name: "@studio/pool", version: "1.0.0", main: "index.js" }),
+        );
+        project.write(
+            "node_modules/@studio/pool/index.js",
+            'const node_path_1 = require("node:path");\nexports.workerPath = () => (0, node_path_1.resolve)(__dirname, "worker.js");',
+        );
+        project.write("node_modules/@studio/pool/worker.js", "");
+        project.write("src/task.ts", "export {};");
+        project.write(
+            "src/index.ts",
+            'import { workerPath } from "@studio/pool";\nprocess.stdout.write(workerPath());',
+        );
+
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+
+        project.write("src/index.ts", 'process.stdout.write(new URL("./task.ts", import.meta.url).href);');
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+
+        project.write(
+            "src/index.ts",
+            'import { Worker } from "node:worker_threads";\nvoid new Worker(new URL("./task.ts", import.meta.url)).terminate();',
+        );
+        await invoke(["build", "--cwd", project.root]);
+    });
+
+    it("warns about the module-level directives a build drops, except React's", async () => {
+        using project = createProject();
+        for (const [name, directive] of [
+            ["boundary", "use client"],
+            ["actions", "use server"],
+            ["legacy", "use custom"],
+        ]) {
+            project.write(
+                `node_modules/@studio/${name}/package.json`,
+                JSON.stringify({ name: `@studio/${name}`, version: "1.0.0", type: "module", exports: "./index.js" }),
+            );
+            project.write(
+                `node_modules/@studio/${name}/index.js`,
+                `"${directive}";\nexport const ${name} = "${name}";`,
+            );
+        }
+        project.write(
+            "src/index.ts",
+            `import { actions } from "@studio/actions";
+            import { boundary } from "@studio/boundary";
+            import { legacy } from "@studio/legacy";
+            process.stdout.write(boundary + actions + legacy);`,
+        );
+
+        const output = await invoke(["build", "--cwd", project.root]);
+
+        expect(output.split("\n").filter((line) => line.includes("MODULE_LEVEL_DIRECTIVE"))).toEqual([
+            expect.stringContaining("@studio/legacy"),
+        ]);
+    });
+
     it("types the asset imports a build accepts under a full library check", async () => {
         using project = createProject();
         project.write(

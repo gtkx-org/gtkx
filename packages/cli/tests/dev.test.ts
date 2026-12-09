@@ -1061,7 +1061,7 @@ describe("gtkx dev", () => {
             JSON.stringify({
                 name: "@studio/ui",
                 type: "module",
-                exports: "./index.js",
+                exports: { ".": "./index.js", "./source": "./source.js" },
                 peerDependencies: { "@gtkx/react": "*" },
             }),
         );
@@ -1070,6 +1070,11 @@ describe("gtkx dev", () => {
             `import { GtkLabel } from "@gtkx/jsx/gtk";
             import { jsx } from "react/jsx-runtime";
             export const Badge = (props) => jsx(GtkLabel, props);`,
+        );
+        workspace.write(
+            "packages/ui/source.js",
+            `import * as GtkSource from "@gtkx/gi/gtksource";
+            export const SourceBuffer = GtkSource.Buffer;`,
         );
         workspace.write(
             "packages/ui/index.d.ts",
@@ -1172,6 +1177,19 @@ describe("gtkx dev", () => {
         await expect(run("journal", [workspace.cli("journal"), "build"])).rejects.toThrow();
         await expect(
             run("journal", [join(appDir("journal"), "node_modules/vitest/vitest.mjs"), "run"]),
+        ).rejects.toThrow();
+        writeApp("journal", "String(SourceBuffer)", 'import { SourceBuffer } from "@studio/ui/source";');
+        workspace.write(
+            "apps/journal/tests/source.test.tsx",
+            `import { SourceBuffer } from "@studio/ui/source";
+            import { expect, test } from "vitest";
+            test("loads source bindings through the shared package", () => {
+                expect(SourceBuffer).toBeTruthy();
+            });`,
+        );
+        await expect(run("journal", [workspace.cli("journal"), "build"])).rejects.toThrow();
+        await expect(
+            run("journal", [join(appDir("journal"), "node_modules/vitest/vitest.mjs"), "run", "tests/source.test.tsx"]),
         ).rejects.toThrow();
         expect(await resolveModule(appDir("journal"), "@gtkx/gi/gtk")).toBe(
             await resolveModule(workspace.root, "@gtkx/gi/gtk"),

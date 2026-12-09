@@ -1,5 +1,6 @@
 import type { Plugin, Rollup } from "vite";
-import { type NodePath, parseSync, traverse } from "@babel/core";
+import { type NodePath, type ParseResult, parseSync, traverse, type types } from "@babel/core";
+import { existsSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { posix, relative } from "node:path";
 
@@ -24,6 +25,12 @@ const RESOLVE_PROPERTY = "resolve";
 const MODULE_BUILTINS = new Set(["module", "node:module"]);
 const OUTPUT_DIRECTORY = ".";
 const RELATIVE_SPECIFIER = /^\.\.?(?:\/|$)/;
+const FILE_LOCATIONS = new Set(["url", "filename"]);
+const DIRECTORY_LOCATION = "dirname";
+const URL_TO_PATH = "fileURLToPath";
+const PATH_JOINS = new Set(["join", "resolve"]);
+const URL_CONSTRUCTOR = "URL";
+const MODULE_LOCATION_MARKER = "import.meta";
 
 const importedName = (path: NodePath): string | null => {
     if (!path.isImportSpecifier()) {
@@ -207,8 +214,7 @@ const collectCallSources = (scan: Scan, path: NodePath): void => {
     }
 };
 
-const scanChunk = (chunk: Chunk): Scan => {
-    const scan: Scan = { sources: [] };
+const parseChunk = (chunk: Chunk): ParseResult => {
     const ast = parseSync(chunk.code, {
         ast: true,
         babelrc: false,
@@ -222,7 +228,13 @@ const scanChunk = (chunk: Chunk): Scan => {
         throw new Error(`Cannot inspect ${chunk.fileName}`);
     }
 
-    traverse(ast, {
+    return ast;
+};
+
+const scanChunk = (chunk: Chunk): Scan => {
+    const scan: Scan = { sources: [] };
+
+    traverse(parseChunk(chunk), {
         CallExpression: (path) => {
             collectCallSources(scan, path);
         },
@@ -243,18 +255,136 @@ const scanChunk = (chunk: Chunk): Scan => {
     return scan;
 };
 
+const isEmitted = (target: string, emitted: Set<string>): boolean => target === OUTPUT_DIRECTORY || emitted.has(target);
+
 const isReachable = (specifier: string, directory: string, emitted: Set<string>): boolean => {
     if (isBuiltin(specifier)) {
         return true;
     }
 
-    if (!RELATIVE_SPECIFIER.test(specifier)) {
-        return false;
+    return RELATIVE_SPECIFIER.test(specifier) && isEmitted(posix.join(directory, specifier), emitted);
+};
+
+const calleeName = (path: NodePath): string | null => {
+    const callee = path.isSequenceExpression() ? path.get("expressions").at(-1) : path;
+
+    if (callee === undefined) {
+        return null;
     }
 
-    const target = posix.normalize(posix.join(directory, specifier));
+    return callee.isIdentifier() ? callee.node.name : memberName(callee);
+};
 
-    return target === OUTPUT_DIRECTORY || emitted.has(target);
+const metaLocation = (path: NodePath, file: string): string | null => {
+    if (!path.isMemberExpression() || !isImportMeta(path.get("object"))) {
+        return null;
+    }
+
+    const name = memberName(path);
+
+    if (name !== null && FILE_LOCATIONS.has(name)) {
+        return file;
+    }
+
+    return name === DIRECTORY_LOCATION ? posix.dirname(file) : null;
+};
+
+const moduleLocation = (path: NodePath, file: string, seen: Set<ResolvedBinding> = new Set()): string | null => {
+    if (path.isIdentifier()) {
+        const binding = path.scope.getBinding(path.node.name);
+
+        if (binding === undefined || !binding.constant || seen.has(binding) || !binding.path.isVariableDeclarator()) {
+            return null;
+        }
+
+        const initializer = binding.path.get("init");
+
+        return initializer.isExpression() ? moduleLocation(initializer, file, new Set(seen).add(binding)) : null;
+    }
+
+    if (!path.isCallExpression()) {
+        return metaLocation(path, file);
+    }
+
+    const [argument] = path.get("arguments");
+    const name = calleeName(path.get("callee"));
+    const location = argument === undefined ? null : moduleLocation(argument, file, seen);
+
+    if (location === null || name === URL_TO_PATH) {
+        return location;
+    }
+
+    return name === DIRECTORY_LOCATION ? posix.dirname(location) : null;
+};
+
+const urlTarget = (path: NodePath<types.NewExpression>, file: string): string | null => {
+    const [reference, base] = path.get("arguments");
+
+    if (calleeName(path.get("callee")) !== URL_CONSTRUCTOR || reference === undefined || base === undefined) {
+        return null;
+    }
+
+    const relativeUrl = literalString(reference);
+    const location = moduleLocation(base, file);
+
+    if (relativeUrl === null || location === null || URL.canParse(relativeUrl) || posix.isAbsolute(relativeUrl)) {
+        return null;
+    }
+
+    return posix.join(posix.dirname(location), relativeUrl);
+};
+
+const joinTarget = (path: NodePath<types.CallExpression>, file: string): string | null => {
+    const name = calleeName(path.get("callee"));
+    const [base, ...rest] = path.get("arguments");
+    const segments = rest.map(literalString);
+
+    if (name === null || !PATH_JOINS.has(name) || base === undefined || segments.length === 0) {
+        return null;
+    }
+
+    const location = moduleLocation(base, file);
+
+    if (location === null || !segments.every((segment) => segment !== null)) {
+        return null;
+    }
+
+    return posix.join(location, ...segments);
+};
+
+const concatenationTarget = (path: NodePath<types.BinaryExpression>, file: string): string | null => {
+    if (path.node.operator !== "+") {
+        return null;
+    }
+
+    const location = moduleLocation(path.get("left"), file);
+    const segment = literalString(path.get("right"));
+
+    return location === null || segment === null ? null : posix.join(location, segment);
+};
+
+const locatedFiles = (module: Chunk): string[] => {
+    const file = module.fileName;
+    const located: string[] = [];
+    const collect = (target: string | null): void => {
+        if (target !== null) {
+            located.push(target);
+        }
+    };
+
+    traverse(parseChunk(module), {
+        BinaryExpression: (path) => {
+            collect(concatenationTarget(path, file));
+        },
+        CallExpression: (path) => {
+            collect(joinTarget(path, file));
+        },
+        NewExpression: (path) => {
+            collect(urlTarget(path, file));
+        },
+    });
+
+    return located;
 };
 
 const unreachableSpecifiers = (chunk: Chunk, emitted: Set<string>): string[] => {
@@ -321,6 +451,34 @@ const assertSelfContained = async (
     );
 };
 
+const bundledTarget = (chunk: Rollup.OutputChunk, id: string, target: string): string =>
+    posix.join(posix.dirname(chunk.fileName), posix.relative(posix.dirname(id), target));
+
+const assertLocatedFilesEmitted = (root: string, chunk: Rollup.OutputChunk, emitted: Set<string>): void => {
+    for (const [id, { code }] of Object.entries(chunk.modules)) {
+        if (code === null || !code.includes(MODULE_LOCATION_MARKER)) {
+            continue;
+        }
+
+        const missing = new Set(locatedFiles({ fileName: id, code }))
+            .values()
+            .filter((target) => existsSync(target) && !isEmitted(bundledTarget(chunk, id, target), emitted))
+            .map((target) => relative(root, target))
+            .toArray();
+
+        if (missing.length > 0) {
+            throw new Error(
+                [
+                    `${relative(root, id)} loads ${missing.join(", ")}, which the build does not emit beside`,
+                    `${chunk.fileName}. The built app fails when that code runs.`,
+                    "Bundled code may load only the files the build emits: import a file with ?url,",
+                    "start a worker with new Worker(new URL(...)), or read the data at build time.",
+                ].join(" "),
+            );
+        }
+    }
+};
+
 function gtkxSelfContained(root: string): Plugin {
     return {
         name: "gtkx:self-contained",
@@ -332,6 +490,7 @@ function gtkxSelfContained(root: string): Plugin {
             for (const output of Object.values(bundle)) {
                 if (output.type === "chunk") {
                     await assertSelfContained(this, root, output, emitted);
+                    assertLocatedFilesEmitted(root, output, emitted);
                 }
             }
         },
