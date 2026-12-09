@@ -250,6 +250,24 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     GtkDrawingArea: {
         props: internal("GtkDrawingAreaProps"),
     },
+    GtkCustomFilter: {
+        props: internal("GtkCustomFilterProps"),
+    },
+    GtkCustomSorter: {
+        props: internal("GtkCustomSorterProps"),
+    },
+    GtkMultiFilter: {
+        acceptedChildTypes: ["GtkFilter"],
+        props: internal("GtkMultiFilterProps"),
+    },
+    GtkMultiSorter: {
+        acceptedChildTypes: ["GtkSorter"],
+        props: internal("GtkMultiSorterProps"),
+    },
+    GListStore: {
+        acceptedChildTypes: ["GObject"],
+        props: internal("GListStoreProps"),
+    },
     GtkDragSource: {
         props: internal("GtkDragSourceProps"),
     },

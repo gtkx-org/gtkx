@@ -704,6 +704,45 @@ type GtkDrawingAreaProps = {
     drawFunc?: Gtk.DrawingAreaDrawFunc | null | undefined;
 };
 
+/** Props of a `Gtk.CustomFilter` element. */
+type GtkCustomFilterProps = {
+    /**
+     * Returns whether an item passes the filter; without it, every item passes. Each new function filters the whole
+     * model again, so an inline function does that on every render unless the React Compiler or `useCallback` keeps
+     * its identity.
+     */
+    filterFunc?: Gtk.CustomFilterFunc | null | undefined;
+};
+
+/** Props of a `Gtk.CustomSorter` element. */
+type GtkCustomSorterProps = {
+    /**
+     * Compares two items, returning a negative number when the first sorts before the second, a positive number when it
+     * sorts after, and 0 when they are equal; without it, every item compares equal. Each new function sorts the whole
+     * model again, so an inline function does that on every render unless the React Compiler or `useCallback` keeps
+     * its identity.
+     */
+    sortFunc?: Parameters<Gtk.CustomSorter["setSortFunc"]>[0] | undefined;
+};
+
+/** Props of a `Gtk.MultiFilter` element, such as `Gtk.AnyFilter` or `Gtk.EveryFilter`. */
+type GtkMultiFilterProps = {
+    /** `Gtk.Filter` elements the filter combines. */
+    children?: ReactNode;
+};
+
+/** Props of a `Gtk.MultiSorter` element. */
+type GtkMultiSorterProps = {
+    /** `Gtk.Sorter` elements applied in order, each one ordering the items that all earlier ones compare as equal. */
+    children?: ReactNode;
+};
+
+/** Props of a `Gio.ListStore` element. */
+type GListStoreProps = {
+    /** Objects the store holds, in order. Each must be an instance of the store's `itemType`. */
+    children?: ReactNode;
+};
+
 /** Props of a `Gtk.DragSource` element. */
 type GtkDragSourceProps = {
     /** Icon shown under the pointer while a drag started from this source is in flight. */
@@ -827,6 +866,11 @@ export {
     type GtkApplicationProps,
     type GtkDropTargetProps,
     type GtkDrawingAreaProps,
+    type GtkCustomFilterProps,
+    type GtkCustomSorterProps,
+    type GtkMultiFilterProps,
+    type GtkMultiSorterProps,
+    type GListStoreProps,
     type GtkDragSourceProps,
     type AlertDialogResponse,
     type AdwAlertDialogProps,

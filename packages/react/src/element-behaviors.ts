@@ -768,6 +768,9 @@ const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
     },
 };
 
+const positionOf = (model: Gio.ListModel, item: GObject.Object): number =>
+    itemRange(0, model.getNItems()).findIndex((position) => model.getItem(position) === item);
+
 const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     ...forTypes(
         SINGLE_CHILD_TYPES.filter((type) => type !== "GtkListBoxRow"),
@@ -1261,6 +1264,68 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 },
                 null,
             ),
+        ],
+    },
+    GtkCustomFilter: {
+        behaviors: [
+            value<Gtk.CustomFilter, Gtk.CustomFilterFunc | null>(
+                "filterFunc",
+                (filter, match) => {
+                    filter.setFilterFunc(match);
+                },
+                null,
+            ),
+        ],
+    },
+    GtkCustomSorter: {
+        behaviors: [
+            value<Gtk.CustomSorter, Parameters<Gtk.CustomSorter["setSortFunc"]>[0]>(
+                "sortFunc",
+                (sorter, compare) => {
+                    sorter.setSortFunc(compare);
+                },
+                null,
+            ),
+        ],
+    },
+    GtkMultiFilter: {
+        behaviors: [
+            slot<Gtk.MultiFilter, Gtk.Filter>("children", Gtk.Filter, {
+                attach: (multi, filter) => {
+                    multi.append(filter);
+                },
+                detach: (multi, filter) => {
+                    multi.remove(positionOf(multi, filter));
+                },
+            }),
+        ],
+    },
+    GtkMultiSorter: {
+        behaviors: [
+            slot<Gtk.MultiSorter, Gtk.Sorter>("children", Gtk.Sorter, {
+                attach: (multi, sorter) => {
+                    multi.append(sorter);
+                },
+                detach: (multi, sorter) => {
+                    multi.remove(positionOf(multi, sorter));
+                },
+            }),
+        ],
+    },
+    GListStore: {
+        behaviors: [
+            slot<Gio.ListStore, GObject.Object>("children", GObject.Object, {
+                attach: (store, item, info) => {
+                    store.insert(info.index, item);
+                },
+                reorder: (store, item, info) => {
+                    store.remove(store.find(item)[1]);
+                    store.insert(info.index, item);
+                },
+                detach: (store, item) => {
+                    store.remove(store.find(item)[1]);
+                },
+            }),
         ],
     },
     GtkGLArea: {

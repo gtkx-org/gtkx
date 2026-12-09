@@ -15,7 +15,7 @@ import {
     GtkVideo,
 } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement, useSignal } from "@gtkx/react";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import type { Demo, DemoProviderProps } from "../types.js";
 import gtkLogoCursorPath from "../../../data/demos/gtk_logo_cursor.png?resource";
 import bbbPngPath from "../../../data/demos/media/bbb.png?resource";
@@ -90,25 +90,23 @@ const useVideoPlayerContext = (): VideoPlayerContextValue => {
 
 function useVideoFileDialog() {
     const [dialog, setDialog] = useState<Gtk.FileDialog | null>(null);
-    const [filters, setFilters] = useState<Gio.ListStore | null>(null);
-    const [allFilter, setAllFilter] = useState<Gtk.FileFilter | null>(null);
-    const [imageFilter, setImageFilter] = useState<Gtk.FileFilter | null>(null);
     const [videoFilter, setVideoFilter] = useState<Gtk.FileFilter | null>(null);
     const cancellable = useCancellable();
 
-    useEffect(() => {
-        if (filters !== null && allFilter !== null && imageFilter !== null && videoFilter !== null) {
-            filters.splice(0, filters.getNItems(), [allFilter, imageFilter, videoFilter]);
-        }
-    }, [allFilter, filters, imageFilter, videoFilter]);
-
     const portal = createPortal(
         <>
-            <GtkFileFilter ref={setAllFilter} name="All Files" patterns={["*"]} />
-            <GtkFileFilter ref={setImageFilter} name="Images" mimeTypes={["image/*"]} />
-            <GtkFileFilter ref={setVideoFilter} name="Video" mimeTypes={["video/*"]} />
-            <GListStore ref={setFilters} itemType={Gtk.FileFilter.prototype.__type__} />
-            <GtkFileDialog ref={setDialog} title="Select a video" filters={filters} defaultFilter={videoFilter} />
+            <GtkFileDialog
+                ref={setDialog}
+                title="Select a video"
+                filters={
+                    <GListStore itemType={Gtk.FileFilter.prototype.__type__}>
+                        <GtkFileFilter name="All Files" patterns={["*"]} />
+                        <GtkFileFilter name="Images" mimeTypes={["image/*"]} />
+                        <GtkFileFilter ref={setVideoFilter} name="Video" mimeTypes={["video/*"]} />
+                    </GListStore>
+                }
+                defaultFilter={videoFilter}
+            />
             {cancellable.element}
         </>,
         rootElement,
