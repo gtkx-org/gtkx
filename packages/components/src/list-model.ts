@@ -54,6 +54,7 @@ class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     objects: Map<ItemKey, ItemObject<T>> = new Map();
     splicing: Splicing<T> | null = null;
     section: ItemObject | null = null;
+    shouldSplitMoves = false;
 
     vfuncGetItemType(): typeof ItemObject {
         return ItemObjectClass;
@@ -171,7 +172,7 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf
     const next = { items, keys: items.map(key) };
     const positions = positionsOf(next.keys);
 
-    for (const splice of keyedSplices(previous.keys, next.keys, model.positions, positions)) {
+    for (const splice of keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves)) {
         model.splicing = {
             previous,
             next,

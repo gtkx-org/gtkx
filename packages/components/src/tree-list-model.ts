@@ -16,6 +16,14 @@ type Tree<T> = {
     model: Gtk.TreeListModel;
 };
 
+/** A level of the tree: a keyed store whose moves leave the rows they cross in place, so those keep their tree rows. */
+function createLevel<T>(items: readonly T[], key: TreeListModelOptions<T>["key"]): ListModelStore<T> {
+    const level = createListModel(items, key);
+    level.shouldSplitMoves = true;
+
+    return level;
+}
+
 /** Answers GTK's question whether a row can expand, with the model of its children, and remembers the answer. */
 function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object): ListModelStore<T> | null {
     if (state === undefined || !(object instanceof ItemObjectClass)) {
@@ -30,7 +38,7 @@ function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object):
 
     const { getChildren, key } = state.options.current;
     const items = getChildren(object.value as T);
-    const model = items == null ? null : createListModel(items, key);
+    const model = items == null ? null : createLevel(items, key);
     state.children.set(object, model);
 
     return model;
@@ -75,7 +83,7 @@ function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>): void {
  */
 function createTree<T>(items: readonly T[], options: RefObject<TreeListModelOptions<T>>): Tree<T> {
     const state: TreeState<T> = {
-        root: createListModel(items, options.current.key),
+        root: createLevel(items, options.current.key),
         children: new WeakMap(),
         options,
     };
@@ -90,8 +98,8 @@ function createTree<T>(items: readonly T[], options: RefObject<TreeListModelOpti
 /**
  * Returns a `Gtk.TreeListModel` over nested arrays, for a list view's or column view's `model` or a selection model
  * around it. Its items are `Gtk.TreeListRow`s, which `GtkTreeExpander` takes as `listRow`. Each level holds one
- * {@link ItemObject} per item and is spliced by key, as a model from {@link useListModel} is, and
- * {@link useItemFactory} passes each cell its item and its row.
+ * {@link ItemObject} per item, as a model from {@link useListModel} does, and {@link useItemFactory} passes each cell
+ * its item and its row.
  *
  * The model is created once per component and never changes. It holds the first array before the first commit, and
  * takes a later array in a layout effect of the commit that rendered it. GTK asks for a row's children when it shows
@@ -102,8 +110,11 @@ function createTree<T>(items: readonly T[], options: RefObject<TreeListModelOpti
  * GTK asked for.
  *
  * GTK expands and collapses rows: call `row.setExpanded`, render a `GtkTreeExpander`, and read the state with
- * `useProperty(row, "expanded")`. GTK creates a new row for every item a change splices, so a row that moves, a row
- * that a moved row crosses, and a row whose children turn on or off start collapsed again unless `autoexpand` is set.
+ * `useProperty(row, "expanded")`. A change splices each level by key and keeps in place the longest run of rows that
+ * kept their order: a row that moves is removed at its old place and added at its new one, and the rows it crosses
+ * keep their `Gtk.TreeListRow` and their expanded state. GTK creates a new row for every item a change adds, so a
+ * moved row, and a row whose children turn on or off, lose their selection and focus and start collapsed again
+ * unless `autoexpand` is set.
  *
  * @param items The top-level items, one row each.
  * @param options `key` returns the key of an item, `getChildren` its children, and `autoexpand` expands every new row.

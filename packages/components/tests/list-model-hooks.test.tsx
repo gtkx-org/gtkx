@@ -135,19 +135,49 @@ function GroupList({ groups, log, selectionRef }: GroupListProps): ReactNode {
     );
 }
 
-function FolderTree({ folders }: { folders: Folder[] }): ReactNode {
+function FolderTree({
+    folders,
+    viewRef,
+}: {
+    folders: Folder[];
+    viewRef?: RefObject<Gtk.ListView | null> | undefined;
+}): ReactNode {
     const model = useTreeListModel(folders, { key: folderKey, getChildren: folderChildren });
     const [factory, cells] = useItemFactory(renderFolder);
 
     return (
         <>
             <GtkScrolledWindow minContentHeight={300} maxContentHeight={300} minContentWidth={200}>
-                <GtkListView model={<GtkNoSelection model={model} />} factory={factory} />
+                <GtkListView ref={viewRef} model={<GtkNoSelection model={model} />} factory={factory} />
             </GtkScrolledWindow>
             {cells}
         </>
     );
 }
+
+const rootSplices = (view: Gtk.ListView | null): Splice[] => {
+    const selection = view?.getModel();
+    const tree = selection instanceof Gtk.NoSelection ? selection.getModel() : null;
+
+    if (!(tree instanceof Gtk.TreeListModel)) {
+        throw new TypeError("Expected the view to show a tree list model");
+    }
+
+    const splices: Splice[] = [];
+    tree.getModel().connect("items-changed", (position: number, removed: number, added: number) => {
+        splices.push([position, removed, added]);
+    });
+
+    return splices;
+};
+
+const expandAll = async (...names: string[]): Promise<void> => {
+    await act(() => {
+        for (const name of names) {
+            listRowByName(name).setExpanded(true);
+        }
+    });
+};
 
 const renderGroups = async (groups: Group[], selectionRef?: RefObject<Gtk.SingleSelection | null>) => {
     const log: GroupLog = { headerMounts: [], splices: [] };
@@ -246,6 +276,55 @@ describe("useTreeListModel", () => {
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["docs", "a.txt", "b.txt", "notes.txt"]);
         });
+    });
+
+    it("moves a row in two small splices that leave the expanded rows it crosses in place", async () => {
+        const viewRef = createRef<Gtk.ListView>();
+        const [a, b, c] = [folder("a", [folder("a1")]), folder("b", [folder("b1")]), folder("c")];
+        const { container, rerender } = await render(<FolderTree folders={[a, b, c]} viewRef={viewRef} />);
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["a", "b", "c"]);
+        });
+        await expandAll("a", "b");
+        const [rowA, rowB] = [listRowByName("a"), listRowByName("b")];
+        const splices = rootSplices(viewRef.current);
+
+        await rerender(<FolderTree folders={[c, a, b]} viewRef={viewRef} />);
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["c", "a", "a1", "b", "b1"]);
+        });
+        expect(splices).toEqual([
+            [0, 0, 1],
+            [3, 1, 0],
+        ]);
+        expect(listRowByName("a")).toBe(rowA);
+        expect(listRowByName("b")).toBe(rowB);
+    });
+
+    it("keeps the rows a re-sort leaves in order with their expansion, and gives the moved rows new rows", async () => {
+        const names = ["a", "b", "c", "d", "e"];
+        const folders = new Map(names.map((name) => [name, folder(name, [folder(`${name}1`)])]));
+        const ordered = (...order: string[]): Folder[] => order.flatMap((name) => folders.get(name) ?? []);
+        const { container, rerender } = await render(<FolderTree folders={ordered(...names)} />);
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(names);
+        });
+        await expandAll(...names);
+        const rows = new Map(names.map((name) => [name, listRowByName(name)]));
+
+        await rerender(<FolderTree folders={ordered("b", "d", "a", "e", "c")} />);
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["b", "b1", "d", "d1", "a", "e", "e1", "c"]);
+        });
+
+        for (const name of ["b", "d", "e"]) {
+            expect(listRowByName(name)).toBe(rows.get(name));
+        }
+
+        for (const name of ["a", "c"]) {
+            expect(listRowByName(name)).not.toBe(rows.get(name));
+            expect(listRowByName(name)).toHaveObjectProperty("expanded", false);
+        }
     });
 
     it("signals a row again when it turns from a leaf into a row that can expand, and back", async () => {

@@ -7,6 +7,15 @@ type KeyedSplice = {
     added: number;
 };
 
+type Anchor = {
+    cursor: number;
+    previousCursor: number;
+};
+
+type AnchorLink = Anchor & {
+    link: AnchorLink | null;
+};
+
 const positionOf = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
     key === undefined ? -1 : (positions.get(key) ?? -1);
 
@@ -17,50 +26,32 @@ function pushSplice(splices: KeyedSplice[], start: number, previousStart: number
 }
 
 /**
- * The `items-changed` emissions that turn `previous` into `next`, left to right. GTK finds a removed row among the rows
- * added in the same emission, and keeps its widget, focus and selection, so every key that moves is removed and added
- * in one splice: a splice spans the rows a moved key crosses, and the keys between two splices stay where they are. A
- * splice's `start` is its position once the splices before it are applied, which is its position in `next`.
+ * The keys between `start` and the ends that stay where they are, so that every key that moves is removed and added in
+ * one splice: a key stays only at a cut where every key on its left is matched on its left in both arrays.
  */
-function keyedSplices(
+function spanningAnchors(
     previous: readonly ItemKey[],
     next: readonly ItemKey[],
     previousPositions: ReadonlyMap<ItemKey, number>,
     positions: ReadonlyMap<ItemKey, number>,
-): KeyedSplice[] {
-    const overlap = Math.min(previous.length, next.length);
-    let start = 0;
-
-    while (start < overlap && previous[start] === next[start]) {
-        start += 1;
-    }
-
-    let shared = 0;
-
-    while (shared < overlap - start && previous[previous.length - 1 - shared] === next[next.length - 1 - shared]) {
-        shared += 1;
-    }
-
-    const end = next.length - shared;
-    const previousEnd = previous.length - shared;
-    const splices: KeyedSplice[] = [];
+    start: number,
+    end: number,
+    previousEnd: number,
+): Anchor[] {
+    const anchors: Anchor[] = [];
     let cursor = start;
     let previousCursor = start;
     let need = start;
     let previousNeed = start;
-    let spliceStart = start;
-    let splicePreviousStart = start;
 
     while (cursor < end || previousCursor < previousEnd) {
         if (cursor === need && previousCursor === previousNeed) {
             if (cursor < end && previousCursor < previousEnd && next[cursor] === previous[previousCursor]) {
-                pushSplice(splices, spliceStart, splicePreviousStart, cursor, previousCursor);
+                anchors.push({ cursor, previousCursor });
                 cursor += 1;
                 previousCursor += 1;
                 need = cursor;
                 previousNeed = previousCursor;
-                spliceStart = cursor;
-                splicePreviousStart = previousCursor;
                 continue;
             }
 
@@ -85,7 +76,97 @@ function keyedSplices(
         }
     }
 
-    pushSplice(splices, spliceStart, splicePreviousStart, cursor, previousCursor);
+    return anchors;
+}
+
+/** The longest run of keys between `start` and `end` that kept their relative order, which therefore stay in place. */
+function orderedAnchors(
+    next: readonly ItemKey[],
+    previousPositions: ReadonlyMap<ItemKey, number>,
+    start: number,
+    end: number,
+): Anchor[] {
+    const tails: AnchorLink[] = [];
+
+    for (let cursor = start; cursor < end; cursor++) {
+        const previousCursor = positionOf(previousPositions, next[cursor]);
+
+        if (previousCursor === -1) {
+            continue;
+        }
+
+        let low = 0;
+        let high = tails.length;
+
+        while (low < high) {
+            const middle = (low + high) >>> 1;
+
+            if ((tails[middle]?.previousCursor ?? previousCursor) < previousCursor) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+
+        tails[low] = { cursor, previousCursor, link: tails[low - 1] ?? null };
+    }
+
+    const anchors: Anchor[] = [];
+
+    for (let anchor = tails.at(-1) ?? null; anchor !== null; anchor = anchor.link) {
+        anchors.push(anchor);
+    }
+
+    return anchors.reverse();
+}
+
+/**
+ * The `items-changed` emissions that turn `previous` into `next`, left to right: one for each stretch between the keys
+ * that stay where they are. A splice's `start` is its position once the splices before it are applied, which is its
+ * position in `next`.
+ *
+ * GTK finds a removed row among the rows added in the same emission, and keeps its widget, focus and selection, so by
+ * default every key that moves is removed and added in one splice, which spans the rows the key crosses. With
+ * `shouldSplitMoves`, the longest run of keys that kept their order stays, and a key that moves is removed in one
+ * splice and added in another, so the rows it crosses are not spliced: a `Gtk.TreeListModel` creates a new row for
+ * every item a splice adds, so a spanning splice would keep nothing there and collapse the rows it crosses.
+ */
+function keyedSplices(
+    previous: readonly ItemKey[],
+    next: readonly ItemKey[],
+    previousPositions: ReadonlyMap<ItemKey, number>,
+    positions: ReadonlyMap<ItemKey, number>,
+    shouldSplitMoves: boolean,
+): KeyedSplice[] {
+    const overlap = Math.min(previous.length, next.length);
+    let start = 0;
+
+    while (start < overlap && previous[start] === next[start]) {
+        start += 1;
+    }
+
+    let shared = 0;
+
+    while (shared < overlap - start && previous[previous.length - 1 - shared] === next[next.length - 1 - shared]) {
+        shared += 1;
+    }
+
+    const end = next.length - shared;
+    const previousEnd = previous.length - shared;
+    const anchors = shouldSplitMoves
+        ? orderedAnchors(next, previousPositions, start, end)
+        : spanningAnchors(previous, next, previousPositions, positions, start, end, previousEnd);
+    const splices: KeyedSplice[] = [];
+    let spliceStart = start;
+    let splicePreviousStart = start;
+
+    for (const { cursor, previousCursor } of anchors) {
+        pushSplice(splices, spliceStart, splicePreviousStart, cursor, previousCursor);
+        spliceStart = cursor + 1;
+        splicePreviousStart = previousCursor + 1;
+    }
+
+    pushSplice(splices, spliceStart, splicePreviousStart, end, previousEnd);
 
     return splices;
 }

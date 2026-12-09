@@ -80,7 +80,7 @@ function applySections<S, T>(
     const keys = next.map(({ object }) => object.key);
     const positions = positionsOf(keys);
 
-    for (const splice of keyedSplices(state.keys, keys, state.positions, positions)) {
+    for (const splice of keyedSplices(state.keys, keys, state.positions, positions, false)) {
         state.store.splice(
             splice.start,
             splice.removed,
