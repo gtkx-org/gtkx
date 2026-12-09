@@ -45,6 +45,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
     const buildManifest = createBuildManifestCollector();
     const chunkFileNames = posix.join(assetsDir, CHUNK_STEM + ESM_EXTENSION);
     const loadedConfig = await loadConfig(root, { mode: BUILD_MODE, configFile: options.configFile });
+    const shouldEmitSourceMaps = loadedConfig.config.sourceMaps === true;
     const buildConfigIdentity = {
         configFile: projectRelative(root, loadedConfig.configFile),
         configDigest: configDigest(loadedConfig.config),
@@ -67,13 +68,14 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             gtkxWorker(root),
             gtkxNative(root),
             gtkxBuildManifest(buildManifest, buildConfigIdentity),
-            gtkxBundleLoader(resolve(root, entry)),
+            gtkxBundleLoader(resolve(root, entry), shouldEmitSourceMaps),
             gtkxReactDirectives(),
             gtkxSelfContained(root),
         ],
         build: {
             ssr: entry,
             assetsInlineLimit: 0,
+            ...(shouldEmitSourceMaps && { sourcemap: true }),
             rolldownOptions: {
                 cwd: root,
                 output: {

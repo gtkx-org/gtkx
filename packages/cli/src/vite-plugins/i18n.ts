@@ -2,6 +2,7 @@ import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, ResolvedConfig, Rollup } from "vite";
 import { createConfigLoader, GTKX_ELEMENTS_VIRTUAL_ID } from "@gtkx/config/internal";
 import { isPathWithin, logger, toPosixPath } from "@gtkx/utils";
+import { MagicString } from "magic-string";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, posix, relative, resolve } from "node:path";
@@ -16,7 +17,7 @@ import {
 } from "../i18n/catalogs.js";
 import { extractSourceCatalog, SourceExtractionError } from "../i18n/source-messages.js";
 import { emitI18nTypes } from "../i18n/types.js";
-import { importStatement, prependStatement } from "../internal/entry-imports.js";
+import { editedCode, importStatement, prependStatement } from "../internal/entry-imports.js";
 import { discoverSourceFilesIn, sourceLanguage } from "../internal/source-imports.js";
 import { packageForModule } from "./build-manifest.js";
 import { ESM_EXTENSION } from "./esm-extension.js";
@@ -76,18 +77,19 @@ const localeUrlForChunk = (fileName: string): string => {
     return path.length === 0 ? "." : path;
 };
 
-const rebaseLocaleUrl = (state: I18nState, code: string, fileName: string, moduleIds: string[]): string | null => {
-    if (moduleIds.every((id) => !isI18nLocaleModule(state, id))) {
-        return null;
+const rebaseLocaleUrl = (state: I18nState, code: MagicString, chunk: Rollup.RenderedChunk): void => {
+    if (chunk.moduleIds.every((id) => !isI18nLocaleModule(state, id))) {
+        return;
     }
 
     const placeholder = JSON.stringify(LOCALE_URL_PLACEHOLDER);
+    const start = code.original.indexOf(placeholder);
 
-    if (!code.includes(placeholder)) {
-        throw new Error(`Unable to locate the @gtkx/i18n locale fallback in ${fileName}`);
+    if (start === -1) {
+        throw new Error(`Unable to locate the @gtkx/i18n locale fallback in ${chunk.fileName}`);
     }
 
-    return code.replace(placeholder, () => JSON.stringify(localeUrlForChunk(fileName)));
+    code.overwrite(start, start + placeholder.length, JSON.stringify(localeUrlForChunk(chunk.fileName)));
 };
 
 const isRuntimeModule = (id: string): boolean => packageForModule(id)?.manifest.name === RUNTIME_PACKAGE;
@@ -121,13 +123,16 @@ const importSpecifier = (fromFileName: string, toFileName: string): string => {
     return path.startsWith(".") ? path : `./${path}`;
 };
 
-const importBootstrap = (state: I18nState, code: string, chunk: Rollup.RenderedChunk): string | null =>
-    state.entryLoadsRuntime &&
-    chunk.isEntry &&
-    chunk.facadeModuleId !== null &&
-    isEntryModule(state, chunk.facadeModuleId)
-        ? prependStatement(code, `import ${JSON.stringify(importSpecifier(chunk.fileName, state.bootstrapFileName))};`)
-        : null;
+const importBootstrap = (state: I18nState, code: MagicString, chunk: Rollup.RenderedChunk): void => {
+    if (
+        state.entryLoadsRuntime &&
+        chunk.isEntry &&
+        chunk.facadeModuleId !== null &&
+        isEntryModule(state, chunk.facadeModuleId)
+    ) {
+        prependStatement(code, `import ${JSON.stringify(importSpecifier(chunk.fileName, state.bootstrapFileName))};`);
+    }
+};
 
 const hasPackage = (projectRequire: NodeJS.Require, name: string): boolean => {
     try {
@@ -335,13 +340,19 @@ const gtkxI18n = ({
                 return;
             }
 
-            return prependStatement(code, bootstrap);
+            return editedCode(prependStatement(new MagicString(code), bootstrap));
         },
 
-        renderChunk(code, chunk) {
-            const rebased = rebaseLocaleUrl(state, code, chunk.fileName, chunk.moduleIds);
+        renderChunk(code, chunk, options) {
+            const edited = new MagicString(code);
+            rebaseLocaleUrl(state, edited, chunk);
+            importBootstrap(state, edited, chunk);
 
-            return importBootstrap(state, rebased ?? code, chunk) ?? rebased;
+            if (!edited.hasChanged()) {
+                return null;
+            }
+
+            return options.sourcemap === false ? edited.toString() : editedCode(edited);
         },
 
         generateBundle(_options, bundle) {

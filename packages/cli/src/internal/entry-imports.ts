@@ -1,11 +1,20 @@
+import type { MagicString, SourceMap } from "magic-string";
+
+type EditedCode = {
+    code: string;
+    map: SourceMap;
+};
+
 const HASHBANG = /^#!.*\n?/;
 
 const importStatement = (specifier: string): string => `import ${JSON.stringify(specifier)}; `;
 
-const prependStatement = (code: string, statement: string): string => {
-    const hashbang = HASHBANG.exec(code)?.[0] ?? "";
+const prependStatement = (code: MagicString, statement: string): MagicString =>
+    code.appendLeft(HASHBANG.exec(code.original)?.[0].length ?? 0, statement);
 
-    return hashbang + statement + code.slice(hashbang.length);
-};
+const editedCode = (code: MagicString): EditedCode => ({
+    code: code.toString(),
+    map: code.generateMap({ hires: "boundary" }),
+});
 
-export { importStatement, prependStatement };
+export { type EditedCode, editedCode, importStatement, prependStatement };

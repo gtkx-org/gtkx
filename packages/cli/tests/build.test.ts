@@ -186,6 +186,56 @@ describe("gtkx build", () => {
         expect(readdirSync(stdout)).not.toHaveLength(0);
     });
 
+    it("maps the stack traces of a built app to its sources and its libraries' files only with sourceMaps", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "node_modules/located-lib/package.json",
+            JSON.stringify({ name: "located-lib", version: "1.0.0", type: "module", exports: "./index.js" }),
+        );
+        project.write(
+            "node_modules/located-lib/index.js",
+            'export const libraryFrame = () =>\n    new Error("library").stack.split("\\n")[1];',
+        );
+        project.write(
+            "src/index.ts",
+            [
+                'const appFrame = new Error("app").stack?.split("\\n")[1];',
+                'import { quit } from "@gtkx/runtime";',
+                'import { libraryFrame } from "located-lib";',
+                "process.stdout.write(JSON.stringify([appFrame, libraryFrame()]));",
+                "quit();",
+            ].join("\n"),
+        );
+        const frames = async (): Promise<string[]> => {
+            await invoke(["build", "--cwd", project.root]);
+            const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                timeout: 30_000,
+            });
+            return JSON.parse(stdout) as string[];
+        };
+        const maps = () =>
+            readdirSync(join(project.root, "dist"), { recursive: true }).filter((file) =>
+                String(file).endsWith(".map"),
+            );
+
+        expect(await frames()).toEqual([
+            expect.stringContaining(join(project.root, "dist/assets/")),
+            expect.stringContaining(join(project.root, "dist/assets/")),
+        ]);
+        expect(maps()).toEqual([]);
+
+        const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+        project.write("gtkx.config.ts", config.replace('"codegen":false', '"codegen":false,"sourceMaps":true'));
+
+        expect(await frames()).toEqual([
+            expect.stringMatching(new RegExp(`${RegExp.escape(join(project.root, "src/index.ts"))}:1:\\d+\\)?$`)),
+            expect.stringMatching(
+                new RegExp(`${RegExp.escape(join(project.root, "node_modules/located-lib/index.js"))}:2:\\d+\\)?$`),
+            ),
+        ]);
+    });
+
     it("lists installed packages but not linked workspace packages as bundled third-party code", async () => {
         using project = createProject();
         project.write(
