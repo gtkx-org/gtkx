@@ -1527,8 +1527,14 @@ describe("generated bindings", () => {
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
         const declarations = `import * as Gio from "@gtkx/gi/gio";
             import * as GObject from "@gtkx/gi/gobject";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import * as Pango from "@gtkx/gi/pango";
             // @ts-expect-error the address of an error declared as one error
             export type GetProperty = Gio.DBusInterfaceGetPropertyFunc;
+            // @ts-expect-error listed as not generated
+            void Gtk.ListStore.prototype.reorder;
+            // @ts-expect-error listed as not generated
+            void Pango.GlyphString.prototype.indexToXFull;
             export abstract class NotifyingObject extends GObject.Object {
                 probe(): void {
                     // @ts-expect-error an array declared as one parameter specification
@@ -1546,8 +1552,6 @@ describe("generated bindings", () => {
             import * as Gio from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
             import * as GObject from "@gtkx/gi/gobject";
-            import * as Gtk from "@gtkx/gi/gtk";
-            import * as Pango from "@gtkx/gi/pango";
             // @ts-expect-error an array without a declared length
             void GObject.signalEmitv;
             // @ts-expect-error an array without a declared length
@@ -1568,10 +1572,6 @@ describe("generated bindings", () => {
             void GLib.utf8Validate;
             // @ts-expect-error listed as not generated
             void GLib.utf8ValidateLen;
-            // @ts-expect-error listed as not generated
-            void Gtk.ListStore.prototype.reorder;
-            // @ts-expect-error listed as not generated
-            void Pango.GlyphString.prototype.indexToXFull;
             const path = ${JSON.stringify(join(directory.path, "written.txt"))};
             const channel = GLib.IOChannel.newFile(path, "w");
             const [status, written] = channel.writeChars(new TextEncoder().encode("abc"));
@@ -1598,8 +1598,6 @@ describe("generated bindings", () => {
                     "poll" in GLib,
                     "utf8Validate" in GLib,
                     "utf8ValidateLen" in GLib,
-                    "reorder" in Gtk.ListStore.prototype,
-                    "indexToXFull" in Pango.GlyphString.prototype,
                     "vfuncDispatchPropertiesChanged" in GObject.Object.prototype,
                     "vfuncGPropertiesChanged" in Gio.DBusProxy.prototype,
                 ].filter(Boolean).length,
@@ -1622,6 +1620,133 @@ describe("generated bindings", () => {
             address: "127.0.0.1",
             picked: ["emitted"],
         });
+    });
+
+    it("omits record fields declared as one value behind two pointers or in place of their array", async () => {
+        using directory = createProject();
+        const field = (name: string, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+        const record = (name: string, cType: string, ...fields: string[]) =>
+            `<record name="${name}" c:type="${cType}">${fields.join("")}</record>`;
+        writeFileSync(
+            join(directory.path, "Fields-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Fields" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Fields" c:symbol-prefixes="fields">
+                 ${record("Point", "FieldsPoint", field("x", "gint", "int"), field("y", "gint", "int"))}
+                 ${record(
+                     "Holder",
+                     "FieldsHolder",
+                     field("name", "utf8", "gchar*"),
+                     field("names", "utf8", "gchar**"),
+                     field("point", "Point", "FieldsPoint*"),
+                     field("points", "Point", "FieldsPoint**"),
+                 )}
+                 ${record(
+                     "Description",
+                     "PangoOTRulesetDescription",
+                     field("script", "gint", "int"),
+                     field("static_gsub_features", "Point", "const FieldsPoint*"),
+                     field("n_static_gsub_features", "guint", "guint"),
+                 )}
+                 ${record(
+                     "Extension",
+                     "GstH264SPSExtMVC",
+                     field("num_views_minus1", "guint8", "guint8"),
+                     field("view", "Point", "FieldsPoint*"),
+                 )}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Fields-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import type * as Fields from "@gtkx/gi/fields";
+            export const read = (holder: Fields.Holder, description: Fields.Description, extension: Fields.Extension) => [
+                holder.name,
+                holder.point,
+                description.script,
+                extension.numViewsMinus1,
+                // @ts-expect-error an array of strings declared as one string
+                holder.names,
+                // @ts-expect-error a pointer to a record pointer declared as one record
+                holder.points,
+                // @ts-expect-error listed as not generated
+                description.staticGsubFeatures,
+                // @ts-expect-error listed as not generated
+                extension.view,
+            ];`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("omits the default-library record fields and option entry functions that GIR misdescribes", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const declarations = `import type * as Gio from "@gtkx/gi/gio";
+            import type * as GLib from "@gtkx/gi/glib";
+            import type * as GObject from "@gtkx/gi/gobject";
+            export const read = (
+                input: Gio.InputMessage,
+                output: Gio.OutputMessage,
+                infos: Gio.FileAttributeInfoList,
+                values: GObject.ValueArray,
+                log: GLib.TestLogMsg,
+            ) => [
+                // @ts-expect-error the address of an address declared as one address
+                input.address,
+                // @ts-expect-error listed as not generated
+                output.vectors,
+                // @ts-expect-error listed as not generated
+                infos.infos,
+                // @ts-expect-error listed as not generated
+                values.values,
+                // @ts-expect-error an array of strings declared as one string
+                log.strings,
+            ];`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GLib from "@gtkx/gi/glib";
+            // @ts-expect-error listed as not generated
+            void Gio.Application.prototype.addMainOptionEntries;
+            // @ts-expect-error listed as not generated
+            void GLib.OptionContext.prototype.addMainEntries;
+            // @ts-expect-error listed as not generated
+            void GLib.OptionGroup.prototype.addEntries;
+            const app = new Gio.Application({
+                applicationId: "org.gtkx.CodegenOptions",
+                flags: Gio.ApplicationFlags.NON_UNIQUE,
+            });
+            app.addMainOption("count", 0, GLib.OptionFlags.NONE, GLib.OptionArg.INT, "How many", "N");
+            let count: unknown = null;
+            app.on("handle-local-options", (options) => {
+                count = options.lookupValue("count", new GLib.VariantType("i"))?.unpack();
+                return 0;
+            });
+            const status = app.run(["codegen-options", "--count", "3"]);
+            const list = Gio.FileAttributeInfoList.new();
+            list.add("custom::name", Gio.FileAttributeType.STRING, Gio.FileAttributeInfoFlags.NONE);
+            console.log(JSON.stringify({
+                removed: [
+                    "addMainOptionEntries" in Gio.Application.prototype,
+                    "addMainEntries" in GLib.OptionContext.prototype,
+                    "addEntries" in GLib.OptionGroup.prototype,
+                    "infos" in Gio.FileAttributeInfoList.prototype,
+                ].filter(Boolean).length,
+                status,
+                count,
+                looked: list.lookup("custom::name").name,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ removed: 0, status: 0, count: 3, looked: "custom::name" });
     });
 
     it("omits the D-Bus interface skeleton vtable slot that JavaScript cannot fill", async () => {

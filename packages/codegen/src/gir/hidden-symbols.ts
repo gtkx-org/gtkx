@@ -6,6 +6,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "G_PARAM_STATIC_STRINGS",
     "g_action_map_add_action_entries",
     "g_action_map_remove_action_entries",
+    "g_application_add_main_option_entries",
     "g_ascii_dtostr",
     "g_ascii_formatd",
     "g_async_initable_newv_async",
@@ -32,6 +33,8 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "g_object_set_qdata_full",
     "g_object_steal_data",
     "g_object_steal_qdata",
+    "g_option_context_add_main_entries",
+    "g_option_group_add_entries",
     "g_param_spec_get_qdata",
     "g_param_spec_set_qdata",
     "g_param_spec_set_qdata_full",
@@ -145,4 +148,17 @@ const HIDDEN_VTABLE_SLOTS: Set<string> = new Set([
     "PangoXft.RendererClass.composite_trapezoids",
 ]);
 
-export { HIDDEN_SYMBOLS, HIDDEN_VTABLE_SLOTS };
+/** Record fields keyed by `<record C type>.<field>`, which GIR declares as one value where the record holds an array. */
+const HIDDEN_FIELDS: Set<string> = new Set([
+    "GFileAttributeInfoList.infos",
+    "GOutputMessage.vectors",
+    "GValueArray.values",
+    "GstH264SPSExtMVC.level_value",
+    "GstH264SPSExtMVC.view",
+    "GstH264SPSExtMVCLevelValue.applicable_op",
+    "PangoOTRulesetDescription.other_features",
+    "PangoOTRulesetDescription.static_gpos_features",
+    "PangoOTRulesetDescription.static_gsub_features",
+]);
+
+export { HIDDEN_FIELDS, HIDDEN_SYMBOLS, HIDDEN_VTABLE_SLOTS };
