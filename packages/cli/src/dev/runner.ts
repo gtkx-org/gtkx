@@ -1,5 +1,5 @@
 import type { InlineConfig, ModuleNode, Plugin, ViteDevServer } from "vite";
-import { CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, warn } from "@gtkx/utils";
+import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, warn } from "@gtkx/utils";
 import { isCatalogSource } from "../i18n/catalogs.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
 import { parseRuntimeImportsIn, sourceLanguage } from "../internal/source-imports.js";
@@ -15,7 +15,6 @@ import { createFailureTracker, type FailureTracker } from "./failure-tracker.js"
 import { checkDevCatalogs } from "./locale-dir.js";
 import { isMissingImport, missingImportName } from "./missing-import.js";
 import { createRefreshTracker, type RefreshTracker } from "./refresh-tracker.js";
-import { RESTART_EXIT_CODE } from "./supervisor.js";
 import { isRepeatedRegistration } from "./type-registration.js";
 import {
     createDevLogger,
@@ -62,6 +61,7 @@ type DevRunnerDeps = {
     log(message: string): void;
     exit(code: number): never;
     exitWhenIdle(code: number): void;
+    restart(): Promise<never>;
 };
 
 type DevRunner = {
@@ -119,6 +119,10 @@ const LOAD_ATTEMPT_LIMIT = 5;
 const WATCH_EVENTS: DevServerWatchEvent[] = ["add", "change", "unlink"];
 const SKIP_REASON = `did not settle in ${String(LOAD_ATTEMPT_LIMIT)} attempts; save it again to patch the window.`;
 const DROPPED_REFRESH = "Fast Refresh dropped";
+const REFRESH_DROP_REASONS: ReadonlyMap<string, string> = new Map([
+    [CONSTRUCT_ONLY_PROP_CHANGE, "the edit changed a construct-only prop, which only a newly built element accepts"],
+    [APPLICATION_ID_IN_USE, "the edit remounted the application element, whose ID only a new process can register"],
+]);
 const SAVE_ACTION = "File changed";
 const RETRY_ACTION = "Retrying pending save";
 const NONE_REJECTED: ReadonlySet<ModuleNode> = new Set();
@@ -137,29 +141,28 @@ const announceFailure = (server: ViteDevServer, cause: unknown, keepsApplication
     error(keepsApplicationOnError ? KEPT_FAILURE : STOPPED_FAILURE, unreportedDetail(server, cause));
 };
 
-const requestRestart = async (session: DevSession): Promise<never> => {
+const requestRestart = (session: DevSession): Promise<never> => {
     session.controller.beginRestart();
     session.deps.log("Full restart (process restart)");
 
-    try {
-        await session.server.close();
-    } catch (error_) {
-        error("Error closing server before the restart:", error_);
-    }
-
-    return session.deps.exit(RESTART_EXIT_CODE);
+    return session.deps.restart();
 };
 
-const isRefreshOfConstructOnlyProp = (session: DevSession, cause: unknown): boolean =>
-    session.refreshTracker.isRefreshing() && errorCode(cause) === CONSTRUCT_ONLY_PROP_CHANGE;
+const droppedRefreshReason = (session: DevSession, cause: unknown): string | undefined => {
+    const code = errorCode(cause);
+
+    return session.refreshTracker.isRefreshing() && code !== undefined ? REFRESH_DROP_REASONS.get(code) : undefined;
+};
 
 const stopFailedApplication = (session: DevSession, cause: unknown): void => {
     if (session.controller.isRestarting()) {
         return;
     }
 
-    if (isRefreshOfConstructOnlyProp(session, cause)) {
-        warn(`${DROPPED_REFRESH}: the edit changed a construct-only prop, which only a newly built element accepts`);
+    const dropReason = droppedRefreshReason(session, cause);
+
+    if (dropReason !== undefined) {
+        warn(`${DROPPED_REFRESH}: ${dropReason}`);
         void requestRestart(session);
 
         return;
@@ -185,7 +188,7 @@ const parkSession = (session: DevSession): void => {
 };
 
 const registersComponents = (session: DevSession, module: ModuleNode, rejected: ReadonlySet<ModuleNode>): boolean =>
-    module.id !== null && session.registrations.has(module.id) && !rejected.has(module);
+    module.id !== null && module.importers.size > 0 && session.registrations.has(module.id) && !rejected.has(module);
 
 const reachesBoundaries = (walk: RefreshWalk, module: ModuleNode): boolean => {
     if (module.importers.size === 0) {
@@ -856,8 +859,8 @@ const settleUnmount = (session: DevSession, wasRefreshing: boolean): void => {
         return;
     }
 
-    session.deps.log("Application unmounted during Fast Refresh - restarting dev runner...");
-    session.deps.exit(RESTART_EXIT_CODE);
+    session.deps.log("Application unmounted during Fast Refresh");
+    void requestRestart(session);
 };
 
 const handleApplicationShutdown = (session: DevSession): void => {

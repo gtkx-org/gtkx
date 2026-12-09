@@ -150,6 +150,8 @@ These changes restart the app and reset its state. The terminal usually names th
 - an edit to an imported resource, icon or settings schema, a new `?font` import, or an edit to a file a [worker](/guide/workers) loaded
 - removing a module or stylesheet the app loaded
 - an edit that changes a construct-only prop, such as the `strings` of a `GtkStringList`
+- an edit that changes the hook calls of the component that renders the application element, since the remounted application cannot register its ID again in the same process
+- an edit to a module that registers a GObject type with `registerClass`, since a type name can be registered only once per process
 - an edit to `gtkx.config.ts` or a file it loads, an [environment file](/guide/configuration-and-codegen#environment-files), or a GIR file the bindings were generated from
 - a saved PO file or `LINGUAS` ([Internationalization](/guide/internationalization#develop-and-build))
 - a lockfile change from installing or updating dependencies

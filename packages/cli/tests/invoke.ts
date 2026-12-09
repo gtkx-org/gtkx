@@ -3,7 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createMcpServer } from "@gtkx/mcp/server";
 import { runCommand } from "citty";
-import type { ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -83,6 +83,23 @@ const stopWhenTestEnds = (session: ChildProcess): (() => Promise<void>) => {
     return stop;
 };
 
+const startDevSession = (root: string) => {
+    const session = spawn(
+        process.execPath,
+        [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"],
+        {
+            cwd: root,
+            env: Object.fromEntries(
+                Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && name !== "DISPLAY"),
+            ),
+        },
+    );
+    let output = "";
+    session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+    session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+    return { output: () => output, stop: stopWhenTestEnds(session) };
+};
+
 const withMcpClient = async (root: string, run: (client: Client) => Promise<void>) => {
     const socketPath = join(root, "mcp.sock");
     vi.stubEnv("GTKX_MCP_SOCKET_PATH", socketPath);
@@ -132,4 +149,13 @@ const queryWidgets = async (client: Client, query: Record<string, unknown>) => {
     return (JSON.parse(text) as { widgets: { id: string; type: string; name: string | null }[] }).widgets;
 };
 
-export { callTool, invoke, queryWidgets, stopWhenTestEnds, withMcpClient, withSession, writeWidgetApp };
+export {
+    callTool,
+    invoke,
+    queryWidgets,
+    startDevSession,
+    stopWhenTestEnds,
+    withMcpClient,
+    withSession,
+    writeWidgetApp,
+};
