@@ -22,7 +22,7 @@ worker.on("message", setRows);
 
 Only one thread in a process can own GTKX's GLib integration, and in an application that is the main thread. A worker uses Node APIs and posts plain data to the main thread; it cannot import generated GI modules or make GTKX native calls.
 
-For `gtkx build` to emit the worker, its URL must appear directly inside `new Worker(...)` and name the worker through a relative path, either by its source file, `./indexer.ts`, or by the `.js` name that `tsc` would give it, `./indexer.js`.
+For `gtkx build` to emit the worker, its URL must appear directly inside `new Worker(...)` and name the worker through a relative path, either by its source file, `./indexer.ts`, or by the `.js` name that `tsc` would give it, `./indexer.js`. A worker pool that starts its workers from files in its own package, such as piscina, cannot run from the bundle: `gtkx build` emits no such files and fails.
 
 `gtkx dev`, `gtkx build`, Vitest and `gtkx storybook` resolve the worker's URL and its relative imports by the same rule. A file that exists under the name written loads as it is. Otherwise a `.js` name loads the `.ts` file of the same name, or the `.tsx` file when there is no `.ts` file, `.mjs` loads `.mts`, `.cjs` loads `.cts`, and `.jsx` loads `.tsx`.
 
@@ -77,7 +77,7 @@ const child = fork(new URL("./exporter.ts", import.meta.url));
 child.on("message", setProgress);
 ```
 
-`gtkx build` emits the child's entry when the URL appears directly inside `fork(...)`, or inside `fileURLToPath(...)` there, as in `fork(fileURLToPath(new URL("./exporter.ts", import.meta.url)))`. The call may also go through a namespace import, as `childProcess.fork(...)`. The URL names the child through a relative path and resolves by the same rule as a worker's. A URL that is bound to a variable first, or passed to `spawn`, `execFile` or `exec`, stays as written, and `gtkx build` emits no file for it.
+`gtkx build` emits the child's entry when the URL appears directly inside `fork(...)`, or inside `fileURLToPath(...)` there, as in `fork(fileURLToPath(new URL("./exporter.ts", import.meta.url)))`. The call may also go through a namespace import, as `childProcess.fork(...)`. The URL names the child through a relative path and resolves by the same rule as a worker's. A URL that is bound to a variable first, or passed to `spawn`, `execFile` or `exec`, stays as written; `gtkx build` emits no file for it and fails.
 
 During `gtkx dev` and Vitest, Node runs the child's source directly, as it loads a worker's, and a child started with its own `execArgv` must include `process.execArgv` to keep the `.js` names above. `gtkx deploy` installs the child's entry with the rest of the build, and `fork` starts it with the runtime that runs the app.
 

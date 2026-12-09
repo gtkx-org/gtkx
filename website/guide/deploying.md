@@ -117,7 +117,7 @@ gtkx deploy --skip-build
 Keep `dist/gtkx-schemas.json` beside the bundle: it records the build's entry,
 configuration, imported schemas, and dependency notices. Deployment rejects a build of another entry, such as a
 helper built without `--out`, a different production configuration, or an older metadata format; rebuild to update
-it. Changes to the `deploy` block alone do not need a rebuild. Generated bundles contain their JavaScript dependencies; unresolved package imports fail the build.
+it. Changes to the `deploy` block alone do not need a rebuild. Generated bundles contain their JavaScript dependencies. Unresolved package imports fail the build, and so does code that loads a file beside its own module that the build does not emit.
 
 ### Architectures
 

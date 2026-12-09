@@ -6,6 +6,7 @@ import { gtkxBuildManifest } from "./vite-plugins/build-manifest.js";
 import { BUNDLE_FILENAME, ESM_EXTENSION } from "./vite-plugins/esm-extension.js";
 import { gtkxVitePlugins } from "./vite-plugins/index.js";
 import { gtkxNative } from "./vite-plugins/native.js";
+import { gtkxReactDirectives } from "./vite-plugins/react-directives.js";
 import { gtkxSelfContained } from "./vite-plugins/self-contained.js";
 import { gtkxWorker } from "./vite-plugins/worker.js";
 
@@ -65,6 +66,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             gtkxWorker(root),
             gtkxNative(root),
             gtkxBuildManifest(buildManifest, buildConfigIdentity),
+            gtkxReactDirectives(),
             gtkxSelfContained(root),
         ],
         build: {
