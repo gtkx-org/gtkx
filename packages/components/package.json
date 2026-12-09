@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/components",
-    "version": "2.2.1",
+    "version": "2.2.2",
     "description": "GTK collection views, selection controls, and toasts for React.",
     "keywords": [
         "gtkx",

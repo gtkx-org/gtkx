@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/testing",
-    "version": "2.2.1",
+    "version": "2.2.2",
     "description": "Test GTKX apps against real GTK widgets.",
     "keywords": [
         "gtkx",

@@ -1,3 +1,21 @@
+## 2.2.2 (2026-12-09)
+
+### 🩹 Fixes
+
+- `gtkx build` now fails when bundled code loads a file beside its module that the build does not emit, such as a worker pool's script, instead of the built app crashing at run time. ([#1653](https://github.com/gtkx-org/gtkx/pull/1653))
+- An application element that starts while another application in the process holds its ID now throws an error with the code `GTKX_APPLICATION_ID_IN_USE`, instead of GLib printing `Failed to register`. ([#1656](https://github.com/gtkx-org/gtkx/pull/1656))
+- In a workspace, `gtkx build`, `gtkx deploy` and Vitest now fail when a shared package imports a GIR library the app has not declared in `libraries`. ([#1653](https://github.com/gtkx-org/gtkx/pull/1653))
+- `gtkx build` and `gtkx deploy` no longer warn about the `"use client"` and `"use server"` directives of bundled React libraries such as `react-error-boundary`. ([#1653](https://github.com/gtkx-org/gtkx/pull/1653))
+- `gtkx build` now reads the license a bundled package declares in the deprecated `license` object or `licenses` array, and `gtkx deploy` no longer repeats the build's warning about packages without a license. ([#1663](https://github.com/gtkx-org/gtkx/pull/1663))
+- `npm install` without a lockfile no longer deletes `react` and the GTKX packages after codegen, and codegen keeps the `@gtkx/gi` links of a project whose `node_modules` another project reaches through a symlink. ([#1665](https://github.com/gtkx-org/gtkx/pull/1665))
+- A full restart under `gtkx dev` now quits the application first, so effect cleanups run; `gtkx dev` names the signal when the application dies from one, and no longer prints duplicate watch and type registration errors around restarts. ([#1656](https://github.com/gtkx-org/gtkx/pull/1656))
+- The progress and ready handlers of `Gio.File.copyAsync` and `moveAsync` are now typed as `Gio.FileProgressCallback` and `Gio.AsyncReadyCallback`, so TypeScript rejects a handler that expects other arguments. ([#1664](https://github.com/gtkx-org/gtkx/pull/1664))
+- A production build started with `node dist/bundle.mjs` now turns on Node.js's compile cache, as the `gtkx deploy` launcher already did, so later starts skip compiling its JavaScript. ([#1663](https://github.com/gtkx-org/gtkx/pull/1663))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.2.1 (2026-12-09)
 
 ### 🩹 Fixes
