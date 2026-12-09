@@ -60,7 +60,7 @@ Handlers don't report what GTKX writes for you. Writing a prop doesn't call that
 
 Properties the widget changes in reaction still notify. When adding or removing children changes a property, such as the selected page after the selected tab is removed, its `onNotifyX` handler runs once the commit and its layout effects have finished, with the value at that point. It doesn't run when the property ends at the value the commit wrote, the value its prop asks for, or the value it had before the children changed.
 
-An element that a commit adds to a shown window gets its `onRealize` and `onMap`, like any signal that adding it emits, at that point too, so its refs and layout effects are ready, as on the window's first render. A handler that returns a value to GTK, such as `onCreateContext`, still runs at once.
+A widget that a commit adds to a shown window gets its `onRealize` and `onMap`, like any signal that adding it makes it emit, at that point too, so its refs and layout effects are ready, as on the window's first render. A handler that returns a value to GTK, such as `onCreateContext`, still runs at once, and so do the handlers of other objects, such as a list item factory's `onSetup` and `onBind`.
 
 ## Child slots
 

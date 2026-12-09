@@ -22,9 +22,11 @@ import {
     GtkOverlay,
     GtkShortcut,
     GtkShortcutController,
+    GtkSignalListItemFactory,
     GtkSpinButton,
     GtkStack,
     GtkStackPage,
+    GtkStringList,
     GtkSwitch,
     GtkText,
     GtkTextBuffer,
@@ -815,6 +817,38 @@ describe("user event signals", () => {
 
         await waitFor(() => {
             expect(log).toEqual(["layout effect", "realize, ref set", "map, ref set"]);
+        });
+    });
+
+    it("runs a list item factory's setup handler in the commit that adds its list view to a shown window", async () => {
+        const log: string[] = [];
+        const List = () => {
+            useLayoutEffect(() => {
+                log.push("layout effect");
+            }, []);
+
+            return (
+                <GtkListView
+                    model={<GtkNoSelection model={<GtkStringList strings={["One"]} />} />}
+                    factory={
+                        <GtkSignalListItemFactory
+                            onSetup={() => {
+                                log.push("setup");
+                            }}
+                        />
+                    }
+                />
+            );
+        };
+        const { rerender } = await render(<GtkBox />);
+        await rerender(
+            <GtkBox>
+                <List />
+            </GtkBox>,
+        );
+
+        await waitFor(() => {
+            expect(log).toEqual(["setup", "layout effect"]);
         });
     });
 
