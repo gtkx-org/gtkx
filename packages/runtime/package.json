@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/runtime",
-    "version": "2.2.2",
+    "version": "2.3.0",
     "description": "Runtime for generated GTK and GObject Introspection bindings in GTKX.",
     "keywords": [
         "gtkx",

@@ -1,3 +1,28 @@
+## 2.3.0 (2026-12-09)
+
+### 🚀 Features
+
+- Set `sourceMaps: true` in `gtkx.config.ts` to have `gtkx build` write source maps that the built app applies, so its stack traces name lines in the app's sources and its libraries instead of the minified bundle. ([#1674](https://github.com/gtkx-org/gtkx/pull/1674))
+- Every `Gio.ListModel` is now iterable with `for…of` and spread, and the new `useListModelItems(model, itemClass)` hook in `@gtkx/react` returns a model's items as an array and re-renders the component when they change. ([#1657](https://github.com/gtkx-org/gtkx/pull/1657))
+- The new `useTreeListModel` and `useFlattenListModel` hooks turn nested arrays into a GTK tree or sectioned list model, and `useHeaderFactory` renders the section headers of any sectioned model with React. ([#1673](https://github.com/gtkx-org/gtkx/pull/1673))
+- The new `useListModel` and `useItemFactory` hooks turn an array into a GTK list model and render a list view's cells with React. `ListItemFactory` now paints its rows in the first frame, holds less than half the memory per cell, and takes `shouldRecycle`. ([#1658](https://github.com/gtkx-org/gtkx/pull/1658))
+- `GtkCustomFilter` and `GtkCustomSorter` now take their functions as `filterFunc` and `sortFunc` props, and `GtkAnyFilter`, `GtkEveryFilter`, `GtkMultiSorter` and `GListStore` take their filters, sorters and items as children. ([#1668](https://github.com/gtkx-org/gtkx/pull/1668))
+- An element that `createElementComponent` creates from generated props such as `GtkWidgetProps<Gauge>` now takes the properties and signal handlers that `Gauge`'s registration declares, so they no longer need to be typed by hand. ([#1660](https://github.com/gtkx-org/gtkx/pull/1660))
+- `Gio.File.copyAsync`, `Gio.DBusObjectManagerClient.newForBus` and other async methods that took only a callback now return a promise when you leave the callback out; passing the callback is deprecated and will stop working in 3.0. ([#1675](https://github.com/gtkx-org/gtkx/pull/1675))
+
+### 🩹 Fixes
+
+- Modules the React Compiler compiles now build with `declare` class fields, and they keep a class field without a value, such as `tag!: string`, as `tsc` and uncompiled modules do. ([#1672](https://github.com/gtkx-org/gtkx/pull/1672))
+- A widget that a render adds to a shown window now gets `onRealize` and `onMap` after its refs and layout effects are set, as on the window's first render, while handlers that return a value, such as `onCreateContext`, still run at once. ([#1670](https://github.com/gtkx-org/gtkx/pull/1670))
+- When a render changes props and handlers together, signals that writing the props emits, such as a spin button's `output`, now reach that render's handlers instead of the previous ones. ([#1670](https://github.com/gtkx-org/gtkx/pull/1670))
+- A window that React removes now runs its own `onUnmap` and `onUnrealize` handlers while it is destroyed. ([#1670](https://github.com/gtkx-org/gtkx/pull/1670))
+- When React removes a widget that holds the focus, its focus handlers, such as `onNotifyHasFocus` and a focus controller's `onLeave`, no longer run while GTKX moves the focus out of it. ([#1670](https://github.com/gtkx-org/gtkx/pull/1670))
+- Instances of a registered class are now assignable to the interfaces it implements and take their properties when constructed, a class can type its fields with its own registered type, and a library can emit declarations for its element. ([#1660](https://github.com/gtkx-org/gtkx/pull/1660))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.2.2 (2026-12-09)
 
 ### 🩹 Fixes
