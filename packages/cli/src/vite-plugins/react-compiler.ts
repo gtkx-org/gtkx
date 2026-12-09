@@ -109,7 +109,7 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
         configFile: false,
         sourceMaps: true,
         parserOpts: { plugins: hasJsx ? ["jsx"] : [] },
-        presets: isTypescript ? [toolchain.presetTypescript] : [],
+        presets: isTypescript ? [[toolchain.presetTypescript, { allowDeclareFields: true }]] : [],
         plugins: [[toolchain.reactCompiler, { ...options, logger }]],
     });
 

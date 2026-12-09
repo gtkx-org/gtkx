@@ -85,7 +85,7 @@ Declared native properties are passed into construction. Construct-only props mu
 
 ## Properties
 
-Use `declare` for native properties. A JavaScript field initializer would shadow the native accessor. Declare read-only and construct-only fields as `readonly`.
+Use `declare` for native properties. A JavaScript field would shadow the native accessor, even without an initializer, as in `tag!: string`. Declare read-only and construct-only fields as `readonly`.
 
 <span id="overriding-an-inherited-property"></span><span id="inspecting-a-paramspec"></span><span id="binding-properties"></span>[Advanced Subclassing](/guide/subclassing-advanced#overriding-an-inherited-property) covers redeclaring a parent's property, the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) inspecting a ParamSpec, and [Native State](/guide/native-state#binding-properties) binding properties.
 
