@@ -119,6 +119,8 @@ configuration, imported schemas, and dependency notices. Deployment rejects a bu
 helper built without `--out`, a different production configuration, or an older metadata format; rebuild to update
 it. Changes to the `deploy` block alone do not need a rebuild. Generated bundles contain their JavaScript dependencies. Unresolved package imports fail the build, and so does code that loads a file beside its own module that the build does not emit.
 
+`dist/bundle.mjs` turns on Node.js's [compile cache](https://nodejs.org/api/module.html#module-compile-cache) before it loads the app, so later starts skip compiling its JavaScript. It keeps the cache in the system's temporary directory unless `NODE_COMPILE_CACHE` names another, and `NODE_DISABLE_COMPILE_CACHE=1` turns it off.
+
 ### Architectures
 
 Deployment uses the host architecture unless `deploy.architectures` or [`--arch`](/guide/cli#gtkx-deploy) selects `x64`, `arm64`, or both:
