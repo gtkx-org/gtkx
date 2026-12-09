@@ -28,6 +28,7 @@ const OVERRIDES: Record<string, Override[]> = {
             needsBootstrap: true,
         },
         { module: "async-iteration", exports: [], needsBootstrap: true },
+        { module: "list-model", exports: [], needsBootstrap: true, interfaces: { ListModel: "extendListModel" } },
         { module: "settings", exports: ["Settings"], needsBootstrap: true },
     ],
     glib: [

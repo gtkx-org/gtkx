@@ -1,6 +1,6 @@
 /**
  * Renders React elements as GTK widgets: render roots, portals, and hooks for the application, windows,
- * GObject properties, signals and GSettings.
+ * GObject properties, signals, list models and GSettings.
  *
  * @packageDocumentation
  */
@@ -10,6 +10,7 @@ export { createElementComponent } from "./components/element.js";
 export { SettingsProvider, type SettingsProviderProps } from "./components/settings-provider.js";
 export { useApplication } from "./hooks/use-application.js";
 export { useBindSetting } from "./hooks/use-bind-setting.js";
+export { useListModelItems } from "./hooks/use-list-model-items.js";
 export { useParentWindow } from "./hooks/use-parent-window.js";
 export { useProperty } from "./hooks/use-property.js";
 export { useSetting } from "./hooks/use-setting.js";

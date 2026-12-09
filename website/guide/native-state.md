@@ -1,6 +1,6 @@
 ---
 title: "Native State"
-description: "Follow GObject properties and signals from components, bind properties together, and reach the application."
+description: "Follow GObject properties, signals and list models from components, bind properties together, and reach the application."
 ---
 
 # Native State
@@ -53,6 +53,34 @@ export const EntryLength = () => {
     );
 };
 ```
+
+## Following a list model
+
+`useListModelItems(model, itemClass)` returns the items of a `Gio.ListModel` as an array and re-renders when the model changes. The class checks the items and gives them their type:
+
+```tsx [src/components/monitor-list.tsx]
+import * as Gdk from "@gtkx/gi/gdk";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+import { useListModelItems } from "@gtkx/react";
+
+export const MonitorList = ({ display }: { display: Gdk.Display }) => {
+    const monitors = useListModelItems(display.getMonitors(), Gdk.Monitor);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            {monitors.map((monitor) => (
+                <GtkLabel
+                    key={monitor.getConnector()}
+                    label={monitor.getDescription() ?? ""}
+                />
+            ))}
+        </GtkBox>
+    );
+};
+```
+
+Outside a component, every `Gio.ListModel` is iterable: `[...model]` and `for…of` read its items once. The hook copies the whole model on every change, so render a large model through a list view, as [Native models](/guide/components#native-models) shows.
 
 ## Binding properties
 

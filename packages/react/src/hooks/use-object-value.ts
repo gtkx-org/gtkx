@@ -5,12 +5,14 @@ type ObjectValueCache<T extends object, V> = {
     object: T | null;
     signal: string;
     value: V;
+    isStale: boolean;
 };
 
 function useObjectValue<T extends object, V>(
     object: T | null | undefined,
     signal: string,
     read: (object: T | null) => V,
+    isEqual: (previous: V, next: V) => boolean = Object.is,
 ): V {
     const resolved = object ?? null;
     const cacheRef = useRef<ObjectValueCache<T, V> | null>(null);
@@ -21,13 +23,18 @@ function useObjectValue<T extends object, V>(
                 return (): void => undefined;
             }
 
+            const markStale = (): void => {
+                if (cacheRef.current !== null) {
+                    cacheRef.current.isStale = true;
+                }
+            };
             const handler: SignalHandler = () => {
-                cacheRef.current = null;
+                markStale();
                 onStoreChange();
             };
 
             onSignal(resolved, signal, handler);
-            cacheRef.current = null;
+            markStale();
 
             return () => {
                 offSignal(resolved, signal, handler);
@@ -38,13 +45,15 @@ function useObjectValue<T extends object, V>(
 
     const getSnapshot = (): V => {
         const cache = cacheRef.current;
+        const isSameSource = cache !== null && cache.object === resolved && cache.signal === signal;
 
-        if (cache !== null && cache.object === resolved && cache.signal === signal) {
+        if (isSameSource && !cache.isStale) {
             return cache.value;
         }
 
-        const value = read(resolved);
-        cacheRef.current = { object: resolved, signal, value };
+        const next = read(resolved);
+        const value = isSameSource && isEqual(cache.value, next) ? cache.value : next;
+        cacheRef.current = { object: resolved, signal, value, isStale: false };
 
         return value;
     };
