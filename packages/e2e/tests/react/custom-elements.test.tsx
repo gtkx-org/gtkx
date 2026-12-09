@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { BindingFlags, getProperty, ParamFlags, paramSpecString, setProperty } from "@gtkx/gi/gobject";
+import {
+    BindingFlags,
+    getProperty,
+    ParamFlags,
+    paramSpecDouble,
+    paramSpecString,
+    setProperty,
+    TYPE_INT,
+} from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkAdjustment,
@@ -13,10 +21,10 @@ import {
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { defineBehavior, type ElementBehavior, ELEMENTS, type Props } from "@gtkx/react/config";
-import { callParent, registerClass } from "@gtkx/runtime";
+import { callParent, registerClass, withSignals } from "@gtkx/runtime";
 import { render, screen } from "@gtkx/testing";
 import { createRef } from "react";
-import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { assert, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import "@gtkx/jsx/adw";
 
 type TaggedScaleProps = {
@@ -63,6 +71,24 @@ const CaptionedBinElement = createElementComponent<GtkWidgetProps<CaptionedBin> 
     CaptionedBin,
 );
 
+class GaugeBase extends withSignals(Gtk.Widget, { "level-reached": { paramTypes: [TYPE_INT] } }) {
+    declare maximum: number;
+    declare color: string;
+}
+
+const Gauge = registerClass(GaugeBase, {
+    typeName: "GtkxGauge",
+    properties: {
+        maximum: paramSpecDouble("maximum", null, null, 0, 100, 0, ParamFlags.READWRITE),
+        color: paramSpecString("color", null, null, "", ParamFlags.READWRITE),
+    },
+    signals: { "level-cleared": {} },
+});
+
+type Gauge = InstanceType<typeof Gauge>;
+
+const GaugeElement = createElementComponent<GtkWidgetProps<Gauge>>("GtkxGauge", Gauge);
+
 describe("createElementComponent for a type codegen does not cover", () => {
     it("renders a registered subclass with its own props", async () => {
         await render(<TaggedScaleElement name="tagged" tag="mine" />);
@@ -87,6 +113,35 @@ describe("createElementComponent for a type codegen does not cover", () => {
 
         await rerender(<CaptionedBinElement ref={ref} caption="Hourly" />);
         expect(ref.current?.label.getLabel()).toBe("Hourly");
+    });
+
+    it("takes the properties and signals a registered class declares", async () => {
+        const onLevelReached = vi.fn();
+        const onLevelCleared = vi.fn();
+        const ref = createRef<Gauge>();
+        await render(
+            <GaugeElement
+                ref={ref}
+                maximum={10}
+                color="red"
+                onLevelReached={onLevelReached}
+                onLevelCleared={onLevelCleared}
+            />,
+        );
+        const gauge = ref.current;
+        assert(gauge !== null);
+        expect(gauge.maximum).toBe(10);
+        expect(gauge.color).toBe("red");
+
+        gauge.emit("level-reached", 3);
+        gauge.emit("level-cleared");
+        expect(onLevelReached).toHaveBeenCalledWith(3, gauge);
+        expect(onLevelCleared).toHaveBeenCalledWith(gauge);
+    });
+
+    it("rejects a prop that a registered class does not declare", async () => {
+        // @ts-expect-error colour is not a property Gauge declares
+        await expect(render(<GaugeElement colour="red" />)).rejects.toThrow();
     });
 
     it("rejects an element whose GType has not been registered", async () => {
@@ -183,6 +238,12 @@ describe("a registered Gtk.Editable", () => {
         expect(ref.current?.text).toBe("again");
         expect(ref.current?.cursorPosition).toBe(3);
         expect(ref.current?.editable).toBe(false);
+    });
+
+    it("is a Gtk.Editable that takes the interface's properties when constructed", () => {
+        const editable: Gtk.Editable = new AccessorEditable({ text: "typed" });
+
+        expect(editable.text).toBe("typed");
     });
 
     it("rejects a write to a property it reads through a slot it has no setter for", () => {

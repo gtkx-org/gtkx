@@ -25,7 +25,12 @@ import {
     type PropertySpec,
     SET_PROPERTY_VFUNC,
 } from "./properties.js";
-import { descriptorFreePropertySpec, propertyMapOverride, writablePropertyMapOverride } from "./property-brand.js";
+import {
+    declaredPropertyMember,
+    descriptorFreePropertySpec,
+    propertyMapOverride,
+    writablePropertyMapOverride,
+} from "./property-brand.js";
 import {
     getClassStructClass,
     getClassType,
@@ -38,7 +43,13 @@ import {
     wrapHandle,
 } from "./registry.js";
 import { adaptCallback, compileDescriptors } from "./scalar-plan.js";
-import { classSignalMember, naturalSignalMember, signalEmitMapOverride, signalMapOverride } from "./signal-brand.js";
+import {
+    classSignalMember,
+    declaredSignalMember,
+    naturalSignalMember,
+    signalEmitMapOverride,
+    signalMapOverride,
+} from "./signal-brand.js";
 import {
     canonicalSignalName,
     connectClosureSignal,
@@ -83,11 +94,11 @@ type DeclaredSignalBase<TSignals> = (keyof TSignals & string) | Dashed<keyof TSi
 type DeclaredSignalName<TSignals> = DeclaredSignalBase<TSignals> | `${DeclaredSignalBase<TSignals>}::${string}`;
 
 /** Handler map of a registered instance: inherited and interface signals plus declared ones. */
-type RegisteredSignalMap<TSignalSurface, TSignals> = Omit<TSignalSurface, DeclaredSignalName<TSignals>> &
+type RegisteredSignalMap<TSignalSurface, TSignals> = TSignalSurface &
     Record<DeclaredSignalName<TSignals>, (...args: never[]) => unknown>;
 
 /** Emission map of a registered instance: inherited and interface signals plus declared ones. */
-type RegisteredSignalEmitMap<TSignalEmitSurface, TSignals> = Omit<TSignalEmitSurface, DeclaredSignalName<TSignals>> &
+type RegisteredSignalEmitMap<TSignalEmitSurface, TSignals> = TSignalEmitSurface &
     Record<DeclaredSignalName<TSignals>, { args: unknown[]; result: unknown }>;
 
 /** Signal methods added for declared names. */
@@ -110,13 +121,32 @@ type DeclaredSignalMethods<TSignals, TBlockedMembers extends PropertyKey> = Pick
     Exclude<"connect" | "emit" | "off" | "on" | "once", TBlockedMembers>
 >;
 
-/** A registered instance with declared signal methods and property metadata. */
-type RegisteredInstance<
+/** Camel-cased names of the declared properties whose ParamSpecs are descriptor-free. */
+type DescriptorFreePropertyNames<TProperties> = string extends keyof TProperties
+    ? never
+    : {
+          [K in keyof TProperties & string]: TProperties[K] extends { readonly [descriptorFreePropertySpec]: true }
+              ? Camelized<Dashed<K>>
+              : never;
+      }[keyof TProperties & string];
+
+/** The names among `TNames` that `TInstance` does not declare `readonly`, found without resolving their types. */
+type WritableMemberNames<TInstance, TNames extends keyof TInstance> = {
+    [K in TNames]: (<U>() => U extends { [P in keyof Pick<TInstance, K>]: 0 } ? 1 : 2) extends <U>() => U extends {
+        -readonly [P in keyof Pick<TInstance, K>]: 0;
+    }
+        ? 1
+        : 2
+        ? K
+        : never;
+}[TNames];
+
+/** The members {@link RegisteredInstance} adds to an instance of the class passed to {@link registerClass}. */
+type RegisteredMembers<
     TInstance,
     TProperties,
     TSignals,
-    TInterfaces extends readonly Interface<TInstance>[],
-    TRemainingInterfaces extends readonly Interface<TInstance>[] = TInterfaces,
+    TRemainingInterfaces extends readonly Interface<TInstance>[],
     TMemberSurface = object,
     TSignalSurface = TInstance extends { [signalMapOverride]?: infer TResolver }
         ? TResolver extends () => infer TMap
@@ -151,61 +181,24 @@ type RegisteredInstance<
     TLegacySignalMembers extends PropertyKey = "connect" | "disconnect" | "emit" | "off" | "on" | "once",
     TInstalledPropertyCandidate = TInstance & TMemberSurface,
     TRegisteredPropertySurface = Omit<TPropertySurface, InstalledNames<TProperties>> &
-        Pick<
-            TInstalledPropertyCandidate,
-            (string extends keyof TProperties
-                ? never
-                : {
-                      [K in keyof TProperties & string]: TProperties[K] extends {
-                          readonly [descriptorFreePropertySpec]: true;
-                      }
-                          ? Camelized<Dashed<K>>
-                          : never;
-                  }[keyof TProperties & string]) &
-                {
-                    [K in keyof TInstalledPropertyCandidate]-?: Extract<
-                        TInstalledPropertyCandidate[K],
-                        (...args: never[]) => unknown
-                    > extends never
-                        ? K
-                        : never;
-                }[keyof TInstalledPropertyCandidate]
-        >,
+        Pick<TInstalledPropertyCandidate, DescriptorFreePropertyNames<TProperties> & keyof TInstalledPropertyCandidate>,
     TRegisteredWritablePropertySurface = Omit<TWritablePropertySurface, InstalledNames<TProperties>> &
         Pick<
             TInstalledPropertyCandidate,
-            (string extends keyof TProperties
-                ? never
-                : {
-                      [K in keyof TProperties & string]: TProperties[K] extends {
-                          readonly [descriptorFreePropertySpec]: true;
-                      }
-                          ? Camelized<Dashed<K>>
-                          : never;
-                  }[keyof TProperties & string]) &
-                {
-                    [K in keyof TInstalledPropertyCandidate]-?: Extract<
-                        TInstalledPropertyCandidate[K],
-                        (...args: never[]) => unknown
-                    > extends never
-                        ? (<U>(probe: U) => U extends { [P in K]: TInstalledPropertyCandidate[P] } ? 1 : 2) extends <U>(
-                              probe: U,
-                          ) => U extends { -readonly [P in K]: TInstalledPropertyCandidate[P] } ? 1 : 2
-                            ? K
-                            : never
-                        : never;
-                }[keyof TInstalledPropertyCandidate]
+            WritableMemberNames<
+                TInstalledPropertyCandidate,
+                DescriptorFreePropertyNames<TProperties> & keyof TInstalledPropertyCandidate
+            >
         >,
 > = TRemainingInterfaces extends readonly [
     infer TInterface extends Interface<TInstance>,
     ...infer TRest extends readonly Interface<TInstance>[],
 ]
     ? ReturnType<TInterface["__impl__"]> extends infer TInterfaceInstance extends object
-        ? RegisteredInstance<
+        ? RegisteredMembers<
               TInstance,
               TProperties,
               TSignals,
-              TInterfaces,
               TRest,
               TMemberSurface &
                   Omit<
@@ -228,56 +221,10 @@ type RegisteredInstance<
                       ]: K extends keyof TInterfaceInstance ? TInterfaceInstance[K] : never;
                   },
               TInterfaceInstance extends { __signals__?: infer TNextSignalMap }
-                  ? Omit<
-                        TSignalSurface,
-                        keyof {
-                            [
-                                K in keyof NonNullable<TNextSignalMap> as K extends string
-                                    ? Dashed<K extends `${infer TBase}::${string}` ? TBase : K> extends
-                                          | TClassInstanceSignals
-                                          | Dashed<keyof TSignals & string>
-                                        ? never
-                                        : K
-                                    : K
-                            ]: NonNullable<TNextSignalMap>[K];
-                        }
-                    > & {
-                        [
-                            K in keyof NonNullable<TNextSignalMap> as K extends string
-                                ? Dashed<K extends `${infer TBase}::${string}` ? TBase : K> extends
-                                      | TClassInstanceSignals
-                                      | Dashed<keyof TSignals & string>
-                                    ? never
-                                    : K
-                                : K
-                        ]: NonNullable<TNextSignalMap>[K];
-                    }
+                  ? TSignalSurface & NonNullable<TNextSignalMap>
                   : TSignalSurface,
               TInterfaceInstance extends { __signalEmit__?: infer TNextSignalEmitMap }
-                  ? Omit<
-                        TSignalEmitSurface,
-                        keyof {
-                            [
-                                K in keyof NonNullable<TNextSignalEmitMap> as K extends string
-                                    ? Dashed<K extends `${infer TBase}::${string}` ? TBase : K> extends
-                                          | TClassInstanceSignals
-                                          | Dashed<keyof TSignals & string>
-                                        ? never
-                                        : K
-                                    : K
-                            ]: NonNullable<TNextSignalEmitMap>[K];
-                        }
-                    > & {
-                        [
-                            K in keyof NonNullable<TNextSignalEmitMap> as K extends string
-                                ? Dashed<K extends `${infer TBase}::${string}` ? TBase : K> extends
-                                      | TClassInstanceSignals
-                                      | Dashed<keyof TSignals & string>
-                                    ? never
-                                    : K
-                                : K
-                        ]: NonNullable<TNextSignalEmitMap>[K];
-                    }
+                  ? TSignalEmitSurface & NonNullable<TNextSignalEmitMap>
                   : TSignalEmitSurface,
               TPropertySurface & Omit<ReadableProperties<TInterfaceInstance>, keyof TPropertySurface>,
               TWritablePropertySurface & Omit<WritableProperties<TInterfaceInstance>, keyof TWritablePropertySurface>,
@@ -286,8 +233,7 @@ type RegisteredInstance<
               TLegacySignalMembers
           >
         : never
-    : TInstance &
-          TMemberSurface &
+    : TMemberSurface &
           DeclaredSignalMethods<
               TSignals,
               TNaturalInstanceMembers | Extract<keyof TMemberSurface, TLegacySignalMembers>
@@ -297,15 +243,28 @@ type RegisteredInstance<
                   true
               >;
               [classSignalMember]?: Record<TClassInstanceSignals | Dashed<keyof TSignals & string>, true>;
+              [declaredSignalMember]?: Record<Dashed<keyof TSignals & string>, true>;
               [signalMapOverride]?: () => RegisteredSignalMap<TSignalSurface, TSignals>;
               [signalEmitMapOverride]?: () => RegisteredSignalEmitMap<TSignalEmitSurface, TSignals>;
               __signals__?: RegisteredSignalMap<TSignalSurface, TSignals>;
               __signalEmit__?: RegisteredSignalEmitMap<TSignalEmitSurface, TSignals>;
               [propertyMapOverride]?: () => TRegisteredPropertySurface;
               [writablePropertyMapOverride]?: () => TRegisteredWritablePropertySurface;
+              [declaredPropertyMember]?: Record<InstalledNames<TProperties>, true>;
               __properties__: TRegisteredPropertySurface;
               __writableProperties__: TRegisteredWritablePropertySurface;
           };
+
+/**
+ * The instance type of a class that {@link registerClass} returns: the instance type of the class it registered, with
+ * the members of the interfaces it implements and the properties and signals its registration declares.
+ */
+type RegisteredInstance<
+    TInstance,
+    TProperties,
+    TSignals,
+    TInterfaces extends readonly Interface<TInstance>[],
+> = TInstance & RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>;
 
 /** A registered class's construct signature and prototype. */
 type RegisteredConstructor<TClass, TArgs extends unknown[], TInstance> = {
@@ -319,17 +278,31 @@ type RegisteredConstructor<TClass, TArgs extends unknown[], TInstance> = {
 type RegisteredParts<TClass, TArgs extends unknown[], TInstance> = Omit<TClass, "prototype"> &
     RegisteredConstructor<TClass, TArgs, TInstance>;
 
-/** A props bag that also takes a registered class's declared properties. */
-type RegisteredProps<TProps, TInstance, TProperties> = NonNullable<TProps> &
+/** The writable properties of the interfaces in `TInterfaces`. */
+type InterfaceWritableProperties<TInterfaces> = TInterfaces extends readonly [
+    infer TInterface extends Interface<never>,
+    ...infer TRest,
+]
+    ? WritableProperties<ReturnType<TInterface["__impl__"]>> & InterfaceWritableProperties<TRest>
+    : object;
+
+/** A props bag that also takes a registered class's declared properties and its interfaces' writable properties. */
+type RegisteredProps<TProps, TInstance, TProperties, TInterfaces> = NonNullable<TProps> &
+    Partial<Omit<InterfaceWritableProperties<TInterfaces>, keyof NonNullable<TProps>>> &
     Partial<Pick<TInstance, InstalledNames<TProperties> & keyof TInstance>>;
 
-/** Construct arguments of a registered class: a props bag inherited from its parent also takes the declared properties. */
-type RegisteredConstructorArgs<TArgs extends unknown[], TInstance, TProperties> = TArgs extends [props?: infer TProps]
+/**
+ * Construct arguments of a registered class: a props bag inherited from its parent also takes the declared properties
+ * and the properties of the interfaces it implements.
+ */
+type RegisteredConstructorArgs<TArgs extends unknown[], TInstance, TProperties, TInterfaces> = TArgs extends [
+    props?: infer TProps,
+]
     ? unknown extends TProps
         ? TArgs
         : [] extends TArgs
-          ? [props?: RegisteredProps<TProps, TInstance, TProperties>]
-          : [props: RegisteredProps<TProps, TInstance, TProperties>]
+          ? [props?: RegisteredProps<TProps, TInstance, TProperties, TInterfaces>]
+          : [props: RegisteredProps<TProps, TInstance, TProperties, TInterfaces>]
     : TArgs;
 
 /** The registered class with its declared properties and signals. */
@@ -340,7 +313,7 @@ type RegisteredClass<
     TInterfaces extends readonly Interface<TClass["prototype"]>[],
 > = RegisteredParts<
     TClass,
-    RegisteredConstructorArgs<ConstructorParameters<TClass>, InstanceType<TClass>, TProperties>,
+    RegisteredConstructorArgs<ConstructorParameters<TClass>, InstanceType<TClass>, TProperties, TInterfaces>,
     RegisteredInstance<InstanceType<TClass>, TProperties, TSignals, TInterfaces>
 >;
 
@@ -1154,6 +1127,7 @@ export {
     registerClass,
     type RegisterClassOptions,
     type RegisteredClass,
+    type RegisteredInstance,
     type SignalBaseClass,
     type SignalGType,
     type SignalSpec,

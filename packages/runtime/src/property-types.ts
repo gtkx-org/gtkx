@@ -1,4 +1,4 @@
-import type { propertyMapOverride, writablePropertyMapOverride } from "./property-brand.js";
+import type { declaredPropertyMember, propertyMapOverride, writablePropertyMapOverride } from "./property-brand.js";
 
 /** Converts underscores in a property name to canonical dashes. */
 type Dashed<TName extends string> = TName extends `${infer THead}_${infer TTail}` ? Dashed<`${THead}-${TTail}`> : TName;
@@ -32,6 +32,11 @@ type WritableProperties<TInstance> = TInstance extends { [writablePropertyMapOve
       ? AvailableProperties<NonNullable<TMap>>
       : object;
 
+/** Names of the properties that registering `TInstance`'s class or one of its registered ancestors declared. */
+type RegisteredPropertyName<TInstance> = keyof NonNullable<
+    (TInstance & { [declaredPropertyMember]?: unknown })[typeof declaredPropertyMember]
+>;
+
 type PropertyValue<TMap, TName extends string> =
     Camelized<Dashed<TName>> extends keyof TMap ? TMap[Camelized<Dashed<TName>>] : unknown;
 
@@ -62,6 +67,7 @@ export {
     type Dashed,
     type ReadableProperties,
     type ReadablePropertyValue,
+    type RegisteredPropertyName,
     type WritableProperties,
     type WritablePropertyValue,
 };

@@ -6,7 +6,7 @@
         "NativeIdentityKeys",
         "PropertySpec",
         "RegisteredConstructorArgs",
-        "RegisteredInstance",
+        "RegisteredMembers",
         "RegisteredParts",
         "SignalBaseInstance",
         "TrimmedFinish"

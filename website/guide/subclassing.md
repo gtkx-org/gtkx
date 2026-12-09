@@ -64,8 +64,7 @@ Codegen does not emit elements for application-defined classes. Create a compone
 import { GtkAdjustment, type GtkScaleProps } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 
-type TaggedScaleProps = GtkScaleProps<TaggedScale> & { tag?: string };
-const TaggedScaleElement = createElementComponent<TaggedScaleProps>(
+const TaggedScaleElement = createElementComponent<GtkScaleProps<TaggedScale>>(
     "ExampleTaggedScale",
     TaggedScale,
 );
@@ -77,7 +76,7 @@ const TaggedScaleElement = createElementComponent<TaggedScaleProps>(
 />;
 ```
 
-The element inherits its parent type's props, signals and child-placement behavior.
+The element inherits its parent type's props, signals and child-placement behavior, and takes the properties and signals the registration declares.
 
 Declared native properties are passed into construction. Construct-only props must remain unchanged while the element is mounted. Omitting a writable prop on a later render restores its ParamSpec default. <span id="initialization-order"></span>Other element props are set only after `vfuncConstructed` returns, so reading them there returns their defaults; see [Construction](/guide/subclassing-advanced#construction).
 
@@ -112,7 +111,7 @@ class CounterBase extends withSignals(GObject.Object, {
 const Counter = registerClass(CounterBase, { typeName: "ExampleCounter" });
 ```
 
-`registerClass` installs these signals on the new type. Its `signals` option declares signals too, typed on the returned class rather than inside the class body. Custom JSX components should include their signal handler props in their prop type.
+`registerClass` installs these signals on the new type. Its `signals` option declares signals too, typed on the returned class rather than inside the class body.
 
 Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications) for handler props and the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for signal options.
 

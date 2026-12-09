@@ -78,6 +78,7 @@ export type {
     Dashed,
     ReadableProperties,
     ReadablePropertyValue,
+    RegisteredPropertyName,
     WritableProperties,
     WritablePropertyValue,
 } from "./property-types.js";
@@ -110,6 +111,7 @@ export {
     emitSignal,
     installSignalDispatch,
     signalReturnsValue,
+    type RegisteredSignalName,
     type SignalEmitArguments,
     type SignalEmitName,
     type SignalEmitResult,

@@ -29,6 +29,7 @@ import {
 import { readPointerField } from "./field.js";
 import { LIB } from "./library.js";
 import { getClassType, getHandle, getInstanceType } from "./registry.js";
+import type { declaredSignalMember } from "./signal-brand.js";
 import { packTupleResult } from "./tuple.js";
 import { TYPE_INVALID, TYPE_NONE, type TypedClass, typeInterfaces, typeName, typeParent } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
@@ -77,6 +78,11 @@ type SignalBaseName<K extends string> = K extends `${infer TBase}::${string}` ? 
 type SignalHandlerFor<T, K extends string> = K extends UndeclaredName
     ? SignalHandler
     : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
+/** Canonical names of the signals that registering `T`'s class or one of its registered ancestors declared. */
+type RegisteredSignalName<T> = keyof NonNullable<
+    (T & { [declaredSignalMember]?: unknown })[typeof declaredSignalMember]
+> &
+    string;
 type SignalEmitMap<T> = NonNullable<(T & { __signalEmit__?: unknown })["__signalEmit__"]>;
 type DeclaredSignalEmitName<T> = keyof SignalEmitMap<T> & string;
 /** A signal `T` declares an emission for, or one marked with `undeclared`. */
@@ -797,6 +803,7 @@ export {
     hasSignalListener,
     installSignalDispatch,
     overrideSignalClassClosure,
+    type RegisteredSignalName,
     signalConnect,
     signalEmit,
     signalReturnsValue,
