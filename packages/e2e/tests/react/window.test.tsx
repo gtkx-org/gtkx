@@ -422,6 +422,27 @@ describe("render - Window", () => {
             });
         });
 
+        it("runs a removed window's unmap and unrealize handlers", async () => {
+            const log: string[] = [];
+            const record = (signal: string) => () => {
+                log.push(signal);
+            };
+            const Info = ({ isOpen }: { isOpen: boolean }) => (
+                <GtkWindow title="Main">
+                    {isOpen && <GtkWindow title="Info" onUnmap={record("unmap")} onUnrealize={record("unrealize")} />}
+                </GtkWindow>
+            );
+
+            const { rerender } = await render(<Info isOpen />, { container: rootElement });
+            await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Info" });
+            log.length = 0;
+            await rerender(<Info isOpen={false} />);
+
+            await waitFor(() => {
+                expect(log).toEqual(["unmap", "unrealize"]);
+            });
+        });
+
         it("destroys a window with a titlebar on unmount without showing it again", async () => {
             const Info = ({ isOpen }: { isOpen: boolean }) => (
                 <GtkWindow title="Main">{isOpen && <GtkWindow title="Info" titlebar={<GtkHeaderBar />} />}</GtkWindow>

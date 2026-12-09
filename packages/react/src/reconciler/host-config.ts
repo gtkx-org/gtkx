@@ -309,13 +309,15 @@ const isRunningApplication = (object: GObject.Object): boolean =>
  * Destroys a removed window once the commit has removed its content, so that content leaves a realized window:
  * libadwaita renders the thumbnail of a closing tab page with the window's renderer, which a destroyed window no
  * longer has. GTK keeps a window until it is destroyed, so this is how a window leaves the tree; hiding it, as an
- * `Activity` boundary does, keeps it.
+ * `Activity` boundary does, keeps it. The window's handlers, held by `target`, are disconnected afterwards, so its own
+ * `onUnmap` and `onUnrealize` run.
  */
-const destroyWindow = (window: Gtk.Window): void => {
+const destroyWindow = (window: Gtk.Window, target: SignalTarget): void => {
     queueMicrotask(() => {
         applyMutation(() => {
             window.destroy();
         });
+        disconnectAllHandlers(target);
     });
 };
 
@@ -337,10 +339,6 @@ const detachElement = (instance: ElementNode): void => {
     if (instance.object instanceof Gtk.Widget) {
         releaseCssClasses(instance.object, instance);
         releaseStyle(instance.object);
-    }
-
-    if (instance.object instanceof Gtk.Window) {
-        destroyWindow(instance.object);
     }
 };
 
@@ -370,7 +368,7 @@ const removedTargets = (node: AnyNode): SignalTarget[] => {
 /**
  * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements do not
  * hear GTKX move the focus out of them, stay connected while GTK unparents their widgets, so `onUnmap` and
- * `onUnrealize` run, and are disconnected afterwards.
+ * `onUnrealize` run, and are disconnected afterwards, or for a window once it is destroyed.
  */
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
     const removed = removedTargets(child);
@@ -381,7 +379,11 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
     detach();
 
     for (const target of removed) {
-        disconnectAllHandlers(target, isRunningApplication(target.object));
+        if (target.object instanceof Gtk.Window) {
+            destroyWindow(target.object, target);
+        } else {
+            disconnectAllHandlers(target, isRunningApplication(target.object));
+        }
     }
 };
 
