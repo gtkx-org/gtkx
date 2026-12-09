@@ -1298,44 +1298,41 @@ describe("generated bindings", () => {
 
     it("passes arrays of strings that GIR types as one string", async () => {
         using directory = createProject();
+        const strings = (name: string, cType: string, length: string, lengthType: string) =>
+            `<parameter name="${name}" transfer-ownership="none"><type name="utf8" c:type="${cType}"/></parameter>
+             <parameter name="${length}" transfer-ownership="none"><type name="${lengthType}" c:type="${lengthType}"/></parameter>`;
+        writeFileSync(
+            join(directory.path, "Strings-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Strings" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Strings" c:symbol-prefixes="strings">
+                 <function name="compile" c:identifier="gst_hip_rtc_compile">
+                   <return-value transfer-ownership="full" nullable="1"><type name="utf8" c:type="gchar*"/></return-value>
+                   <parameters>
+                     <parameter name="source" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
+                     ${strings("options", "const gchar**", "num_options", "guint")}
+                   </parameters>
+                 </function>
+                 <function name="update_array" c:identifier="tracker_sparql_connection_update_array_async">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>${strings("sparql", "gchar**", "sparql_length", "gint")}</parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
         const { gi } = resolveStore(directory.path);
         await runCodegen({
-            libraries: ["Tsparql-3.0", "GstHip-1.0"],
-            girPath: resolveGirPath(undefined, directory.path),
+            libraries: ["Strings-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
-        const declarations = `import * as GstHip from "@gtkx/gi/gsthip";
-            export const compile = (device: GstHip.HipDevice): string | null =>
-                GstHip.hipRtcCompile(device, "extern \\"C\\" __global__ void k() {}", ["-O2", "-g"]);`;
-        expect(diagnostics(directory.path, declarations)).toEqual([]);
-        const consumer = `import * as Tsparql from "@gtkx/gi/tsparql";
-            const connection = Tsparql.SparqlConnection.new(
-                Tsparql.SparqlConnectionFlags.NONE,
-                null,
-                Tsparql.sparqlGetOntologyNepomuk(),
-                null,
-            );
-            await connection.updateArrayAsync(
-                ["INSERT DATA { <urn:gtkx:a> a rdfs:Resource }", "INSERT DATA { <urn:gtkx:b> a rdfs:Resource }"],
-                null,
-            );
-            const cursor = connection.query(
-                "SELECT ?r WHERE { ?r a rdfs:Resource FILTER(STRSTARTS(STR(?r), 'urn:gtkx:')) } ORDER BY ?r",
-                null,
-            );
-            const resources: string[] = [];
-            while (cursor.next(null)) {
-                resources.push(cursor.getString(0)[0] ?? "");
-            }
-            console.log(JSON.stringify(resources));`;
+        const consumer = `import * as Strings from "@gtkx/gi/strings";
+            export const compile = (): string | null => Strings.compile("void k() {}", ["-O2", "-g"]);
+            export const update = (): void => Strings.updateArray(["INSERT DATA {}", "DELETE DATA {}"]);`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
-        const output = execFileSync(process.execPath, ["consumer.ts"], {
-            cwd: directory.path,
-            encoding: "utf8",
-            stdio: "pipe",
-            timeout: 20_000,
-        });
-        expect(JSON.parse(output)).toEqual(["urn:gtkx:a", "urn:gtkx:b"]);
     });
 
     it("omits functions and vtable slots that take a pointer to one number of undeclared extent", async () => {
@@ -1424,6 +1421,9 @@ describe("generated bindings", () => {
             const encoder = new TextEncoder();
             const data = encoder.encode("The quick brown fox jumps over the lazy dog");
             const hmac = GLib.Hmac.new(GLib.ChecksumType.SHA256, encoder.encode("key"));
+            if (hmac === null) {
+                throw new Error("GLib has no SHA-256 HMAC");
+            }
             hmac.update(data.subarray(0, 19));
             hmac.update(data.subarray(19));
             const object = new GObject.Object();

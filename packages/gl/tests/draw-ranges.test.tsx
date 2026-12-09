@@ -325,7 +325,8 @@ describe("buffer changes", () => {
 
 describe("draw forms", () => {
     it("passes a draw of each form within its buffers", async () => {
-        const outcomes = await inGlContext(() => {
+        const { outcomes, hasCountForms } = await inGlContext(() => {
+            const hasCountForms = Number.parseFloat(gl.getString(gl.VERSION)) >= 4.6;
             const program = link(
                 compile(gl.VERTEX_SHADER, VERTEX_SOURCE),
                 compile(gl.FRAGMENT_SHADER, FRAGMENT_SOURCE),
@@ -336,7 +337,16 @@ describe("draw forms", () => {
             attribute(1, 2, 1);
             elements([0, 1, 2, 3]);
             commandBuffer(gl.DRAW_INDIRECT_BUFFER, [3, 2, 0, 0, 3, 1, 1, 0, 1]);
-            commandBuffer(gl.PARAMETER_BUFFER, [1]);
+            const countForms: Record<string, () => void> = {
+                multiDrawArraysIndirectCount: () => gl.multiDrawArraysIndirectCount(gl.POINTS, 0, 0, 1, 0),
+                multiDrawElementsIndirectCount: () =>
+                    gl.multiDrawElementsIndirectCount(gl.POINTS, gl.UNSIGNED_SHORT, 16, 0, 1, 0),
+            };
+
+            if (hasCountForms) {
+                commandBuffer(gl.PARAMETER_BUFFER, [1]);
+            }
+
             const forms: Record<string, () => void> = {
                 drawArrays: () => gl.drawArrays(gl.POINTS, 0, 4),
                 drawArraysInstanced: () => gl.drawArraysInstanced(gl.POINTS, 0, 4, 2),
@@ -359,23 +369,24 @@ describe("draw forms", () => {
                     gl.multiDrawElementsBaseVertex(gl.POINTS, [3, 2], gl.UNSIGNED_SHORT, [0, 4], 2, [1, 0]),
                 drawArraysIndirect: () => gl.drawArraysIndirect(gl.POINTS, 0),
                 multiDrawArraysIndirect: () => gl.multiDrawArraysIndirect(gl.POINTS, 0, 1, 0),
-                multiDrawArraysIndirectCount: () => gl.multiDrawArraysIndirectCount(gl.POINTS, 0, 0, 1, 0),
                 drawElementsIndirect: () => gl.drawElementsIndirect(gl.POINTS, gl.UNSIGNED_SHORT, 16),
                 multiDrawElementsIndirect: () => gl.multiDrawElementsIndirect(gl.POINTS, gl.UNSIGNED_SHORT, 16, 1, 0),
-                multiDrawElementsIndirectCount: () =>
-                    gl.multiDrawElementsIndirectCount(gl.POINTS, gl.UNSIGNED_SHORT, 16, 0, 1, 0),
+                ...(hasCountForms ? countForms : {}),
             };
 
-            return Object.fromEntries(
-                Object.entries(forms).map(([name, draw]) => [name, [errorFrom(draw), gl.getError()]]),
-            );
+            return {
+                hasCountForms,
+                outcomes: Object.fromEntries(
+                    Object.entries(forms).map(([name, draw]) => [name, [errorFrom(draw), gl.getError()]]),
+                ),
+            };
         });
 
         for (const outcome of Object.values(outcomes)) {
             expect(outcome).toEqual([undefined, gl.NO_ERROR]);
         }
 
-        expect(Object.keys(outcomes)).toHaveLength(20);
+        expect(Object.keys(outcomes)).toHaveLength(hasCountForms ? 20 : 18);
     });
 
     it("omits the draws that take their vertex count from a transform feedback object", () => {
