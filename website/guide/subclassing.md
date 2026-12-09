@@ -218,4 +218,8 @@ The `Impl` type checks signatures; it does not establish that every required nat
 
 Registration adds the interface's public members to instances. Inside the class, declare any added member you call, such as `declare itemsChanged: Gio.ListModel["itemsChanged"];`. Use a base class whose native state agrees with the implementation you provide.
 
+To connect to or emit the interface's own signals inside the class, declare its signal maps, `__signals__` for `connect` and `on` and `__signalEmit__` for `emit`:
+
+<<< @/figures/guide/subclassing-network-monitor.ts [src/offline-monitor.ts]
+
 <span id="class-level-setup"></span><span id="slots-with-no-generated-member"></span><span id="delegating-gtk-editable"></span><span id="reporting-a-vfunc-error"></span><span id="adding-actions"></span><span id="gtkbuilder-and-ui-files"></span>[Advanced Subclassing](/guide/subclassing-advanced) covers class-level setup, slots with no generated member, delegating `Gtk.Editable`, reporting vfunc errors and `.ui` files, and [Actions in a registered class](/guide/actions#actions-in-a-registered-class) covers action groups.

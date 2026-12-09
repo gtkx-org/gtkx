@@ -371,7 +371,11 @@ type RegisterClassOptions<
      * exception propagates after the static GType has already been registered and cannot be undone.
      */
     classInit?(typeStruct: object): void;
-    /** Interfaces implemented through matching `vfunc` methods. */
+    /**
+     * Interfaces implemented through matching `vfunc` methods. To connect to or emit an interface's own signals
+     * inside the class body, declare its signal maps there, as in `declare __signals__?: Gio.NetworkMonitorSignals;`
+     * and `declare __signalEmit__?: Gio.NetworkMonitorSignalEmit;`.
+     */
     implements?: TInterfaces;
     /**
      * ParamSpecs keyed by their JavaScript property names. Keys and ParamSpec names must canonicalize

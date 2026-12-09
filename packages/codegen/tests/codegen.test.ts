@@ -375,6 +375,10 @@ describe("generated bindings", () => {
                 File,
                 ListModel,
                 type ListModelImpl,
+                NetworkMonitor,
+                type NetworkMonitorImpl,
+                type NetworkMonitorSignalEmit,
+                type NetworkMonitorSignals,
                 SimpleActionGroup,
                 type Socket,
                 type SocketAddress,
@@ -417,6 +421,18 @@ describe("generated bindings", () => {
             const action: Action = new Toggle();
             new SimpleActionGroup().addAction(new Toggle());
             action.connect("notify::enabled", (pspec) => pspec.getName());
+            class MonitorBase extends GObject implements NetworkMonitorImpl {
+                declare __signals__?: NetworkMonitorSignals;
+                declare __signalEmit__?: NetworkMonitorSignalEmit;
+                vfuncCanReach(): boolean { return false; }
+                disconnectNetwork(): void {
+                    this.connect("network-changed", (isAvailable: boolean) => !isAvailable);
+                    this.emit("network-changed", false);
+                    // @ts-expect-error network-changed carries a boolean
+                    this.emit("network-changed", "offline");
+                }
+            }
+            registerClass(MonitorBase, { typeName: "ConsumerMonitor", implements: [NetworkMonitor] });
             class TreeNodeBase extends GObject {
                 parentNode: TreeNode | null = null;
                 declare owner: TreeNode | null;
