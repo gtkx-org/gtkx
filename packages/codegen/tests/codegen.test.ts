@@ -158,52 +158,68 @@ const addressDescriptors = (giStoreDir: string): string[] =>
         return found;
     });
 
-const lengthCheckedSymbols = (giStoreDir: string): string[] =>
+const boundSymbols = (text: string): Map<string, string> =>
+    new Map(
+        text
+            .matchAll(/const (\$\w+) = \/\* @__PURE__ \*\/ t\.fn\("[^"]*", "(\w+)"/g)
+            .flatMap(([, name, symbol]) =>
+                name === undefined || symbol === undefined ? [] : [[name, symbol] as const],
+            ),
+    );
+
+const lengthPassingSymbols = (giStoreDir: string): string[] =>
     ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
         const text = readFileSync(file, "utf8");
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true);
-        const symbols = new Map(
-            text
-                .matchAll(/const (\$\w+) = \/\* @__PURE__ \*\/ t\.fn\("[^"]*", "(\w+)"/g)
-                .map(([, name, symbol]) => [name, symbol]),
-        );
-        const checked: string[] = [];
+        const symbols = boundSymbols(text);
+        const passing: string[] = [];
         const visit = (node: ts.Node): void => {
-            const [guard, call] =
-                ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node) ? (node.body?.statements ?? []) : [];
-            if (
-                guard !== undefined &&
-                ts.isIfStatement(guard) &&
-                /^\{\s*throw new RangeError\(/.test(guard.thenStatement.getText())
-            ) {
-                checked.push(...(call?.getText().match(/\$\w+/g) ?? []).flatMap((name) => symbols.get(name) ?? []));
+            if (ts.isCallExpression(node)) {
+                const symbol = [node.expression, ...node.arguments].flatMap((part) =>
+                    ts.isIdentifier(part) ? (symbols.get(part.text) ?? []) : [],
+                )[0];
+                if (symbol !== undefined && node.arguments.some((argument) => /\.length\b/.test(argument.getText()))) {
+                    passing.push(symbol);
+                }
             }
             ts.forEachChild(node, visit);
         };
         visit(source);
-        return checked;
+        return passing;
     });
 
-const lengthCheckedEmissions = (giStoreDir: string): string[] =>
+const valuelessEmissionArguments = (giStoreDir: string): string[] =>
     ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
         const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
-        const checked: string[] = [];
+        const valueless: string[] = [];
         const visit = (node: ts.Node): void => {
-            const [block] = ts.isCaseClause(node) ? node.statements : [];
-            const [guard, emission] = block !== undefined && ts.isBlock(block) ? block.statements : [];
-            if (
-                ts.isCaseClause(node) &&
-                guard !== undefined &&
-                ts.isIfStatement(guard) &&
-                /^\{\s*throw new RangeError\(/.test(guard.thenStatement.getText()) &&
-                emission?.getText().startsWith("return emitSignal(") === true
-            ) {
-                checked.push(node.expression.getText());
+            const emission = ts.isCaseClause(node)
+                ? node.statements
+                      .flatMap((statement) => (ts.isBlock(statement) ? [...statement.statements] : [statement]))
+                      .flatMap((statement) =>
+                          ts.isReturnStatement(statement) &&
+                          statement.expression !== undefined &&
+                          ts.isCallExpression(statement.expression) &&
+                          statement.expression.expression.getText() === "emitSignal"
+                              ? [statement.expression]
+                              : [],
+                      )[0]
+                : undefined;
+            const args = emission?.arguments[2];
+            if (ts.isCaseClause(node) && args !== undefined && ts.isArrayLiteralExpression(args)) {
+                for (const [index, element] of args.elements.entries()) {
+                    if (
+                        ts.isObjectLiteralExpression(element) &&
+                        !element.properties.some((property) => property.name?.getText() === "value")
+                    ) {
+                        valueless.push(`${node.expression.getText()}:${String(index)}`);
+                    }
+                }
             }
             ts.forEachChild(node, visit);
         };
         visit(source);
-        return checked;
+        return valueless;
     });
 
 const unboundGir = (attributes: string) => `<?xml version="1.0"?>
@@ -928,6 +944,514 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `readAllAsync`");
     });
 
+    it("omits functions that keep reading a borrowed buffer after they return", async () => {
+        using directory = createProject();
+        const libraries = ["Gio-2.0", "GdkPixbuf-2.0", "Gst-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import { TlsPassword, TlsPasswordFlags } from "@gtkx/gi/gio";
+            import { Pixbuf } from "@gtkx/gi/gdkpixbuf";
+            import { Bytes, Variant, VariantType } from "@gtkx/gi/glib";
+            import { Buffer, Memory } from "@gtkx/gi/gst";
+            const password = TlsPassword.new(TlsPasswordFlags.NONE, "GTKX");
+            // @ts-expect-error the variant keeps the array until its destroy notify runs
+            void Variant.newFromData;
+            // @ts-expect-error the password keeps the array until its destroy notify runs
+            void password.setValueFull;
+            // @ts-expect-error the pixbuf can keep pointing into the array
+            void Pixbuf.newFromInline;
+            // @ts-expect-error the buffer keeps the array until its destroy notify runs
+            void Buffer.newWrappedFull;
+            // @ts-expect-error the memory keeps the array until its destroy notify runs
+            void Memory.newWrapped;
+            const data = new Uint8Array([1, 2, 3]);
+            const variant = Variant.newFromBytes(new VariantType("ay"), Bytes.new(data), true);
+            password.setValue(data);
+            data.fill(9);
+            console.log(JSON.stringify({
+                newFromData: "newFromData" in Variant,
+                setValueFull: "setValueFull" in password,
+                newFromInline: "newFromInline" in Pixbuf,
+                newWrappedFull: "newWrappedFull" in Buffer,
+                newWrapped: "newWrapped" in Memory,
+                variant: Array.from(variant.getDataAsBytes().getData() ?? []),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            newFromData: false,
+            setValueFull: false,
+            newFromInline: false,
+            newWrappedFull: false,
+            newWrapped: false,
+            variant: [1, 2, 3],
+        });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (symbol: string) => {
+            const result = reference.lookup(symbol);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        expect(page("GLib.Variant")).toContain("### `newFromBytes`");
+        expect(page("GLib.Variant")).not.toContain("### `newFromData`");
+        expect(page("Gio.TlsPassword")).toContain("### `setValue`");
+        expect(page("Gio.TlsPassword")).not.toContain("### `setValueFull`");
+        expect(page("GdkPixbuf.Pixbuf")).toContain("### `newFromBytes`");
+        expect(page("GdkPixbuf.Pixbuf")).not.toContain("### `newFromInline`");
+        expect(page("Gst.Buffer")).toContain("### `newWrapped`");
+        expect(page("Gst.Buffer")).not.toContain("### `newWrappedFull`");
+        expect(page("Gst.Memory")).toContain("### `isType`");
+        expect(page("Gst.Memory")).not.toContain("### `newWrapped`");
+    });
+
+    it("omits functions that keep a borrowed string after they return", async () => {
+        using directory = createProject();
+        const libraries = ["Gio-2.0", "Pango-1.0", "Gst-1.0", "Soup-3.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as Gst from "@gtkx/gi/gst";
+            import * as Pango from "@gtkx/gi/pango";
+            import * as Soup from "@gtkx/gi/soup";
+            const name = "gtkx-borrowed-string";
+            const source = GLib.idleSourceNew();
+            const task = Gio.Task.new(null, null, null);
+            const value = new GObject.Value();
+            value.init(GObject.TYPE_STRING);
+            const description = Pango.FontDescription.new();
+            const structure = Gst.Structure.newEmpty("initial");
+            const id = Gst.IdStr.new();
+            // @ts-expect-error the quark table keeps the string
+            void GLib.quarkFromStaticString;
+            // @ts-expect-error the quark table keeps the string
+            void GLib.internStaticString;
+            // @ts-expect-error the quark table keeps the string
+            void GLib.errorDomainRegisterStatic;
+            // @ts-expect-error the source keeps the string
+            void source.setStaticName;
+            // @ts-expect-error the iterator keeps the strings
+            void GLib.UriParamsIter.prototype.init;
+            // @ts-expect-error the task keeps the string
+            void task.setStaticName;
+            // @ts-expect-error the value keeps the string
+            void value.setStaticString;
+            // @ts-expect-error the value keeps the string
+            void value.setInternedString;
+            // @ts-expect-error the parameter specification keeps its strings
+            void GObject.ParamFlags.STATIC_NAME;
+            // @ts-expect-error the parameter specification keeps its strings
+            void GObject.ParamFlags.STATIC_NICK;
+            // @ts-expect-error the parameter specification keeps its strings
+            void GObject.ParamFlags.STATIC_BLURB;
+            // @ts-expect-error the parameter specification keeps its strings
+            void GObject.PARAM_STATIC_STRINGS;
+            // @ts-expect-error the description keeps the string
+            void description.setFamilyStatic;
+            // @ts-expect-error the description keeps the string
+            void description.setFeaturesStatic;
+            // @ts-expect-error the description keeps the string
+            void description.setVariationsStatic;
+            // @ts-expect-error the iterator keeps the text
+            void Pango.ScriptIter.new;
+            // @ts-expect-error the structure keeps the string
+            void Gst.Structure.newStaticStrEmpty;
+            // @ts-expect-error the structure keeps the string
+            void structure.setNameStaticStr;
+            // @ts-expect-error the caps keep the string
+            void Gst.Caps.newStaticStrEmptySimple;
+            // @ts-expect-error the features keep the string
+            void Gst.CapsFeatures.newSingleStaticStr;
+            // @ts-expect-error the identifier keeps the string
+            void id.setStaticStr;
+            // @ts-expect-error the element class keeps the strings
+            void Gst.ElementClass.prototype.setStaticMetadata;
+            // @ts-expect-error the event keeps the name
+            void Gst.Event.newSinkMessage;
+            // @ts-expect-error the message can keep or free the buffer
+            void Soup.ServerMessage.prototype.setResponse;
+            const quark = GLib.quarkFromString(name);
+            source.setName(name);
+            task.setName(name);
+            value.setString(name);
+            description.setFamily(name);
+            structure.setName(name);
+            id.set(name);
+            const spec = GObject.paramSpecString(name, name, null, null, GObject.ParamFlags.READWRITE);
+            let staticNickRejected = false;
+            try {
+                GObject.paramSpecString(name, name, null, null, GObject.ParamFlags.READWRITE | 0x40);
+            } catch {
+                staticNickRejected = true;
+            }
+            console.log(JSON.stringify({
+                removed: [
+                    "quarkFromStaticString" in GLib,
+                    "internStaticString" in GLib,
+                    "errorDomainRegisterStatic" in GLib,
+                    "setStaticName" in source,
+                    "init" in GLib.UriParamsIter.prototype,
+                    "setStaticName" in task,
+                    "setStaticString" in value,
+                    "setInternedString" in value,
+                    "STATIC_NAME" in GObject.ParamFlags,
+                    "STATIC_NICK" in GObject.ParamFlags,
+                    "STATIC_BLURB" in GObject.ParamFlags,
+                    "PRIVATE" in GObject.ParamFlags,
+                    "PARAM_STATIC_STRINGS" in GObject,
+                    "setFamilyStatic" in description,
+                    "setFeaturesStatic" in description,
+                    "setVariationsStatic" in description,
+                    "new" in Pango.ScriptIter,
+                    "newStaticStrEmpty" in Gst.Structure,
+                    "setNameStaticStr" in structure,
+                    "setValueStaticStr" in structure,
+                    "takeValueStaticStr" in structure,
+                    "newStaticStrEmptySimple" in Gst.Caps,
+                    "setValueStaticStr" in Gst.Caps.prototype,
+                    "newSingleStaticStr" in Gst.CapsFeatures,
+                    "addStaticStr" in Gst.CapsFeatures.prototype,
+                    "setStaticStr" in id,
+                    "setStaticStrWithLen" in id,
+                    "setStaticMetadata" in Gst.ElementClass.prototype,
+                    "addStaticMetadata" in Gst.ElementClass.prototype,
+                    "setStaticMetadata" in Gst.DeviceProviderClass.prototype,
+                    "addStaticMetadata" in Gst.DeviceProviderClass.prototype,
+                    "setResponse" in Soup.ServerMessage.prototype,
+                    "newSinkMessage" in Gst.Event,
+                ].filter(Boolean).length,
+                copies: [
+                    GLib.quarkToString(quark),
+                    GLib.internString(name),
+                    source.getName(),
+                    task.getName(),
+                    value.getString(),
+                    description.getFamily(),
+                    structure.getName(),
+                    Gst.Structure.newEmpty(name).getName(),
+                    Gst.Caps.newEmptySimple(name).toString(),
+                    Gst.CapsFeatures.newSingle("gtkx:BorrowedString").getNth(0),
+                    id.asStr(),
+                    Gst.Event.newCustom(Gst.EventType.SINK_MESSAGE, Gst.Structure.newEmpty(name)).getStructure()?.getName(),
+                    spec.getName(),
+                    spec.getNick(),
+                ],
+                staticNickRejected,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            removed: 0,
+            copies: [
+                ...Array.from({ length: 9 }, () => "gtkx-borrowed-string"),
+                "gtkx:BorrowedString",
+                ...Array.from({ length: 4 }, () => "gtkx-borrowed-string"),
+            ],
+            staticNickRejected: true,
+        });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (symbol: string) => {
+            const result = reference.lookup(symbol);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        expect(page("GLib.Source")).toContain("### `setName`");
+        expect(page("GLib.Source")).not.toContain("### `setStaticName`");
+        expect(page("GObject.Value")).toContain("### `setString`");
+        expect(page("GObject.Value")).not.toContain("### `setStaticString`");
+        expect(page("Pango.FontDescription")).toContain("### `setFamily`");
+        expect(page("Pango.FontDescription")).not.toContain("### `setFamilyStatic`");
+        expect(page("Gst.Structure")).toContain("### `newEmpty`");
+        expect(page("Gst.Structure")).not.toContain("### `newStaticStrEmpty`");
+        expect(page("Gst.Event")).toContain("### `newCustom`");
+        expect(page("Gst.Event")).not.toContain("### `newSinkMessage`");
+        expect(page("Soup.ServerMessage")).toContain("### `setStatus`");
+        expect(page("Soup.ServerMessage")).not.toContain("### `setResponse`");
+    });
+
+    it("omits functions that read a string past the copy they receive and binds the safe alternatives", async () => {
+        using directory = createProject();
+        const libraries = ["PangoCairo-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as Pango from "@gtkx/gi/pango";
+            import * as PangoCairo from "@gtkx/gi/pangocairo";
+            // @ts-expect-error C writes one attribute per character whatever the count says
+            void Pango.defaultBreak;
+            // @ts-expect-error C writes one attribute per character whatever the count says
+            void Pango.break_;
+            // @ts-expect-error C writes one attribute per character whatever the count says
+            void Pango.tailorBreak;
+            // @ts-expect-error C writes one attribute per character whatever the count says
+            void Pango.attrBreak;
+            // @ts-expect-error C writes one attribute per character whatever the count says
+            void Pango.getLogAttrs;
+            // @ts-expect-error C reads the item text inside a separate copy of the paragraph
+            void Pango.shapeFull;
+            // @ts-expect-error C reads the item text inside a separate copy of the paragraph
+            void Pango.shapeWithFlags;
+            // @ts-expect-error C reads the text at offsets the item holds
+            void Pango.shapeItem;
+            // @ts-expect-error C reads the text at offsets the item holds
+            void Pango.GlyphItem.prototype.split;
+            // @ts-expect-error C reads the text at offsets the item holds
+            void Pango.GlyphItem.prototype.applyAttrs;
+            // @ts-expect-error C reads the text at offsets the item holds
+            void Pango.GlyphItem.prototype.letterSpace;
+            // @ts-expect-error C reads the text at offsets the item holds
+            void PangoCairo.showGlyphItem;
+            // @ts-expect-error C reads before the copy of the string
+            void GLib.utf8PrevChar;
+            // @ts-expect-error C compares pointers into separate copies
+            void GLib.utf8FindNextChar;
+            // @ts-expect-error C compares pointers into separate copies
+            void GLib.utf8FindPrevChar;
+            // @ts-expect-error C compares pointers into separate copies
+            void GLib.utf8PointerToOffset;
+            // @ts-expect-error C compares pointers into separate copies
+            void GLib.Uri.unescapeSegment;
+            // @ts-expect-error C compares pointers into separate copies
+            void GLib.uriUnescapeSegment;
+            // @ts-expect-error C hands back a pointer into the copy of the string
+            void GLib.VariantType.stringScan;
+            // @ts-expect-error C hands back a pointer into the copy of the string
+            void GLib.variantTypeStringScan;
+            // @ts-expect-error C writes a pointer into the copy of a string
+            void GLib.variantParse;
+            // @ts-expect-error C writes a pointer into the copy of a string
+            void GLib.Completion.prototype.completeUtf8;
+            // @ts-expect-error the text is parsed whole
+            void GLib.Variant.parse(null, "1", null, null);
+            const layout = Pango.Layout.new(PangoCairo.FontMap.getDefault().createContext());
+            layout.setText("ab c", -1);
+            const wordStarts = (attrs: Pango.LogAttr[]) => attrs.map((attr) => attr.isWordStart);
+            const parses = (text: string) => {
+                try {
+                    return GLib.Variant.parse(null, text).print(true);
+                } catch {
+                    return null;
+                }
+            };
+            console.log(JSON.stringify({
+                removed: [
+                    "defaultBreak" in Pango,
+                    "break_" in Pango,
+                    "tailorBreak" in Pango,
+                    "attrBreak" in Pango,
+                    "getLogAttrs" in Pango,
+                    "shapeFull" in Pango,
+                    "shapeWithFlags" in Pango,
+                    "shapeItem" in Pango,
+                    "split" in Pango.GlyphItem.prototype,
+                    "applyAttrs" in Pango.GlyphItem.prototype,
+                    "letterSpace" in Pango.GlyphItem.prototype,
+                    "showGlyphItem" in PangoCairo,
+                    "utf8PrevChar" in GLib,
+                    "utf8FindNextChar" in GLib,
+                    "utf8FindPrevChar" in GLib,
+                    "utf8PointerToOffset" in GLib,
+                    "unescapeSegment" in GLib.Uri,
+                    "uriUnescapeSegment" in GLib,
+                    "stringScan" in GLib.VariantType,
+                    "variantTypeStringScan" in GLib,
+                    "variantParse" in GLib,
+                    "completeUtf8" in GLib.Completion.prototype,
+                ].filter(Boolean).length,
+                wordStarts: [wordStarts(layout.getLogAttrs()), wordStarts(layout.getLogAttrsReadonly())],
+                parsed: [parses("[1, 2]"), parses("1 2"), GLib.Variant.parse(new GLib.VariantType("ay"), "[3]").print(true)],
+                characters: Number(GLib.utf8Strlen("héllo", 3)),
+                unescaped: GLib.Uri.unescapeString("a%20b", null),
+                validType: [GLib.VariantType.stringIsValid("a{sv}"), GLib.VariantType.stringIsValid("a{sv")],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            removed: 0,
+            wordStarts: [
+                [1, 0, 0, 1, 0],
+                [1, 0, 0, 1, 0],
+            ],
+            parsed: ["[1, 2]", null, "[byte 0x03]"],
+            characters: 2,
+            unescaped: "a b",
+            validType: [true, false],
+        });
+    });
+
+    it("passes arrays of strings that GIR types as one string", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Tsparql-3.0", "GstHip-1.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const declarations = `import * as GstHip from "@gtkx/gi/gsthip";
+            export const compile = (device: GstHip.HipDevice): string | null =>
+                GstHip.hipRtcCompile(device, "extern \\"C\\" __global__ void k() {}", ["-O2", "-g"]);`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as Tsparql from "@gtkx/gi/tsparql";
+            const connection = Tsparql.SparqlConnection.new(
+                Tsparql.SparqlConnectionFlags.NONE,
+                null,
+                Tsparql.sparqlGetOntologyNepomuk(),
+                null,
+            );
+            await connection.updateArrayAsync(
+                ["INSERT DATA { <urn:gtkx:a> a rdfs:Resource }", "INSERT DATA { <urn:gtkx:b> a rdfs:Resource }"],
+                null,
+            );
+            const cursor = connection.query(
+                "SELECT ?r WHERE { ?r a rdfs:Resource FILTER(STRSTARTS(STR(?r), 'urn:gtkx:')) } ORDER BY ?r",
+                null,
+            );
+            const resources: string[] = [];
+            while (cursor.next(null)) {
+                resources.push(cursor.getString(0)[0] ?? "");
+            }
+            console.log(JSON.stringify(resources));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual(["urn:gtkx:a", "urn:gtkx:b"]);
+    });
+
+    it("omits functions and vtable slots that take a pointer to one number of undeclared extent", async () => {
+        using directory = createProject();
+        const libraries = ["Gtk-4.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            // @ts-expect-error the seed is an array of undeclared length
+            void GLib.Rand.newWithSeedArray;
+            // @ts-expect-error the seed is an array of undeclared length
+            void GLib.Rand.prototype.setSeedArray;
+            const encoder = new TextEncoder();
+            const key = encoder.encode("key");
+            const data = encoder.encode("The quick brown fox jumps over the lazy dog");
+            const rand = GLib.Rand.newWithSeed(7);
+            rand.setSeed(7);
+            console.log(JSON.stringify({
+                removed: ["newWithSeedArray" in GLib.Rand, "setSeedArray" in GLib.Rand.prototype].filter(Boolean)
+                    .length,
+                hmac: [
+                    GLib.computeHmacForData(GLib.ChecksumType.SHA256, key, data),
+                    GLib.computeHmacForBytes(GLib.ChecksumType.SHA256, key, data),
+                ],
+                seeded: rand.int() === GLib.Rand.newWithSeed(7).int(),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            removed: 0,
+            hmac: Array.from({ length: 2 }, () => "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"),
+            seeded: true,
+        });
+        const subclasses = `import { EntryBuffer } from "@gtkx/gi/gtk";
+            export abstract class MeasuredBuffer extends EntryBuffer {
+                probe(): void {
+                    // @ts-expect-error the byte count is written through a pointer
+                    void super.vfuncGetText;
+                }
+            }`;
+        expect(diagnostics(directory.path, subclasses)).toEqual([]);
+    });
+
+    it("binds the outputs, arrays and vtable slots the override tables describe", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const declarations = `import type * as GLib from "@gtkx/gi/glib";
+            import * as Gio from "@gtkx/gi/gio";
+            import { Widget } from "@gtkx/gi/gtk";
+            export abstract class ExpandingWidget extends Widget {
+                protected override vfuncComputeExpand(): [boolean, boolean] {
+                    return super.vfuncComputeExpand();
+                }
+            }
+            export abstract class WatchingSettings extends Gio.Settings {
+                protected override vfuncChangeEvent(keys: GLib.Quark[]): boolean {
+                    return super.vfuncChangeEvent(keys);
+                }
+            }
+            export const elapsed = (timer: GLib.Timer): [number, bigint] => timer.elapsed();`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            import { registerClass } from "@gtkx/runtime";
+            const SizedAnimation = registerClass(
+                class extends GdkPixbuf.PixbufAnimation {
+                    protected override vfuncGetSize(): [number, number] {
+                        return [3, 4];
+                    }
+                },
+                { typeName: "ConsumerSizedAnimation" },
+            );
+            const animation = new SizedAnimation();
+            const face = HarfBuzz.faceGetEmpty();
+            const gsubTag = 0x47535542;
+            const missingTag = 0x5a5a5a5a;
+            const encoder = new TextEncoder();
+            const data = encoder.encode("The quick brown fox jumps over the lazy dog");
+            const hmac = GLib.Hmac.new(GLib.ChecksumType.SHA256, encoder.encode("key"));
+            hmac.update(data.subarray(0, 19));
+            hmac.update(data.subarray(19));
+            const object = new GObject.Object();
+            const handler = object.connect("notify", () => {});
+            const cleared = GObject.clearSignalHandler(handler, object);
+            console.log(JSON.stringify({
+                digest: Array.from(hmac.getDigest(), (byte) => byte.toString(16).padStart(2, "0")).join(""),
+                cleared: [Number(cleared), GObject.signalHandlerIsConnected(object, handler)],
+                size: [animation.getWidth(), animation.getHeight()],
+                language: HarfBuzz.otLayoutScriptFindLanguage(face, gsubTag, 0, missingTag),
+                axis: HarfBuzz.otVarFindAxis(face, missingTag).slice(0, 2),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            digest: "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
+            cleared: [0, false],
+            size: [3, 4],
+            language: [0, 0xffff],
+            axis: [0, 0xffffffff],
+        });
+    });
+
     it("omits the D-Bus interface skeleton vtable slot that JavaScript cannot fill", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0"];
@@ -1304,22 +1828,11 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ numGlyphs: 3, glyphs: 3, setter: true, stale: "function" });
     });
 
-    it("checks the lengths of input arrays that share one count before every call that passes them", async () => {
+    it("passes no length that JavaScript reads from an array to any call", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi });
-        expect(lengthCheckedSymbols(gi.storeDir).toSorted()).toEqual([
-            "adw_breakpoint_add_settersv",
-            "g_object_getv",
-            "g_spawn_async_with_pipes_and_fds",
-            "gtk_accessible_update_property_value",
-            "gtk_accessible_update_relation_value",
-            "gtk_accessible_update_state_value",
-            "gtk_list_store_insert_with_valuesv",
-            "gtk_list_store_set_valuesv",
-            "gtk_tree_store_insert_with_valuesv",
-            "gtk_tree_store_set_valuesv",
-        ]);
+        expect(lengthPassingSymbols(gi.storeDir)).toEqual([]);
     });
 
     it("sizes each PIN of an asynchronous Gck PIN change by its own length", async () => {
@@ -1391,7 +1904,7 @@ describe("generated bindings", () => {
                 ];`,
             ),
         ).toEqual([]);
-        expect(lengthCheckedSymbols(gi.storeDir)).not.toContain("gck_session_set_pin_async");
+        expect(lengthPassingSymbols(gi.storeDir)).toEqual([]);
     });
 
     it("throws before the call when arrays that share one count differ in length", async () => {
@@ -1451,9 +1964,15 @@ describe("generated bindings", () => {
                 ElementFactory.makeWithProperties("fakesrc", names, values);
             const spawn = (sourceFds: number[] | null, targetFds: number[] | null): boolean =>
                 spawnAsyncWithPipesAndFds(null, ["true"], null, SpawnFlags.SEARCH_PATH, null, -1, -1, -1, sourceFds, targetFds)[0];
+            const claiming = (values: number[], claimed: number): Uint8Array => {
+                const backing = new Uint8Array(claimed).fill(9);
+                backing.set(values);
+                return Object.defineProperty(backing.subarray(0, values.length), "length", { value: claimed });
+            };
             console.log(JSON.stringify({
                 compared: [compare([1, 2, 3], [1, 2, 3]), Math.sign(compare(new Uint8Array([1, 2, 4]), [1, 2, 3]))],
                 copied: Array.from(copy([7, 8, 9])),
+                copiedClaiming: Array.from(copy(claiming([7, 8, 9], 64))),
                 made: [make(["name"], ["named"])?.getName(), make(null, null) instanceof Element, make([], null) instanceof Element],
                 spawned: [spawn([1], [10]), spawn(null, null), spawn([], null)],
                 dsdConvert: "dsdConvert" in GstAudio,
@@ -1464,6 +1983,8 @@ describe("generated bindings", () => {
                     isRangeError(() => make(null, ["named"])),
                     isRangeError(() => spawn([1, 2], [10])),
                     isRangeError(() => spawn(null, [10])),
+                    isRangeError(() => compare(new Uint8Array([1, 2, 3]), claiming([1, 2], 3))),
+                    isRangeError(() => compare(claiming([1, 2], 3), new Uint8Array([1, 2, 3]))),
                 ],
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
@@ -1476,14 +1997,53 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({
             compared: [0, 1],
             copied: [7, 8, 9],
+            copiedClaiming: [7, 8, 9],
             made: ["named", true, true],
             spawned: [true, true, true],
             dsdConvert: false,
-            rejected: [true, true, true, true, true, true],
+            rejected: [true, true, true, true, true, true, true, true],
         });
     });
 
-    it("emits signals without the count of arrays and checks arrays that share one under the flag", async () => {
+    it("refuses a string length that runs past the string it measures", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { String as GString, UriParamsFlags, uriParseParams, utf8Substring } from "@gtkx/gi/glib";
+            const isRangeError = (call: () => unknown): boolean => {
+                try {
+                    call();
+                    return false;
+                } catch (error) {
+                    return error instanceof RangeError;
+                }
+            };
+            const appended = (value: string, length: number): string => GString.new("").appendLen(value, length).str;
+            console.log(JSON.stringify({
+                appended: [appended("abc", 2), appended("abc", -1), appended("abc", -5), appended("é", 2)],
+                substring: [utf8Substring("héllo", 1, 3), utf8Substring("héllo", 0, -1)],
+                rejected: [
+                    isRangeError(() => appended("a", 63)),
+                    isRangeError(() => appended("é", 3)),
+                    isRangeError(() => uriParseParams("a=1", -2, "&", UriParamsFlags.NONE)),
+                    isRangeError(() => utf8Substring("hé", 0, 3)),
+                ],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            appended: ["ab", "abc", "abc", "é"],
+            substring: ["él", "héllo"],
+            rejected: [true, true, true, true],
+        });
+    });
+
+    it("emits signals without the count of arrays under the flag, which emission takes from the arrays", async () => {
         using directory = createProject();
         const bytes = (name: string, attributes = "") => `
               <parameter name="${name}" transfer-ownership="none"${attributes}>
@@ -1526,7 +2086,7 @@ describe("generated bindings", () => {
                 probe.emit("matched", [1, 2], [3, 4], 2);
             };`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
-        expect(lengthCheckedEmissions(gi.storeDir)).toEqual(['"matched"']);
+        expect(valuelessEmissionArguments(gi.storeDir)).toEqual(['"matched":2']);
     });
 
     it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {

@@ -50,7 +50,7 @@ const finishSum = t.bind(library, "gtkx_shared_sum_finish", [t.object()], t.uint
 const openGate = t.bind(library, "gtkx_shared_open_gate", [], t.void);
 
 const sumAsync = (bytes: Uint8Array): Promise<number> =>
-    promisify(startSum, (result: object) => finishSum(getHandle(result)) as number, null, bytes, bytes.length);
+    promisify(startSum, (result: object) => finishSum(getHandle(result)) as number, null, bytes);
 
 const sharedBytes = (bytes: number[]): Uint8Array<SharedArrayBuffer> => {
     const view = new Uint8Array(new SharedArrayBuffer(bytes.length));

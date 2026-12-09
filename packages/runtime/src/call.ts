@@ -2,9 +2,14 @@ import { type BoundCall, call as nativeCall, type Ref } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { StorageHandle } from "./output-storage.js";
 
+import { foldedInputLengthIndices } from "./folded-lengths.js";
 import { compileDescriptors, type DescriptorPlans } from "./scalar-plan.js";
 
-type CallPlan = DescriptorPlans & { completionIndex: number | undefined };
+type CallPlan = DescriptorPlans & {
+    completionIndex: number | undefined;
+    /** Arguments holding the element count of an input or inout array, which the native call takes from the array. */
+    countIndices: ReadonlySet<number>;
+};
 
 const isCompletionCallback = (descriptor: Descriptor): boolean =>
     descriptor.kind === "callback" &&
@@ -21,12 +26,13 @@ const compileCallPlan = (argDescriptors: Descriptor[], returnDescriptor: Descrip
     return {
         ...compileDescriptors(argDescriptors, returnDescriptor),
         completionIndex: index === -1 ? undefined : index,
+        countIndices: foldedInputLengthIndices({ argDescriptors, returnDescriptor }),
     };
 };
 
 const createCall = (
     descriptor: BoundCall,
-    { args, returns, completionIndex }: CallPlan,
+    { args, returns, completionIndex, countIndices }: CallPlan,
 ): ((values: unknown[]) => unknown) => {
     const hasReferences = args.some((plan) => plan.referenceStorage !== undefined);
     const scalarOutputs = args.flatMap((plan, index) =>
@@ -44,6 +50,9 @@ const createCall = (
             const plan = args[index];
             if (plan === undefined) {
                 throw new RangeError("Argument index exceeds the bound signature");
+            }
+            if (countIndices.has(index)) {
+                return undefined;
             }
             const value = plan.encode(values[index]);
             encoded[index] = value;

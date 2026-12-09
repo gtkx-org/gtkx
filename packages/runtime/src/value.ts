@@ -817,6 +817,28 @@ function toValue(descriptor: Descriptor, value: unknown): ExternalObject<Handle>
     return gValue;
 }
 
+/**
+ * Wraps an array in a pointer `GValue` of `type`, as {@link toValueForType} does, and returns it with the number
+ * of elements the array was encoded with: the count native code measured, never a length JavaScript states.
+ */
+function toCountedArrayValue(
+    descriptor: ArrayDescriptor,
+    jsValue: unknown,
+    type: bigint,
+): { value: ExternalObject<Handle>; count: number } {
+    const value = newValueForType(type);
+    if (jsValue == null) {
+        pointerValueType.set(value, null);
+
+        return { value, count: 0 };
+    }
+    const borrowed = borrowDescriptor(descriptor);
+    const plan = compileDescriptor(borrowed);
+    const count = setValuePointer(value, plan.compiled, plan.encode(toNative(borrowed, jsValue)));
+
+    return { value, count: count ?? 0 };
+}
+
 function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint): ExternalObject<Handle> {
     const value = newValueForType(type);
     const fundamental = typeFundamental(type);
@@ -1023,6 +1045,7 @@ export {
     getBoxedValue,
     setBoxedValue,
     type JsValue,
+    toCountedArrayValue,
     toValue,
     toValueForType,
     toValueHandle,

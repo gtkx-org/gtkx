@@ -32,6 +32,7 @@ const OVERRIDES: Record<string, Override[]> = {
     ],
     glib: [
         { module: "error", exports: ["Error", "type ErrorConstructor"], needsBootstrap: true },
+        { module: "hmac", exports: [], needsBootstrap: true },
         { module: "regex", exports: [], needsBootstrap: true },
         {
             module: "variant",

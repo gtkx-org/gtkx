@@ -120,7 +120,7 @@ function prepareClassSignals(signals: ClassSignal[], parent: bigint, interfaces:
                 null,
                 null,
                 signal.returnType,
-                signal.paramTypes.length,
+                undefined,
                 signal.paramTypes,
             );
         }

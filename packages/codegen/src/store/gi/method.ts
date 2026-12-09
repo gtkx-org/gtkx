@@ -1,10 +1,9 @@
-import { tIndirect, tPointerValue } from "../../analysis/descriptor.js";
-import { isIndirectScalarParameter, isPointerValueParameter } from "../../analysis/scalar-pointer.js";
+import { tPointerValue } from "../../analysis/descriptor.js";
+import { isPointerValueParameter } from "../../analysis/scalar-pointer.js";
 import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { renderBlock } from "../../writer/emit.js";
 import {
     isEmptyWhenNull,
     isSkippedPrimaryReturn,
@@ -14,7 +13,7 @@ import {
     renderDescriptor,
     renderSelfDescriptor,
     shouldOmitPrimaryReturn,
-    transferOwnership,
+    withStringLengths,
 } from "../../analysis/descriptor-render.js";
 import {
     arrayLengthSources,
@@ -28,13 +27,7 @@ import {
 } from "../../analysis/param-structure.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
-import {
-    type GirCallable,
-    type GirParameter,
-    isCallerAllocatedOut,
-    isInoutParameter,
-    isOutParameter,
-} from "../../gir/parameter.js";
+import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
 import { areClosuresInvoked } from "./closure-invocation.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
@@ -138,67 +131,10 @@ type PlanArgsContext = {
     folded: Set<number>;
 };
 
-type ArrayExpression = (parameter: GirParameter, index: number) => string;
-
 const memberName = (girName: string): string => escapeIdentifierStart(camelCase(girName));
 const methodExportName = (fn: GirFunction): string => memberName(fn.name);
 
 const isNullableInput = (parameter: GirParameter): boolean => parameter.nullable || parameter.optional;
-
-const arrayLengthArgument = (
-    source: GirParameter,
-    sourceIndex: number,
-    arrayExpression: ArrayExpression = parameterIdentifier,
-): string => {
-    const identifier = arrayExpression(source, sourceIndex);
-
-    return isNullableInput(source) ? `(${identifier}?.length ?? 0)` : `${identifier}.length`;
-};
-
-const listFormat = new Intl.ListFormat("en");
-
-const renderSharedLengthGuard = (fn: GirCallable, indices: number[], arrayExpression: ArrayExpression): string[] => {
-    const arrays = indices.flatMap((index) => {
-        const parameter = fn.parameters[index];
-
-        return parameter === undefined || isOutParameter(parameter)
-            ? []
-            : [
-                  {
-                      name: parameterIdentifier(parameter, index),
-                      length: arrayLengthArgument(parameter, index, arrayExpression),
-                  },
-              ];
-    });
-    const count = arrays.at(-1);
-
-    if (count === undefined || arrays.length < 2) {
-        return [];
-    }
-
-    const condition = arrays
-        .slice(0, -1)
-        .map(({ length }) => `${length} !== ${count.length}`)
-        .join(" || ");
-    const names = listFormat.format(arrays.map(({ name }) => name));
-    const lengths = listFormat.format(arrays.map(({ length }) => `\${${length}}`));
-
-    return [
-        renderBlock(
-            `if (${condition})`,
-            `throw new RangeError(\`${names} must have the same length, got ${lengths}\`);`,
-        ),
-    ];
-};
-
-const renderSharedLengthGuards = (
-    context: ModuleContext,
-    fn: GirCallable,
-    arrayExpression: ArrayExpression = parameterIdentifier,
-): string[] =>
-    [...arrayLengthSources(context.library, fn).values()].flatMap((indices) =>
-        renderSharedLengthGuard(fn, indices, arrayExpression),
-    );
 
 const withNullableReceiver = (context: ModuleContext, fn: GirFunction, parameters: string): string => {
     if (fn.instance?.nullable !== true) {
@@ -475,17 +411,6 @@ const renderPromisifiedBody = (
     asyncFn: GirFunction,
     finishTarget: { fn: GirFunction; expression: string },
     bindingExpression: string,
-): string =>
-    [
-        ...renderSharedLengthGuards(context, asyncFn),
-        renderPromisifiedCall(context, asyncFn, finishTarget, bindingExpression),
-    ].join("\n");
-
-const renderPromisifiedCall = (
-    context: ModuleContext,
-    asyncFn: GirFunction,
-    finishTarget: { fn: GirFunction; expression: string },
-    bindingExpression: string,
 ): string => {
     const cancellableIndex = findCancellableIndex(context, asyncFn.parameters);
 
@@ -528,6 +453,7 @@ const adaptedArgument = (
     if (
         parameter.isVarargs ||
         promisify.closureIndices.has(index) ||
+        promisify.lengthSources.has(index) ||
         (isOutParameter(parameter) && !isCallerAllocatedOut(parameter))
     ) {
         return undefined;
@@ -598,6 +524,7 @@ const finishCallExpression = (asyncFn: GirFunction, finishFn: GirFunction, owner
 const shouldSkipPromisifiedParameter = (promisify: PromisifyContext, parameter: GirParameter, index: number): boolean =>
     isAsyncReadyCallback(promisify.context, parameter) ||
     promisify.closureIndices.has(index) ||
+    promisify.lengthSources.has(index) ||
     (isOutParameter(parameter) && !isCallerAllocatedOut(parameter));
 
 const sideCallbackArgument = (parameter: GirParameter, index: number): string => {
@@ -607,13 +534,7 @@ const sideCallbackArgument = (parameter: GirParameter, index: number): string =>
 };
 
 const promisifiedArgument = (promisify: PromisifyContext, parameter: GirParameter, index: number): string => {
-    const { context, asyncFn, lengthSources } = promisify;
-    const sourceIndex = lengthSources.get(index)?.at(-1);
-    const source = sourceIndex === undefined ? undefined : asyncFn.parameters[sourceIndex];
-
-    if (sourceIndex !== undefined && source !== undefined) {
-        return arrayLengthArgument(source, sourceIndex);
-    }
+    const { context, asyncFn } = promisify;
 
     if (isSideCallbackParameter(context, parameter)) {
         return sideCallbackArgument(parameter, index);
@@ -687,9 +608,8 @@ const renderMethodBody = (context: ModuleContext, fn: GirFunction, options: Writ
 
     const callExpression = `${bindingExpression}(${inputs.join(", ")})`;
     const annotation = returnTypeOverride ?? renderMethodReturnType(context, fn);
-    const call = annotation === "void" ? `${callExpression};` : `return ${callExpression} as ${annotation};`;
 
-    return [...renderSharedLengthGuards(context, fn), call].join("\n");
+    return annotation === "void" ? `${callExpression};` : `return ${callExpression} as ${annotation};`;
 };
 
 const paramDescriptorLiteral = (descriptor: string, options: ParamDescriptorOptions): string => {
@@ -802,10 +722,8 @@ const planParameter = (
         return planInoutArgument(context, parameter, index, planContext);
     }
 
-    const sourceIndex = lengthSources.get(index)?.at(-1);
-
-    if (sourceIndex !== undefined) {
-        return planLengthArgument(context, parameter, sourceIndex, planContext);
+    if (lengthSources.has(index)) {
+        return planLengthArgument(context, parameter, planContext);
     }
 
     return planInParam(context, parameter, index, planContext);
@@ -818,36 +736,24 @@ const planInoutArgument = (
     planContext: PlanArgsContext,
 ): CallArgPlan => {
     const { fn, folded, lengthSources } = planContext;
-    const lengthSourceIndex = lengthSources.get(index)?.at(-1);
-    const lengthSourceParam = lengthSourceIndex === undefined ? undefined : fn.parameters[lengthSourceIndex];
-
-    const lengthSource =
-        lengthSourceIndex !== undefined && lengthSourceParam !== undefined
-            ? { source: lengthSourceParam, index: lengthSourceIndex }
-            : undefined;
 
     return planInoutParam(context, parameter, {
         fn,
         index,
         argIndex: planContext.argIndex,
         isConsumed: folded.has(index),
-        lengthSource,
+        isCount: lengthSources.has(index),
     });
 };
 
 const planLengthArgument = (
     context: ModuleContext,
     parameter: GirParameter,
-    sourceIndex: number,
     planContext: PlanArgsContext,
 ): CallArgPlan => {
-    const source = planContext.fn.parameters[sourceIndex];
     const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, planContext.argIndex);
 
-    return {
-        paramLiteral: paramDescriptorLiteral(descriptor, {}),
-        inputExpr: source === undefined ? "0" : arrayLengthArgument(source, sourceIndex),
-    };
+    return { paramLiteral: paramDescriptorLiteral(descriptor, {}), inputExpr: undefined };
 };
 
 const planOutParam = (
@@ -867,12 +773,7 @@ const planOutParam = (
     );
 
     return {
-        paramLiteral: paramDescriptorLiteral(
-            isIndirectScalarParameter(context.library, parameter)
-                ? tIndirect(descriptor, transferOwnership(parameter.transferOwnership))
-                : descriptor,
-            { direction: "out", isConsumed },
-        ),
+        paramLiteral: paramDescriptorLiteral(descriptor, { direction: "out", isConsumed }),
         inputExpr: undefined,
     };
 };
@@ -925,10 +826,10 @@ const planInoutParam = (
         index: number;
         argIndex: ArgIndexOptions;
         isConsumed: boolean;
-        lengthSource?: { source: GirParameter; index: number } | undefined;
+        isCount: boolean;
     },
 ): CallArgPlan => {
-    const { fn, index, argIndex, isConsumed, lengthSource } = options;
+    const { fn, index, argIndex, isConsumed, isCount } = options;
 
     if (isHandlePassedInPlace(context, parameter)) {
         const descriptor = renderDescriptor(context, parameter.type, "none", argIndex);
@@ -953,12 +854,9 @@ const planInoutParam = (
         paramLiteral: paramDescriptorLiteral(descriptor, {
             direction: "inout",
             isConsumed,
-            isRequired: lengthSource === undefined && isRequiredParameter(parameter),
+            isRequired: !isCount && isRequiredParameter(parameter),
         }),
-        inputExpr:
-            lengthSource === undefined
-                ? parameterCallExpression(context, parameter, index, { fn })
-                : arrayLengthArgument(lengthSource.source, lengthSource.index),
+        inputExpr: isCount ? undefined : parameterCallExpression(context, parameter, index, { fn }),
     };
 };
 
@@ -985,11 +883,9 @@ const planInParam = (
             parameter,
             renderDescriptor(context, parameter.type, parameter.transferOwnership, planContext.argIndex),
         );
-    const descriptor = isIndirectScalarParameter(context.library, parameter)
-        ? tIndirect(base, transferOwnership(parameter.transferOwnership))
-        : isPointerValueParameter(context.library, parameter)
-          ? tPointerValue(base)
-          : base;
+    const descriptor = isPointerValueParameter(context.library, parameter)
+        ? tPointerValue(base)
+        : withStringLengths(parameter, base, planContext.argIndex);
 
     return {
         paramLiteral: paramDescriptorLiteral(descriptor, { isRequired: isRequiredParameter(parameter) }),
@@ -1147,10 +1043,7 @@ const marshalledArgument = (options: MarshalledArgumentOptions): string | undefi
 };
 
 export {
-    type ArrayExpression,
-    arrayLengthArgument,
     isCallbackParameter,
-    isNullableInput,
     memberName,
     methodExportName,
     renderMethodSignature,
@@ -1162,6 +1055,5 @@ export {
     shouldTrimFinishBoolean,
     renderMethodBody,
     renderReturnDescriptor,
-    renderSharedLengthGuards,
     planCallArgs,
 };

@@ -82,7 +82,7 @@ const entryState = ({ state }: ActionEntryObj): Variant | null => {
     }
 
     if (typeof state === "string") {
-        return Variant.parse(null, state, null, null);
+        return Variant.parse(null, state);
     }
 
     return state instanceof Variant ? state : null;

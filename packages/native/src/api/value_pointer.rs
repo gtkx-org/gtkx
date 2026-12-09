@@ -26,7 +26,14 @@ unsafe extern "C" fn release_encoded(ptr: *mut c_void) {
     unsafe { drop(Box::from_raw(ptr.cast::<PointerStorage>())) };
 }
 
-fn encode(env: &Env, codec: &Codec, value: Unknown<'_>) -> Result<(Handle, bool)> {
+struct EncodedPointer {
+    storage: Handle,
+    is_callback: bool,
+    /// The number of elements of an encoded array.
+    extent: Option<usize>,
+}
+
+fn encode(env: &Env, codec: &Codec, value: Unknown<'_>) -> Result<EncodedPointer> {
     let is_callback = matches!(codec, Codec::Callback(callback) if callback.scope == CallbackScope::Call && !callback.has_user_data && !callback.has_destroy);
     if !is_callback
         && !matches!(
@@ -57,11 +64,16 @@ fn encode(env: &Env, codec: &Codec, value: Unknown<'_>) -> Result<(Handle, bool)
             .map(Handle::retain_owned)
             .collect::<anyhow::Result<Vec<_>>>(),
     )?;
-    let encoded = native_result(
+    let (encoded, extent) = native_result(
         "pointer encoding",
         match codec {
-            Codec::Callback(callback) => callback.encode_weak(*env, value),
-            _ => codec.encode_owned(env, value),
+            Codec::Callback(callback) => {
+                callback.encode_weak(*env, value).map(|stash| (stash, None))
+            }
+            Codec::Array(array) => array
+                .encode_owned_counted(*env, value)
+                .map(|(stash, extent)| (stash, Some(extent))),
+            _ => codec.encode_owned(env, value).map(|stash| (stash, None)),
         },
     )?;
     let storage = Box::new(PointerStorage {
@@ -73,7 +85,11 @@ fn encode(env: &Env, codec: &Codec, value: Unknown<'_>) -> Result<(Handle, bool)
         encoded => native_result("pointer encoding", encoded.as_ptr("encoded pointer"))?,
     };
     let owner = Handle::callback_data(Box::into_raw(storage).cast(), release_encoded);
-    Ok((Handle::pointer(ptr, &owner), is_callback))
+    Ok(EncodedPointer {
+        storage: Handle::pointer(ptr, &owner),
+        is_callback,
+        extent,
+    })
 }
 
 pub(crate) fn value_ptr(value: &Handle) -> Result<*mut glib::gobject_ffi::GValue> {
@@ -89,21 +105,22 @@ pub(crate) fn create_callback<'e>(
     codec: &Codec,
     callback: Unknown<'e>,
 ) -> Result<Unknown<'e>> {
-    let (storage, _) = encode(env, codec, callback)?;
+    let EncodedPointer { storage, .. } = encode(env, codec, callback)?;
     let function = Handle::function(storage.as_ptr(), Some(storage), false, false);
     let handle = crate::value::handle_to_unknown(env, function)?;
     roots::set(*env, handle, "callback", callback)?;
     Ok(handle)
 }
 
-/// Writes a pointer `GValue` together with the backing storage and callback roots it borrows.
+/// Writes a pointer `GValue` together with the backing storage and callback roots it borrows, and
+/// returns the number of elements of an array it encoded.
 #[napi(catch_unwind)]
 pub fn set_value_pointer<'e>(
     env: &'e Env,
     #[napi(ts_arg_type = "ExternalObject<Handle>")] value_handle: Unknown<'e>,
     descriptor: &External<CompiledDescriptor>,
     value: Unknown<'e>,
-) -> Result<()> {
+) -> Result<Option<u32>> {
     let _errors = CallbackErrorScope::open(*env);
     let _leases = LeaseScope::open();
     let handle = crate::value::read_handle(value_handle)?;
@@ -113,11 +130,21 @@ pub fn set_value_pointer<'e>(
     {
         return Err(Error::from_reason("Expected an initialized pointer GValue"));
     }
-    let (storage, is_callback) = encode(env, descriptor, value)?;
+    let EncodedPointer {
+        storage,
+        is_callback,
+        extent,
+    } = encode(env, descriptor, value)?;
+    let extent = extent.map(u32::try_from).transpose().map_err(|_| {
+        Error::new(
+            Status::InvalidArg,
+            "An array of this length cannot be counted",
+        )
+    })?;
     roots::set(*env, value_handle, "pointer", value)?;
     unsafe { glib::gobject_ffi::g_value_set_pointer(target, storage.as_ptr()) };
     handle.set_pointer_storage(storage, is_callback);
-    Ok(())
+    Ok(extent)
 }
 
 unsafe extern "C" fn release_property_pointer(ptr: *mut c_void) {

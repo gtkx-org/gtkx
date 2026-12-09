@@ -138,6 +138,19 @@ test("a Uint8Array passed for a GBytes argument is copied into new bytes", async
     expect(slice.getData()).toEqual(new Uint8Array([49, 0xff]));
 });
 
+const variantFromView = (contents: number[]): GLib.Variant => {
+    const view = new Uint8Array(contents);
+    const variant = GLib.Variant.newFromBytes(new GLib.VariantType("u"), view, true);
+    view.fill(42);
+    return variant;
+};
+
+test("a variant built from a Uint8Array keeps its own copy after the array changes and is collected", async () => {
+    const variant = variantFromView([7, 0, 0, 0]);
+    await drainGC();
+    expect(variant.getUint32()).toBe(7);
+});
+
 test("GList and GSList of integers round trip through their pointer slots", () => {
     GIMarshallingTests.glistIntNoneIn([-1, 0, 1, 2]);
     GIMarshallingTests.gslistIntNoneIn([-1, 0, 1, 2]);

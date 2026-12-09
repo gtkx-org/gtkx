@@ -8,7 +8,7 @@ use crate::ffi::codec::{
     ArrayBounds, ArrayCodec, ArrayKind, BigIntCodec, BoxedCodec, BoxedTypeSource, BufferCodec,
     BytesCodec, CallbackCodec, CallbackReleasePolicy, CallbackScope, Codec, DestroyNotifyKind,
     ElementOwnership, Encoder, FloatCodec, FundamentalCodec, HashTableCodec, IntegerCodec, Lending,
-    MatchInfoCodec, ObjectCodec, Ownership, RefCodec, StructCodec, VoidCodec,
+    MatchInfoCodec, ObjectCodec, Ownership, RefCodec, StringLength, StructCodec, VoidCodec,
 };
 use crate::ffi::lifecycle::{
     FunctionResolver, RecordConverter, RecordConverterOptions, TypeResolver,
@@ -170,6 +170,8 @@ pub enum Descriptor {
         /// Whether the instance holding the slot owns the string in it, so that a write releases
         /// what it displaces. Set only on record fields GIR spells as a non-`const` `char *`.
         has_owned_storage: bool,
+        /// The arguments that hold the length of the string, which a call checks against it.
+        lengths: Option<Vec<StringLength>>,
     },
     Object {
         ownership: Ownership,
@@ -380,10 +382,12 @@ impl Descriptor {
                 ownership,
                 length,
                 has_owned_storage,
+                lengths,
             } => Codec::Bytes(BytesCodec {
                 ownership,
                 length: byte_capacity(length)?,
                 has_owned_storage,
+                lengths: lengths.unwrap_or_default().into(),
             }),
             Self::Object {
                 ownership,

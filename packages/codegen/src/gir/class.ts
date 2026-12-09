@@ -1,6 +1,12 @@
 import type { ParseContext } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
-import { functionFromNode, type GirFunction, methodFromNode } from "./function.js";
+import {
+    applyCallableOverrides,
+    applyStringLengthOverrides,
+    functionFromNode,
+    type GirFunction,
+    methodFromNode,
+} from "./function.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import { attr, getChildren, GIR_CONSTRUCTOR_TAG, isAttrTrue, type RawNode } from "./parse.js";
 import { type GirProperty, propertyFromNode } from "./property.js";
@@ -38,11 +44,29 @@ type GirClass = {
     vfuncs: GirVirtualMethod[];
 };
 
+/** The C type of a class's or interface's type struct, such as `GtkWidgetClass`, which names its virtual methods. */
+const typeStructCType = (node: RawNode): string => {
+    const name = attr(node, "name") ?? "";
+    const cType = attr(node, "c:type") ?? "";
+
+    return `${cType.slice(0, cType.length - name.length)}${attr(node, "glib:type-struct") ?? ""}`;
+};
+
 const virtualMethodsFromNode = (node: RawNode, context: ParseContext): GirVirtualMethod[] =>
-    getChildren(node, "virtual-method").map((vfunc) => ({
-        ...parseCallable(vfunc, context),
-        invoker: attr(vfunc, "invoker"),
-    }));
+    getChildren(node, "virtual-method").map((vfunc) => {
+        const callable = parseCallable(vfunc, context);
+        applyCallableOverrides(`${typeStructCType(node)}.${callable.name}`, callable, vfunc, context);
+
+        return { ...callable, invoker: attr(vfunc, "invoker") };
+    });
+
+const signalsFromNode = (node: RawNode, context: ParseContext): GirSignal[] =>
+    getChildren(node, "glib:signal").map((signal) => {
+        const callable = parseCallable(signal, context);
+        applyStringLengthOverrides(`${attr(node, "c:type") ?? ""}::${callable.name}`, callable.parameters);
+
+        return { ...callable, isDetailed: isAttrTrue(signal, "detailed") };
+    });
 
 const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContext): GirClass => ({
     ...documentedFromNode(node),
@@ -67,10 +91,7 @@ const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContex
     constructors: getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
     functions: getChildren(node, "function").map((fn) => functionFromNode(fn, context)),
     properties: getChildren(node, "property").map((property) => propertyFromNode(property, context)),
-    signals: getChildren(node, "glib:signal").map((signal) => ({
-        ...parseCallable(signal, context),
-        isDetailed: isAttrTrue(signal, "detailed"),
-    })),
+    signals: signalsFromNode(node, context),
     vfuncs: virtualMethodsFromNode(node, context),
 });
 

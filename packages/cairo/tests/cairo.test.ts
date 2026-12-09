@@ -412,6 +412,27 @@ describe("Context — line settings", () => {
         expect(dash.offset).toBeCloseTo(1);
     });
 
+    it("passes cairo the number of dashes it wrote, however the list reports its length later", () => {
+        const ctx = createTestContext();
+        let reads = 0;
+        const dashes = new Proxy([5, 3], {
+            get: (target, key, receiver) =>
+                key === "length" && ++reads > 4 ? 3 : (Reflect.get(target, key, receiver) as unknown),
+        });
+
+        ctx.setDash(dashes, 0);
+
+        expect(ctx.getDash().dashes).toEqual([5, 3]);
+    });
+
+    it("reads back as many dashes as cairo holds, whatever the context's own count method reports", () => {
+        const ctx = createTestContext();
+        ctx.setDash([5, 3], 0);
+        Object.defineProperty(ctx, "getDashCount", { value: () => 64 });
+
+        expect(ctx.getDash().dashes).toEqual([5, 3]);
+    });
+
     it("sets and gets miter limit", () => {
         const ctx = createTestContext();
         ctx.setMiterLimit(5);
@@ -994,6 +1015,13 @@ describe("Surface — createContext", () => {
         surface.flush();
         expect([...surface.getData().slice(0, 4)]).toEqual([0, 255, 0, 255]);
     });
+
+    it("copies as many bytes as the surface holds, whatever its own stride and height methods report", () => {
+        const surface = ImageSurface.create(Format.ARGB32, 2, 2);
+        Object.defineProperty(surface, "getHeight", { value: () => 1 });
+
+        expect(surface.getData()).toHaveLength(16);
+    });
 });
 
 describe("Surface — finish", () => {
@@ -1190,6 +1218,16 @@ describe("Region", () => {
         ]);
 
         expect(region.numRectangles()).toBe(3);
+    });
+
+    it("passes cairo the number of rectangles it wrote, however the list reports its length later", () => {
+        let reads = 0;
+        const rects = new Proxy([{ x: 0, y: 0, width: 10, height: 10 }], {
+            get: (target, key, receiver) =>
+                key === "length" && ++reads > 3 ? 2 : (Reflect.get(target, key, receiver) as unknown),
+        });
+
+        expect(Region.createRectangles(rects).numRectangles()).toBe(1);
     });
 
     it("creates empty region from empty array", () => {

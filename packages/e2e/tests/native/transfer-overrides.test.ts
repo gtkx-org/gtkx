@@ -1,3 +1,4 @@
+import * as GObject from "@gtkx/gi/gobject";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
@@ -56,4 +57,14 @@ test("borrows the type name of a WirePlumber metadata entry, which the metadata 
     const entry = ['{"name":"studio-monitors"}', "Spa:String:JSON"];
 
     expect([Wp.metadataFind("default.audio.sink"), Wp.metadataFind("default.audio.sink")]).toEqual([entry, entry]);
+});
+
+test("gives a string value its own copy of each string it takes ownership of", () => {
+    const value = new GObject.Value();
+    value.init(GObject.TYPE_STRING);
+    value.setStringTakeOwnership("first");
+    value.setStringTakeOwnership("second");
+
+    expect(value.getString()).toBe("second");
+    value.unset();
 });

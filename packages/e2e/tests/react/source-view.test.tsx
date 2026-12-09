@@ -330,3 +330,16 @@ describe("render - SourceView", () => {
         });
     });
 });
+
+describe("mark attributes", () => {
+    it("returns the attributes and the priority set for a category", () => {
+        const view = new GtkSource.View();
+        const attributes = new GtkSource.MarkAttributes();
+        view.setMarkAttributes("note", attributes, 7);
+
+        const [found, priority] = view.getMarkAttributes("note");
+
+        expect(found).toBe(attributes);
+        expect(priority).toBe(7);
+    });
+});

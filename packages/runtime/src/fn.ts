@@ -48,6 +48,7 @@ type ArgSpec = {
     isUnpacked: boolean;
     requiresInput: boolean;
     inputIndex: number;
+    isCount: boolean;
     isOutParam: boolean;
     carriesGtype: boolean;
 };
@@ -72,12 +73,13 @@ const buildNativeArgTypes = (args: Arg[], canThrow: boolean): Descriptor[] => {
     return nativeArgTypes;
 };
 
-const buildArgSpecs = (args: Arg[]): ArgSpec[] => {
+const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[] => {
     let inputCursor = 0;
 
     return args.map((arg, index) => {
         const isRef = isRefArg(arg);
-        const requiresInput = requiresInputArg(arg);
+        const isCount = countIndices.has(index);
+        const requiresInput = requiresInputArg(arg) && !isCount;
         const isOutParam = isOutputArg(arg) && arg.isConsumed !== true;
 
         return {
@@ -88,6 +90,7 @@ const buildArgSpecs = (args: Arg[]): ArgSpec[] => {
             isUnpacked: isUnpackedArg(arg),
             requiresInput,
             inputIndex: requiresInput ? inputCursor++ : -1,
+            isCount,
             isOutParam,
             carriesGtype: hasGtypeInput(arg.type),
         };
@@ -108,7 +111,11 @@ const buildRefValue = (spec: ArgSpec, inputs: unknown[], seeds: RefSeeds | undef
 });
 
 const buildNativeValue = (spec: ArgSpec, inputs: unknown[], seeds: RefSeeds | undefined): unknown => {
-    const { arg, isRef, isCallerAllocated, inputIndex } = spec;
+    const { arg, isRef, isCallerAllocated, inputIndex, isCount } = spec;
+
+    if (isCount) {
+        return undefined;
+    }
 
     if (isCallerAllocated) {
         return resolveCallerAllocated(inputs, inputIndex);
@@ -125,6 +132,20 @@ const buildNativeValue = (spec: ArgSpec, inputs: unknown[], seeds: RefSeeds | un
     return inputValueFor(spec, inputs);
 };
 
+/**
+ * The capacity to allocate for a caller-allocated array whose count an input array also holds. It
+ * only sizes the allocation: the call checks that the allocation holds the count it passes.
+ */
+const countedCapacity = (plans: ArgSpec[], values: unknown[], length: number): number => {
+    const source = plans.find(
+        ({ arg: { type }, isRef }) =>
+            !isRef && type.kind === "array" && type.arrayKind === "sized" && type.sizeParamIndex === length,
+    );
+    const array = source === undefined ? undefined : (values[source.index] as ArrayLike<unknown> | null | undefined);
+
+    return array?.length ?? 0;
+};
+
 const buildNativeValues = (plans: ArgSpec[], inputs: unknown[], seeds: RefSeeds | undefined): unknown[] => {
     const values = plans.map((plan) => buildNativeValue(plan, inputs, seeds));
     for (const plan of plans) {
@@ -132,7 +153,7 @@ const buildNativeValues = (plans: ArgSpec[], inputs: unknown[], seeds: RefSeeds 
         if (plan.isRef && type.kind === "array" && type.isCallerAllocated === true && type.arrayKind === "sized") {
             const length = type.sizeParamIndex;
             if (length === undefined) throw new TypeError("A caller-allocated array requires a capacity argument");
-            const capacity = values[length];
+            const capacity = plans[length]?.isCount === true ? countedCapacity(plans, values, length) : values[length];
             if (typeof capacity !== "number" && typeof capacity !== "bigint")
                 throw new TypeError("Array capacity must be an integer input");
             (values[plan.index] as Ref).value = capacity;
@@ -254,7 +275,7 @@ function fromNativeCallable(
 ): (...inputs: unknown[]) => unknown {
     const { args, returns: returnDescriptor, canThrow = false } = spec;
     const hasPrimary = hasSurfacedPrimary(returnDescriptor, spec.isReturnSkipped);
-    const plans = buildArgSpecs(args);
+    const plans = buildArgSpecs(args, callPlan.countIndices);
     const outPlans = plans.filter((plan) => plan.isOutParam);
     const arePassThrough = plans.every(isPassThroughPlan);
     const readReturn = returnReader(spec);
@@ -354,7 +375,10 @@ const bindCallbackOwner = (
 
 /**
  * Binds a native symbol, marshals inputs, and packs output arguments into the result.
- * Throws the reported `GError` when `spec.canThrow` is set.
+ * Throws the reported `GError` when `spec.canThrow` is set. An argument that holds the element
+ * count of a sized input or inout array takes no input: the call passes the number of elements
+ * the array was encoded with, and throws a `RangeError` when arrays sharing one count differ in
+ * length.
  *
  * @remarks
  * A plain specification binds immediately; malformed descriptors throw during binding. A

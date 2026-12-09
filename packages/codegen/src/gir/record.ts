@@ -32,7 +32,7 @@ const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, cont
     const methods = getChildren(node, "method")
         .map((method) => methodFromNode(method, name, context))
         .filter((method) => freeFunc === undefined || method.cIdentifier !== freeFunc);
-    const fields = collectFields(node, context);
+    const fields = collectFields(node, context, cType);
 
     if (attr(node, "c:type") === "GString") {
         for (const field of fields) {

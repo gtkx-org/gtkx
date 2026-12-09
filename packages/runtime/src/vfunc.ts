@@ -2,7 +2,7 @@ import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
 import type { Arg } from "./arg.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { isCallerAllocatedOut } from "./callback.js";
-import { foldedLengthSources } from "./folded-lengths.js";
+import { foldedOutputLengthIndices } from "./folded-lengths.js";
 import { getInterfaceVfuncRegistry, getVfuncRegistry, type VfuncDescriptor } from "./registry.js";
 
 function findClassVfuncDescriptor(klass: AnyClass, methodName: string): VfuncDescriptor | null {
@@ -30,7 +30,7 @@ function vfuncArg(descriptor: Descriptor, isFoldedLength: boolean): Arg {
 }
 
 function vfuncArgs(descriptor: VfuncDescriptor): Arg[] {
-    const lengths = foldedLengthSources(descriptor);
+    const lengths = foldedOutputLengthIndices(descriptor);
 
     return descriptor.argDescriptors.map((argDescriptor, index) => vfuncArg(argDescriptor, lengths.has(index)));
 }

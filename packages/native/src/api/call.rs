@@ -8,10 +8,10 @@ use napi_derive::napi;
 use smallvec::SmallVec;
 
 use super::bind::FunctionSignature;
-use super::native_result;
+use super::ranged_native_result;
 use super::reference::ReferenceRequest;
 use crate::ffi::closure::ClosureData;
-use crate::ffi::codec::{CallbackScope, Codec, Decoder as _, Encoder as _, ViewScope};
+use crate::ffi::codec::{BytesCodec, CallbackScope, Codec, Decoder as _, Encoder as _, ViewScope};
 use crate::ffi::{self};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
@@ -51,15 +51,35 @@ fn encode_arguments(
     references: &[Option<ReferenceRequest<'_, '_>>],
     retained: bool,
 ) -> anyhow::Result<Vec<ffi::Stash>> {
-    signature
+    let mut extents = vec![None; values.len()];
+    let mut stashes = signature
         .arg_codecs
         .iter()
         .zip(values)
         .zip(references)
         .enumerate()
         .map(|(i, ((codec, &value), reference))| {
-            let encoded = if let Some(reference) = reference {
-                reference.prepare(&env, retained)
+            let encoded = if signature
+                .call_counts
+                .iter()
+                .any(|count| count.replaces_input() && count.length_index == i)
+            {
+                Ok(ffi::Stash::Void)
+            } else if let Some(reference) = reference {
+                reference.prepare(&env, retained).map(|(stash, extent)| {
+                    extents[i] = extent;
+                    stash
+                })
+            } else if let Codec::Array(array) = codec {
+                let counted = if retained {
+                    array.encode_owned_counted(env, value)
+                } else {
+                    array.encode_counted(env, value)
+                };
+                counted.map(|(stash, extent)| {
+                    extents[i] = Some(extent);
+                    stash
+                })
             } else if retained {
                 codec.encode_owned(&env, value)
             } else {
@@ -67,7 +87,22 @@ fn encode_arguments(
             };
             encoded.with_context(|| format!("encoding arg {i} of {}", signature.label))
         })
-        .collect()
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    for count in &signature.call_counts {
+        let extent = count.call_extent(&extents, &signature.label)?;
+        let codec = &signature.arg_codecs[count.length_index];
+        stashes[count.length_index] = codec.count_stash(extent).with_context(|| {
+            format!("encoding arg {} of {}", count.length_index, signature.label)
+        })?;
+    }
+    for (index, length) in &signature.string_lengths {
+        length.check(
+            BytesCodec::encoded_text(&stashes[*index])?,
+            &stashes,
+            &signature.label,
+        )?;
+    }
+    Ok(stashes)
 }
 
 fn execute_call_inner<'e>(
@@ -341,7 +376,8 @@ pub fn call<'env>(
     completion_index: Option<u32>,
 ) -> Result<CallResult<'env>> {
     signature.ensure_callable()?;
-    native_result(
+    ranged_native_result(
+        *env,
         "FFI call",
         execute_call(
             env,

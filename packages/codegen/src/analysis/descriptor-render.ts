@@ -21,12 +21,7 @@ import { type CArrayType, hasUnknownArrayLength, type ListFlavor, type ListType,
 import { isRecordInout } from "../store/gi/param-marshal.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
 import { isValueMarshalable } from "../store/gi/value-marshalable.js";
-import {
-    declaresPointerType,
-    isIndirectScalarParameter,
-    isPointerValueParameter,
-    isIndirectScalarReturn,
-} from "./scalar-pointer.js";
+import { declaresPointerType, isPointerValueParameter } from "./scalar-pointer.js";
 import { callbackUserDataIndex } from "./callback-shape.js";
 import { inoutHandleIndirection } from "./inout-handle.js";
 import { byValueRecordAbi } from "./record-value-abi.js";
@@ -39,7 +34,6 @@ import {
     tBuffer,
     tOpaquePointer,
     tTransferredBuffer,
-    tIndirect,
     tPointerValue,
     tBoxed,
     tByteArray,
@@ -345,6 +339,31 @@ const preserveNullableArray = (
     return `preserveArrayNull(${descriptor})`;
 };
 
+/**
+ * Adds to a string parameter's descriptor the arguments that hold its length, which a call checks the string against.
+ */
+const withStringLengths = (
+    parameter: GirParameter,
+    descriptor: string,
+    argIndex: Partial<ArgIndexOptions> = {},
+): string => {
+    if (parameter.stringLengths.length === 0) {
+        return descriptor;
+    }
+
+    const indexOptions = argIndexOptions(argIndex);
+    const lengths = parameter.stringLengths.map(({ lengthIndex, offsetIndex, unit, wholeString }) =>
+        [
+            `index: ${String(mapArgIndex(indexOptions, lengthIndex))}`,
+            ...(unit === "bytes" ? [] : [`unit: ${sourceStringLiteral(unit)}`]),
+            ...(wholeString === undefined ? [] : [`wholeString: ${sourceStringLiteral(wholeString)}`]),
+            ...(offsetIndex === undefined ? [] : [`offsetIndex: ${String(mapArgIndex(indexOptions, offsetIndex))}`]),
+        ].join(", "),
+    );
+
+    return `{ ...${descriptor}, lengths: [${lengths.map((length) => `{ ${length} }`).join(", ")}] }`;
+};
+
 const renderParamDescriptor = (
     context: ModuleContext,
     parameter: GirParameter,
@@ -359,13 +378,6 @@ const renderParamDescriptor = (
 
     if (isPointerValueParameter(context.library, parameter)) {
         return tPointerValue(renderDescriptor(context, ref, parameter.transferOwnership, argIndex));
-    }
-    if (isIndirectScalarParameter(context.library, parameter)) {
-        const descriptor = tIndirect(
-            renderDescriptor(context, ref, parameter.transferOwnership, argIndex),
-            transferOwnership(parameter.transferOwnership),
-        );
-        return isOutParameter(parameter) ? tRef(descriptor) : descriptor;
     }
 
     if (isCellInout(context.library, parameter)) {
@@ -382,14 +394,18 @@ const renderParamDescriptor = (
         );
     }
 
-    return renderByValueRecordDescriptor(
-        context,
+    return withStringLengths(
         parameter,
-        renderDescriptor(context, ref, parameter.transferOwnership, {
-            ...argIndex,
-            isCallerAllocated: isCallerAllocatedOut(parameter) || isRecordInout(context, parameter),
-            isReceived: true,
-        }),
+        renderByValueRecordDescriptor(
+            context,
+            parameter,
+            renderDescriptor(context, ref, parameter.transferOwnership, {
+                ...argIndex,
+                isCallerAllocated: isCallerAllocatedOut(parameter) || isRecordInout(context, parameter),
+                isReceived: true,
+            }),
+        ),
+        argIndex,
     );
 };
 
@@ -449,9 +465,7 @@ const callbackDescriptor = (
     const returns = renderDescriptor(context, returnValue.type, returnValue.transferOwnership, { isReceived: true });
     return tCallback({
         argTypes,
-        returns: isIndirectScalarReturn(context.library, returnValue.type, returnValue.cType)
-            ? tIndirect(returns, transferOwnership(returnValue.transferOwnership))
-            : returns,
+        returns,
         options: [...options, ...fallbackReturnOption(context, returnValue.type)],
     });
 };
@@ -1012,4 +1026,5 @@ export {
     renderCallbackType,
     recordExpression,
     renderSelfDescriptor,
+    withStringLengths,
 };

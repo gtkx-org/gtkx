@@ -3,6 +3,9 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as GLib from "@gtkx/gi/glib";
 import * as Regress from "@gtkx/gi/regress";
 import { toClosure, wrapHandle } from "@gtkx/runtime/internal";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 
 test("multiple outputs retain their declared order", () => {
@@ -119,4 +122,16 @@ test("upstream async functions complete through their generated finish binding",
     expect(Regress.testFunctionThawAsync()).toBe(1);
     await expect(pending).resolves.toBe(true);
     expect(Regress.testFunctionSync(0)).toBe(true);
+});
+
+test("an output GIR leaves without a direction comes back as a value", () => {
+    using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-io-channel-"));
+    const path = join(directory.path, "lines.txt");
+    writeFileSync(path, "first\nsecond\n");
+    const channel = GLib.IOChannel.newFile(path, "r");
+    const line = GLib.String.new("");
+
+    expect(channel.readLineString(line)).toEqual([GLib.IOStatus.NORMAL, 5]);
+    expect(line.str).toBe("first\n");
+    channel.shutdown(false);
 });

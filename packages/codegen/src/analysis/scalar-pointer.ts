@@ -57,25 +57,16 @@ const isPointerValueParameter = (library: Library, parameter: GirParameter): boo
     isScalarRef(library, parameter.type) &&
     /^(?:gpointer|gconstpointer)$/u.test(parameter.cType ?? "");
 
-const isIndirectScalarParameter = (library: Library, parameter: GirParameter): boolean => {
-    if (
-        isOpaquePointer(library, parameter.type) ||
-        !isScalarRef(library, parameter.type) ||
-        isPointerValueParameter(library, parameter)
-    )
-        return false;
-    const depth = cTypePointerDepth(parameter.cType);
-    return parameter.direction === "in" ? depth === 1 : parameter.direction === "out" && depth === 2;
-};
-
-const isIndirectScalarReturn = (library: Library, type: TypeId | undefined, cType: string | undefined): boolean =>
-    !isOpaquePointer(library, type) && isScalarRef(library, type) && cTypePointerDepth(cType) === 1;
-
+/**
+ * Whether a parameter is unbindable as a scalar. This includes a scalar behind more pointers than its direction
+ * accounts for, such as a `const guchar *` input or a `gint **` output: GIR gives that pointer no length, so C can
+ * read or write any number of elements through it.
+ */
 const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter): boolean => {
     if (isOpaquePointer(library, parameter.type)) {
         return parameter.direction !== "in";
     }
-    if (isIndirectScalarParameter(library, parameter) || isPointerValueParameter(library, parameter)) return false;
+    if (isPointerValueParameter(library, parameter)) return false;
     const hasOutIndirection =
         isOutParameter(parameter) || (isInoutParameter(parameter) && carrayFor(library, parameter.type) !== undefined);
 
@@ -89,11 +80,9 @@ const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter
 export {
     declaresPointerType,
     hasUnsupportedScalarParameter,
-    isIndirectScalarParameter,
     isPointerValueParameter,
     isOpaquePointer,
     isOpaquePointerAlias,
     hasUnsupportedOpaquePointer,
     hasUnsupportedFunctionPointer,
-    isIndirectScalarReturn,
 };

@@ -41,6 +41,7 @@ import {
     newValueForType,
     outValueForBoxedDescriptor,
     outValueForDescriptor,
+    toCountedArrayValue,
     toValue,
     toValueForType,
 } from "./value.js";
@@ -139,7 +140,8 @@ type EmitValues = {
 type EmitArg = Arg & {
     /**
      * The value to pass for an input or inout argument, or the caller-allocated storage to fill for
-     * a caller-allocated output argument; omitted for a plain output argument.
+     * a caller-allocated output argument; omitted for a plain output argument and for the length of
+     * a sized input array, which takes the number of elements the array was encoded with.
      */
     value?: unknown;
 };
@@ -510,6 +512,64 @@ const createEmitValue = (arg: EmitArg, type: bigint): { value: ExternalObject<Ha
     return isInoutArg(arg) ? outValueForDescriptor(arg.type, arg.value) : outValueForDescriptor(arg.type);
 };
 
+const encoder = new TextEncoder();
+
+const integerValue = (value: unknown): number => (typeof value === "number" ? value : Number.NaN);
+
+/**
+ * Refuses an emission that passes a string together with a length that runs past the end of it, as a call to a
+ * function taking the same arguments does.
+ */
+const assertStringLengths = (args: EmitArg[]): void => {
+    for (const { type, value } of args) {
+        const text = typeof value === "string" ? value : "";
+
+        for (const { index, unit, wholeString, offsetIndex } of type.kind === "string" ? (type.lengths ?? []) : []) {
+            const extent = unit === "characters" ? [...text].length : encoder.encode(text).length;
+            const length = integerValue(args[index]?.value);
+            const offset = offsetIndex == null ? 0 : integerValue(args[offsetIndex]?.value);
+            const isWhole = wholeString === "negative" || (wholeString === "minusOne" && length === -1);
+            const fits =
+                length < 0 ? isWhole && offset >= 0 && offset <= extent : offset >= 0 && offset + length <= extent;
+
+            if (!fits) {
+                throw new RangeError(
+                    `emit: a length of ${String(length)} from ${String(offset)} runs past a string of ${String(extent)}`,
+                );
+            }
+        }
+    }
+};
+
+const sizedInputLength = (arg: EmitArg): number | undefined =>
+    !isOutputArg(arg) && arg.type.kind === "array" && arg.type.arrayKind === "sized"
+        ? arg.type.sizeParamIndex
+        : undefined;
+
+const createEmitArrayValue = (
+    arg: EmitArg,
+    type: bigint,
+    counts: Map<number, number>,
+): ExternalObject<Handle> | undefined => {
+    const lengthIndex = sizedInputLength(arg);
+
+    if (lengthIndex === undefined || arg.type.kind !== "array") {
+        return undefined;
+    }
+
+    const { value, count } = toCountedArrayValue(arg.type, arg.value, type);
+    const shared = counts.get(lengthIndex);
+
+    if (shared !== undefined && shared !== count) {
+        throw new RangeError(
+            `emit: arrays that share one count must have the same length, got ${String(shared)} and ${String(count)}`,
+        );
+    }
+    counts.set(lengthIndex, count);
+
+    return value;
+};
+
 const collectEmitValues = (instance: object, args: EmitArg[], paramTypes: bigint[]): EmitValues => {
     const collected: EmitValues = { values: [toValue(objectT("full"), instance)], reads: [] };
 
@@ -517,14 +577,32 @@ const collectEmitValues = (instance: object, args: EmitArg[], paramTypes: bigint
         throw new TypeError(`emit: signal takes ${String(paramTypes.length)} arguments, got ${String(args.length)}`);
     }
 
+    assertStringLengths(args);
+    const lengthIndices = new Set(args.map(sizedInputLength));
+    const counts = new Map<number, number>();
+    const arrays = args.map((arg, index) => {
+        const type = paramTypes[index];
+        if (type === undefined) throw new TypeError("emit: missing native signal argument type");
+
+        return createEmitArrayValue(arg, type, counts);
+    });
+
     for (const [index, arg] of args.entries()) {
         const type = paramTypes[index];
         if (type === undefined) throw new TypeError("emit: missing native signal argument type");
-        const { value, read } = createEmitValue(arg, type);
-        collected.values.push(value);
+        const array = arrays[index];
 
-        if (read) {
-            collected.reads.push(read);
+        if (array !== undefined) {
+            collected.values.push(array);
+        } else if (lengthIndices.has(index)) {
+            collected.values.push(toValueForType(arg.type, counts.get(index) ?? 0, type));
+        } else {
+            const { value, read } = createEmitValue(arg, type);
+            collected.values.push(value);
+
+            if (read) {
+                collected.reads.push(read);
+            }
         }
     }
 

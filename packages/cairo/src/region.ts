@@ -1,5 +1,4 @@
 import {
-    alloc,
     type ExternalObject,
     getHandle,
     type Handle,
@@ -16,6 +15,8 @@ import {
     cairoGType,
     RECTANGLE_INT_ARRAY_T,
     RECTANGLE_INT_T,
+    type RecordBuffer,
+    recordBuffer,
     REGION_FULL_T,
     REGION_T,
 } from "./lib.js";
@@ -54,20 +55,13 @@ const cairoRegionUnionRectangle = bindCairo("cairo_region_union_rectangle", RECT
 const cairoRegionXorRectangle = bindCairo("cairo_region_xor_rectangle", RECTANGLE_OP_ARGS, t.int32);
 const INT = t.fieldAt(t.int32);
 
-const allocRectangleBuffer = (rects: RectangleData[]): ExternalObject<Handle> => {
-    const buffer = alloc(rects.length * RECTANGLE_INT_SIZE);
-    let offset = 0;
-
-    for (const rect of rects) {
+const allocRectangleBuffer = (rects: RectangleData[]): RecordBuffer =>
+    recordBuffer(rects, RECTANGLE_INT_SIZE, (buffer, offset, rect) => {
         INT.write(buffer, offset, rect.x);
         INT.write(buffer, offset + 4, rect.y);
         INT.write(buffer, offset + 8, rect.width);
         INT.write(buffer, offset + 12, rect.height);
-        offset += RECTANGLE_INT_SIZE;
-    }
-
-    return buffer;
-};
+    });
 
 const applyRegionOp = (self: object, boundFn: BoundFunction, arg: object): void => {
     boundFn(getHandle(self), getHandle(arg));
@@ -99,13 +93,13 @@ class Region {
 
     /** Creates a region covering the union of `rects`; an empty list yields an empty region. */
     static createRectangles(rects: RectangleData[]): Region {
-        if (rects.length === 0) {
+        const { buffer, count } = allocRectangleBuffer(rects);
+
+        if (count === 0) {
             return this.empty();
         }
 
-        const buffer = allocRectangleBuffer(rects);
-
-        return wrapHandle(cairoRegionCreateRectangles(buffer, rects.length) as ExternalObject<Handle>, this);
+        return wrapHandle(cairoRegionCreateRectangles(buffer, count) as ExternalObject<Handle>, this);
     }
 
     /** GType of `CairoRegion`, the boxed type this class is registered under. */

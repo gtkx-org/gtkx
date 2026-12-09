@@ -128,9 +128,9 @@ class ScaledFont {
 
     /** Measures positioned glyphs with the font. */
     glyphExtents(glyphs: CairoGlyph[]): TextExtents {
-        const buf = allocGlyphBuffer(glyphs);
+        const { buffer, count } = allocGlyphBuffer(glyphs);
         const ext = allocTextExtents();
-        cairoScaledFontGlyphExtents(getHandle(this), buf, glyphs.length, ext);
+        cairoScaledFontGlyphExtents(getHandle(this), buffer, count, ext);
 
         return readTextExtents(ext);
     }

@@ -20,8 +20,8 @@ use smallvec::SmallVec;
 
 use crate::ffi::Stash;
 use crate::ffi::codec::{
-    CallbackCodec, CallbackScope, Codec, Decoder as _, DestroyNotifyKind, Encoder as _,
-    PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full, keep_lent_originals,
+    CallbackCodec, CallbackScope, Codec, CountedArray, Decoder as _, DestroyNotifyKind,
+    Encoder as _, PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full, keep_lent_originals,
     lends_javascript_memory, read_bytes,
 };
 use crate::handle::{BorrowScope, Handle};
@@ -344,6 +344,7 @@ struct ClosureArgs<'e> {
 }
 
 struct RefSlot<'e> {
+    index: usize,
     obj: Unknown<'e>,
     inner_ptr: *mut c_void,
     inner_codec: &'e Codec,
@@ -446,7 +447,7 @@ impl ClosureData {
         arg_ptr: *const c_void,
         siblings: &SiblingArgs<'_>,
     ) -> anyhow::Result<Unknown<'e>> {
-        if !matches!(codec, Codec::Array(_)) {
+        if !matches!(codec, Codec::Array(_) | Codec::Bytes(_)) {
             return unsafe {
                 codec.read(
                     env,
@@ -468,6 +469,7 @@ impl ClosureData {
 
     unsafe fn read_ref_arg<'e>(
         env: &'e Env,
+        index: usize,
         ref_codec: &'e crate::ffi::codec::RefCodec,
         arg_ptr: *const c_void,
         siblings: &SiblingArgs<'_>,
@@ -504,6 +506,7 @@ impl ClosureData {
             (&cell).into_unknown(env)?
         };
         Ok(RefSlot {
+            index,
             obj,
             inner_ptr,
             inner_codec: ref_codec.inner_codec(),
@@ -566,7 +569,7 @@ impl ClosureData {
                     js_args.push(value);
                     continue;
                 }
-                let slot = unsafe { Self::read_ref_arg(env, ref_codec, arg_ptr, &siblings) }
+                let slot = unsafe { Self::read_ref_arg(env, i, ref_codec, arg_ptr, &siblings) }
                     .map_err(|e| e.context(format!("callback: failed to read arg {i}")))?;
                 js_args.push(slot.obj);
                 ref_slots.push(slot);
@@ -621,14 +624,18 @@ impl ClosureData {
                 CallbackError::Infrastructure(anyhow::anyhow!("callback environment has ended"))
             })?;
             let return_value = call_js_function(&env, js_fn, &js_args)?;
-            self.flush_refs(&env, &ref_slots)?;
+            let mut written = self.flush_refs(&env, &ref_slots)?;
             let ret = if capture_result {
                 Ok(return_value)
             } else {
                 Ok(value::js_undefined(&env)
                     .map_err(|e| CallbackError::Infrastructure(e.into()))?)
             };
-            self.write_return(&env, result, &ret);
+            if let Some(extent) = self.write_return(&env, result, &ret) {
+                written.push((CountedArray::Return, extent));
+            }
+            // SAFETY: `args` is the argument array of the invocation being dispatched.
+            unsafe { self.write_counts(args, &written) }.map_err(CallbackError::Infrastructure)?;
             Ok(())
         })();
 
@@ -696,19 +703,67 @@ impl ClosureData {
         unsafe { *error_out = glib::ffi::g_error_copy(native_error) };
     }
 
-    fn write_return(&self, env: &Env, result: *mut c_void, value: &Result<Unknown<'_>, ()>) {
+    /// Writes the callback's result into `result`, and returns the number of elements of an
+    /// array it wrote there.
+    fn write_return(
+        &self,
+        env: &Env,
+        result: *mut c_void,
+        value: &Result<Unknown<'_>, ()>,
+    ) -> Option<usize> {
         if let Codec::Bytes(bytes_codec) = &self.return_codec
             && bytes_codec.ownership.is_borrowed()
         {
             self.write_retained_bytes_return(result, value);
-            return;
+            return None;
         }
         if self.return_type_is_borrowed_container() {
-            self.write_retained_container_return(env, result, value);
-            return;
+            return self.write_retained_container_return(env, result, value);
         }
-        self.return_codec
-            .write_return_to_ptr(env, unsafe { crate::ffi::Slot::new(result) }, value);
+        let slot = unsafe { crate::ffi::Slot::new(result) };
+        if let Codec::Array(array) = &self.return_codec {
+            return array.write_counted_return(*env, slot, value);
+        }
+        self.return_codec.write_return_to_ptr(env, slot, value);
+        None
+    }
+
+    /// Writes the element count of each array the callback returned or wrote back into the
+    /// output argument that holds it, so that the C caller reads no further than the array goes.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of the invocation this closure is handling.
+    unsafe fn write_counts(
+        &self,
+        args: *const *const c_void,
+        written: &[(CountedArray, usize)],
+    ) -> anyhow::Result<()> {
+        for count in &self.callback_counts {
+            let Some(extent) = count.written_extent(written) else {
+                continue;
+            };
+            let Some(Codec::Ref(reference)) = self.arg_codecs.get(count.length_index) else {
+                continue;
+            };
+            let slot: usize = self.arg_codecs[..count.length_index]
+                .iter()
+                .map(ffi_slot_count)
+                .sum();
+            // SAFETY: the C caller passes one libffi slot per argument the codecs describe, and
+            // the slot of an output argument holds the address to write it to.
+            let target = unsafe { (*args.add(slot)).cast::<*mut c_void>().read_unaligned() };
+            if !target.is_null() {
+                // SAFETY: an output count points at storage of its declared integer type.
+                unsafe {
+                    reference
+                        .inner_codec()
+                        .count_stash(extent)?
+                        .write_scalar_to_ptr(target)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn return_type_is_borrowed_container(&self) -> bool {
@@ -727,7 +782,14 @@ impl ClosureData {
         self.retained_transfers.borrow_mut().push(transfer);
     }
 
-    fn flush_refs(&self, env: &Env, ref_slots: &[RefSlot<'_>]) -> Result<(), CallbackError> {
+    /// Writes each output argument the callback set, and returns the number of elements of each
+    /// array it wrote.
+    fn flush_refs(
+        &self,
+        env: &Env,
+        ref_slots: &[RefSlot<'_>],
+    ) -> Result<Vec<(CountedArray, usize)>, CallbackError> {
+        let mut written = Vec::new();
         for slot in ref_slots {
             if slot.inner_ptr.is_null() {
                 continue;
@@ -737,17 +799,16 @@ impl ClosureData {
                 .get_named_property::<Unknown<'_>>("value")
                 .map_err(|error| CallbackError::Infrastructure(error.into()))?;
             let target = unsafe { crate::ffi::Slot::new(slot.inner_ptr) };
-            let written = match slot.inner_codec {
-                Codec::Array(array) => array.write_value_with_extent(
-                    *env,
-                    target,
-                    new_value,
-                    slot.init,
-                    slot.array_extent,
-                ),
+            let transfer = match slot.inner_codec {
+                Codec::Array(array) => array
+                    .write_value_with_extent(*env, target, new_value, slot.init, slot.array_extent)
+                    .map(|(transfer, extent)| {
+                        written.push((CountedArray::Argument(slot.index), extent));
+                        transfer
+                    }),
                 codec => codec.write_value_to_ptr(env, target, new_value, slot.init),
             };
-            match written {
+            match transfer {
                 Ok(Some(transfer)) => self.retain_transfer(transfer),
                 Ok(None) => {}
                 Err(error) => {
@@ -758,27 +819,42 @@ impl ClosureData {
             }
         }
 
-        Ok(())
+        Ok(written)
     }
 
+    /// Writes a returned container the callback keeps alive, and returns the number of elements
+    /// of an array it wrote.
     fn write_retained_container_return(
         &self,
         env: &Env,
         result: *mut c_void,
         value: &Result<Unknown<'_>, ()>,
-    ) {
-        let built = match value {
-            Ok(value) => self.return_codec.encode_owned(env, *value).ok(),
-            Err(()) => None,
+    ) -> Option<usize> {
+        let built = match (value, &self.return_codec) {
+            (Ok(value), Codec::Array(array)) => array
+                .encode_owned_counted(*env, *value)
+                .ok()
+                .map(|(stash, extent)| (stash, Some(extent))),
+            (Ok(value), codec) => codec
+                .encode_owned(env, *value)
+                .ok()
+                .map(|stash| (stash, None)),
+            (Err(()), _) => None,
         };
         let ptr = built
             .as_ref()
-            .and_then(|stash| stash.as_ptr("container return").ok())
+            .and_then(|(stash, _)| stash.as_ptr("container return").ok())
             .unwrap_or(std::ptr::null_mut());
-        if let Some(stash) = built {
+        let extent = built.and_then(|(stash, extent)| {
             self.retain_container(stash);
-        }
+            extent
+        });
         unsafe { crate::ffi::Slot::new(result).store(ptr) };
+        if ptr.is_null() {
+            matches!(self.return_codec, Codec::Array(_)).then_some(0)
+        } else {
+            extent
+        }
     }
 
     fn intern_bytes_return(&self, value: &Result<Unknown<'_>, ()>) -> *mut c_char {

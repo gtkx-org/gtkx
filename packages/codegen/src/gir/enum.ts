@@ -1,5 +1,6 @@
 import { escapeIdentifierStart } from "@gtkx/utils";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
+import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
 import { attr, getChildren, isAttrTrue, type RawNode } from "./parse.js";
 
 type EnumMember = {
@@ -37,7 +38,9 @@ const enumFromNode = (node: RawNode, kind: EnumKind): GirEnum => ({
     glibGetType: attr(node, "glib:get-type"),
     errorDomain: attr(node, "glib:error-domain"),
     introspectable: isAttrTrue(node, "introspectable", true),
-    members: getChildren(node, "member").map(enumMemberFromNode),
+    members: getChildren(node, "member")
+        .map(enumMemberFromNode)
+        .filter((member) => member.cIdentifier === undefined || !HIDDEN_SYMBOLS.has(member.cIdentifier)),
 });
 
 const enumMemberKey = (name: string): string => escapeIdentifierStart(name.toUpperCase().replaceAll("-", "_"));

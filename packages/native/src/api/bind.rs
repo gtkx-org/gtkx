@@ -7,7 +7,8 @@ use napi_derive::napi;
 
 use crate::api::descriptor::CompiledDescriptor;
 use crate::ffi::codec::{
-    Codec, Encoder as _, ViewAccess, validate_call_signature, validate_callback_signature,
+    ArrayCount, Codec, Encoder as _, StringLength, ViewAccess, validate_call_signature,
+    validate_callback_signature,
 };
 use crate::ffi::match_info::MatchInfoPlan;
 
@@ -34,6 +35,12 @@ pub struct FunctionPlan {
     pub(crate) fallback_return: u64,
     pub(crate) match_info: Option<MatchInfoPlan>,
     pub(crate) view_access: Option<ViewAccess>,
+    /// The element counts a call takes from the arrays it encodes.
+    pub(crate) call_counts: Vec<ArrayCount>,
+    /// The element counts a callback takes from the arrays it returns and writes back.
+    pub(crate) callback_counts: Vec<ArrayCount>,
+    /// The string arguments a call checks lengths against, with the arguments holding those lengths.
+    pub(crate) string_lengths: Vec<(usize, StringLength)>,
     call_error: Option<String>,
     callback_error: Option<String>,
 }
@@ -215,6 +222,9 @@ pub(crate) fn prepare(
     };
     let match_info = MatchInfoPlan::compile(&arg_codecs, &return_codec);
     let view_access = ViewAccess::of_call(&arg_codecs);
+    let call_counts = ArrayCount::for_call(&arg_codecs);
+    let callback_counts = ArrayCount::for_callback(&arg_codecs, &return_codec);
+    let string_lengths = StringLength::for_call(&arg_codecs);
 
     Ok(FunctionSignature(Rc::new(FunctionPlan {
         label,
@@ -228,6 +238,9 @@ pub(crate) fn prepare(
         fallback_return,
         match_info,
         view_access,
+        call_counts,
+        callback_counts,
+        string_lengths,
         call_error,
         callback_error,
     })))

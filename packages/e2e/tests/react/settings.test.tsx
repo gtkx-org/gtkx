@@ -15,6 +15,7 @@ import {
     type SettingsSchemaOf,
     useSetting,
 } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { future } from "virtual:gtkx-config";
@@ -728,5 +729,27 @@ describe("GSettings", () => {
         expect(() => settings.reset("missing")).toThrow();
         expect(() => settings.getChild("missing")).toThrow();
         expect(() => settings.settingsSchema?.getKey("missing")).toThrow();
+    });
+});
+
+describe("change_event", () => {
+    it("passes the changed keys to an overridden change_event that chains up", async () => {
+        const received: GLib.Quark[][] = [];
+        const WatchingSettings = registerClass(
+            class extends Gio.Settings {
+                protected override vfuncChangeEvent(keys: GLib.Quark[]): boolean {
+                    received.push(keys);
+
+                    return super.vfuncChangeEvent(keys);
+                }
+            },
+            { typeName: "GtkxWatchingSettings" },
+        );
+        const settings = new WatchingSettings({ settingsSchema: lookupSettingsSchema(schema) });
+
+        settings.setInt("count", 7);
+
+        await waitFor(() => expect(received).toContainEqual([GLib.quarkFromString("count")]));
+        await resetSettingsKey(SCHEMA_ID, "count");
     });
 });

@@ -255,3 +255,33 @@ it("remounts with new constructor values when its key changes", async () => {
     expect(ref.current).not.toBe(first);
     expect(ref.current).toHaveObjectProperty("cssName", "changed-name");
 });
+
+const ExpandingBox = registerClass(
+    class extends Gtk.Box {
+        protected override vfuncComputeExpand(): [boolean, boolean] {
+            const [hexpand, vexpand] = super.vfuncComputeExpand();
+
+            return [!hexpand, vexpand];
+        }
+    },
+    { typeName: "GtkxExpandingBox" },
+);
+
+it("computes expansion through an overridden compute_expand that chains up", () => {
+    const box = new ExpandingBox();
+    const child = new Gtk.Label();
+    const expansion = (): boolean[] => [
+        box.computeExpand(Gtk.Orientation.HORIZONTAL),
+        box.computeExpand(Gtk.Orientation.VERTICAL),
+    ];
+    box.append(child);
+
+    child.setHexpand(true);
+    expect(expansion()).toEqual([false, false]);
+
+    child.setVexpand(true);
+    expect(expansion()).toEqual([false, true]);
+
+    child.setHexpand(false);
+    expect(expansion()).toEqual([true, true]);
+});

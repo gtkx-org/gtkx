@@ -6,7 +6,9 @@ import { callLayout } from "./call-layout.js";
 /**
  * Precompiles a call to a C function, marshalling the values it is given through the argument
  * descriptors and the result through the return one. The symbol is resolved in the shared library
- * on the first call.
+ * on the first call. An argument that holds the element count of a sized input or inout array
+ * receives the number of elements the array was encoded with, and the value given in its place is
+ * ignored.
  *
  * @param sharedLibrary The shared library to resolve the symbol in.
  * @param symbol The name of the C function to bind.

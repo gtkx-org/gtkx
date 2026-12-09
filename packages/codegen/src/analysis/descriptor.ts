@@ -162,8 +162,6 @@ const tFundamental = (lib: string, refFunc: string, unrefFunc: string, options: 
         ]),
     ]);
 
-const tIndirect = (inner: string, ownership: Ownership): string =>
-    call("indirect", [inner, sourceStringLiteral(ownership)]);
 const tPointerValue = (inner: string): string => call("pointerValue", [inner]);
 
 const tRef = (inner: string, isInout = false): string => call("ref", [inner, isInout ? "true" : undefined]);
@@ -278,7 +276,6 @@ export {
     tInlineStruct,
     tFundamental,
     tRef,
-    tIndirect,
     tPointerValue,
     tHashTable,
     tEnum,

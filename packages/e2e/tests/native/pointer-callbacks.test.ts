@@ -470,13 +470,15 @@ test("functions taking or returning a native address are not generated", () => {
     expect("various" in Regress.FooObject.prototype).toBe(false);
 });
 
-test("scalar pointer inputs and uninitialized scalar pointer outputs preserve their values", () => {
-    const object = new Regress.AnnotationObject({});
-    expect(object.in(-42)).toBe(-42);
-    expect(object.in(2147483647)).toBe(2147483647);
-    expect(object.useBuffer(255)).toBeUndefined();
-    expect(GIMarshallingTests.enumOutUninitialized()).toEqual([false, null]);
-    expect(GIMarshallingTests.noTypeFlagsOutUninitialized()).toEqual([false, null]);
+test("callables, slots and properties with a number behind a pointer of undeclared extent are not generated", () => {
+    expect("in" in Regress.AnnotationObject.prototype).toBe(false);
+    expect("useBuffer" in Regress.AnnotationObject.prototype).toBe(false);
+    expect("functionProperty" in Regress.AnnotationObject.prototype).toBe(false);
+    expect("annotationCustomDestroy" in Regress).toBe(false);
+    expect("enumOutUninitialized" in GIMarshallingTests).toBe(false);
+    expect("noTypeFlagsOutUninitialized" in GIMarshallingTests).toBe(false);
+    expect("methodInt8ArgAndOutCallee" in GIMarshallingTests.Object.prototype).toBe(false);
+    expect("vfuncMethodInt8ArgAndOutCallee" in GIMarshallingTests.Object.prototype).toBe(false);
 });
 
 test("opaque C buffers honor their annotated fixed scalar array shape", () => {
@@ -486,28 +488,10 @@ test("opaque C buffers honor their annotated fixed scalar array shape", () => {
     expect(() => Regress.hasParameterNamedAttrs(42, attributes.with(0, -1))).toThrow();
 });
 
-test("callee-allocated scalar outputs dispatch a generated virtual method", () => {
-    class BaseAccess extends GIMarshallingTests.Object {
-        static invokeBase(instance: GIMarshallingTests.Object, value: number): number {
-            return BaseAccess.prototype.vfuncMethodInt8ArgAndOutCallee.call(instance, value);
-        }
-    }
-    class Implementation extends GIMarshallingTests.Object {
-        override vfuncMethodInt8ArgAndOutCallee(value: number): number {
-            return value * 2;
-        }
-    }
-    const Registered = registerClass(Implementation, { typeName: "GtkxScalarPointerCalleeCoverage" });
-    expect(new Registered({}).methodInt8ArgAndOutCallee(-37)).toBe(-74);
-    expect(() => BaseAccess.invokeBase(new GIMarshallingTests.Object({}), 37)).toThrow("provides no implementation");
-});
-
-test("callback data can precede its callback and custom destroy arguments retain their order", () => {
+test("callback data can precede its callback", () => {
     const values: number[][] = [];
     GIMarshallingTests.callbackUserDataBeforeCallback(17, -23, (a, b) => values.push([a, b]));
     expect(values).toEqual([[17, -23]]);
-    Regress.annotationCustomDestroy((value) => value + 1);
-    expect(Regress.annotationCustomDestroyCleanup()).toBeUndefined();
 });
 
 test("type-erased interface callbacks reach their registered implementation", () => {

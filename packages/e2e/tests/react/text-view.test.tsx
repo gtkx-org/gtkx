@@ -14,6 +14,7 @@ import {
     GtkTextTag,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
+import { registerClass } from "@gtkx/runtime";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { Component, createRef, useState } from "react";
@@ -1147,5 +1148,75 @@ describe("render - controlled editable text", () => {
         const entry = await typeIntoControlled(directText);
         await userEvent.type(entry, "d", { shouldFocus: false });
         expect(entry).toHaveDisplayValue("abcd");
+    });
+});
+
+describe("text lengths", () => {
+    const bufferText = (buffer: Gtk.TextBuffer): string =>
+        buffer.getText(buffer.getStartIter(), buffer.getEndIter(), true);
+
+    it("inserts as many bytes as the length gives and refuses a length longer than the text", () => {
+        const buffer = new Gtk.TextBuffer();
+        buffer.setText("héllo", 3);
+        expect(bufferText(buffer)).toBe("hé");
+        buffer.setText("héllo", -1);
+        expect(bufferText(buffer)).toBe("héllo");
+        expect(() => buffer.setText("ab", 3)).toThrow(RangeError);
+        expect(() => buffer.insertAtCursor("ab", 64)).toThrow(RangeError);
+        expect(bufferText(buffer)).toBe("héllo");
+    });
+
+    it("refuses an emitted insertion whose length is longer than its text", () => {
+        const buffer = new Gtk.TextBuffer();
+        expect(() => buffer.emit("insert-text", buffer.getEndIter(), "ab", 64)).toThrow(RangeError);
+        buffer.emit("insert-text", buffer.getEndIter(), "ab", -1);
+        buffer.emit("insert-text", buffer.getEndIter(), "cd", 1);
+        expect(bufferText(buffer)).toBe("abc");
+    });
+
+    it("counts an entry buffer's initial text in characters", () => {
+        expect(Gtk.EntryBuffer.new("héllo", 2).getText()).toBe("hé");
+        expect(Gtk.EntryBuffer.new("hé", -1).getText()).toBe("hé");
+        expect(() => Gtk.EntryBuffer.new("hé", 3)).toThrow(RangeError);
+    });
+
+    it("passes insert-text handlers only the text GTK inserts", () => {
+        const buffer = new Gtk.TextBuffer();
+        const editable = new Gtk.Text();
+        const inserted: string[] = [];
+        buffer.connect("insert-text", (_location, text) => {
+            inserted.push(text);
+        });
+        editable.connect("insert-text", (text) => {
+            inserted.push(text);
+        });
+
+        buffer.insert(buffer.getEndIter(), "abcdef", 3);
+        buffer.insertAtCursor("héllo", 3);
+        editable.insertText("ghijkl", 2, 0);
+
+        expect(inserted).toEqual(["abc", "hé", "gh"]);
+        expect(bufferText(buffer)).toBe("abché");
+        expect(editable.getText()).toBe("gh");
+    });
+
+    it("passes an overridden insert_text of an entry buffer only the characters GTK inserts", () => {
+        const inserted: string[] = [];
+        const RecordingBuffer = registerClass(
+            class extends Gtk.EntryBuffer {
+                protected override vfuncInsertText(position: number, chars: string, nChars: number): number {
+                    inserted.push(chars);
+
+                    return super.vfuncInsertText(position, chars, nChars);
+                }
+            },
+            { typeName: "GtkxRecordingEntryBuffer" },
+        );
+        const buffer = new RecordingBuffer();
+
+        buffer.insertText(0, "héllo", 2);
+
+        expect(inserted).toEqual(["hé"]);
+        expect(buffer.getText()).toBe("hé");
     });
 });

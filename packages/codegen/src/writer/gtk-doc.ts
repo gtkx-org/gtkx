@@ -8,6 +8,8 @@ const HIDDEN_LINK_PREFIXES: Map<string, string> = new Map([
     ["GLib", "g"],
     ["GObject", "g"],
     ["Gio", "g"],
+    ["Pango", "pango"],
+    ["PangoCairo", "pango_cairo"],
 ]);
 
 const CALLABLE_LINK_KINDS: Set<string> = new Set(["method", "func", "ctor", "vfunc", "id"]);

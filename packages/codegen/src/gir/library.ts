@@ -208,11 +208,11 @@ class Library {
             addPrimitive: (category) => this.addPrimitive(category),
             addVarargs: () => this.addVarargs(),
             addContainer: (type: CArrayType | ListType | HashTableType) => this.addAnonymousType(nsId, type),
-            addAnonymousCallback: (node) =>
+            addAnonymousCallback: (node, owner) =>
                 this.addAnonymousType(nsId, {
                     kind: "callback",
                     namespace: this.namespaceFor(nsId),
-                    value: callbackFromNode(node, context),
+                    value: callbackFromNode(node, context, owner),
                 }),
         };
 

@@ -3,6 +3,7 @@ use std::ffi::CString;
 use anyhow::bail;
 pub use container::{ArrayBounds, ArrayKind, ElementOwnership};
 use container::{ArrayContainer, ArrayContainerCodec, ArrayRead, ViewEncoding};
+pub(crate) use count::{ArrayCount, CountedArray};
 use item::ItemCodec;
 use null_terminated::terminated_ptrs;
 
@@ -13,6 +14,7 @@ use crate::value::TypedView;
 
 mod byte_array;
 mod container;
+mod count;
 mod cursor;
 mod fixed;
 mod garray;
@@ -189,6 +191,8 @@ impl ArrayCodec {
         }
     }
 
+    /// Writes `value` into `slot`, releasing the array the slot held, which had `old_extent`
+    /// elements. Returns with the transfer to keep the number of elements written.
     pub(crate) fn write_value_with_extent(
         &self,
         env: Env,
@@ -196,16 +200,44 @@ impl ArrayCodec {
         value: Unknown<'_>,
         init: SlotInit,
         old_extent: Option<usize>,
-    ) -> anyhow::Result<Option<ffi::PendingTransfer>> {
-        write_container_value(
+    ) -> anyhow::Result<(Option<ffi::PendingTransfer>, usize)> {
+        let mut written = 0;
+        let transfer = write_container_value(
             slot,
             value,
             init,
             self.ownership,
             "array pointer write",
-            |value| self.encode(&env, value),
+            |value| {
+                let (stash, extent) = self.encode_counted(env, value)?;
+                written = extent;
+                Ok(stash)
+            },
             || self.container_release(old_extent),
-        )
+        )?;
+        Ok((transfer, written))
+    }
+
+    /// Writes a callback's returned array into `ret`, as [`PtrWriter::write_return_to_ptr`] does,
+    /// and returns the number of elements written.
+    pub(crate) fn write_counted_return(
+        &self,
+        env: Env,
+        ret: ffi::Slot,
+        value: &std::result::Result<Unknown<'_>, ()>,
+    ) -> Option<usize> {
+        let mut written = None;
+        let container = encode_and_leak_container(value, "array vfunc return", |value| {
+            let (stash, extent) = self.encode_counted(env, value)?;
+            written = Some(extent);
+            Ok(stash)
+        });
+        unsafe { ret.store(container) };
+        if container.is_null() {
+            Some(0)
+        } else {
+            written
+        }
     }
 
     fn container_release(
@@ -340,8 +372,34 @@ pub(super) fn read_bytes_item(value: Unknown<'_>) -> anyhow::Result<Vec<u8>> {
     super::bytes::read_bytes(value)?.ok_or_else(|| anyhow::anyhow!("Expected Uint8Array"))
 }
 
-impl Encoder for ArrayCodec {
-    fn encode(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+impl ArrayCodec {
+    /// Encodes `value` for a call that may lend it a view's own memory, and returns with it the
+    /// number of elements the encoding holds: the elements read from a JavaScript array, the
+    /// elements of a typed array as its own memory holds them, or none for `null`.
+    pub(crate) fn encode_counted(
+        &self,
+        env: Env,
+        value: Unknown<'_>,
+    ) -> anyhow::Result<(ffi::Stash, usize)> {
+        self.encode_with_count(env, value, ViewEncoding::Lent)
+    }
+
+    /// Encodes `value` as [`Self::encode_counted`] does, copying a view's memory instead of
+    /// lending it.
+    pub(crate) fn encode_owned_counted(
+        &self,
+        env: Env,
+        value: Unknown<'_>,
+    ) -> anyhow::Result<(ffi::Stash, usize)> {
+        self.encode_with_count(env, value, ViewEncoding::Copy)
+    }
+
+    fn encode_with_count(
+        &self,
+        env: Env,
+        value: Unknown<'_>,
+        encoding: ViewEncoding,
+    ) -> anyhow::Result<(ffi::Stash, usize)> {
         if value.is_array()? {
             let array: Array<'_> = value::read_napi(value)?;
             let len = array.len();
@@ -352,26 +410,29 @@ impl Encoder for ArrayCodec {
                     .ok_or_else(|| anyhow::anyhow!("array element {i} is missing"))?;
                 items.push(item);
             }
-            return self.container.encode(self, *env, &items);
+            return Ok((self.container.encode(self, env, &items)?, items.len()));
         }
-        if let Some(view) = TypedView::from_unknown(env, value)? {
-            return self
-                .container
-                .encode_buffer_view(self, &view, ViewEncoding::Lent);
+        if let Some(view) = TypedView::from_unknown(&env, value)? {
+            let stash = self.container.encode_buffer_view(self, &view, encoding)?;
+            return Ok((stash, view.length()));
         }
         match value.get_type()? {
-            ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
+            ValueType::Null | ValueType::Undefined => {
+                Ok((ffi::Stash::Ptr(std::ptr::null_mut()), 0))
+            }
             _ => bail_expected!("an Array", "array"),
         }
     }
+}
+
+impl Encoder for ArrayCodec {
+    fn encode(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+        self.encode_counted(*env, value).map(|(stash, _)| stash)
+    }
 
     fn encode_owned(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
-        match TypedView::from_unknown(env, value)? {
-            Some(view) => self
-                .container
-                .encode_buffer_view(self, &view, ViewEncoding::Copy),
-            None => self.encode(env, value),
-        }
+        self.encode_owned_counted(*env, value)
+            .map(|(stash, _)| stash)
     }
 }
 
@@ -425,9 +486,7 @@ impl PtrWriter for ArrayCodec {
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
     ) {
-        let container =
-            encode_and_leak_container(value, "array vfunc return", |v| self.encode(env, v));
-        unsafe { ret.store(container) };
+        self.write_counted_return(*env, ret, value);
     }
 
     fn write_value_to_ptr(
@@ -438,6 +497,7 @@ impl PtrWriter for ArrayCodec {
         init: SlotInit,
     ) -> anyhow::Result<Option<ffi::PendingTransfer>> {
         self.write_value_with_extent(*env, slot, value, init, self.container.fixed_extent())
+            .map(|(transfer, _)| transfer)
     }
 }
 

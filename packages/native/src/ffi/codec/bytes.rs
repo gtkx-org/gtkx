@@ -1,6 +1,10 @@
 use std::ffi::{CStr, CString, c_char};
+use std::rc::Rc;
+
+use napi_derive::napi;
 
 use super::prelude::*;
+use crate::ffi::codec::ArgumentRangeError;
 
 pub fn bytes_to_glib_full(bytes: &[u8]) -> anyhow::Result<*mut c_char> {
     let bytes = CString::new(bytes)?;
@@ -18,13 +22,189 @@ pub fn read_bytes(value: Unknown<'_>) -> anyhow::Result<Option<Vec<u8>>> {
     Ok(Some(view.to_vec()))
 }
 
+/// What an integer argument counts in the string it measures.
+#[napi(string_enum = "lowercase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum StringLengthUnit {
+    #[default]
+    Bytes,
+    Characters,
+}
+
+/// The negative lengths a callee reads as the whole string rather than as a count: any negative
+/// value, or `-1` alone.
+#[napi(string_enum = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WholeString {
+    Negative,
+    MinusOne,
+}
+
+/// An integer argument that holds the length of a string argument, counted from the start of the
+/// string or from the offset another argument holds. A call refuses a length that runs past the
+/// end of the string it passes, and a negative length unless `whole_string` accepts it. A callback
+/// receives the string as far as the length reaches, or to its terminator when the length is
+/// negative.
+#[napi(object, object_to_js = false)]
 #[derive(Debug, Clone, Copy)]
+pub struct StringLength {
+    /// The argument holding the length.
+    pub index: u32,
+    /// What the length counts, bytes when absent.
+    pub unit: Option<StringLengthUnit>,
+    /// The negative lengths that mean the whole string.
+    pub whole_string: Option<WholeString>,
+    /// The argument holding the offset, in the same unit, the length counts from.
+    pub offset_index: Option<u32>,
+}
+
+impl StringLength {
+    /// The lengths a call checks, each with the position of the string argument it measures.
+    pub(crate) fn for_call(arg_codecs: &[super::Codec]) -> Vec<(usize, Self)> {
+        arg_codecs
+            .iter()
+            .enumerate()
+            .flat_map(|(index, codec)| match codec {
+                super::Codec::Bytes(bytes) => bytes
+                    .lengths
+                    .iter()
+                    .map(|&length| (index, length))
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    fn argument(args: &[ffi::Stash], index: u32, label: &str) -> anyhow::Result<i128> {
+        args.get(index as usize)
+            .ok_or_else(|| {
+                anyhow::anyhow!("{label}: a string length refers to a missing arg {index}")
+            })?
+            .to_integer()
+    }
+
+    /// Refuses the length `args` give this bound when it runs past the end of `text`.
+    pub(crate) fn check(
+        &self,
+        text: &[u8],
+        args: &[ffi::Stash],
+        label: &str,
+    ) -> anyhow::Result<()> {
+        let integer = |index: u32| Self::argument(args, index, label);
+        let extent = match self.unit.unwrap_or_default() {
+            StringLengthUnit::Bytes => text.len(),
+            StringLengthUnit::Characters => {
+                text.iter().filter(|&&byte| byte & 0xc0 != 0x80).count()
+            }
+        };
+        let extent = i128::try_from(extent)?;
+        let length = integer(self.index)?;
+        let offset = self.offset_index.map_or(Ok(0), integer)?;
+        let fits = if length < 0 {
+            let is_whole = match self.whole_string {
+                Some(WholeString::Negative) => true,
+                Some(WholeString::MinusOne) => length == -1,
+                None => false,
+            };
+            is_whole && (0..=extent).contains(&offset)
+        } else {
+            offset >= 0 && offset.checked_add(length).is_some_and(|end| end <= extent)
+        };
+        anyhow::ensure!(
+            fits,
+            ArgumentRangeError(format!(
+                "{label}: arg {} gives a length of {length} from {offset}, but the string in it holds {extent}",
+                self.index
+            ))
+        );
+        Ok(())
+    }
+
+    /// How many bytes of `text` the length `args` give this bound reaches, from the start of the
+    /// string, stopping early at a terminator. A negative length or offset reaches the terminator.
+    ///
+    /// # Safety
+    ///
+    /// `text` must point to a string that holds the units the length counts, or that is
+    /// NUL-terminated before their end.
+    unsafe fn passed_bytes(&self, text: *const u8, args: &[ffi::Stash]) -> anyhow::Result<usize> {
+        let integer = |index: u32| Self::argument(args, index, "callback");
+        let length = usize::try_from(integer(self.index)?);
+        let offset = usize::try_from(self.offset_index.map_or(Ok(0), integer)?);
+        let units = length
+            .ok()
+            .zip(offset.ok())
+            .and_then(|(length, offset)| length.checked_add(offset));
+        // SAFETY: each read below stops at the first terminator or at the end of `units` units,
+        // which the caller guarantees `text` holds.
+        unsafe {
+            Ok(match (units, self.unit.unwrap_or_default()) {
+                (None, _) => CStr::from_ptr(text.cast::<c_char>()).to_bytes().len(),
+                (Some(units), StringLengthUnit::Bytes) => {
+                    libc::strnlen(text.cast::<c_char>(), units)
+                }
+                (Some(units), StringLengthUnit::Characters) => {
+                    let mut end = 0;
+                    for _ in 0..units {
+                        let lead = *text.add(end);
+                        if lead == 0 {
+                            break;
+                        }
+                        end += 1;
+                        for _ in 1..lead.leading_ones() {
+                            if *text.add(end) & 0xc0 != 0x80 {
+                                break;
+                            }
+                            end += 1;
+                        }
+                    }
+                    end
+                }
+            })
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct BytesCodec {
     pub ownership: Ownership,
     pub length: Option<usize>,
     /// Whether the instance holding a written slot owns the string in it. Only then is the string a
     /// write displaces released, which a `const char *` field the record does not own must not be.
     pub has_owned_storage: bool,
+    /// The arguments that hold the length of this string, which a call checks against it and a
+    /// callback reads it to.
+    pub lengths: Rc<[StringLength]>,
+}
+
+impl BytesCodec {
+    /// The bytes of a string this codec encoded into `stash`, without its terminator.
+    pub(crate) fn encoded_text(stash: &ffi::Stash) -> anyhow::Result<&[u8]> {
+        let ptr = stash.as_ptr("string")?;
+        if ptr.is_null() {
+            return Ok(&[]);
+        }
+        // SAFETY: encoding a string leaves a NUL-terminated copy that the stash keeps alive.
+        Ok(unsafe { CStr::from_ptr(ptr.cast::<c_char>()) }.to_bytes())
+    }
+
+    /// Decodes the first `measure(text)` bytes of the string in `stash`, releasing it when this
+    /// codec owns it.
+    fn decode_measured<'e>(
+        &self,
+        env: &'e Env,
+        stash: &ffi::Stash,
+        measure: impl FnOnce(*const u8) -> anyhow::Result<usize>,
+    ) -> anyhow::Result<Unknown<'e>> {
+        self.decode_call_non_null(env, stash, "string", |str_ptr| {
+            let text = str_ptr.cast::<u8>().cast_const();
+            let bytes = unsafe { value::js_byte_array(env, text, measure(text)?) };
+            if self.ownership.is_full() {
+                unsafe { glib::ffi::g_free(str_ptr) };
+            }
+            Ok(bytes?)
+        })
+    }
 }
 
 impl Encoder for BytesCodec {
@@ -52,13 +232,31 @@ impl Encoder for BytesCodec {
 
 impl Decoder for BytesCodec {
     fn decode_call<'e>(&self, env: &'e Env, stash: &ffi::Stash) -> anyhow::Result<Unknown<'e>> {
-        self.decode_call_non_null(env, stash, "string", |str_ptr| {
-            let source = unsafe { CStr::from_ptr(str_ptr.cast::<c_char>()) }.to_bytes();
-            let bytes = unsafe { value::js_byte_array(env, source.as_ptr(), source.len()) };
-            if self.ownership.is_full() {
-                unsafe { glib::ffi::g_free(str_ptr) };
-            }
-            Ok(bytes?)
+        self.decode_measured(env, stash, |text| {
+            Ok(unsafe { CStr::from_ptr(text.cast::<c_char>()) }
+                .to_bytes()
+                .len())
+        })
+    }
+
+    fn decode_with_context<'e>(
+        &self,
+        env: &'e Env,
+        stash: &ffi::Stash,
+        ffi_args: &[ffi::Stash],
+        _arg_codecs: &[super::Codec],
+    ) -> anyhow::Result<Unknown<'e>> {
+        if self.lengths.is_empty() {
+            return self.decode_call(env, stash);
+        }
+        self.decode_measured(env, stash, |text| {
+            self.lengths
+                .iter()
+                .try_fold(usize::MAX, |shortest, length| {
+                    // SAFETY: C passes the string with the lengths its sibling arguments hold.
+                    let passed = unsafe { length.passed_bytes(text, ffi_args) }?;
+                    Ok(shortest.min(passed))
+                })
         })
     }
 

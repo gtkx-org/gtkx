@@ -5,7 +5,7 @@ import { type CallPlan, compileCallPlan } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { buildNativeArgTypes, fromNativeCallable } from "./fn.js";
-import { foldedInputLengthSources, foldedValueLength } from "./folded-lengths.js";
+import { foldedInputLengthIndices } from "./folded-lengths.js";
 import { toNative } from "./native-value.js";
 import {
     getClassType,
@@ -23,9 +23,6 @@ import { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, vfuncArgs } fro
 type Invoker = (instance: object, inputs: unknown[]) => unknown;
 type InvokerCache = WeakMap<AnyClass, Map<string, Invoker>>;
 type ResolvedSlot = { descriptor: VfuncDescriptor; interfaceType?: bigint };
-type VfuncInput =
-    | { kind: "value"; arg: Arg; inputIndex: number }
-    | { kind: "length"; arg: Arg; sourceInputIndex: number };
 
 const NO_BASELINE = -1;
 
@@ -47,32 +44,13 @@ function toNativeInput(arg: Arg, input: unknown): unknown {
     return isCallerAllocatedArg(arg) ? input : toNative(arg.type, input);
 }
 
-function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): VfuncInput[] {
-    const sources = foldedInputLengthSources(descriptor);
-    const required = args
-        .map((arg, descriptorIndex) => ({ arg, descriptorIndex }))
-        .filter(({ arg }) => requiresInputArg(arg))
+function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): Arg[] {
+    const counts = foldedInputLengthIndices(descriptor);
+
+    return args
+        .filter((arg, index) => requiresInputArg(arg) && !counts.has(index))
         .slice(descriptor.hasInstanceArg === false ? 0 : 1);
-    const publicInputIndex = (descriptorIndex: number): number =>
-        required.filter((input) => input.descriptorIndex < descriptorIndex && !sources.has(input.descriptorIndex))
-            .length;
-
-    return required.map(({ arg, descriptorIndex }) => {
-        const sourceDescriptorIndex = sources.get(descriptorIndex);
-
-        if (sourceDescriptorIndex === undefined) {
-            return { kind: "value", arg, inputIndex: publicInputIndex(descriptorIndex) };
-        }
-
-        return { kind: "length", arg, sourceInputIndex: publicInputIndex(sourceDescriptorIndex) };
-    });
 }
-
-const marshalVfuncInput = (input: VfuncInput, values: unknown[]): unknown =>
-    toNativeInput(
-        input.arg,
-        input.kind === "value" ? values[input.inputIndex] : foldedValueLength(values[input.sourceInputIndex]),
-    );
 
 function bindOptionsFor(
     slot: ResolvedSlot,
@@ -119,7 +97,7 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
     const plans = compileCallPlan(argDescriptors, descriptor.returnDescriptor);
     const label = `${descriptor.className}.${descriptor.vfuncName}`;
     const inputPlan = vfuncInputs(args, descriptor);
-    const inputCount = inputPlan.filter((input) => input.kind === "value").length;
+    const inputCount = inputPlan.length;
     let pendingSeeds: RefSeeds | undefined;
 
     const takeRefSeeds = (): RefSeeds | undefined => {
@@ -147,7 +125,7 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
             );
         }
 
-        const nativeInputs = inputPlan.map((input) => marshalVfuncInput(input, inputs));
+        const nativeInputs = inputPlan.map((arg, index) => toNativeInput(arg, inputs[index]));
         pendingSeeds = SEEDED_SLOTS[label] ?? seedsFor(descriptor.argDescriptors, instance);
 
         return descriptor.hasInstanceArg === false

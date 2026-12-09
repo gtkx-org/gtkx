@@ -9,12 +9,7 @@ import {
     hasUnsupportedInlineRecordArray,
 } from "./inline-record-array-admission.js";
 import { hasInoutHandleIndirectionMismatch } from "./inout-handle.js";
-import {
-    hasUnsupportedScalarParameter,
-    hasUnsupportedOpaquePointer,
-    isOpaquePointer,
-    isIndirectScalarReturn,
-} from "./scalar-pointer.js";
+import { hasUnsupportedScalarParameter, hasUnsupportedOpaquePointer, isOpaquePointer } from "./scalar-pointer.js";
 import { hasScalarPointer, hasTypeMatching, hasUnknownLengthArray, primitiveCategoryFor } from "./type-shape.js";
 
 const userDataIndexByName = (library: Library, parameters: GirParameter[]): number | undefined => {
@@ -57,7 +52,6 @@ const isSupportedCallback = (
         hasUnsupportedHashTableSlot(library, callback.returnValue.type) ||
         hasTransferredNumericHashTable(library, callback.returnValue.type, callback.returnValue.transferOwnership) ||
         (!isOpaquePointer(library, callback.returnValue.type) &&
-            !isIndirectScalarReturn(library, callback.returnValue.type, callback.returnValue.cType) &&
             hasScalarPointer(library, callback.returnValue.type, callback.returnValue.cType)) ||
         hasUnknownLengthArray(library, callback.returnValue.type) ||
         hasUnsupportedOpaquePointer(library, callback.returnValue.type, callback.returnValue.transferOwnership) ||

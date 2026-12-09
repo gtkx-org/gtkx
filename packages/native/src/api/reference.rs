@@ -33,12 +33,18 @@ impl<'codec, 'env> ReferenceRequest<'codec, 'env> {
         })
     }
 
-    pub(crate) fn prepare(&self, env: &Env, independent: bool) -> anyhow::Result<Stash> {
+    /// Prepares the reference's storage, and returns with it the element count of an array it
+    /// holds, as [`RefCodec::prepare_storage`] reports it.
+    pub(crate) fn prepare(
+        &self,
+        env: &Env,
+        independent: bool,
+    ) -> anyhow::Result<(Stash, Option<usize>)> {
         let mut owners = Vec::new();
         if !self.codec.is_caller_allocated_buffer() {
             collect_seed_owners(self.codec.inner_codec(), self.seed, &mut owners, false)?;
         }
-        let encoded = self.codec.prepare_storage(env, self.seed, independent)?;
+        let (encoded, extent) = self.codec.prepare_storage(env, self.seed, independent)?;
         let mut prepared = match encoded {
             Stash::Storage(storage) => storage,
             Stash::Ptr(ptr) => StashStorage::unit(ptr),
@@ -52,7 +58,7 @@ impl<'codec, 'env> ReferenceRequest<'codec, 'env> {
                 prepared = prepared.with_reference_owner(owner, false)?;
             }
         }
-        Ok(Stash::Storage(prepared))
+        Ok((Stash::Storage(prepared), extent))
     }
 }
 

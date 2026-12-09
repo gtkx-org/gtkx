@@ -30,10 +30,10 @@ import {
     hasUnsupportedScalarParameter,
     hasUnsupportedFunctionPointer,
     isOpaquePointer,
-    isIndirectScalarParameter,
     isPointerValueParameter,
 } from "./scalar-pointer.js";
 import {
+    carrayFor,
     cTypePointerDepth,
     hasScalarPointer,
     hasUnknownLengthArray,
@@ -181,8 +181,7 @@ const isUnmarshalableCallerOut = (context: ModuleContext, parameter: GirParamete
 };
 
 const hasIndirectionMismatch = (context: ModuleContext, parameter: GirParameter): boolean => {
-    if (isIndirectScalarParameter(context.library, parameter) || isPointerValueParameter(context.library, parameter))
-        return false;
+    if (isPointerValueParameter(context.library, parameter)) return false;
     const declared = declaredIndirection(parameter);
     const marshalled = marshalledIndirection(context, parameter);
 
@@ -310,6 +309,27 @@ const hasAsyncCallback = (context: ModuleContext, callable: GirFunction): boolea
             underlyingType(context.library, parameter.type)?.kind === "callback",
     );
 
+const isDestroyNotify = (context: ModuleContext, parameter: GirParameter): boolean => {
+    const type = underlyingType(context.library, parameter.type);
+
+    return type?.kind === "callback" && type.namespace.name === "GLib" && type.value.name === "DestroyNotify";
+};
+
+/** A `GDestroyNotify` that no callback owns releases the call's data later, so the callee keeps a borrowed array past the call. */
+const hasArrayKeptUntilNotify = (context: ModuleContext, callable: GirFunction): boolean => {
+    const claimed = closureAndDestroyIndices(callable);
+
+    return (
+        callable.parameters.some((parameter, index) => !claimed.has(index) && isDestroyNotify(context, parameter)) &&
+        callable.parameters.some(
+            (parameter) =>
+                parameter.direction === "in" &&
+                transferOwnership(parameter.transferOwnership) === "borrowed" &&
+                carrayFor(context.library, parameter.type) !== undefined,
+        )
+    );
+};
+
 const hasUnsupportedInlineRecordArrayParameter = (
     context: ModuleContext,
     callable: GirFunction,
@@ -394,6 +414,7 @@ const hasUnmarshalableParam = (context: ModuleContext, callable: GirFunction): b
 
     return (
         hasUnboundPointer(context, callable) ||
+        hasArrayKeptUntilNotify(context, callable) ||
         isRefusedTransfer(context, callable.returnValue.type, callable.returnValue.transferOwnership) ||
         isByValueRecord(context, callable.returnValue.type, callable.returnValue.cType) ||
         (hasAsyncCallback(context, callable) &&

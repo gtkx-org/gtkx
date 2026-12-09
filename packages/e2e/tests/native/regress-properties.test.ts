@@ -8,17 +8,11 @@ test("annotation no-op properties retain the values returned by native getters",
     const object = new Regress.AnnotationObject({
         stringProperty: "initial",
         tabProperty: "initial",
-        functionProperty: null,
     });
     object.stringProperty = "updated";
     object.tabProperty = "updated";
-    object.functionProperty = null;
-    GObject.setProperty(object, "functionProperty", (value) => value + 1);
     expect(object.stringProperty).toBeNull();
     expect(object.tabProperty).toBeNull();
-    expect(object.functionProperty).toBeNull();
-    expect(GObject.getProperty(object, "functionProperty")).toBeNull();
-    GObject.setProperty(object, "functionProperty", null);
 });
 
 test("annotated pointer list properties copy their input and preserve aliases", () => {

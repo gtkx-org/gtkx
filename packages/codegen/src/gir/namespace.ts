@@ -5,6 +5,7 @@ import { callbackFromNode, type GirCallback } from "./callback.js";
 import { classFromNode, type GirClass } from "./class.js";
 import { enumFromNode, type GirEnum } from "./enum.js";
 import { functionFromNode, type GirFunction } from "./function.js";
+import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import { attr, getChildren, nameAttr, rawAttr, type RawNode } from "./parse.js";
 import { type GirRecord, isVtableRecord, recordFromNode } from "./record.js";
@@ -132,12 +133,14 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
     shell.callbacks = getChildren(namespaceNode, "callback").map((callback) => callbackFromNode(callback, context));
     shell.functions = getChildren(namespaceNode, "function").map((fn) => functionFromNode(fn, context));
 
-    shell.constants = getChildren(namespaceNode, "constant").map((constant) => ({
-        ...documentedFromNode(constant),
-        value: rawAttr(constant, "value") ?? "",
-        type: typeRefFromNode(constant, context),
-        cType: typeCTypeFromNode(constant),
-    }));
+    shell.constants = getChildren(namespaceNode, "constant")
+        .filter((constant) => !HIDDEN_SYMBOLS.has(attr(constant, "c:type") ?? ""))
+        .map((constant) => ({
+            ...documentedFromNode(constant),
+            value: rawAttr(constant, "value") ?? "",
+            type: typeRefFromNode(constant, context),
+            cType: typeCTypeFromNode(constant),
+        }));
 
     shell.aliases = [
         ...getChildren(namespaceNode, "alias").map((alias) => aliasFromNode(alias, context)),

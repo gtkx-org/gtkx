@@ -126,7 +126,7 @@ function filterSchemaKeys(allSchemaKeys: SchemaKeys[], searchText: string): Sche
 }
 
 function applySettingValue(key: KeyItem, entry: Gtk.Entry): string {
-    const variant = GLib.Variant.parse(key.schemaKey.getValueType(), entry.getText(), null, null);
+    const variant = GLib.Variant.parse(key.schemaKey.getValueType(), entry.getText());
 
     if (!key.schemaKey.rangeCheck(variant) || !key.settings.setValue(key.name, variant)) {
         throw new Error("Cannot save this setting");

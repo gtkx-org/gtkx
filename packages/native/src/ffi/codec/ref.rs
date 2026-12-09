@@ -65,12 +65,15 @@ impl RefCodec {
         matches!(&*self.inner_codec, Codec::Array(array) if array.caller_allocated && !array.is_garray_container())
     }
 
+    /// Prepares the storage the callee writes through, and returns with it the element count of
+    /// an array it holds: what an inout array was encoded with, or the capacity of an array the
+    /// caller allocates.
     pub(crate) fn prepare_storage(
         &self,
         env: &Env,
         seed: Unknown<'_>,
         independent: bool,
-    ) -> anyhow::Result<ffi::Stash> {
+    ) -> anyhow::Result<(ffi::Stash, Option<usize>)> {
         anyhow::ensure!(
             !self.inner_codec.is_scalar(),
             "Scalar references use allocated ABI storage"
@@ -82,7 +85,7 @@ impl RefCodec {
         if let Codec::Bytes(bytes) = &*self.inner_codec
             && let Some(length) = bytes.length
         {
-            return Self::encode_fixed_bytes(seed, length);
+            return Ok((Self::encode_fixed_bytes(seed, length)?, None));
         }
         if let Codec::Array(array) = &*self.inner_codec
             && array.caller_allocated
@@ -92,7 +95,10 @@ impl RefCodec {
                 let mut allocation = array.clone();
                 allocation.ownership = Ownership::Borrowed;
                 allocation.caller_allocated = false;
-                return allocation.encode_owned(env, value::js_array(env, Vec::new())?);
+                return Ok((
+                    allocation.encode_owned(env, value::js_array(env, Vec::new())?)?,
+                    None,
+                ));
             }
             let handle = value::read_handle(seed)?;
             let byte_len = handle.allocated_bytes().ok_or_else(|| {
@@ -112,22 +118,36 @@ impl RefCodec {
             } else {
                 handle.clone()
             };
-            return Ok(ffi::Stash::Storage(
-                StashStorage::new(ptr, StashData::Handle(retained)).with_reference_extent(byte_len),
+            return Ok((
+                ffi::Stash::Storage(
+                    StashStorage::new(ptr, StashData::Handle(retained))
+                        .with_reference_extent(byte_len),
+                ),
+                Some(array.allocated_capacity(byte_len)?),
             ));
         }
         if self.inout {
-            let input = self.inout_array_input();
-            let encoded = match input {
-                Some(input) if independent => input.encode_owned(env, seed)?,
-                Some(input) => input.encode(env, seed)?,
-                None if independent => self.inner_codec.encode_owned(env, seed)?,
-                None => self.inner_codec.encode(env, seed)?,
+            let (encoded, extent) = match (self.inout_array_input(), &*self.inner_codec) {
+                (Some(input), _) if independent => (input.encode_owned(env, seed)?, None),
+                (Some(input), _) => (input.encode(env, seed)?, None),
+                (None, Codec::Array(array)) if independent => {
+                    let (encoded, extent) = array.encode_owned_counted(*env, seed)?;
+                    (encoded, Some(extent))
+                }
+                (None, Codec::Array(array)) => {
+                    let (encoded, extent) = array.encode_counted(*env, seed)?;
+                    (encoded, Some(extent))
+                }
+                (None, inner) if independent => (inner.encode_owned(env, seed)?, None),
+                (None, inner) => (inner.encode(env, seed)?, None),
             };
-            return Self::indirect_storage(Self::bounded_seed(env, seed, encoded)?);
+            return Ok((
+                Self::indirect_storage(Self::bounded_seed(env, seed, encoded)?)?,
+                extent,
+            ));
         }
         if matches!(seed.get_type()?, ValueType::Null | ValueType::Undefined) {
-            return Ok(Self::null_ptr_stash());
+            return Ok((Self::null_ptr_stash(), None));
         }
         let Codec::Array(array) = &*self.inner_codec else {
             bail!("Expected Null for an output reference seed")
@@ -139,9 +159,9 @@ impl RefCodec {
         };
         let encoded = Self::bounded_seed(env, seed, encoded)?;
         if array.is_length_bounded() {
-            Ok(encoded)
+            Ok((encoded, None))
         } else {
-            Self::indirect_storage(encoded)
+            Ok((Self::indirect_storage(encoded)?, None))
         }
     }
 
@@ -237,7 +257,9 @@ impl Encoder for RefCodec {
         if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
             return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
         }
-        ReferenceRequest::capture(self, value)?.prepare(env, false)
+        Ok(ReferenceRequest::capture(self, value)?
+            .prepare(env, false)?
+            .0)
     }
 
     fn encode_owned(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
@@ -246,7 +268,9 @@ impl Encoder for RefCodec {
         } else if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
             Ok(ffi::Stash::Ptr(std::ptr::null_mut()))
         } else {
-            ReferenceRequest::capture(self, value)?.prepare(env, true)
+            Ok(ReferenceRequest::capture(self, value)?
+                .prepare(env, true)?
+                .0)
         }
     }
 

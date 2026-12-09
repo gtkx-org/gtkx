@@ -5,8 +5,15 @@ import { PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
 import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
-import { type GirParameter, type GirReturnValue, parameterFromNode, parseCallable } from "./parameter.js";
+import {
+    type GirCallable,
+    type GirParameter,
+    type GirReturnValue,
+    parameterFromNode,
+    parseCallable,
+} from "./parameter.js";
 import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
+import { PARAMETER_STRING_LENGTH_OVERRIDES } from "./string-length-overrides.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
 import { typeRefFromNode } from "./type-ref.js";
 
@@ -37,36 +44,90 @@ const applyReturnTransfer = (fn: GirFunction): GirFunction => {
     return fn;
 };
 
-const applyParameterOverrides = (fn: GirFunction): GirFunction => {
-    if (fn.cIdentifier === undefined) {
-        return fn;
-    }
-
-    for (const parameter of fn.parameters) {
-        const key = `${fn.cIdentifier}:${parameter.name}`;
+const applyParameterOverrides = (owner: string, parameters: GirParameter[]): void => {
+    for (const parameter of parameters) {
+        const key = `${owner}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
         parameter.direction = PARAMETER_DIRECTION_OVERRIDES.get(key) ?? parameter.direction;
         parameter.nullable = PARAMETER_NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
     }
-
-    return fn;
 };
 
-const applyArrayLengthOverrides = (fn: GirFunction, node: RawNode, context: ParseContext): void => {
+/** The array a parameter declares, or one of the scalar type GIR gives a pointer parameter it leaves unannotated. */
+const arrayNodeOf = (raw: RawNode): RawNode => {
+    const array = getChild(raw, "array");
+
+    if (array !== undefined) {
+        return array;
+    }
+
+    const element = getChild(raw, "type");
+    const pointerCType = attr(element, "c:type");
+
+    return {
+        "@_zero-terminated": "0",
+        "@_c:type": pointerCType,
+        type: { ...element, "@_c:type": pointerCType?.replace(/^const\s+/u, "").replace(/\s*\*$/u, "") },
+    };
+};
+
+const applyArrayLengthOverrides = (
+    owner: string,
+    parameters: GirParameter[],
+    node: RawNode,
+    context: ParseContext,
+): void => {
     const rawParameters = getChildren(getChild(node, "parameters"), "parameter");
 
-    for (const [index, parameter] of fn.parameters.entries()) {
-        const length = PARAMETER_ARRAY_LENGTH_OVERRIDES.get(`${fn.cIdentifier ?? ""}:${parameter.name}`);
+    for (const [index, parameter] of parameters.entries()) {
+        const length = PARAMETER_ARRAY_LENGTH_OVERRIDES.get(`${owner}:${parameter.name}`);
         const raw = rawParameters[index];
 
         if (length !== undefined && raw !== undefined) {
             const array = {
-                ...getChild(raw, "array"),
-                "@_length": String(fn.parameters.findIndex(({ name }) => name === length)),
+                ...arrayNodeOf(raw),
+                "@_length": String(parameters.findIndex(({ name }) => name === length)),
             };
             parameter.type = typeRefFromNode({ ...raw, array }, context);
         }
     }
+};
+
+/** Ties each integer parameter the string-length table lists under `<owner>:<parameter>` to the string it measures. */
+const applyStringLengthOverrides = (owner: string, parameters: GirParameter[]): void => {
+    const position = (key: string, name: string): number => {
+        const index = parameters.findIndex((parameter) => parameter.name === name);
+
+        if (index === -1) {
+            throw new Error(`The string length of ${key} refers to ${name}, which ${owner} does not take`);
+        }
+
+        return index;
+    };
+
+    for (const [lengthIndex, parameter] of parameters.entries()) {
+        const key = `${owner}:${parameter.name}`;
+        const entry = PARAMETER_STRING_LENGTH_OVERRIDES.get(key);
+
+        if (entry !== undefined) {
+            parameters[position(key, entry.string)]?.stringLengths.push({
+                lengthIndex,
+                offsetIndex: entry.offset === undefined ? undefined : position(key, entry.offset),
+                unit: entry.unit ?? "bytes",
+                wholeString: entry.wholeString,
+            });
+        }
+    }
+};
+
+/**
+ * Applies the override tables to the parameters of a callable that the tables name `<owner>:<parameter>`, such as a
+ * virtual method under `<class struct C type>.<virtual method>`.
+ */
+const applyCallableOverrides = (owner: string, callable: GirCallable, node: RawNode, context: ParseContext): void => {
+    applyArrayLengthOverrides(owner, callable.parameters, node, context);
+    applyStringLengthOverrides(owner, callable.parameters);
+    applyParameterOverrides(owner, callable.parameters);
 };
 
 const applyOpaqueHandleOverrides = (fn: GirFunction, context: ParseContext): void => {
@@ -127,10 +188,10 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     }
 
     normalizeCallerArrayLengths(fn, node);
-    applyArrayLengthOverrides(fn, node, context);
     applyOpaqueHandleOverrides(fn, context);
+    applyCallableOverrides(cIdentifier ?? "", fn, node, context);
 
-    return applyParameterOverrides(applyReturnTransfer(fn));
+    return applyReturnTransfer(fn);
 };
 
 /** GIR regenerated from a typelib by `g-ir-generate` omits `<instance-parameter>`, but every method takes its owner as receiver. */
@@ -142,4 +203,11 @@ const methodFromNode = (node: RawNode, owner: string, context: ParseContext): Gi
 
 const declaredFunctionName = (fn: GirFunction): string => DECLARED_FUNCTION_NAMES.get(fn) ?? fn.name;
 
-export { declaredFunctionName, functionFromNode, methodFromNode, type GirFunction };
+export {
+    applyCallableOverrides,
+    applyStringLengthOverrides,
+    declaredFunctionName,
+    functionFromNode,
+    methodFromNode,
+    type GirFunction,
+};

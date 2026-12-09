@@ -47,7 +47,11 @@ type ParseContext = {
     addPrimitive(category: PrimitiveCategory): TypeId;
     addVarargs(): TypeId;
     addContainer(type: CArrayType | ListType | HashTableType): TypeId;
-    addAnonymousCallback(node: RawNode): TypeId;
+    /**
+     * Adds a callback a field or parameter declares inline. `owner`, such as `GtkWidgetClass.compute_expand` for a
+     * vtable slot, names its parameters in the override tables.
+     */
+    addAnonymousCallback(node: RawNode, owner?: string): TypeId;
 };
 
 const LIST_FLAVOR_BY_NAME = {

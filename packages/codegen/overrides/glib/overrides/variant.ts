@@ -1,3 +1,4 @@
+import { getHandle, t } from "@gtkx/runtime/internal";
 import { Bytes, Variant as GeneratedVariant, VariantType } from "../glib.js";
 
 /** JavaScript type every GVariant basic type code unpacks to, with a nested variant held as `Nested`. */
@@ -170,6 +171,17 @@ type Variant<S extends string = string> = GeneratedVariant<S>;
 type VariantStatics = Omit<typeof GeneratedVariant, "new"> & {
     /** Packs a value using its GVariant type signature, like the constructor. */
     new: <S extends string>(typeString: S, value: VariantInput<S>) => Variant<S>;
+    /**
+     * Parses a variant from the text form that `print` produces. `text` must hold one value and nothing else but
+     * whitespace.
+     *
+     * @param type the type the value must have, or `null` to infer it from the text
+     * @param text the text form of the value
+     * @returns the parsed variant
+     * @throws A `GLib.Error` in the `GLib.VariantParseError` domain when `text` does not hold exactly one value of
+     * `type`.
+     */
+    parse: (type: VariantType | null, text: string) => Variant;
 };
 
 /** The native variant class with GJS-compatible construction and its existing native factory methods. */
@@ -560,6 +572,32 @@ const packNode = (node: VariantTypeNode, value: unknown): Variant => {
 const createVariant = <S extends string>(typeString: S, value: VariantInput<S>): Variant<S> =>
     packNode(parseVariantType(typeString), value);
 
+const LIBRARY = "libgobject-2.0.so.0,libglib-2.0.so.0";
+
+const variantParse = t.fn(LIBRARY, "g_variant_parse", () => ({
+    args: [
+        {
+            type: t.boxed("GVariantType", {
+                ownership: "borrowed",
+                sharedLibrary: LIBRARY,
+                getTypeFnName: "g_variant_type_get_gtype",
+            }),
+        },
+        { type: t.string("borrowed"), isRequired: true },
+        { type: t.string("borrowed") },
+        { type: t.string("borrowed") },
+    ],
+    returns: t.fundamental(LIBRARY, "g_variant_ref_sink", "g_variant_unref", {
+        ownership: "full",
+        typeName: "GVariant",
+        fallbackClass: () => GeneratedVariant,
+    }),
+    canThrow: true,
+}));
+
+const parse = (type: VariantType | null, text: string): Variant =>
+    variantParse(type === null ? null : getHandle(type), text, null, null) as Variant;
+
 /**
  * Packs JavaScript values using GJS-compatible construction. Strings for `ay` become NUL-terminated UTF-8;
  * dictionaries use plain objects. Unlike GJS, 64-bit integers unpack as exact `bigint` values.
@@ -569,6 +607,10 @@ const Variant: VariantConstructor = /* @__PURE__ */ (() =>
         get(target, property, receiver): unknown {
             if (property === "new") {
                 return createVariant;
+            }
+
+            if (property === "parse") {
+                return parse;
             }
 
             const value: unknown = Reflect.get(target, property, receiver);

@@ -17,6 +17,16 @@ type ParameterDirection = "in" | "out" | "inout";
 type ParameterTransfer = "none" | "full" | "container" | "elements";
 type CallbackScope = "call" | "notified" | "async" | "forever";
 
+/** An integer parameter that holds the length of a string parameter, which a call checks the string against. */
+type StringLengthBound = {
+    /** The position of the integer parameter among the callable's parameters. */
+    lengthIndex: number;
+    /** The position of the parameter holding the offset the length counts from. */
+    offsetIndex: number | undefined;
+    unit: "bytes" | "characters";
+    wholeString: "negative" | "minusOne" | undefined;
+};
+
 type GirParameter = {
     name: string;
     type: TypeId | undefined;
@@ -31,6 +41,8 @@ type GirParameter = {
     closureIndex: number | undefined;
     destroyIndex: number | undefined;
     isVarargs: boolean;
+    /** For a string parameter, the integer parameters that hold its length. */
+    stringLengths: StringLengthBound[];
 };
 
 type GirReturnValue = {
@@ -93,6 +105,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     closureIndex: intAttr(node, "closure"),
     destroyIndex: intAttr(node, "destroy"),
     isVarargs: getChild(node, "varargs") !== undefined,
+    stringLengths: [],
 });
 
 const isOutParameter = (parameter: GirParameter): boolean =>

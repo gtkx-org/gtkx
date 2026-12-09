@@ -53,6 +53,8 @@ import {
     PATH_T,
     PATTERN_FULL_T,
     PATTERN_T,
+    type RecordBuffer,
+    recordBuffer,
     RECTANGLE_LIST_T,
     SCALED_FONT_T,
     SURFACE_T,
@@ -236,15 +238,10 @@ const transformCoords = (
     return [aRef.value, bRef.value];
 };
 
-const allocDashBuffer = (dashes: number[]): ExternalObject<Handle> => {
-    const buffer = alloc(dashes.length * 8);
-
-    for (const [index, dash] of dashes.entries()) {
-        DOUBLE.write(buffer, index * 8, dash);
-    }
-
-    return buffer;
-};
+const allocDashBuffer = (dashes: number[]): RecordBuffer =>
+    recordBuffer(dashes, 8, (buffer, offset, dash) => {
+        DOUBLE.write(buffer, offset, dash);
+    });
 
 const readDashes = (buffer: ExternalObject<Handle>, count: number): number[] =>
     Array.from({ length: count }, (_, index) => DOUBLE.read(buffer, index * 8) as number);
@@ -492,7 +489,8 @@ class Context implements Disposable {
 
     /** Sets the dash pattern of strokes as alternating on and off lengths; an empty list draws solid lines. */
     setDash(dashes: number[], offset: number): void {
-        cairoSetDash(getHandle(this), allocDashBuffer(dashes), dashes.length, offset);
+        const { buffer, count } = allocDashBuffer(dashes);
+        cairoSetDash(getHandle(this), buffer, count, offset);
     }
 
     /** Returns how many lengths the dash pattern has, zero for a solid line. */
@@ -502,7 +500,7 @@ class Context implements Disposable {
 
     /** Returns the dash pattern and its offset. */
     getDash(): DashPattern {
-        const count = this.getDashCount();
+        const count = cairoGetDashCount(getHandle(this)) as number;
 
         if (count === 0) {
             return { dashes: [], offset: 0 };
@@ -856,18 +854,21 @@ class Context implements Disposable {
 
     /** Draws positioned glyphs with the current font. */
     showGlyphs(glyphs: CairoGlyph[]): void {
-        cairoShowGlyphs(getHandle(this), allocGlyphBuffer(glyphs), glyphs.length);
+        const { buffer, count } = allocGlyphBuffer(glyphs);
+        cairoShowGlyphs(getHandle(this), buffer, count);
     }
 
     /** Adds the outlines of positioned glyphs to the current path. */
     glyphPath(glyphs: CairoGlyph[]): void {
-        cairoGlyphPath(getHandle(this), allocGlyphBuffer(glyphs), glyphs.length);
+        const { buffer, count } = allocGlyphBuffer(glyphs);
+        cairoGlyphPath(getHandle(this), buffer, count);
     }
 
     /** Measures positioned glyphs with the current font. */
     glyphExtents(glyphs: CairoGlyph[]): TextExtents {
         const extents = allocTextExtents();
-        cairoGlyphExtents(getHandle(this), allocGlyphBuffer(glyphs), glyphs.length, extents);
+        const { buffer, count } = allocGlyphBuffer(glyphs);
+        cairoGlyphExtents(getHandle(this), buffer, count, extents);
 
         return readTextExtents(extents);
     }
@@ -935,10 +936,10 @@ class Context implements Disposable {
             getHandle(this),
             text,
             -1,
-            glyphBuffer,
-            glyphs.length,
-            clusterBuffer,
-            clusters.length,
+            glyphBuffer.buffer,
+            glyphBuffer.count,
+            clusterBuffer.buffer,
+            clusterBuffer.count,
             clusterFlags,
         );
     }

@@ -14,6 +14,7 @@ import {
 import type { Descriptor } from "./descriptor-types.js";
 import { callLayout } from "./call-layout.js";
 import { functionResolver, typeResolver } from "./descriptor-lifecycle.js";
+import { foldedOutputLengthIndices } from "./folded-lengths.js";
 import { cairoPathConverter } from "./foreign-record.js";
 import { numericPlan } from "./numeric-plan.js";
 import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
@@ -318,9 +319,14 @@ const referencePlan = (descriptor: Extract<Descriptor, { kind: "ref" }>): PlanDe
     };
 };
 
-const writeCallbackOutputs = (plans: ScalarPlan[], values: unknown[], decoded: unknown[]): void => {
+const writeCallbackOutputs = (
+    plans: ScalarPlan[],
+    values: unknown[],
+    decoded: unknown[],
+    counts: ReadonlySet<number>,
+): void => {
     const outputs = plans.flatMap((plan, index) =>
-        plan.inner !== undefined && values[index] != null
+        plan.inner !== undefined && values[index] != null && !counts.has(index)
             ? [
                   {
                       index,
@@ -371,10 +377,11 @@ const adaptCallback = (
 ): Callback => {
     const args = plans.args.filter((_, index) => index !== shape.userDataIndex);
     const result = plans.returns;
+    const counts = foldedOutputLengthIndices(shape);
 
     const encodeResults = (returned: unknown, values: unknown[], decoded: unknown[]): unknown => {
         const encodedReturn = result.encode(returned);
-        writeCallbackOutputs(args, values, decoded);
+        writeCallbackOutputs(args, values, decoded, counts);
 
         return encodedReturn;
     };

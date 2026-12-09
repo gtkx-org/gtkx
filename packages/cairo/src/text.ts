@@ -1,4 +1,5 @@
 import { alloc, type ExternalObject, type Handle, t } from "@gtkx/runtime/internal";
+import { type RecordBuffer, recordBuffer } from "./lib.js";
 import type { CairoGlyph, CairoTextCluster, FontExtents, TextExtents } from "./types.js";
 
 const GLYPH_SIZE = 24;
@@ -9,32 +10,18 @@ const DOUBLE = t.fieldAt(t.float64);
 const UINT64 = t.fieldAt(t.uint64);
 const INT = t.fieldAt(t.int32);
 
-const allocGlyphBuffer = (glyphs: CairoGlyph[]): ExternalObject<Handle> => {
-    const buffer = alloc(glyphs.length * GLYPH_SIZE);
-    let offset = 0;
-
-    for (const glyph of glyphs) {
+const allocGlyphBuffer = (glyphs: CairoGlyph[]): RecordBuffer =>
+    recordBuffer(glyphs, GLYPH_SIZE, (buffer, offset, glyph) => {
         UINT64.write(buffer, offset, glyph.index);
         DOUBLE.write(buffer, offset + 8, glyph.x);
         DOUBLE.write(buffer, offset + 16, glyph.y);
-        offset += GLYPH_SIZE;
-    }
+    });
 
-    return buffer;
-};
-
-const allocClusterBuffer = (clusters: CairoTextCluster[]): ExternalObject<Handle> => {
-    const buffer = alloc(clusters.length * CLUSTER_SIZE);
-    let offset = 0;
-
-    for (const cluster of clusters) {
+const allocClusterBuffer = (clusters: CairoTextCluster[]): RecordBuffer =>
+    recordBuffer(clusters, CLUSTER_SIZE, (buffer, offset, cluster) => {
         INT.write(buffer, offset, cluster.numBytes);
         INT.write(buffer, offset + 4, cluster.numGlyphs);
-        offset += CLUSTER_SIZE;
-    }
-
-    return buffer;
-};
+    });
 
 const allocTextExtents = (): ExternalObject<Handle> => alloc(TEXT_EXTENTS_SIZE);
 const allocFontExtents = (): ExternalObject<Handle> => alloc(FONT_EXTENTS_SIZE);

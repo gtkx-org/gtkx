@@ -1,6 +1,6 @@
 import type { ParseContext, TypeId } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
-import { getOrderedChildren, intAttr, isAttrTrue, type RawNode } from "./parse.js";
+import { attr, getChild, getOrderedChildren, intAttr, isAttrTrue, type RawNode } from "./parse.js";
 import { typeCTypeFromNode, typeRefFromNode } from "./type-ref.js";
 
 type GirField = {
@@ -18,9 +18,17 @@ type GirField = {
     isInlineUnion: boolean;
 };
 
-const fieldFromNode = (node: RawNode, context: ParseContext): GirField => ({
+const fieldType = (node: RawNode, context: ParseContext, owner: string | undefined): TypeId | undefined => {
+    const callback = getChild(node, "callback");
+
+    return callback === undefined || owner === undefined
+        ? typeRefFromNode(node, context)
+        : context.addAnonymousCallback(callback, `${owner}.${attr(node, "name") ?? ""}`);
+};
+
+const fieldFromNode = (node: RawNode, context: ParseContext, owner: string | undefined): GirField => ({
     ...documentedFromNode(node),
-    type: typeRefFromNode(node, context),
+    type: fieldType(node, context, owner),
     cType: typeCTypeFromNode(node),
     readable: isAttrTrue(node, "readable", true),
     writable: isAttrTrue(node, "writable", false),
@@ -40,13 +48,19 @@ const anonymousMemberFromNode = (node: RawNode, isUnion: boolean, context: Parse
     private: true,
     introspectable: false,
     bits: undefined,
-    inlineMembers: collectFields(node, context),
+    inlineMembers: collectFields(node, context, undefined),
     isInlineUnion: isUnion,
 });
 
-const collectFields = (node: RawNode, context: ParseContext): GirField[] =>
+/**
+ * Parses the fields of a record or union. `owner`, the record's C type, names the parameters of its callback fields in
+ * the override tables.
+ */
+const collectFields = (node: RawNode, context: ParseContext, owner: string | undefined): GirField[] =>
     getOrderedChildren(node, ["field", "union", "record"]).map(({ tag, node: child }) =>
-        tag === "field" ? fieldFromNode(child, context) : anonymousMemberFromNode(child, tag === "union", context),
+        tag === "field"
+            ? fieldFromNode(child, context, owner)
+            : anonymousMemberFromNode(child, tag === "union", context),
     );
 
 export { collectFields, type GirField };

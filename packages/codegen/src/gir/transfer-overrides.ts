@@ -20,6 +20,10 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     /* This constructor copies the array and takes each element, but its metadata transfers the array too.
      */
     ["gdk_content_provider_new_union:providers", "elements"],
+    /* This deprecated setter takes ownership of the string, as g_value_take_string does, but its metadata only lends
+     * it.
+     */
+    ["g_value_set_string_take_ownership:v_string", "full"],
     /* Unregistering frees the registration handle, but its metadata only lends it.
      */
     ["polkit_agent_listener_unregister:registration_handle", "full"],
@@ -28,6 +32,10 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      * https://github.com/gtkx-org/gtkx/issues/1486
      */
     ["wp_metadata_find:type", "none"],
+    /* WirePlumber keeps the factory name for the life of the process without copying it. A transferred copy,
+     * which neither side frees, is a string that lives that long.
+     */
+    ["wp_si_factory_new_simple:factory_name", "full"],
 ]);
 
 export { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES };

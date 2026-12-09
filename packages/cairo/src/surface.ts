@@ -361,7 +361,9 @@ class ImageSurface extends Surface {
     /** Returns a copy of the pixel data, `getStride() * getHeight()` bytes in the surface's format. */
     getData(): Uint8Array<ArrayBuffer> {
         this.flush();
-        const totalBytes = this.getStride() * this.getHeight();
+        const handle = getHandle(this);
+        const totalBytes =
+            (cairoImageSurfaceGetStride(handle) as number) * (cairoImageSurfaceGetHeight(handle) as number);
 
         if (totalBytes === 0) {
             return new Uint8Array(0);
@@ -373,7 +375,7 @@ class ImageSurface extends Surface {
             t.fixedArray(t.uint8, totalBytes, "borrowed", { isBytes: true }),
         );
 
-        return getImageData(getHandle(this)) as Uint8Array<ArrayBuffer>;
+        return getImageData(handle) as Uint8Array<ArrayBuffer>;
     }
 }
 

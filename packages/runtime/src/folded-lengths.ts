@@ -1,8 +1,5 @@
 import type { Descriptor } from "./descriptor-types.js";
 
-type LengthSource = { kind: "return" } | { kind: "outArg"; argIndex: number };
-type LengthSources = Map<number, LengthSource[]>;
-
 type FoldedLengthSpec = {
     argDescriptors: Descriptor[];
     returnDescriptor: Descriptor;
@@ -35,83 +32,36 @@ const effectiveArgIndex = (argIndex: number | undefined, userDataIndex: number |
     return argIndex === userDataIndex ? undefined : argIndex - 1;
 };
 
-const addLengthSource = (sources: LengthSources, index: number | undefined, source: LengthSource): void => {
-    if (index === undefined) {
-        return;
-    }
-
-    sources.getOrInsertComputed(index, () => []).push(source);
-};
-
-const addOutArgLengthSources = (sources: LengthSources, spec: FoldedLengthSpec): void => {
-    const { userDataIndex } = spec;
-
-    for (const [declaredIndex, descriptor] of spec.argDescriptors.entries()) {
-        const argIndex = effectiveArgIndex(declaredIndex, userDataIndex);
-
-        if (argIndex !== undefined) {
-            const lengthIndex = effectiveArgIndex(outArgLengthIndex(descriptor), userDataIndex);
-            addLengthSource(sources, lengthIndex, { kind: "outArg", argIndex });
-        }
-    }
-};
-
-const foldedLengthArgIndices = (spec: FoldedLengthSpec): ReadonlySet<number> => {
+const collectIndices = (spec: FoldedLengthSpec, lengthIndices: (number | undefined)[]): ReadonlySet<number> => {
     const indices: Set<number> = new Set();
 
-    const add = (declaredIndex: number | undefined): void => {
+    for (const declaredIndex of lengthIndices) {
         const argIndex = effectiveArgIndex(declaredIndex, spec.userDataIndex);
 
         if (argIndex !== undefined) {
             indices.add(argIndex);
         }
-    };
-
-    add(sizedArrayLengthIndex(spec.returnDescriptor));
-
-    for (const descriptor of spec.argDescriptors) {
-        add(sizedArrayLengthIndex(descriptor));
-        add(outArgLengthIndex(descriptor));
     }
 
     return indices;
 };
 
-const foldedInputLengthSources = (spec: FoldedLengthSpec): ReadonlyMap<number, number> => {
-    const sources: Map<number, number> = new Map();
+/** Arguments that hold the length of any array the signature passes or returns. */
+const foldedLengthArgIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
+    collectIndices(spec, [
+        sizedArrayLengthIndex(spec.returnDescriptor),
+        ...spec.argDescriptors.flatMap((descriptor) => [
+            sizedArrayLengthIndex(descriptor),
+            outArgLengthIndex(descriptor),
+        ]),
+    ]);
 
-    for (const [declaredIndex, descriptor] of spec.argDescriptors.entries()) {
-        const lengthIndex = effectiveArgIndex(inputArgLengthIndex(descriptor), spec.userDataIndex);
-        const sourceIndex = effectiveArgIndex(declaredIndex, spec.userDataIndex);
+/** Arguments that hold the length of an input or inout array, which a call takes from the array itself. */
+const foldedInputLengthIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
+    collectIndices(spec, spec.argDescriptors.map(inputArgLengthIndex));
 
-        if (lengthIndex !== undefined && sourceIndex !== undefined) {
-            sources.set(lengthIndex, sourceIndex);
-        }
-    }
+/** Output arguments that hold the length of an array a callback returns or writes back, which native code writes. */
+const foldedOutputLengthIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
+    collectIndices(spec, [sizedArrayLengthIndex(spec.returnDescriptor), ...spec.argDescriptors.map(outArgLengthIndex)]);
 
-    return sources;
-};
-
-const foldedValueLength = (value: unknown): number => {
-    const length = (value as { length?: unknown } | null | undefined)?.length;
-
-    return typeof length === "number" ? length : 0;
-};
-
-const foldedLengthSources = (spec: FoldedLengthSpec): LengthSources => {
-    const sources: LengthSources = new Map();
-    const returnLengthIndex = effectiveArgIndex(sizedArrayLengthIndex(spec.returnDescriptor), spec.userDataIndex);
-    addLengthSource(sources, returnLengthIndex, { kind: "return" });
-    addOutArgLengthSources(sources, spec);
-
-    return sources;
-};
-
-export {
-    foldedInputLengthSources,
-    foldedLengthArgIndices,
-    foldedLengthSources,
-    foldedValueLength,
-    type LengthSource,
-    type LengthSources,
-};
+export { foldedInputLengthIndices, foldedLengthArgIndices, foldedOutputLengthIndices };

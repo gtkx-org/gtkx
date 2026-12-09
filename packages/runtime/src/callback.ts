@@ -1,13 +1,7 @@
 import { type CompiledDescriptor, compileDescriptor, type ExternalObject, type Handle, writeField } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { CallbackDescriptor, RefDescriptor } from "./descriptors.js";
-import {
-    foldedLengthArgIndices,
-    foldedLengthSources,
-    foldedValueLength,
-    type LengthSource,
-    type LengthSources,
-} from "./folded-lengths.js";
+import { foldedLengthArgIndices, foldedOutputLengthIndices } from "./folded-lengths.js";
 import { fromNative, toNative } from "./native-value.js";
 import { describeValueKind, getHandle } from "./registry.js";
 import { signalDefaultReturn } from "./scalar-plan.js";
@@ -35,9 +29,6 @@ type CallbackTraits = {
 type OutParam = { value: unknown; descriptor: Descriptor; argIndex: number };
 type CollectedArgs = { params: OutParam[]; argIndex: number; isFolded: boolean };
 type PartitionedArgs = { inputs: unknown[]; outParams: OutParam[] };
-type LengthLink = { target: OutParam; sources: LengthSource[] };
-type OutParamGroups = { lengthLinks: LengthLink[]; valueParams: OutParam[] };
-type OutValues = Map<number, unknown>;
 
 type CallbackSpec = {
     argDescriptors: Descriptor[];
@@ -52,7 +43,7 @@ type CallbackPlan = {
     hasPrimary: boolean;
     start: number;
     isInstanceBound: boolean;
-    lengthSources: LengthSources;
+    lengthIndices: ReadonlySet<number>;
     hasOutParams: boolean;
     hasRefOutParams: boolean;
     isSignal: boolean;
@@ -213,46 +204,10 @@ const haveOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean 
 const haveRefOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean =>
     effectiveTypes.slice(start).some(hasRefOutParamArg);
 
-const groupOutParams = (outParams: OutParam[], lengthSources: LengthSources): OutParamGroups => {
-    const groups: OutParamGroups = { lengthLinks: [], valueParams: [] };
-
-    for (const outParam of outParams) {
-        const sources = lengthSources.get(outParam.argIndex);
-
-        if (sources === undefined) {
-            groups.valueParams.push(outParam);
-        } else {
-            groups.lengthLinks.push({ target: outParam, sources });
-        }
-    }
-
-    return groups;
-};
-
-const lengthSourceValue = (source: LengthSource, outValues: OutValues, primary: unknown): unknown =>
-    source.kind === "return" ? primary : outValues.get(source.argIndex);
-
-const foldedLength = (sources: LengthSource[], outValues: OutValues, primary: unknown): number =>
-    Math.min(...sources.map((source) => foldedValueLength(lengthSourceValue(source, outValues, primary))));
-
-const resolveOutValues = (groups: OutParamGroups, values: unknown[], primary: unknown): OutValues => {
-    const outValues: OutValues = new Map();
-
-    for (const [position, outParam] of groups.valueParams.entries()) {
-        outValues.set(outParam.argIndex, values[position]);
-    }
-
-    for (const link of groups.lengthLinks) {
-        outValues.set(link.target.argIndex, foldedLength(link.sources, outValues, primary));
-    }
-
-    return outValues;
-};
-
-const writeOutParams = (outParams: OutParam[], outValues: OutValues): void => {
-    for (const outParam of outParams) {
+const writeOutParams = (outParams: OutParam[], outValues: unknown[]): void => {
+    for (const [position, outParam] of outParams.entries()) {
         const { descriptor } = outParam;
-        const outValue = outValues.get(outParam.argIndex);
+        const outValue = outValues[position];
 
         if (descriptor.kind === "ref") {
             (outParam.value as { value: unknown }).value = toNative(descriptor.innerDescriptor, outValue);
@@ -344,15 +299,15 @@ const runCallback = (plan: CallbackPlan, rawArgs: unknown[]): unknown => {
         return nativeReturn(plan, result);
     }
 
-    const groups = groupOutParams(outParams, plan.lengthSources);
-    const { primary, outValues } = splitTupleResult(result, plan.hasPrimary, groups.valueParams.length);
-    writeOutParams(outParams, resolveOutValues(groups, outValues, primary));
+    const valueParams = outParams.filter((outParam) => !plan.lengthIndices.has(outParam.argIndex));
+    const { primary, outValues } = splitTupleResult(result, plan.hasPrimary, valueParams.length);
+    writeOutParams(valueParams, outValues);
 
     return nativeReturn(plan, primary);
 };
 
-const planLengthSources = (spec: CallbackSpec, hasFoldedLengths: boolean): LengthSources =>
-    hasFoldedLengths ? foldedLengthSources(spec) : new Map<number, LengthSource[]>();
+const planLengthIndices = (spec: CallbackSpec, hasFoldedLengths: boolean): ReadonlySet<number> =>
+    hasFoldedLengths ? foldedOutputLengthIndices(spec) : new Set<number>();
 
 const getEffectiveTypes = (spec: CallbackSpec): Descriptor[] => {
     const { userDataIndex } = spec;
@@ -410,7 +365,7 @@ function wrapCallback(fn: Callback, spec: CallbackSpec, kind: CallbackKind): Cal
         hasPrimary: spec.returnDescriptor.kind !== "void",
         start,
         isInstanceBound,
-        lengthSources: planLengthSources(spec, hasFoldedLengths),
+        lengthIndices: planLengthIndices(spec, hasFoldedLengths),
         hasOutParams: haveOutParamArgs(effectiveTypes, start),
         hasRefOutParams: haveRefOutParamArgs(effectiveTypes, start),
         isSignal,

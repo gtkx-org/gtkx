@@ -84,7 +84,7 @@ test("reference storage uses logical argument positions before ABI reordering", 
     expect(result.outputs).toEqual([{ index: 0, value: encoder.encode("tail") }]);
 });
 
-test("caller-allocated reference outputs remain bounded by their supplied allocation", () => {
+test("caller-allocated reference outputs pass and decode the capacity of their supplied allocation", () => {
     const array = ref(
         {
             kind: "array",
@@ -102,7 +102,7 @@ test("caller-allocated reference outputs remain bounded by their supplied alloca
     const target = nativeBind("memset", [array, { kind: "int32" }, { kind: "biguint64", isDirectWord: false }]);
     const storage = { value: alloc(1) };
     expect(call(target, [storage, 1, 0n]).outputs).toEqual([{ index: 0, value: [0] }]);
-    expect(() => call(target, [storage, 2, 0n])).toThrow("exceeds its capacity");
+    expect(call(target, [storage, 2, 0n]).outputs).toEqual([{ index: 0, value: [0] }]);
     expect(call(target, [{ value: alloc(0) }, 0, 0n]).outputs).toEqual([{ index: 0, value: [] }]);
 });
 

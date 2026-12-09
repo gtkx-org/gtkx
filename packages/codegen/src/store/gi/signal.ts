@@ -34,7 +34,7 @@ import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
 import { getDoc, signalHandlerSpec } from "./doc-spec.js";
-import { type ArrayExpression, arrayLengthArgument, isNullableInput, renderSharedLengthGuards } from "./method.js";
+
 import { isAllocatableCallerOut, isRecordInout, renderCallerOutInstance } from "./param-marshal.js";
 
 type SignalMapSpec = {
@@ -426,29 +426,22 @@ const renderEmitCase = (context: ModuleContext, signal: GirCallable): string => 
     const lengthSources = arrayLengthSources(context.library, signal);
     const isPassed = (parameter: GirParameter): boolean => parameter.direction !== "out" && passed.includes(parameter);
     const argument = (index: number): string => `args[${String(params.slice(0, index).filter(isPassed).length)}]`;
-    const arrayExpression: ArrayExpression = (parameter, index) =>
-        `(${argument(index)} as ArrayLike<unknown>${isNullableInput(parameter) ? " | null" : ""})`;
 
     const argLiterals = params.map((parameter, index) => {
         const descriptor =
             parameter.direction === "in"
                 ? renderParamDescriptor(context, parameter, parameter.type)
                 : renderDescriptor(context, parameter.type, parameter.transferOwnership, { isReceived: true });
-        const sourceIndex = lengthSources.get(index)?.at(-1);
-        const source = sourceIndex === undefined ? undefined : signal.parameters[sourceIndex];
-        const value =
-            passed.includes(parameter) || sourceIndex === undefined || source === undefined
-                ? argument(index)
-                : arrayLengthArgument(source, sourceIndex, arrayExpression);
 
-        return renderEmitArgLiteral({ context, parameter, descriptor, value });
+        return parameter.direction === "in" && !passed.includes(parameter) && lengthSources.has(index)
+            ? `{ type: ${descriptor} }`
+            : renderEmitArgLiteral({ context, parameter, descriptor, value: argument(index) });
     });
 
     const returnArg = renderEmitReturnArg(context, signal.returnValue);
     const call = `return emitSignal(instance, sigName, [${argLiterals.join(", ")}]${returnArg});`;
-    const body = [...renderSharedLengthGuards(context, signal, arrayExpression), call].join("\n");
 
-    return renderBlock(`case ${sourceStringLiteral(signal.name)}:`, body);
+    return renderBlock(`case ${sourceStringLiteral(signal.name)}:`, call);
 };
 
 const renderUnsupportedEmitCase = (signal: GirCallable): string => {

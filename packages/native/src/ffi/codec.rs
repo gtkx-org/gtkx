@@ -30,10 +30,13 @@ mod void;
 
 pub(crate) use admission::{validate_call_signature, validate_callback_signature};
 pub use array::{ArrayBounds, ArrayCodec, ArrayKind, ElementOwnership};
+pub(crate) use array::{ArrayCount, CountedArray};
 pub use bigint::BigIntCodec;
 pub use boxed::{BoxedCodec, BoxedTypeSource, Lending};
 pub use buffer::BufferCodec;
-pub use bytes::{BytesCodec, bytes_to_glib_full, read_bytes};
+pub use bytes::{
+    BytesCodec, StringLength, StringLengthUnit, WholeString, bytes_to_glib_full, read_bytes,
+};
 pub use callback::{CallbackCodec, CallbackScope, DestroyNotifyKind};
 pub(crate) use callback::{CallbackReleasePolicy, validate_callback_outputs};
 pub use fundamental::FundamentalCodec;
@@ -50,6 +53,19 @@ pub(crate) use view_lending::{
     ViewAccess, ViewScope, keep_lent_originals, lends_javascript_memory,
 };
 pub use void::VoidCodec;
+
+/// A call refused because a length it would pass does not fit the memory it describes, thrown to
+/// JavaScript as a `RangeError`.
+#[derive(Debug)]
+pub(crate) struct ArgumentRangeError(pub(crate) String);
+
+impl std::fmt::Display for ArgumentRangeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ArgumentRangeError {}
 
 /// Ownership transfer mode for a marshalled value: `borrowed` leaves the native side owning it,
 /// `full` transfers ownership (and the responsibility to free it) across the FFI boundary.

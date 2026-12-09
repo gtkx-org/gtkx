@@ -1,4 +1,4 @@
-import { resolveType, t } from "@gtkx/runtime/internal";
+import { alloc, type ExternalObject, type Handle, resolveType, t } from "@gtkx/runtime/internal";
 
 type Descriptor = Parameters<typeof t.bind>[3];
 type BoundFunction = ReturnType<typeof t.bind>;
@@ -139,6 +139,28 @@ const bindCairo = (symbol: string, args: Descriptor[], returns: Descriptor): Bou
 
 const cairoGType = (typeSymbol: string): bigint => resolveType(CAIRO_GOBJECT_LIBRARY, typeSymbol);
 
+/** A native buffer of fixed-size records, with the number of records it holds. */
+type RecordBuffer = { buffer: ExternalObject<Handle>; count: number };
+
+/**
+ * Writes the items of a list, read once, into a new buffer of `size`-byte records. The count to pass cairo with the
+ * buffer is the one returned beside it, never a length read from the list again.
+ */
+const recordBuffer = <T>(
+    items: Iterable<T>,
+    size: number,
+    write: (buffer: ExternalObject<Handle>, offset: number, item: T) => void,
+): RecordBuffer => {
+    const records = [...items];
+    const buffer = alloc(records.length * size);
+
+    for (const [index, item] of records.entries()) {
+        write(buffer, index * size, item);
+    }
+
+    return { buffer, count: records.length };
+};
+
 export {
     bindCairo,
     type BoundFunction,
@@ -162,6 +184,8 @@ export {
     RECTANGLE_INT_T,
     RECTANGLE_LIST_T,
     RECTANGLE_T,
+    type RecordBuffer,
+    recordBuffer,
     REGION_FULL_T,
     REGION_T,
     SCALED_FONT_FULL_T,

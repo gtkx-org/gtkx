@@ -2,11 +2,12 @@
     "upstream": "https://github.com/GNOME/gobject-introspection-tests",
     "revision": "5987255086f59ca271a3a0aa53fbbb15b189be65",
     "refresh": "Run pnpm exec nx run @gtkx/native:test-asan --skip-nx-cache without filters, then pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write",
-    "methodology": "V8 precise execution coverage of generated namespace functions, concrete constructors, class/interface methods and each getter/setter, matched by receiver and source range. Native tests assert their upstream contracts under ASan with per-test LSan. This measures generated callable coverage, not C branch coverage. The raw GIR audit independently requires bindings for every introspectable callable, signal, property access mode and virtual method, except the callables and signals that pass a native address, which bindings omit; lifecycle-only vfuncs require metadata but have no generated call proxy. Declarations disabled by the upstream scanner are listed separately. Signal contracts are asserted separately by the signal and property suites. diagnosticOnly entries assert missing upstream C symbols; they do not execute a native implementation.",
+    "methodology": "V8 precise execution coverage of generated namespace functions, concrete constructors, class/interface methods and each getter/setter, matched by receiver and source range. Native tests assert their upstream contracts under ASan with per-test LSan. This measures generated callable coverage, not C branch coverage. The raw GIR audit independently requires bindings for every introspectable callable, signal, property access mode and virtual method, except the callables, signals, properties and virtual methods that pass a native address, such as the address of a number whose extent GIR does not declare, which bindings omit; lifecycle-only vfuncs require metadata but have no generated call proxy. Declarations disabled by the upstream scanner are listed separately. Signal contracts are asserted separately by the signal and property suites. diagnosticOnly entries assert missing upstream C symbols; they do not execute a native implementation.",
     "evidence": "build/native-tests/coverage/inventory.json",
     "suites": [
         "abi-validation.test.ts",
         "abi-values.test.ts",
+        "array-counts.test.ts",
         "arrays-c.test.ts",
         "arrays-containers.test.ts",
         "boxed.test.ts",
@@ -52,6 +53,7 @@
         "scalar-abi.test.ts",
         "shared-buffers.test.ts",
         "signals.test.ts",
+        "string-lengths.test.ts",
         "strings.test.ts",
         "structs.test.ts",
         "transfer-matrix.test.ts",
@@ -67,8 +69,23 @@
         {
             "namespace": "GIMarshallingTests",
             "callableCount": 658,
-            "generatedCallableCount": 657,
+            "generatedCallableCount": 654,
             "omittedCallables": [
+                {
+                    "symbol": "gi_marshalling_tests_enum_out_uninitialized",
+                    "owner": "GIMarshallingTests",
+                    "name": "enum_out_uninitialized"
+                },
+                {
+                    "symbol": "gi_marshalling_tests_no_type_flags_out_uninitialized",
+                    "owner": "GIMarshallingTests",
+                    "name": "no_type_flags_out_uninitialized"
+                },
+                {
+                    "symbol": "gi_marshalling_tests_object_method_int8_arg_and_out_callee",
+                    "owner": "Object",
+                    "name": "method_int8_arg_and_out_callee"
+                },
                 {
                     "symbol": "gi_marshalling_tests_pointer_in_return",
                     "owner": "GIMarshallingTests",
@@ -89,16 +106,36 @@
             "omittedProperties": [],
             "scannerExcludedProperties": [],
             "virtualMethodCount": 34,
-            "generatedVirtualMethodCount": 34,
-            "omittedVirtualMethods": [],
+            "generatedVirtualMethodCount": 33,
+            "omittedVirtualMethods": [
+                {
+                    "owner": "Object",
+                    "name": "method_int8_arg_and_out_callee"
+                }
+            ],
             "scannerExcludedVirtualMethods": [],
             "lifecycleVirtualMethods": []
         },
         {
             "namespace": "Regress",
             "callableCount": 383,
-            "generatedCallableCount": 380,
+            "generatedCallableCount": 377,
             "omittedCallables": [
+                {
+                    "symbol": "regress_annotation_custom_destroy",
+                    "owner": "Regress",
+                    "name": "annotation_custom_destroy"
+                },
+                {
+                    "symbol": "regress_annotation_object_in",
+                    "owner": "AnnotationObject",
+                    "name": "in"
+                },
+                {
+                    "symbol": "regress_annotation_object_use_buffer",
+                    "owner": "AnnotationObject",
+                    "name": "use_buffer"
+                },
                 {
                     "symbol": "regress_annotation_object_with_voidp",
                     "owner": "AnnotationObject",
@@ -159,8 +196,14 @@
             ],
             "scannerExcludedSignals": [],
             "propertyCount": 23,
-            "generatedPropertyCount": 23,
-            "omittedProperties": [],
+            "generatedPropertyCount": 22,
+            "omittedProperties": [
+                {
+                    "owner": "AnnotationObject",
+                    "name": "function-property",
+                    "missing": ["read", "write"]
+                }
+            ],
             "scannerExcludedProperties": ["FooObject::hidden"],
             "virtualMethodCount": 12,
             "generatedVirtualMethodCount": 12,
@@ -171,8 +214,8 @@
     ],
     "namespaces": {
         "GIMarshallingTests": {
-            "generated": 876,
-            "executed": 868,
+            "generated": 872,
+            "executed": 864,
             "unavailable": [
                 {
                     "reason": "Abstract record with no upstream constructor, factory or function returning an instance.",
@@ -193,8 +236,8 @@
             "diagnosticOnly": ["Object.method:fullIn", "Object.method:methodVariantArrayIn"]
         },
         "Regress": {
-            "generated": 611,
-            "executed": 609,
+            "generated": 606,
+            "executed": 604,
             "unavailable": [
                 {
                     "reason": "Private owned pointer; overwriting it would corrupt the boxed destructor's ownership.",

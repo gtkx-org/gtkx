@@ -1,11 +1,19 @@
-import type { GirFunction } from "./function.js";
+import { applyCallableOverrides, type GirFunction } from "./function.js";
 import type { ParseContext } from "./type-id.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import type { RawNode } from "./parse.js";
 
 type GirCallback = GirCallable;
 
-const callbackFromNode: (node: RawNode, context: ParseContext) => GirCallback = parseCallable;
+const callbackFromNode = (node: RawNode, context: ParseContext, owner?: string): GirCallback => {
+    const callback = parseCallable(node, context);
+
+    if (owner !== undefined) {
+        applyCallableOverrides(owner, callback, node, context);
+    }
+
+    return callback;
+};
 
 const callbackAsFunction = (callback: GirCallback): GirFunction => ({
     name: callback.name,

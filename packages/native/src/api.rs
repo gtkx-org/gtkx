@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::c_void;
 
+use crate::ffi::codec::ArgumentRangeError;
 use crate::handle::{Handle, NULL_HANDLE};
 
 pub mod add_wrapper_handler;
@@ -61,6 +62,23 @@ macro_rules! handle_newtype {
     };
 }
 pub(crate) use handle_newtype;
+
+/// Converts a result as [`native_result`] does, throwing a `RangeError` for an error that refuses a
+/// length the memory it describes cannot hold.
+pub(crate) fn ranged_native_result<T>(
+    env: napi::Env,
+    context: &str,
+    result: anyhow::Result<T>,
+) -> napi::Result<T> {
+    match result {
+        Err(error) if error.downcast_ref::<ArgumentRangeError>().is_some() => {
+            let message = format!("Error during {context}: {error:#}");
+            env.throw_range_error(&message, None)?;
+            Err(napi::Error::new(napi::Status::PendingException, message))
+        }
+        result => native_result(context, result),
+    }
+}
 
 pub(crate) fn native_result<T>(context: &str, result: anyhow::Result<T>) -> napi::Result<T> {
     result.map_err(|error| {
