@@ -1,6 +1,6 @@
 import * as GObject from "@gtkx/gi/gobject";
 import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
-import { getObjectProperty } from "@gtkx/runtime/internal";
+import { getObjectProperty, signalReturnsValue } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
 import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, type SignalTarget } from "./node.js";
 import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
@@ -9,16 +9,21 @@ type NotifyBinding = { property: string | null };
 
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
 
+type QueuedSignal = { record: HandlerRecord; deliver: () => unknown };
+
 const NOTIFY_SIGNAL = "notify";
 const NOTIFY_DETAIL_PREFIX = "notify::";
 const SHUTDOWN_SIGNAL = "shutdown";
 const CHILD_PLACEMENT = Symbol("child placement");
 const pendingWrites: PendingWrite[] = [];
 const queuedNotifies: Map<HandlerRecord, Map<string, () => unknown>> = new Map();
+const queuedSignals: QueuedSignal[] = [];
 const heldNotifies: WeakMap<SignalTarget, Map<HandlerRecord, Map<string, () => unknown>>> = new WeakMap();
 const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
 const retainedShutdownHandlers: Set<HandlerRecord> = new Set();
+const silencedHandlers: Set<HandlerRecord> = new Set();
+const insertedHandlers: Set<HandlerRecord> = new Set();
 let isFlushScheduled = false;
 let renderingDepth = 0;
 
@@ -51,6 +56,40 @@ const whileRendering = <T>(render: () => T): T => {
     } finally {
         renderingDepth -= 1;
     }
+};
+
+const whileMarked = (marked: Set<HandlerRecord>, targets: readonly SignalTarget[], change: () => void): void => {
+    const records = targets.flatMap((target) => [...target.handlers.values()]);
+
+    for (const record of records) {
+        marked.add(record);
+    }
+
+    try {
+        change();
+    } finally {
+        for (const record of records) {
+            marked.delete(record);
+        }
+    }
+};
+
+/**
+ * Runs `change`, which GTKX makes to elements React is removing before it unparents them, without calling the handlers
+ * of `targets` for the signals it causes.
+ */
+const whileSilenced = (targets: readonly SignalTarget[], change: () => void): void => {
+    whileMarked(silencedHandlers, targets, change);
+};
+
+/**
+ * Runs `attach`, which places `targets`, the elements React commits for the first time, in a parent that stays. The
+ * signals that placing them makes their objects emit, such as `realize` and `map`, reach their handlers after the
+ * commit and its layout effects, like the notifications that placing children causes, except those whose handlers
+ * return a value to GTK, which run at once.
+ */
+const whileInserting = (targets: readonly SignalTarget[], attach: () => void): void => {
+    whileMarked(insertedHandlers, targets, attach);
 };
 
 const notifyBindingFor = (signal: string): NotifyBinding | null => {
@@ -98,8 +137,13 @@ const isUnchangedSincePlacement = (record: HandlerRecord, property: string): boo
     valuesBeforePlacement.has(record) &&
     Object.is(valuesBeforePlacement.get(record), getObjectProperty(record.object, property));
 
+const isConnected = (record: HandlerRecord): boolean =>
+    record.owner.handlers.values().some((connected) => connected === record);
+
+/** Delivers the notifications and signals that commits queued for after their layout effects. */
 const flushQueuedNotifies = (): void => {
     isFlushScheduled = false;
+    const signals = queuedSignals.splice(0);
     const deliveries = [...queuedNotifies].flatMap(([record, byProperty]) =>
         [...byProperty]
             .filter(([property]) => !isUnchangedSincePlacement(record, property))
@@ -107,6 +151,12 @@ const flushQueuedNotifies = (): void => {
     );
     queuedNotifies.clear();
     valuesBeforePlacement.clear();
+
+    for (const { record, deliver } of signals) {
+        if (isConnected(record)) {
+            deliver();
+        }
+    }
 
     for (const deliver of deliveries) {
         deliver();
@@ -152,14 +202,14 @@ const settleQueuedNotifies = (object: GObject.Object, property: string): void =>
 
 /**
  * Delivers, after the commit's layout effects, the notifications that its child attaches and detaches caused and
- * that no later write in the commit superseded.
+ * that no later write in the commit superseded, and the signals held by {@link whileInserting}.
  */
 const scheduleQueuedNotifies = (): void => {
     if (isFlushScheduled) {
         return;
     }
 
-    if (queuedNotifies.size === 0) {
+    if (queuedNotifies.size === 0 && queuedSignals.length === 0) {
         valuesBeforePlacement.clear();
 
         return;
@@ -236,12 +286,33 @@ const releaseNotifies = (owner: SignalTarget): void => {
     heldNotifies.delete(owner);
 };
 
+const queueAfterCommit = (
+    record: HandlerRecord,
+    notify: NotifyBinding | null,
+    args: unknown[],
+    deliver: () => unknown,
+): undefined => {
+    if (notify === null) {
+        queuedSignals.push({ record, deliver });
+
+        return undefined;
+    }
+
+    const notified = notifiedProperty(notify, args);
+
+    if (notified !== null) {
+        queuePlacementNotify(record, notified, deliver);
+    }
+
+    return undefined;
+};
+
 const wrapHandler =
     (reference: WeakRef<HandlerRecord>, dispatch: Dispatch, notify: NotifyBinding | null): SignalHandler =>
     (...args: unknown[]): unknown => {
         const record = reference.deref();
 
-        if (record === undefined) {
+        if (record === undefined || silencedHandlers.has(record)) {
             return undefined;
         }
 
@@ -255,11 +326,15 @@ const wrapHandler =
             return undefined;
         }
 
-        if (!record.isBlockable || !isApplyingWrite()) {
-            return deliver();
+        if (record.isBlockable && isApplyingWrite()) {
+            return notify === null ? undefined : handleNotify(record, notify, args, deliver);
         }
 
-        return notify === null ? undefined : handleNotify(record, notify, args, deliver);
+        if (insertedHandlers.has(record) && !signalReturnsValue(record.object, record.signal)) {
+            return queueAfterCommit(record, notify, args, deliver);
+        }
+
+        return deliver();
     };
 
 /**
@@ -356,9 +431,12 @@ export {
     connectHandler,
     disconnectHandler,
     disconnectAllHandlers,
+    flushQueuedNotifies,
     isApplyingWrite,
     releaseNotifies,
     scheduleQueuedNotifies,
+    whileInserting,
     whileRendering,
+    whileSilenced,
     settleQueuedNotifies,
 };

@@ -14,6 +14,7 @@ import {
     GtkCheckButton,
     GtkEntry,
     GtkEntryBuffer,
+    GtkEventControllerFocus,
     GtkGLArea,
     GtkLabel,
     GtkListView,
@@ -33,7 +34,7 @@ import { GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, createPortal } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, useLayoutEffect, useState } from "react";
+import { createRef, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { recordCalls } from "../helpers/record-calls.js";
 
@@ -529,6 +530,33 @@ describe("handler props - results computed on demand", () => {
     });
 });
 
+describe("handler props - signals a commit's writes emit", () => {
+    it.each([
+        ["the render's new handler", "first", "second", ["second"]],
+        ["a handler the render adds", null, "second", ["second"]],
+        ["no handler the render removes", "first", null, []],
+    ])("runs %s for the hide that writing visible emits", async (_, before, after, expected) => {
+        const calls: string[] = [];
+        const label = (visible: boolean, handler: string | null) => (
+            <GtkLabel
+                label="Status"
+                visible={visible}
+                onHide={
+                    handler === null
+                        ? undefined
+                        : () => {
+                              calls.push(handler);
+                          }
+                }
+            />
+        );
+        const { rerender } = await render(label(true, before));
+        await rerender(label(false, after));
+
+        expect(calls).toEqual(expected);
+    });
+});
+
 describe("signal emit() - reads out-values and return back", () => {
     it("returns the [return, out] tuple when emitting a pure-out signal", async () => {
         const spin = await renderSpinButton();
@@ -757,6 +785,73 @@ describe("user event signals", () => {
 
         expect(handleUnmap.calls).toHaveLength(1);
         expect(contexts).toEqual([expect.any(Gdk.GLContext)]);
+    });
+
+    it.each([
+        ["in the window's first render", false],
+        ["added to a shown window", true],
+    ])("runs realize and map handlers of a panel %s after its refs and layout effects", async (_, isAddedLater) => {
+        const log: string[] = [];
+        const Panel = () => {
+            const label = useRef<Gtk.Label>(null);
+            useLayoutEffect(() => {
+                log.push("layout effect");
+            }, []);
+            const record = (signal: string) => () => {
+                log.push(`${signal}, ref ${label.current === null ? "null" : "set"}`);
+            };
+
+            return (
+                <GtkBox onRealize={record("realize")} onMap={record("map")}>
+                    <GtkLabel ref={label} label="Panel" />
+                </GtkBox>
+            );
+        };
+        const { rerender } = await render(isAddedLater ? <GtkBox /> : <Panel />);
+
+        if (isAddedLater) {
+            await rerender(<Panel />);
+        }
+
+        await waitFor(() => {
+            expect(log).toEqual(["layout effect", "realize, ref set", "map, ref set"]);
+        });
+    });
+
+    it("keeps a removed widget's focus handlers quiet while the focus moves out of it", async () => {
+        const log: string[] = [];
+        const editorRef = createRef<Gtk.Text>();
+        const panel = (isEditing: boolean) => (
+            <GtkBox>
+                {isEditing && (
+                    <GtkText
+                        ref={editorRef}
+                        onNotifyHasFocus={() => {
+                            log.push("notify::has-focus");
+                        }}
+                        onUnmap={() => {
+                            log.push("unmap");
+                        }}
+                        controllers={
+                            <GtkEventControllerFocus
+                                onLeave={() => {
+                                    log.push("leave");
+                                }}
+                            />
+                        }
+                    />
+                )}
+                <GtkButton label="Other" />
+            </GtkBox>
+        );
+        const { rerender } = await render(panel(true));
+        editorRef.current?.grabFocus();
+        expect(editorRef.current).toHaveFocus();
+        log.length = 0;
+        await rerender(panel(false));
+
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Other" })).toHaveFocus();
+        expect(log).toEqual(["unmap"]);
     });
 
     it("delivers the notify of a property the widget changes in reaction to a commit write", async () => {

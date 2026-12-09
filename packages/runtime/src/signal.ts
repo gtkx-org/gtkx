@@ -689,6 +689,10 @@ const resolvePendingSignalDispatch = (signalId: number, name: string): SignalDis
 const signalDispatchForId = (signalId: number, name: string): SignalDispatch | undefined =>
     signalDispatchTable.get(signalId) ?? resolvePendingSignalDispatch(signalId, name);
 
+/** Whether the handlers of `signal` on `instance` return a value to the code that emits it. */
+const signalReturnsValue = (instance: object, signal: string): boolean =>
+    signalTypes(getSignalId(instance, signal)).returnType !== TYPE_NONE;
+
 const queriedSignalTypes = (instance: object, signal: string): DeclaredSignalTypes => {
     const { paramTypes, returnType } = signalTypes(getSignalId(instance, signal));
 
@@ -795,6 +799,7 @@ export {
     overrideSignalClassClosure,
     signalConnect,
     signalEmit,
+    signalReturnsValue,
     type SignalEmitArguments,
     type SignalEmitName,
     type SignalEmitResult,

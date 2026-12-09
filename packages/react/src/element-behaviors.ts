@@ -753,18 +753,14 @@ const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
 };
 
 /**
- * Once the commit has given a realized spin button a new `onOutput` handler, formats its value again, as GTK does when
+ * Formats the value of a realized spin button again with the new `onOutput` handler a render gives it, as GTK does when
  * the value changes, unless the user is editing its text.
  */
 const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
     update: (spin, prev, next) => {
-        if (!Object.is(prev.onOutput, next.onOutput)) {
-            queueMicrotask(() => {
-                if (spin.getRealized() && focusWithin(spin) === null) {
-                    applyWrite("value", () => {
-                        spin.getAdjustment().emit("value-changed");
-                    });
-                }
+        if (!Object.is(prev.onOutput, next.onOutput) && spin.getRealized() && focusWithin(spin) === null) {
+            applyWrite("value", () => {
+                spin.getAdjustment().emit("value-changed");
             });
         }
 

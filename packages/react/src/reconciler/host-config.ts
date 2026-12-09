@@ -62,7 +62,14 @@ import {
     teardownPlacements,
 } from "./placement.js";
 import { isRootElement, type RootElement } from "./root-element.js";
-import { applyMutation, disconnectAllHandlers, scheduleQueuedNotifies, whileRendering } from "./signals.js";
+import {
+    applyMutation,
+    disconnectAllHandlers,
+    scheduleQueuedNotifies,
+    whileInserting,
+    whileRendering,
+    whileSilenced,
+} from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
 import {
     didUpdateTextSurgically,
@@ -180,15 +187,17 @@ const hostConfig = {
     preparePortalMount: (): void => undefined,
     clearContainer: (): void => undefined,
     appendChild: (parent: Instance, child: AnyNode): void => {
-        commitInserted(child);
-        attachChild(parent, child, null);
+        insertSubtree(child, () => {
+            attachChild(parent, child, null);
+        });
     },
     appendChildToContainer: (container: Container, child: AnyNode): void => {
         attachToContainer(container, child, null);
     },
     insertBefore: (parent: Instance, child: AnyNode, before: AnyNode): void => {
-        commitInserted(child);
-        attachChild(parent, child, before);
+        insertSubtree(child, () => {
+            attachChild(parent, child, before);
+        });
     },
     insertInContainerBefore: (container: Container, child: AnyNode, before: AnyNode): void => {
         attachToContainer(container, child, before);
@@ -300,22 +309,28 @@ const isRunningApplication = (object: GObject.Object): boolean =>
  * Destroys a removed window once the commit has removed its content, so that content leaves a realized window:
  * libadwaita renders the thumbnail of a closing tab page with the window's renderer, which a destroyed window no
  * longer has. GTK keeps a window until it is destroyed, so this is how a window leaves the tree; hiding it, as an
- * `Activity` boundary does, keeps it.
+ * `Activity` boundary does, keeps it. The window's handlers, held by `target`, are disconnected afterwards, so its own
+ * `onUnmap` and `onUnrealize` run.
  */
-const destroyWindow = (window: Gtk.Window): void => {
+const destroyWindow = (window: Gtk.Window, target: SignalTarget): void => {
     queueMicrotask(() => {
         applyMutation(() => {
             window.destroy();
         });
+        disconnectAllHandlers(target);
     });
 };
 
-const detachElement = (instance: ElementNode): SignalTarget[] => {
+const removedChildren = (instance: ElementNode): AnyNode[] =>
+    [...renderedChildren(instance)].filter((child) => !instance.externalChildren.has(child));
+
+const detachElement = (instance: ElementNode): void => {
     discardAccessible(instance);
     releaseTextResource(instance);
-    const removed = [...renderedChildren(instance)]
-        .filter((child) => !instance.externalChildren.has(child))
-        .flatMap(detachSubtree);
+
+    for (const child of removedChildren(instance)) {
+        detachSubtree(child);
+    }
 
     teardownPlacements(instance, true);
     instance.children = instance.children.filter((child) => instance.externalChildren.has(child));
@@ -325,58 +340,65 @@ const detachElement = (instance: ElementNode): SignalTarget[] => {
         releaseCssClasses(instance.object, instance);
         releaseStyle(instance.object);
     }
-
-    if (instance.object instanceof Gtk.Window) {
-        destroyWindow(instance.object);
-    }
-
-    return [instance, ...removed];
 };
 
-/** Releases what `instance` and the nodes below it hold, and returns the signal targets whose handlers to disconnect. */
-const detachSubtree = (instance: AnyNode): SignalTarget[] => {
-    if (instance.kind === TEXT_KIND) {
-        return [];
-    }
-
+const detachSubtree = (instance: AnyNode): void => {
     if (instance.kind === ELEMENT_KIND) {
-        return detachElement(instance);
+        detachElement(instance);
+
+        return;
     }
 
-    const removed = childNodes(instance).flatMap(detachSubtree);
+    for (const child of childNodes(instance)) {
+        detachSubtree(child);
+    }
+};
 
-    return instance.kind === LAZY_KIND && instance.adopted !== null
-        ? [lazyTarget(instance, instance.adopted), ...removed]
-        : removed;
+/** The signal targets of `node` and of the nodes React removes with it. */
+const removedTargets = (node: AnyNode): SignalTarget[] => {
+    if (node.kind === ELEMENT_KIND) {
+        return [node, ...removedChildren(node).flatMap(removedTargets)];
+    }
+
+    const below = childNodes(node).flatMap(removedTargets);
+
+    return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted), ...below] : below;
 };
 
 /**
- * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements stay
- * connected while GTK unparents their widgets, so `onUnmap` and `onUnrealize` run, and are disconnected afterwards.
+ * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements do not
+ * hear GTKX move the focus out of them, stay connected while GTK unparents their widgets, so `onUnmap` and
+ * `onUnrealize` run, and are disconnected afterwards, or for a window once it is destroyed.
  */
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
-    releaseFocus(child);
-    const removed = detachSubtree(child);
+    const removed = removedTargets(child);
+    whileSilenced(removed, () => {
+        releaseFocus(child);
+    });
+    detachSubtree(child);
     detach();
 
     for (const target of removed) {
-        disconnectAllHandlers(target, isRunningApplication(target.object));
+        if (target.object instanceof Gtk.Window) {
+            destroyWindow(target.object, target);
+        } else {
+            disconnectAllHandlers(target, isRunningApplication(target.object));
+        }
     }
 };
 
 /**
  * Commits the instances React commits for the first time by inserting `node`, children first: each element, lazy
  * node and parent-owned node queues the work the end of the commit does for it, and each element has its slots checked
- * in development. An element React committed before, and the instances below it, are left alone.
+ * in development. An element React committed before, and the instances below it, are left alone. Returns the elements
+ * it commits.
  */
-const commitInserted = (node: AnyNode): void => {
+const commitInserted = (node: AnyNode): ElementNode[] => {
     if (node.kind === ELEMENT_KIND && !isUncommitted(node)) {
-        return;
+        return [];
     }
 
-    for (const child of renderedChildren(node)) {
-        commitInserted(child);
-    }
+    const inserted = [...renderedChildren(node)].flatMap(commitInserted);
 
     if (node.kind === LAZY_KIND && node.isParentOwned) {
         commitParentOwned(node);
@@ -389,7 +411,16 @@ const commitInserted = (node: AnyNode): void => {
         if (process.env.NODE_ENV !== "production") {
             queueSlotCheck(node);
         }
+
+        return [node, ...inserted];
     }
+
+    return inserted;
+};
+
+/** Commits the instances React inserts with `child`, then places it with `attach`, as {@link whileInserting} says. */
+const insertSubtree = (child: AnyNode, attach: () => void): void => {
+    whileInserting(commitInserted(child), attach);
 };
 
 const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
@@ -411,13 +442,13 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
 };
 
 const attachToContainer = (container: Container, child: AnyNode, before: AnyNode | null): void => {
-    commitInserted(child);
-
-    if (!isRootElement(container)) {
-        const parent = getOrCreateContainerNode(container);
-        parent.externalChildren.add(child);
-        attachChild(parent, child, before);
-    }
+    insertSubtree(child, () => {
+        if (!isRootElement(container)) {
+            const parent = getOrCreateContainerNode(container);
+            parent.externalChildren.add(child);
+            attachChild(parent, child, before);
+        }
+    });
 };
 
 const detachFromContainer = (container: Container, child: AnyNode): void => {

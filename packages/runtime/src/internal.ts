@@ -109,6 +109,7 @@ export {
     connectSignalByName,
     emitSignal,
     installSignalDispatch,
+    signalReturnsValue,
     type SignalEmitArguments,
     type SignalEmitName,
     type SignalEmitResult,
