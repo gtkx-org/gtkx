@@ -4,6 +4,8 @@ import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/uti
 import type { GirFunction } from "../../gir/function.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
+import { renderJsDoc } from "../../writer/doc.js";
+import { renderBlock } from "../../writer/emit.js";
 import {
     isEmptyWhenNull,
     isSkippedPrimaryReturn,
@@ -29,6 +31,7 @@ import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
 import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
+import { callbackTypeOf, keptReadyCallback } from "./async.js";
 import { areClosuresInvoked } from "./closure-invocation.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
 import {
@@ -80,6 +83,13 @@ type MarshalledArgumentOptions = {
     name: string;
     isNullable: boolean;
     isValueMarshalled: boolean;
+};
+
+type PromisifiedSignature = {
+    signature: string;
+    returnType: string;
+    /** The signature of the overload that takes the ready callback the function keeps. */
+    callbackSignature: string | undefined;
 };
 
 type PromisifyContext = {
@@ -420,7 +430,7 @@ const renderPromisifiedBody = (
 ): string => {
     const cancellableIndex = findCancellableIndex(context, asyncFn.parameters);
 
-    if (cancellableIndex < 0 || hasSideCallback(context, asyncFn)) {
+    if (cancellableIndex < 0 || hasAdaptedCallback(context, asyncFn)) {
         return renderAdaptedPromisifiedBody(context, asyncFn, finishTarget, bindingExpression);
     }
 
@@ -448,8 +458,10 @@ const renderPromisifiedBody = (
     return `return promisify(${bindingExpression}, ${finish}, ${cancellableExpression}${leadingArguments});`;
 };
 
-const hasSideCallback = (context: ModuleContext, fn: GirFunction): boolean =>
-    fn.parameters.some((parameter) => isSideCallbackParameter(context, parameter));
+const hasAdaptedCallback = (context: ModuleContext, fn: GirFunction): boolean =>
+    fn.parameters.some(
+        (parameter) => isSideCallbackParameter(context, parameter) || parameter.closureSignature !== undefined,
+    );
 
 const adaptedArgument = (
     promisify: AdaptedPromisifyContext,
@@ -466,7 +478,9 @@ const adaptedArgument = (
     }
 
     if (isAsyncReadyCallback(promisify.context, parameter)) {
-        return "__callback";
+        return parameter.closureSignature === undefined
+            ? "__callback"
+            : closureArgument(promisify.context, "__callback", false);
     }
 
     if (index === promisify.cancellableIndex) {
@@ -542,7 +556,7 @@ const sideCallbackArgument = (parameter: GirParameter, index: number): string =>
 const promisifiedArgument = (promisify: PromisifyContext, parameter: GirParameter, index: number): string => {
     const { context, asyncFn } = promisify;
 
-    if (isSideCallbackParameter(context, parameter)) {
+    if (isSideCallbackParameter(context, parameter) && !parameter.nullable) {
         return sideCallbackArgument(parameter, index);
     }
 
@@ -556,7 +570,7 @@ const renderPromisifiedSignature = (
     context: ModuleContext,
     asyncFn: GirFunction,
     finishFn: GirFunction,
-): { signature: string; returnType: string } => {
+): PromisifiedSignature => {
     const signature = renderInputParameters(context, asyncFn, {
         shouldSkip: (parameter) => isAsyncReadyCallback(context, parameter),
         isOptionalExtra: (parameter) =>
@@ -574,14 +588,63 @@ const renderPromisifiedSignature = (
           )
         : renderMethodReturnType(context, finishFn);
 
-    return { signature: withNullableReceiver(context, asyncFn, signature), returnType: `Promise<${finishReturn}>` };
+    return {
+        signature: withNullableReceiver(context, asyncFn, signature),
+        returnType: `Promise<${finishReturn}>`,
+        callbackSignature:
+            keptReadyCallback(context.library, asyncFn) === undefined
+                ? undefined
+                : renderMethodSignature(context, asyncFn),
+    };
+};
+
+/** Deprecates the overload that takes the ready callback a promisified function keeps. */
+const READY_CALLBACK_DEPRECATION: string = renderJsDoc(undefined, undefined, {
+    deprecated: {
+        since: "2.3",
+        doc: "Leave out the callback and await the returned promise. This overload will be removed in 3.0.",
+    },
+});
+
+/**
+ * Renders a promisified function that `header` declares from a signature and a return type, with a deprecated
+ * overload that takes the ready callback when the function keeps it.
+ */
+const renderPromisifiedDefinition = (
+    context: ModuleContext,
+    asyncFn: GirFunction,
+    finishTarget: { fn: GirFunction; expression: string },
+    bindingExpression: string,
+    header: (signature: string, returnType: string) => string,
+): string => {
+    const { signature, returnType } = renderPromisifiedSignature(context, asyncFn, finishTarget.fn);
+    const body = renderPromisifiedBody(context, asyncFn, finishTarget, bindingExpression);
+    const ready = keptReadyCallback(context.library, asyncFn);
+
+    if (ready === undefined) {
+        return renderBlock(header(signature, returnType), body);
+    }
+
+    const name = parameterIdentifier(ready.parameter, ready.index);
+    const readyParameter = `${name}?: ${parameterAnnotation(context, asyncFn, ready.parameter)}`;
+    const implementation = signature === "" ? readyParameter : `${signature}, ${readyParameter}`;
+    const callbackCall = renderMethodBody(context, asyncFn, { bindingExpression });
+
+    return [
+        `${header(signature, returnType)};`,
+        `${READY_CALLBACK_DEPRECATION}${header(renderMethodSignature(context, asyncFn), "void")};`,
+        renderBlock(
+            header(implementation, `${returnType} | void`),
+            `${renderBlock(`if (${name} !== undefined)`, `${callbackCall}\nreturn;`)}\n${body}`,
+        ),
+    ].join("\n");
 };
 
 const isCancellable = (context: ModuleContext, parameter: GirParameter): boolean =>
     parameter.type !== undefined && context.library.nameFor(parameter.type)?.typeName === "Cancellable";
 
 const isCallbackParameter = (context: ModuleContext, parameter: GirParameter): boolean => {
-    const ref = parameter.type;
+    const ref = callbackTypeOf(parameter);
 
     if (ref === undefined) {
         return false;
@@ -594,7 +657,7 @@ const isSideCallbackParameter = (context: ModuleContext, parameter: GirParameter
     isCallbackParameter(context, parameter) && !isAsyncReadyCallback(context, parameter);
 
 const isAsyncReadyCallback = (context: ModuleContext, parameter: GirParameter): boolean => {
-    const ref = parameter.type;
+    const ref = callbackTypeOf(parameter);
     const name = ref === undefined ? undefined : context.library.nameFor(ref);
 
     return (
@@ -1055,11 +1118,12 @@ export {
     renderMethodSignature,
     renderMethodReturnType,
     returnedOutParameters,
-    renderPromisifiedBody,
     finishCallExpression,
+    renderPromisifiedDefinition,
     renderPromisifiedSignature,
     shouldTrimFinishBoolean,
     renderMethodBody,
     renderReturnDescriptor,
     planCallArgs,
+    READY_CALLBACK_DEPRECATION,
 };

@@ -28,6 +28,7 @@ import { constantLiteral } from "../store/gi/constant.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
     methodExportName,
+    READY_CALLBACK_DEPRECATION,
     renderMethodReturnType,
     renderMethodSignature,
     renderPromisifiedSignature,
@@ -779,9 +780,12 @@ const functionSignature = (context: ModuleContext, name: string, fn: GirFunction
     const finishFn = matchStaticFinishFunction(context, fn, siblings);
 
     if (finishFn !== undefined) {
-        const { signature, returnType } = renderPromisifiedSignature(context, fn, finishFn);
+        const promisified = renderPromisifiedSignature(context, fn, finishFn);
+        const promised = `function ${name}(${promisified.signature}): ${promisified.returnType}`;
 
-        return `function ${name}(${signature}): ${returnType}`;
+        return promisified.callbackSignature === undefined
+            ? promised
+            : `${promised}\n${READY_CALLBACK_DEPRECATION}function ${name}(${promisified.callbackSignature}): void`;
     }
 
     return `function ${name}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;

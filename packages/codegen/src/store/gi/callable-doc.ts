@@ -12,7 +12,7 @@ import {
     renamesWithInstance,
 } from "../../analysis/param-structure.js";
 import { renderJsDoc } from "../../writer/doc.js";
-import { externalFinishOwner } from "./async.js";
+import { externalFinishOwner, keptReadyCallback } from "./async.js";
 import { annotationSpec, THROWS_TEXT } from "./doc-spec.js";
 import { isCallbackParameter, returnedOutParameters, shouldTrimFinishBoolean } from "./method.js";
 
@@ -49,14 +49,36 @@ const callbackFinishNote = (
     );
 };
 
+const readyCallbackNote = (
+    context: ModuleContext,
+    callable: GirFunction,
+    finishFn: GirFunction | undefined,
+): string | undefined => {
+    const ready = keptReadyCallback(context.library, callable);
+
+    if (finishFn === undefined || ready === undefined) {
+        return undefined;
+    }
+
+    const name = parameterIdentifier(ready.parameter, ready.index);
+
+    return (
+        `Passing \`${name}\` as the last argument is deprecated since 2.3 and will stop working in 3.0. The call ` +
+        `then returns nothing and calls \`${name}\` when the operation finishes, with the result to pass to ` +
+        `\`${toCamelIdentifier(finishFn.name)}\`.`
+    );
+};
+
 const callableNote = (
     context: ModuleContext,
     callable: GirFunction,
     finishFn: GirFunction | undefined,
 ): string | undefined => {
-    const notes = [nulTerminatedNote(context, callable), callbackFinishNote(context, callable, finishFn)].filter(
-        (note): note is string => note !== undefined,
-    );
+    const notes = [
+        nulTerminatedNote(context, callable),
+        callbackFinishNote(context, callable, finishFn),
+        readyCallbackNote(context, callable, finishFn),
+    ].filter((note): note is string => note !== undefined);
 
     return notes.length === 0 ? undefined : notes.join("\n\n");
 };
