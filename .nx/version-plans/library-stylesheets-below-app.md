@@ -1,5 +1,0 @@
----
-__default__: minor
----
-
-Stylesheets that component libraries import now rank below the app's, as Adwaita's do, so an app rule overrides a library rule whatever their import order and specificity; if a library rule should still win, remove the app rule. A `.css` import works in a library that does not list `@gtkx/css`. A library can ship translations: it declares its gettext domain as `gtkx.translationDomain` in `package.json`, publishes its `po` directory and uses the domain as the i18next namespace of its messages, and apps compile its catalogs with their own. Catalogs get the `Plural-Forms` header for their locale before plural messages reach them. `defineBehavior` takes the element's props type as a second type argument, and the module that `elements.behaviors` names can import `@gtkx/react`, so a library can export its behaviors beside its components. In `gtkx dev` and Vitest, a package that depends on any GTKX package loads through Vite, so a library that imports `@gtkx/gi` no longer breaks the tests that import it.
