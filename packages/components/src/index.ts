@@ -2,7 +2,9 @@ export { ColumnView } from "./column-view.js";
 export { ComboRow } from "./combo-row.js";
 export { DropDown } from "./drop-down.js";
 export { GridView } from "./grid-view.js";
+export { useItemFactory } from "./item-factory.js";
 export { ListItemFactory } from "./list-item-factory.js";
+export { ItemObject, useListModel } from "./list-model.js";
 export { ListView } from "./list-view.js";
 export { StatefulAction } from "./stateful-action.js";
 export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
@@ -19,12 +21,16 @@ export type {
     FlatnessProps,
     GridViewOwnProps,
     GridViewProps,
+    ItemFactoryOptions,
+    ItemFactoryRenderArgs,
+    ItemKey,
     ItemSizeProps,
     ItemsSourceProps,
     ListItem,
     ListItemFactoryProps,
     ListItemRenderArgs,
     ListItemRenderer,
+    ListModelOptions,
     ListRowProps,
     ListRowPropsResolver,
     ListSection,

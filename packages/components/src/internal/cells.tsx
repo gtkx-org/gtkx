@@ -1,7 +1,7 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkSignalListItemFactory, GtkTreeExpander } from "@gtkx/jsx/gtk";
+import { GtkSignalListItemFactory, GtkTreeExpander } from "@gtkx/jsx/gtk";
 import { createPortal, useProperty } from "@gtkx/react";
 import { useLatestRef } from "@gtkx/react/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
@@ -157,25 +157,6 @@ type HeaderPortalsProps = {
     registry: CellRegistry<Gtk.ListHeader>;
     render: ListSectionRenderer<never>;
     collection: Collection;
-};
-
-type NativeItemKeyStore = {
-    keyFor: (item: GObject.Object) => string;
-};
-
-type NativeItemCellProps<T extends GObject.Object> = {
-    entry: CellEntry<Gtk.ListItem>;
-    render: ListItemRenderer<T>;
-    rowProps: ListRowPropsResolver<T> | null | undefined;
-    keys: NativeItemKeyStore;
-    size: CellSize;
-};
-
-type NativeItemPortalsProps<T extends GObject.Object> = {
-    registry: CellRegistry<Gtk.ListItem>;
-    render: ListItemRenderer<T>;
-    rowProps: ListRowPropsResolver<T> | null | undefined;
-    size: CellSize;
 };
 
 type SectionHeaderSlot = {
@@ -501,27 +482,6 @@ function isSameItemRow(previous: ItemRowProps, next: ItemRowProps): boolean {
     return previous.entry === next.entry && previous.rowProps === next.rowProps && isSameItemIdentity(identity, next);
 }
 
-function createNativeItemKeyStore(): NativeItemKeyStore {
-    const keys: WeakMap<GObject.Object, string> = new WeakMap();
-    let serial = 0;
-
-    return {
-        keyFor: (item) => {
-            const current = keys.get(item);
-
-            if (current !== undefined) {
-                return current;
-            }
-
-            serial += 1;
-            const key = `gtkx-native-item-${String(serial)}`;
-            keys.set(item, key);
-
-            return key;
-        },
-    };
-}
-
 function renderedIdentity(entry: CellEntry<PositionedHost>, slot: ItemSlot | null): ItemIdentity {
     return {
         itemKey: slot?.itemKey ?? "",
@@ -693,36 +653,6 @@ function HeaderCellImpl({ entry, render }: HeaderCellProps): ReactNode {
     return cellPortal(headerBody(levelStoreFor(item), render), entry);
 }
 
-function NativeItemCell<T extends GObject.Object>({
-    entry,
-    render,
-    rowProps,
-    keys,
-    size,
-}: NativeItemCellProps<T>): ReactNode {
-    const position = useProperty(entry.host, "position");
-    const item = useProperty(entry.host, "item") ?? null;
-    const args = item !== null && position !== undefined ? { item: item as T, index: position } : null;
-    useAppliedRowProps(
-        entry.host,
-        rowProps == null ? null : resolveRowProps(args === null ? NO_ROW_PROPS : rowProps(args)),
-    );
-    let body: ReactNode = null;
-
-    if (item !== null && args !== null) {
-        const content = render(args);
-        const child =
-            content == null || typeof content === "boolean" ? (
-                <GtkBox widthRequest={size.width} heightRequest={size.height} />
-            ) : (
-                content
-            );
-        body = <Fragment key={keys.keyFor(item)}>{child}</Fragment>;
-    }
-
-    return cellPortal(body, entry);
-}
-
 function headerBody(store: LazyLevelStore | null, render: ListSectionRenderer<never>): ReactNode {
     const section = store?.level.section;
 
@@ -804,20 +734,6 @@ const HeaderPortals = ({ registry, render, collection }: HeaderPortalsProps): Re
     return entries.map((entry) => <HeaderCell key={entry.key} entry={entry} render={render} version={version} />);
 };
 
-function NativeItemPortals<T extends GObject.Object>({
-    registry,
-    render,
-    rowProps,
-    size,
-}: NativeItemPortalsProps<T>): ReactNode {
-    const entries = usePortalEntries(registry);
-    const [keys] = useState(createNativeItemKeyStore);
-
-    return entries.map((entry) => (
-        <NativeItemCell key={entry.key} entry={entry} render={render} rowProps={rowProps} keys={keys} size={size} />
-    ));
-}
-
 const useSectionHeader = (
     render: ListSectionRenderer<never> | null | undefined,
     collection: Collection,
@@ -854,4 +770,14 @@ const useRowProps = (
     };
 };
 
-export { useItemCells, useRowProps, useSectionHeader, ItemPortals, NativeItemPortals, type CellSize };
+export {
+    useItemCells,
+    useRowProps,
+    useSectionHeader,
+    ItemPortals,
+    prepareCell,
+    resolveRowProps,
+    useAppliedRowProps,
+    warnEstimatedSize,
+    type CellSize,
+};

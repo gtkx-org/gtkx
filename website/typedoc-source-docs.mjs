@@ -67,8 +67,24 @@ const formatSource = (source, app) => {
     return source;
 };
 
+const isGeneratedBinding = (declaration) => declaration.getSourceFile().fileName.split(/[\\/]/).includes(".gtkx");
+
+const removeInheritedBindingMembers = (context) => {
+    const inherited = Object.values(context.project.reflections).filter(
+        (reflection) =>
+            reflection.kindOf(ReflectionKind.ClassMember) &&
+            reflection.inheritedFrom !== undefined &&
+            context.getSymbolFromReflection(reflection)?.getDeclarations()?.every(isGeneratedBinding),
+    );
+
+    for (const reflection of inherited) {
+        context.project.removeReflection(reflection);
+    }
+};
+
 const load = (app) => {
     app.converter.on(Converter.EVENT_CREATE_DECLARATION, removeInvalidDefault);
+    app.converter.on(Converter.EVENT_RESOLVE_BEGIN, removeInheritedBindingMembers);
     app.converter.on(Converter.EVENT_RESOLVE_END, (context) => {
         for (const reflection of Object.values(context.project.reflections)) {
             const sources = reflection.sources?.filter(

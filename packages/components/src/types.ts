@@ -135,6 +135,50 @@ type ListItemFactoryProps<T extends GObject.Object> = ItemSizeProps & {
      * view cells without a label take their name from that content.
      */
     rowProps?: ListRowPropsResolver<T> | null | undefined;
+    /**
+     * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another object renders
+     * its content again in place. By default the content is keyed by its object, and a list item bound to another
+     * object mounts new content.
+     */
+    shouldRecycle?: boolean | undefined;
+};
+
+/** Key of one item: the same for the item on every render, and unique within its array. */
+type ItemKey = string | number;
+
+/** Options of {@link useListModel}. */
+type ListModelOptions<T> = {
+    /** Returns the key of an item. The model reads it from the latest render each time the array changes. */
+    key: (item: T, index: number) => ItemKey;
+};
+
+/** Arguments of the function that renders one cell of {@link useItemFactory}. */
+type ItemFactoryRenderArgs<T> = {
+    /**
+     * The bound item: the `value` of an {@link ItemObject} for a model from {@link useListModel}, and the model's own
+     * object otherwise. The item of a tree row is unwrapped from its `Gtk.TreeListRow`.
+     */
+    item: T;
+    /** The `Gtk.ListItem` that holds the cell. A column view cell is a `Gtk.ColumnViewCell`, which is one too. */
+    listItem: Gtk.ListItem;
+    /** The `Gtk.TreeListRow` of the item when the model is a `Gtk.TreeListModel`, for `GtkTreeExpander`; otherwise `null`. */
+    row: Gtk.TreeListRow | null;
+    /**
+     * The position of the list item, which reads `listItem.position`. Reading it renders the cell again when its row
+     * moves; a cell that never reads it does not render when rows are added or removed before it. Read the list item's
+     * other properties, such as `selected`, with `useProperty(listItem, …)`.
+     */
+    readonly position: number;
+};
+
+/** Options of {@link useItemFactory}. */
+type ItemFactoryOptions = {
+    /**
+     * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another item renders
+     * its content again in place. By default the content is keyed by its item, and a list item bound to another item
+     * mounts new content.
+     */
+    shouldRecycle?: boolean | undefined;
 };
 
 /** Per-row properties shared by the collection views. */
@@ -450,6 +494,10 @@ export {
     type ListItemFactoryProps,
     type ListRowPropsResolver,
     type ListSectionRenderer,
+    type ItemKey,
+    type ListModelOptions,
+    type ItemFactoryRenderArgs,
+    type ItemFactoryOptions,
     type ColumnViewColumn,
     type ColumnViewProps,
     type DropDownProps,
