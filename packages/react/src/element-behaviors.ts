@@ -54,6 +54,7 @@ import {
     forTypes,
     registerElements,
 } from "./reconciler/registry.js";
+import { focusWithin } from "./reconciler/focus.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
@@ -741,6 +742,36 @@ const glAreaRender: ElementBehavior<Gtk.GLArea> = {
     },
 };
 
+const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
+    update: (overlay, prev, next) => {
+        if (!Object.is(prev.onGetChildPosition, next.onGetChildPosition)) {
+            overlay.queueAllocate();
+        }
+
+        return undefined;
+    },
+};
+
+/**
+ * Once the commit has given a realized spin button a new `onOutput` handler, formats its value again, as GTK does when
+ * the value changes, unless the user is editing its text.
+ */
+const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
+    update: (spin, prev, next) => {
+        if (!Object.is(prev.onOutput, next.onOutput)) {
+            queueMicrotask(() => {
+                if (spin.getRealized() && focusWithin(spin) === null) {
+                    applyWrite("value", () => {
+                        spin.getAdjustment().emit("value-changed");
+                    });
+                }
+            });
+        }
+
+        return undefined;
+    },
+};
+
 const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     ...forTypes(
         SINGLE_CHILD_TYPES.filter((type) => type !== "GtkListBoxRow"),
@@ -850,7 +881,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [rowSlot<Gtk.FlowBox>(Gtk.FlowBoxChild)],
     },
     GtkOverlay: {
-        behaviors: [childSetterSlot<Gtk.Overlay>(), overlaySlot("overlay")],
+        behaviors: [childSetterSlot<Gtk.Overlay>(), overlaySlot("overlay"), overlayChildPosition],
+    },
+    GtkSpinButton: {
+        behaviors: [spinOutput],
     },
     GtkSearchBar: {
         behaviors: [
@@ -1294,6 +1328,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     AdwExpanderRow: {
         behaviors: [...prefixSuffix, expanderRows],
+    },
+    AdwSpinRow: {
+        behaviors: [spinOutput],
     },
     AdwNavigationSplitView: {
         behaviors: [contentSetterSlot<Adw.NavigationSplitView, Adw.NavigationPage>(Adw.NavigationPage)],

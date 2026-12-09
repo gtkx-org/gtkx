@@ -1,4 +1,4 @@
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
@@ -6,13 +6,15 @@ import * as GObject from "@gtkx/gi/gobject";
 import { ParamFlags, paramSpecInt } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
-import { AdwTabPage, AdwTabView, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
+import { AdwSpinRow, AdwTabPage, AdwTabView, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
+    GtkButton,
     GtkCheckButton,
     GtkEntry,
     GtkEntryBuffer,
+    GtkGLArea,
     GtkLabel,
     GtkListView,
     GtkNoSelection,
@@ -443,6 +445,90 @@ describe("signal out-parameters - GtkOverlay::get-child-position (caller-allocat
     });
 });
 
+describe("handler props - results computed on demand", () => {
+    const formatSize = (spin: Gtk.SpinButton | Adw.SpinRow, unit: string): boolean => {
+        spin.setText(`${spin.getValue()} ${unit}`);
+
+        return true;
+    };
+    const sizeAdjustment = () => <GtkAdjustment lower={0} upper={100} stepIncrement={1} value={5} />;
+    const formattedSpins = [
+        [
+            "GtkSpinButton",
+            (unit: string) => (
+                <GtkSpinButton name="size" adjustment={sizeAdjustment()} onOutput={(spin) => formatSize(spin, unit)} />
+            ),
+        ],
+        [
+            "AdwSpinRow",
+            (unit: string) => (
+                <AdwSpinRow name="size" adjustment={sizeAdjustment()} onOutput={(row) => formatSize(row, unit)} />
+            ),
+        ],
+    ] as const;
+
+    it("places overlay children with a replaced onGetChildPosition", async () => {
+        const overlay = (x: number) => (
+            <GtkOverlay
+                widthRequest={400}
+                heightRequest={300}
+                overlay={<GtkBox name="marker" />}
+                onGetChildPosition={(_, allocation) => {
+                    allocation.x = x;
+                    allocation.y = 50;
+                    allocation.width = 80;
+                    allocation.height = 20;
+
+                    return true;
+                }}
+            >
+                <GtkLabel label="Map" />
+            </GtkOverlay>
+        );
+        const { rerender } = await render(overlay(100));
+        const marker = screen.getByName("marker");
+        const left = () => marker.getBounds()[1];
+        await waitFor(() => {
+            expect(left()).toBe(100);
+        });
+        await rerender(overlay(200));
+
+        await waitFor(() => {
+            expect(left()).toBe(200);
+        });
+    });
+
+    it.each(formattedSpins)("formats a %s's value with a replaced onOutput", async (_, spinFor) => {
+        const Size = () => {
+            const [unit, setUnit] = useState("px");
+
+            return (
+                <GtkBox>
+                    <GtkButton label="Points" onClicked={() => setUnit("pt")} />
+                    {spinFor(unit)}
+                </GtkBox>
+            );
+        };
+        await render(<Size />);
+        const spin = screen.getByName("size");
+        expect(spin).toHaveObjectProperty("text", "5 px");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Points" }));
+
+        expect(spin).toHaveObjectProperty("text", "5 pt");
+    });
+
+    it("keeps the text the user is typing into a spin button when onOutput is replaced", async () => {
+        const [, spinFor] = formattedSpins[0];
+        const { rerender } = await render(spinFor("px"));
+        const spin = screen.getByName("size");
+        await userEvent.clear(spin);
+        await userEvent.type(spin, "7");
+        await rerender(spinFor("pt"));
+
+        expect(spin).toHaveObjectProperty("text", "7");
+    });
+});
+
 describe("signal emit() - reads out-values and return back", () => {
     it("returns the [return, out] tuple when emitting a pure-out signal", async () => {
         const spin = await renderSpinButton();
@@ -638,6 +724,39 @@ describe("user event signals", () => {
             expect(handleMap.calls.length).toBeGreaterThan(0);
             expect(handleRealize.calls.length).toBeGreaterThan(0);
         });
+    });
+
+    it.each([
+        ["removed itself", (area: ReactNode) => <GtkBox>{area}</GtkBox>],
+        [
+            "removed with its parent",
+            (area: ReactNode) => (
+                <GtkBox>
+                    <GtkBox>{area}</GtkBox>
+                </GtkBox>
+            ),
+        ],
+    ])("runs the unmap and unrealize handlers of a GL area %s while its context lives", async (_, tree) => {
+        const handleRealize = recordCalls();
+        const handleUnmap = recordCalls();
+        const contexts: (Gdk.GLContext | null)[] = [];
+        const area = (
+            <GtkGLArea
+                onRealize={handleRealize}
+                onUnmap={handleUnmap}
+                onUnrealize={(self) => {
+                    contexts.push(self.getContext());
+                }}
+            />
+        );
+        const { rerender } = await render(tree(area));
+        await waitFor(() => {
+            expect(handleRealize.calls).toHaveLength(1);
+        });
+        await rerender(<GtkBox />);
+
+        expect(handleUnmap.calls).toHaveLength(1);
+        expect(contexts).toEqual([expect.any(Gdk.GLContext)]);
     });
 
     it("delivers the notify of a property the widget changes in reaction to a commit write", async () => {
