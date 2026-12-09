@@ -45,6 +45,7 @@ import {
     nodeObject,
     type PropNode,
     renderedChildren,
+    type SignalTarget,
     TEXT_KIND,
     type TextNode,
 } from "./node.js";
@@ -193,9 +194,9 @@ const hostConfig = {
         attachToContainer(container, child, before);
     },
     removeChild: (parent: Instance, child: AnyNode): void => {
-        releaseFocus(child);
-        detachSubtree(child);
-        detachChild(parent, child);
+        removeSubtree(child, () => {
+            detachChild(parent, child);
+        });
     },
     removeChildFromContainer: (container: Container, child: AnyNode): void => {
         detachFromContainer(container, child);
@@ -309,16 +310,12 @@ const destroyWindow = (window: Gtk.Window): void => {
     });
 };
 
-const detachElement = (instance: ElementNode): void => {
-    disconnectAllHandlers(instance, isRunningApplication(instance.object));
+const detachElement = (instance: ElementNode): SignalTarget[] => {
     discardAccessible(instance);
     releaseTextResource(instance);
-
-    for (const child of renderedChildren(instance)) {
-        if (!instance.externalChildren.has(child)) {
-            detachSubtree(child);
-        }
-    }
+    const removed = [...renderedChildren(instance)]
+        .filter((child) => !instance.externalChildren.has(child))
+        .flatMap(detachSubtree);
 
     teardownPlacements(instance, true);
     instance.children = instance.children.filter((child) => instance.externalChildren.has(child));
@@ -332,25 +329,38 @@ const detachElement = (instance: ElementNode): void => {
     if (instance.object instanceof Gtk.Window) {
         destroyWindow(instance.object);
     }
+
+    return [instance, ...removed];
 };
 
-const detachSubtree = (instance: AnyNode): void => {
+/** Releases what `instance` and the nodes below it hold, and returns the signal targets whose handlers to disconnect. */
+const detachSubtree = (instance: AnyNode): SignalTarget[] => {
     if (instance.kind === TEXT_KIND) {
-        return;
+        return [];
     }
 
     if (instance.kind === ELEMENT_KIND) {
-        detachElement(instance);
-
-        return;
+        return detachElement(instance);
     }
 
-    if (instance.kind === LAZY_KIND && instance.adopted !== null) {
-        disconnectAllHandlers(lazyTarget(instance, instance.adopted));
-    }
+    const removed = childNodes(instance).flatMap(detachSubtree);
 
-    for (const child of childNodes(instance)) {
-        detachSubtree(child);
+    return instance.kind === LAZY_KIND && instance.adopted !== null
+        ? [lazyTarget(instance, instance.adopted), ...removed]
+        : removed;
+};
+
+/**
+ * Removes `child` with `detach`, which takes its object out of the parent. The handlers of the removed elements stay
+ * connected while GTK unparents their widgets, so `onUnmap` and `onUnrealize` run, and are disconnected afterwards.
+ */
+const removeSubtree = (child: AnyNode, detach: () => void): void => {
+    releaseFocus(child);
+    const removed = detachSubtree(child);
+    detach();
+
+    for (const target of removed) {
+        disconnectAllHandlers(target, isRunningApplication(target.object));
     }
 };
 
@@ -411,14 +421,13 @@ const attachToContainer = (container: Container, child: AnyNode, before: AnyNode
 };
 
 const detachFromContainer = (container: Container, child: AnyNode): void => {
-    releaseFocus(child);
-    detachSubtree(child);
-
-    if (!isRootElement(container)) {
-        const parent = getOrCreateContainerNode(container);
-        detachChild(parent, child);
-        parent.externalChildren.delete(child);
-    }
+    removeSubtree(child, () => {
+        if (!isRootElement(container)) {
+            const parent = getOrCreateContainerNode(container);
+            detachChild(parent, child);
+            parent.externalChildren.delete(child);
+        }
+    });
 };
 
 function getPublicInstance(instance: Instance): object | null {

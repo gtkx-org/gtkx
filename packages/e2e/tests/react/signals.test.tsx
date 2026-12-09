@@ -1,4 +1,4 @@
-import type { ComponentProps, Ref } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
@@ -13,6 +13,7 @@ import {
     GtkCheckButton,
     GtkEntry,
     GtkEntryBuffer,
+    GtkGLArea,
     GtkLabel,
     GtkListView,
     GtkNoSelection,
@@ -638,6 +639,39 @@ describe("user event signals", () => {
             expect(handleMap.calls.length).toBeGreaterThan(0);
             expect(handleRealize.calls.length).toBeGreaterThan(0);
         });
+    });
+
+    it.each([
+        ["removed itself", (area: ReactNode) => <GtkBox>{area}</GtkBox>],
+        [
+            "removed with its parent",
+            (area: ReactNode) => (
+                <GtkBox>
+                    <GtkBox>{area}</GtkBox>
+                </GtkBox>
+            ),
+        ],
+    ])("runs the unmap and unrealize handlers of a GL area %s while its context lives", async (_, tree) => {
+        const handleRealize = recordCalls();
+        const handleUnmap = recordCalls();
+        const contexts: (Gdk.GLContext | null)[] = [];
+        const area = (
+            <GtkGLArea
+                onRealize={handleRealize}
+                onUnmap={handleUnmap}
+                onUnrealize={(self) => {
+                    contexts.push(self.getContext());
+                }}
+            />
+        );
+        const { rerender } = await render(tree(area));
+        await waitFor(() => {
+            expect(handleRealize.calls).toHaveLength(1);
+        });
+        await rerender(<GtkBox />);
+
+        expect(handleUnmap.calls).toHaveLength(1);
+        expect(contexts).toEqual([expect.any(Gdk.GLContext)]);
     });
 
     it("delivers the notify of a property the widget changes in reaction to a commit write", async () => {
