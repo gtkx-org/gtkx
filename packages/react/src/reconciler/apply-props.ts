@@ -750,10 +750,16 @@ const checkDefaultValues = (typeName: string, info: TypeInfo, props: Props): voi
     }
 };
 
+/**
+ * Applies `next` to the element. On an update the render's handlers are connected before any prop is written, so they
+ * hear the signals the writes emit; when the element is created, they are connected after its initial props.
+ */
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
 
-    if (initialized !== undefined) {
+    if (initialized === undefined) {
+        applyHandlers(node, info, prev, next);
+    } else {
         markUncommitted(node);
         checkDefaultValues(node.typeName, info, next);
     }
@@ -776,7 +782,11 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
 
     applyValueEntries(node, info, { prev, next }, consumed);
     restoreActionableSensitivity(node, info, prev, next);
-    applyHandlers(node, info, prev, next);
+
+    if (initialized !== undefined) {
+        applyHandlers(node, info, prev, next);
+    }
+
     markAccessible(node, prev);
     node.props = next;
 
@@ -785,9 +795,18 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     }
 };
 
-const applyAdoptedProps = (target: SignalTarget, prev: Props, next: Props): void => {
+/**
+ * Applies `next` to the object a lazy node adopted, connecting the handlers before the writes on an update and after
+ * them when `isAdopting`, as {@link applyElementProps} does for an element.
+ */
+const applyAdoptedProps = (target: SignalTarget, prev: Props, next: Props, isAdopting = false): void => {
     const { object, typeName } = target;
     const info = typeInfoFor(typeName);
+
+    if (!isAdopting) {
+        applyHandlers(target, info, prev, next);
+    }
+
     const consumed = runBehaviorUpdates(target, info, prev, next);
 
     eachChangedName(prev, next, (name) => {
@@ -800,7 +819,10 @@ const applyAdoptedProps = (target: SignalTarget, prev: Props, next: Props): void
     });
 
     applyAccessible(object, prev, next);
-    applyHandlers(target, info, prev, next);
+
+    if (isAdopting) {
+        applyHandlers(target, info, prev, next);
+    }
 };
 
 const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>

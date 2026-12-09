@@ -529,6 +529,33 @@ describe("handler props - results computed on demand", () => {
     });
 });
 
+describe("handler props - signals a commit's writes emit", () => {
+    it.each([
+        ["the render's new handler", "first", "second", ["second"]],
+        ["a handler the render adds", null, "second", ["second"]],
+        ["no handler the render removes", "first", null, []],
+    ])("runs %s for the hide that writing visible emits", async (_, before, after, expected) => {
+        const calls: string[] = [];
+        const label = (visible: boolean, handler: string | null) => (
+            <GtkLabel
+                label="Status"
+                visible={visible}
+                onHide={
+                    handler === null
+                        ? undefined
+                        : () => {
+                              calls.push(handler);
+                          }
+                }
+            />
+        );
+        const { rerender } = await render(label(true, before));
+        await rerender(label(false, after));
+
+        expect(calls).toEqual(expected);
+    });
+});
+
 describe("signal emit() - reads out-values and return back", () => {
     it("returns the [return, out] tuple when emitting a pure-out signal", async () => {
         const spin = await renderSpinButton();
