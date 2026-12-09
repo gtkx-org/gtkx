@@ -1,15 +1,6 @@
-import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as Regress from "@gtkx/gi/regress";
 import * as Utility from "@gtkx/gi/utility";
 import { expect, test } from "vitest";
-
-test("input arrays without GIR extents marshal their supplied buffers", () => {
-    expect(() => GIMarshallingTests.arrayInNonzeroNonlen(1, [97, 98, 99, 100])).not.toThrow();
-    expect(() => GIMarshallingTests.arrayInNonzeroNonlen(2, new Uint8Array([97, 98, 99, 100]))).not.toThrow();
-    const object = new Regress.AnnotationObject({});
-    expect(object.computeSum([1, 2, 3])).toBeUndefined();
-    expect(object.computeSum(new Int32Array([4, 5]))).toBeUndefined();
-});
 
 test("foreign record arguments pass their complete native value", () => {
     const object = new Utility.Object({});

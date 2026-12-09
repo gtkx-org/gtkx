@@ -17,7 +17,7 @@ import {
     type ParameterTransfer,
 } from "../gir/parameter.js";
 import { isBoxedRecord, isInternRecord } from "../gir/record.js";
-import { type CArrayType, hasUnknownArrayLength, type ListFlavor, type ListType, type TypeId } from "../gir/type-id.js";
+import type { CArrayType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
 import { isRecordInout } from "../store/gi/param-marshal.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
 import { isValueMarshalable } from "../store/gi/value-marshalable.js";
@@ -934,7 +934,7 @@ const isZeroTerminatedBeyondLength = (ref: CArrayType): boolean =>
 
 const arrayLayout = (context: ModuleContext, ref: CArrayType, options: ArgIndexOptions): ArrayLayout => ({
     elementSize: inlineElementSize(context, ref, options.hasOutIndirection),
-    isBytes: !hasUnknownArrayLength(ref) && isByteSequence(context.library, ref),
+    isBytes: isByteSequence(context.library, ref),
     isZeroTerminated: isZeroTerminatedBeyondLength(ref),
 });
 
@@ -948,13 +948,6 @@ const arrayExpression = (
     options: CArrayExpressionOptions,
 ): string => {
     const layout = arrayLayout(context, ref, options);
-
-    if (hasUnknownArrayLength(ref)) {
-        const item = elementExpression(context, ref, transfer, options);
-        const bytes = isByteSequence(context.library, ref);
-        const size = layout.elementSize === undefined ? "" : `elementSize: ${String(layout.elementSize)}, `;
-        return `t.array(${item}, "input", "${transferOwnership(transfer)}", { ${size}isBytes: ${String(bytes)} })`;
-    }
 
     const ownership = transferOwnership(transfer);
     const element = elementExpression(context, ref, transfer, options);

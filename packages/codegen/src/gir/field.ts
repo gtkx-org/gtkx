@@ -1,5 +1,6 @@
 import type { ParseContext, TypeId } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
+import { HIDDEN_FIELDS } from "./hidden-symbols.js";
 import { attr, getChild, getOrderedChildren, intAttr, isAttrTrue, type RawNode } from "./parse.js";
 import { typeCTypeFromNode, typeRefFromNode } from "./type-ref.js";
 
@@ -33,7 +34,8 @@ const fieldFromNode = (node: RawNode, context: ParseContext, owner: string | und
     readable: isAttrTrue(node, "readable", true),
     writable: isAttrTrue(node, "writable", false),
     private: isAttrTrue(node, "private", false),
-    introspectable: isAttrTrue(node, "introspectable", true),
+    introspectable:
+        isAttrTrue(node, "introspectable", true) && !HIDDEN_FIELDS.has(`${owner ?? ""}.${attr(node, "name") ?? ""}`),
     bits: intAttr(node, "bits"),
     inlineMembers: undefined,
     isInlineUnion: false,

@@ -10,6 +10,7 @@ import type { ModuleContext } from "../../writer/context.js";
 import { hasCallbackType } from "../../analysis/callback-shape.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { hasUnsupportedHashTableSlot } from "../../analysis/hash-table-admission.js";
+import { isHandleBehindPointers } from "../../analysis/scalar-pointer.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import {
     hasPrimitivePointer,
@@ -178,7 +179,8 @@ const isPublicField = (context: ModuleContext, field: GirField): field is GirFie
     !hasCallbackType(context.library, field.type) &&
     !hasPrimitivePointer(context.library, field.type) &&
     !hasUnknownLengthArray(context.library, field.type) &&
-    !hasScalarPointer(context.library, field.type, field.cType);
+    !hasScalarPointer(context.library, field.type, field.cType) &&
+    !isHandleBehindPointers(context.library, field.type, field.cType);
 
 const isEmittableField = (context: ModuleContext, field: GirField): field is GirField & { type: TypeId } =>
     isPublicField(context, field) && isMarshalableField(context, field);

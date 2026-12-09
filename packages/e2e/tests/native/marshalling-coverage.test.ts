@@ -42,13 +42,6 @@ test("the default callback invoker accepts a call-scoped callback without invoki
     expect(seen).toEqual([]);
 });
 
-test("declared methods with missing upstream implementations report their native symbol", () => {
-    const instance = new GIMarshallingTests.Object({});
-    expect(() => instance.methodVariantArrayIn(GLib.Variant.newInt32(1), 1)).toThrow(
-        "gi_marshalling_tests_object_method_variant_array_in",
-    );
-});
-
 test("boxed pointer array constructors expose their live reference count", () => {
     const value = GIMarshallingTests.PointerArrayStruct.withUint8Array();
     expect(value.refCount).toBe(1);
