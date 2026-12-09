@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/i18n",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "description": "Gettext localization for GTK apps through react-i18next.",
     "keywords": [
         "gtkx",
