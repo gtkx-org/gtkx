@@ -48,7 +48,7 @@ Keep these aligned across the workspace, for example with a [pnpm catalog](https
 
 ### Namespaces per app
 
-Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system. An app at the workspace root, where the bindings are written, sees every namespace.
+Each app still imports only the libraries it declares and their dependencies, which are also what `gtkx deploy` requires of the installed system. An app at the workspace root, where the bindings are written, sees every namespace. Apps that reach one `node_modules`, such as through a symlink, import the libraries of them all.
 
 Importing a namespace that only another app declared fails:
 

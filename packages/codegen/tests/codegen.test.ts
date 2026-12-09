@@ -4,6 +4,7 @@ import {
     constants,
     cpSync,
     existsSync,
+    lstatSync,
     mkdtempDisposableSync,
     mkdirSync,
     openSync,
@@ -732,6 +733,51 @@ describe("generated bindings", () => {
         mkdirSync(join(nested, "node_modules/@gtkx"), { recursive: true });
         symlinkSync(join(workspace, "packages/runtime"), join(nested, "node_modules/@gtkx/runtime"), "dir");
         await expect(generate(nested)).rejects.toThrow();
+    });
+
+    it("links no package into the store that its node_modules already resolves, so npm cannot prune it", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const storeModules = join(dirname(gi.storeDir), "node_modules");
+        const names = ["@gtkx/runtime", "@gtkx/cairo", "@gtkx/react", "react", "@types/react"];
+
+        expect(names.filter((name) => lstatSync(join(storeModules, name), { throwIfNoEntry: false }))).toEqual([]);
+        expect(createRequire(realpathSync(join(jsx.linkDir, "package.json"))).resolve("react/package.json")).toBe(
+            realpathSync(join(directory.path, "node_modules", "react", "package.json")),
+        );
+
+        mkdirSync(storeModules, { recursive: true });
+        symlinkSync(join(directory.path, "node_modules", "react"), join(storeModules, "react"), "dir");
+        ensureStoreLinks(directory.path);
+        expect(lstatSync(join(storeModules, "react"), { throwIfNoEntry: false })).toBeUndefined();
+    });
+
+    it("gives projects that reach one node_modules through a symlink a shared view of all their libraries", async () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+        const generate = async (root: string, libraries: string[]) => {
+            const { gi, jsx } = resolveStore(root);
+            await runCodegen({ libraries, girPath, gi, jsx: jsx ?? undefined });
+        };
+        await generate(directory.path, ["GLib-2.0"]);
+        const app = join(directory.path, "apps", "app");
+        mkdirSync(app, { recursive: true });
+        await generate(app, ["GObject-2.0"]);
+        const copy = join(directory.path, "scratch", "deep", "copy");
+        mkdirSync(copy, { recursive: true });
+        symlinkSync("../../../apps/app/node_modules", join(copy, "node_modules"), "dir");
+
+        for (const [root, library] of [
+            [copy, "Gio-2.0"],
+            [app, "GObject-2.0"],
+        ] as const) {
+            await generate(root, [library]);
+            expect(resolveFrom(app, "@gtkx/gi/gobject")).toBe(resolveFrom(directory.path, "@gtkx/gi/gobject"));
+            expect(resolveFrom(copy, "@gtkx/gi/gio")).toBe(resolveFrom(directory.path, "@gtkx/gi/gio"));
+            expect(resolveFrom(copy, "@gtkx/jsx/gio")).toBe(resolveFrom(directory.path, "@gtkx/jsx/gio"));
+        }
     });
 
     it("refreshes reference pages when their props dependencies or cached metadata change", () => {

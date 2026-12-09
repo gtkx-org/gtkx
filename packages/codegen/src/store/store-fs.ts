@@ -23,6 +23,7 @@ import { keepFailedProject, type SourceModule } from "../compile.js";
 import { readJsonFile } from "../json.js";
 import { createStagingDir } from "../staging.js";
 import { compileStore } from "./compile-store.js";
+import { resolvePackage } from "./resolve-store.js";
 
 /** Where one generated store is written and how it is reached. */
 type StoreOptions = {
@@ -374,11 +375,20 @@ const isStoreLinked = (link: StoreLink): boolean => {
     }
 };
 
+/**
+ * Links beside the store the packages its bindings import that Node would not resolve to the same directories from
+ * the store's location, and removes the links it does not need: npm without a lockfile deletes the packages such
+ * links lead to.
+ */
 const linkStoreDependencies = (link: StoreLink): void => {
+    const nodeModules = dirname(realpathSync(dirname(link.storeDir)));
+
     for (const [name, directory] of Object.entries(link.dependencies ?? {})) {
         const path = join(dirname(link.storeDir), "node_modules", name);
 
-        if (realpathOrNull(path) !== directory) {
+        if (resolvePackage(dirname(nodeModules), name)?.directory === directory) {
+            rmSync(path, { force: true });
+        } else if (realpathOrNull(path) !== directory) {
             symlinkRelative(path, directory);
         }
     }

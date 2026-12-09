@@ -301,6 +301,7 @@ const resolveStore = (projectRoot: string): ResolvedStore => {
 export {
     checkConsumers,
     getShadowingStorePaths,
+    resolvePackage,
     resolveStore,
     resolvesStoreIn,
     sweepProjectStaging,
