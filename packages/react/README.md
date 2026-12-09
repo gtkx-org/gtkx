@@ -2,7 +2,7 @@
 
 React renderer for native GTK and Adwaita apps.
 
-`createRoot` renders React elements as GTK widgets. The package also provides portals and hooks for the application, windows, GObject properties, signals and GSettings. The elements come from `@gtkx/jsx`, which `gtkx codegen` generates for the native libraries in `gtkx.config.ts`. Apps created with `npm create gtkx` already depend on this package.
+`createRoot` renders React elements as GTK widgets. The package also provides portals and hooks for the application, windows, GObject properties, signals, list models and GSettings. The elements come from `@gtkx/jsx`, which `gtkx codegen` generates for the native libraries in `gtkx.config.ts`. Apps created with `npm create gtkx` already depend on this package.
 
 ```tsx
 import {

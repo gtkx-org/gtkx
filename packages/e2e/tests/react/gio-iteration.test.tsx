@@ -1,9 +1,16 @@
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import { registerClass } from "@gtkx/runtime";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createTypeNameFactory } from "../helpers/unique-name.js";
+
+const uniqueName = createTypeNameFactory("_");
 
 const DATA = new Uint8Array(200_000).map((_, index) => index % 251);
 
@@ -29,6 +36,9 @@ const throwOnFirst = async (iterable: AsyncIterable<unknown>): Promise<void> => 
         throw new RangeError("stop");
     }
 };
+
+const strings = (items: GObject.Object[]): (string | null)[] =>
+    items.map((item) => (item instanceof Gtk.StringObject ? item.getString() : null));
 
 describe("reading a Gio.InputStream with for await", () => {
     it("reads the stream to its end in chunks and closes it", async () => {
@@ -122,5 +132,56 @@ describe("listing a Gio.FileEnumerator with for await", () => {
         const enumerator = await enumerate();
         await expect(throwOnFirst(enumerator)).rejects.toThrow(RangeError);
         expect(enumerator.isClosed()).toBe(true);
+    });
+});
+
+describe("iterating a Gio.ListModel", () => {
+    it("lists a display's monitors", () => {
+        const display = new Gtk.Label({}).getDisplay();
+        const monitors = [...display.getMonitors()];
+        expect(monitors).toHaveLength(display.getMonitors().getNItems());
+        expect(monitors[0]).toBeInstanceOf(Gdk.Monitor);
+    });
+
+    it("lists the items of a generated model in order", () => {
+        const names = Gtk.StringList.new(["Ada", "Grace", "Linus"]);
+        const listed: GObject.Object[] = [];
+
+        for (const name of names) {
+            listed.push(name);
+        }
+
+        expect(strings(listed)).toEqual(["Ada", "Grace", "Linus"]);
+    });
+
+    it("lists the items of a model whose class GTKX composes at run time", () => {
+        const first = new Gtk.Label({});
+        const second = new Gtk.Label({});
+        const box = new Gtk.Box({});
+        box.append(first);
+        box.append(second);
+        expect([...box.observeChildren()]).toEqual([first, second]);
+    });
+
+    it("lists the items of a registered JavaScript model", () => {
+        const Names = registerClass(
+            class extends GObject.Object implements Gio.ListModelImpl {
+                names = ["Ada", "Grace"].map((name) => Gtk.StringObject.new(name));
+
+                vfuncGetItemType(): bigint {
+                    return Gtk.StringObject.prototype.__type__;
+                }
+
+                vfuncGetNItems(): number {
+                    return this.names.length;
+                }
+
+                vfuncGetItem(position: number): GObject.Object | null {
+                    return this.names[position] ?? null;
+                }
+            },
+            { typeName: uniqueName("GtkxIterableNames"), implements: [Gio.ListModel] },
+        );
+        expect(strings([...new Names()])).toEqual(["Ada", "Grace"]);
     });
 });

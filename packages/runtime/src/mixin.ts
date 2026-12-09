@@ -24,7 +24,7 @@ function markSyntheticSignalMembers(klass: AnyClass, names: readonly string[]): 
     syntheticSignalMembers.set(klass.prototype, new Set(names));
 }
 
-function isDefinedInClassChain(prototype: object, key: string): boolean {
+function isDefinedInClassChain(prototype: object, key: string | symbol): boolean {
     let current: object | null = prototype;
 
     while (current !== null && current !== Object.prototype) {
@@ -52,7 +52,12 @@ function isNaturalInClassChain(prototype: object, key: string): boolean {
     return false;
 }
 
-function copyLayerMember(target: AnyClass, layer: object, key: string, inheritedOverrides: Set<string>): void {
+function copyLayerMember(
+    target: AnyClass,
+    layer: object,
+    key: string | symbol,
+    inheritedOverrides: ReadonlySet<string | symbol>,
+): void {
     if (key === "constructor") {
         return;
     }
@@ -70,8 +75,12 @@ function copyLayerMember(target: AnyClass, layer: object, key: string, inherited
     }
 }
 
-function copyLayerMembers(target: AnyClass, layer: object, inheritedOverrides: Set<string> = new Set()): void {
-    for (const key of Object.getOwnPropertyNames(layer)) {
+function copyLayerMembers(
+    target: AnyClass,
+    layer: object,
+    inheritedOverrides: ReadonlySet<string | symbol> = new Set(),
+): void {
+    for (const key of Reflect.ownKeys(layer)) {
         copyLayerMember(target, layer, key, inheritedOverrides);
     }
 }
