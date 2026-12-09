@@ -30,9 +30,9 @@ GTKX brings the workflow of modern web development to native GTK and Adwaita app
 
 ## Start an app
 
-GTKX 2.1 is the current stable release. To move a 1.x project, follow [Upgrading to 2.0](https://gtkx.dev/guide/upgrading-to-2); the [1.x documentation](https://gtkx.dev/v1/guide/getting-started) stays online.
+GTKX 2.2 is the current stable release. To move a 1.x project, follow [Upgrading to 2.0](https://gtkx.dev/guide/upgrading-to-2); the [1.x documentation](https://gtkx.dev/v1/guide/getting-started) stays online.
 
-GTKX 2.1 requires Linux, Node.js 26.7 or later, GTK 4.20 or later, libadwaita 1.8 or later, and native development libraries. Follow [Getting Started](https://gtkx.dev/guide/getting-started) to install and check them before scaffolding:
+GTKX 2.2 requires Linux, Node.js 26.7 or later, GTK 4.20 or later, libadwaita 1.8 or later, and native development libraries. Follow [Getting Started](https://gtkx.dev/guide/getting-started) to install and check them before scaffolding:
 
 ```sh
 npm create gtkx@latest my-app
