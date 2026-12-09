@@ -41,6 +41,8 @@ type GirParameter = {
     closureIndex: number | undefined;
     destroyIndex: number | undefined;
     isVarargs: boolean;
+    /** For a `GObject.Closure` parameter, the callback type the callee invokes the closure as. */
+    closureSignature: TypeId | undefined;
     /** For a string parameter, the integer parameters that hold its length. */
     stringLengths: StringLengthBound[];
 };
@@ -105,6 +107,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     closureIndex: intAttr(node, "closure"),
     destroyIndex: intAttr(node, "destroy"),
     isVarargs: getChild(node, "varargs") !== undefined,
+    closureSignature: undefined,
     stringLengths: [],
 });
 

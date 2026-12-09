@@ -990,6 +990,55 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `readAllAsync`");
     });
 
+    it("types the handlers of Gio.File.copyAsync and moveAsync as the callbacks GIO invokes them as", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        writeFileSync(join(directory.path, "source.txt"), "GTKX");
+        const consumer = `import { File, FileCopyFlags } from "@gtkx/gi/gio";
+            const source = File.newForPath("source.txt");
+            const copy = File.newForPath("copy.txt");
+            const moved = File.newForPath("moved.txt");
+            const progress: string[] = [];
+            const results: boolean[] = [];
+            const pending = setInterval(() => {}, 1000);
+            await new Promise<void>((resolve) => {
+                source.copyAsync(
+                    copy,
+                    FileCopyFlags.NONE,
+                    0,
+                    null,
+                    (current: bigint, total: bigint) => progress.push(typeof current, typeof total),
+                    (_source, result) => {
+                        results.push(source.copyFinish(result));
+                        resolve();
+                    },
+                );
+            });
+            await new Promise<void>((resolve) => {
+                copy.moveAsync(moved, FileCopyFlags.NONE, 0, null, null, (_source, result) => {
+                    results.push(copy.moveFinish(result));
+                    resolve();
+                });
+            });
+            clearInterval(pending);
+            export const mistyped = () => [
+                // @ts-expect-error GIO passes the byte counts as bigints
+                source.copyAsync(copy, FileCopyFlags.NONE, 0, null, (current: string) => current, () => {}),
+                // @ts-expect-error GIO passes the source file and the result to the ready handler
+                source.moveAsync(moved, FileCopyFlags.NONE, 0, null, null, (result: Date) => result),
+            ];
+            console.log(JSON.stringify({ progress: [...new Set(progress)], results, exists: moved.queryExists(null) }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ progress: ["bigint"], results: [true, true], exists: true });
+    });
+
     it("omits functions that keep reading a borrowed buffer after they return", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0", "GdkPixbuf-2.0", "Gst-1.0"];

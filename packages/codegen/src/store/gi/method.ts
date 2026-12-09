@@ -165,7 +165,11 @@ const renderMethodSignature = (
     return withNullableReceiver(context, fn, parameters);
 };
 
-const closureAnnotation = (context: ModuleContext, base: string): string => {
+const closureAnnotation = (context: ModuleContext, base: string, signature: TypeId | undefined): string => {
+    if (signature !== undefined) {
+        return `${base} | ${renderParameterTsType(context, signature)}`;
+    }
+
     context.addRuntimeTypeImport("ClosureCallback");
 
     return `${base} | ClosureCallback`;
@@ -206,7 +210,9 @@ const parameterAnnotation = (
               })
             : renderTsType(context, parameter.type, isNullable);
 
-    return requiresClosureAnnotation(context, fn, parameter) ? closureAnnotation(context, base) : base;
+    return requiresClosureAnnotation(context, fn, parameter)
+        ? closureAnnotation(context, base, parameter.closureSignature)
+        : base;
 };
 
 const omittableParameters = (
