@@ -3,6 +3,7 @@ import { join, posix, relative, resolve } from "node:path";
 import { type InlineConfig, mergeConfig, build as viteBuild } from "vite";
 import { configDigest, createBuildManifestCollector } from "./internal/build-manifest.js";
 import { gtkxBuildManifest } from "./vite-plugins/build-manifest.js";
+import { gtkxBundleLoader } from "./vite-plugins/bundle-loader.js";
 import { BUNDLE_FILENAME, ESM_EXTENSION } from "./vite-plugins/esm-extension.js";
 import { gtkxVitePlugins } from "./vite-plugins/index.js";
 import { gtkxNative } from "./vite-plugins/native.js";
@@ -21,7 +22,6 @@ const BUILD_MODE = "production";
 const CHUNK_STEM = "[name]-[hash]";
 const DEFAULT_OUT_DIR = "dist";
 const DEFAULT_ASSETS_DIR = "assets";
-const ENTRY_FILE_NAMES = BUNDLE_FILENAME;
 
 const buildDefaults: InlineConfig = {
     build: {
@@ -43,6 +43,7 @@ const projectRelative = (root: string, path: string): string =>
 const forcedConfig = async (options: BuildOptions, root: string, assetsDir: string): Promise<InlineConfig> => {
     const { entry, shouldPreserveI18nMetadata = true } = options;
     const buildManifest = createBuildManifestCollector();
+    const chunkFileNames = posix.join(assetsDir, CHUNK_STEM + ESM_EXTENSION);
     const loadedConfig = await loadConfig(root, { mode: BUILD_MODE, configFile: options.configFile });
     const buildConfigIdentity = {
         configFile: projectRelative(root, loadedConfig.configFile),
@@ -66,6 +67,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             gtkxWorker(root),
             gtkxNative(root),
             gtkxBuildManifest(buildManifest, buildConfigIdentity),
+            gtkxBundleLoader(resolve(root, entry)),
             gtkxReactDirectives(),
             gtkxSelfContained(root),
         ],
@@ -76,8 +78,8 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
                 cwd: root,
                 output: {
                     format: "es",
-                    entryFileNames: ENTRY_FILE_NAMES,
-                    chunkFileNames: posix.join(assetsDir, CHUNK_STEM + ESM_EXTENSION),
+                    entryFileNames: chunkFileNames,
+                    chunkFileNames,
                     keepNames: true,
                 },
             },
@@ -93,7 +95,7 @@ const buildProduction = async (options: BuildOptions): Promise<string> => {
     const merged: InlineConfig = mergeConfig(mergeConfig(buildDefaults, viteConfig ?? {}), forced);
     await viteBuild({ ...merged, ssr: { ...merged.ssr, noExternal: true } });
 
-    return join(merged.build?.outDir ?? DEFAULT_OUT_DIR, ENTRY_FILE_NAMES);
+    return join(merged.build?.outDir ?? DEFAULT_OUT_DIR, BUNDLE_FILENAME);
 };
 
 const build = async (options: BuildOptions): Promise<string> => {

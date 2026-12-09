@@ -4,6 +4,7 @@ import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 const NODE_FILENAME = "node";
 const SHELL_SINGLE_QUOTE = "'";
 const SHELL_SINGLE_QUOTE_ESCAPE = "'\"'\"'";
+const DISABLE_COMPILE_CACHE_LINE = "export NODE_DISABLE_COMPILE_CACHE=1";
 
 const compileCacheLines = (binaryName: string): string[] => [
     "cache_home=${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}",
@@ -36,7 +37,7 @@ const renderLauncher = (settings: DeploySettings): string => {
         "set -e",
         'self=$(readlink -f "$0")',
         'prefix=$(dirname "$(dirname "$self")")',
-        ...(shouldUseCompileCache ? compileCacheLines(settings.binaryName) : []),
+        ...(shouldUseCompileCache ? compileCacheLines(settings.binaryName) : [DISABLE_COMPILE_CACHE_LINE]),
         ...launcherEnvLines(settings),
         `exec ${launcherCommand(settings, libDir)}`,
         "",

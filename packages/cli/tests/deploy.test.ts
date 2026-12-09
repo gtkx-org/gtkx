@@ -191,6 +191,44 @@ describe("gtkx deploy", () => {
         await invoke(deploy);
     });
 
+    it("starts the installed app without a compile cache when deploy.node.shouldUseCompileCache is false", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false, shouldUseCompileCache: false },
+            },
+        });
+        using temp = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-compile-cache-"));
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write(
+            "src/index.ts",
+            'import { getCompileCacheDir } from "node:module";\nprocess.stdout.write(String(getCompileCacheDir()));',
+        );
+
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage"]);
+        const stage = join(project.root, "build", process.arch, "stage");
+        symlinkSync(process.execPath, join(stage, "lib/cli-example/node"));
+        const { stdout } = await promisify(execFile)(join(stage, "bin/cli-example"), [], {
+            env: {
+                ...process.env,
+                TMPDIR: temp.path,
+                XDG_CACHE_HOME: temp.path,
+                NODE_COMPILE_CACHE: undefined,
+                NODE_DISABLE_COMPILE_CACHE: undefined,
+            },
+            timeout: 30_000,
+        });
+
+        expect(stdout).toBe("undefined");
+    });
+
     it("reserves .gtkx, where it stages the previous output, from the deploy output directory", async () => {
         const deploy = {
             name: "CLI Example",

@@ -24,6 +24,11 @@ import { invoke } from "./invoke.js";
 
 const MAX_BUNDLE_LINE_LENGTH = 500;
 
+const builtModules = (root: string): string[] =>
+    readdirSync(join(root, "dist"), { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
+        .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"));
+
 afterEach(() => {
     vi.unstubAllEnvs();
 });
@@ -33,7 +38,7 @@ describe("gtkx build", () => {
         using project = createProject();
         const output = await invoke(["build", "--cwd", project.root]);
         expect(output).toContain("Build complete");
-        expect(readFileSync(join(project.root, "dist/bundle.mjs"), "utf8")).toContain("hello from build");
+        expect(builtModules(project.root).join("\n")).toContain("hello from build");
         project.write("keep.txt", "keep");
         await expect(invoke(["build", "--cwd", project.root, "--out", "../outside"])).rejects.toThrow();
         expect(readFileSync(join(project.root, "keep.txt"), "utf8")).toBe("keep");
@@ -116,7 +121,7 @@ describe("gtkx build", () => {
         );
 
         await invoke(["build", "--cwd", project.root]);
-        const lines = readFileSync(join(project.root, "dist/bundle.mjs"), "utf8").split("\n");
+        const lines = builtModules(project.root).flatMap((code) => code.split("\n"));
 
         expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(MAX_BUNDLE_LINE_LENGTH);
     });
@@ -130,13 +135,8 @@ describe("gtkx build", () => {
         );
 
         await invoke(["build", "--cwd", project.root]);
-        const dist = join(project.root, "dist");
-        const bundle = readdirSync(dist, { recursive: true, withFileTypes: true })
-            .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
-            .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"))
-            .join("\n");
 
-        expect(bundle).not.toMatch(/\bwarn(Dismissal|HiddenChildren)\b/);
+        expect(builtModules(project.root).join("\n")).not.toMatch(/\bwarn(Dismissal|HiddenChildren)\b/);
     });
 
     it("requires the native addon by its path relative to each chunk, so bun compile can embed it", async () => {
@@ -161,6 +161,29 @@ describe("gtkx build", () => {
             expect(readFileSync(chunk, "utf8")).toContain(`(import.meta.url)(${JSON.stringify(specifier)})`);
         }
         expect(result.stdout).toBe("function");
+    });
+
+    it("starts the bundle with Node's compile cache, which keeps its compiled code for the next start", async () => {
+        using project = createProject();
+        using temp = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-compile-cache-"));
+        project.write(
+            "src/index.ts",
+            'import { getCompileCacheDir } from "node:module";\nprocess.stdout.write(String(getCompileCacheDir()));',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+            env: {
+                ...process.env,
+                TMPDIR: temp.path,
+                NODE_COMPILE_CACHE: undefined,
+                NODE_DISABLE_COMPILE_CACHE: undefined,
+            },
+            timeout: 30_000,
+        });
+
+        expect(dirname(stdout)).toBe(join(temp.path, "node-compile-cache"));
+        expect(readdirSync(stdout)).not.toHaveLength(0);
     });
 
     it("lists installed packages but not linked workspace packages as bundled third-party code", async () => {
@@ -188,6 +211,36 @@ describe("gtkx build", () => {
 
         expect(notices).toContain("react");
         expect(notices).not.toContain("@studio/kit");
+    });
+
+    it("lists the licenses that bundled packages declare in the deprecated license object and licenses array", async () => {
+        using project = createProject();
+        const legacyPackages = {
+            format: { licenses: [{ type: "MIT", url: "http://sjs.mit-license.org" }] },
+            "dual-licensed": { licenses: [{ type: "MIT" }, { type: "Apache-2.0" }] },
+            "typed-license": { license: { type: "ISC", url: "https://opensource.org/licenses/ISC" } },
+        };
+        for (const [name, fields] of Object.entries(legacyPackages)) {
+            project.write(
+                `node_modules/${name}/package.json`,
+                JSON.stringify({ name, version: "1.0.0", type: "module", exports: "./index.js", ...fields }),
+            );
+            project.write(`node_modules/${name}/index.js`, `export const label = ${JSON.stringify(name)};`);
+        }
+        project.write(
+            "src/index.ts",
+            Object.keys(legacyPackages)
+                .map((name, index) => `import { label as label${String(index)} } from "${name}";`)
+                .concat("process.stdout.write(label0 + label1 + label2);")
+                .join("\n"),
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const notices = readFileSync(join(project.root, "dist/BUNDLED-NOTICES"), "utf8");
+
+        expect(notices).toContain("format 1.0.0\nLicense: MIT\n");
+        expect(notices).toContain("dual-licensed 1.0.0\nLicense: (MIT OR Apache-2.0)\n");
+        expect(notices).toContain("typed-license 1.0.0\nLicense: ISC\n");
     });
 
     it("builds identical output for the same project at another path", async () => {
@@ -1400,9 +1453,7 @@ describe("gtkx build", () => {
 
         const output = await invoke(["build", "--cwd", project.root]);
 
-        expect(readFileSync(join(project.root, "dist/bundle.mjs"), "utf8")).toContain(
-            "/org/gtkx/example/data/style.css",
-        );
+        expect(builtModules(project.root).join("\n")).toContain("/org/gtkx/example/data/style.css");
         expect(output.split("\n").filter((line) => line.includes("/org/gtkx/example/data/"))).toEqual([
             expect.stringContaining("/org/gtkx/example/data/missing.png"),
         ]);

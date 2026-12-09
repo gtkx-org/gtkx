@@ -1,6 +1,6 @@
 import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempDisposableSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempDisposableSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "vite";
@@ -33,11 +33,14 @@ describe("ESM applications", () => {
 
         for (const phase of ["cold", "warm"]) {
             await runCommand(createCommand(), { rawArgs: ["build", "--cwd", project.root, "src/index.tsx"] });
-            const bundle = join(output.path, `${phase}.mjs`);
-            copyFileSync(join(project.root, "dist/bundle.mjs"), bundle);
-            expect(execFileSync(process.execPath, [bundle], { encoding: "utf8", timeout: 30_000 }).trim()).toBe(
-                "legacy value",
-            );
+            const copy = join(output.path, phase);
+            cpSync(join(project.root, "dist"), copy, { recursive: true });
+            expect(
+                execFileSync(process.execPath, [join(copy, "bundle.mjs")], {
+                    encoding: "utf8",
+                    timeout: 30_000,
+                }).trim(),
+            ).toBe("legacy value");
         }
         const entryPath = join(project.root, "src/index.tsx");
         const server = await createServer({

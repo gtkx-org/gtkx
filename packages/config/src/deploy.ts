@@ -304,7 +304,7 @@ const nodeFlagsSchema = z.array(
 
 /**
  * The `deploy.node` options: where the Node.js runtime bundled with the application comes from, the version it
- * is expected to be, whether its binary is stripped, and whether the launcher enables the compile cache.
+ * is expected to be, whether its binary is stripped, and whether the installed app keeps a compile cache.
  */
 type DeployNodeOptions = {
     /**
@@ -336,7 +336,8 @@ type DeployNodeOptions = {
      */
     shouldStrip?: boolean | undefined;
     /**
-     * Enable Node.js compile caching in the generated launcher.
+     * Whether the installed app keeps Node.js's compile cache in `$XDG_CACHE_HOME/<binaryName>/node`. `false` turns
+     * the cache off.
      *
      * @defaultValue `true`
      */

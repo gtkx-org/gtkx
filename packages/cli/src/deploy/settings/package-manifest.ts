@@ -38,6 +38,14 @@ const parseRepository = (repository: unknown): string | null => {
     return optionalString(repository);
 };
 
+const licenseType = (license: unknown): string | null => optionalString(isRecord(license) ? license.type : license);
+
+const parseLicenses = (licenses: unknown): string | null => {
+    const types = Array.isArray(licenses) ? licenses.map(licenseType).filter((type) => type !== null) : [];
+
+    return types.length > 1 ? `(${types.join(" OR ")})` : (types[0] ?? null);
+};
+
 const parseAuthor = (author: unknown): ManifestAuthor => {
     if (typeof author === "string") {
         return parseAuthorString(author);
@@ -67,7 +75,7 @@ const readPackageManifest = (root: string): PackageManifest => {
         name: optionalString(manifest.name),
         version: optionalString(manifest.version),
         description: optionalString(manifest.description),
-        license: optionalString(manifest.license),
+        license: licenseType(manifest.license) ?? parseLicenses(manifest.licenses),
         homepage: optionalString(manifest.homepage),
         repository: parseRepository(manifest.repository),
         packageManager: optionalString(manifest.packageManager),
