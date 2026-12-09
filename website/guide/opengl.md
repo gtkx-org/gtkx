@@ -27,7 +27,7 @@ Place a `GtkGLArea` inside your application's JSX tree. Its `onRender` handler r
 
 Like every signal handler, `onRender` also receives the area as its last argument (see [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications)).
 
-For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.2.0/examples/gtk-demo/src/demos/opengl).
+For complete shader and geometry setup, see the [GLArea, Gears and Shadertoy examples](https://github.com/gtkx-org/gtkx/tree/v2.3.0/examples/gtk-demo/src/demos/opengl).
 
 ## Manage context resources
 
