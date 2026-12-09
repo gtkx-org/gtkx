@@ -10,6 +10,7 @@ import {
     hasScalarPointer,
     isScalarRef,
     primitiveCategoryThroughAliases,
+    underlyingType,
 } from "./type-shape.js";
 
 const isOpaquePointer = (library: Library, type: TypeId | undefined): boolean =>
@@ -77,8 +78,23 @@ const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter
     return pointers !== expected;
 };
 
+/**
+ * Whether an input that the bindings pass as one pointer, a string, record, object or list, has a C type behind more
+ * pointers, such as a `const gchar **` or a `GstStructure **`, while GIR declares the value itself.
+ */
+const hasUnsupportedInputIndirection = (library: Library, parameter: GirParameter): boolean => {
+    if (parameter.direction !== "in" || cTypePointerDepth(parameter.cType) < 2) return false;
+    const type = underlyingType(library, parameter.type);
+
+    return (
+        (type?.kind === "primitive" && type.category === "string") ||
+        ["class", "interface", "record", "list", "hashtable"].includes(type?.kind ?? "")
+    );
+};
+
 export {
     declaresPointerType,
+    hasUnsupportedInputIndirection,
     hasUnsupportedScalarParameter,
     isPointerValueParameter,
     isOpaquePointer,

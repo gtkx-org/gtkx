@@ -27,6 +27,7 @@ import { byValueRecordAbi } from "./record-value-abi.js";
 import { hasUnsupportedNestedArrayOutput, hasUnsupportedNestedArrayParameter } from "./nested-array-admission.js";
 import { closureAndDestroyIndices } from "./param-structure.js";
 import {
+    hasUnsupportedInputIndirection,
     hasUnsupportedScalarParameter,
     hasUnsupportedFunctionPointer,
     isOpaquePointer,
@@ -395,7 +396,8 @@ const hasUnboundPointer = (context: ModuleContext, callable: GirFunction): boole
                 hasTransferredNumericHashTableInput(context.library, parameter) ||
                 hasUnsupportedNestedArrayParameter(context.library, parameter) ||
                 hasUnsupportedScalarParameter(context.library, parameter) ||
-                (parameter.direction !== "in" && hasUnknownLengthArray(context.library, parameter.type)) ||
+                hasUnsupportedInputIndirection(context.library, parameter) ||
+                hasUnknownLengthArray(context.library, parameter.type) ||
                 hasUnsupportedFunctionPointer(context.library, parameter.type, parameter.transferOwnership) ||
                 hasUnsupportedInlineRecordArrayParameter(context, callable, parameter) ||
                 hasUnsupportedCallbackParam(context, callable, parameter)),

@@ -481,6 +481,12 @@ test("callables, slots and properties with a number behind a pointer of undeclar
     expect("vfuncMethodInt8ArgAndOutCallee" in GIMarshallingTests.Object.prototype).toBe(false);
 });
 
+test("callables passing an array of undeclared extent, or one value behind two pointers, are not generated", () => {
+    expect("arrayInNonzeroNonlen" in GIMarshallingTests).toBe(false);
+    expect("computeSum" in Regress.AnnotationObject.prototype).toBe(false);
+    expect("methodVariantArrayIn" in GIMarshallingTests.Object.prototype).toBe(false);
+});
+
 test("opaque C buffers honor their annotated fixed scalar array shape", () => {
     const attributes = Array.from({ length: 32 }, (_, index) => index);
     expect(Regress.hasParameterNamedAttrs(42, attributes)).toBeUndefined();

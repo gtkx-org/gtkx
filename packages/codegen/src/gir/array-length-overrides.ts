@@ -12,6 +12,11 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, string> = new Map([
     ["g_hmac_new:key", "key_len"],
     ["g_hmac_update:data", "length"],
     ["GSettingsClass.change_event:keys", "n_keys"],
+    ["pango_ot_ruleset_maybe_add_features:features", "n_features"],
+    ["poppler_path_new_from_array:points", "n_points"],
+    ["soup_message_headers_set_ranges:ranges", "length"],
+    /* GIR declares this array without its length. */
+    ["g_io_channel_write_chars:buf", "count"],
     /* GIR types these arrays of strings as one string and leaves their length untied to them. */
     ["gst_hip_rtc_compile:options", "num_options"],
     ["tracker_sparql_connection_update_array_async:sparql", "sparql_length"],
