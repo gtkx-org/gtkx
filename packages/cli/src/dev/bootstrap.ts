@@ -9,6 +9,7 @@ type DevRunnerBootstrap = {
 };
 
 const DEV_RUNNER_READY = "gtkx:dev-ready";
+const DEV_RUNNER_RESTART = "gtkx:dev-restart";
 
 const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
     if (
@@ -55,4 +56,19 @@ const receiveDevRunnerBootstrap = (): Promise<DevRunnerBootstrap> =>
         });
     });
 
-export { DEV_RUNNER_READY, receiveDevRunnerBootstrap, type DevRunnerBootstrap };
+const requestDevRunnerRestart = (): Promise<never> =>
+    new Promise((_resolve, reject) => {
+        process.send?.(DEV_RUNNER_RESTART, (error) => {
+            if (error !== null) {
+                reject(error);
+            }
+        });
+    });
+
+export {
+    DEV_RUNNER_READY,
+    DEV_RUNNER_RESTART,
+    receiveDevRunnerBootstrap,
+    requestDevRunnerRestart,
+    type DevRunnerBootstrap,
+};

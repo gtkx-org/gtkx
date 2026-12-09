@@ -1,4 +1,4 @@
-import { error, exitCodeForSignal, info, installGracefulShutdown, isPathWithin } from "@gtkx/utils";
+import { error, exitCodeForSignal, info, installGracefulShutdown, isPathWithin, warn } from "@gtkx/utils";
 import { type FSWatcher, watch as watchFs } from "chokidar";
 import { type ChildProcess, fork as nodeFork } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import packageManifest from "../../package.json" with { type: "json" };
 import { WORKER_PRELOAD_ARGS } from "../internal/worker-preload-args.js";
 import { installedDirectory } from "../internal/linked-packages.js";
-import { DEV_RUNNER_READY, type DevRunnerBootstrap } from "./bootstrap.js";
+import { DEV_RUNNER_READY, DEV_RUNNER_RESTART, type DevRunnerBootstrap } from "./bootstrap.js";
 
 type DevWatch = {
     paths: string[];
@@ -59,7 +59,6 @@ const DEV_RUNNER_URL = new URL(`../../${DEV_RUNNER_PATH}`, import.meta.url);
 const CLI_MANIFEST_PATH = fileURLToPath(new URL("../../package.json", import.meta.url));
 const FORCE_KILL_TIMEOUT_MS = 5000;
 const CONFIG_DEBOUNCE_MS = 150;
-const RESTART_EXIT_CODE = 75;
 const forkRunner = (modulePath: string, args: string[], cwd: string): ChildProcess =>
     nodeFork(modulePath, args, {
         cwd,
@@ -89,14 +88,25 @@ const handleChildExit = (state: SupervisorState, code: number | null, signal: No
         return;
     }
 
-    if (code === RESTART_EXIT_CODE) {
-        info("Restarting dev runner...");
-        launch(state);
-
-        return;
+    if (signal !== null) {
+        error(`Application process ended by ${signal} - stopping dev runner...`);
     }
 
     state.finish(code ?? exitCodeForSignal(signal));
+};
+
+const relaunchWhenStopped = (state: SupervisorState, child: ChildProcess): void => {
+    state.isRestarting = true;
+    const forceKill = setTimeout(() => {
+        warn(`Dev runner did not stop within ${String(FORCE_KILL_TIMEOUT_MS / 1000)} s - killing it to restart...`);
+        child.kill("SIGKILL");
+    }, FORCE_KILL_TIMEOUT_MS);
+
+    child.once("exit", () => {
+        clearTimeout(forceKill);
+        relaunchAfterExit(state);
+    });
+    child.kill("SIGTERM");
 };
 
 const launch = (state: SupervisorState): void => {
@@ -130,6 +140,12 @@ const launch = (state: SupervisorState): void => {
                 state.fail(error);
             }
         });
+    });
+
+    child.on("message", (message: unknown) => {
+        if (message === DEV_RUNNER_RESTART && isCurrentRunner() && !state.isRestarting) {
+            relaunchWhenStopped(state, child);
+        }
     });
 
     child.on("exit", (code, signal) => {
@@ -348,11 +364,7 @@ const restart = async (state: SupervisorState): Promise<void> => {
         return;
     }
 
-    current.once("exit", () => {
-        relaunchAfterExit(state);
-    });
-
-    current.kill("SIGTERM");
+    relaunchWhenStopped(state, current);
 };
 
 const scheduleRestart = (state: SupervisorState, changedPaths: string[] = []): void => {
@@ -496,4 +508,4 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
     }
 };
 
-export { RESTART_EXIT_CODE, runDevSupervisor, type DevWatch };
+export { runDevSupervisor, type DevWatch };

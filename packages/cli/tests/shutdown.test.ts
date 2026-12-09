@@ -381,6 +381,147 @@ describe("development process shutdown", () => {
         }
     });
 
+    it("unmounts the application before a full restart", async () => {
+        using project = createProject();
+        const effectsPath = join(project.root, "effects.txt");
+        linkWorkspaceBindings(project.root);
+        const entry = `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            import { appendFileSync } from "node:fs";
+            import { useEffect } from "react";
+            const record = (event: string) => appendFileSync(${JSON.stringify(effectsPath)}, event + " " + String(process.pid) + "\\n");
+            const Content = () => {
+                useEffect(() => {
+                    record("mount");
+                    return () => record("cleanup");
+                }, []);
+                return null;
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow><Content /></AdwApplicationWindow>
+                </AdwApplication>
+            );`;
+        project.write("src/index.tsx", entry);
+        const effects = () => readFileSync(effectsPath, "utf8").trim().split("\n");
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+            );
+            try {
+                await running.waitForFile(effectsPath);
+                const [mounted] = effects();
+                project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
+                await expect.poll(() => effects().filter((line) => line.startsWith("mount "))).toHaveLength(2);
+                expect(effects()).toEqual([
+                    mounted,
+                    mounted?.replace("mount", "cleanup"),
+                    expect.stringMatching(/^mount /),
+                ]);
+            } finally {
+                await running.stop(undefined);
+            }
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("restarts an application whose cleanup never returns", async () => {
+        using project = createProject();
+        const firstPath = join(project.root, "first.txt");
+        const secondPath = join(project.root, "second.txt");
+        linkWorkspaceBindings(project.root);
+        const entry = `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            import { existsSync, writeFileSync } from "node:fs";
+            import { useEffect } from "react";
+            const isFirst = !existsSync(${JSON.stringify(firstPath)});
+            const Content = () => {
+                useEffect(() => {
+                    writeFileSync(isFirst ? ${JSON.stringify(firstPath)} : ${JSON.stringify(secondPath)}, "");
+                    return () => {
+                        if (isFirst) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+                    };
+                }, []);
+                return null;
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow><Content /></AdwApplicationWindow>
+                </AdwApplication>
+            );`;
+        project.write("src/index.tsx", entry);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+            );
+            try {
+                await running.waitForFile(firstPath);
+                project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
+                await running.waitForFile(secondPath);
+                expect(running.child.exitCode).toBeNull();
+            } finally {
+                await running.stop(undefined);
+            }
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("names the signal that ended the application and stops with its status", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
+            setTimeout(() => process.kill(process.pid, "SIGKILL"), 100);`,
+        );
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+            );
+            try {
+                await running.waitForFile(readyPath);
+                expect(await running.waitForExit()).toEqual({ code: 137, signal: null });
+                expect(running.output()).toContain("SIGKILL");
+            } finally {
+                await running.stop(undefined);
+            }
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("starts the application again when it dies from a signal during a full restart", async () => {
+        using project = createProject();
+        const firstPath = join(project.root, "first.txt");
+        const secondPath = join(project.root, "second.txt");
+        const entry = `import { existsSync, writeFileSync } from "node:fs";
+            writeFileSync(existsSync(${JSON.stringify(firstPath)}) ? ${JSON.stringify(secondPath)} : ${JSON.stringify(firstPath)}, "");
+            process.once("exit", () => process.kill(process.pid, "SIGKILL"));`;
+        project.write("src/index.ts", entry);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+            );
+            try {
+                await running.waitForFile(firstPath);
+                project.write("src/index.ts", `${entry}\nconsole.log("edited");`);
+                await running.waitForFile(secondPath);
+                expect(running.child.exitCode).toBeNull();
+            } finally {
+                await running.stop(undefined);
+            }
+        } finally {
+            stopDisplay();
+        }
+    });
+
     it("cleans up the application when the runner's IPC connection closes", async () => {
         await withDevProcess(
             (root) => {

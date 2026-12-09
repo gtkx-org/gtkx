@@ -12,6 +12,7 @@ import { GMenu, GMenuItem, GSimpleAction } from "@gtkx/jsx/gio";
 import { GtkApplication, GtkApplicationWindow, GtkBox, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { createRoot, quit, rootElement, useApplication } from "@gtkx/react";
 import { getInstanceType } from "@gtkx/runtime";
+import { APPLICATION_ID_IN_USE } from "@gtkx/utils";
 import { act, render, userEvent } from "@gtkx/testing";
 import process from "node:process";
 import { createRef, StrictMode, useEffect } from "react";
@@ -1079,6 +1080,22 @@ describe("<GtkApplication> on an application ID another process already owns", (
     it("opens a window when this process owns the application ID", async () => {
         const application = await renderApplicationWithId(uniqueAppId4());
         expect(application.getWindows()).toHaveLength(1);
+    });
+});
+
+describe("<GtkApplication> on an application ID this process already holds", () => {
+    it("throws instead of registering the ID a second time", async () => {
+        const applicationId = uniqueAppId4();
+        await renderApplicationWithId(applicationId);
+
+        await expect(
+            render(
+                <GtkApplication applicationId={applicationId}>
+                    <GtkApplicationWindow />
+                </GtkApplication>,
+                { container: rootElement },
+            ),
+        ).rejects.toMatchObject({ code: APPLICATION_ID_IN_USE });
     });
 });
 

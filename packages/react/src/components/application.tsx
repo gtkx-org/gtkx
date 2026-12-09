@@ -1,6 +1,6 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
-import { error, pickBy } from "@gtkx/utils";
+import { APPLICATION_ID_IN_USE, error, pickBy } from "@gtkx/utils";
 import { type ElementType, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import {
     applicationId as defaultApplicationId,
@@ -60,6 +60,27 @@ const commandLine = (applicationId: string | null): string[] => [programName(app
 
 const isRemoteInstance = (application: Gtk.Application): boolean =>
     application.getIsRegistered() && application.getIsRemote();
+
+const isApplicationIdInUse = (application: Gtk.Application, applicationId: string): boolean => {
+    const current = Gtk.Application.getDefault();
+
+    return (
+        current !== null &&
+        current !== application &&
+        current.applicationId === applicationId &&
+        current.getIsRegistered()
+    );
+};
+
+const applicationIdInUseError = (applicationId: string): Error =>
+    Object.assign(
+        new Error(
+            `Cannot start the application '${applicationId}' while another application in this process ` +
+                "holds its ID. An application keeps its ID until it is destroyed, so keep one application element " +
+                "mounted for the ID instead of mounting a new one.",
+        ),
+        { code: APPLICATION_ID_IN_USE },
+    );
 
 const startApplication = (
     lifecycle: ApplicationLifecycle,
@@ -123,6 +144,11 @@ const useApplicationLifecycle = (
                       settled: false,
                       releaseStartup: null,
                   };
+
+        if (lifecycle !== previous && applicationId !== null && isApplicationIdInUse(application, applicationId)) {
+            throw applicationIdInUseError(applicationId);
+        }
+
         currentLifecycle.current = lifecycle;
         lifecycle.isMounted = true;
 

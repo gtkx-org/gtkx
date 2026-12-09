@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
 import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
-import { invoke, withSession, withMcpClient, queryWidgets } from "./invoke.js";
+import { invoke, startDevSession, withSession, withMcpClient, queryWidgets } from "./invoke.js";
 
 const stringTable = ([, , size, ...rest]: [number, number, number, ...number[]]): string[] => {
     const table = rest.slice(0, size);
@@ -846,7 +846,7 @@ describe("gtkx dev", () => {
         });
     });
 
-    it("brings the application back when Fast Refresh remounts it", async () => {
+    it("brings the application back without a registration error when Fast Refresh remounts it", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "probe.json");
         const app = (version: number) => `
@@ -876,11 +876,13 @@ describe("gtkx dev", () => {
             createRoot().render(<App />);`,
         );
         const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { version: number };
-        await withSession("dev", project.root, readyPath, async () => {
-            expect(observation().version).toBe(1);
-            project.write("src/app.tsx", app(2));
-            await expect.poll(() => observation().version).toBe(2);
-        });
+        const session = startDevSession(project.root);
+        await expect.poll(() => existsSync(readyPath)).toBe(true);
+        expect(observation().version).toBe(1);
+        project.write("src/app.tsx", app(2));
+        await expect.poll(() => observation().version).toBe(2);
+        await session.stop();
+        expect(session.output()).not.toContain("Failed to register");
     });
 
     it("restarts the application when a saved edit changes a construct-only prop", async () => {

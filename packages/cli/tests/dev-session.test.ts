@@ -8,7 +8,15 @@ import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
-import { invoke, withSession, withMcpClient, callTool, writeWidgetApp, stopWhenTestEnds } from "./invoke.js";
+import {
+    invoke,
+    withSession,
+    withMcpClient,
+    callTool,
+    writeWidgetApp,
+    startDevSession,
+    stopWhenTestEnds,
+} from "./invoke.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -590,5 +598,51 @@ describe("gtkx dev sessions", () => {
                 expect((await listedApp(client))?.windows).toBeDefined();
             });
         });
+    });
+
+    it("prints each file watch error once", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            writeFileSync(${JSON.stringify(readyPath)}, "ready");`,
+        );
+        symlinkSync("loop", join(project.root, "src/loop"));
+        const session = startDevSession(project.root);
+        await expect.poll(() => existsSync(readyPath)).toBe(true);
+        await expect.poll(() => session.output()).toContain("ELOOP");
+        await session.stop();
+        expect(session.output().match(/ELOOP/g)).toHaveLength(1);
+    });
+
+    it("restarts without an evaluation error when a module that registers a GObject type changes", async () => {
+        using project = createProject();
+        const pidPath = join(project.root, "pid.txt");
+        const plot = (bound: number) => `import * as Gtk from "@gtkx/gi/gtk";
+            import { registerClass } from "@gtkx/runtime";
+            class PlotBase extends Gtk.DrawingArea {
+                bound = ${String(bound)};
+            }
+            export const Plot = registerClass(PlotBase, { typeName: "ExamplePlot" });`;
+        project.write("src/plot.ts", plot(1));
+        writeWidgetApp(
+            project,
+            join(project.root, "ready.txt"),
+            `import { writeFileSync } from "node:fs";
+            import { useEffect } from "react";
+            import "./plot.ts";
+            export const Content = () => {
+                useEffect(() => writeFileSync(${JSON.stringify(pidPath)}, String(process.pid)), []);
+                return null;
+            };`,
+        );
+        const session = startDevSession(project.root);
+        await expect.poll(() => existsSync(pidPath)).toBe(true);
+        const initial = readFileSync(pidPath, "utf8");
+        project.write("src/plot.ts", plot(2));
+        await expect.poll(() => readFileSync(pidPath, "utf8")).not.toBe(initial);
+        await session.stop();
+        expect(session.output()).not.toContain("Error when evaluating");
     });
 });

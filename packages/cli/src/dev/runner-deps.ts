@@ -23,6 +23,7 @@ import { gtkxFastRefresh } from "../vite-plugins/fast-refresh/swc-refresh.js";
 import { gtkxGlobalStyles } from "../vite-plugins/global-styles.js";
 import { gtkxVitePlugins } from "../vite-plugins/index.js";
 import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
+import { requestDevRunnerRestart } from "./bootstrap.js";
 import { type CatalogWrites, createCatalogWrites } from "./catalog-writes.js";
 import type { WatchedChange } from "./change-queue.js";
 import { disconnectDevTools } from "./devtools.js";
@@ -310,6 +311,7 @@ const createDevRunnerDeps = (
     log: info,
     exit: (code: number): never => process.exit(code),
     exitWhenIdle: createExitWhenIdle(),
+    restart: requestDevRunnerRestart,
 });
 
 const defaultDevRunnerDeps = (

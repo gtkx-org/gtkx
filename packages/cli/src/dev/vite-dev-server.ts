@@ -1,8 +1,8 @@
 import { createLogger, type InlineConfig, type Logger, type LogOptions, type Plugin, type ResolvedConfig } from "vite";
-import { warn } from "@gtkx/utils";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { gtkxRendererLibraries } from "../vite-plugins/renderer-libraries.js";
+import { isRepeatedRegistration } from "./type-registration.js";
 import { createWatchIgnore } from "./watch-ignore.js";
 
 type DevServerWatchEvent = "add" | "change" | "unlink";
@@ -37,17 +37,6 @@ const isServerConfigFile = (config: ResolvedConfig, changedPath: string): boolea
     return envFilesForMode(config).includes(changedPath);
 };
 
-const watchErrorPlugin = (): Plugin => ({
-    name: "gtkx:watch-errors",
-    enforce: "pre",
-
-    configureServer(server) {
-        server.watcher.on("error", (cause) => {
-            warn("File watch error; the dev server keeps watching.", cause);
-        });
-    },
-});
-
 const runnerUpdatesPlugin = (): Plugin => ({
     name: "gtkx:runner-updates",
     enforce: "post",
@@ -76,7 +65,7 @@ const createDevLogger = (): DevLogger => {
                 }
             },
             error: (message, options) => {
-                if (!isSilenced) {
+                if (!isSilenced && !isRepeatedRegistration(options?.error)) {
                     logger.error(message, options);
                 }
             },
@@ -96,7 +85,7 @@ const createDevServerConfig = (
     root,
     appType: "custom",
     customLogger: logger,
-    plugins: [watchErrorPlugin(), gtkxRendererLibraries(), ...plugins, runnerUpdatesPlugin()],
+    plugins: [gtkxRendererLibraries(), ...plugins, runnerUpdatesPlugin()],
     server: {
         middlewareMode: true,
         ws: false,
