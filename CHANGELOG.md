@@ -1,3 +1,15 @@
+## 2.2.1 (2026-12-09)
+
+### 🩹 Fixes
+
+- A new `onGetChildPosition` handler on a `GtkOverlay` now places its overlay children again, and a new `onOutput` handler on a `GtkSpinButton` or `AdwSpinRow` formats its value again, unless the user is editing its text. ([#1651](https://github.com/gtkx-org/gtkx/pull/1651))
+- When React removes a widget, its `onUnmap` and `onUnrealize` handlers now run while GTK unparents it, so a `GtkGLArea` can delete the GL objects it created in `onRealize` while its context is still alive. ([#1651](https://github.com/gtkx-org/gtkx/pull/1651))
+- Functions, virtual methods and record fields whose library metadata misdescribes them are no longer generated, among them `Gdk.Texture.download` (use `Gdk.TextureDownloader.downloadBytes`), `GObject.signalEmitv` (use `emit`) and `Gio.Application.addMainOptionEntries` (use `addMainOption`). ([#1649](https://github.com/gtkx-org/gtkx/pull/1649))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.2.0 (2026-12-09)
 
 ### 🚀 Features

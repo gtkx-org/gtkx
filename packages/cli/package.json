@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/cli",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "description": "Development and packaging commands for GTK apps built with GTKX.",
     "keywords": [
         "gtkx",
