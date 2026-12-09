@@ -33,22 +33,26 @@ const STUB_FILENAME = "index.d.ts";
 
 const canonicalPath = (path: string): string => realpathOrNull(path) ?? resolve(path);
 
-/**
- * Where a project keeps its view of a store written into another `node_modules`, such as the root of a pnpm
- * workspace: `.gtkx/gi` or `.gtkx/jsx` in its own `node_modules`, the paths a single project's store takes, which
- * package managers leave alone on install. Null when the store was written into the project's own `node_modules`,
- * whose link then exposes the whole store.
- */
-const storeViewDir = (projectRoot: string, store: ViewedStore): string | null => {
-    const nodeModules = join(projectRoot, "node_modules");
+const projectNodeModules = (projectRoot: string): string => canonicalPath(join(projectRoot, "node_modules"));
+
+const viewDirIn = (nodeModules: string, store: ViewedStore): string | null => {
     const viewDir = join(nodeModules, VIEW_DIR, basename(store.storeDir));
-    const isOwnStore = canonicalPath(nodeModules) === canonicalPath(dirname(dirname(store.storeDir)));
+    const isOwnStore = nodeModules === canonicalPath(dirname(dirname(store.storeDir)));
 
     return isOwnStore || canonicalPath(viewDir) === canonicalPath(store.storeDir) ? null : viewDir;
 };
 
-const viewLinkDir = (projectRoot: string, store: ViewedStore): string =>
-    join(projectRoot, "node_modules", SCOPE, basename(store.linkDir));
+/**
+ * Where a project keeps its view of a store written into another `node_modules`, such as the root of a pnpm
+ * workspace: `.gtkx/gi` or `.gtkx/jsx` in the real directory of its own `node_modules`, the paths a single
+ * project's store takes, which package managers leave alone on install. Null when the store was written into the
+ * project's own `node_modules`, whose link then exposes the whole store.
+ */
+const storeViewDir = (projectRoot: string, store: ViewedStore): string | null =>
+    viewDirIn(projectNodeModules(projectRoot), store);
+
+const viewLinkDir = (nodeModules: string, store: ViewedStore): string =>
+    join(nodeModules, SCOPE, basename(store.linkDir));
 
 const isViewLinked = (linkDir: string, viewDir: string): boolean =>
     lstatSync(linkDir, { throwIfNoEntry: false })?.isSymbolicLink() === true &&
@@ -174,55 +178,61 @@ const writeNamespaceView = (view: NamespaceView): void => {
 };
 
 /**
- * Gives a project that shares stores written into another `node_modules` a view of them in its own: a package
- * exporting the namespaces of the project's libraries and their GIR dependencies, linked to the shared bindings,
- * with declaration-only stubs for the other namespaces so the project cannot import them.
+ * Gives a `node_modules` whose projects share stores written into another `node_modules` a view of them: a package
+ * exporting the namespaces of the projects' libraries and their GIR dependencies, linked to the shared bindings,
+ * with declaration-only stubs for the other namespaces so the projects cannot import them.
  */
-const writeStoreView = (gi: ViewedStore, jsx: ViewedStore | null, owner: string, project: SharedProject): void => {
+const writeStoreView = (gi: ViewedStore, jsx: ViewedStore | null, nodeModules: string, libraries: string[]): void => {
     const includes = readNamespaceIncludes(gi.storeDir);
 
     if (includes === null) {
         return;
     }
 
-    const namespaces = viewNamespaces(includes, project.libraries);
+    const namespaces = viewNamespaces(includes, libraries);
 
     for (const store of jsx === null ? [gi] : [gi, jsx]) {
-        const viewDir = storeViewDir(owner, store);
+        const viewDir = viewDirIn(nodeModules, store);
 
         if (viewDir !== null) {
             writeNamespaceView({ storeDir: store.storeDir, viewDir, namespaces });
-            linkView(viewLinkDir(owner, store), viewDir);
+            linkView(viewLinkDir(nodeModules, store), viewDir);
         }
     }
 };
 
 /**
- * Updates the views of the projects sharing stores, after their bindings or the libraries they share changed. A
- * recorded project whose packages no longer resolve these stores keeps its own.
+ * Updates the views of the projects sharing stores, after their bindings or the libraries they share changed.
+ * Projects that reach one `node_modules`, such as through a symlink, share its view, which exports the libraries of
+ * them all. A recorded project whose packages no longer resolve these stores keeps its own.
  */
 const writeSharedStoreViews = (gi: ViewedStore, jsx: ViewedStore | null, projects: [string, SharedProject][]): void => {
-    const nodeModules = dirname(dirname(gi.storeDir));
+    const storeNodeModules = dirname(dirname(gi.storeDir));
+    const sharing = projects.filter(([root]) => resolvesStoreIn(root, storeNodeModules));
 
-    for (const [root, project] of projects) {
-        if (resolvesStoreIn(root, nodeModules)) {
-            writeStoreView(gi, jsx, root, project);
-        }
+    for (const [nodeModules, group] of Map.groupBy(sharing, ([root]) => projectNodeModules(root))) {
+        writeStoreView(
+            gi,
+            jsx,
+            nodeModules,
+            group.flatMap(([, project]) => project.libraries),
+        );
     }
 };
 
 /** Restores a project's views of the stores it shares, and their links, when an install removed them. */
 const ensureStoreViews = (owner: string, gi: ViewedStore, jsx: ViewedStore | null): void => {
+    const nodeModules = projectNodeModules(owner);
     const views = (jsx === null ? [gi] : [gi, jsx]).flatMap((store) => {
-        const viewDir = storeViewDir(owner, store);
+        const viewDir = viewDirIn(nodeModules, store);
 
-        return viewDir === null ? [] : [{ viewDir, linkDir: viewLinkDir(owner, store) }];
+        return viewDir === null ? [] : [{ viewDir, linkDir: viewLinkDir(nodeModules, store) }];
     });
     const isMissing = views.some(({ viewDir }) => !existsSync(join(viewDir, MANIFEST_FILENAME)));
     const project = isMissing ? readSharedProject(gi.storeDir, owner) : undefined;
 
     if (project !== undefined) {
-        writeStoreView(gi, jsx, owner, project);
+        writeStoreView(gi, jsx, nodeModules, project.libraries);
 
         return;
     }
