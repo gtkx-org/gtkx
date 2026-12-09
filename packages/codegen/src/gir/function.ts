@@ -1,5 +1,6 @@
 import type { GirAnnotations } from "./annotations.js";
 import { PARAMETER_ARRAY_LENGTH_OVERRIDES } from "./array-length-overrides.js";
+import { PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
 import type { ParseContext } from "./type-id.js";
 import { PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
@@ -146,6 +147,16 @@ const applyOpaqueHandleOverrides = (fn: GirFunction, context: ParseContext): voi
     }
 };
 
+const applyClosureSignatures = (fn: GirFunction, context: ParseContext): void => {
+    for (const parameter of fn.parameters) {
+        const signature = PARAMETER_CLOSURE_SIGNATURES.get(`${fn.cIdentifier ?? ""}:${parameter.name}`);
+
+        if (signature !== undefined) {
+            parameter.closureSignature = context.findType(signature);
+        }
+    }
+};
+
 const isHiddenSymbol = (cIdentifier: string | undefined): boolean =>
     cIdentifier !== undefined && HIDDEN_SYMBOLS.has(cIdentifier);
 
@@ -189,6 +200,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
 
     normalizeCallerArrayLengths(fn, node);
     applyOpaqueHandleOverrides(fn, context);
+    applyClosureSignatures(fn, context);
     applyCallableOverrides(cIdentifier ?? "", fn, node, context);
 
     return applyReturnTransfer(fn);
