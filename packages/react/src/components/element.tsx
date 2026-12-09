@@ -1,4 +1,5 @@
 import type * as GObject from "@gtkx/gi/gobject";
+import type { Camelized, RegisteredPropertyName, RegisteredSignalName, SignalHandlerFor } from "@gtkx/runtime/internal";
 import { isRecord } from "@gtkx/utils";
 import {
     createElement,
@@ -24,6 +25,21 @@ const ParentOwnedProp = "gtkx:parent-owned-prop";
 const NO_PROP_CHILDREN: ReactNode[] = [];
 
 type RoutedPropProps = { propName: string; children: ReactNode };
+
+/** Props for the properties and signals that registering `Self`'s class declared. */
+type RegisteredElementProps<Self> = {
+    [K in RegisteredPropertyName<Self> & keyof Self]?: Self[K] | undefined;
+} & {
+    [K in RegisteredSignalName<Self> as `on${Capitalize<Camelized<K>>}`]?: SignalHandlerFor<Self, K> | undefined;
+};
+
+/**
+ * The props of a component that {@link createElementComponent} creates: `P` and, when `P` types `ref` with a class
+ * `registerClass` returned, a prop for each property and signal its registration declared that `P` does not name.
+ */
+type ElementComponentProps<P> = P extends { ref?: Ref<(infer Self) | null> | undefined }
+    ? P & Omit<RegisteredElementProps<Self>, keyof P>
+    : P;
 
 const hasElement = (value: unknown): boolean =>
     isValidElement(value) || (Array.isArray(value) && value.some(hasElement));
@@ -158,16 +174,20 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
  * which bare intrinsic elements cannot do.
  *
  * Supply the props type as the type argument. It cannot be inferred from the GType name;
- * the default `unknown` accepts no attributes.
+ * the default `unknown` accepts no attributes. When the props type types `ref` with an instance of a
+ * class that `registerClass` returned, as `GtkWidgetProps<Gauge>` does for a registered `Gauge`, the
+ * component also takes the properties that registration declared, typed from the class, and an `on…`
+ * handler for each signal it declared.
  *
  * @param typeName GType name, such as `GtkButton` or a custom `registerClass` type name.
  * @param cls Wrapper class to retain with its registration during tree shaking. Rendering
  * uses `typeName` for lookup.
  * @returns A component accepting the specified props.
  */
-const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => (props: P) => ReactNode = (
-    typeName,
-) => {
+const createElementComponent: <P = unknown>(
+    typeName: string,
+    cls?: unknown,
+) => (props: ElementComponentProps<P>) => ReactNode = (typeName) => {
     const ElementComponent = (props: unknown): ReactNode => {
         const record = isRecord(props) ? props : {};
         const ref = record.ref as Ref<GObject.Object> | undefined;

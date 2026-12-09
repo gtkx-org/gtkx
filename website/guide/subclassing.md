@@ -64,8 +64,7 @@ Codegen does not emit elements for application-defined classes. Create a compone
 import { GtkAdjustment, type GtkScaleProps } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 
-type TaggedScaleProps = GtkScaleProps<TaggedScale> & { tag?: string };
-const TaggedScaleElement = createElementComponent<TaggedScaleProps>(
+const TaggedScaleElement = createElementComponent<GtkScaleProps<TaggedScale>>(
     "ExampleTaggedScale",
     TaggedScale,
 );
@@ -77,7 +76,7 @@ const TaggedScaleElement = createElementComponent<TaggedScaleProps>(
 />;
 ```
 
-The element inherits its parent type's props, signals and child-placement behavior.
+The element inherits its parent type's props, signals and child-placement behavior, and takes the properties and signals the registration declares.
 
 Declared native properties are passed into construction. Construct-only props must remain unchanged while the element is mounted. Omitting a writable prop on a later render restores its ParamSpec default. <span id="initialization-order"></span>Other element props are set only after `vfuncConstructed` returns, so reading them there returns their defaults; see [Construction](/guide/subclassing-advanced#construction).
 
@@ -112,7 +111,7 @@ class CounterBase extends withSignals(GObject.Object, {
 const Counter = registerClass(CounterBase, { typeName: "ExampleCounter" });
 ```
 
-`registerClass` installs these signals on the new type. Its `signals` option declares signals too, typed on the returned class rather than inside the class body. Custom JSX components should include their signal handler props in their prop type.
+`registerClass` installs these signals on the new type. Its `signals` option declares signals too, typed on the returned class rather than inside the class body.
 
 Handlers receive the signal arguments; JSX handlers also receive the emitting object last. See [Props, signals and notifications](/guide/jsx-elements#props-signals-and-notifications) for handler props and the [`registerClass` reference](/reference/@gtkx/runtime/functions/registerClass) for signal options.
 
@@ -218,5 +217,9 @@ Every slot of an `Impl` type is optional, so TypeScript rejects `implements` on 
 The `Impl` type checks signatures; it does not establish that every required native operation has an implementation. Follow the interface's prerequisites and behavior contract. For this example, [Gio.ListModel](https://docs.gtk.org/gio/iface.ListModel.html) also requires change notifications when items change.
 
 Registration adds the interface's public members to instances. Inside the class, declare any added member you call, such as `declare itemsChanged: Gio.ListModel["itemsChanged"];`. Use a base class whose native state agrees with the implementation you provide.
+
+To connect to or emit the interface's own signals inside the class, declare its signal maps, `__signals__` for `connect` and `on` and `__signalEmit__` for `emit`:
+
+<<< @/figures/guide/subclassing-network-monitor.ts [src/offline-monitor.ts]
 
 <span id="class-level-setup"></span><span id="slots-with-no-generated-member"></span><span id="delegating-gtk-editable"></span><span id="reporting-a-vfunc-error"></span><span id="adding-actions"></span><span id="gtkbuilder-and-ui-files"></span>[Advanced Subclassing](/guide/subclassing-advanced) covers class-level setup, slots with no generated member, delegating `Gtk.Editable`, reporting vfunc errors and `.ui` files, and [Actions in a registered class](/guide/actions#actions-in-a-registered-class) covers action groups.

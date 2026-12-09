@@ -365,6 +365,8 @@ describe("generated bindings", () => {
             diagnostics(
                 directory.path,
                 `import {
+                Action,
+                type ActionImpl,
                 Application,
                 ApplicationFlags,
                 Cancellable,
@@ -373,11 +375,25 @@ describe("generated bindings", () => {
                 File,
                 ListModel,
                 type ListModelImpl,
+                NetworkMonitor,
+                type NetworkMonitorImpl,
+                type NetworkMonitorSignalEmit,
+                type NetworkMonitorSignals,
+                SimpleActionGroup,
                 type Socket,
                 type SocketAddress,
             } from "@gtkx/gi/gio";
             import { Error as GLibError, Source, sourceRemove, UnicodeScript } from "@gtkx/gi/glib";
-            import { Object as GObject, TYPE_ENUM, TYPE_FLAGS, TYPE_INT, TYPE_OBJECT, typeIsA } from "@gtkx/gi/gobject";
+            import {
+                Object as GObject,
+                ParamFlags,
+                paramSpecObject,
+                TYPE_ENUM,
+                TYPE_FLAGS,
+                TYPE_INT,
+                TYPE_OBJECT,
+                typeIsA,
+            } from "@gtkx/gi/gobject";
             import { registerClass, withSignals } from "@gtkx/runtime";
             const file: File = File.newForPath("/tmp/example");
             const path: string | null = file.getPath();
@@ -398,6 +414,39 @@ describe("generated bindings", () => {
             const Store = registerClass(StoreBase, { typeName: "ConsumerStore", implements: [ListModel] });
             const model: ListModel = new Store();
             model.connect("items-changed", (position: number, removed: number, added: number) => position + removed + added);
+            class ToggleBase extends GObject implements ActionImpl {
+                vfuncGetName(): string { return "toggle"; }
+            }
+            const Toggle = registerClass(ToggleBase, { typeName: "ConsumerToggle", implements: [Action] });
+            const action: Action = new Toggle();
+            new SimpleActionGroup().addAction(new Toggle());
+            action.connect("notify::enabled", (pspec) => pspec.getName());
+            class MonitorBase extends GObject implements NetworkMonitorImpl {
+                declare __signals__?: NetworkMonitorSignals;
+                declare __signalEmit__?: NetworkMonitorSignalEmit;
+                vfuncCanReach(): boolean { return false; }
+                disconnectNetwork(): void {
+                    this.connect("network-changed", (isAvailable: boolean) => !isAvailable);
+                    this.emit("network-changed", false);
+                    // @ts-expect-error network-changed carries a boolean
+                    this.emit("network-changed", "offline");
+                }
+            }
+            registerClass(MonitorBase, { typeName: "ConsumerMonitor", implements: [NetworkMonitor] });
+            class TreeNodeBase extends GObject {
+                parentNode: TreeNode | null = null;
+                declare owner: TreeNode | null;
+                get root(): TreeNode | null { return this.parentNode?.root ?? this.parentNode; }
+            }
+            const TreeNode = registerClass(TreeNodeBase, {
+                typeName: "ConsumerTreeNode",
+                properties: { owner: paramSpecObject("owner", null, null, GObject, ParamFlags.READWRITE) },
+            });
+            type TreeNode = InstanceType<typeof TreeNode>;
+            const leaf = new TreeNode({ owner: new TreeNode() });
+            const parentNode: TreeNode | null = leaf.parentNode ?? leaf.root;
+            // @ts-expect-error a cancellable is not a tree node
+            leaf.owner = new Cancellable();
             class ServiceBase extends Application {
                 declare count: number;
                 pulse(): boolean {
@@ -479,7 +528,7 @@ describe("generated bindings", () => {
             declare const either: Application | ServiceBase;
             either.emit("activate");
             either.on("startup", () => {}).disconnect(either.connect("shutdown", () => {}));
-            export { cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, path, remote, removed, removedFlat, script, tag };`,
+            export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);
         expect(
@@ -3718,6 +3767,27 @@ describe("generated bindings", () => {
             });
             new Counter().connect("cycle-completed", () => {});
             new Service({ applicationId: "org.example.Service" }).on("ticked", () => {});`;
+        expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
+    it("emits declarations for the element of a registered class that another module exports", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        writeFileSync(
+            join(directory.path, "service.ts"),
+            `import { Application } from "@gtkx/gi/gio";
+            import { registerClass } from "@gtkx/runtime";
+            export class ServiceBase extends Application {}
+            export const Service = registerClass(ServiceBase, { typeName: "ConsumerElementService" });
+            export type Service = InstanceType<typeof Service>;`,
+        );
+        const consumer = `import type { GApplicationProps } from "@gtkx/jsx/gio";
+            import { createElementComponent } from "@gtkx/react";
+            import { Service } from "./service.js";
+            export const ServiceElement = createElementComponent<GApplicationProps<Service>>("ConsumerElementService", Service);
+            export const service = new Service({ applicationId: "org.example.Service" });`;
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
