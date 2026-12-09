@@ -1,0 +1,208 @@
+import type * as Gio from "@gtkx/gi/gio";
+import type * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GListStore } from "@gtkx/jsx/gio";
+import {
+    GtkAnyFilter,
+    GtkCustomFilter,
+    GtkCustomSorter,
+    GtkEveryFilter,
+    GtkFileDialog,
+    GtkFileFilter,
+    GtkFilterListModel,
+    GtkMultiSorter,
+    GtkSortListModel,
+    GtkStringFilter,
+} from "@gtkx/jsx/gtk";
+import { createPortal, rootElement } from "@gtkx/react";
+import { render } from "@gtkx/testing";
+import { createRef, type ReactNode, type Ref } from "react";
+import { describe, expect, it } from "vitest";
+
+const byString = Gtk.PropertyExpression.new(Gtk.StringObject, null, "string");
+
+const text = (item: GObject.Object | null): string => (item instanceof Gtk.StringObject ? item.getString() : "");
+
+const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
+
+const itemsOf = (model: Gio.ListModel | null): (GObject.Object | null)[] =>
+    Array.from({ length: model?.getNItems() ?? 0 }, (_, position) => model?.getItem(position) ?? null);
+
+const stringsOf = (model: Gio.ListModel | null): string[] => itemsOf(model).map(text);
+
+const fileFilterNames = (model: Gio.ListModel | null): (string | null)[] =>
+    itemsOf(model).map((item) => (item instanceof Gtk.FileFilter ? item.getName() : null));
+
+const atRoot = (element: ReactNode): ReactNode => createPortal(element, rootElement);
+
+describe("custom filter and sorter functions", () => {
+    const words = Gtk.StringList.new(["delta", "alpha", ".hidden", "charlie", "bravo"]);
+
+    const sortedWords = (model: Ref<Gtk.SortListModel>, showHidden: boolean, descending: boolean) =>
+        atRoot(
+            <GtkSortListModel
+                ref={model}
+                sorter={<GtkCustomSorter sortFunc={(a, b) => (descending ? -1 : 1) * compareText(text(a), text(b))} />}
+                model={
+                    <GtkFilterListModel
+                        filter={<GtkCustomFilter filterFunc={(item) => showHidden || !text(item).startsWith(".")} />}
+                        model={words}
+                    />
+                }
+            />,
+        );
+
+    it("filters and sorts with functions that follow React state", async () => {
+        const model = createRef<Gtk.SortListModel>();
+        const { rerender } = await render(sortedWords(model, false, false));
+        expect(stringsOf(model.current)).toEqual(["alpha", "bravo", "charlie", "delta"]);
+        await rerender(sortedWords(model, true, true));
+        expect(stringsOf(model.current)).toEqual(["delta", "charlie", "bravo", "alpha", ".hidden"]);
+    });
+
+    it("lets every item through in model order once the functions are removed", async () => {
+        const model = createRef<Gtk.SortListModel>();
+        const { rerender } = await render(sortedWords(model, false, true));
+        await rerender(
+            atRoot(
+                <GtkSortListModel
+                    ref={model}
+                    sorter={<GtkCustomSorter />}
+                    model={<GtkFilterListModel filter={<GtkCustomFilter />} model={words} />}
+                />,
+            ),
+        );
+        expect(stringsOf(model.current)).toEqual(["delta", "alpha", ".hidden", "charlie", "bravo"]);
+    });
+});
+
+describe("filters and sorters composed from children", () => {
+    const words = Gtk.StringList.new(["amber", "basalt", "cobalt", "dune"]);
+
+    it("filters by any of several string filters", async () => {
+        const model = { current: null as Gtk.FilterListModel | null };
+        await render(
+            atRoot(
+                <GtkFilterListModel
+                    ref={(self) => {
+                        model.current = self;
+                    }}
+                    model={words}
+                    filter={
+                        <GtkAnyFilter>
+                            <GtkStringFilter expression={byString} search="amb" />
+                            <GtkStringFilter expression={byString} search="dun" />
+                        </GtkAnyFilter>
+                    }
+                />,
+            ),
+        );
+        expect(model.current?.getNItems()).toBe(2);
+    });
+
+    it("filters by every child filter as their props and the children change", async () => {
+        const model = createRef<Gtk.FilterListModel>();
+        const filtered = (searches: string[]) =>
+            atRoot(
+                <GtkFilterListModel
+                    ref={model}
+                    model={words}
+                    filter={
+                        <GtkEveryFilter>
+                            {searches.map((search, index) => (
+                                <GtkStringFilter key={index} expression={byString} search={search} />
+                            ))}
+                        </GtkEveryFilter>
+                    }
+                />,
+            );
+        const { rerender } = await render(filtered(["a", "t"]));
+        expect(stringsOf(model.current)).toEqual(["basalt", "cobalt"]);
+        await rerender(filtered(["a", "m"]));
+        expect(stringsOf(model.current)).toEqual(["amber"]);
+        await rerender(filtered(["a"]));
+        expect(stringsOf(model.current)).toEqual(["amber", "basalt", "cobalt"]);
+    });
+
+    it("sorts by its child sorters in JSX order through insertion, moves and removal", async () => {
+        const lengths = Gtk.StringList.new(["dd", "a", "ccc", "bb", "e"]);
+        const model = createRef<Gtk.SortListModel>();
+        const multi = createRef<Gtk.MultiSorter>();
+        const byLength = createRef<Gtk.CustomSorter>();
+        const byTextDescending = createRef<Gtk.CustomSorter>();
+        const sorters = {
+            length: (
+                <GtkCustomSorter key="length" ref={byLength} sortFunc={(a, b) => text(a).length - text(b).length} />
+            ),
+            descending: (
+                <GtkCustomSorter
+                    key="descending"
+                    ref={byTextDescending}
+                    sortFunc={(a, b) => compareText(text(b), text(a))}
+                />
+            ),
+        };
+        const refs = { length: byLength, descending: byTextDescending };
+        const sorterOrder = () =>
+            itemsOf(multi.current).map((item) => Object.entries(refs).find(([, ref]) => ref.current === item)?.[0]);
+        const sorted = (order: (keyof typeof sorters)[]) =>
+            atRoot(
+                <GtkSortListModel
+                    ref={model}
+                    model={lengths}
+                    sorter={<GtkMultiSorter ref={multi}>{order.map((name) => sorters[name])}</GtkMultiSorter>}
+                />,
+            );
+        const { rerender } = await render(sorted(["descending"]));
+        expect(stringsOf(model.current)).toEqual(["e", "dd", "ccc", "bb", "a"]);
+        await rerender(sorted(["length", "descending"]));
+        expect(sorterOrder()).toEqual(["length", "descending"]);
+        expect(stringsOf(model.current)).toEqual(["e", "a", "dd", "bb", "ccc"]);
+        await rerender(sorted(["descending", "length"]));
+        expect(sorterOrder()).toEqual(["descending", "length"]);
+        expect(stringsOf(model.current)).toEqual(["e", "dd", "ccc", "bb", "a"]);
+        await rerender(sorted(["length"]));
+        expect(sorterOrder()).toEqual(["length"]);
+    });
+});
+
+describe("a list store composed from children", () => {
+    const fileFilters = (store: Ref<Gio.ListStore>, names: string[]) =>
+        atRoot(
+            <GListStore ref={store} itemType={Gtk.FileFilter.prototype.__type__}>
+                {names.map((name) => (
+                    <GtkFileFilter key={name} name={name} />
+                ))}
+            </GListStore>,
+        );
+
+    it("holds its children in JSX order through insertion, moves and removal", async () => {
+        const store = createRef<Gio.ListStore>();
+        const { rerender } = await render(fileFilters(store, ["Audio", "Video"]));
+        expect(fileFilterNames(store.current)).toEqual(["Audio", "Video"]);
+        await rerender(fileFilters(store, ["Audio", "Images", "Video"]));
+        expect(fileFilterNames(store.current)).toEqual(["Audio", "Images", "Video"]);
+        await rerender(fileFilters(store, ["Video", "Audio", "Images"]));
+        expect(fileFilterNames(store.current)).toEqual(["Video", "Audio", "Images"]);
+        await rerender(fileFilters(store, ["Video", "Images"]));
+        expect(fileFilterNames(store.current)).toEqual(["Video", "Images"]);
+    });
+
+    it("gives a file dialog filters built from file filter elements", async () => {
+        const dialog = createRef<Gtk.FileDialog>();
+        await render(
+            atRoot(
+                <GtkFileDialog
+                    ref={dialog}
+                    filters={
+                        <GListStore itemType={Gtk.FileFilter.prototype.__type__}>
+                            <GtkFileFilter name="Images" mimeTypes={["image/*"]} />
+                            <GtkFileFilter name="All Files" patterns={["*"]} />
+                        </GListStore>
+                    }
+                />,
+            ),
+        );
+        expect(fileFilterNames(dialog.current?.getFilters() ?? null)).toEqual(["Images", "All Files"]);
+    });
+});
