@@ -1,0 +1,368 @@
+import {
+    type HeaderFactoryRenderArgs,
+    type ItemFactoryRenderArgs,
+    ItemObject,
+    useFlattenListModel,
+    useHeaderFactory,
+    useItemFactory,
+    useTreeListModel,
+} from "@gtkx/components";
+import type * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import {
+    GtkLabel,
+    GtkListView,
+    GtkNoSelection,
+    GtkScrolledWindow,
+    GtkSingleSelection,
+    GtkTreeExpander,
+} from "@gtkx/jsx/gtk";
+import { useProperty } from "@gtkx/react";
+import { act, render, waitFor } from "@gtkx/testing";
+import { createRef, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { describe, expect, it } from "vitest";
+import { listRowByName } from "./helpers/expanders.js";
+import { unfinalized, watch } from "./helpers/model-release.js";
+import { labelTexts } from "./helpers/row-texts.js";
+
+type Row = { id: string; text: string };
+type Group = { id: string; title: string; rows: Row[] };
+type Folder = { name: string; children: readonly Folder[] | null };
+type Splice = [position: number, removed: number, added: number];
+type GroupLog = { headerMounts: string[]; splices: Splice[] };
+
+type GroupListProps = {
+    groups: Group[];
+    log: GroupLog;
+    selectionRef?: RefObject<Gtk.SingleSelection | null> | undefined;
+};
+
+const extension = (object: GObject.Object | null): string =>
+    object instanceof Gtk.StringObject ? (object.getString().split(".").at(-1) ?? "") : "";
+const groupKey = (group: Group): string => group.id;
+const groupRows = (group: Group): Row[] => group.rows;
+const rowKey = (row: Row): string => row.id;
+const folderKey = (folder: Folder): string => folder.name;
+const folderChildren = (folder: Folder): readonly Folder[] | null => folder.children;
+const renderRow = ({ item }: ItemFactoryRenderArgs<Row>): ReactNode => <GtkLabel label={item.text} />;
+const renderFolder = ({ item, row }: ItemFactoryRenderArgs<Folder>): ReactNode => (
+    <GtkTreeExpander listRow={row}>
+        <GtkLabel label={item.name} />
+    </GtkTreeExpander>
+);
+
+const group = (id: string, title: string, rows: Row[]): Group => ({ id, title, rows });
+const rows = (...ids: string[]): Row[] => ids.map((id) => ({ id, text: id }));
+const folder = (name: string, children: readonly Folder[] | null = null): Folder => ({ name, children });
+
+function ExtensionHeader({ item, listHeader }: HeaderFactoryRenderArgs<GObject.Object, undefined>): ReactNode {
+    const count = useProperty(listHeader, "nItems");
+
+    return <GtkLabel label={`Header ${extension(item)} (${String(count)})`} />;
+}
+
+function Files(): ReactNode {
+    const [files] = useState(
+        () =>
+            new Gtk.SortListModel({
+                model: Gtk.StringList.new(["a.txt", "b.txt", "c.ogg", "d.png"]),
+                sectionSorter: Gtk.CustomSorter.new((a, b) => extension(a).localeCompare(extension(b))),
+            }),
+    );
+    const renderFile = useCallback(
+        ({ item }: ItemFactoryRenderArgs<GObject.Object>) => <GtkLabel label={`File ${extension(item)}`} />,
+        [],
+    );
+    const renderHeader = useCallback(
+        (args: HeaderFactoryRenderArgs<GObject.Object, undefined>) => <ExtensionHeader {...args} />,
+        [],
+    );
+    const [factory, cells] = useItemFactory(renderFile);
+    const [headerFactory, headers] = useHeaderFactory(renderHeader);
+
+    return (
+        <>
+            <GtkScrolledWindow heightRequest={400}>
+                <GtkListView model={<GtkNoSelection model={files} />} factory={factory} headerFactory={headerFactory} />
+            </GtkScrolledWindow>
+            {cells}
+            {headers}
+        </>
+    );
+}
+
+function GroupHeader({ title, log }: { title: string; log: GroupLog }): ReactNode {
+    const [initial] = useState(title);
+
+    useEffect(() => {
+        log.headerMounts.push(initial);
+    }, [log, initial]);
+
+    return <GtkLabel label={`${title}:${initial}`} />;
+}
+
+function GroupList({ groups, log, selectionRef }: GroupListProps): ReactNode {
+    const model = useFlattenListModel(groups, { key: groupKey, getItems: groupRows, itemKey: rowKey });
+    const renderHeader = useCallback(
+        ({ section }: HeaderFactoryRenderArgs<Row, Group>) => <GroupHeader title={section?.title ?? ""} log={log} />,
+        [log],
+    );
+    const [factory, cells] = useItemFactory(renderRow);
+    const [headerFactory, headers] = useHeaderFactory(renderHeader);
+
+    useLayoutEffect(() => {
+        const handler = model.connect("items-changed", (position: number, removed: number, added: number) => {
+            log.splices.push([position, removed, added]);
+        });
+
+        return () => {
+            model.disconnect(handler);
+        };
+    }, [model, log]);
+
+    return (
+        <>
+            <GtkScrolledWindow minContentHeight={300} maxContentHeight={300} minContentWidth={200}>
+                <GtkListView
+                    model={<GtkSingleSelection ref={selectionRef} model={model} />}
+                    factory={factory}
+                    headerFactory={headerFactory}
+                />
+            </GtkScrolledWindow>
+            {cells}
+            {headers}
+        </>
+    );
+}
+
+function FolderTree({ folders }: { folders: Folder[] }): ReactNode {
+    const model = useTreeListModel(folders, { key: folderKey, getChildren: folderChildren });
+    const [factory, cells] = useItemFactory(renderFolder);
+
+    return (
+        <>
+            <GtkScrolledWindow minContentHeight={300} maxContentHeight={300} minContentWidth={200}>
+                <GtkListView model={<GtkNoSelection model={model} />} factory={factory} />
+            </GtkScrolledWindow>
+            {cells}
+        </>
+    );
+}
+
+const renderGroups = async (groups: Group[], selectionRef?: RefObject<Gtk.SingleSelection | null>) => {
+    const log: GroupLog = { headerMounts: [], splices: [] };
+    const draw = (next: Group[]): ReactNode => <GroupList groups={next} log={log} selectionRef={selectionRef} />;
+    const { rerender, container } = await render(draw(groups));
+
+    return {
+        log,
+        container,
+        to: async (next: Group[]) => {
+            log.headerMounts.length = 0;
+            log.splices.length = 0;
+            await rerender(draw(next));
+        },
+    };
+};
+
+describe("useHeaderFactory", () => {
+    it("renders a header per section of a sort model with a section sorter", async () => {
+        const { container } = await render(<Files />);
+
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual([
+                "Header ogg (1)",
+                "File ogg",
+                "Header png (1)",
+                "File png",
+                "Header txt (2)",
+                "File txt",
+                "File txt",
+            ]);
+        });
+    });
+});
+
+describe("useFlattenListModel", () => {
+    it("renders each section's header with its section and splices only the rows that change", async () => {
+        const fruit = group("fruit", "Fruit", rows("apple", "pear"));
+        const veg = group("veg", "Veg", rows("leek"));
+        const list = await renderGroups([fruit, veg]);
+        await waitFor(() => {
+            expect(labelTexts(list.container)).toEqual(["Fruit:Fruit", "apple", "pear", "Veg:Veg", "leek"]);
+        });
+
+        await list.to([
+            { ...fruit, title: "Fruits" },
+            { ...veg, rows: [...rows("kale"), ...veg.rows] },
+        ]);
+        await waitFor(() => {
+            expect(labelTexts(list.container)).toEqual(["Fruits:Fruit", "apple", "pear", "Veg:Veg", "kale", "leek"]);
+        });
+        expect(list.log.splices).toEqual([[2, 0, 1]]);
+        expect(list.log.headerMounts).toEqual([]);
+    });
+
+    it("moves a section among 2,000 rows in one splice that keeps its selected row", async () => {
+        const selectionRef = createRef<Gtk.SingleSelection>();
+        const groups = Array.from({ length: 20 }, (_, section) =>
+            group(
+                `s${String(section)}`,
+                `Section ${String(section)}`,
+                rows(...Array.from({ length: 100 }, (_, row) => `${String(section)}-${String(row)}`)),
+            ),
+        );
+        const list = await renderGroups(groups, selectionRef);
+        await act(() => {
+            selectionRef.current?.setSelected(510);
+        });
+
+        await list.to([...groups.slice(0, 5), ...groups.slice(6, 7), ...groups.slice(5, 6), ...groups.slice(7)]);
+        const selected = selectionRef.current?.getSelectedItem();
+
+        expect(list.log.splices).toEqual([[500, 200, 200]]);
+        expect(selectionRef.current?.getSelected()).toBe(610);
+        expect(selected instanceof ItemObject ? selected.key : null).toBe("5-10");
+    });
+});
+
+describe("useTreeListModel", () => {
+    it("shows an expander for a row whose children are still empty and fills it when they arrive", async () => {
+        const { container, rerender } = await render(
+            <FolderTree folders={[folder("docs", []), folder("notes.txt")]} />,
+        );
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["docs", "notes.txt"]);
+        });
+        expect(listRowByName("docs")).toHaveObjectProperty("expandable", true);
+        expect(listRowByName("notes.txt")).toHaveObjectProperty("expandable", false);
+        await act(() => {
+            listRowByName("docs").setExpanded(true);
+        });
+
+        await rerender(
+            <FolderTree folders={[folder("docs", [folder("a.txt"), folder("b.txt")]), folder("notes.txt")]} />,
+        );
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["docs", "a.txt", "b.txt", "notes.txt"]);
+        });
+    });
+
+    it("signals a row again when it turns from a leaf into a row that can expand, and back", async () => {
+        const { container, rerender } = await render(
+            <FolderTree folders={[folder("docs", [folder("a.txt")]), folder("notes")]} />,
+        );
+        await waitFor(() => {
+            expect(labelTexts(container)).toEqual(["docs", "notes"]);
+        });
+        expect(listRowByName("notes")).toHaveObjectProperty("expandable", false);
+
+        await rerender(<FolderTree folders={[folder("docs"), folder("notes", [folder("b.txt")])]} />);
+        await waitFor(() => {
+            expect(listRowByName("docs")).toHaveObjectProperty("expandable", false);
+            expect(listRowByName("notes")).toHaveObjectProperty("expandable", true);
+        });
+    });
+});
+
+describe("released models", () => {
+    function ReleasedTree({ onModel }: { onModel: (model: GObject.Object) => void }): ReactNode {
+        const model = useTreeListModel([folder("docs", [folder("a.txt")]), folder("notes")], {
+            key: folderKey,
+            getChildren: (item) => item.children,
+            autoexpand: true,
+        });
+        const [factory, cells] = useItemFactory(renderFolder);
+
+        useEffect(() => {
+            onModel(model);
+        }, [model, onModel]);
+
+        return (
+            <>
+                <GtkListView model={<GtkNoSelection model={model} />} factory={factory} />
+                {cells}
+            </>
+        );
+    }
+
+    function ReleasedGroups({ onModel }: { onModel: (model: GObject.Object) => void }): ReactNode {
+        const model = useFlattenListModel([group("fruit", "Fruit", rows("apple"))], {
+            key: (section) => section.id,
+            getItems: (section) => section.rows,
+            itemKey: (row) => row.id,
+        });
+        const [factory, cells] = useItemFactory(renderRow);
+
+        useEffect(() => {
+            onModel(model);
+        }, [model, onModel]);
+
+        return (
+            <>
+                <GtkListView model={<GtkNoSelection model={model} />} factory={factory} />
+                {cells}
+            </>
+        );
+    }
+
+    const watchAll = (watched: Record<string, object | null | undefined>): string[] =>
+        Object.entries(watched).map(([name, object]) => {
+            if (object == null) {
+                throw new TypeError(`Expected the ${name} to exist`);
+            }
+
+            return watch(name, object);
+        });
+
+    const watchTree = (model: GObject.Object): string[] => {
+        if (!(model instanceof Gtk.TreeListModel)) {
+            throw new TypeError("Expected a tree list model");
+        }
+
+        const row = model.getRow(0);
+
+        return watchAll({
+            tree: model,
+            root: model.getModel(),
+            row,
+            item: row?.getItem(),
+            children: row?.getChildren(),
+        });
+    };
+
+    const watchGroups = (model: GObject.Object): string[] => {
+        if (!(model instanceof Gtk.FlattenListModel)) {
+            throw new TypeError("Expected a flatten list model");
+        }
+
+        return watchAll({
+            flattened: model,
+            sections: model.getModel(),
+            section: model.getModelForItem(0),
+            item: model.getItem(0),
+        });
+    };
+
+    it.each([
+        ["useTreeListModel", ReleasedTree, watchTree, "a.txt"],
+        ["useFlattenListModel", ReleasedGroups, watchGroups, "apple"],
+    ])("releases the models of %s once its component unmounts", async (_name, Released, watchModels, shown) => {
+        const names: string[] = [];
+        const { rerender, container } = await render(
+            <Released
+                onModel={(model) => {
+                    names.push(...watchModels(model));
+                }}
+            />,
+        );
+        await waitFor(() => {
+            expect(labelTexts(container)).toContain(shown);
+        });
+
+        await rerender(<GtkLabel label="Unmounted" />);
+
+        expect(names).not.toHaveLength(0);
+        expect(await unfinalized(names)).toEqual([]);
+    });
+});

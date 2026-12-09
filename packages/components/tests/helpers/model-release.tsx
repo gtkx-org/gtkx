@@ -111,4 +111,4 @@ async function expectModelsReleased(shown: ViewDraw, hidden?: ViewDraw): Promise
     expect(await unfinalized(names)).toEqual([]);
 }
 
-export { RELEASE_CASES, expectModelsReleased };
+export { RELEASE_CASES, expectModelsReleased, unfinalized, watch };

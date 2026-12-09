@@ -17,6 +17,7 @@ import {
     type CellRecord,
     type CellStore,
     createCellStore,
+    isListItem,
     ItemCells,
     trackPosition,
 } from "./item-factory.js";
@@ -32,10 +33,10 @@ function AppliedRowProps({ listItem, props }: AppliedRowPropsProps): ReactNode {
     return null;
 }
 
-function useSizedCells(width: number, height: number): CellStore {
+function useSizedCells(width: number, height: number): CellStore<Gtk.ListItem> {
     const size = useLatestRef<CellSize>({ width, height });
     const [store] = useState(() =>
-        createCellStore((listItem) => {
+        createCellStore(isListItem, (listItem) => {
             prepareCell(listItem, size.current);
         }),
     );
@@ -52,11 +53,11 @@ function useSizedCells(width: number, height: number): CellStore {
 }
 
 function listItemArgs<T extends GObject.Object>(
-    store: CellStore,
-    record: CellRecord,
+    store: CellStore<Gtk.ListItem>,
+    record: CellRecord<Gtk.ListItem>,
     { object, row }: BoundItem,
 ): ListItemRenderArgs<T> {
-    const { listItem } = record;
+    const listItem = record.host;
 
     return {
         item: (row ?? object) as T,
@@ -80,7 +81,7 @@ function ListItemFactory<T extends GObject.Object>({
 }: ListItemFactoryProps<T>): ReactNode {
     const store = useSizedCells(estimatedItemWidth, estimatedItemHeight);
     const render = useCallback(
-        (record: CellRecord, bound: BoundItem): ReactNode => {
+        (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
             const args = listItemArgs<T>(store, record, bound);
             const content = renderItem(args);
             const body =
@@ -95,7 +96,7 @@ function ListItemFactory<T extends GObject.Object>({
             ) : (
                 <>
                     {body}
-                    <AppliedRowProps listItem={record.listItem} props={rowProps(args)} />
+                    <AppliedRowProps listItem={record.host} props={rowProps(args)} />
                 </>
             );
         },

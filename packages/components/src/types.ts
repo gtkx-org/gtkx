@@ -181,6 +181,42 @@ type ItemFactoryOptions = {
     shouldRecycle?: boolean | undefined;
 };
 
+/** Arguments of the function that renders one section header of {@link useHeaderFactory}. */
+type HeaderFactoryRenderArgs<T, S> = {
+    /** The first item of the section, unwrapped as {@link ItemFactoryRenderArgs.item} is. */
+    item: T;
+    /** The section, for a model from {@link useFlattenListModel}; `undefined` for any other `Gtk.SectionModel`. */
+    section: S | undefined;
+    /**
+     * The `Gtk.ListHeader` that holds the header. Read its `start`, `end` and `nItems` with
+     * `useProperty(listHeader, …)`.
+     */
+    listHeader: Gtk.ListHeader;
+};
+
+/** Options of {@link useTreeListModel}. */
+type TreeListModelOptions<T> = {
+    /** Returns the key of an item, unique among its siblings. The model reads it from the latest render. */
+    key: (item: T, index: number) => ItemKey;
+    /**
+     * Returns the children of an item: `null` or `undefined` for a leaf, and an array, empty or not, for a row that
+     * can expand. A row whose children are still loading can return an empty array, so that it shows an expander.
+     */
+    getChildren: (item: T) => readonly T[] | null | undefined;
+    /** Expands every new row, as `Gtk.TreeListModel:autoexpand` does. Defaults to `false`. */
+    autoexpand?: boolean | undefined;
+};
+
+/** Options of {@link useFlattenListModel}. */
+type FlattenListModelOptions<S, T> = {
+    /** Returns the key of a section. The model reads it from the latest render each time the array changes. */
+    key: (section: S, index: number) => ItemKey;
+    /** Returns the items of a section. The model reads them when the section is new or no longer the same object. */
+    getItems: (section: S) => readonly T[];
+    /** Returns the key of an item, unique within its section. */
+    itemKey: (item: T, index: number) => ItemKey;
+};
+
 /** Per-row properties shared by the collection views. */
 type RowPropsProps<T> = {
     /**
@@ -498,6 +534,9 @@ export {
     type ListModelOptions,
     type ItemFactoryRenderArgs,
     type ItemFactoryOptions,
+    type HeaderFactoryRenderArgs,
+    type TreeListModelOptions,
+    type FlattenListModelOptions,
     type ColumnViewColumn,
     type ColumnViewProps,
     type DropDownProps,
