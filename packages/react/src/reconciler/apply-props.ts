@@ -67,6 +67,7 @@ import {
     keepingBufferSelection,
     keepingEditableSelection,
     markTextDirty,
+    replaceBufferText,
     TEXT_PROP,
     writeEditableText,
 } from "./text.js";
@@ -421,7 +422,7 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     applyWrite(TEXT_PROP, () => {
         keepingBufferSelection(buffer, () => {
             buffer.beginIrreversibleAction();
-            buffer.setText(text, -1);
+            replaceBufferText(buffer, text);
             buffer.endIrreversibleAction();
         });
     });
@@ -432,8 +433,7 @@ const restoreBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     applyWrite(TEXT_PROP, () => {
         keepingBufferSelection(buffer, () => {
             buffer.beginUserAction();
-            buffer.delete(buffer.getStartIter(), buffer.getEndIter());
-            buffer.insert(buffer.getStartIter(), text, -1);
+            replaceBufferText(buffer, text);
             buffer.endUserAction();
         });
     });
