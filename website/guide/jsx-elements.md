@@ -75,7 +75,7 @@ Refs expose the corresponding GI instance for imperative APIs. Create objects an
 
 ## Editable text and default values
 
-A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written only when it differs from the widget's current text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection across that write, moved back within the new text when it is shorter, so a handler can uppercase or filter what the user types. [Controlled Props](/guide/controlled-props) describes the future flag that keeps these props at their rendered value.
+A `text` prop on an editable widget, such as `GtkEntry`, on an entry buffer or on a text buffer is written only when it differs from the widget's current text. The editable, the entry whose `buffer` prop holds the entry buffer, or the text buffer keeps its cursor and selection on the characters around them across that write, so a handler can uppercase, filter or format what the user types: a cursor after the text the write changes moves with the text that follows it. Cursor handlers such as `onNotifyCursorPosition` run only when the write moves the cursor, with where it ends. A cursor where a write inserts text stays before that text; to put it after the text, call `selectRegion` on the editable or `placeCursor` on the buffer in a layout effect. [Controlled Props](/guide/controlled-props) describes the future flag that keeps these props at their rendered value.
 
 Each of those props has a `default*` counterpart, such as `defaultText` or `defaultActive`, for a starting value the user then changes freely, as `defaultValue` and `defaultChecked` work in React DOM.
 

@@ -2,11 +2,12 @@ import { defaultPropName } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
+import { getObjectProperty } from "@gtkx/runtime/internal";
 import { drain, indexBeforeOrEnd } from "@gtkx/utils";
 import type { ContentChild, ContentKind, ElementNode, ParentNode, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
 import { ELEMENT_KIND, isUncommitted, TEXT_KIND } from "./node.js";
-import { applyMutation } from "./signals.js";
+import { applyMutation, applyWrite } from "./signals.js";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
 
@@ -15,6 +16,9 @@ type InlineText = { text: string; objects: Map<number, InlineObject> };
 
 /** Character offsets in a buffer, from `start` to `end`. */
 type CharRange = { start: number; end: number };
+
+/** A write that replaced the characters of a text from `start` to `end` with `length` others. */
+type TextChange = CharRange & { length: number };
 
 /**
  * Content a buffer holds from `start` to `end` and up to `anchor`, an anchor already in the buffer that stays where it
@@ -52,6 +56,8 @@ const writtenTagRanges: WeakMap<Gtk.TextTag, CharRange> = new WeakMap();
 const TEXT_CONTENT_KINDS: Set<string> = new Set(["label", "buffer", "tag"]);
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
+const EDITABLE_CURSOR_PROPS = ["cursor-position", "selection-bound"];
+const BUFFER_CURSOR_PROPS = ["cursor-position", "has-selection"];
 const OBJECT_UNIT = 0xfffc;
 const OBJECT_CHAR = String.fromCharCode(OBJECT_UNIT);
 const BUFFER_TEXT_PROPS = [TEXT_PROP, defaultPropName(TEXT_PROP)];
@@ -95,32 +101,112 @@ const currentText = (object: GObject.Object): string | null => {
 const hasSameText = (object: GObject.Object, prop: string, value: unknown): boolean =>
     prop === TEXT_PROP && typeof value === "string" && currentText(object) === value;
 
-/** Runs `write`, which replaces the text `editable` shows, keeping its cursor and selection within the text it then holds. */
-const keepingEditableSelection = (editable: Gtk.Editable, write: () => void): void => {
-    const cursor = editable.cursorPosition;
-    const bound = editable.selectionBound;
-    write();
-    const length = charLength(editable.text);
-    editable.selectRegion(Math.min(bound, length), Math.min(cursor, length));
+/** How many characters `held` and `next` share at their start. */
+const sharedStart = (held: readonly string[], next: readonly string[]): number => {
+    const mismatch = held.findIndex((char, index) => char !== next[index]);
+
+    return mismatch === -1 ? held.length : mismatch;
 };
 
-/** Writes `text` to `editable`, keeping its cursor and selection within the text it then holds. */
+/** The change that turns `before` into `after`: the characters between those both start with and those both end with. */
+const textChange = (before: string, after: string): TextChange => {
+    const held = [...before];
+    const next = [...after];
+    const start = sharedStart(held, next);
+    const end = sharedStart(held.slice(start).reverse(), next.slice(start).reverse());
+
+    return { start, end: held.length - end, length: next.length - start - end };
+};
+
+/**
+ * Where `offset` lies once `change` is made. An offset before the change, or where it inserts text, stays; an offset
+ * after it moves with the text that follows; an offset inside the replaced characters stays within the new ones.
+ */
+const movedOffset = (offset: number, { start, end, length }: TextChange): number => {
+    if (offset <= start) {
+        return offset;
+    }
+
+    return offset >= end ? offset - end + start + length : Math.min(offset, start + length);
+};
+
+/**
+ * Runs `move`, a write that moves the cursor of `object` on its way to where it leaves it, while the handlers of
+ * `props`, the properties that report that cursor, stay quiet, then notifies each one `move` left at another value.
+ */
+const movingCursor = (object: GObject.Object, props: readonly string[], move: () => void): void => {
+    const [prop, ...rest] = props;
+
+    if (prop === undefined) {
+        move();
+
+        return;
+    }
+
+    const before = getObjectProperty(object, prop);
+    applyWrite(prop, () => {
+        movingCursor(object, rest, move);
+    });
+
+    if (!Object.is(getObjectProperty(object, prop), before)) {
+        object.notify(prop);
+    }
+};
+
+/**
+ * TODO: GTK reports the lower end of a selection as the cursor of an editable that delegates to another, such as
+ * `GtkEntry` or `AdwEntryRow`, and its upper end as the selection bound, so the cursor is read from the innermost
+ * delegate. Remove once a GTK release that GTKX supports reports both ends on the delegating editable.
+ * https://github.com/gtkx-org/gtkx/issues/1328
+ */
+const cursorHolder = (editable: Gtk.Editable): Gtk.Editable => {
+    const delegate = editable.getDelegate();
+
+    return delegate === null ? editable : cursorHolder(delegate);
+};
+
+/**
+ * Runs `write`, which replaces the text `editable` shows, keeping its cursor and selection on the characters around
+ * them, as {@link movedOffset} places them. The cursor's handlers hear only where it ends.
+ */
+const keepingEditableSelection = (editable: Gtk.Editable, write: () => void): void => {
+    const holder = cursorHolder(editable);
+    const cursor = holder.cursorPosition;
+    const bound = holder.selectionBound;
+    const before = editable.text;
+
+    movingCursor(editable, EDITABLE_CURSOR_PROPS, () => {
+        write();
+        const change = textChange(before, editable.text);
+        holder.selectRegion(movedOffset(bound, change), movedOffset(cursor, change));
+    });
+};
+
+/** Writes `text` to `editable`, keeping its cursor and selection on the characters around them. */
 const writeEditableText = (editable: Gtk.Editable, text: string): void => {
     keepingEditableSelection(editable, () => {
         editable.text = text;
     });
 };
 
-/** Runs `write`, which replaces the text of `buffer`, keeping its cursor and selection within the text it then holds. */
-const keepingBufferSelection = (buffer: Gtk.TextBuffer, write: () => void): void => {
+/**
+ * Runs `write`, which replaces text of `buffer` and returns that change, keeping its cursor and selection on the
+ * characters around them, as {@link movedOffset} places them. The cursor's handlers hear only where it ends.
+ */
+const keepingBufferSelection = (buffer: Gtk.TextBuffer, write: () => TextChange | null): void => {
     const cursor = buffer.cursorPosition;
     const bound = buffer.getIterAtMark(buffer.getSelectionBound()).getOffset();
-    write();
-    const length = buffer.getCharCount();
-    buffer.selectRange(
-        buffer.getIterAtOffset(Math.min(cursor, length)),
-        buffer.getIterAtOffset(Math.min(bound, length)),
-    );
+
+    movingCursor(buffer, BUFFER_CURSOR_PROPS, () => {
+        const change = write();
+
+        if (change !== null) {
+            buffer.selectRange(
+                buffer.getIterAtOffset(movedOffset(cursor, change)),
+                buffer.getIterAtOffset(movedOffset(bound, change)),
+            );
+        }
+    });
 };
 
 const textRestrictionError = (text: string): Error =>
@@ -533,13 +619,20 @@ const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): CharRange[] => {
     return written;
 };
 
-/** Writes `text` to `buffer`, changing only the characters that differ from what it holds. */
-const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
+/**
+ * Writes `text` to `buffer`, changing only the characters that differ from what it holds, and returns that change, or
+ * null when the buffer already holds `text`.
+ */
+const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): TextChange | null => {
     const edit = diffContent(buffer, 0, buffer.getCharCount(), { text, objects: new Map() });
 
     if (edit !== null) {
         applyEdit(buffer, edit);
     }
+
+    return edit === null
+        ? null
+        : { start: edit.start, end: edit.end, length: charLength(text.slice(edit.from, edit.to)) };
 };
 
 const attachAnchoredWidget = (view: Gtk.TextView | null, node: ElementNode): void => {

@@ -422,8 +422,10 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     applyWrite(TEXT_PROP, () => {
         keepingBufferSelection(buffer, () => {
             buffer.beginIrreversibleAction();
-            replaceBufferText(buffer, text);
+            const change = replaceBufferText(buffer, text);
             buffer.endIrreversibleAction();
+
+            return change;
         });
     });
 };
@@ -433,8 +435,10 @@ const restoreBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     applyWrite(TEXT_PROP, () => {
         keepingBufferSelection(buffer, () => {
             buffer.beginUserAction();
-            replaceBufferText(buffer, text);
+            const change = replaceBufferText(buffer, text);
             buffer.endUserAction();
+
+            return change;
         });
     });
 };

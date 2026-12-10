@@ -1,6 +1,7 @@
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
+import { AdwEntryRow } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkCheckButton,
@@ -9,9 +10,11 @@ import {
     GtkEntryBuffer,
     GtkExpander,
     GtkLabel,
+    GtkListBox,
     GtkNotebook,
     GtkNotebookPage,
     GtkScale,
+    GtkSearchEntry,
     GtkSpinButton,
     GtkStringList,
     GtkSwitch,
@@ -40,6 +43,12 @@ const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => curren
 const ignoreChange = (): void => undefined;
 const upperCase = (proposed: unknown): string => String(proposed).toUpperCase();
 const digitsOnly = (proposed: unknown): string => String(proposed).replaceAll(/\D/g, "");
+const phoneNumber = (proposed: unknown): string => {
+    const digits = digitsOnly(proposed);
+
+    return digits.length > 3 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : digits;
+};
+const shortcodes = (proposed: unknown): string => String(proposed).replaceAll(":x:", "✗");
 
 const STRINGS = ["Red", "Green", "Blue"];
 const TABS = ["First", "Second", "Third"];
@@ -66,6 +75,33 @@ const mounted = <T,>(ref: { current: T | null }): T => {
 
 const viewText = (): string => mounted(textViewRef).getBuffer().text;
 const viewCursor = (): number => mounted(textViewRef).getBuffer().cursorPosition;
+
+const EDITABLE_FIELDS: [string, (text: string) => ReactNode][] = [
+    ["GtkEntry", (text) => <GtkEntry accessibleLabel="Name" text={text} />],
+    ["GtkEntryBuffer", (text) => <GtkEntry accessibleLabel="Name" buffer={<GtkEntryBuffer text={text} />} />],
+    ["GtkSearchEntry", (text) => <GtkSearchEntry accessibleLabel="Name" text={text} />],
+    [
+        "AdwEntryRow",
+        (text) => (
+            <GtkListBox>
+                <AdwEntryRow title="Name" text={text} />
+            </GtkListBox>
+        ),
+    ],
+];
+
+const fieldText = (): Gtk.Text => {
+    const field =
+        screen.queryByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Name" }) ??
+        screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "Name" });
+    const text = field instanceof Gtk.Editable ? (field.getDelegate() ?? field) : null;
+
+    if (!(text instanceof Gtk.Text)) {
+        throw new Error("The field holds no GtkText");
+    }
+
+    return text;
+};
 
 const ENTRY_TEXT: ControlledCase<boolean | number | string> = {
     name: "GtkEntry text",
@@ -366,6 +402,12 @@ describe("controlled props", () => {
             expect(entry.getPosition()).toBe(2);
         });
 
+        it("stays after the typed text when a handler inserts text before it", async () => {
+            const entry = await typeIntoEntry(testCase, "", phoneNumber, "12345");
+            expect(entry.getText()).toBe("123-45");
+            expect(entry.getPosition()).toBe(6);
+        });
+
         it("stays where the user typed when the handler renders the typed text", async () => {
             const entry = await typeIntoEntry(testCase, "ac", accept, "b", { initialSelectionStart: 1 });
             expect(entry.getText()).toBe("abc");
@@ -382,12 +424,82 @@ describe("controlled props", () => {
         });
     });
 
+    describe.each(EDITABLE_FIELDS)("%s selection across a write", (_name, field) => {
+        it.each([
+            { cursor: 4, bound: 1 },
+            { cursor: 1, bound: 4 },
+        ])("keeps the cursor at $cursor and the selection bound at $bound", async (selection) => {
+            const { rerender } = await render(field("grace"));
+            const text = fieldText();
+            text.grabFocusWithoutSelecting();
+            text.selectRegion(selection.bound, selection.cursor);
+            await rerender(field("grace hopper"));
+            expect({ cursor: text.cursorPosition, bound: text.selectionBound }).toEqual(selection);
+        });
+    });
+
+    describe("cursor handlers across a write", () => {
+        it("hear only where a write leaves an editable's cursor", async () => {
+            const positions: number[] = [];
+            const Field = ({ text }: { text: string }): ReactNode => (
+                <GtkEntry
+                    ref={entryRef}
+                    text={text}
+                    onNotifyCursorPosition={(position) => {
+                        positions.push(position);
+                    }}
+                />
+            );
+            const { rerender } = await render(<Field text="hello world" />);
+            await act(() => {
+                mounted(entryRef).setPosition(5);
+            });
+            positions.length = 0;
+            await rerender(<Field text="hello world!" />);
+            await rerender(<Field text="hi" />);
+            expect(positions).toEqual([2]);
+        });
+
+        it("hear only where a write leaves a text buffer's cursor", async () => {
+            const offsets: number[] = [];
+            const Editor = ({ text }: { text: string }): ReactNode => (
+                <GtkTextView
+                    ref={textViewRef}
+                    buffer={
+                        <GtkTextBuffer
+                            text={text}
+                            onNotifyCursorPosition={(offset) => {
+                                offsets.push(offset);
+                            }}
+                        />
+                    }
+                />
+            );
+            const { rerender } = await render(<Editor text={"one\ntwo\nthree"} />);
+            await act(() => {
+                const buffer = mounted(textViewRef).getBuffer();
+                buffer.placeCursor(buffer.getIterAtOffset(5));
+            });
+            offsets.length = 0;
+            await rerender(<Editor text={"one\ntwo\nthree\nfour"} />);
+            await rerender(<Editor text="one" />);
+            expect(offsets).toEqual([3]);
+        });
+    });
+
     describe("GtkTextBuffer cursor", () => {
         it("stays after the text a handler transforms", async () => {
             await renderField(BUFFER_TEXT, "AB", upperCase);
             await userEvent.type(mounted(textViewRef), "xy", { initialSelectionStart: 1 });
             expect(viewText()).toBe("AXYB");
             expect(viewCursor()).toBe(3);
+        });
+
+        it("stays after the typed text when a handler replaces text before it", async () => {
+            await renderField(BUFFER_TEXT, "tail", shortcodes);
+            await userEvent.type(mounted(textViewRef), ":x:!", { initialSelectionStart: 0 });
+            expect(viewText()).toBe("✗!tail");
+            expect(viewCursor()).toBe(2);
         });
 
         it("keeps a selection and its direction when the app renders new text", async () => {
@@ -457,11 +569,28 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
         expect(entry.getPosition()).toBe(2);
     });
 
+    it("reports only the cursor positions the user and the restore leave", async () => {
+        const positions: number[] = [];
+        await render(
+            <GtkEntry
+                ref={entryRef}
+                text="ab"
+                onNotifyCursorPosition={(position) => {
+                    positions.push(position);
+                }}
+            />,
+        );
+        await userEvent.type(mounted(entryRef), "x");
+        positions.length = 0;
+        await userEvent.type(mounted(entryRef), "y", { shouldFocus: false });
+        expect(positions).toEqual([3, 2]);
+    });
+
     it("keeps a text view's cursor where the user left it when the handler ignores the change", async () => {
         await renderField(BUFFER_TEXT, "abc", null);
         await userEvent.type(mounted(textViewRef), "x", { initialSelectionStart: 1 });
         expect(viewText()).toBe("abc");
-        expect(viewCursor()).toBe(2);
+        expect(viewCursor()).toBe(1);
     });
 
     it("keeps a text buffer's undo history across a restore", async () => {
