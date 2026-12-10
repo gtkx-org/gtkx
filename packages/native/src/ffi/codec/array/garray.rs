@@ -3,8 +3,7 @@ use anyhow::bail;
 use super::super::prelude::*;
 use super::container::{ArrayContainer, ArrayRead, ElementOwnership, free_element_slot};
 use super::item::ItemCodec;
-use super::{ArrayCodec, dup_bytes_to_glib, transfer_items};
-use crate::ffi::codec::Codec;
+use super::{ArrayCodec, ArrayItems, ByteStrings, transfer_items};
 use crate::ffi::{StashData, StashStorage};
 
 fn element_count(len: usize, what: &str) -> anyhow::Result<u32> {
@@ -35,7 +34,7 @@ impl ArrayContainer for GArrayCodec {
         &self,
         codec: &ArrayCodec,
         _env: Env,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
         let element_free = codec.container_destroy(true)?;
         let inline_size = codec.inline_element_size();
@@ -57,10 +56,10 @@ impl ArrayContainer for GArrayCodec {
         }
 
         let element_size = element_count(element_size, "element size")?;
-        let reserved_size = element_count(array.len(), "length")?;
+        let reserved_size = element_count(items.len(), "length")?;
         let g_array = unsafe { glib::ffi::g_array_sized_new(0, 0, element_size, reserved_size) };
 
-        let mut acquired = match codec.append_items_to_garray(g_array, array) {
+        let mut acquired = match codec.append_items_to_garray(g_array, items) {
             Ok(acquired) => acquired,
             Err(err) => {
                 unsafe { glib::ffi::g_array_unref(g_array) };
@@ -161,8 +160,14 @@ impl ArrayCodec {
     fn append_items_to_garray(
         &self,
         g_array: *mut glib::ffi::GArray,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<Vec<ffi::PendingTransfer>> {
+        let array = match items {
+            ArrayItems::Strings(strings) => {
+                return self.append_strings_to_garray(g_array, &strings);
+            }
+            ArrayItems::Values(array) => array,
+        };
         if let Some(stride) = self.inline_element_size() {
             return self.append_inline_values_to_garray(g_array, stride, array);
         }
@@ -184,24 +189,31 @@ impl ArrayCodec {
             }
             ItemCodec::Pointer => self.append_handle_values_to_garray(g_array, array),
             ItemCodec::Bytes => {
-                let callee_owns_strings =
-                    matches!(&*self.item_codec, Codec::Bytes(s) if s.ownership.is_full());
-                if !callee_owns_strings {
-                    unsafe {
-                        glib::ffi::g_array_set_clear_func(g_array, Some(free_element_slot));
-                    }
-                }
-                let dups = dup_bytes_to_glib(array)?;
-                let acquired = if callee_owns_strings {
-                    dups.iter()
-                        .map(|&dup| ffi::PendingTransfer::new(dup, ffi::ReleaseKind::GFree))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                unsafe { Self::append_vals(g_array, dups.as_ptr().cast::<c_void>(), dups.len()) }?;
-                Ok(acquired)
+                self.append_strings_to_garray(g_array, &ByteStrings::from_items(array)?)
             }
         }
+    }
+
+    fn append_strings_to_garray(
+        &self,
+        g_array: *mut glib::ffi::GArray,
+        strings: &ByteStrings,
+    ) -> anyhow::Result<Vec<ffi::PendingTransfer>> {
+        let callee_owns_strings = self.dups_strings();
+        if !callee_owns_strings {
+            unsafe {
+                glib::ffi::g_array_set_clear_func(g_array, Some(free_element_slot));
+            }
+        }
+        let dups = strings.dup_to_glib();
+        let acquired = if callee_owns_strings {
+            dups.iter()
+                .map(|&dup| ffi::PendingTransfer::new(dup, ffi::ReleaseKind::GFree))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        unsafe { Self::append_vals(g_array, dups.as_ptr().cast::<c_void>(), dups.len()) }?;
+        Ok(acquired)
     }
 }

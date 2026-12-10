@@ -1,6 +1,7 @@
 import { type ExternalObject, type Handle, readField, readValueField, writeField, writeValueField } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { compileDescriptor } from "./scalar-plan.js";
+import { withTextScope } from "./text.js";
 
 /**
  * A field of a native struct at a fixed offset, bound once against the runtime conversion plan for its descriptor.
@@ -88,9 +89,9 @@ const compileField = (descriptor: Descriptor, access: FieldAccess): StridedField
     const compiled = plan.compiled;
 
     return {
-        read: (handle, offset) => plan.decode(access.read(compiled, handle, offset)),
+        read: (handle, offset) => withTextScope(() => plan.decode(access.read(compiled, handle, offset))),
         write: (handle, offset, value) => {
-            access.write(compiled, handle, offset, plan.encode(value));
+            withTextScope(() => access.write(compiled, handle, offset, plan.encode(value)));
         },
     };
 };

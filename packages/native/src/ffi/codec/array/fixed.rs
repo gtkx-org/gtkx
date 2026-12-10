@@ -1,7 +1,7 @@
 use super::super::prelude::*;
-use super::ArrayCodec;
 use super::container::{ArrayContainer, ArrayRead, BufferViewSupport};
 use super::null_terminated::NullTerminatedArrayEncoder;
+use super::{ArrayCodec, ArrayItems};
 
 #[derive(Debug, Clone)]
 pub(crate) struct FixedArrayCodec {
@@ -23,16 +23,16 @@ impl ArrayContainer for FixedArrayCodec {
         &self,
         codec: &ArrayCodec,
         env: Env,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
         let expected = self.fixed_size as usize;
         anyhow::ensure!(
-            array.len() == expected,
+            items.len() == expected,
             "Expected an array of exactly {expected} elements for a fixed-size array, got {}",
-            array.len()
+            items.len()
         );
 
-        codec.encode_items(env, &NullTerminatedArrayEncoder, array)
+        codec.encode_items(env, &NullTerminatedArrayEncoder, items)
     }
 
     fn decode<'e>(

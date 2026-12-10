@@ -608,6 +608,7 @@ impl ClosureData {
 
         let state_ptr = self.take_oneshot_state();
 
+        let _text = value::text::TextFrame::open();
         let scope = BorrowScope::open();
         let read = unsafe { self.read_args(&env, args) };
         let _lent = LentMemory(scope.close());

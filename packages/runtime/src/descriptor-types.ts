@@ -11,7 +11,10 @@ type ArrayDefaults = "elementOwnership" | "isBytes" | "isCallerAllocated" | "isZ
 /** @inline */
 type OptionalMetadata<T, Keys extends keyof T> = Omit<T, Keys> & Partial<Pick<T, Keys>>;
 /** @inline */
-type BytesDescriptor = OptionalMetadata<Extract<NativeDescriptor, { kind: "bytes" }>, "hasOwnedStorage">;
+type BytesDescriptor = Omit<
+    OptionalMetadata<Extract<NativeDescriptor, { kind: "bytes" }>, "hasOwnedStorage">,
+    "isText"
+>;
 /** @inline */
 type BufferDescriptor = Omit<OptionalMetadata<Extract<NativeDescriptor, { kind: "buffer" }>, "ownership">, "name"> & {
     /** The name of the pointer type, which only the runtime's own `opaquePointerT` makes. */

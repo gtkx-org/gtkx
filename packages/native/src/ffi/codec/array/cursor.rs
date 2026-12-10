@@ -1,8 +1,8 @@
 use anyhow::bail;
 
 use super::super::prelude::*;
-use super::ArrayCodec;
 use super::container::{ArrayContainer, ArrayRead};
+use super::{ArrayCodec, ArrayItems};
 use crate::ffi::codec::Codec;
 
 #[derive(Debug, Clone)]
@@ -58,7 +58,7 @@ impl ArrayContainer for CursorArrayCodec {
         &self,
         _codec: &ArrayCodec,
         _env: Env,
-        _array: &[Unknown<'_>],
+        _items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
         bail!("A cursor array is an output-only view into another argument's buffer")
     }

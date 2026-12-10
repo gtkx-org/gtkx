@@ -22,6 +22,8 @@ type NumericPlan = {
     decode: (value: unknown) => unknown;
 };
 
+/** The conversion of a value that crosses the boundary unchanged, which collections skip. */
+const identity = (value: unknown): unknown => value;
 const exactLimit = 2 ** 53;
 const float32Maximum = (2 - 2 ** -23) * 2 ** 127;
 const integerRanges = {
@@ -90,11 +92,7 @@ const numericPlan = (descriptor: NumericDescriptor): NumericPlan => {
         const abi: NativeDescriptor = isGtypeDescriptor(descriptor)
             ? { kind: "biguint64", isDirectWord: false, isType: true }
             : { kind, isDirectWord: false };
-        return {
-            abi,
-            encode: (value: unknown) => bigInteger(value, kind === "bigint64"),
-            decode: (value: unknown) => value,
-        };
+        return { abi, encode: (value: unknown) => bigInteger(value, kind === "bigint64"), decode: identity };
     }
     if (kind === "float32" || kind === "float64") {
         return {
@@ -108,10 +106,10 @@ const numericPlan = (descriptor: NumericDescriptor): NumericPlan => {
                 }
                 return value;
             },
-            decode: (value: unknown) => value,
+            decode: identity,
         };
     }
-    return { abi: descriptor, encode: (value: unknown) => integer(value, kind), decode: (value: unknown) => value };
+    return { abi: descriptor, encode: (value: unknown) => integer(value, kind), decode: identity };
 };
 
-export { numericPlan };
+export { identity, numericPlan };

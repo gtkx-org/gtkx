@@ -6,12 +6,22 @@ use napi_derive::napi;
 use super::prelude::*;
 use crate::ffi::codec::ArgumentRangeError;
 
+/// Copies `bytes` into a string that `g_free` releases, refusing bytes that hold a NUL.
 pub fn bytes_to_glib_full(bytes: &[u8]) -> anyhow::Result<*mut c_char> {
-    let bytes = CString::new(bytes)?;
-    Ok(unsafe { glib::ffi::g_strdup(bytes.as_ptr()) })
+    anyhow::ensure!(!bytes.contains(&0), "A string holds a NUL byte");
+    // SAFETY: `bytes` holds `bytes.len()` readable bytes.
+    Ok(unsafe { glib::ffi::g_strndup(bytes.as_ptr().cast(), bytes.len()) })
 }
 
 pub fn read_bytes(value: Unknown<'_>) -> anyhow::Result<Option<Vec<u8>>> {
+    with_bytes(value, |bytes| Ok(bytes.to_vec()))
+}
+
+/// Runs `read` on the bytes of the `Uint8Array` in `value`, or returns `None` for `null`.
+pub(crate) fn with_bytes<T>(
+    value: Unknown<'_>,
+    read: impl FnOnce(&[u8]) -> anyhow::Result<T>,
+) -> anyhow::Result<Option<T>> {
     if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
         return Ok(None);
     }
@@ -19,7 +29,13 @@ pub fn read_bytes(value: Unknown<'_>) -> anyhow::Result<Option<Vec<u8>>> {
     let view = value::TypedView::from_unknown(&env, value)?
         .ok_or_else(|| anyhow::anyhow!("Expected Uint8Array"))?;
     anyhow::ensure!(view.kind() == value::ViewKind::Uint8, "Expected Uint8Array");
-    Ok(Some(view.to_vec()))
+    if view.ptr().is_null() {
+        return read(&[]).map(Some);
+    }
+    // SAFETY: the view holds `byte_length` bytes, which stay in place while `read` runs, since no
+    // JavaScript runs before it returns.
+    read(unsafe { std::slice::from_raw_parts(view.ptr().cast::<u8>(), view.byte_length()) })
+        .map(Some)
 }
 
 /// What an integer argument counts in the string it measures.
@@ -175,9 +191,21 @@ pub struct BytesCodec {
     /// The arguments that hold the length of this string, which a call checks against it and a
     /// callback reads it to.
     pub lengths: Rc<[StringLength]>,
+    /// Whether the runtime decodes the bytes as text, so that they reach it through the text buffer.
+    pub is_text: bool,
 }
 
 impl BytesCodec {
+    /// Hands `bytes` to JavaScript, through the text buffer when they are text.
+    pub(crate) fn to_js<'e>(&self, env: &'e Env, bytes: &[u8]) -> Result<Unknown<'e>> {
+        if self.is_text {
+            value::text::to_js(env, bytes)
+        } else {
+            // SAFETY: `bytes` is a slice, so its pointer reaches `bytes.len()` readable bytes.
+            unsafe { value::js_byte_array(env, bytes.as_ptr(), bytes.len()) }
+        }
+    }
+
     /// The bytes of a string this codec encoded into `stash`, without its terminator.
     pub(crate) fn encoded_text(stash: &ffi::Stash) -> anyhow::Result<&[u8]> {
         let ptr = stash.as_ptr("string")?;
@@ -198,7 +226,10 @@ impl BytesCodec {
     ) -> anyhow::Result<Unknown<'e>> {
         self.decode_call_non_null(env, stash, "string", |str_ptr| {
             let text = str_ptr.cast::<u8>().cast_const();
-            let bytes = unsafe { value::js_byte_array(env, text, measure(text)?) };
+            let length = measure(text)?;
+            // SAFETY: `measure` reaches no further than the string's terminator or the length C
+            // passed it with.
+            let bytes = self.to_js(env, unsafe { std::slice::from_raw_parts(text, length) });
             if self.ownership.is_full() {
                 unsafe { glib::ffi::g_free(str_ptr) };
             }
@@ -213,14 +244,18 @@ impl Encoder for BytesCodec {
     }
 
     fn encode(&self, _env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
-        let Some(bytes) = read_bytes(value)? else {
-            return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
-        };
         if self.ownership.is_full() {
-            let glib_ptr = bytes_to_glib_full(&bytes)?.cast::<c_void>();
-            Ok(full_transfer_stash(glib_ptr, ffi::ReleaseKind::GFree))
+            let Some(glib_ptr) = with_bytes(value, bytes_to_glib_full)? else {
+                return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
+            };
+            Ok(full_transfer_stash(
+                glib_ptr.cast::<c_void>(),
+                ffi::ReleaseKind::GFree,
+            ))
         } else {
-            let cstring = CString::new(bytes)?;
+            let Some(cstring) = with_bytes(value, |bytes| Ok(CString::new(bytes)?))? else {
+                return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
+            };
             let ptr = cstring.as_ptr() as *mut c_void;
             Ok(ffi::Stash::Storage(ffi::StashStorage::new(
                 ptr,
@@ -262,7 +297,7 @@ impl Decoder for BytesCodec {
 
     read_value_non_null!(|self, env, ptr, transfer| {
         let source = unsafe { CStr::from_ptr(ptr.cast::<c_char>()) }.to_bytes();
-        let bytes = unsafe { value::js_byte_array(env, source.as_ptr(), source.len()) };
+        let bytes = self.to_js(env, source);
         if transfer.is_full() {
             unsafe { glib::ffi::g_free(ptr) };
         }
@@ -278,10 +313,9 @@ impl PtrWriter for BytesCodec {
         value: &std::result::Result<Unknown<'_>, ()>,
     ) {
         let ptr = match value {
-            Ok(unknown) => read_bytes(*unknown)
+            Ok(unknown) => with_bytes(*unknown, bytes_to_glib_full)
                 .ok()
                 .flatten()
-                .and_then(|s| bytes_to_glib_full(&s).ok())
                 .map_or(std::ptr::null_mut(), <*mut c_char>::cast::<c_void>),
             Err(()) => std::ptr::null_mut(),
         };
@@ -295,10 +329,8 @@ impl PtrWriter for BytesCodec {
         value: Unknown<'_>,
         init: SlotInit,
     ) -> anyhow::Result<Option<ffi::PendingTransfer>> {
-        let new_ptr = match read_bytes(value)? {
-            Some(bytes) => bytes_to_glib_full(&bytes)?.cast::<c_void>(),
-            None => std::ptr::null_mut(),
-        };
+        let new_ptr = with_bytes(value, bytes_to_glib_full)?
+            .map_or(std::ptr::null_mut(), <*mut c_char>::cast::<c_void>);
         let displaces =
             init.is_initialized() && (self.has_owned_storage || self.ownership.is_full());
         let old_ptr = if displaces {

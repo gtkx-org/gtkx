@@ -16,12 +16,13 @@ import { callLayout } from "./call-layout.js";
 import { functionResolver, typeResolver } from "./descriptor-lifecycle.js";
 import { foldedOutputLengthIndices } from "./folded-lengths.js";
 import { cairoPathConverter } from "./foreign-record.js";
-import { numericPlan } from "./numeric-plan.js";
+import { identity, numericPlan } from "./numeric-plan.js";
 import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
 import { callbackFailure } from "./callback-error.js";
 import { isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
 import { toHashTableEntries } from "./hash-table.js";
 import { LIB } from "./library.js";
+import { decodeText, encodeText } from "./text.js";
 import {
     compileOutputStorage,
     isScalarStorageDescriptor,
@@ -51,14 +52,12 @@ type CallbackShape = {
 };
 type EnumDescriptor = Extract<Descriptor, { kind: "enum" | "flags" }>;
 
-const identity: Conversion = (value) => value;
 const compilingDescriptors = new WeakSet<Descriptor>();
 const classHandles: Map<string, Map<string, ExternalObject<Handle>>> = new Map();
 const integerT: NativeDescriptor = { kind: "int32" };
 const unsignedT: NativeDescriptor = { kind: "uint32" };
 const typeT: NativeDescriptor = { kind: "biguint64", isDirectWord: false, isType: true };
 const pointerT: Descriptor = { kind: "struct", ownership: "borrowed" };
-const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const signalDefaultReturn: unique symbol = Symbol("signalDefaultReturn");
 
@@ -76,19 +75,18 @@ const defaultAbiReturn = (descriptor: NativeDescriptor): unknown => {
     return null;
 };
 
-const stringPlan = (descriptor: Extract<Descriptor, { kind: "string" }>): PlanDefinition => ({
-    abi: toAbi({ ...descriptor, kind: "bytes" }),
-    encode(value) {
-        if (value == null) {
-            return value;
-        }
-        if (typeof value !== "string" || value.includes("\0")) {
-            throw new TypeError("Expected a string without NUL bytes");
-        }
+const textValue = (value: unknown): string => {
+    if (typeof value !== "string" || value.includes("\0")) {
+        throw new TypeError("Expected a string without NUL bytes");
+    }
 
-        return encoder.encode(value);
-    },
-    decode: (value) => (value == null ? value : decoder.decode(value as Uint8Array)),
+    return value;
+};
+
+const stringPlan = (descriptor: Extract<Descriptor, { kind: "string" }>): PlanDefinition => ({
+    abi: { ...descriptor, kind: "bytes", hasOwnedStorage: descriptor.hasOwnedStorage ?? false, isText: true },
+    encode: (value) => (value == null ? value : encodeText(textValue(value))),
+    decode: (value) => (value == null ? value : decodeText(value as number | Uint8Array)),
 });
 
 const encodeByteArray: Conversion = (value) => {
@@ -241,9 +239,25 @@ const byteOutputLayouts: Set<Extract<Descriptor, { kind: "array" }>["arrayKind"]
 const hasByteTransport = (descriptor: Extract<Descriptor, { kind: "array" }>, item: NativeDescriptor): boolean =>
     descriptor.arrayKind === "gbytearray" || (item.kind === "uint8" && byteOutputLayouts.has(descriptor.arrayKind));
 
+/** Encodes a string array into one buffer that holds each string followed by a NUL, which native code splits. */
+const encodeTextArray: Conversion = (value) => {
+    if (value == null) {
+        return value;
+    }
+    const items: readonly unknown[] = Array.isArray(value) ? value : (value as readonly unknown[]).values().toArray();
+    for (const item of items) {
+        textValue(item);
+    }
+
+    return encodeText(items.length === 0 ? "" : `${items.join("\0")}\0`);
+};
+
 const arrayEncoder = (descriptor: Extract<Descriptor, { kind: "array" }>, encode: Conversion): Conversion => {
     if (descriptor.arrayKind === "gbytearray") {
         return encodeByteArray;
+    }
+    if (descriptor.itemDescriptor.kind === "string") {
+        return encodeTextArray;
     }
 
     const convert = mapCollection(encode);

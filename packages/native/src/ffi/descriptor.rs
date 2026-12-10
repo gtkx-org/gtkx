@@ -172,6 +172,9 @@ pub enum Descriptor {
         has_owned_storage: bool,
         /// The arguments that hold the length of the string, which a call checks against it.
         lengths: Option<Vec<StringLength>>,
+        /// The bytes are text the runtime decodes, so a result reaches it as an offset into the
+        /// buffer `init` returns rather than as a `Uint8Array`.
+        is_text: Option<bool>,
     },
     Object {
         ownership: Ownership,
@@ -383,11 +386,13 @@ impl Descriptor {
                 length,
                 has_owned_storage,
                 lengths,
+                is_text,
             } => Codec::Bytes(BytesCodec {
                 ownership,
                 length: byte_capacity(length)?,
                 has_owned_storage,
                 lengths: lengths.unwrap_or_default().into(),
+                is_text: is_text.unwrap_or(false),
             }),
             Self::Object {
                 ownership,

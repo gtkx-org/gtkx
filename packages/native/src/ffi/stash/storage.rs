@@ -198,10 +198,7 @@ pub fn build_list(ops: &ListOps, ptrs: &[*mut c_void]) -> *mut c_void {
 #[derive(Debug)]
 pub enum ListPayload {
     Handles(Vec<Handle>),
-    Strings {
-        strings: Vec<std::ffi::CString>,
-        items_duped: bool,
-    },
+    Strings { strings: Vec<u8>, items_duped: bool },
 }
 
 #[derive(Debug)]
@@ -238,7 +235,8 @@ pub enum StashData {
     I64Vec(Vec<i64>),
     F32Vec(Vec<f32>),
     F64Vec(Vec<f64>),
-    StringArray(Vec<std::ffi::CString>, Vec<*mut c_void>),
+    /// Strings packed into one block, each ending with a NUL, and the pointers a callee reads.
+    StringArray(Vec<u8>, Vec<*mut c_void>),
     ObjectArray(Vec<Handle>, Vec<*mut c_void>),
     NestedArray(Vec<super::Stash>, Vec<*mut c_void>),
     List(ListData),
