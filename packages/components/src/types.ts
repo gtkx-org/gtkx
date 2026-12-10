@@ -86,7 +86,10 @@ type ListRowProps = {
     accessibleDescription?: string | undefined;
     /** Whether activating the row emits the view's `activate` signal; rows are activatable by default. */
     isActivatable?: boolean | undefined;
-    /** Whether the row takes keyboard focus; rows are focusable by default. */
+    /**
+     * Whether the row takes keyboard focus. Rows are focusable by default, except the rows of a tree, whose expander
+     * takes the focus so that its keys expand and collapse the row.
+     */
     isFocusable?: boolean | undefined;
     /** Whether clicking or keying the row tries to select it; rows are selectable by default. */
     isSelectable?: boolean | undefined;
@@ -235,6 +238,17 @@ type RowPropsProps<T> = {
     rowProps?: ListRowPropsResolver<T> | null | undefined;
 };
 
+/** Cell recycling shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
+type RecyclingProps = {
+    /**
+     * Keeps a cell's content and its state with the GTK list item, so that a list item bound to another item renders
+     * its content again in place, without creating new widgets. State that belongs to the item must then live outside
+     * the cell. By default the content is keyed by its item's id, and a list item bound to another item mounts new
+     * content. In a {@link ColumnView} it applies to every column.
+     */
+    shouldRecycle?: boolean | undefined;
+};
+
 /** The flat-collection hint shared by {@link ListView} and {@link ColumnView}. */
 type FlatnessProps = {
     /**
@@ -349,6 +363,7 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     SourceProps<T, S, I> &
     FlatnessProps &
     RowPropsProps<T> &
+    RecyclingProps &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
         /** Columns to render, in order; each carries its own cell renderer. */
         columns: ColumnViewColumn<T>[];
@@ -399,7 +414,8 @@ type DropDownProps<T = unknown, S = unknown, I extends string = string> = DropDo
 /** The declarative collection props {@link GridView} adds on top of Gtk.GridView's own. */
 type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     SelectionProps<I> &
-    RowPropsProps<T> & {
+    RowPropsProps<T> &
+    RecyclingProps & {
         /** Items to render as cells; a grid is always flat, so `ListItem.children` is ignored. */
         items?: ListItem<T, I>[] | undefined;
         /** Renders the contents of one cell. */
@@ -421,7 +437,8 @@ type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
     ExpansionProps<I> &
     SourceProps<T, S, I> &
     FlatnessProps &
-    RowPropsProps<T> & {
+    RowPropsProps<T> &
+    RecyclingProps & {
         /** Renders the contents of one row. */
         renderItem: ListItemRenderer<T>;
     };
@@ -515,6 +532,7 @@ type TypedStatefulActionProps<S extends string> = StatefulActionBaseProps & {
 export {
     type ItemSizeProps,
     type RowPropsProps,
+    type RecyclingProps,
     type FlatnessProps,
     type ItemsSourceProps,
     type SectionsSourceProps,

@@ -16,7 +16,9 @@ import {
 import type { HeaderFactoryRenderArgs, ItemFactoryOptions, ItemFactoryRenderArgs } from "./types.js";
 import { type ItemObject, ItemObjectClass, sectionOf, subscribeItemValues } from "./list-model.js";
 
-type CellHost = Gtk.ListItem | Gtk.ListHeader;
+type CellHost = Gtk.ListItem | Gtk.ListHeader | Gtk.ColumnViewRow;
+
+type PositionedHost = Gtk.ListItem | Gtk.ColumnViewRow;
 
 type BoundItem = {
     object: GObject.Object;
@@ -32,6 +34,7 @@ type CellRecord<H extends CellHost> = {
     itemKey: string;
     version: number;
     positionHandler: SignalHandlerId | null;
+    expandedHandler: SignalHandlerId | null;
 };
 
 type CellHandlers = {
@@ -41,18 +44,24 @@ type CellHandlers = {
     onTeardown: (object: GObject.Object) => void;
 };
 
-type CellStore<H extends CellHost> = {
+/** Work on a store's hosts: `setup` once for each new host, `prepare` then and on each bind. */
+type CellStoreOptions<H extends CellHost> = {
+    setup?: ((host: H) => void) | undefined;
+    prepare?: ((host: H) => void) | undefined;
+};
+
+type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     handlers: CellHandlers;
     records: Map<H, CellRecord<H>>;
-    snapshot: CellRecord<H>[] | null;
+    version: number;
     listeners: Set<() => void>;
     outlets: number;
+    closeValues: (() => void) | null;
     serial: number;
     hasCheckedOutlet: boolean;
     isHost: (object: GObject.Object) => object is H;
-    prepare: ((host: H) => void) | undefined;
     subscribe: (listener: () => void) => () => void;
-    getSnapshot: () => CellRecord<H>[];
+    getSnapshot: () => number;
 };
 
 type CellRender<H extends CellHost> = (record: CellRecord<H>, bound: BoundItem) => ReactNode;
@@ -82,7 +91,7 @@ const isListHeader = (object: GObject.Object): object is Gtk.ListHeader => objec
 const unwrap = (object: GObject.Object): unknown => (object instanceof ItemObjectClass ? object.value : object);
 
 function changed<H extends CellHost>(store: CellStore<H>): void {
-    store.snapshot = null;
+    store.version += 1;
 
     for (const listener of store.listeners) {
         listener();
@@ -112,6 +121,7 @@ function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
 }
 
 function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
+    store.setup?.(host);
     store.prepare?.(host);
     store.serial += 1;
     store.records.set(host, {
@@ -122,9 +132,17 @@ function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
         itemKey: "",
         version: 0,
         positionHandler: null,
+        expandedHandler: null,
     });
     checkOutlet(store);
     changed(store);
+}
+
+function releaseRow(record: CellRecord<CellHost>): void {
+    if (record.expandedHandler !== null) {
+        record.bound?.row?.disconnect(record.expandedHandler);
+        record.expandedHandler = null;
+    }
 }
 
 function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
@@ -133,6 +151,8 @@ function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>
     if (item === null) {
         return;
     }
+
+    releaseRow(record);
 
     const row = item instanceof Gtk.TreeListRow ? item : null;
     const object = row?.getItem() ?? item;
@@ -151,12 +171,14 @@ function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>
 }
 
 function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    releaseRow(record);
     record.bound = null;
     touch(store, record);
 }
 
 function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     store.records.delete(record.host);
+    releaseRow(record);
 
     if (record.positionHandler !== null) {
         record.host.disconnect(record.positionHandler);
@@ -198,28 +220,63 @@ function refreshValues<H extends CellHost>(store: CellStore<H>, objects: Readonl
 
 function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
     store.outlets += 1;
-    const unsubscribe = subscribeItemValues((objects) => {
+    store.closeValues ??= subscribeItemValues((objects) => {
         refreshValues(store, objects);
     });
 
     return () => {
         store.outlets -= 1;
-        unsubscribe();
+
+        if (store.outlets === 0) {
+            store.closeValues?.();
+            store.closeValues = null;
+        }
     };
 }
 
-/** Subscribes the cell to its list item's position, so that a cell whose render reads the position follows it. */
-function trackPosition(store: CellStore<Gtk.ListItem>, record: CellRecord<Gtk.ListItem>): void {
+/** Subscribes the cell to its host's position, so that a cell whose render reads the position follows it. */
+function trackPosition<H extends PositionedHost>(store: CellStore<H>, record: CellRecord<H>): void {
     record.positionHandler ??= record.host.connect("notify::position", () => {
+        touch(store, record);
+    });
+}
+
+/** Renders the cells that read their position again, for positions that change without their hosts moving. */
+function refreshPositions<H extends PositionedHost>(store: CellStore<H>): void {
+    for (const record of store.records.values()) {
+        if (record.positionHandler !== null) {
+            touch(store, record);
+        }
+    }
+}
+
+/**
+ * Subscribes the cell to the expansion of its bound tree row until the host is bound to another item: the cell
+ * renders again, and `onToggle` runs first, each time the row expands or collapses.
+ */
+function trackExpanded<H extends CellHost>(
+    store: CellStore<H>,
+    record: CellRecord<H>,
+    onToggle?: (row: Gtk.TreeListRow) => void,
+): void {
+    const row = record.bound?.row ?? null;
+
+    if (row === null || record.expandedHandler !== null) {
+        return;
+    }
+
+    record.expandedHandler = row.connect("notify::expanded", () => {
+        onToggle?.(row);
         touch(store, record);
     });
 }
 
 function createCellStore<H extends CellHost>(
     isHost: (object: GObject.Object) => object is H,
-    prepare?: (host: H) => void,
+    options?: CellStoreOptions<H>,
 ): CellStore<H> {
     const store: CellStore<H> = {
+        ...options,
         handlers: {
             onSetup: (object) => {
                 if (isHost(object)) {
@@ -237,13 +294,13 @@ function createCellStore<H extends CellHost>(
             },
         },
         records: new Map(),
-        snapshot: null,
+        version: 0,
         listeners: new Set(),
         outlets: 0,
+        closeValues: null,
         serial: 0,
         hasCheckedOutlet: false,
         isHost,
-        prepare,
         subscribe: (listener) => {
             store.listeners.add(listener);
 
@@ -251,33 +308,31 @@ function createCellStore<H extends CellHost>(
                 store.listeners.delete(listener);
             };
         },
-        getSnapshot: () => {
-            store.snapshot ??= store.records.values().toArray();
-
-            return store.snapshot;
-        },
+        getSnapshot: () => store.version,
     };
 
     return store;
 }
 
 /**
- * Reads the store's cells. GTK can set cells up while React commits the component that renders them, before the store
- * subscription React makes after the commit, so a layout effect renders the cells again before GTK paints.
+ * Reads the store's cells. The store's version is the snapshot, so that React compares a number after each of the
+ * many changes a frame of binds makes, and lists the cells only when it renders. GTK can set cells up while React
+ * commits the component that renders them, before the store subscription React makes after the commit, so a layout
+ * effect renders the cells again before GTK paints.
  */
 function useCellRecords<H extends CellHost>(store: CellStore<H>): CellRecord<H>[] {
-    const records = useSyncExternalStore(store.subscribe, store.getSnapshot);
+    const version = useSyncExternalStore(store.subscribe, store.getSnapshot);
     const [, renderAgain] = useReducer(nextVersion, 0);
 
     useLayoutEffect(() => {
-        if (store.getSnapshot() !== records) {
+        if (store.getSnapshot() !== version) {
             renderAgain();
         }
     });
 
     useLayoutEffect(() => openOutlet(store), [store]);
 
-    return records;
+    return store.records.values().toArray();
 }
 
 /**
@@ -301,8 +356,11 @@ function ItemCells<H extends CellHost>({ store, render, shouldRecycle }: ItemCel
     ));
 }
 
-function createCellFactory<H extends CellHost>(isHost: (object: GObject.Object) => object is H): CellFactory<H> {
-    const store = createCellStore(isHost);
+function createCellFactory<H extends CellHost>(
+    isHost: (object: GObject.Object) => object is H,
+    options?: CellStoreOptions<H>,
+): CellFactory<H> {
+    const store = createCellStore(isHost, options);
     const factory = new Gtk.SignalListItemFactory();
     factory.connect("setup", store.handlers.onSetup);
     factory.connect("bind", store.handlers.onBind);
@@ -415,13 +473,18 @@ function useHeaderFactory<T, S = undefined>(
 }
 
 export {
+    createCellFactory,
     createCellStore,
     isListItem,
     ItemCells,
+    refreshPositions,
+    trackExpanded,
     trackPosition,
+    useCellRecords,
     useHeaderFactory,
     useItemFactory,
     type BoundItem,
     type CellRecord,
     type CellStore,
+    type CellStoreOptions,
 };

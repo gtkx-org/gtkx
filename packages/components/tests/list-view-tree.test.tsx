@@ -1,8 +1,8 @@
-import type { ExpanderDescriptions, ListItem, ListItemRenderArgs } from "@gtkx/components";
+import type { ExpanderDescriptions, ListItem, ListItemRenderArgs, ListRowProps } from "@gtkx/components";
 import type { ReactNode } from "react";
 import { ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -15,6 +15,11 @@ import { getSelectionModel, getTreeRow } from "./helpers/selection-model.js";
 import { treeBranch, treeLeaf } from "./helpers/trees.js";
 
 const DESCRIPTIONS: ExpanderDescriptions = { expand: "Expand", collapse: "Collapse" };
+
+const threads: ListItem<string>[] = [
+    { id: "a", value: "Alpha", children: [{ id: "a1", value: "Alpha reply" }] },
+    { id: "b", value: "Beta", children: [{ id: "b1", value: "Beta reply" }] },
+];
 const parentWithChildren = parent([treeLeaf("Child 1"), treeLeaf("Child 2")]);
 const parentWithChild = parent([treeLeaf("Child")]);
 
@@ -338,5 +343,38 @@ describe("ListView tree expander accessibility", () => {
         expect(expanderNamed("Parent")).toHaveAccessibleDescription("Collapse");
         await rerender(drawA11yTree(["parent"], undefined));
         expectNoDescription(["Parent", "Quiet", "child", "leaf"]);
+    });
+});
+
+function Threads({ rowProps }: { rowProps?: (() => ListRowProps) | undefined }): ReactNode {
+    const [expandedIds, setExpandedIds] = useState<string[]>([]);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkButton label="Before" />
+            <ListView<string>
+                items={threads}
+                expandedIds={expandedIds}
+                onExpandedChange={setExpandedIds}
+                rowProps={rowProps}
+                renderItem={({ item }) => <GtkLabel label={item} />}
+            />
+        </GtkBox>
+    );
+}
+
+describe("ListView tree keyboard", () => {
+    it.each([
+        ["by default", undefined],
+        ["when rows get rowProps", () => ({ accessibleDescription: "Thread" })],
+        ["when rows are not focusable", () => ({ isFocusable: false })],
+    ])("expands a thread with + %s", async (_name, rowProps) => {
+        await render(<Threads rowProps={rowProps} />);
+        const before = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Before" });
+        before.grabFocus();
+        await userEvent.tab(before);
+        await userEvent.keyboard("+");
+
+        expect(await screen.findByText("Alpha reply")).toBeVisible();
     });
 });

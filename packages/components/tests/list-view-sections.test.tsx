@@ -275,6 +275,35 @@ describe("ListView sections", () => {
         await expectRowTexts(ref, ["H:One", "Solo 1", "H:Two", "Solo 2", "Parent 2"]);
     });
 
+    it("renders a header again when its section's value changes, and not for a new section around the same value", async () => {
+        const ref = createRef<Gtk.ListView>();
+        const headers: string[] = [];
+        const renderCountedHeader = ({ section }: { section: string }): ReactNode => {
+            headers.push(section);
+
+            return <GtkLabel>{`H:${section}`}</GtkLabel>;
+        };
+        const draw = (groups: ListSection<string, Named>[]): ReactNode => (
+            <ScrollWrapper minContentHeight={500}>
+                <ListView<Named, string>
+                    ref={ref}
+                    sections={groups}
+                    renderItem={renderItem}
+                    renderHeader={renderCountedHeader}
+                />
+            </ScrollWrapper>
+        );
+        const { rerender } = await render(draw(sections));
+        await expectRowTexts(ref, collapsedRows);
+        headers.length = 0;
+
+        await rerender(draw(sections.map((section) => ({ ...section }))));
+        await rerender(draw([{ ...firstSection, value: "Uno" }, secondSection]));
+
+        await expectRowTexts(ref, collapsedRows.with(0, "H:Uno"));
+        expect(headers).toEqual(["Uno"]);
+    });
+
     it("selects the row named by selectedIds once a section arrives", async () => {
         const from = { groups: firstSectionOnly, expandedIds: ["p1"], selectedIds: ["x2"] };
         const { ref, to } = await renderFixture(from);

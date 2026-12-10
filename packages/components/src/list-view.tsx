@@ -1,9 +1,9 @@
 import type * as Gtk from "@gtkx/gi/gtk";
 import type { ReactNode } from "react";
-import { GtkListView, GtkSignalListItemFactory } from "@gtkx/jsx/gtk";
+import { GtkListView } from "@gtkx/jsx/gtk";
 import { omit } from "@gtkx/utils";
 import type { ListViewProps } from "./types.js";
-import { ItemPortals, useItemCells, useSectionHeader } from "./internal/cells.js";
+import { useCollectionCells, useCollectionHeaders } from "./internal/collection-cells.js";
 import { showFirstHeader } from "./internal/first-header.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
@@ -21,6 +21,7 @@ const LIST_VIEW_PROPS = [
     "expandedIds",
     "onExpandedChange",
     "expanderDescriptions",
+    "shouldRecycle",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -38,36 +39,39 @@ type ListViewComponent = <T = unknown, S = unknown, I extends string = string>(
 const ListView: ListViewComponent = ListViewImpl as ListViewComponent;
 
 function ListViewImpl(props: ListViewProps): ReactNode {
-    const { renderItem, renderHeader, rowProps, expandedIds, expanderDescriptions, ref } = props;
-    const { estimatedItemHeight, estimatedItemWidth } = props;
+    const { renderItem, renderHeader, rowProps, expanderDescriptions, shouldRecycle, ref } = props;
+    const width = props.estimatedItemWidth ?? -1;
+    const height = props.estimatedItemHeight ?? -1;
     const rest = omit(props, LIST_VIEW_PROPS);
-    const size = { width: estimatedItemWidth ?? -1, height: estimatedItemHeight ?? -1 };
     const [, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
     const { collection, selection } = useCollection({
         ...props,
         onSectionsFilled: () => showFirstHeader(viewRef.current),
     });
-    const itemCells = useItemCells(size);
-    const header = useSectionHeader(renderHeader, collection, size);
+    const [factory, cells] = useCollectionCells({
+        state: collection.state,
+        render: renderItem,
+        hasExpander: true,
+        expanderDescriptions,
+        width,
+        height,
+        shouldRecycle,
+        isRow: true,
+        rowProps,
+    });
+    const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width, height });
 
     return (
         <>
             <GtkListView
                 ref={refCallback}
                 model={selection}
-                factory={<GtkSignalListItemFactory {...itemCells.handlers} />}
-                {...header.factoryProps}
+                factory={factory}
+                headerFactory={renderHeader == null ? null : headerFactory}
                 {...rest}
             />
-            <ItemPortals
-                registry={itemCells}
-                render={renderItem}
-                rowProps={rowProps}
-                collection={collection}
-                expandedIds={expandedIds}
-                expanderDescriptions={expanderDescriptions}
-            />
-            {header.portals}
+            {cells}
+            {headers}
         </>
     );
 }

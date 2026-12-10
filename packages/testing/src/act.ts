@@ -1,4 +1,5 @@
 import { act as reactAct } from "react";
+import { scheduleNextFrames } from "./frame-sync.js";
 
 declare global {
     var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -126,10 +127,12 @@ function withGlobalActEnvironment(actImplementation: ActImplementation): ActImpl
     };
 }
 
+/** Runs a callback in act, then waits in act for the frame that lays out what it committed. */
 const runInAct = async (callback: () => unknown): Promise<void> => {
     await act(async () => {
         await callback();
     });
+    await act(scheduleNextFrames);
 };
 
 export { act, getIsReactActEnvironment, isUncaughtError, runWithActEnvironment, runInAct, setIsReactActEnvironment };

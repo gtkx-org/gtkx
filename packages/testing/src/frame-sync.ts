@@ -1,4 +1,4 @@
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import * as GLib from "@gtkx/gi/glib";
 import { once } from "@gtkx/utils";
 import { cancelTimeout, scheduleTimeout } from "./timers.js";
@@ -40,6 +40,18 @@ const scheduleNextFrame = (widget: Gtk.Widget): Promise<void> =>
         runUntilReady(widget, () => true, CLOCK_STALL_FALLBACK_MS, finish);
     });
 
+/**
+ * Resolves after the next frame of every mapped window, in which GTK lays out what changed before it, such as the
+ * rows a list view binds after its model changed.
+ */
+const scheduleNextFrames = async (): Promise<void> => {
+    await Promise.all(
+        Gtk.Window.listToplevels()
+            .filter((window) => window.getMapped())
+            .map(scheduleNextFrame),
+    );
+};
+
 const scheduleWhenWindowReady = (
     window: Gtk.Window | null,
     isReady: (window: Gtk.Window) => boolean,
@@ -57,4 +69,4 @@ const scheduleWhenWindowReady = (
     runUntilReady(window, () => isReady(window), timeout, finish);
 };
 
-export { scheduleNextFrame, scheduleWhenWindowReady };
+export { scheduleNextFrame, scheduleNextFrames, scheduleWhenWindowReady };
