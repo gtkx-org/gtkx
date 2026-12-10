@@ -10,6 +10,7 @@
         "packages/e2e/gtkx.controlled-restore.config.ts",
         "packages/e2e/gtkx.setting-write-errors.config.ts",
         "packages/e2e/gtkx.style-manager-element-errors.config.ts",
+        "packages/components/gtkx.controlled-restore.config.ts",
         "packages/components/gtkx.toast-show-errors.config.ts",
         "examples/hello-world/gtkx.untouched-environment.config.ts",
         "packages/e2e/gtkx.behaviors-module.config.ts",

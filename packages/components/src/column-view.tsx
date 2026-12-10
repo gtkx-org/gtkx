@@ -11,6 +11,7 @@ import { useControlledSync } from "./internal/controlled-sync.js";
 import { useCollection } from "./internal/use-collection.js";
 import { showFirstHeader } from "./internal/first-header.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
+import { useStickToEnd } from "./use-stick-to-end.js";
 
 type SortTarget = { view: Gtk.ColumnView; column: Gtk.ColumnViewColumn | null };
 type SortRequest = Pick<SortProps, "sortColumn" | "sortOrder">;
@@ -37,12 +38,15 @@ const COLUMN_VIEW_PROPS = [
     "rowProps",
     "columns",
     "selectedIds",
+    "defaultSelectedIds",
     "onSelectionChanged",
     "selectionMode",
     "expandedIds",
+    "defaultExpandedIds",
     "onExpandedChange",
     "expanderDescriptions",
     "shouldRecycle",
+    "stickToEnd",
     "sortColumn",
     "sortOrder",
     "onSortChanged",
@@ -220,6 +224,7 @@ function ColumnViewImpl(props: ColumnViewProps): ReactNode {
         hasExpander: expanderIndex !== -1,
     });
     useColumnSorting(view, { sortColumn, sortOrder, onSortChanged }, columnList);
+    useStickToEnd(props.stickToEnd === true ? view : null);
 
     return (
         <>

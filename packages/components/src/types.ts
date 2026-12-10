@@ -249,6 +249,16 @@ type RecyclingProps = {
     shouldRecycle?: boolean | undefined;
 };
 
+/** Following the end of the items, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
+type StickToEndProps = {
+    /**
+     * Keeps the view at its end while items arrive, as a chat or a log does, through {@link useStickToEnd}: the view
+     * starts at its end, stops following once the user scrolls away from it, and follows again when the user scrolls
+     * back to it. The view must sit in a `GtkScrolledWindow`.
+     */
+    stickToEnd?: boolean | undefined;
+};
+
 /** The flat-collection hint shared by {@link ListView} and {@link ColumnView}. */
 type FlatnessProps = {
     /**
@@ -259,13 +269,20 @@ type FlatnessProps = {
     isFlat?: boolean | undefined;
 };
 
-/** Controlled selection shared by the multi-item collection views. */
+/** Selection shared by the multi-item collection views. */
 type SelectionProps<I extends string = string> = {
     /**
-     * Ids of the items to keep selected; omitting it keeps nothing selected, and `onSelectionChanged` is how a
-     * user's selection is adopted into it.
+     * Ids of the items to keep selected, and `onSelectionChanged` is how a user's selection is adopted into it.
+     * Omitting it keeps nothing selected, unless `defaultSelectedIds` is given or `future.v3ControlledRestore` is set:
+     * then the selection is left to the user.
      */
     selectedIds?: I[] | null | undefined;
+    /**
+     * Ids of the items selected when the view mounts, with the selection left to the user afterwards, with or without
+     * `future.v3ControlledRestore`. Later changes to it are ignored, and a new `key` starts over. `selectedIds` takes
+     * precedence when both are given.
+     */
+    defaultSelectedIds?: I[] | undefined;
     /**
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
      * `selectedIds` names is not in the collection. A `selectedIds` change is not reported back, and an empty
@@ -288,13 +305,20 @@ type ExpanderDescriptions = {
     collapse: string;
 };
 
-/** Controlled expansion for the views that turn nested `ListItem.children` into a tree. */
+/** Expansion for the views that turn nested `ListItem.children` into a tree. */
 type ExpansionProps<I extends string = string> = {
     /**
-     * Ids of the items to keep expanded; omitting it keeps every row collapsed, and `onExpandedChange` is how a
-     * user's expansion is adopted into it.
+     * Ids of the items to keep expanded, and `onExpandedChange` is how a user's expansion is adopted into it. Omitting
+     * it keeps every row collapsed, unless `defaultExpandedIds` is given or `future.v3ControlledRestore` is set: then
+     * the expansion is left to the user.
      */
     expandedIds?: I[] | null | undefined;
+    /**
+     * Ids of the items expanded when the view mounts, with the expansion left to the user afterwards, with or without
+     * `future.v3ControlledRestore`. Later changes to it are ignored, and a new `key` starts over. `expandedIds` takes
+     * precedence when both are given.
+     */
+    defaultExpandedIds?: I[] | undefined;
     /**
      * Called with one id per expanded row, in visible order, when the user or the widget changes expansion, or
      * when a row `expandedIds` names cannot expand; an `expandedIds` change is not reported back.
@@ -364,6 +388,7 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     FlatnessProps &
     RowPropsProps<T> &
     RecyclingProps &
+    StickToEndProps &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
         /** Columns to render, in order; each carries its own cell renderer. */
         columns: ColumnViewColumn<T>[];
@@ -415,7 +440,8 @@ type DropDownProps<T = unknown, S = unknown, I extends string = string> = DropDo
 type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     SelectionProps<I> &
     RowPropsProps<T> &
-    RecyclingProps & {
+    RecyclingProps &
+    StickToEndProps & {
         /** Items to render as cells; a grid is always flat, so `ListItem.children` is ignored. */
         items?: ListItem<T, I>[] | undefined;
         /** Renders the contents of one cell. */
@@ -438,7 +464,8 @@ type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
     SourceProps<T, S, I> &
     FlatnessProps &
     RowPropsProps<T> &
-    RecyclingProps & {
+    RecyclingProps &
+    StickToEndProps & {
         /** Renders the contents of one row. */
         renderItem: ListItemRenderer<T>;
     };
@@ -533,6 +560,7 @@ export {
     type ItemSizeProps,
     type RowPropsProps,
     type RecyclingProps,
+    type StickToEndProps,
     type FlatnessProps,
     type ItemsSourceProps,
     type SectionsSourceProps,
