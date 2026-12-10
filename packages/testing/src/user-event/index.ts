@@ -82,17 +82,31 @@ type UserEvent = {
     hover: (widget: Gtk.Accessible) => Promise<void>;
     /** Emits a motion `leave` on the widget, adding a motion controller when it has none. */
     unhover: (widget: Gtk.Accessible) => Promise<void>;
-    /** Emits `angle-changed` on the rotate gestures of the widget or its nearest ancestor that has one. */
+    /**
+     * Emits `begin`, then `update` and `angle-changed`, then `end` on the rotate gestures of the widget or its nearest
+     * ancestor that has one.
+     */
     rotate: (widget: Gtk.Accessible, angle: number, deltaAngle?: number) => Promise<void>;
-    /** Emits `scale-changed` on the zoom gestures of the widget or its nearest ancestor that has one. */
+    /**
+     * Emits `begin`, then `update` and `scale-changed`, then `end` on the zoom gestures of the widget or its nearest
+     * ancestor that has one.
+     */
     zoom: (widget: Gtk.Accessible, scale: number) => Promise<void>;
-    /** Emits `swipe` with the given velocity on the swipe gestures of the widget or its nearest ancestor that has one. */
+    /**
+     * Presses the pointer at the widget's center, moves it as far as the velocity carries it in 100 ms, and releases
+     * it. Swipe gestures report the given velocity at the release. Rejects when neither the widget nor an ancestor
+     * has a swipe gesture.
+     */
     swipe: (widget: Gtk.Accessible, velocityX: number, velocityY: number) => Promise<void>;
-    /** Emits `pressed` at the given point on the long-press gestures of the widget or its nearest ancestor that has one. */
+    /**
+     * Presses the pointer at the given point, holds it until long-press gestures emit `pressed` there, and releases
+     * it. Rejects when neither the widget nor an ancestor has a long-press gesture.
+     */
     longPress: (widget: Gtk.Accessible, x?: number, y?: number) => Promise<void>;
     /**
-     * Runs a begin, update, and end sequence on the drag gestures of the widget or its nearest ancestor that has one,
-     * ending at the given offset.
+     * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so
+     * drag gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
+     * pressed button run. Rejects when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /** Emits `drop` with the given content on the drop targets of the widget or its nearest ancestor that has one. */
@@ -152,7 +166,7 @@ type UserEvent = {
     /**
      * Applies a pointer token, such as `[MouseLeft]` or `[MouseRight>]`, while preserving held-button state. It takes
      * Testing Library's [button tokens](https://testing-library.com/docs/user-event/pointer). `[MouseLeft]` clicks the
-     * widget as `click` does, and `[MouseRight]` and `[MouseMiddle]` press and release the other buttons for the click
+     * widget as `click` does, and `[MouseRight]` and `[MouseMiddle]` press and release the other buttons for the
      * gestures on the widget and its ancestors that listen for them, so `pointer(cell, "[MouseRight]")` opens a
      * context menu that a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` shows. A trailing `>` only presses a
      * button, as in `[MouseRight>]`, and a leading `/` releases it.
@@ -209,6 +223,12 @@ const defaultState = createInitialState();
  * holds, without sending release events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
  * the target; when the target or an ancestor has `canTarget` off, they reject naming the nearest ancestor a pointer
  * would land on.
+ *
+ * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
+ * reaches the click, drag, long-press and swipe gestures an app added to the target and its ancestors in GTK's order:
+ * capture-phase gestures from the window down, then target-phase and bubble-phase gestures up to the window. Each
+ * gesture emits `begin` when the press reaches it and `end` when the release does. Once a gesture claims the sequence
+ * with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied as GTK does.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),

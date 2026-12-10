@@ -1,8 +1,8 @@
-import type { ClickSite } from "./click.js";
+import type { PointerSequence } from "./pointer-sequence.js";
 
 type UserEventState = {
     modifierState: number;
-    heldButtons: Map<number, ClickSite[]>;
+    heldButtons: Map<number, PointerSequence>;
 };
 
 const createInitialState = (): UserEventState => ({ modifierState: 0, heldButtons: new Map() });
