@@ -5,7 +5,7 @@ import { createMcpServer } from "@gtkx/mcp/server";
 import { runCommand } from "citty";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -59,7 +59,7 @@ const withSession = async (
     let output: string;
     try {
         await Promise.race([
-            expect.poll(() => existsSync(readyPath)).toBe(true),
+            expect.poll(() => statSync(readyPath, { throwIfNoEntry: false })?.size ?? 0).toBeGreaterThan(0),
             running.then(() => {
                 throw new Error("Session ended before loading the application");
             }),
