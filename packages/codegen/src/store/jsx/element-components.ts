@@ -2,9 +2,11 @@ import type { ModuleExport } from "@gtkx/config/elements";
 import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
 import type { Library } from "../../gir/library.js";
 import type { GirNamespace } from "../../gir/namespace.js";
+import type { DocLinks } from "../../writer/gtk-doc.js";
 import type { ImportsBuilder } from "../../writer/imports.js";
 import type { LazyElementSpec } from "./element-prop-types.js";
 import { externalPackageFor } from "../../gir/external-namespaces.js";
+import { docLinksFor } from "../gi/doc-links.js";
 import { getDoc } from "../gi/doc-spec.js";
 import { factoryElementPropTypeFor } from "./element-prop-imports.js";
 import { isMountableElement } from "./generated-elements.js";
@@ -56,7 +58,7 @@ const generateElementComponentsSection = (
         components: options.components,
     });
 
-    collectLazyElementExports(collector, lazyElements);
+    collectLazyElementExports(collector, lazyElements, docLinksFor(library, targetNamespace));
 
     const source = collector.exportLines.join("\n\n");
 
@@ -93,13 +95,17 @@ const collectCandidateExports = (collector: ExportCollector, options: CandidateE
     }
 };
 
-const collectLazyElementExports = (collector: ExportCollector, lazyElements: LazyElementSpec[]): void => {
+const collectLazyElementExports = (
+    collector: ExportCollector,
+    lazyElements: LazyElementSpec[],
+    links: DocLinks,
+): void => {
     for (const spec of lazyElements) {
         collector.imports.addNamed("@gtkx/react/internal", "createElementComponent", false);
         collector.imports.addNamed("react", "ReactNode", true);
 
         const classRef = lazyClassRef(collector, spec);
-        collector.exportLines.push(renderLazyElementExport(spec, classRef));
+        collector.exportLines.push(renderLazyElementExport(spec, classRef, links));
         collector.exportedNames.add(spec.element);
     }
 };
@@ -112,8 +118,8 @@ const lazyClassRef = (collector: ExportCollector, spec: LazyElementSpec): string
     return `${alias}.${sanitizeTypeIdentifier(spec.className)}`;
 };
 
-const renderLazyElementExport = (spec: LazyElementSpec, classRef: string): string => {
-    const doc = getDoc(spec);
+const renderLazyElementExport = (spec: LazyElementSpec, classRef: string, links: DocLinks): string => {
+    const doc = getDoc(links, spec);
     const args = [sourceStringLiteral(spec.element), classRef];
 
     const factory = `/* @__PURE__ */ createElementComponent(${args.join(", ")})`;
@@ -143,7 +149,7 @@ const renderCandidateExport = (
     const specifier = externalPackageFor(namespace.name) ?? `@gtkx/gi/${namespace.name.toLowerCase()}`;
     imports.addNamespace(specifier, alias, false);
     const classRef = `${alias}.${sanitizeTypeIdentifier(klass.name)}`;
-    const doc = getDoc(klass);
+    const doc = getDoc(docLinksFor(library, namespace), klass);
 
     const propsType = `${glibName}Props`;
 

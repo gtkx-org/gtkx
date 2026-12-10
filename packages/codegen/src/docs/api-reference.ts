@@ -15,6 +15,7 @@ import { Library } from "../gir/library.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { dedupeCallables } from "../store/gi/callables.js";
 import { isEmittableConstant } from "../store/gi/constant.js";
+import { docLinksFor } from "../store/gi/doc-links.js";
 import { isEmittableNamespaceFunction, namespaceFunctionExportName } from "../store/gi/function.js";
 import { setAcceptedChildTypes } from "../store/jsx/accepted-child-types.js";
 import { type ElementProps, setElementProps } from "../store/jsx/element-prop-imports.js";
@@ -623,7 +624,7 @@ class ApiReference {
             namespace: entry.namespace.name,
             name: entry.name,
             kind: entry.kind,
-            summary: firstSentence(entry.doc),
+            summary: firstSentence(docLinksFor(this.library, entry.namespace), entry.doc),
         };
     }
 
@@ -642,7 +643,7 @@ class ApiReference {
         }
 
         if (isOverrideEntry(entry)) {
-            return renderOverridePage(entry);
+            return renderOverridePage(entry, this.library);
         }
 
         return renderSymbolPage(entry, this.symbolPageOptions());

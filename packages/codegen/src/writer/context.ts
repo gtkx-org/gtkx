@@ -1,6 +1,8 @@
 import type { Library } from "../gir/library.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { declaredTypeNames, type GirNamespace } from "../gir/namespace.js";
+import type { DocLinks } from "./gtk-doc.js";
+import { docLinksFor } from "../store/gi/doc-links.js";
 import { namespaceOverrides } from "../store/gi/overrides.js";
 import { privateName } from "./emit.js";
 import { type Declaration, ModuleBuilder } from "./module.js";
@@ -42,6 +44,11 @@ class ModuleContext {
     constructor(namespace: GirNamespace, library: Library) {
         this.namespace = namespace;
         this.library = library;
+    }
+
+    /** How the documentation of the module's namespace renders the links it holds. */
+    get docLinks(): DocLinks {
+        return docLinksFor(this.library, this.namespace);
     }
 
     addRuntimeImport(name: string): void {

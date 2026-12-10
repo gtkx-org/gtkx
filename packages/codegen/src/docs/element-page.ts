@@ -3,6 +3,7 @@ import { toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { GirClass } from "../gir/class.js";
 import type { Library } from "../gir/library.js";
 import type { ModuleContext } from "../writer/context.js";
+import type { DocLinks } from "../writer/gtk-doc.js";
 import type { HandwrittenProp, PropTypeShape } from "./handwritten-props.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isEmittableProperty } from "../analysis/property-admission.js";
@@ -10,6 +11,7 @@ import { isEmittableSignal } from "../analysis/signal-admission.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { type GirProperty, isConstructableProperty } from "../gir/property.js";
+import { docLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
     isDescriptorFreeRead,
@@ -72,6 +74,9 @@ type MemberOwner = {
     glibName: string | undefined;
 };
 
+const ownerLinks = (context: ElementPageContext, owner: MemberOwner): DocLinks =>
+    docLinksFor(context.library, owner.namespace);
+
 type PropertyAccessorSetup = {
     context: ModuleContext;
     claimedNames: Set<string>;
@@ -86,8 +91,8 @@ type PropertyEntryOptions = {
     hiddenAccessor: ResolvedAccessor | undefined;
 };
 
-const frontmatter = (entry: GlibNamedClass): string => {
-    const sentence = firstSentence(entry.klass.doc);
+const frontmatter = (entry: GlibNamedClass, links: DocLinks): string => {
+    const sentence = firstSentence(links, entry.klass.doc);
     const description = sentence.length > 0 ? sentence : `API reference for the ${entry.glibName} element.`;
 
     return `---\ndescription: ${JSON.stringify(description)}\n---`;
@@ -178,8 +183,8 @@ const propertyEntry = (options: PropertyEntryOptions): MetaDocEntry => {
     return {
         name: jsName,
         meta: propertyMetaLine({ library: context.library, type, property, accessNotes, origin: owner.origin }),
-        doc: docMarkdown(property.doc),
-        tags: annotationSpec(property.annotations),
+        doc: docMarkdown(ownerLinks(context, owner), property.doc),
+        tags: annotationSpec(ownerLinks(context, owner), property.annotations),
     };
 };
 
@@ -196,7 +201,7 @@ const defaultPropEntry = (
         ...(owner.origin === undefined ? [] : [`from \`${owner.origin}\``]),
     ].join(" · "),
     doc: defaultPropDoc(jsName),
-    tags: annotationSpec(property.annotations),
+    tags: annotationSpec(ownerLinks(context, owner), property.annotations),
 });
 
 const propertyAccessorSetup = (context: ElementPageContext, owner: MemberOwner): PropertyAccessorSetup => {
@@ -280,7 +285,7 @@ const handwrittenPropEntry = (
         name: prop.name,
         meta: handwrittenPropMeta(prop, owner, constructOnly),
         doc,
-        tags: { deprecated: prop.deprecation },
+        tags: { links: ownerLinks(context, owner), deprecated: prop.deprecation },
     };
 };
 
@@ -485,8 +490,8 @@ const ownerSignalEntries = (
         entries.push({
             name,
             signature: renderDocsSignalSignature(context.library, signal, selfType),
-            doc: docMarkdown(signal.doc),
-            tags: signalTags(context.library, signal, true),
+            doc: docMarkdown(ownerLinks(context, owner), signal.doc),
+            tags: signalTags(ownerLinks(context, owner), context.library, signal, true),
             origin: owner.origin,
         });
     }
@@ -559,13 +564,14 @@ const gtkxNotes = (entry: GlibNamedClass): string[] => {
 
 const renderElementPage = (entry: GlibNamedClass, context: ElementPageContext): string => {
     const selfType = qualifiedClassName(entry.namespace.name, entry.klass.name);
+    const links = docLinksFor(context.library, entry.namespace);
 
     return joinSections([
-        frontmatter(entry),
+        frontmatter(entry, links),
         `# ${entry.glibName}`,
-        docMarkdown(entry.klass.doc),
+        docMarkdown(links, entry.klass.doc),
         ...gtkxNotes(entry),
-        ...annotationNotes(entry.klass.annotations),
+        ...annotationNotes(links, entry.klass.annotations),
         ...(isMountableElement(entry)
             ? []
             : [

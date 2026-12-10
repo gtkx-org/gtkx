@@ -20,7 +20,7 @@ const generateConstant = (context: ModuleContext, constant: GirConstant): void =
         return;
     }
 
-    const doc = getDoc(constant);
+    const doc = getDoc(context.docLinks, constant);
     const name = sanitizeIdentifier(constant.name);
     const literal = constantLiteral(context, constant);
     const annotation = literal === "true" || literal === "false" ? `: ${literal}` : "";

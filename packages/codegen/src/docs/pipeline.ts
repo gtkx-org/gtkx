@@ -13,6 +13,7 @@ import { Library, resolveBindingFlags } from "../gir/library.js";
 import { namespaceDirectory } from "../gir/namespace.js";
 import { arrayGuard, hasFields, isString } from "../guards.js";
 import { readJsonFile } from "../json.js";
+import { docLinksFor } from "../store/gi/doc-links.js";
 import { setAcceptedChildTypes } from "../store/jsx/accepted-child-types.js";
 import { type ElementProps, setElementProps } from "../store/jsx/element-prop-imports.js";
 import { lazyOmittedProps } from "../store/jsx/element-prop-types.js";
@@ -82,11 +83,13 @@ const namespaceIndexPage = (
     namespace: DocsNamespace,
     entries: GlibNamedClass[],
     linkByGlibName: ReadonlyMap<string, string>,
+    library: Library,
 ): string => {
     const rows = (elements: GlibNamedClass[]): string[] =>
         elements.map((entry) => {
             const link = linkByGlibName.get(entry.glibName) ?? "";
-            const description = firstSentence(entry.klass.doc).replaceAll("|", String.raw`\|`);
+            const links = docLinksFor(library, entry.namespace);
+            const description = firstSentence(links, entry.klass.doc).replaceAll("|", String.raw`\|`);
 
             return `| [${entry.glibName}](${link}) | ${description} |`;
         });
@@ -281,7 +284,10 @@ const namespacePages = (input: {
         content: renderElementPage(entry, pageContext),
     }));
 
-    pages.push({ path: `${directory}/index.md`, content: namespaceIndexPage(docs, elements, linkByGlibName) });
+    pages.push({
+        path: `${directory}/index.md`,
+        content: namespaceIndexPage(docs, elements, linkByGlibName, pageContext.library),
+    });
 
     return { docs, pages };
 };

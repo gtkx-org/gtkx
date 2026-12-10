@@ -100,7 +100,7 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
     const members = renderRecordMembers(context, record, className, callables);
     const body = indentMembers(members);
     const heritage = recordHeritage(context, isErrorSubclass);
-    const doc = getDoc(record);
+    const doc = getDoc(context.docLinks, record);
     const isConstructible = isConstructibleRecord(context, context.namespace.name, record);
     const modifier = recordModifier(context, record, isConstructible);
     const gtypeExpr = renderSourceGtype(context, record);

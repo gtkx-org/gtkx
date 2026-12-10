@@ -6,15 +6,15 @@ type DocSanitizer = (markdown: string) => string;
 
 const escapeCommentTerminators = (doc: string): string => doc.replaceAll("*/", String.raw`*\/`);
 
-const convertDoc = (doc: string, identifiers: Map<string, string> | undefined, sanitize: DocSanitizer): string => {
-    const markdown = stripDocMedia(gtkDocToMarkdown(doc, identifiers));
+const convertDoc = (doc: string, spec: JsDocSpec, sanitize: DocSanitizer): string => {
+    const markdown = stripDocMedia(gtkDocToMarkdown(doc, spec.links, spec.identifiers));
 
     return escapeCommentTerminators(sanitize(markdown));
 };
 
-const docConverters = (identifiers: Map<string, string> | undefined): DocConverters => ({
-    description: (text) => convertDoc(text, identifiers, stripStandaloneMemoryManagement),
-    value: (text) => convertDoc(text, identifiers, stripManualMemoryManagement),
+const docConverters = (spec: JsDocSpec): DocConverters => ({
+    description: (text) => convertDoc(text, spec, stripStandaloneMemoryManagement),
+    value: (text) => convertDoc(text, spec, stripManualMemoryManagement),
 });
 
 const renderJsDocLines = (lines: string[], isCollapsible: boolean): string => {
@@ -29,12 +29,12 @@ const renderJsDocLines = (lines: string[], isCollapsible: boolean): string => {
     return `/**\n${body}\n */\n`;
 };
 
-const docLines = (doc: string | undefined, identifiers: Map<string, string> | undefined): string[] => {
+const docLines = (doc: string | undefined, spec: JsDocSpec): string[] => {
     if (doc === undefined || doc.length === 0) {
         return [];
     }
 
-    const converted = docConverters(identifiers).description(doc);
+    const converted = docConverters(spec).description(doc);
 
     return converted.length === 0 ? [] : converted.split("\n");
 };
@@ -50,13 +50,10 @@ const appendTags = (lines: string[], tagLines: string[]): string[] => {
     return [...lines, "", ...tagLines];
 };
 
-const specLines = (spec: JsDocSpec | undefined): string[] =>
-    spec === undefined ? [] : renderDocTagLines(spec, docConverters(spec.identifiers));
-
-const renderJsDoc = (doc: string | undefined, note?: string, spec?: JsDocSpec): string => {
-    const described = docLines(doc, spec?.identifiers);
+const renderJsDoc = (doc: string | undefined, note: string | undefined, spec: JsDocSpec): string => {
+    const described = docLines(doc, spec);
     const withNote = note === undefined ? described : appendNote(described, note);
-    const tagLines = specLines(spec);
+    const tagLines = renderDocTagLines(spec, docConverters(spec));
     const lines = appendTags(withNote, tagLines);
 
     return lines.length === 0 ? "" : renderJsDocLines(lines, tagLines.length === 0);

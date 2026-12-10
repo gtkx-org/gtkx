@@ -3379,6 +3379,31 @@ describe("generated bindings", () => {
         ).not.toEqual([]);
     });
 
+    it("renders documentation links with the names the bindings generate and C names for the rest", async () => {
+        using directory = createProject();
+        const libraries = ["Gio-2.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = (namespace: string) =>
+            readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (name: string) => {
+            const result = reference.lookup(name);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        for (const documentation of [declarations("gio"), page("Gio.Application") + page("Gio.Task")]) {
+            expect(documentation).toContain("`Gio.Application.vfuncLocalCommandLine()`");
+            expect(documentation).not.toContain("`Gio.Application.localCommandLine()`");
+            expect(documentation).toContain("`g_task_run_in_thread()`");
+            expect(documentation).not.toContain("`Gio.Task.runInThread()`");
+        }
+        expect(declarations("gio")).toContain("`Gio.FileEnumerator.getChild()`");
+        expect(declarations("gio")).not.toContain("`FileEnumerator.getChild()`");
+        expect(declarations("glib")).toContain("`GLib.ioAddWatch()`");
+        expect(declarations("glib")).not.toContain("`GLib.ioAddWatchFull()`");
+    });
+
     it("indexes upstream class, function and documentation contracts", () => {
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],

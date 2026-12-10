@@ -73,7 +73,7 @@ const renderRecordConstructorProp = (context: ModuleContext, entry: RecordFieldS
         return undefined;
     }
 
-    return `${getDoc(field)}${name}?: ${renderParameterTsType(context, field.type, { isValueWidened: false })};`;
+    return `${getDoc(context.docLinks, field)}${name}?: ${renderParameterTsType(context, field.type, { isValueWidened: false })};`;
 };
 
 const renderRecordConstructorPropsInterface = (

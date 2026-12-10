@@ -103,7 +103,7 @@ const generateInterface = (context: ModuleContext, iface: GirClass): void => {
     }
 
     const classCode = renderInterfaceClass(context, { iface, className, callables, gtypeExpr, implRef });
-    context.declare({ name: className, code: `${getDoc(iface)}${classCode}`, owner: iface.name });
+    context.declare({ name: className, code: `${getDoc(context.docLinks, iface)}${classCode}`, owner: iface.name });
 
     for (const declaration of renderSignalDeclarations(context, iface, className, true)) {
         context.declare(declaration);
@@ -161,7 +161,7 @@ const generateFoldedInterface = (
     declareFoldedClass({
         context,
         className,
-        doc: getDoc(iface),
+        doc: getDoc(context.docLinks, iface),
         owner: iface.name,
         localDeclaration: classCode,
         registrations,
@@ -304,7 +304,7 @@ const renderInterfaceType = (
 ): string => {
     const members = renderInterfaceTypeMembers(context, iface, callables);
 
-    return `${getDoc(iface)}${renderBracedOrEmpty(
+    return `${getDoc(context.docLinks, iface)}${renderBracedOrEmpty(
         `export interface ${className} extends ${context.qualify("GObject", "TypeInstance")}, ` +
             interfaceTypeExtends(context, iface),
         members.join("\n"),
@@ -374,7 +374,11 @@ const renderInterfaceImplType = (
         return undefined;
     }
 
-    const doc = renderJsDoc(iface.doc, implTypeNote(className, implName), annotationSpec(iface.annotations));
+    const doc = renderJsDoc(
+        iface.doc,
+        implTypeNote(className, implName),
+        annotationSpec(context.docLinks, iface.annotations),
+    );
 
     const body = renderBracedOrEmpty(
         `export interface ${implName}${implTypeExtends(context, iface)}`,
@@ -473,7 +477,7 @@ const renderInterfaceBrand = (context: ModuleContext, className: string, implRef
     const local = context.addRuntimeTypeImport("Interface");
 
     return (
-        `${renderJsDoc(undefined, BRAND_NOTE)}declare static __impl__: ` +
+        `${renderJsDoc(undefined, BRAND_NOTE, { links: context.docLinks })}declare static __impl__: ` +
         `${local}<${implRef}, ${className}>["__impl__"];`
     );
 };
@@ -489,7 +493,7 @@ const renderInterfaceMaker = (
     const classExpression = renderBracedOrEmpty("class extends Base", members.join("\n\n"));
     const layer = renderInterfaceExtension(context, className, classExpression);
 
-    return `${getDoc(iface)}export const ${makerName(className)}: Mixin = (Base) =>\n${layer};`;
+    return `${getDoc(context.docLinks, iface)}export const ${makerName(className)}: Mixin = (Base) =>\n${layer};`;
 };
 
 const renderInterfaceExtension = (context: ModuleContext, className: string, classExpression: string): string => {

@@ -512,6 +512,15 @@ const callableVfuncSlots = (context: ModuleContext, namespaceName: string, klass
 const vfuncSlotCallbacks = (context: ModuleContext, namespaceName: string, klass: GirClass): GirCallback[] =>
     callableVfuncSlots(context, namespaceName, klass).map((slot) => slot.callback);
 
+/** The member a class or interface declares for one of the virtual methods it adds, by the method's name. */
+const vfuncMemberKey = (
+    context: ModuleContext,
+    namespaceName: string,
+    klass: GirClass,
+    name: string,
+): string | undefined =>
+    callableVfuncSlots(context, namespaceName, klass).find((slot) => slot.field.name === name)?.key;
+
 const hasCallableVfuncSlots = (context: ModuleContext, namespaceName: string, klass: GirClass): boolean =>
     callableVfuncSlots(context, namespaceName, klass).length > 0;
 
@@ -553,6 +562,7 @@ const slotDocSpec = (context: ModuleContext, slot: VtableSlot): JsDocSpec => {
 
     return {
         ...handlerSpec(
+            context.docLinks,
             source,
             parameters,
             renamesWithInstance(parameters, slot.hasInstanceArg ? slot.callback.parameters[0] : undefined),
@@ -741,6 +751,7 @@ export {
     vfuncCallables,
     renderVfuncMetadata,
     vfuncEntries,
+    vfuncMemberKey,
     vfuncMemberNames,
     vfuncSlotCallbacks,
     type VfuncMemberMode,

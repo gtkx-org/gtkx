@@ -203,7 +203,7 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
         if (value === undefined) {
             return [];
         }
-        const doc = renderJsDoc(signal.doc, undefined, signalHandlerSpec(context.library, signal));
+        const doc = renderJsDoc(signal.doc, undefined, signalHandlerSpec(context.docLinks, context.library, signal));
         const entry = `${doc}${sourceStringLiteral(signal.name)}: ${value};`;
 
         if (!signal.isDetailed) {
@@ -223,7 +223,7 @@ const renderNotifyDetailEntries = (context: ModuleContext, klass: GirClass, suff
 
     return collectNotifyDetails(context, klass).map((property) => {
         const detailedSignal = `notify::${property.name}`;
-        const doc = getDoc(property);
+        const doc = getDoc(context.docLinks, property);
 
         return `${doc}${sourceStringLiteral(detailedSignal)}: ${notifyValue};`;
     });
