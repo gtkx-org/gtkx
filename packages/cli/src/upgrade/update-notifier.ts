@@ -1,5 +1,5 @@
 import { info } from "@gtkx/utils";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { gt } from "semver";
 import { hasTTY, isCI } from "std-env";
@@ -16,17 +16,22 @@ const CHECK_STAMP = "update-check";
  */
 const claimDailyCheck = (): boolean => {
     const directory = stateRoot();
-    const stamp = join(directory, CHECK_STAMP);
-    const lastCheck = statSync(stamp, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-
-    if (Date.now() - lastCheck < CHECK_INTERVAL_MS) {
-        return false;
-    }
-
     mkdirSync(directory, { recursive: true });
-    writeFileSync(stamp, "");
+    const stamp = openSync(join(directory, CHECK_STAMP), constants.O_RDWR | constants.O_CREAT);
 
-    return true;
+    try {
+        const { mtimeMs, size } = fstatSync(stamp);
+
+        if (size > 0 && Date.now() - mtimeMs < CHECK_INTERVAL_MS) {
+            return false;
+        }
+
+        writeSync(stamp, "\n", 0);
+
+        return true;
+    } finally {
+        closeSync(stamp);
+    }
 };
 
 const findNewerRelease = async (root: string, signal: AbortSignal): Promise<string | null> => {
