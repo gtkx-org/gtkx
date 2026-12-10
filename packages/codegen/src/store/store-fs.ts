@@ -299,6 +299,26 @@ const reclaimStoreArtifacts = (gi: StoreLink): void => {
     }
 };
 
+/**
+ * Links a JSX store to the GI store of its generation, so the JSX bindings import the GI bindings they were generated
+ * with rather than whichever generation is current. npm deletes this link when it prunes the project's link to the
+ * JSX store, so it is restored with the other store links.
+ */
+const pinGiStore = (jsxStoreDir: string): void => {
+    const jsx = realpathOrNull(jsxStoreDir);
+
+    if (jsx === null) {
+        return;
+    }
+
+    const gi = join(dirname(jsx), "gi");
+    const pin = join(jsx, "node_modules", "@gtkx", "gi");
+
+    if (realpathOrNull(pin) !== gi) {
+        replaceStoreLink(pin, gi);
+    }
+};
+
 const publishStores = (input: {
     gi: PreparedStore | undefined;
     giLink: StoreOptions;
@@ -326,8 +346,7 @@ const publishStores = (input: {
 
         if (jsxLink !== undefined) {
             materializeStore(join(staged, "jsx"), jsxLink, input.jsx);
-            const giPin = join(staged, "jsx", "node_modules", "@gtkx", "gi");
-            replaceStoreLink(giPin, join(staged, "gi"));
+            pinGiStore(join(staged, "jsx"));
         }
 
         const generation = adoptGeneration(root, staged);
@@ -428,6 +447,7 @@ export {
     discardPreparedStore,
     ensureStoreLink,
     namespaceBarrel,
+    pinGiStore,
     prepareStore,
     hasStoreLayout,
     linkStoreDependencies,
