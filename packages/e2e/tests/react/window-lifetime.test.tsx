@@ -104,6 +104,43 @@ async function closeAfterFocusedBreakpoint(): Promise<{
     };
 }
 
+const pageReads: { name: string; read: (notebook: Gtk.Notebook) => GObject.Object | null }[] = [
+    { name: "getPages()", read: (notebook) => notebook.getPages() },
+    { name: "the pages property", read: (notebook) => notebook.pages },
+    {
+        name: "a GValue property read",
+        read: (notebook) => {
+            const value = new GObject.Value();
+            notebook.getProperty("pages", value);
+
+            return value.getObject();
+        },
+    },
+];
+
+function readPagesOfReleasedNotebook(read: (notebook: Gtk.Notebook) => GObject.Object | null): {
+    notebookWitness: NativeHandle;
+    pagesWitness: NativeHandle;
+    notebook: WeakRef<Gtk.Notebook>;
+    pages: WeakRef<GObject.Object>;
+    retained: Set<GObject.Object>;
+} {
+    const notebook = new Gtk.Notebook();
+    notebook.appendPage(new Gtk.Label({ label: "Page" }), null);
+    const pages = read(notebook);
+    if (pages === null) {
+        throw new Error("The notebook handed out no pages model");
+    }
+
+    return {
+        notebookWitness: finalizationWitness(notebook),
+        pagesWitness: finalizationWitness(pages),
+        notebook: new WeakRef(notebook),
+        pages: new WeakRef(pages),
+        retained: new Set([pages]),
+    };
+}
+
 function setDefault(window: Gtk.Window, write: DefaultWrite, label: string): WeakRef<Gtk.Button> {
     const widget = new Gtk.Button({ label });
     write(window, widget);
@@ -170,3 +207,22 @@ it("keeps a breakpoint bin allocated until the widget focused across its breakpo
     expect(isNativeHandleAlive(focusedWitness)).toBe(false);
     expect(isNativeHandleAlive(binWitness)).toBe(false);
 });
+
+it.each(pageReads)(
+    "keeps a notebook allocated until the pages model read through $name is finalized",
+    async ({ read }) => {
+        const { notebookWitness, pagesWitness, notebook, pages, retained } = readPagesOfReleasedNotebook(read);
+        await collectUntilReleased(notebook);
+        await collect(5);
+
+        expect(notebook.deref()).toBeUndefined();
+        expect(isNativeHandleAlive(notebookWitness)).toBe(true);
+
+        retained.clear();
+        await collectUntilReleased(pages);
+        await collect(5);
+
+        expect(isNativeHandleAlive(pagesWitness)).toBe(false);
+        expect(isNativeHandleAlive(notebookWitness)).toBe(false);
+    },
+);
