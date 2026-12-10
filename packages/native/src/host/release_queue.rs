@@ -18,7 +18,10 @@ struct LocalQueue {
     retiring: bool,
     draining: bool,
     source: Option<glib::Source>,
+    /// Work queued before `source` was attached, which `source` runs.
     pending: VecDeque<Work>,
+    /// Work queued since `source` was attached, which the source attached after it runs.
+    later: VecDeque<Work>,
     owner: Option<Arc<Owner>>,
 }
 
@@ -224,37 +227,74 @@ pub(crate) fn invoke_current(context: &'static str, work: impl FnOnce() + Send +
     }
 }
 
-/// Queues `work` for this thread's main loop, which runs it once no idle callback at default or
-/// higher idle priority is pending. Releases queued here therefore follow the idle callbacks that
-/// libraries scheduled for the objects being released.
+/// Queues `work` for this thread's main loop. It runs from an idle source at default idle priority
+/// attached after it was queued, so the idle callbacks already pending then, such as those a library
+/// scheduled for an object being released, run before it, and it takes turns with idle callbacks
+/// that stay ready.
 pub(crate) fn defer(work: impl FnOnce() + 'static) {
     let (retiring, needs_source) = LOCAL.with_borrow_mut(|queue| {
-        queue.pending.push_back(Box::new(work));
-        (
-            queue.retiring,
-            queue.source.as_ref().is_none_or(glib::Source::is_destroyed) && !queue.draining,
-        )
+        let attached = queue
+            .source
+            .as_ref()
+            .is_some_and(|source| !source.is_destroyed());
+        if attached || queue.draining {
+            queue.later.push_back(Box::new(work));
+        } else {
+            queue.pending.push_back(Box::new(work));
+        }
+        (queue.retiring, !attached && !queue.draining)
     });
     if retiring {
         drain();
         return;
     }
-    if !needs_source {
-        return;
+    if needs_source {
+        attach_source();
     }
+}
+
+fn attach_source() {
     let owner = owner();
-    let source = glib::idle_source_new(Some("native cleanup"), glib::Priority::LOW, move || {
-        if owner.is_current_thread() {
-            LOCAL.with_borrow_mut(|queue| {
-                queue.source.take();
-            });
-            drain();
-        }
-        glib::ControlFlow::Break
-    });
+    let source = glib::idle_source_new(
+        Some("native cleanup"),
+        glib::Priority::DEFAULT_IDLE,
+        move || {
+            if owner.is_current_thread() {
+                run_attached();
+            }
+            glib::ControlFlow::Break
+        },
+    );
     source.attach(Some(&glib::MainContext::default()));
     LOCAL.with_borrow_mut(|queue| queue.source = Some(source));
     crate::runloop::request_dispatch();
+}
+
+/// Runs the work queued before the source that calls it was attached, then attaches a source for
+/// the work queued since.
+fn run_attached() {
+    let due = LOCAL.with_borrow_mut(|queue| {
+        queue.source.take();
+        if std::mem::replace(&mut queue.draining, true) {
+            None
+        } else {
+            Some(std::mem::take(&mut queue.pending))
+        }
+    });
+    let Some(due) = due else {
+        return;
+    };
+    for work in due {
+        guard_ffi_boundary("native cleanup", work);
+    }
+    let queued_since = LOCAL.with_borrow_mut(|queue| {
+        queue.draining = false;
+        queue.pending = std::mem::take(&mut queue.later);
+        !queue.pending.is_empty()
+    });
+    if queued_since {
+        attach_source();
+    }
 }
 
 /// Runs the cleanup already queued on this thread now instead of on the next idle iteration, so it
@@ -270,7 +310,12 @@ fn drain() {
         return;
     }
     loop {
-        let work = LOCAL.with_borrow_mut(|queue| queue.pending.pop_front());
+        let work = LOCAL.with_borrow_mut(|queue| {
+            queue
+                .pending
+                .pop_front()
+                .or_else(|| queue.later.pop_front())
+        });
         let Some(work) = work else {
             break;
         };
