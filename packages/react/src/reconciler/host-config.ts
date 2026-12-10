@@ -71,14 +71,7 @@ import {
     whileSilenced,
 } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
-import {
-    didUpdateTextSurgically,
-    enclosingHost,
-    flushTextHosts,
-    markTextDirty,
-    releaseTextResource,
-    validateContentMix,
-} from "./text.js";
+import { enclosingHost, flushTextHosts, markTextDirty, releaseTextResource, validateContentMix } from "./text.js";
 
 /** What a tree is rendered into: any GObject, or the {@link RootElement} marker to render at the top level. */
 type Container = RootElement | GObject.Object;
@@ -210,11 +203,11 @@ const hostConfig = {
     removeChildFromContainer: (container: Container, child: AnyNode): void => {
         detachFromContainer(container, child);
     },
-    commitTextUpdate: (textInstance: TextNode, oldText: string, newText: string): void => {
+    commitTextUpdate: (textInstance: TextNode, _oldText: string, newText: string): void => {
         textInstance.text = newText;
         const host = enclosingHost(textInstance);
 
-        if (host !== null && !didUpdateTextSurgically(host, textInstance, oldText, newText)) {
+        if (host !== null) {
             markTextDirty(host);
         }
     },

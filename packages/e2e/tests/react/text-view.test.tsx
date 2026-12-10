@@ -15,7 +15,7 @@ import {
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { registerClass } from "@gtkx/runtime";
-import { render, screen, userEvent } from "@gtkx/testing";
+import { act, render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { Component, createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -514,6 +514,73 @@ const rerenderUncontrolled = async (textProps: TextProps): Promise<Gtk.Entry> =>
     await rerender(<GtkEntry ref={entryRef} {...textProps("two")} />);
 
     return requireEntry(entryRef);
+};
+
+const recordEdits = (buffer: Gtk.TextBuffer): string[] => {
+    const edits: string[] = [];
+    buffer.connect("insert-text", (location, text) => {
+        edits.push(`insert ${JSON.stringify(text)} at ${location.getOffset()}`);
+    });
+    buffer.connect("delete-range", (start, end) => {
+        edits.push(`delete ${start.getOffset()}-${end.getOffset()}`);
+    });
+
+    return edits;
+};
+
+const readBufferInto = (setText: (value: string) => void) => (buffer: Gtk.TextBuffer) => {
+    setText(getBufferText(buffer));
+};
+
+const TypedLine = ({ hasTag }: { hasTag: boolean }) => {
+    const [text, setText] = useState("const label = 1;");
+    const start = text.indexOf("label");
+    const label = text.slice(start, start + 5);
+
+    return (
+        <GtkTextView
+            accessibleLabel="Editor"
+            buffer={
+                <GtkTextBuffer enableUndo onChanged={readBufferInto(setText)}>
+                    {text.slice(0, start)}
+                    {hasTag ? (
+                        <GtkTextTag name="diagnostic" underline={Pango.Underline.ERROR}>
+                            {label}
+                        </GtkTextTag>
+                    ) : (
+                        label
+                    )}
+                    {text.slice(start + 5)}
+                </GtkTextBuffer>
+            }
+        />
+    );
+};
+
+const FILES: Record<string, string[]> = {
+    "a.ts": ["const a = 1;\n", "export default a;\n"],
+    "b.ts": ["const b = 2;\n", "export default b;\n"],
+};
+
+const FileView = ({ name }: { name: string }) => {
+    const [first, ...rest] = FILES[name] ?? [];
+
+    return (
+        <GtkTextView
+            accessibleLabel="Editor"
+            buffer={
+                <GtkTextBuffer enableUndo>
+                    <GtkTextTag weight={Pango.Weight.BOLD}>{first}</GtkTextTag>
+                    {rest}
+                </GtkTextBuffer>
+            }
+        />
+    );
+};
+
+const pressUndo = async (view: Gtk.TextView): Promise<void> => {
+    await userEvent.click(view);
+    await userEvent.keyboard("{Control>}z{/Control}");
 };
 
 describe("render - TextView", () => {
@@ -1161,6 +1228,73 @@ describe("render - controlled editable text", () => {
         const entry = await typeIntoControlled(directText);
         await userEvent.type(entry, "d", { shouldFocus: false });
         expect(entry).toHaveDisplayValue("abcd");
+    });
+});
+
+describe("render - TextBuffer content writes", () => {
+    it.each([
+        ["text", false],
+        ["text around a tag", true],
+    ])("keeps what the user types into %s that children render, with its undo history", async (_, hasTag) => {
+        await render(<TypedLine hasTag={hasTag} />);
+        const view = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Editor", as: Gtk.TextView });
+        const buffer = view.getBuffer();
+        await act(() => {
+            buffer.placeCursor(buffer.getIterAtOffset(2));
+        });
+        await userEvent.type(view, "XY", { shouldFocus: false });
+        expect(getBufferText(buffer)).toBe("coXYnst label = 1;");
+        expect(buffer.cursorPosition).toBe(4);
+        expect(hasTagAtOffset(buffer, "diagnostic", 8)).toBe(hasTag);
+        expect(hasTagAtOffset(buffer, "diagnostic", 7)).toBe(false);
+        expect(hasTagAtOffset(buffer, "diagnostic", 13)).toBe(false);
+        await userEvent.keyboard("{Control>}z{/Control}");
+        expect(getBufferText(buffer)).toBe("const label = 1;");
+    });
+
+    it("keeps the text its children render out of the undo history", async () => {
+        const { rerender } = await render(<FileView name="a.ts" />);
+        const view = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Editor", as: Gtk.TextView });
+        const buffer = view.getBuffer();
+        await pressUndo(view);
+        expect(getBufferText(buffer)).toBe("const a = 1;\nexport default a;\n");
+        await rerender(<FileView name="b.ts" />);
+        await pressUndo(view);
+        expect(getBufferText(buffer)).toBe("const b = 2;\nexport default b;\n");
+    });
+
+    it("writes only the text that children add, wrap in a tag or remove", async () => {
+        const { buffer, rerender } = await renderTextBuffer(
+            ["alpha ", "beta ", "gamma"],
+            (items: ReactNode[]) => items,
+        );
+        const edits = recordEdits(buffer);
+        await rerender([
+            "alpha ",
+            <GtkTextTag key="beta" name="marked">
+                beta{" "}
+            </GtkTextTag>,
+            "gamma",
+        ]);
+        expect(edits).toEqual([]);
+        expect(hasTagAtOffset(buffer, "marked", 6)).toBe(true);
+        await rerender(["alpha ", "gamma"]);
+        await rerender(["alpha ", "gamma", "!"]);
+        expect(edits).toEqual(["delete 6-11", 'insert "!" at 11']);
+        expect(getBufferText(buffer)).toBe("alpha gamma!");
+    });
+
+    it.each([
+        ["a text child", (text: string) => <GtkTextBuffer>{text}</GtkTextBuffer>],
+        ["the text prop", (text: string) => <GtkTextBuffer text={text} />],
+    ])("appends to %s by inserting only the new text", async (_, buildBuffer) => {
+        const ref = createRef<Gtk.TextView>();
+        const { rerender } = await render(<GtkTextView ref={ref} buffer={buildBuffer("Hello")} />);
+        const buffer = getTextBuffer(ref);
+        const edits = recordEdits(buffer);
+        await rerender(<GtkTextView ref={ref} buffer={buildBuffer("Hello, world")} />);
+        expect(edits).toEqual(['insert ", world" at 5']);
+        expect(getBufferText(buffer)).toBe("Hello, world");
     });
 });
 
