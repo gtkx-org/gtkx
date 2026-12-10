@@ -5,7 +5,7 @@ description: "Render lists, tables and dropdowns from React state, and show toas
 
 # Components
 
-`@gtkx/components` renders native collections from data and render functions, managing their GTK models and factories, and shares toasts through a provider. Its `StatefulAction` declares an [action with state](/guide/actions#parameters-and-state) from a plain value.
+`@gtkx/components` renders native collections from data and render functions, either managing their GTK models and factories or handing them to you through hooks, and shares toasts through a provider. Its `StatefulAction` declares an [action with state](/guide/actions#parameters-and-state) from a plain value.
 
 `@gtkx/components` is a separate install:
 
@@ -19,6 +19,13 @@ See the [component reference](/reference/@gtkx/components/) for props.
 
 ## List components
 
+`GtkListView`, `GtkGridView` and `GtkColumnView` show the items of a GTK list model and create widgets only for the rows on screen. `@gtkx/components` fills them from React in two ways:
+
+- The components, `ListView`, `GridView`, `ColumnView`, `DropDown` and `ComboRow`, take an array of `{ id, value }` items and render functions. They hold selection, expansion and sort order as props keyed by ID, so use them when your app holds that state.
+- The [list hooks](#list-hooks) return GTK's own model and factory for the view elements, which you combine with GTK's selection, sort, filter and section models. Use them when GTK should hold that state, when the data is already in a native model, or when you need a part of GTK's list API that the components do not expose.
+
+Both cost about the same for each row on screen. [Large lists](#large-lists) describes the costs that grow with the number of rows.
+
 ### ListView
 
 `ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection. To leave the selection to the user, pass `defaultSelectedIds` for a starting one, or set [`future.v3ControlledRestore`](/guide/controlled-props), under which leaving `selectedIds` out does the same.
@@ -31,9 +38,11 @@ See the [component reference](/reference/@gtkx/components/) for props.
     <figcaption>Captured from the <a href="#listview"><code>ListView</code> sample</a> above, with two tasks selected.</figcaption>
 </figure>
 
-Nesting [`ListItem.children`](/reference/@gtkx/components/type-aliases/ListItem#children) turns the same component into an acyclic tree, with `expandedIds`, `defaultExpandedIds` and `onExpandedChange` driving expansion the same way.
+Nesting [`ListItem.children`](/reference/@gtkx/components/type-aliases/ListItem#children) turns the same component into an acyclic tree, with `expandedIds`, `defaultExpandedIds` and `onExpandedChange` driving expansion the same way. A row marked [`isExpandable`](/reference/@gtkx/components/type-aliases/ListItem#isexpandable) shows its expander before you load its children.
 
-IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. With [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), state stays with the GTK list item instead.
+IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. A tree row that moves is the exception: it mounts again and loses its keyboard focus, and the view selects and expands it again by its ID. With [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), state stays with the GTK list item instead. [Large lists](#large-lists) describes what a reorder of many rows keeps.
+
+To scroll to an item, pass the view from the component's `ref` and the item's ID to [`findPosition`](/reference/@gtkx/components/functions/findPosition), and give the position it returns to the view's `scrollTo`.
 
 To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group.
 
@@ -45,7 +54,7 @@ A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-ali
 
 ### ColumnView
 
-`ColumnView<T, S>` renders a multi-column table. Columns come from the `columns` prop, each one requiring `id`, `title`, and `renderCell`. Sorting is controlled: `onSortChanged` reports the header click, and you sort `items` before passing them in.
+`ColumnView<T, S>` renders a multi-column table. Columns come from the `columns` prop, each one requiring `id`, `title`, and `renderCell`. Sorting is controlled: `onSortChanged` reports the header click, and you sort `items` before passing them in, which [Sorting and filtering](#sorting-and-filtering) explains.
 
 <<< @/figures/guide/components-column-view.tsx [src/employee-table.tsx]
 
@@ -69,27 +78,75 @@ A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-ali
 
 `ComboRow<T, S>` from `@gtkx/components` takes the same collection props and renders an `Adw.ComboRow`, the drop-down as a row for a preferences group. See the tutorial's [preferences chapter](/tutorial/preferences-and-theming) for an example.
 
+### List hooks
+
+[`useListModel(items, { key })`](/reference/@gtkx/components/functions/useListModel) returns a `Gio.ListModel` that holds one [`ItemObject`](/reference/@gtkx/components/classes/ItemObject) for each array item and follows the array by key, as the components follow IDs. [`useItemFactory(render)`](/reference/@gtkx/components/functions/useItemFactory) returns a factory for the view and a `cells` element: return `cells` anywhere in the component, and React renders each cell there, with the component's context. A selection model around the model holds the selection, and its positions are array indexes, so `tracks[position]` is the selected item:
+
+<<< @/figures/guide/components-list-hooks.tsx [src/playlist.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-components-list-hooks-light.png" width="360" height="260" loading="lazy" alt="A window titled List hooks with four track rows; Night Train is selected." />
+    <img class="result-dark" src="/figures/guide-components-list-hooks-dark.png" width="360" height="260" loading="lazy" alt="A window titled List hooks with four track rows; Night Train is selected." />
+    <figcaption>Captured from the <a href="#list-hooks">hooks sample</a> above, with Night Train selected.</figcaption>
+</figure>
+
+A cell renders again when GTK binds it to another item or when its item's value changes, and also when its row moves if `render` reads `position`. The factory renders the cells of any model, including the [native models](#native-models) below, and takes `shouldRecycle` as the components do.
+
+[`useTreeListModel`](/reference/@gtkx/components/functions/useTreeListModel) turns nested arrays into GTK's tree model, whose rows a `GtkTreeExpander` takes, and [`useFlattenListModel`](/reference/@gtkx/components/functions/useFlattenListModel) turns an array of sections into a sectioned model whose headers [`useHeaderFactory`](/reference/@gtkx/components/functions/useHeaderFactory) renders.
+
 ### Native models
 
-When a native `Gio.ListModel` already holds the data, such as a `Gtk.StringList` behind a `Gtk.FilterListModel`, keep the model and use `ListItemFactory` as the view's factory. Its `renderItem` receives each model object:
+Some data arrives in a `Gio.ListModel`, such as the files of a folder in a `Gtk.DirectoryList`. To hold its selection or sort order in your state, read its items with [`useListModelItems`](/reference/@gtkx/react/index/functions/useListModelItems) and pass them to a component:
 
-```tsx
-import { ListItemFactory } from "@gtkx/components";
-import type * as Gtk from "@gtkx/gi/gtk";
-import { GtkInscription, GtkListView, GtkNoSelection } from "@gtkx/jsx/gtk";
+<<< @/figures/guide/components-native-items.tsx [src/folder-list.tsx]
 
-<GtkListView
-    model={<GtkNoSelection model={words} />}
-    factory={
-        <ListItemFactory<Gtk.StringObject>
-            rowProps={({ item }) => ({ accessibleLabel: item.getString() })}
-            renderItem={({ item }) => (
-                <GtkInscription text={item.getString()} />
-            )}
-        />
-    }
-/>
-```
+<figure class="result">
+    <img class="result-light" src="/figures/guide-components-native-items-light.png" width="360" height="260" loading="lazy" alt="A window titled Native models listing four files by name; notes.md is selected." />
+    <img class="result-dark" src="/figures/guide-components-native-items-dark.png" width="360" height="260" loading="lazy" alt="A window titled Native models listing four files by name; notes.md is selected." />
+    <figcaption>Captured from the <a href="#native-models">folder sample</a> above, with notes.md selected.</figcaption>
+</figure>
+
+The hook copies the whole model each time it changes, so render a large model through GTK's own models instead, as below. Render the view once the folder has loaded: GTK lists a large folder in batches, and a view rendered before the last batch drops the selected IDs it does not list yet.
+
+To leave the state to GTK, give the model to a selection model and render its cells with `useItemFactory`, as the [sorting sample](#sorting-and-filtering) below does. GTK then holds the selection, and the selection model's `getSelection()` returns it as a `Gtk.Bitset` of positions. `ListItemFactory` is the element form of `useItemFactory`, for a place where you cannot call a hook, such as one column for each entry of an array.
+
+### Sorting and filtering
+
+Sort and filter array data in your state, before a component or `useListModel` receives it, as the [`ColumnView` sample](#columnview) does. A `GtkSortListModel` around a model from `useListModel` is slower: it reads every row, which creates the `ItemObject` the model otherwise creates only for rows on screen, and then calls into JavaScript once for every row to read a key through a `Gtk.ClosureExpression`, or once for every comparison with a `GtkCustomSorter`'s `sortFunc`. Measured at 100,000 rows, sorting through a closure expression took several times as long as sorting the array, and `sortFunc` tens of times as long. `GtkStringSorter` and `GtkNumericSorter` cannot read an `ItemObject` through a `Gtk.PropertyExpression`, because its `value` is a JavaScript field, not a property.
+
+GTK's sorters are the faster choice when the data is already in a native model whose items hold the values in properties, such as a `Gtk.StringList` or a `Gio.ListStore` of objects with properties. A `Gtk.PropertyExpression` reads the property in C, so the sort never calls into JavaScript. A header click reaches the `ColumnView` component through `sortColumn`, `sortOrder` and `onSortChanged`. In a `GtkColumnView` element, give each column a `sorter`, and pass the view's own sorter from `view.getSorter()` to the sort model:
+
+<<< @/figures/guide/components-sort-model.tsx [src/city-table.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-components-sort-model-light.png" width="360" height="300" loading="lazy" alt="A window titled Sorting with a table of six cities under a City header, sorted from Accra to Quito." />
+    <img class="result-dark" src="/figures/guide-components-sort-model-dark.png" width="360" height="300" loading="lazy" alt="A window titled Sorting with a table of six cities under a City header, sorted from Accra to Quito." />
+    <figcaption>Captured from the <a href="#sorting-and-filtering">sorting sample</a> above after clicking the City header.</figcaption>
+</figure>
+
+`GtkCustomFilter` and `GtkCustomSorter` take their functions as `filterFunc` and `sortFunc`, and `GtkAnyFilter`, `GtkEveryFilter` and `GtkMultiSorter` combine the filters and sorters you give them as children. The [element reference](/guide/jsx-elements#element-reference) lists their props.
+
+### Large lists
+
+The components and `useListModel` keep a value and a key for each row in JavaScript and compare every key on each change, so the cost of a change grows with the number of rows. Measured at a million rows, appending one row to a `ListView` took a few hundred milliseconds; `useListModel` took between a third and a half as long, and held less than half as much memory.
+
+A change that moves rows emits one `items-changed` over the rows that each moved item crosses, so GTK keeps the moved rows with their widgets, selection and focus. When that splice removes the focused, selected or first visible row, GTK reads every row it adds through JavaScript to find that row again, so the cost grows with the rows moved. A splice of more than 4,096 rows is emitted in blocks of 4,096 rows instead: GTK reads only the blocks that hold a row it tracks, a row that moves out of its block loses its selection and focus, and the view keeps its scroll position rather than following its rows. Reversing a million rows took about a second.
+
+Rows kept outside JavaScript objects, such as millions of values in a typed array, can stay there behind a `Gio.ListModel` of your own, registered as [Implementing an interface](/guide/subclassing#implementing-an-interface) shows. GTK asks the model only for the rows it shows, so the list mounts in the same time at any size, and `useItemFactory` renders the cells:
+
+<<< @/figures/guide/components-large-list.tsx [src/reading-list.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-components-large-list-light.png" width="360" height="300" loading="lazy" alt="A window titled Large lists with a Sort button above a list of temperature readings." />
+    <img class="result-dark" src="/figures/guide-components-large-list-dark.png" width="360" height="300" loading="lazy" alt="A window titled Large lists with a Sort button above a list of temperature readings." />
+    <figcaption>Captured from the <a href="#large-lists">large list sample</a> above, showing the first of a million readings.</figcaption>
+</figure>
+
+Your model emits its own `items-changed`. After a re-sort, one signal over every row makes GTK read every row through JavaScript, which takes seconds at 100,000 rows, and keeps the selection and focus only if `vfuncGetItem` returns the same object for an item wherever it moves. Emitting the removal and then the insertion, as `sort` does above, costs only the rows on screen, and the view starts again at its top with no selection or focus.
+
+### Row height
+
+GTK gives each row of a list, grid or column view its minimum height. Content whose minimum height is below its natural height collapses: a `GtkPicture` in a row of its own gets no height, and beside a label it shrinks to the label's height. Pass `vscrollPolicy={Gtk.ScrollablePolicy.NATURAL}` to the component or the view element to give each row its natural height.
 
 ### GtkListBox
 

@@ -1,0 +1,48 @@
+import { useItemFactory, useListModel } from "@gtkx/components";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkLabel, GtkListView, GtkSingleSelection } from "@gtkx/jsx/gtk";
+import { useState } from "react";
+
+type Track = { id: string; title: string };
+
+const tracks: Track[] = [
+    { id: "intro", title: "Intro" },
+    { id: "harbour", title: "Harbour Lights" },
+    { id: "night", title: "Night Train" },
+    { id: "outro", title: "Outro" },
+];
+
+export function Playlist() {
+    const [playingId, setPlayingId] = useState("night");
+    const playing = tracks.findIndex(({ id }) => id === playingId);
+    const model = useListModel(tracks, { key: (track) => track.id });
+    const [factory, cells] = useItemFactory<Track>(({ item }) => (
+        <GtkLabel
+            halign={Gtk.Align.START}
+            marginStart={12}
+            marginEnd={12}
+            marginTop={12}
+            marginBottom={12}
+        >
+            {item.title}
+        </GtkLabel>
+    ));
+
+    return (
+        <>
+            <GtkListView
+                model={
+                    <GtkSingleSelection
+                        model={model}
+                        selected={playing}
+                        onNotifySelected={(position) => {
+                            setPlayingId(tracks[position]?.id ?? playingId);
+                        }}
+                    />
+                }
+                factory={factory}
+            />
+            {cells}
+        </>
+    );
+}

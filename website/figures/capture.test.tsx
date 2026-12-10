@@ -18,7 +18,8 @@ import { NavigationContainer } from "@gtkx/navigation";
 import { rootElement } from "@gtkx/react";
 import { StoryCatalog, Storybook } from "@gtkx/storybook/explorer";
 import { act, configure, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
@@ -27,6 +28,10 @@ import { MainMenu } from "./guide/actions-main-menu.js";
 import { Shortcuts } from "./guide/actions-shortcuts.js";
 import { Toolbar } from "./guide/actions-toolbar.js";
 import { EmployeeTable } from "./guide/components-column-view.js";
+import { ReadingList } from "./guide/components-large-list.js";
+import { Playlist } from "./guide/components-list-hooks.js";
+import { FolderList } from "./guide/components-native-items.js";
+import { CityTable } from "./guide/components-sort-model.js";
 import { SourceTypePicker } from "./guide/components-drop-down.js";
 import { AppMenu } from "./guide/components-menu-widget.js";
 import { Circle } from "./guide/cairo-circle.js";
@@ -319,6 +324,15 @@ const linesBox = (view: Gtk.TextView, lineCount: number): Box => {
         height: round(bottom - top + LINE_PADDING * 2),
     };
 };
+
+const projectFolder = join(homedir(), "Project");
+
+function seedProject() {
+    mkdirSync(projectFolder, { recursive: true });
+    for (const name of ["todo.md", "notes.md", "budget.ods", "photo.png"]) {
+        writeFileSync(join(projectFolder, name), "");
+    }
+}
 
 function seedNotesWithSettings() {
     seedNotes(defaultFolder(), taggedNotes);
@@ -730,6 +744,46 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         <SampleWindow title="ColumnView">
             <EmployeeTable />
         </SampleWindow>,
+    ],
+    [
+        "guide-components-list-hooks",
+        <SampleWindow title="List hooks">
+            <Playlist />
+        </SampleWindow>,
+    ],
+    [
+        "guide-components-native-items",
+        <SampleWindow title="Native models">
+            <FolderList folder={Gio.File.newForPath(projectFolder)} />
+        </SampleWindow>,
+        {
+            before: seedProject,
+            prepare: async () => {
+                await screen.findByText("notes.md");
+            },
+        },
+    ],
+    [
+        "guide-components-sort-model",
+        <SampleWindow title="Sorting" height={300}>
+            <CityTable />
+        </SampleWindow>,
+        {
+            prepare: async () => {
+                await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "City" }));
+            },
+        },
+    ],
+    [
+        "guide-components-large-list",
+        <SampleWindow title="Large lists" height={300}>
+            <ReadingList />
+        </SampleWindow>,
+        {
+            prepare: async () => {
+                await screen.findByText("31.9 °C");
+            },
+        },
     ],
     [
         "guide-components-list-box",
