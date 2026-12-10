@@ -47,6 +47,7 @@ const gTypeFundamental = bind(LIB, "g_type_fundamental", [gtypeT], gtypeT);
 const gTypeName = bind(LIB, "g_type_name", [gtypeT], stringT("borrowed"));
 const gTypeInterfaces = bind(LIB, "g_type_interfaces", [gtypeT, refT(uint32T)], sizedArrayT(gtypeT, 1, "full"));
 const fundamentals: Map<bigint, bigint> = new Map();
+const fundamentalTypes: Map<string, bigint> = new Map();
 
 const gTypeInterfacePrerequisites = bind(
     LIB,
@@ -224,9 +225,11 @@ const resolveBoxedType = (descriptor: BoxedDescriptor): bigint => {
 
 const resolveFundamentalType = (descriptor: FundamentalDescriptor): bigint => {
     if (descriptor.typeName) {
-        const gtype = typeFromName(descriptor.typeName);
+        const gtype = fundamentalTypes.get(descriptor.typeName) ?? typeFromName(descriptor.typeName);
 
         if (gtype !== TYPE_INVALID) {
+            fundamentalTypes.set(descriptor.typeName, gtype);
+
             return gtype;
         }
     }

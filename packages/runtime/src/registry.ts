@@ -501,7 +501,7 @@ function wrapFundamentalHandle(handle: ExternalObject<Handle> | null | undefined
                 return existing;
             }
 
-            forgetFundamentalWrapper(existing);
+            forgetFundamentalWrapper(identity.key);
         }
     }
 
@@ -759,7 +759,6 @@ function getHandle(instance: object): ExternalObject<Handle> {
  */
 function setHandle(instance: object, handle: ExternalObject<Handle>): void {
     if (handleMap.get(instance) !== handle) {
-        forgetFundamentalWrapper(instance);
         markAsUncloneable(instance);
     }
     handleMap.set(instance, handle);

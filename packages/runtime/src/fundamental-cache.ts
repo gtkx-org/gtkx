@@ -1,39 +1,21 @@
-type Registration = { key: number; token: symbol };
-type Entry = Registration & { reference: WeakRef<object> };
-
-const wrappers = new Map<number, Entry>();
-const registrations = new WeakMap<object, Entry>();
-const finalizers = new FinalizationRegistry<Registration>(({ key, token }) => {
-    if (wrappers.get(key)?.token === token) {
+const wrappers = new Map<number, WeakRef<object>>();
+const finalizers = new FinalizationRegistry<number>((key) => {
+    if (wrappers.get(key)?.deref() === undefined) {
         wrappers.delete(key);
     }
 });
 
 function getFundamentalWrapper(key: number): object | undefined {
-    return wrappers.get(key)?.reference.deref();
+    return wrappers.get(key)?.deref();
 }
 
-function forgetFundamentalWrapper(wrapper: object): void {
-    const entry = registrations.get(wrapper);
-
-    if (entry === undefined) {
-        return;
-    }
-
-    if (wrappers.get(entry.key)?.token === entry.token) {
-        wrappers.delete(entry.key);
-    }
-    finalizers.unregister(entry);
-    registrations.delete(wrapper);
+function forgetFundamentalWrapper(key: number): void {
+    wrappers.delete(key);
 }
 
 function setFundamentalWrapper(key: number, wrapper: object): void {
-    forgetFundamentalWrapper(wrapper);
-    const token = Symbol();
-    const entry = { key, token, reference: new WeakRef(wrapper) };
-    wrappers.set(key, entry);
-    registrations.set(wrapper, entry);
-    finalizers.register(wrapper, { key, token }, entry);
+    wrappers.set(key, new WeakRef(wrapper));
+    finalizers.register(wrapper, key);
 }
 
 export { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper };
