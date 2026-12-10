@@ -3,10 +3,21 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { t, toValue, toValueHandle, wrapHandle } from "@gtkx/runtime/internal";
+import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
-import { findControllerOwner } from "./controller.js";
-import { dispatchOnControllers, dispatchOnOrCreateControllers } from "./dispatch.js";
+import { type ControllerConstructor, findControllerOwner } from "./controller.js";
+import { dispatchOnOrCreateControllers } from "./dispatch.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
+import {
+    createPointerSequence,
+    emitToHandlers,
+    holdPointer,
+    movePointer,
+    patchMethods,
+    type PointerSequence,
+    pressPointer,
+    releasePointer,
+} from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
 import { emitTabViewExtraDrop, isTabViewTab } from "./tab-view-click.js";
 
@@ -21,8 +32,6 @@ type DropOptions = {
     y?: number;
 };
 
-type DragPhase = "drag-begin" | "drag-update" | "drag-end";
-
 /** A drag offset relative to the drag start point. */
 type DragOffset = {
     /** Horizontal distance from the drag start point, in pixels. */
@@ -32,10 +41,12 @@ type DragOffset = {
 };
 
 /**
- * Options for a drag gesture: the starting point, the number of interpolated drag updates, or
- * explicit intermediate offsets emitted before the final one.
+ * Options for a drag gesture: the button, the starting point, the number of interpolated drag updates, or explicit
+ * intermediate offsets emitted before the final one.
  */
 type DragOptions = {
+    /** The pressed button, such as `Gdk.BUTTON_MIDDLE`; defaults to the primary button. */
+    button?: number;
     /** Horizontal coordinate the drag begins at; defaults to 0. */
     startX?: number;
     /** Vertical coordinate the drag begins at; defaults to 0. */
@@ -46,22 +57,10 @@ type DragOptions = {
     offsets?: DragOffset[];
 };
 
-type DragInstancePatch = {
-    getStartPoint?: Gtk.GestureDrag["getStartPoint"] | undefined;
-    getOffset?: Gtk.GestureDrag["getOffset"] | undefined;
-};
+/** A two-finger gesture, which a single pointer never begins. */
+type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
 
-type ZoomInstancePatch = {
-    getBoundingBoxCenter?: Gtk.GestureZoom["getBoundingBoxCenter"] | undefined;
-};
-
-type SavedDragState = {
-    instance: DragInstancePatch;
-    hasOwnStartPoint: boolean;
-    hasOwnOffset: boolean;
-    previousStartPoint: DragInstancePatch["getStartPoint"];
-    previousOffset: DragInstancePatch["getOffset"];
-};
+const SWIPE_SECONDS = 0.1;
 
 const buildDropValue = (content: DropContent): GObject.Value => {
     if (content instanceof GObject.Value) {
@@ -95,109 +94,102 @@ const unhover = (widget: Gtk.Widget): Promise<void> =>
         controller.emit("leave");
     });
 
+/**
+ * Runs `begin`, `update` with the change, then `end` on the two-finger gestures of the widget or its nearest ancestor
+ * that has one, each in its own act scope. The gestures report the widget's center as their bounding box center.
+ */
+const touch = <T extends TouchGesture>(
+    widget: Gtk.Widget,
+    type: ControllerConstructor<T>,
+    change: (gesture: T) => void,
+): Promise<void> => {
+    const owner = once(() => findControllerOwner(widget, type));
+    const step = (emit: (gesture: T) => void) => (): void => {
+        const { widget: ownerWidget, controllers } = owner();
+        const center = toOwnerPoint(widget, ownerWidget, widget.getWidth() / 2, widget.getHeight() / 2);
+
+        for (const gesture of controllers) {
+            const restore = patchMethods<TouchGesture>(gesture, {
+                getBoundingBoxCenter: () => [true, center.x, center.y],
+            });
+
+            try {
+                emit(gesture);
+            } finally {
+                restore();
+            }
+        }
+    };
+
+    return wrapPointerEvent(
+        widget,
+        step((gesture) => {
+            emitToHandlers(gesture, "begin");
+        }),
+        step((gesture) => {
+            emitToHandlers(gesture, "update");
+            change(gesture);
+        }),
+        step((gesture) => {
+            emitToHandlers(gesture, "end");
+        }),
+    );
+};
+
 /** Rotates a widget's gestures. */
 const rotate = (widget: Gtk.Widget, angle: number, deltaAngle: number = angle): Promise<void> =>
-    dispatchOnControllers(widget, Gtk.GestureRotate, (controller) => {
-        controller.emit("angle-changed", angle, deltaAngle);
+    touch(widget, Gtk.GestureRotate, (gesture) => {
+        gesture.emit("angle-changed", angle, deltaAngle);
     });
 
 /** Zooms a widget's gestures. */
 const zoom = (widget: Gtk.Widget, scale: number): Promise<void> =>
-    dispatchOnControllers(widget, Gtk.GestureZoom, (controller, owner) => {
-        const instance: ZoomInstancePatch = controller;
-        const hasOwnCenter = Object.hasOwn(instance, "getBoundingBoxCenter");
-        const previousCenter = instance.getBoundingBoxCenter;
-        const center = toOwnerPoint(widget, owner, widget.getWidth() / 2, widget.getHeight() / 2);
-        instance.getBoundingBoxCenter = () => [true, center.x, center.y];
-
-        try {
-            controller.emit("scale-changed", scale);
-        } finally {
-            if (hasOwnCenter) {
-                instance.getBoundingBoxCenter = previousCenter;
-            } else {
-                delete instance.getBoundingBoxCenter;
-            }
-        }
+    touch(widget, Gtk.GestureZoom, (gesture) => {
+        gesture.emit("scale-changed", scale);
     });
+
+/**
+ * Presses the pointer on the widget, then runs `steps` and releases it, each in its own act scope, once a gesture of
+ * the given type on the widget or an ancestor can receive it.
+ */
+const runPointerSequence = (
+    widget: Gtk.Widget,
+    type: ControllerConstructor<Gtk.GestureSingle>,
+    sequence: PointerSequence,
+    steps: (() => void)[],
+): Promise<void> =>
+    wrapPointerEvent(
+        widget,
+        () => {
+            findControllerOwner(widget, type);
+            pressPointer(sequence);
+        },
+        ...steps,
+        () => {
+            releasePointer(sequence);
+        },
+    );
 
 /** Swipes a widget's gestures. */
-const swipe = (widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> =>
-    dispatchOnControllers(widget, Gtk.GestureSwipe, (controller) => {
-        controller.emit("swipe", velocityX, velocityY);
-    });
+const swipe = (widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> => {
+    const sequence = createPointerSequence(widget, { velocity: { x: velocityX, y: velocityY } });
+
+    return runPointerSequence(widget, Gtk.GestureSwipe, sequence, [
+        () => {
+            movePointer(sequence, { x: velocityX * SWIPE_SECONDS, y: velocityY * SWIPE_SECONDS });
+        },
+    ]);
+};
 
 /** Long-presses a widget. */
-const longPress = (widget: Gtk.Widget, x = 0, y = 0): Promise<void> =>
-    dispatchOnControllers(widget, Gtk.GestureLongPress, (controller, owner) => {
-        const point = toOwnerPoint(widget, owner, x, y);
-        controller.emit("pressed", point.x, point.y);
-    });
+const longPress = (widget: Gtk.Widget, x = 0, y = 0): Promise<void> => {
+    const sequence = createPointerSequence(widget, { point: { x, y } });
 
-const restoreDragState = (saved: SavedDragState): void => {
-    const { instance } = saved;
-
-    if (saved.hasOwnStartPoint) {
-        instance.getStartPoint = saved.previousStartPoint;
-    } else {
-        delete instance.getStartPoint;
-    }
-
-    if (saved.hasOwnOffset) {
-        instance.getOffset = saved.previousOffset;
-    } else {
-        delete instance.getOffset;
-    }
-};
-
-const patchDragState = (controller: Gtk.GestureDrag, start: DragOffset, offset: () => DragOffset): (() => void) => {
-    const instance: DragInstancePatch = controller;
-
-    const saved: SavedDragState = {
-        instance,
-        hasOwnStartPoint: Object.hasOwn(instance, "getStartPoint"),
-        hasOwnOffset: Object.hasOwn(instance, "getOffset"),
-        previousStartPoint: instance.getStartPoint,
-        previousOffset: instance.getOffset,
-    };
-
-    instance.getStartPoint = () => [true, start.x, start.y];
-
-    instance.getOffset = () => {
-        const current = offset();
-
-        return [true, current.x, current.y];
-    };
-
-    return () => {
-        restoreDragState(saved);
-    };
-};
-
-const emitToControllers = (controllers: Gtk.GestureDrag[], signal: DragPhase, x: number, y: number): void => {
-    for (const controller of controllers) {
-        controller.emit(signal, x, y);
-    }
-};
-
-const runDragSequence = (controllers: Gtk.GestureDrag[], start: DragOffset, updates: DragOffset[]): void => {
-    let current: DragOffset = { x: 0, y: 0 };
-    const restores = controllers.map((controller) => patchDragState(controller, start, () => current));
-
-    try {
-        emitToControllers(controllers, "drag-begin", start.x, start.y);
-
-        for (const update of updates) {
-            current = update;
-            emitToControllers(controllers, "drag-update", update.x, update.y);
-        }
-
-        emitToControllers(controllers, "drag-end", current.x, current.y);
-    } finally {
-        for (const restore of restores) {
-            restore();
-        }
-    }
+    return runPointerSequence(widget, Gtk.GestureLongPress, sequence, [
+        () => {
+            holdPointer(sequence);
+        },
+    ]);
 };
 
 const resolveDragUpdates = (dx: number, dy: number, options: DragOptions): DragOffset[] => {
@@ -227,13 +219,19 @@ const drag = async (widget: Gtk.Widget, dx: number, dy: number, options: DragOpt
         );
     }
 
-    const updates = resolveDragUpdates(dx, dy, options);
-
-    await wrapPointerEvent(widget, () => {
-        const owner = findControllerOwner(widget, Gtk.GestureDrag);
-        const start = toOwnerPoint(widget, owner.widget, options.startX ?? 0, options.startY ?? 0);
-        runDragSequence(owner.controllers, start, updates);
+    const sequence = createPointerSequence(widget, {
+        button: options.button,
+        point: { x: options.startX ?? 0, y: options.startY ?? 0 },
     });
+
+    await runPointerSequence(
+        widget,
+        Gtk.GestureDrag,
+        sequence,
+        resolveDragUpdates(dx, dy, options).map((offset) => () => {
+            movePointer(sequence, offset);
+        }),
+    );
 };
 
 type DropSite = {

@@ -481,6 +481,42 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("reaches a canvas's drag gesture with an MCP click and a left pointer click", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkDrawingArea, GtkGestureDrag, GtkLabel, GtkBox } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [strokes, setStrokes] = useState(0);
+                return (
+                    <GtkBox>
+                        <GtkDrawingArea
+                            name="canvas"
+                            contentWidth={120}
+                            contentHeight={80}
+                            controllers={<GtkGestureDrag onDragEnd={() => setStrokes((count) => count + 1)} />}
+                        />
+                        <GtkLabel label={\`Strokes \${strokes}\`} />
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [canvas] = await queryWidgets(client, { by: "name", value: "canvas" });
+                expect(await callTool(client, "gtkx_click", { widgetId: canvas?.id })).toEqual({
+                    isError: false,
+                    text: "Clicked",
+                });
+                await callTool(client, "gtkx_pointer", { widgetId: canvas?.id, input: "[MouseLeft]" });
+                expect(await queryWidgets(client, { by: "text", value: "Strokes 2" })).toHaveLength(1);
+            });
+        });
+    });
+
     it("captures the shown window when MCP takes a screenshot without a window ID while a window is hidden", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

@@ -2,15 +2,15 @@ import * as Gdk from "@gtkx/gi/gdk";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
-import { buttonSitesFor, type ClickSite, type DirectClick, directClickFor, emitSitePhase } from "./click.js";
+import { createClickSequence, finishClick } from "./click.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { isClickTransparent } from "./native-click.js";
+import { type PointerSequence, pressPointer, releasePointer } from "./pointer-sequence.js";
 
 /**
  * A pointer action token, as in Testing Library: a full click (`[MouseLeft]`, `[MouseRight]`, `[MouseMiddle]`), a
  * button press (`[MouseLeft>]`) or a button release (`[/MouseLeft]`). `click`, `down` and `up` are the left button.
- * The left button clicks the widget as `click` does; the right and middle buttons reach only the click gestures
- * listening for them, such as a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` that opens a context menu.
+ * The left button clicks the widget as `click` does; the right and middle buttons reach only the gestures listening
+ * for them, such as a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` that opens a context menu.
  */
 type PointerInput =
     | "click"
@@ -21,7 +21,6 @@ type PointerInput =
     | `[/Mouse${"Left" | "Middle" | "Right"}]`;
 type PointerAction = "click" | "press" | "release";
 type PointerToken = { action: PointerAction; button: number };
-type PointerTarget = { widget: Gtk.Widget; click: DirectClick };
 
 const BUTTONS: Record<string, number> = {
     Left: Gdk.BUTTON_PRIMARY,
@@ -62,86 +61,41 @@ const parsePointerInput = (input: string): PointerToken => {
     return { action, button };
 };
 
-const pointerWidgetFor = (widget: Gtk.Widget): Gtk.Widget => {
-    let current = widget;
+const releaseSteps = (state: UserEventState, sequence: PointerSequence, button: number): (() => void)[] => [
+    () => {
+        state.heldButtons.delete(button);
+        sequence.modifiers = state.modifierState;
+        releasePointer(sequence);
+    },
+    () => {
+        finishClick(sequence);
+    },
+];
 
-    while (isClickTransparent(current)) {
-        const parent = current.getParent();
-
-        if (parent === null) {
-            return current;
-        }
-
-        current = parent;
-    }
-
-    return current;
-};
-
-const pointerTargetFor = (widget: Gtk.Widget): PointerTarget => {
-    const target = pointerWidgetFor(widget);
-
-    return { widget: target, click: directClickFor(target) };
-};
-
-const pressPointer = ({ click }: PointerTarget, state: UserEventState): ClickSite[] =>
-    emitSitePhase(click.sites, 1, "pressed", state.modifierState);
-
-const releasePointer = ({ widget, click }: PointerTarget, state: UserEventState, sites: ClickSite[]): void => {
-    emitSitePhase(sites, 1, "released", state.modifierState);
-    click.outcome?.(widget, 1, state.modifierState);
-};
-
-const isPointerPressable = (target: PointerTarget): boolean =>
-    target.click.outcome !== null || target.click.sites.some((site) => site.gestures.length > 0);
-
-const applyPrimaryInput = (widget: Gtk.Widget, state: UserEventState, action: PointerAction): void => {
-    const target = pointerTargetFor(widget);
-    const held = state.heldButtons.get(Gdk.BUTTON_PRIMARY);
-
-    if (action === "click") {
-        releasePointer(target, state, pressPointer(target, state));
-        state.heldButtons.delete(Gdk.BUTTON_PRIMARY);
-    } else if (action === "press" && held === undefined && isPointerPressable(target)) {
-        state.heldButtons.set(Gdk.BUTTON_PRIMARY, pressPointer(target, state));
-    } else if (action === "release" && held !== undefined) {
-        releasePointer(target, state, held);
-        state.heldButtons.delete(Gdk.BUTTON_PRIMARY);
-    }
-};
-
-const emitButtonPhase = (
-    sites: ClickSite[],
-    state: UserEventState,
-    phase: "pressed" | "released",
-    button: number,
-): ClickSite[] => emitSitePhase(sites, 1, phase, state.modifierState, button);
-
-const applyButtonInput = (widget: Gtk.Widget, state: UserEventState, { action, button }: PointerToken): void => {
-    const sites = buttonSitesFor(pointerWidgetFor(widget), button);
+const pointerSteps = (state: UserEventState, widget: Gtk.Widget, { action, button }: PointerToken): (() => void)[] => {
     const held = state.heldButtons.get(button);
+    const sequence = createClickSequence(state, widget, button);
+    const press = (): void => {
+        pressPointer(sequence);
+    };
 
     if (action === "click") {
-        emitButtonPhase(emitButtonPhase(sites, state, "pressed", button), state, "released", button);
-        state.heldButtons.delete(button);
-    } else if (action === "press" && held === undefined && sites.length > 0) {
-        state.heldButtons.set(button, emitButtonPhase(sites, state, "pressed", button));
-    } else if (action === "release" && held !== undefined) {
-        emitButtonPhase(held, state, "released", button);
-        state.heldButtons.delete(button);
+        return [press, ...releaseSteps(state, sequence, button)];
     }
+
+    if (action === "press" && held === undefined) {
+        return [
+            () => {
+                state.heldButtons.set(button, sequence);
+                press();
+            },
+        ];
+    }
+
+    return action === "release" && held !== undefined ? releaseSteps(state, held, button) : [];
 };
 
-const pointer = (state: UserEventState, widget: Gtk.Widget, input: PointerInput): Promise<void> => {
-    const token = parsePointerInput(input);
-
-    return wrapPointerEvent(widget, () => {
-        if (token.button === Gdk.BUTTON_PRIMARY) {
-            applyPrimaryInput(widget, state, token.action);
-        } else {
-            applyButtonInput(widget, state, token);
-        }
-    });
-};
+const pointer = (state: UserEventState, widget: Gtk.Widget, input: PointerInput): Promise<void> =>
+    wrapPointerEvent(widget, ...pointerSteps(state, widget, parsePointerInput(input)));
 
 export { pointer, type PointerInput };

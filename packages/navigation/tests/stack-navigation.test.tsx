@@ -190,7 +190,7 @@ describe("stack - edge cases", () => {
 
     it("pushes one page on a rapid double click with navigate", async () => {
         const stateLog = createStateLog();
-        await renderStack({ container: { onStateChange: stateLog.record } });
+        await renderStack({ isAnimated: true, container: { onStateChange: stateLog.record } });
         await doubleClickButton("Go to details");
         await screen.findByText("Details 1");
         expectRouteNames(stateLog, ["Home", "Details"]);
@@ -200,7 +200,7 @@ describe("stack - edge cases", () => {
 
     it("pushes two pages on a rapid double click with push", async () => {
         const stateLog = createStateLog();
-        await renderStack({ container: { onStateChange: stateLog.record } });
+        await renderStack({ isAnimated: true, container: { onStateChange: stateLog.record } });
         await doubleClickButton("Push details");
         await screen.findByText("Details 1");
         expectRouteNames(stateLog, ["Home", "Details", "Details"]);

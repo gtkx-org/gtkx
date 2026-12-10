@@ -28,6 +28,7 @@ import {
     GtkCallbackAction,
     GtkCheckButton,
     GtkDragSource,
+    GtkDrawingArea,
     GtkDropDown,
     GtkDropTarget,
     GtkEditableLabel,
@@ -104,6 +105,9 @@ type DropCapture<T> = {
     onDrop: (value: GObject.Value, x: number, y: number) => boolean;
     calls: [T, number, number][];
 };
+
+const approximately = (...values: unknown[]): unknown[] =>
+    values.map((value): unknown => (typeof value === "number" ? expect.closeTo(value) : value));
 
 const stoppingKeyController = <GtkEventControllerKey onKeyPressed={() => Gdk.EVENT_STOP} />;
 
@@ -519,8 +523,8 @@ describe("userEvent.click", () => {
         }
 
         const [, bounds] = row.computeBounds(list);
-        expect(x).toBe(bounds.getX() + bounds.getWidth() / 2);
-        expect(y).toBe(bounds.getY() + bounds.getHeight() / 2);
+        expect(x).toBeCloseTo(bounds.getX() + bounds.getWidth() / 2);
+        expect(y).toBeCloseTo(bounds.getY() + bounds.getHeight() / 2);
         expect(y).toBeGreaterThan(bounds.getY());
     });
 
@@ -713,10 +717,7 @@ describe("userEvent.click", () => {
         const x = bounds.getX() + bounds.getWidth() / 2;
         const y = bounds.getY() + bounds.getHeight() / 2;
         expect(isComputed).toBe(true);
-        expect(presses).toEqual([
-            ["bubbling primary", x, y],
-            ["capturing secondary", x, y],
-        ]);
+        expect(presses).toEqual([approximately("bubbling primary", x, y), approximately("capturing secondary", x, y)]);
     });
 
     it("waits for a popover that has just opened to be laid out before pressing inside it", async () => {
@@ -750,7 +751,9 @@ describe("userEvent.click", () => {
 
         const [, bounds] = inside.computeBounds(await findByName("canvas", { as: Gtk.Box }));
         expect(bounds.getWidth()).toBeGreaterThan(0);
-        expect(presses).toEqual([[bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2]]);
+        expect(presses).toEqual([
+            approximately(bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2),
+        ]);
     });
 
     it("rejects a pointer input it does not know", async () => {
@@ -867,6 +870,68 @@ describe("userEvent.click", () => {
         );
         await userEvent.click(await screen.findByText("Beta"));
         expect(model.current?.getSelected()).toBe(0);
+    });
+
+    it("begins and ends a drag gesture with a click and a pointer click, as a real click does", async () => {
+        const begins: [number, number][] = [];
+        const ends: [number, number][] = [];
+        await render(
+            <GtkDrawingArea
+                contentWidth={200}
+                contentHeight={200}
+                accessibleRole={Gtk.AccessibleRole.IMG}
+                accessibleLabel="Canvas"
+                controllers={
+                    <GtkGestureDrag
+                        onDragBegin={(x, y) => begins.push([x, y])}
+                        onDragEnd={(x, y) => ends.push([x, y])}
+                    />
+                }
+            />,
+        );
+        const canvas = await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" });
+        const center: [number, number] = [canvas.getWidth() / 2, canvas.getHeight() / 2];
+
+        await userEvent.click(canvas);
+        await userEvent.pointer(canvas, "[MouseLeft]");
+
+        expect(begins).toEqual([approximately(...center), approximately(...center)]);
+        expect(ends).toEqual([
+            [0, 0],
+            [0, 0],
+        ]);
+    });
+
+    it("renders between the press and the release, so the release handler reads the state the press set", async () => {
+        const Pad = () => {
+            const [isDown, setIsDown] = useState(false);
+            const [count, setCount] = useState(0);
+
+            return (
+                <GtkBox
+                    accessibleRole={Gtk.AccessibleRole.BUTTON}
+                    accessibleLabel="Pad"
+                    controllers={
+                        <GtkGestureClick
+                            onPressed={() => setIsDown(true)}
+                            onReleased={() => {
+                                if (isDown) {
+                                    setCount((value) => value + 1);
+                                }
+
+                                setIsDown(false);
+                            }}
+                        />
+                    }
+                >
+                    <GtkLabel label={`Pressed ${String(count)}`} />
+                </GtkBox>
+            );
+        };
+
+        await render(<Pad />);
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Pad" }));
+        expect(screen.queryByText("Pressed 1")).not.toBeNull();
     });
 
     it("extends a list view selection with held Control and Shift like a pointer click", async () => {
@@ -1283,6 +1348,73 @@ describe("userEvent gestures", () => {
         expect(swipes).toEqual([[200, -100]]);
     });
 
+    it("emit each gesture's begin and end with its own signals", async () => {
+        const log: string[] = [];
+        const lifecycle = (name: string) => ({
+            onBegin: () => log.push(`${name} begin`),
+            onEnd: () => log.push(`${name} end`),
+        });
+        const record = async (interact: () => Promise<void>): Promise<string[]> => {
+            log.length = 0;
+            await interact();
+
+            return [...log];
+        };
+        const dragged = await renderGesturedLabel(
+            "dragged",
+            "Drag me",
+            <GtkGestureDrag
+                {...lifecycle("drag")}
+                onDragBegin={() => log.push("drag-begin")}
+                onDragUpdate={() => log.push("drag-update")}
+                onDragEnd={() => log.push("drag-end")}
+            />,
+        );
+        const pressed = await renderGesturedLabel(
+            "pressed",
+            "Press me",
+            <GtkGestureLongPress {...lifecycle("long press")} onPressed={() => log.push("pressed")} />,
+        );
+        const swiped = await renderGesturedLabel(
+            "swiped",
+            "Swipe me",
+            <GtkGestureSwipe {...lifecycle("swipe")} onSwipe={(x, y) => log.push(`swipe ${String(x)},${String(y)}`)} />,
+        );
+        const zoomed = await renderGesturedLabel(
+            "zoomed",
+            "Zoom me",
+            <GtkGestureZoom {...lifecycle("zoom")} onScaleChanged={(scale) => log.push(`scale ${String(scale)}`)} />,
+        );
+        const rotated = await renderGesturedLabel(
+            "rotated",
+            "Rotate me",
+            <GtkGestureRotate
+                {...lifecycle("rotate")}
+                onAngleChanged={(angle) => log.push(`angle ${String(angle)}`)}
+            />,
+        );
+
+        expect(await record(() => userEvent.drag(dragged, 30, 0, { steps: 1 }))).toEqual([
+            "drag begin",
+            "drag-begin",
+            "drag-update",
+            "drag end",
+            "drag-end",
+        ]);
+        expect(await record(() => userEvent.longPress(pressed))).toEqual([
+            "long press begin",
+            "pressed",
+            "long press end",
+        ]);
+        expect(await record(() => userEvent.swipe(swiped, 200, -100))).toEqual([
+            "swipe begin",
+            "swipe end",
+            "swipe 200,-100",
+        ]);
+        expect(await record(() => userEvent.zoom(zoomed, 2))).toEqual(["zoom begin", "scale 2", "zoom end"]);
+        expect(await record(() => userEvent.rotate(rotated, 1))).toEqual(["rotate begin", "angle 1", "rotate end"]);
+    });
+
     it("emit a long press at the given coordinates, defaulting to the origin", async () => {
         const presses: [number, number][] = [];
 
@@ -1297,9 +1429,9 @@ describe("userEvent gestures", () => {
         );
 
         await userEvent.longPress(label, 50, 75);
-        expect(presses[0]).toEqual([50, 75]);
+        expect(presses[0]).toEqual(approximately(50, 75));
         await userEvent.longPress(label);
-        expect(presses[1]).toEqual([0, 0]);
+        expect(presses[1]).toEqual(approximately(0, 0));
     });
 
     it("dispatch to the nearest ancestor carrying the gesture, in that ancestor's coordinates", async () => {
@@ -1341,9 +1473,12 @@ describe("userEvent gestures", () => {
         );
         const label = await findByName("nested-gesture");
         await userEvent.longPress(label, 1, 2);
-        expect(presses).toEqual([[11, 22]]);
+        expect(presses).toEqual([approximately(11, 22)]);
         await userEvent.swipe(label, 5, 6);
-        expect(swipes).toEqual([[5, 6]]);
+        expect(swipes).toEqual([
+            [0, 0],
+            [5, 6],
+        ]);
     });
 
     it("throws when the widget carries no matching gesture controller", async () => {
@@ -1362,15 +1497,15 @@ describe("userEvent.drag", () => {
         expect(events).toEqual(["begin", "update", "update", "end"]);
         const single = await renderDragUpdateCapture();
         await userEvent.drag(single.label, 30, -15, { steps: 1 });
-        expect(single.updates).toEqual([[30, -15]]);
+        expect(single.updates).toEqual([approximately(30, -15)]);
         const stepped = await renderDragUpdateCapture();
         await userEvent.drag(stepped.label, 40, -20, { steps: 4 });
 
         expect(stepped.updates).toEqual([
-            [10, -5],
-            [20, -10],
-            [30, -15],
-            [40, -20],
+            approximately(10, -5),
+            approximately(20, -10),
+            approximately(30, -15),
+            approximately(40, -20),
         ]);
     });
 
@@ -1384,24 +1519,144 @@ describe("userEvent.drag", () => {
             ],
         });
 
-        expect(updates).toEqual([
-            [5, 0],
-            [25, -10],
-            [40, -20],
+        expect(updates).toEqual([approximately(5, 0), approximately(25, -10), approximately(40, -20)]);
+    });
+
+    it("delivers each step to the gestures of the widget and its ancestors, and cancels the others on a claim", async () => {
+        const log: string[] = [];
+        await render(
+            <GtkBox
+                accessibleLabel="Week"
+                accessibleRole={Gtk.AccessibleRole.GROUP}
+                controllers={[
+                    <GtkGestureDrag
+                        key="drag"
+                        onDragBegin={() => log.push("grid drag-begin")}
+                        onCancel={() => log.push("grid cancel")}
+                        onDragEnd={(_dx, _dy, gesture) =>
+                            log.push(`grid drag-end (start point known: ${String(gesture.getStartPoint()[0])})`)
+                        }
+                    />,
+                    <GtkGestureClick
+                        key="click"
+                        onPressed={() => log.push("grid pressed")}
+                        onStopped={() => log.push("grid stopped")}
+                    />,
+                ]}
+            >
+                <GtkBox
+                    accessibleLabel="Design review"
+                    accessibleRole={Gtk.AccessibleRole.GROUP}
+                    halign={Gtk.Align.START}
+                    valign={Gtk.Align.START}
+                    marginStart={100}
+                    marginTop={100}
+                    widthRequest={120}
+                    heightRequest={60}
+                    controllers={[
+                        <GtkGestureDrag
+                            key="drag"
+                            onDragBegin={() => log.push("card drag-begin")}
+                            onDragUpdate={(dx, dy, gesture) => {
+                                if (Math.hypot(dx, dy) >= 8) {
+                                    gesture.setState(Gtk.EventSequenceState.CLAIMED);
+                                }
+                            }}
+                            onDragEnd={() => log.push("card drag-end")}
+                        />,
+                        <GtkGestureClick
+                            key="click"
+                            onPressed={() => log.push("card pressed")}
+                            onStopped={() => log.push("card stopped")}
+                        />,
+                    ]}
+                >
+                    <GtkLabel label="Design review" />
+                </GtkBox>
+            </GtkBox>,
+        );
+        const card = await screen.findByRole(Gtk.AccessibleRole.GROUP, { name: "Design review" });
+
+        await userEvent.drag(card, 120, 60, { startX: 20, startY: 20 });
+
+        expect(log).toEqual([
+            "card pressed",
+            "card drag-begin",
+            "grid pressed",
+            "grid drag-begin",
+            "card stopped",
+            "grid stopped",
+            "grid cancel",
+            "grid drag-end (start point known: false)",
+            "card drag-end",
         ]);
+    });
+
+    it("runs only the drag gestures listening for the pressed button", async () => {
+        const paints: number[] = [];
+        const pans: number[] = [];
+        await render(
+            <GtkDrawingArea
+                contentWidth={200}
+                contentHeight={200}
+                accessibleRole={Gtk.AccessibleRole.IMG}
+                accessibleLabel="Canvas"
+                controllers={[
+                    <GtkGestureDrag key="paint" button={Gdk.BUTTON_PRIMARY} onDragUpdate={(dx) => paints.push(dx)} />,
+                    <GtkGestureDrag key="pan" button={Gdk.BUTTON_MIDDLE} onDragUpdate={(dx) => pans.push(dx)} />,
+                ]}
+            />,
+        );
+        const canvas = await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" });
+
+        await userEvent.drag(canvas, 50, 0);
+        await userEvent.drag(canvas, 30, 0, { button: Gdk.BUTTON_MIDDLE, steps: 1 });
+
+        expect(paints).toEqual(approximately(25, 50));
+        expect(pans).toEqual(approximately(30));
+    });
+
+    it("renders between steps, so each handler reads the state an earlier one set", async () => {
+        const Handle = () => {
+            const [position, setPosition] = useState(0);
+            const [origin, setOrigin] = useState<number | null>(null);
+
+            return (
+                <GtkBox
+                    widthRequest={200}
+                    heightRequest={40}
+                    accessibleRole={Gtk.AccessibleRole.SLIDER}
+                    accessibleLabel="Handle"
+                    controllers={
+                        <GtkGestureDrag
+                            onDragBegin={() => setOrigin(position)}
+                            onDragUpdate={(dx) => {
+                                if (origin !== null) {
+                                    setPosition(origin + dx);
+                                }
+                            }}
+                            onDragEnd={() => setOrigin(null)}
+                        />
+                    }
+                >
+                    <GtkLabel label={`At ${String(Math.round(position))}`} />
+                </GtkBox>
+            );
+        };
+
+        await render(<Handle />);
+        await userEvent.drag(await screen.findByRole(Gtk.AccessibleRole.SLIDER, { name: "Handle" }), 30, 0);
+        expect(screen.queryByText("At 30")).not.toBeNull();
     });
 
     it("reports a realistic start point and offset to the handlers", async () => {
         const started = await renderDragSelfCapture((self) => self.getStartPoint());
         await userEvent.drag(started.label, 30, -15, { startX: 50, startY: 25 });
-        expect(started.values[0]).toEqual([true, 50, 25]);
+        expect(started.values[0]).toEqual(approximately(true, 50, 25));
         const offset = await renderDragSelfCapture((self) => self.getOffset());
         await userEvent.drag(offset.label, 40, -20);
 
-        expect(offset.values).toEqual([
-            [true, 20, -10],
-            [true, 40, -20],
-        ]);
+        expect(offset.values).toEqual([approximately(true, 20, -10), approximately(true, 40, -20)]);
     });
 });
 
@@ -1432,8 +1687,8 @@ describe("controller fan-out", () => {
         expect(presses).toHaveLength(1);
         expect(releases.count).toBe(1);
         const [, x, y] = presses[0] ?? [];
-        expect(x).toBe(button.getWidth() / 2);
-        expect(y).toBe(button.getHeight() / 2);
+        expect(x).toBeCloseTo(button.getWidth() / 2);
+        expect(y).toBeCloseTo(button.getHeight() / 2);
         expect(x).toBeGreaterThan(0);
     });
 

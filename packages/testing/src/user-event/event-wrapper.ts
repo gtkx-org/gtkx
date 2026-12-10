@@ -22,6 +22,7 @@ const ACTIONABLE_HOP_MS = 1;
 
 type Failure = { reason: string; pointerTarget: Gtk.Widget | null };
 type FailureFinder = (widget: Gtk.Widget) => Failure | null;
+type Step = () => void | PromiseLike<void>;
 
 const pointerTargets: WeakMap<Error, Gtk.Widget> = new WeakMap();
 
@@ -177,24 +178,25 @@ const waitForActionable = async (widget: Gtk.Widget, findFailure: FailureFinder)
     }
 };
 
-const dispatchWhenActionable = async (
-    widget: Gtk.Widget,
-    findFailure: FailureFinder,
-    body: () => void | PromiseLike<void>,
-): Promise<void> => {
+const dispatchWhenActionable = async (widget: Gtk.Widget, findFailure: FailureFinder, steps: Step[]): Promise<void> => {
     await runWithActEnvironment(false, () => waitForActionable(widget, findFailure));
 
-    await runInAct(body);
+    await runInAct(async () => {
+        for (const step of steps) {
+            await step();
+        }
+    });
 };
 
-const wrapEvent = (widget: Gtk.Widget, body: () => void | PromiseLike<void>): Promise<void> =>
-    dispatchWhenActionable(widget, findEventActionabilityFailure, body);
+const wrapEvent = (widget: Gtk.Widget, body: Step): Promise<void> =>
+    dispatchWhenActionable(widget, findEventActionabilityFailure, [body]);
 
 /**
  * Like {@link wrapEvent}, and also waits until a pointer could reach the widget: it is not behind an open Adwaita
- * dialog or inside a widget whose can-target property is off.
+ * dialog or inside a widget whose can-target property is off. The steps run in turn, and React commits the state
+ * each step's handlers set before the next one runs, as it does between two input events.
  */
-const wrapPointerEvent = (widget: Gtk.Widget, body: () => void | PromiseLike<void>): Promise<void> =>
-    dispatchWhenActionable(widget, findPointerActionabilityFailure, body);
+const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> =>
+    dispatchWhenActionable(widget, findPointerActionabilityFailure, steps);
 
 export { getPointerTarget, wrapEvent, wrapPointerEvent };
