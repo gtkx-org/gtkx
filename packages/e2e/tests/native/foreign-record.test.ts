@@ -60,7 +60,7 @@ const borrowedCopy = (
         { argOrder: [0, 1, 2] },
     );
     const target = symbol("libc.so.6", "memmove");
-    return (source) => call(signature, target, [source, source, 0n]).value as ExternalObject<Handle>;
+    return (source) => call(signature, target, [source, source, 0n]) as ExternalObject<Handle>;
 };
 
 test("compiled record copy operations retain their snapshot and resolve lazily for subsequent conversions", () => {

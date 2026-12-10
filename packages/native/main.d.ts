@@ -37,8 +37,6 @@ export type {
     CallbackOptions,
     CallbackScope,
     CallLayout,
-    CallOutput,
-    CallResult,
     CompiledDescriptor,
     CountedArray,
     DecodedCallback,

@@ -329,6 +329,29 @@ test("integer arguments reject fractional and out-of-range values", () => {
     }).toThrow();
 });
 
+test("a rejected argument throws an error of the same kind caused by the conversion that rejected it", () => {
+    const rejection = (run: () => void): unknown => {
+        try {
+            run();
+        } catch (error) {
+            return error;
+        }
+        return undefined;
+    };
+
+    const fractional = rejection(() => {
+        GIMarshallingTests.int8InMax(1.5);
+    });
+    expect(fractional).toBeInstanceOf(RangeError);
+    expect(fractional).toHaveProperty("cause", expect.any(RangeError));
+
+    const mistyped = rejection(() => {
+        Reflect.apply(GIMarshallingTests.int8InMax, null, ["1"]);
+    });
+    expect(mistyped).toBeInstanceOf(TypeError);
+    expect(mistyped).toHaveProperty("cause", expect.any(TypeError));
+});
+
 test("each width rejects values outside its range", () => {
     expect(() => {
         GIMarshallingTests.int16InMax(32_768);

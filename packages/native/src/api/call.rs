@@ -16,27 +16,16 @@ use crate::ffi::{self};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
 
-#[napi(object, object_from_js = false)]
-pub struct CallOutput<'env> {
-    pub index: u32,
-    pub value: Unknown<'env>,
-}
-
-#[napi(object, object_from_js = false)]
-pub struct CallResult<'env> {
-    pub value: Unknown<'env>,
-    pub outputs: Vec<CallOutput<'env>>,
-}
-
 fn execute_call<'e>(
     env: &'e Env,
     signature: &FunctionSignature,
     target: &Handle,
     values: Either<Array<'e>, Function<'e, u32, Unknown<'e>>>,
     completion_index: Option<usize>,
-) -> anyhow::Result<CallResult<'e>> {
+    outputs: Option<&mut Array<'e>>,
+) -> anyhow::Result<Unknown<'e>> {
     let _errors = CallbackErrorScope::open(*env);
-    let result = execute_call_inner(env, signature, target, values, completion_index);
+    let result = execute_call_inner(env, signature, target, values, completion_index, outputs);
     anyhow::ensure!(
         !CallbackErrorScope::has_error(),
         "A native callback threw an exception"
@@ -51,7 +40,7 @@ fn encode_arguments(
     references: &[Option<ReferenceRequest<'_, '_>>],
     retained: bool,
 ) -> anyhow::Result<Vec<ffi::Stash>> {
-    let mut extents = vec![None; values.len()];
+    let mut extents: SmallVec<[Option<usize>; 8]> = smallvec::smallvec![None; values.len()];
     let mut stashes = signature
         .arg_codecs
         .iter()
@@ -111,7 +100,8 @@ fn execute_call_inner<'e>(
     target: &Handle,
     values: Either<Array<'e>, Function<'e, u32, Unknown<'e>>>,
     completion_index: Option<usize>,
-) -> anyhow::Result<CallResult<'e>> {
+    outputs: Option<&mut Array<'e>>,
+) -> anyhow::Result<Unknown<'e>> {
     let _leases = crate::handle::LeaseScope::open();
     let label = &signature.label;
     let return_codec = &signature.return_codec;
@@ -130,7 +120,8 @@ fn execute_call_inner<'e>(
         );
     }
     let mut parsed_values: SmallVec<[Unknown<'e>; 8]> = SmallVec::with_capacity(arg_codecs.len());
-    let mut references = Vec::with_capacity(arg_codecs.len());
+    let mut references: SmallVec<[Option<ReferenceRequest<'_, '_>>; 8]> =
+        SmallVec::with_capacity(arg_codecs.len());
     for (index, codec) in arg_codecs.iter().enumerate() {
         let index = u32::try_from(index)?;
         let value = match &values {
@@ -207,7 +198,7 @@ fn execute_call_inner<'e>(
 
     commit_pending_transfers(completion.as_ref(), arg_codecs, &stashes);
 
-    let outputs = decode_outputs(env, arg_codecs, &parsed_values, &stashes);
+    let decoded = decode_outputs(*env, arg_codecs, &parsed_values, &stashes, outputs);
 
     let return_value = return_codec
         .decode_with_context(env, &result, &stashes, arg_codecs)
@@ -221,10 +212,9 @@ fn execute_call_inner<'e>(
 
     restored.with_context(|| format!("restoring the views lent to {label}"))?;
 
-    Ok(CallResult {
-        value: return_value?,
-        outputs: outputs?,
-    })
+    let return_value = return_value?;
+    decoded?;
+    Ok(return_value)
 }
 
 fn commit_pending_transfers(
@@ -335,46 +325,51 @@ fn release_sized_array_return(return_codec: &Codec, result: &ffi::Stash) {
 }
 
 fn decode_outputs<'env>(
-    env: &'env Env,
+    env: Env,
     arg_codecs: &[Codec],
     values: &[Unknown<'env>],
     stashes: &[ffi::Stash],
-) -> anyhow::Result<Vec<CallOutput<'env>>> {
-    let mut outputs = Vec::new();
+    mut outputs: Option<&mut Array<'env>>,
+) -> anyhow::Result<()> {
     let mut first_error = None;
 
     for (i, (codec, &value)) in arg_codecs.iter().zip(values).enumerate() {
-        if matches!(codec, Codec::Ref(reference) if !reference.inner_codec().is_scalar())
+        if matches!(codec, Codec::Ref(_))
             && !matches!(value.get_type()?, ValueType::Null | ValueType::Undefined)
         {
-            match codec.decode_with_context(env, &stashes[i], stashes, arg_codecs) {
-                Ok(value) => outputs.push(CallOutput {
-                    index: u32::try_from(i)?,
-                    value,
-                }),
-                Err(error) if first_error.is_none() => first_error = Some(error),
-                Err(_) => {}
+            let decoded = codec
+                .decode_with_context(&env, &stashes[i], stashes, arg_codecs)
+                .and_then(|output| match outputs.as_deref_mut() {
+                    Some(outputs) => Ok(outputs.set(u32::try_from(i)?, output)?),
+                    None => Ok(()),
+                });
+            if let Err(error) = decoded
+                && first_error.is_none()
+            {
+                first_error = Some(error);
             }
         }
     }
 
-    match first_error {
-        Some(error) => Err(error),
-        None => Ok(outputs),
-    }
+    first_error.map_or(Ok(()), Err)
 }
 
-/// Calls a compiled signature through an executable handle, checking its lifetime on every call.
+/// Calls a compiled signature through an executable handle, checking its lifetime on every call,
+/// and returns the callee's result. The value each non-null reference cell receives is stored in
+/// `outputs` at the reference's argument index when `outputs` is given.
 /// An argument producer normalizes arguments in order; each reference seed is retained before
 /// requesting the next argument. Native buffers are prepared after all arguments are normalized.
 #[napi(catch_unwind)]
 pub fn call<'env>(
     env: &'env Env,
-    signature: &External<FunctionSignature>,
-    target: &External<Handle>,
+    #[napi(ts_arg_type = "ExternalObject<FunctionSignature>")] signature: Unknown<'env>,
+    #[napi(ts_arg_type = "ExternalObject<Handle>")] target: Unknown<'env>,
     values: Either<Array<'env>, Function<'env, u32, Unknown<'env>>>,
     completion_index: Option<u32>,
-) -> Result<CallResult<'env>> {
+    mut outputs: Option<Array<'env>>,
+) -> Result<Unknown<'env>> {
+    let signature: &FunctionSignature = crate::value::read_external(signature)?;
+    let target = crate::value::read_handle(target)?;
     signature.ensure_callable()?;
     ranged_native_result(
         *env,
@@ -385,6 +380,7 @@ pub fn call<'env>(
             target,
             values,
             completion_index.map(|index| index as usize),
+            outputs.as_mut(),
         ),
     )
 }

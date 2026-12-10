@@ -27,7 +27,7 @@ const resolveType = (sharedLibrary: string, typeFnName: string): bigint => {
             },
         );
 
-        return call(descriptor, []).value as bigint;
+        return call(descriptor, []) as bigint;
     });
 };
 

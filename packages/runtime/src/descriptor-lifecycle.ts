@@ -29,7 +29,7 @@ const lookupType = (name: string): bigint => {
         compileDescriptor({ kind: "biguint64", isDirectWord: false }),
         { argOrder: [0] },
     );
-    return call(typeFromName, [encoder.encode(name)]).value as bigint;
+    return call(typeFromName, [encoder.encode(name)]) as bigint;
 };
 
 const invokeTypeGetter = (sharedLibrary: string, symbol: string): bigint => {
@@ -39,7 +39,7 @@ const invokeTypeGetter = (sharedLibrary: string, symbol: string): bigint => {
             argOrder: [],
         }),
     );
-    return call(getter, []).value as bigint;
+    return call(getter, []) as bigint;
 };
 
 const typeResolver = (name: string, sharedLibrary?: string, getTypeFnName?: string): TypeResolver => {

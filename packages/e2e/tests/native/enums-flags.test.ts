@@ -248,6 +248,17 @@ test("registered enum arguments reject non-member values", () => {
     expect(() => Regress.testUnsignedEnumParam(9999)).toThrow();
 });
 
+test("registered enum arguments reject an undeclared value after accepting declared ones", () => {
+    expect(Regress.testEnumParam(Regress.TestEnum.VALUE2)).toBe("value2");
+    expect(Regress.testEnumParam(Regress.TestEnum.VALUE2)).toBe("value2");
+    const passUndeclared = (): void => {
+        Reflect.apply(Regress.testEnumParam, null, [3]);
+    };
+    expect(passUndeclared).toThrow(RangeError);
+    expect(passUndeclared).toThrow(RangeError);
+    expect(Regress.testEnumParam(Regress.TestEnum.VALUE4)).toBe("value4");
+});
+
 test("flags arguments reject bits outside the mask", () => {
     expect(() => {
         // @ts-expect-error 8 is not a Flags member

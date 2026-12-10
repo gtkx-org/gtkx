@@ -1,6 +1,5 @@
 import {
     type CallLayout,
-    type CallResult,
     type FunctionSignature,
     call as nativeCall,
     bindFunction,
@@ -126,7 +125,8 @@ const call = (
     descriptor: BoundCall,
     values: unknown[] | ((index: number) => unknown),
     completionIndex?: number,
-): CallResult => nativeCall(descriptor.signature, descriptor.resolve(), values, completionIndex);
+    outputs?: unknown[],
+): unknown => nativeCall(descriptor.signature, descriptor.resolve(), values, completionIndex, outputs);
 
 export { bind, bindFunctionPointer, bindVfunc, call, resolveFunction, resolveFunctionOptional };
 export type { BoundCall, BindVfuncOptions };
