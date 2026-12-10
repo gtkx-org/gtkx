@@ -1,7 +1,7 @@
 import { isProcessAlive, type ProcessIdentity, readProcessIdentity } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, fork, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
@@ -25,7 +25,7 @@ const observeChild = (child: ChildProcess) => {
     const waitForExit = (): Promise<Exit> => exited;
     const waitForFile = async (path: string): Promise<void> => {
         await Promise.race([
-            expect.poll(() => existsSync(path)).toBe(true),
+            expect.poll(() => statSync(path, { throwIfNoEntry: false })?.size ?? 0).toBeGreaterThan(0),
             exited.then((exit) => {
                 throw new Error(`Child exited before loading the application (${JSON.stringify(exit)}):\n${output}`);
             }),
@@ -439,7 +439,7 @@ describe("development process shutdown", () => {
             const isFirst = !existsSync(${JSON.stringify(firstPath)});
             const Content = () => {
                 useEffect(() => {
-                    writeFileSync(isFirst ? ${JSON.stringify(firstPath)} : ${JSON.stringify(secondPath)}, "");
+                    writeFileSync(isFirst ? ${JSON.stringify(firstPath)} : ${JSON.stringify(secondPath)}, "1");
                     return () => {
                         if (isFirst) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
                     };
@@ -501,7 +501,7 @@ describe("development process shutdown", () => {
         const firstPath = join(project.root, "first.txt");
         const secondPath = join(project.root, "second.txt");
         const entry = `import { existsSync, writeFileSync } from "node:fs";
-            writeFileSync(existsSync(${JSON.stringify(firstPath)}) ? ${JSON.stringify(secondPath)} : ${JSON.stringify(firstPath)}, "");
+            writeFileSync(existsSync(${JSON.stringify(firstPath)}) ? ${JSON.stringify(secondPath)} : ${JSON.stringify(firstPath)}, "1");
             process.once("exit", () => process.kill(process.pid, "SIGKILL"));`;
         project.write("src/index.ts", entry);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
