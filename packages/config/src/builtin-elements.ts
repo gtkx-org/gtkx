@@ -116,13 +116,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     GtkTextChildAnchor: {
         props: { ...internal("GtkTextChildAnchorProps"), constructOnly: ["replacement"] },
     },
-    GtkGridLayoutChild: {
-        isLazy: true,
-    },
-    GtkFixedLayoutChild: {
-        isLazy: true,
-    },
-    GtkOverlayLayoutChild: {
+    GtkLayoutChild: {
         isLazy: true,
     },
     GtkStackPage: {

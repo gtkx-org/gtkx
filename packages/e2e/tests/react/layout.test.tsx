@@ -25,11 +25,80 @@ import {
     GtkOverlayLayoutChild,
     GtkSizeGroup,
 } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useMemo, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 type Constructor<T> = abstract new (...args: never[]) => T;
+
+class InsetChildBase extends Gtk.LayoutChild {
+    declare private value: number | undefined;
+
+    get inset(): number {
+        return this.value ?? 0;
+    }
+
+    set inset(inset: number) {
+        this.value = inset;
+        this.getLayoutManager()?.layoutChanged();
+    }
+}
+
+const InsetChild = registerClass(InsetChildBase, {
+    typeName: "GtkxInsetChild",
+    properties: {
+        inset: GObject.paramSpecDouble("inset", null, null, 0, 1000, 0, GObject.ParamFlags.READWRITE),
+    },
+});
+
+type InsetChild = InstanceType<typeof InsetChild>;
+
+const insetOf = (child: Gtk.Widget): number => {
+    const layoutChild = child.getParent()?.getLayoutManager()?.getLayoutChild(child);
+
+    return layoutChild instanceof InsetChild ? layoutChild.inset : 0;
+};
+
+class InsetLayoutBase extends Gtk.LayoutManager {
+    protected override vfuncCreateLayoutChild(_widget: Gtk.Widget, forChild: Gtk.Widget): Gtk.LayoutChild {
+        return new InsetChild({ layoutManager: this, childWidget: forChild });
+    }
+
+    protected override vfuncMeasure(
+        widget: Gtk.Widget,
+        orientation: Gtk.Orientation,
+        forSize: number,
+    ): [number, number, number, number] {
+        const child = widget.getFirstChild();
+
+        if (child === null) {
+            return [0, 0, -1, -1];
+        }
+
+        const [minimum, natural] = child.measure(orientation, forSize);
+
+        return [minimum + insetOf(child) * 2, natural + insetOf(child) * 2, -1, -1];
+    }
+
+    protected override vfuncAllocate(widget: Gtk.Widget, width: number, height: number): void {
+        const child = widget.getFirstChild();
+
+        if (child !== null) {
+            child.allocate(width - insetOf(child) * 2, height - insetOf(child) * 2, -1, null);
+        }
+    }
+}
+
+const InsetLayout = registerClass(InsetLayoutBase, { typeName: "GtkxInsetLayout" });
+
+const InsetLayoutElement = createElementComponent("GtkxInsetLayout", InsetLayout);
+
+const InsetChildElement = createElementComponent<{ ref?: Ref<InsetChild | null>; children?: ReactNode }>(
+    "GtkxInsetChild",
+    InsetChild,
+);
 
 type ConstrainedBoxProps = {
     boxRef: RefObject<Gtk.Box | null>;
@@ -771,6 +840,49 @@ describe("render - GtkGridLayoutChild", () => {
         expect(gridRef.current?.getChildAt(0, 0)).not.toBeNull();
         await rerender(<OptionalCellApp gridRef={gridRef} shouldShow={false} />);
         expect(gridRef.current?.getChildAt(0, 0)).toBeNull();
+    });
+});
+
+describe("render - layout children of any layout manager", () => {
+    it("applies a grid layout child's props to a child of any widget with a grid layout", async () => {
+        const buttonRef = createRef<Gtk.Button>();
+
+        await render(
+            <GtkBox layoutManager={<GtkGridLayout />}>
+                <GtkGridLayoutChild column={2} row={1}>
+                    <GtkButton ref={buttonRef} label="Cell" />
+                </GtkGridLayoutChild>
+            </GtkBox>,
+        );
+
+        const button = buttonRef.current as Gtk.Button;
+        const cell = button.getParent()?.getLayoutManager()?.getLayoutChild(button);
+        expect(cell).toHaveObjectProperty("column", 2);
+        expect(cell).toHaveObjectProperty("row", 1);
+    });
+
+    it("applies and updates a registered layout child's props and passes it to the ref", async () => {
+        const boxRef = createRef<Gtk.Box>();
+        const buttonRef = createRef<Gtk.Button>();
+        const childRef = createRef<InsetChild>();
+        const inset = (value: number) => (
+            <GtkBox ref={boxRef} layoutManager={<InsetLayoutElement />}>
+                <InsetChildElement ref={childRef} inset={value}>
+                    <GtkButton ref={buttonRef} label="Inset" />
+                </InsetChildElement>
+            </GtkBox>
+        );
+        const naturalWidth = (widget: Gtk.Widget | null) => widget?.measure(Gtk.Orientation.HORIZONTAL, -1)[1] ?? 0;
+        const insetWidth = () => naturalWidth(boxRef.current) - naturalWidth(buttonRef.current);
+
+        const { rerender } = await render(inset(12));
+        const button = buttonRef.current as Gtk.Button;
+        expect(childRef.current).toBe(button.getParent()?.getLayoutManager()?.getLayoutChild(button));
+        expect(insetWidth()).toBe(24);
+
+        await rerender(inset(20));
+        expect(childRef.current?.inset).toBe(20);
+        expect(insetWidth()).toBe(40);
     });
 });
 

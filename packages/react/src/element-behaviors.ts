@@ -446,7 +446,6 @@ const overlaySlot = (name: string) =>
         detach: (overlay, child) => {
             overlay.removeOverlay(child);
         },
-        resolve: layoutChild,
     });
 
 const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.Widget, {
@@ -1100,7 +1099,6 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 detach: (grid, child) => {
                     grid.remove(child);
                 },
-                resolve: layoutChild,
             }),
         ],
     },
@@ -1113,7 +1111,6 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 detach: (fixed, child) => {
                     fixed.remove(child);
                 },
-                resolve: layoutChild,
             }),
         ],
     },
@@ -1590,10 +1587,6 @@ const DISMISSAL_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
 };
-
-function layoutChild(parent: Gtk.Widget, child: Gtk.Widget): GObject.Object | null {
-    return parent.getLayoutManager()?.getLayoutChild(child) ?? null;
-}
 
 const addMainOption = (application: Gtk.Application, option: MainOption): void => {
     application.addMainOption(
