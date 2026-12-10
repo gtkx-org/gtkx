@@ -76,7 +76,7 @@ impl RefCodec {
     ) -> anyhow::Result<(ffi::Stash, Option<usize>)> {
         anyhow::ensure!(
             !self.inner_codec.is_scalar(),
-            "Scalar references use allocated ABI storage"
+            "Scalar references keep their storage in the call's stash"
         );
         anyhow::ensure!(
             !independent || Self::supports_async_output(&self.inner_codec),
@@ -222,29 +222,29 @@ impl RefCodec {
         }
     }
 
-    fn encode_scalar_storage(
-        &self,
-        value: Unknown<'_>,
-        retain_for_async: bool,
-    ) -> anyhow::Result<ffi::Stash> {
+    /// Stores a scalar reference in the call's own memory, seeded from the cell's value.
+    fn encode_scalar_cell(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
         if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
             return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
         }
-        let handle = value::read_handle(value)?;
+        let cell: Object<'_> = value::read_napi(value)?;
+        let seed: Unknown<'_> = cell.get_c_named_property(c"value")?;
         let size = self
             .inner_codec
             .field_size()
             .ok_or_else(|| anyhow::anyhow!("The reference has no declared storage size"))?;
-        let ptr = crate::api::handle_memory_range(handle, 0, size, "scalar reference")?;
-        let retained = if retain_for_async {
-            handle.retain_owned()?
-        } else {
-            handle.clone()
-        };
+        let mut buffer = vec![0u8; size];
+        let ptr = buffer.as_mut_ptr().cast::<c_void>();
+        if !matches!(seed.get_type()?, ValueType::Null | ValueType::Undefined) {
+            // SAFETY: `buffer` holds `size` writable bytes, the width of the scalar's type.
+            let slot = unsafe { ffi::Slot::new(ptr) };
+            self.inner_codec
+                .write_value_to_ptr(env, slot, seed, SlotInit::Initialized)?;
+        }
 
         Ok(ffi::Stash::Storage(StashStorage::new(
             ptr,
-            StashData::Handle(retained),
+            StashData::Buffer(buffer),
         )))
     }
 }
@@ -252,7 +252,7 @@ impl RefCodec {
 impl Encoder for RefCodec {
     fn encode(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
         if self.inner_codec.is_scalar() {
-            return self.encode_scalar_storage(value, false);
+            return self.encode_scalar_cell(env, value);
         }
         if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
             return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
@@ -264,7 +264,7 @@ impl Encoder for RefCodec {
 
     fn encode_owned(&self, env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
         if self.inner_codec.is_scalar() {
-            self.encode_scalar_storage(value, true)
+            self.encode_scalar_cell(env, value)
         } else if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
             Ok(ffi::Stash::Ptr(std::ptr::null_mut()))
         } else {

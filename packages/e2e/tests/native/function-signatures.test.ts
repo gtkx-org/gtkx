@@ -12,10 +12,10 @@ test("one function signature calls both a library symbol and an owned JavaScript
     if (absolute == null) throw new Error("Missing libc abs");
     const triple = createFunction(signature, (value: number) => value * 3, { kind: "pointer" });
 
-    expect(call(signature, absolute, [-7]).value).toBe(7);
-    expect(call(signature, triple, [7]).value).toBe(21);
-    expect(call(signature, absolute, [-9]).value).toBe(9);
-    expect(call(signature, triple, [-9]).value).toBe(-27);
+    expect(call(signature, absolute, [-7])).toBe(7);
+    expect(call(signature, triple, [7])).toBe(21);
+    expect(call(signature, absolute, [-9])).toBe(9);
+    expect(call(signature, triple, [-9])).toBe(-27);
 });
 
 test("a shared callback signature preserves reordered integer and floating arguments", () => {
@@ -29,7 +29,7 @@ test("a shared callback signature preserves reordered integer and floating argum
         kind: "pointer",
     });
 
-    expect(call(signature, subtract, [5, 0.75]).value).toBe(4.25);
+    expect(call(signature, subtract, [5, 0.75])).toBe(4.25);
 });
 
 test("calling a callback signature with an implicit error argument is rejected", () => {

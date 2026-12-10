@@ -33,7 +33,11 @@ const call = (
     bound: { signature: ExternalObject<FunctionSignature>; target: ExternalObject<Handle> },
     values: unknown[] | ((index: number) => unknown),
     completionIndex?: number,
-) => nativeCall(bound.signature, bound.target, values, completionIndex);
+): unknown[] => {
+    const outputs: unknown[] = [];
+    nativeCall(bound.signature, bound.target, values, completionIndex, outputs);
+    return outputs;
+};
 const ref = (innerDescriptor: Descriptor, inout: boolean): Descriptor => ({ kind: "ref", innerDescriptor, inout });
 
 test("owned reference transactions preserve unchanged, replaced, and null string slots", () => {
@@ -58,13 +62,9 @@ test("plain reference cells can be reused across calls and independently bound s
     const second = nativeBind("strtol", arguments_);
     const cell = { value: null };
 
-    expect(call(first, [encoder.encode("1tail"), cell, 10]).outputs).toEqual([
-        { index: 1, value: encoder.encode("tail") },
-    ]);
-    expect(call(second, [encoder.encode("2next"), cell, 10]).outputs).toEqual([
-        { index: 1, value: encoder.encode("next") },
-    ]);
-    expect(call(first, [encoder.encode("3"), cell, 10]).outputs).toEqual([{ index: 1, value: encoder.encode("") }]);
+    expect(call(first, [encoder.encode("1tail"), cell, 10])[1]).toEqual(encoder.encode("tail"));
+    expect(call(second, [encoder.encode("2next"), cell, 10])[1]).toEqual(encoder.encode("next"));
+    expect(call(first, [encoder.encode("3"), cell, 10])[1]).toEqual(encoder.encode(""));
 });
 
 test("reference storage uses logical argument positions before ABI reordering", () => {
@@ -76,12 +76,33 @@ test("reference storage uses logical argument positions before ABI reordering", 
             argOrder: [1, 0, 2],
         },
     );
-    const result = nativeCall(signature, symbol("libc.so.6", "strtol"), [
-        { value: null },
-        encoder.encode("123tail"),
-        10,
-    ]);
-    expect(result.outputs).toEqual([{ index: 0, value: encoder.encode("tail") }]);
+    const outputs: unknown[] = [];
+    nativeCall(
+        signature,
+        symbol("libc.so.6", "strtol"),
+        [{ value: null }, encoder.encode("123tail"), 10],
+        undefined,
+        outputs,
+    );
+    expect(outputs[0]).toEqual(encoder.encode("tail"));
+});
+
+test("scalar reference cells seed storage the call owns and leave the cell unchanged", () => {
+    const signature = bindFunction(
+        [compileDescriptor(ref({ kind: "int32" }, true)), compileDescriptor({ kind: "int32" })],
+        compileDescriptor({ kind: "int32" }),
+        "g_atomic_int_add",
+        { argOrder: [0, 1] },
+    );
+    const add = symbol("libglib-2.0.so.0", "g_atomic_int_add");
+    const cell = { value: 40 };
+    const outputs: unknown[] = [];
+
+    expect(nativeCall(signature, add, [cell, 2], undefined, outputs)).toBe(40);
+    expect(outputs[0]).toBe(42);
+    expect(cell.value).toBe(40);
+    expect(nativeCall(signature, add, [{ value: null }, 5], undefined, outputs)).toBe(0);
+    expect(outputs[0]).toBe(5);
 });
 
 test("caller-allocated reference outputs pass and decode the capacity of their supplied allocation", () => {
@@ -101,9 +122,9 @@ test("caller-allocated reference outputs pass and decode the capacity of their s
     );
     const target = nativeBind("memset", [array, { kind: "int32" }, { kind: "biguint64", isDirectWord: false }]);
     const storage = { value: alloc(1) };
-    expect(call(target, [storage, 1, 0n]).outputs).toEqual([{ index: 0, value: [0] }]);
-    expect(call(target, [storage, 2, 0n]).outputs).toEqual([{ index: 0, value: [0] }]);
-    expect(call(target, [{ value: alloc(0) }, 0, 0n]).outputs).toEqual([{ index: 0, value: [] }]);
+    expect(call(target, [storage, 1, 0n])[0]).toEqual([0]);
+    expect(call(target, [storage, 2, 0n])[0]).toEqual([0]);
+    expect(call(target, [{ value: alloc(0) }, 0, 0n])[0]).toEqual([]);
 });
 
 test("runtime allocates caller array capacity with its element width and rejects excessive sizes", () => {
@@ -146,7 +167,7 @@ test("fixed caller-allocated references reject undersized allocations before nat
 
     expect(() => call(target, [{ value: storage }, 42, 2n])).toThrow();
     expect(read(storage, t.uint8, 0)).toBe(0);
-    expect(call(target, [{ value: alloc(2) }, 42, 2n]).outputs).toEqual([{ index: 0, value: [42, 42] }]);
+    expect(call(target, [{ value: alloc(2) }, 42, 2n])[0]).toEqual([42, 42]);
 });
 
 test("callback reference cells cannot change native storage after their invocation returns", () => {
@@ -259,7 +280,7 @@ test.each(["borrowed", "full"] as const)(
                 return 0;
             }
             return 0n;
-        }).outputs[0]?.value as unknown[];
+        })[0] as unknown[];
         expect(name(output[0])).toBe("retained");
     },
 );
@@ -289,7 +310,7 @@ test("a failed argument producer releases earlier reference owners and leaves th
 
     const action = new Gio.SimpleAction({ name: "recovered" });
     const name = t.bind("libgio-2.0.so.0", "g_action_get_name", [t.object()], t.string());
-    const output = call(target, [{ value: getHandle(action) }, 0, 0n]).outputs[0]?.value;
+    const output = call(target, [{ value: getHandle(action) }, 0, 0n])[0];
     expect(name(output)).toBe("recovered");
 });
 
@@ -321,7 +342,7 @@ test("reference buffers detached by a later argument producer are rejected befor
             return 0n;
         }),
     ).toThrow();
-    expect(call(target, [{ value: Uint8Array.of(4, 5, 6) }, 0, 0n]).outputs).toEqual([{ index: 0, value: [4, 5, 6] }]);
+    expect(call(target, [{ value: Uint8Array.of(4, 5, 6) }, 0, 0n])[0]).toEqual([4, 5, 6]);
 });
 
 test("asynchronous reference storage owns typed seeds until completion", async () => {

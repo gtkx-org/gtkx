@@ -1,6 +1,5 @@
 import { type BoundCall, call as nativeCall, type Ref } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
-import type { StorageHandle } from "./output-storage.js";
 
 import { foldedInputLengthIndices } from "./folded-lengths.js";
 import { compileDescriptors, type DescriptorPlans } from "./scalar-plan.js";
@@ -30,55 +29,55 @@ const compileCallPlan = (argDescriptors: Descriptor[], returnDescriptor: Descrip
     };
 };
 
+/** Turns the error thrown for the argument at `index` into the one the call throws. */
+type ArgumentRejection = (index: number, error: unknown) => unknown;
+
+const keepError: ArgumentRejection = (_, error) => error;
+
 const createCall = (
     descriptor: BoundCall,
     { args, returns, completionIndex, countIndices }: CallPlan,
+    rejectArgument: ArgumentRejection = keepError,
 ): ((values: unknown[]) => unknown) => {
     const hasReferences = args.some((plan) => plan.referenceStorage !== undefined);
-    const scalarOutputs = args.flatMap((plan, index) =>
-        plan.inner !== undefined && plan.storage !== undefined
-            ? [{ index, inner: plan.inner, storage: plan.storage }]
-            : [],
-    );
+    const outputs = args.flatMap(({ inner }, index) => (inner === undefined ? [] : [{ index, inner }]));
+    const encode = (values: unknown[], index: number): unknown => {
+        const plan = args[index];
+        if (plan === undefined) {
+            throw new RangeError("Argument index exceeds the bound signature");
+        }
+        if (countIndices.has(index)) {
+            return undefined;
+        }
+        try {
+            return plan.encode(values[index]);
+        } catch (error) {
+            throw rejectArgument(index, error);
+        }
+    };
 
     return (values) => {
         if (values.length !== args.length) {
             throw new TypeError("Argument count does not match the bound signature");
         }
-        const encoded: unknown[] = [];
-        const encode = (index: number): unknown => {
-            const plan = args[index];
-            if (plan === undefined) {
-                throw new RangeError("Argument index exceeds the bound signature");
-            }
-            if (countIndices.has(index)) {
-                return undefined;
-            }
-            const value = plan.encode(values[index]);
-            encoded[index] = value;
-            return value;
-        };
-        const normalized = hasReferences ? encode : args.map((_, index) => encode(index));
-        const result = nativeCall(descriptor, normalized, completionIndex);
-
-        const returned = returns.decode(result.value);
-        const outputs = result.outputs.flatMap((output) => {
-            const inner = args[output.index]?.inner;
-
-            return inner === undefined ? [] : [{ index: output.index, value: inner.decode(output.value) }];
-        });
-        for (const { index, inner, storage } of scalarOutputs) {
-            if (encoded[index] != null) {
-                outputs.push({ index, value: inner.decode(storage.read(encoded[index] as StorageHandle)) });
-            }
+        const normalized = hasReferences
+            ? (index: number) => encode(values, index)
+            : values.map((_, index) => encode(values, index));
+        if (outputs.length === 0) {
+            return returns.decode(nativeCall(descriptor, normalized, completionIndex));
         }
-        outputs.sort((left, right) => left.index - right.index);
-        for (const output of outputs) {
-            (values[output.index] as Ref).value = output.value;
+
+        const written: unknown[] = [];
+        const returned = returns.decode(nativeCall(descriptor, normalized, completionIndex, written));
+        const decoded = outputs.flatMap(({ index, inner }) =>
+            Object.hasOwn(written, index) ? [{ index, value: inner.decode(written[index]) }] : [],
+        );
+        for (const { index, value } of decoded) {
+            (values[index] as Ref).value = value;
         }
 
         return returned;
     };
 };
 
-export { compileCallPlan, createCall, type CallPlan };
+export { compileCallPlan, createCall, keepError, type ArgumentRejection, type CallPlan };

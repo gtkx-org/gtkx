@@ -115,7 +115,7 @@ const enumClass = (descriptor: EnumDescriptor): ExternalObject<Handle> => {
     return library.getOrInsertComputed(key, () => {
         const type = compileNativeDescriptor(typeT);
         const typeCall = nativeBind(descriptor.sharedLibrary, descriptor.getTypeFnName, [], type, { argOrder: [] });
-        const gtype = nativeCall(typeCall, []).value as bigint;
+        const gtype = nativeCall(typeCall, []) as bigint;
         const fundamentalCall = nativeBind(LIB, "g_type_fundamental", [type], type, { argOrder: [0] });
         const nameCall = nativeBind(
             LIB,
@@ -127,7 +127,7 @@ const enumClass = (descriptor: EnumDescriptor): ExternalObject<Handle> => {
             },
         );
         const fundamentalName = decoder.decode(
-            nativeCall(nameCall, [nativeCall(fundamentalCall, [gtype]).value]).value as Uint8Array,
+            nativeCall(nameCall, [nativeCall(fundamentalCall, [gtype])]) as Uint8Array,
         );
         if (fundamentalName !== (descriptor.kind === "enum" ? "GEnum" : "GFlags")) {
             throw new TypeError(`Expected a registered ${descriptor.kind} type`);
@@ -159,8 +159,15 @@ const enumMembership = (descriptor: EnumDescriptor): ((value: number) => boolean
     const valueCall = nativeBind(LIB, "g_enum_get_value", [pointer, compileNativeDescriptor(integerT)], pointer, {
         argOrder: [0, 1],
     });
+    const declared = new Set<number>();
 
-    return (value) => nativeCall(valueCall, [handle, value]).value !== null;
+    return (value) => {
+        if (!declared.has(value) && nativeCall(valueCall, [handle, value]) !== null) {
+            declared.add(value);
+        }
+
+        return declared.has(value);
+    };
 };
 
 const enumPlan = (descriptor: EnumDescriptor): PlanDefinition => {
@@ -310,7 +317,7 @@ const referencePlan = (descriptor: Extract<Descriptor, { kind: "ref" }>): PlanDe
             }
             const seed: unknown = Reflect.get(value, "value");
 
-            return storage.allocate(seed == null ? seed : inner.encode(seed));
+            return { value: seed == null ? seed : inner.encode(seed) };
         },
         decode: (value) => ({
             value:

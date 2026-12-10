@@ -285,11 +285,9 @@ test("subject mutations during argument production are rejected before native ma
     ).toThrow(/subject bytes must end with NUL/);
 
     write(subject, t.uint8, 1, 0);
-    const result = call(signature, target, values);
-    expect(result.value).toBe(1);
-    const output = result.outputs.find((output) => output.index === 5);
-    assert(output !== undefined);
-    const info = fromNative(t.matchInfo(), output.value);
+    const outputs: unknown[] = [];
+    expect(call(signature, target, values, undefined, outputs)).toBe(1);
+    const info = fromNative(t.matchInfo(), outputs[5]);
     assert(info instanceof GLib.MatchInfo);
     expect(info.fetch(0)).toBe("a");
 });

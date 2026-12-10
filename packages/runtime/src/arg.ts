@@ -17,6 +17,11 @@ type Arg = {
      * C as `NULL`, and so is `null` for a type that reaches C as a pointer.
      */
     isRequired?: boolean;
+    /**
+     * The parameter's name, which an error for a value the call rejects names. Without it, the
+     * error gives the argument's position among the C arguments, counting from 1.
+     */
+    name?: string;
 };
 
 const isOutputArg = (arg: Arg): boolean => arg.direction !== undefined;

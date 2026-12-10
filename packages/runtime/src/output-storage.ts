@@ -1,5 +1,4 @@
 import {
-    alloc,
     type CompiledDescriptor,
     type Descriptor,
     type ExternalObject,
@@ -10,7 +9,6 @@ import {
 
 type StorageHandle = ExternalObject<Handle>;
 type OutputStorage = {
-    allocate: (value: unknown) => StorageHandle;
     read: (handle: StorageHandle) => unknown;
     write: (handle: StorageHandle, value: unknown) => void;
 };
@@ -36,21 +34,12 @@ const compileOutputStorage = (
     descriptor: Descriptor,
     compiled: () => ExternalObject<CompiledDescriptor>,
 ): OutputStorage | undefined => {
-    const size = scalarStorageSize(descriptor);
-    if (size === undefined) {
+    if (!isScalarStorageDescriptor(descriptor)) {
         return undefined;
     }
     const storageDescriptor = compiled();
 
     return {
-        allocate(value) {
-            const handle = alloc(size);
-            if (value != null) {
-                writeField(storageDescriptor, handle, 0, value);
-            }
-
-            return handle;
-        },
         read: (handle) => readField(storageDescriptor, handle, 0),
         write: (handle, value) => {
             writeField(storageDescriptor, handle, 0, value);

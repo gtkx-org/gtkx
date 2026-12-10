@@ -125,6 +125,7 @@ type ParamDescriptorOptions = {
     isConsumed?: boolean;
     isUnpacked?: boolean;
     isRequired?: boolean;
+    name?: string;
 };
 
 type ArgIndexOptions = {
@@ -704,6 +705,10 @@ const paramDescriptorLiteral = (descriptor: string, options: ParamDescriptorOpti
         parts.push("isRequired: true");
     }
 
+    if (options.name !== undefined) {
+        parts.push(`name: ${sourceStringLiteral(options.name)}`);
+    }
+
     return `{ ${parts.join(", ")} }`;
 };
 
@@ -909,6 +914,7 @@ const planInoutParam = (
                 isCallerAllocated: true,
                 isConsumed: true,
                 isRequired: isRequiredParameter(parameter),
+                name: parameterIdentifier(parameter, index),
             }),
             inputExpr: parameterIdentifier(parameter, index),
         };
@@ -924,6 +930,7 @@ const planInoutParam = (
             direction: "inout",
             isConsumed,
             isRequired: !isCount && isRequiredParameter(parameter),
+            ...(isCount ? {} : { name: parameterIdentifier(parameter, index) }),
         }),
         inputExpr: isCount ? undefined : parameterCallExpression(context, parameter, index, { fn }),
     };
@@ -957,7 +964,10 @@ const planInParam = (
         : withStringLengths(parameter, base, planContext.argIndex);
 
     return {
-        paramLiteral: paramDescriptorLiteral(descriptor, { isRequired: isRequiredParameter(parameter) }),
+        paramLiteral: paramDescriptorLiteral(descriptor, {
+            isRequired: isRequiredParameter(parameter),
+            name: parameterIdentifier(parameter, index),
+        }),
         inputExpr: parameterCallExpression(context, parameter, index, { fn }),
     };
 };

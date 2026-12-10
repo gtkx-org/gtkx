@@ -59,11 +59,11 @@ test("one compiled descriptor serves fields, function signatures, and pointer va
     setValuePointer(getHandle(value), descriptor, source);
 
     const fromField = readField(descriptor, field, 0);
-    const fromValue = call(readPointer, pointerTarget, [getHandle(value)]).value;
+    const fromValue = call(readPointer, pointerTarget, [getHandle(value)]);
 
-    expect(call(readVariant, variantTarget, [fromField]).value).toBe(42);
-    expect(call(readVariant, variantTarget, [fromValue]).value).toBe(42);
-    expect(call(readVariant, variantTarget, [source]).value).toBe(42);
+    expect(call(readVariant, variantTarget, [fromField])).toBe(42);
+    expect(call(readVariant, variantTarget, [fromValue])).toBe(42);
+    expect(call(readVariant, variantTarget, [source])).toBe(42);
 });
 
 test("buffer descriptors pass pointers as opaque handles and refuse addresses", () => {
@@ -120,8 +120,8 @@ test("calls and callbacks retain compiled metadata after their original handles 
     })();
 
     expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
-    expect(call(signature, callback, [14]).value).toBe(42);
-    expect(call(signature, symbol("libc.so.6", "abs"), [-17]).value).toBe(17);
+    expect(call(signature, callback, [14])).toBe(42);
+    expect(call(signature, symbol("libc.so.6", "abs"), [-17])).toBe(17);
 });
 
 test("descriptor compilation rejects invalid nested storage before native use", () => {
