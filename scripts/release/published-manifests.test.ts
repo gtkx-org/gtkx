@@ -1,6 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, expect, test } from "vitest";
 
@@ -15,24 +13,19 @@ type Manifest = {
 
 const ROOT = join(import.meta.dirname, "../..");
 
-const readPackedManifest = (filename: string): Manifest =>
-    JSON.parse(execFileSync("tar", ["-xzOf", filename, "package/package.json"], { encoding: "utf8" })) as Manifest;
-
 let published = new Map<string, Manifest>();
 
 beforeAll(() => {
-    using destination = mkdtempDisposableSync(join(tmpdir(), "gtkx-published-manifests-"));
     const packed = JSON.parse(
-        execFileSync(
-            "pnpm",
-            ["--recursive", "--filter", "./packages/*", "pack", "--json", "--pack-destination", destination.path],
-            { cwd: ROOT, encoding: "utf8" },
-        ),
-    ) as { filename: string }[];
+        execFileSync("pnpm", ["--recursive", "--filter", "./packages/*", "pack", "--dry-run", "--json"], {
+            cwd: ROOT,
+            encoding: "utf8",
+        }),
+    ) as { manifest: Manifest }[];
 
     published = new Map(
         packed
-            .map(({ filename }) => readPackedManifest(filename))
+            .map(({ manifest }) => manifest)
             .filter((manifest) => manifest.private !== true)
             .map((manifest) => [manifest.name, manifest]),
     );
