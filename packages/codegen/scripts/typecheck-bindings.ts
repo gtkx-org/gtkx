@@ -1,6 +1,6 @@
 import { discoverGirNamespaces, resolveGirPath, runCodegen } from "@gtkx/codegen";
 import { BASE_COMPILER_OPTIONS, resolveCodegenInputs } from "@gtkx/codegen/internal";
-import { realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const modes = ["declarations", "sources"] as const;
@@ -25,8 +25,45 @@ const shouldKeepSources = mode === "sources";
 const gi = { storeDir: join(modulesDir, ".gtkx", "gi"), linkDir: join(modulesDir, "@gtkx", "gi") };
 const jsx = { storeDir: join(modulesDir, ".gtkx", "jsx"), linkDir: join(modulesDir, "@gtkx", "jsx") };
 
+const INCLUDE_PATTERN = /<include name="([^"]+)" version="([^"]+)"\/>/g;
+const installed = discoverGirNamespaces(girPath);
+const installedByNamespace = new Map(installed.map((identifier) => [identifier.split("-", 1)[0], identifier]));
+const bindable: Map<string, boolean> = new Map();
+
+const girIncludes = (identifier: string): string[] => {
+    const directory = girPath.find((candidate) => existsSync(join(candidate, `${identifier}.gir`)));
+
+    if (directory === undefined) {
+        throw new Error(`GIR file ${identifier}.gir not found on girPath`);
+    }
+
+    const source = readFileSync(join(directory, `${identifier}.gir`), "utf8");
+
+    return source
+        .matchAll(INCLUDE_PATTERN)
+        .map(([, name, version]) => `${name}-${version}`)
+        .toArray();
+};
+
+// Codegen refuses a library that depends on another version of a namespace than the one installed beside it,
+// such as a GTK 3 library next to GTK 4, so the check binds only the libraries that can share one store.
+const isBindable = (identifier: string): boolean => {
+    const known = bindable.get(identifier);
+
+    if (known !== undefined) {
+        return known;
+    }
+
+    const result = girIncludes(identifier).every(
+        (include) => (installedByNamespace.get(include.split("-", 1)[0]) ?? include) === include && isBindable(include),
+    );
+    bindable.set(identifier, result);
+
+    return result;
+};
+
 await runCodegen({
-    libraries: discoverGirNamespaces(girPath),
+    libraries: installed.filter(isBindable),
     girPath,
     gi: { ...gi, version: store.runtimeVersion, dependencies: store.giDependencies, shouldKeepSources },
     jsx: { ...jsx, version: store.react.version, dependencies: store.jsxDependencies, shouldKeepSources },

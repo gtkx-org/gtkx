@@ -3526,6 +3526,27 @@ describe("generated bindings", () => {
         expect(existsSync(join(gi.linkDir, "unbound"))).toBe(false);
     });
 
+    it("refuses a library that depends on another version of a namespace the bindings hold", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Vte-2.91.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gtk" version="3.0"/>
+               <namespace name="Vte" version="2.91" shared-library="libvte-2.91.so.0" c:identifier-prefixes="Vte"
+                 c:symbol-prefixes="vte"/>
+             </repository>`,
+        );
+        await expect(
+            generateBindings({
+                cwd: directory.path,
+                config: { applicationId: "org.gtkx.Terminal", libraries: ["Vte-2.91"], girPath: [directory.path] },
+            }),
+        ).rejects.toThrow();
+        expect(existsSync(join(resolveStore(directory.path).gi.linkDir, "vte"))).toBe(false);
+    });
+
     it.each([
         ["a truncated typelib", (typelib: Buffer) => typelib.subarray(0, 64)],
         ["a typelib longer than its header records", (typelib: Buffer) => Buffer.concat([typelib, Buffer.alloc(1)])],
