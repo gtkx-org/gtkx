@@ -432,6 +432,67 @@ describe("keyboard event delivery", () => {
     });
 });
 
+describe("keyboard key names", () => {
+    it.each([
+        ["{Super>}t{/Super}", Gdk.KEY_t, Gdk.ModifierType.SUPER_MASK],
+        ["{Hyper>}{F13}{/Hyper}", Gdk.KEY_F13, Gdk.ModifierType.HYPER_MASK],
+        ["{Print}", Gdk.KEY_Print, 0],
+        ["{PrintScreen}", Gdk.KEY_Print, 0],
+        ["{Insert}", Gdk.KEY_Insert, 0],
+        ["{ContextMenu}", Gdk.KEY_Menu, 0],
+        ["{CapsLock}", Gdk.KEY_Caps_Lock, 0],
+        ["{XF86AudioMute}", Gdk.KEY_AudioMute, 0],
+    ])("presses %s", async (input, keyval, modifiers) => {
+        const pressed: [number, number][] = [];
+
+        await render(
+            <GtkButton
+                name="capture"
+                label="Capture"
+                controllers={
+                    <GtkEventControllerKey
+                        onKeyPressed={(pressedKeyval, _keycode, state) => {
+                            pressed.push([pressedKeyval, state & Gtk.acceleratorGetDefaultModMask()]);
+
+                            return Gdk.EVENT_STOP;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("capture"), input);
+        expect(pressed.at(-1)).toEqual([keyval, modifiers]);
+    });
+
+    it("presses a character typed while Super is held as a key", async () => {
+        const pressed: [number, number][] = [];
+
+        await render(
+            <GtkBox
+                controllers={
+                    <GtkEventControllerKey
+                        propagationPhase={Gtk.PropagationPhase.CAPTURE}
+                        onKeyPressed={(keyval, _keycode, state) => {
+                            pressed.push([keyval, state]);
+
+                            return Gdk.EVENT_STOP;
+                        }}
+                    />
+                }
+            >
+                <GtkEntry name="field" />
+            </GtkBox>,
+        );
+
+        await userEvent.type(screen.getByName("field"), "{Super>}t{/Super}");
+        expect(pressed).toEqual([
+            [Gdk.KEY_Super_L, 0],
+            [Gdk.KEY_t, Gdk.ModifierType.SUPER_MASK],
+        ]);
+    });
+});
+
 describe("keyboard mnemonics", () => {
     it.each(["{Alt>}r{/Alt}", "{Alt>}R{/Alt}", "{Alt>}{Shift>}r{/Shift}{/Alt}"])(
         "activates a native label's parent with %s",

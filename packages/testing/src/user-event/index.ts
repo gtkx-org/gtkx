@@ -120,6 +120,11 @@ type UserEvent = {
      * is, so its own key controllers do not receive the keys. Without a widget, the keys go to the focus widget of the
      * active window, as in Testing Library.
      *
+     * A plain character presses its key. Name any other key in braces, by its DOM name such as `{Enter}`,
+     * `{ArrowUp}` or `{PrintScreen}`, or by its GDK name such as `{Print}` or `{XF86AudioMute}`. Hold a key with a
+     * trailing `>`, as in `{Super>}`, and release it with a leading `/`, as in `{/Super}`. A lock key such as
+     * `{CapsLock}` is pressed without changing the lock state.
+     *
      * Keys go through input methods, key bindings and key controllers, including the ones GTK's own widgets add, so
      * printable keys type into a focused text field and `{Space}` or `{Enter}` selects a swatch in a
      * `GtkColorChooserWidget`. As with real keys, a key an input method takes, such as a printable key in a text

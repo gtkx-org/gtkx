@@ -33,18 +33,14 @@ type KeySource = { surface: Gdk.Surface; keyboard: Gdk.Device };
 const lastActivatedShortcuts: WeakMap<Gtk.ShortcutController, number> = new WeakMap();
 const lastModifiers: WeakMap<Gtk.EventControllerKey, Gdk.ModifierType> = new WeakMap();
 
+/** DOM key names whose GDK names differ; every other name is a character or GDK's own name for the key. */
 const KEY_MAP: Record<string, number> = {
     Enter: Gdk.KEY_Return,
-    Tab: Gdk.KEY_Tab,
-    Escape: Gdk.KEY_Escape,
     Backspace: Gdk.KEY_BackSpace,
-    Delete: Gdk.KEY_Delete,
     ArrowUp: Gdk.KEY_Up,
     ArrowDown: Gdk.KEY_Down,
     ArrowLeft: Gdk.KEY_Left,
     ArrowRight: Gdk.KEY_Right,
-    Home: Gdk.KEY_Home,
-    End: Gdk.KEY_End,
     PageUp: Gdk.KEY_Page_Up,
     PageDown: Gdk.KEY_Page_Down,
     Space: Gdk.KEY_space,
@@ -52,18 +48,13 @@ const KEY_MAP: Record<string, number> = {
     Control: Gdk.KEY_Control_L,
     Alt: Gdk.KEY_Alt_L,
     Meta: Gdk.KEY_Meta_L,
-    F1: Gdk.KEY_F1,
-    F2: Gdk.KEY_F2,
-    F3: Gdk.KEY_F3,
-    F4: Gdk.KEY_F4,
-    F5: Gdk.KEY_F5,
-    F6: Gdk.KEY_F6,
-    F7: Gdk.KEY_F7,
-    F8: Gdk.KEY_F8,
-    F9: Gdk.KEY_F9,
-    F10: Gdk.KEY_F10,
-    F11: Gdk.KEY_F11,
-    F12: Gdk.KEY_F12,
+    Super: Gdk.KEY_Super_L,
+    Hyper: Gdk.KEY_Hyper_L,
+    CapsLock: Gdk.KEY_Caps_Lock,
+    NumLock: Gdk.KEY_Num_Lock,
+    ScrollLock: Gdk.KEY_Scroll_Lock,
+    PrintScreen: Gdk.KEY_Print,
+    ContextMenu: Gdk.KEY_Menu,
 };
 
 const KEY_CONTROLLER_SIGNALS = ["key-pressed", "key-released", "modifiers"];
@@ -81,6 +72,10 @@ const MODIFIER_KEYVAL_TO_MASK: Record<number, number> = {
     [Gdk.KEY_Alt_R]: Gdk.ModifierType.ALT_MASK,
     [Gdk.KEY_Meta_L]: Gdk.ModifierType.META_MASK,
     [Gdk.KEY_Meta_R]: Gdk.ModifierType.META_MASK,
+    [Gdk.KEY_Super_L]: Gdk.ModifierType.SUPER_MASK,
+    [Gdk.KEY_Super_R]: Gdk.ModifierType.SUPER_MASK,
+    [Gdk.KEY_Hyper_L]: Gdk.ModifierType.HYPER_MASK,
+    [Gdk.KEY_Hyper_R]: Gdk.ModifierType.HYPER_MASK,
 };
 
 const MODIFIER_NAMES: [string, number][] = [
@@ -88,6 +83,8 @@ const MODIFIER_NAMES: [string, number][] = [
     ["Shift", Gdk.ModifierType.SHIFT_MASK],
     ["Alt", Gdk.ModifierType.ALT_MASK],
     ["Meta", Gdk.ModifierType.META_MASK],
+    ["Super", Gdk.ModifierType.SUPER_MASK],
+    ["Hyper", Gdk.ModifierType.HYPER_MASK],
 ];
 
 /** The modifier keys pressed and not yet released, named as `keyboard` input names them. */
@@ -111,6 +108,12 @@ const characterKeyval = (keyName: string): number | undefined => {
     return character === undefined || rest.length > 0 ? undefined : Gdk.unicodeToKeyval(character.codePointAt(0) ?? 0);
 };
 
+const namedKeyval = (keyName: string): number | undefined => {
+    const keyval = Gdk.keyvalFromName(keyName);
+
+    return keyval === Gdk.KEY_VoidSymbol ? undefined : keyval;
+};
+
 const parseKeyToken = (token: string): { keyval: number; isPress: boolean; isRelease: boolean } => {
     let keyName = token;
     let isPress = true;
@@ -124,7 +127,7 @@ const parseKeyToken = (token: string): { keyval: number; isPress: boolean; isRel
         isRelease = false;
     }
 
-    const keyval = KEY_MAP[keyName] ?? characterKeyval(keyName);
+    const keyval = KEY_MAP[keyName] ?? characterKeyval(keyName) ?? namedKeyval(keyName);
 
     if (keyval === undefined) {
         throw usageError(new Error(`Unknown key: {${keyName}}`));
@@ -820,13 +823,13 @@ const applyKeyActions = async (widget: Gtk.Widget, state: UserEventState, action
 
 const keyLabel = (keyval: number): string => {
     const name = Object.keys(KEY_MAP).find((key) => KEY_MAP[key] === keyval);
-    const character = Gdk.keyvalToUnicode(keyval);
+    const character = String.fromCodePoint(Gdk.keyvalToUnicode(keyval));
 
     if (name !== undefined) {
         return `{${name}}`;
     }
 
-    return character === 0 ? `{${Gdk.keyvalName(keyval) ?? String(keyval)}}` : String.fromCodePoint(character);
+    return CONTROL_CHARACTER.test(character) ? `{${Gdk.keyvalName(keyval) ?? String(keyval)}}` : character;
 };
 
 const canTakeFocus = (widget: Gtk.Widget): boolean => widget.getFocusable() && widget.getCanFocus();
