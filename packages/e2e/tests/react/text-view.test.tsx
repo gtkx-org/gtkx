@@ -683,6 +683,19 @@ describe("render - TextView", () => {
             ).rejects.toThrow();
         });
 
+        it("rejects an element child a buffer cannot hold", async () => {
+            await expect(
+                render(
+                    <GtkTextView>
+                        <GtkTextBuffer>
+                            Hello
+                            <GtkButton label="Run" />
+                        </GtkTextBuffer>
+                    </GtkTextView>,
+                ),
+            ).rejects.toThrow();
+        });
+
         it("places a GtkTextMark at its position in the content", async () => {
             const markRef = createRef<Gtk.TextMark>();
             const viewRef = createRef<Gtk.TextView>();

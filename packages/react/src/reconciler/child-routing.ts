@@ -1,27 +1,63 @@
+import * as Gtk from "@gtkx/gi/gtk";
 import { indexBeforeOrEnd, remove } from "@gtkx/utils";
-import type { AnyNode, ContentChild, ElementNode, LazyNode, ParentNode, PlaceableNode, PropNode } from "./node.js";
+import type {
+    AnyNode,
+    ContentChild,
+    ContentKind,
+    ElementChild,
+    ElementNode,
+    LazyNode,
+    ParentNode,
+    PlaceableNode,
+    PropNode,
+} from "./node.js";
 import { DEFAULT_SLOT, ELEMENT_KIND, LAZY_KIND, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { placeChild, unplaceChild } from "./placement.js";
 import { addContent, canAcceptText, removeContent, textRestrictionError } from "./text.js";
 
+const isBufferContent = (child: ElementNode): boolean =>
+    child.contentKind === "tag" || child.contentKind === "anchor" || child.object instanceof Gtk.TextMark;
+
+const CONTENT_ELEMENTS: Record<ContentKind, (child: ElementNode) => boolean> = {
+    label: () => false,
+    buffer: isBufferContent,
+    tag: isBufferContent,
+    anchor: (child) => child.object instanceof Gtk.Widget,
+};
+
+const isContentElement = (host: ElementNode, child: ElementNode): boolean =>
+    host.contentKind !== null && CONTENT_ELEMENTS[host.contentKind](child);
+
 const asPlaceable = (node: AnyNode | null): PlaceableNode | null =>
     node !== null && (node.kind === ELEMENT_KIND || node.kind === LAZY_KIND) ? node : null;
 
-const insertPlaceable = (list: PlaceableNode[], node: PlaceableNode, before: AnyNode | null): void => {
+const insertNode = <T extends AnyNode>(list: T[], node: T, before: AnyNode | null): void => {
     remove(list, node);
 
     list.splice(
-        indexBeforeOrEnd(list, asPlaceable(before), (item, target) => item === target),
+        indexBeforeOrEnd(list, before, (item, target) => item === target),
         0,
         node,
     );
 };
 
-const placedSuccessor = (owner: ElementNode, from: number): PlaceableNode | null => {
+const followingSiblings = (owner: ElementNode, node: ElementChild): ElementChild[] =>
+    owner.children.slice(owner.children.indexOf(node) + 1);
+
+const firstMatch = <T>(siblings: readonly ElementChild[], match: (sibling: ElementChild) => T | undefined): T | null =>
+    siblings
+        .values()
+        .map(match)
+        .find((found) => found !== undefined) ?? null;
+
+const placedSuccessor = (owner: ElementNode, siblings: readonly ElementChild[]): PlaceableNode | null => {
     const entries = owner.placements.get(DEFAULT_SLOT) ?? [];
 
-    return owner.children.slice(from).find((sibling) => entries.some((entry) => entry.node === sibling)) ?? null;
+    return firstMatch(siblings, (sibling) => entries.find((entry) => entry.node === sibling)?.node);
 };
+
+const contentSuccessor = (owner: ElementNode, siblings: readonly ElementChild[]): ContentChild | null =>
+    firstMatch(siblings, (sibling) => owner.content.find((child) => child === sibling));
 
 const propOwner = (parent: ElementNode | LazyNode | null): ElementNode | null =>
     parent?.kind === LAZY_KIND ? parent.propertyHost : parent;
@@ -51,19 +87,6 @@ const detachPropFromElement = (parent: ElementNode | LazyNode, node: PropNode): 
     }
 };
 
-const asContentChild = (node: AnyNode | null): ContentChild | null =>
-    node !== null && (node.kind === TEXT_KIND || node.kind === ELEMENT_KIND) ? node : null;
-
-const attachToContentHost = (parent: ElementNode, child: AnyNode, before: AnyNode | null): void => {
-    if (child.kind === TEXT_KIND && !canAcceptText(parent)) {
-        throw textRestrictionError(child.text);
-    }
-
-    if (child.kind === TEXT_KIND || child.kind === ELEMENT_KIND) {
-        addContent(parent, child, asContentChild(before));
-    }
-};
-
 const attachToElement = (parent: ElementNode, child: AnyNode, before: AnyNode | null): void => {
     if (child.kind === PROP_KIND) {
         attachPropToElement(parent, child, before);
@@ -71,22 +94,23 @@ const attachToElement = (parent: ElementNode, child: AnyNode, before: AnyNode | 
         return;
     }
 
-    if (parent.contentKind !== null) {
-        attachToContentHost(parent, child, before);
-
-        return;
+    if (child.kind === TEXT_KIND && !canAcceptText(parent)) {
+        throw textRestrictionError(child.text);
     }
 
-    if (child.kind === TEXT_KIND) {
-        throw textRestrictionError(child.text);
+    insertNode(parent.children, child, before);
+
+    if (child.kind === TEXT_KIND || (child.kind === ELEMENT_KIND && isContentElement(parent, child))) {
+        addContent(parent, child, contentSuccessor(parent, followingSiblings(parent, child)));
+
+        return;
     }
 
     if (child.kind === LAZY_KIND) {
         child.parent = parent;
     }
 
-    insertPlaceable(parent.children, child, before);
-    placeChild(parent, DEFAULT_SLOT, child, placedSuccessor(parent, parent.children.indexOf(child) + 1));
+    placeChild(parent, DEFAULT_SLOT, child, placedSuccessor(parent, followingSiblings(parent, child)));
 };
 
 const insertChild = (parent: PropNode | LazyNode, child: AnyNode, before: AnyNode | null): PlaceableNode | null => {
@@ -96,7 +120,7 @@ const insertChild = (parent: PropNode | LazyNode, child: AnyNode, before: AnyNod
         return null;
     }
 
-    insertPlaceable(parent.children, placeable, before);
+    insertNode(parent.children, placeable, before);
 
     return placeable;
 };
@@ -121,7 +145,7 @@ const placeLazy = (owner: ElementNode, node: LazyNode, hasObject: boolean): void
     const index = owner.children.indexOf(node);
 
     if (hasObject && index !== -1) {
-        placeChild(owner, DEFAULT_SLOT, node, placedSuccessor(owner, index + 1));
+        placeChild(owner, DEFAULT_SLOT, node, placedSuccessor(owner, owner.children.slice(index + 1)));
     }
 };
 
@@ -151,11 +175,17 @@ const attachToLazy = (parent: LazyNode, child: AnyNode, before: AnyNode | null):
         return;
     }
 
-    if (insertChild(parent, child, before) === null) {
+    const placeable = insertChild(parent, child, before);
+
+    if (placeable === null) {
         return;
     }
 
-    syncLazy(parent);
+    if (!parent.isParentOwned) {
+        syncLazy(parent);
+    } else if (parent.propertyHost !== null) {
+        placeChild(parent.propertyHost, DEFAULT_SLOT, placeable, asPlaceable(before));
+    }
 };
 
 const attachChild = (parent: ParentNode, child: AnyNode, before: AnyNode | null): void => {
@@ -168,28 +198,19 @@ const attachChild = (parent: ParentNode, child: AnyNode, before: AnyNode | null)
     }
 };
 
-const removeContentChild = (parent: ElementNode, child: AnyNode): void => {
-    if (child.kind === TEXT_KIND || child.kind === ELEMENT_KIND) {
-        removeContent(parent, child);
-    }
-};
-
-const unplaceChildNode = (parent: ElementNode, child: AnyNode): void => {
-    const placeable = asPlaceable(child);
-
-    if (placeable !== null) {
-        remove(parent.children, placeable);
-        unplaceChild(parent, DEFAULT_SLOT, placeable);
-    }
-};
-
 const detachFromElement = (parent: ElementNode, child: AnyNode): void => {
     if (child.kind === PROP_KIND) {
         detachPropFromElement(parent, child);
-    } else if (parent.contentKind === null) {
-        unplaceChildNode(parent, child);
+
+        return;
+    }
+
+    remove(parent.children, child);
+
+    if (child.kind === TEXT_KIND || (child.kind === ELEMENT_KIND && isContentElement(parent, child))) {
+        removeContent(parent, child);
     } else {
-        removeContentChild(parent, child);
+        unplaceChild(parent, DEFAULT_SLOT, child);
     }
 };
 
@@ -220,11 +241,17 @@ const detachFromLazy = (parent: LazyNode, child: AnyNode): void => {
 
     const placeable = asPlaceable(child);
 
-    if (placeable !== null) {
-        remove(parent.children, placeable);
+    if (placeable === null) {
+        return;
     }
 
-    syncLazy(parent);
+    remove(parent.children, placeable);
+
+    if (!parent.isParentOwned) {
+        syncLazy(parent);
+    } else if (parent.propertyHost !== null) {
+        unplaceChild(parent.propertyHost, DEFAULT_SLOT, placeable);
+    }
 };
 
 const detachChild = (parent: ParentNode, child: AnyNode): void => {

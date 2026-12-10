@@ -6,13 +6,14 @@ import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import type * as GtkSource from "@gtkx/gi/gtksource";
 import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx/adw";
-import { GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkLabel, GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
 import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render } from "@gtkx/testing";
 import { Activity, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getChildLabels } from "../helpers/child-labels.js";
 
 class SelectionHolderBase extends Gtk.Widget {
     readonly #selection = new Gtk.SingleSelection();
@@ -35,6 +36,28 @@ const SelectionHolderElement = createElementComponent<{
     ref?: Ref<SelectionHolder | null>;
     selection?: ReactElement;
 }>("GtkxSelectionHolder", SelectionHolder);
+
+class ToolbarHolderBase extends Gtk.Widget {
+    readonly #toolbar = new Gtk.Box();
+
+    get toolbar(): Gtk.Box {
+        return this.#toolbar;
+    }
+}
+
+const ToolbarHolder = registerClass(ToolbarHolderBase, {
+    typeName: "GtkxToolbarHolder",
+    properties: {
+        toolbar: paramSpecObject("toolbar", null, null, Gtk.Box, ParamFlags.READABLE),
+    },
+});
+
+type ToolbarHolder = InstanceType<typeof ToolbarHolder>;
+
+const ToolbarHolderElement = createElementComponent<{
+    ref?: Ref<ToolbarHolder | null>;
+    toolbar?: ReactElement;
+}>("GtkxToolbarHolder", ToolbarHolder);
 
 const AbandonedRender = (): ReactElement => {
     throw new Error("The render was abandoned");
@@ -158,6 +181,44 @@ describe("parent-owned objects", () => {
         expect(holder.current?.selection).toBe(owned);
         expect(owned?.getModel()).toBeNull();
         expect(owned?.getAutoselect()).toBe(false);
+    });
+
+    it("places the children of the element in the object and removes them with the element", async () => {
+        const holder = createRef<ToolbarHolder>();
+        const app = (names: string[]) => (
+            <ToolbarHolderElement
+                ref={holder}
+                toolbar={
+                    <GtkBox>
+                        {names.map((name) => (
+                            <GtkLabel key={name} label={name} />
+                        ))}
+                    </GtkBox>
+                }
+            />
+        );
+        const { rerender } = await render(app(["Cut", "Copy"]));
+        const toolbar = holder.current?.toolbar;
+        expect(getChildLabels(toolbar)).toEqual(["Cut", "Copy"]);
+        await rerender(app(["Paste", "Copy"]));
+        expect(getChildLabels(toolbar)).toEqual(["Paste", "Copy"]);
+        await rerender(<ToolbarHolderElement ref={holder} />);
+        expect(holder.current?.toolbar).toBe(toolbar);
+        expect(getChildLabels(toolbar)).toEqual([]);
+    });
+
+    it("rejects a child the object cannot hold", async () => {
+        await expect(
+            render(
+                <ToolbarHolderElement
+                    toolbar={
+                        <GtkBox>
+                            <GtkStringList />
+                        </GtkBox>
+                    }
+                />,
+            ),
+        ).rejects.toThrow();
     });
 
     it("rejects an element of a class the parent does not hold there", async () => {

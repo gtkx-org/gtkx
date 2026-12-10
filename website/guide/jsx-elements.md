@@ -108,7 +108,7 @@ export const App = ({ dark }: { dark: boolean }) => (
 );
 ```
 
-The element's ref receives the parent's instance. Removing the element, or unmounting the parent, disconnects its handlers and leaves the object to the parent with the values the element set, as a GtkBuilder `internal-child` does. Objects that JSX created for the element's props belong to React rather than to the parent, so they go with their elements: the property that held one is cleared, as when the element stops passing that prop.
+The element's ref receives the parent's instance, and its children are placed in that instance as in any other element. Removing the element, or unmounting the parent, disconnects its handlers and leaves the object to the parent with the values the element set, as a GtkBuilder `internal-child` does. Objects that JSX created for the element's props and children belong to React rather than to the parent, so they go with their elements: the property that held one is cleared, as when the element stops passing that prop, and a child is removed from the instance.
 
 The object already exists, so passing a construct-only prop throws, and so does an element of a class the property does not hold. The [element reference](#element-reference) describes which props take a parent-owned object.
 
