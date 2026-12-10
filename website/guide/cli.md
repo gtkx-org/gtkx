@@ -109,6 +109,10 @@ gtkx dev --headless --size 1280x720
 
 Use Ctrl+C to stop the session and release its display. Later development or test runs reclaim sessions left by interrupted runs; [`gtkx cleanup --dry-run`](#gtkx-cleanup) lists them and `gtkx cleanup` removes them.
 
+### New releases
+
+Once a day, after the app has started, `gtkx dev` asks the registry whether a newer GTKX release is available. When there is one, it names that release and [`gtkx upgrade`](#gtkx-upgrade), which moves the project to it. Set [`updateNotifier: false`](/reference/@gtkx/config/index/type-aliases/Config#updatenotifier) in `gtkx.config.ts` to turn the check off.
+
 ## `gtkx build`
 
 Bundles the app for production into `dist/bundle.mjs`. See [Production build output](/guide/deploying#production-build-output).

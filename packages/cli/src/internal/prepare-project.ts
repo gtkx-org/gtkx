@@ -1,3 +1,4 @@
+import type { Config } from "@gtkx/config";
 import { ensureGeneratedIn } from "../codegen/run-codegen.js";
 import { type CodegenContext, resolveCodegenContext } from "../codegen/store-resolver.js";
 import { deployOutDirFor } from "./deploy-out-dir.js";
@@ -7,6 +8,7 @@ type ProjectArgs = { entry?: string; cwd?: string; config?: string };
 type PreparedProject = {
     cwd: string;
     entry: string;
+    config: Config;
     configFile: string;
     configDependencies: string[];
     deployOutDir: string;
@@ -20,6 +22,7 @@ const resolveProject = async (args: ProjectArgs, mode: string, command: EntryCom
     return {
         cwd,
         entry: resolveEntry(cwd, args.entry, command),
+        config: context.config,
         configFile: context.configFile,
         configDependencies: context.configDependencies,
         deployOutDir: deployOutDirFor(cwd, context.config.deploy?.outDir),

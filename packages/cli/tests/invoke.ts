@@ -73,20 +73,24 @@ const withSession = async (
     return output;
 };
 
-const stopWhenTestEnds = (session: ChildProcess): (() => Promise<void>) => {
+const stopWhenTestEnds = (session: ChildProcess, interrupt = () => session.kill("SIGTERM")): (() => Promise<void>) => {
     const exited = once(session, "exit");
     const stop = async () => {
-        session.kill("SIGTERM");
+        if (session.exitCode === null && session.signalCode === null) {
+            interrupt();
+        }
         await exited;
     };
     onTestFinished(stop);
     return stop;
 };
 
-const startDevSession = (root: string) => {
+const startDevSession = (root: string, { hasTerminal = false }: { hasTerminal?: boolean } = {}) => {
+    const args = [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"];
+    const command = [process.execPath, ...args].map((part) => JSON.stringify(part)).join(" ");
     const session = spawn(
-        process.execPath,
-        [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"],
+        hasTerminal ? "script" : process.execPath,
+        hasTerminal ? ["--quiet", "--flush", "--return", "--command", command, "/dev/null"] : args,
         {
             cwd: root,
             env: Object.fromEntries(
@@ -97,7 +101,8 @@ const startDevSession = (root: string) => {
     let output = "";
     session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
     session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-    return { output: () => output, stop: stopWhenTestEnds(session) };
+    const stop = hasTerminal ? stopWhenTestEnds(session, () => session.stdin.write("\x03")) : stopWhenTestEnds(session);
+    return { output: () => output, stop };
 };
 
 const withMcpClient = async (root: string, run: (client: Client) => Promise<void>) => {

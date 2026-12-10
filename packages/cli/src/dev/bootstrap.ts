@@ -10,6 +10,7 @@ type DevRunnerBootstrap = {
 
 const DEV_RUNNER_READY = "gtkx:dev-ready";
 const DEV_RUNNER_RESTART = "gtkx:dev-restart";
+const DEV_RUNNER_STARTED = "gtkx:dev-started";
 
 const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
     if (
@@ -65,9 +66,15 @@ const requestDevRunnerRestart = (): Promise<never> =>
         });
     });
 
+const announceDevRunnerStarted = (): void => {
+    process.send?.(DEV_RUNNER_STARTED);
+};
+
 export {
+    announceDevRunnerStarted,
     DEV_RUNNER_READY,
     DEV_RUNNER_RESTART,
+    DEV_RUNNER_STARTED,
     receiveDevRunnerBootstrap,
     requestDevRunnerRestart,
     type DevRunnerBootstrap,

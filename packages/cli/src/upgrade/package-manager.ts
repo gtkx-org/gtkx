@@ -42,8 +42,13 @@ const execFileAsync = promisify(execFile);
 
 const isSupportedName = (name: string): name is SupportedName => SUPPORTED_NAMES.includes(name);
 
-const runQuiet = async (command: string, args: string[], cwd: string): Promise<string> => {
-    const { stdout } = await execFileAsync(command, args, { cwd, encoding: "utf8", maxBuffer: QUERY_OUTPUT_LIMIT });
+const runQuiet = async (command: string, args: string[], cwd: string, signal?: AbortSignal): Promise<string> => {
+    const { stdout } = await execFileAsync(command, args, {
+        cwd,
+        encoding: "utf8",
+        maxBuffer: QUERY_OUTPUT_LIMIT,
+        signal,
+    });
 
     return stdout;
 };
@@ -108,9 +113,12 @@ const parseRegistryOutput = (installer: Installer, output: string): RegistryDocu
     throw new Error(`yarn info printed no release information for ${RELEASE_PACKAGE}`);
 };
 
-const readReleases = async (installer: Installer): Promise<RegistryDocument> => {
+const readReleases = async (installer: Installer, signal?: AbortSignal): Promise<RegistryDocument> => {
     try {
-        return parseRegistryOutput(installer, await runQuiet(installer.name, registryQuery(installer), installer.root));
+        return parseRegistryOutput(
+            installer,
+            await runQuiet(installer.name, registryQuery(installer), installer.root, signal),
+        );
     } catch (error) {
         throw new Error(`Cannot read the ${RELEASE_PACKAGE} releases through ${installer.name}.`, { cause: error });
     }
@@ -157,14 +165,15 @@ const newestFollowedRelease = (releases: RegistryDocument, currentVersion: strin
 
 /**
  * Resolves the release an upgrade moves to: `requested` when it names a published version or a dist-tag,
- * otherwise the newest release that `currentVersion` follows.
+ * otherwise the newest release that `currentVersion` follows. Aborting `signal` stops the registry query.
  */
 const resolveTargetVersion = async (
     installer: Installer,
     requested: string | undefined,
     currentVersion: string,
+    signal?: AbortSignal,
 ): Promise<string> => {
-    const releases = await readReleases(installer);
+    const releases = await readReleases(installer, signal);
 
     if (requested === undefined) {
         return newestFollowedRelease(releases, currentVersion);
