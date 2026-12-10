@@ -296,6 +296,40 @@ impl StashStorage {
         self
     }
 
+    /// Whether a callee that borrows this storage reads the same values from `other`: the same
+    /// numbers, strings or objects in the same order. Storage of any other kind never does.
+    pub(crate) fn reads_same_as(&self, other: &Self) -> bool {
+        match (&self.data, &other.data) {
+            (StashData::U8Vec(a), StashData::U8Vec(b)) => a == b,
+            (StashData::I8Vec(a), StashData::I8Vec(b)) => a == b,
+            (StashData::U16Vec(a), StashData::U16Vec(b)) => a == b,
+            (StashData::I16Vec(a), StashData::I16Vec(b)) => a == b,
+            (StashData::U32Vec(a), StashData::U32Vec(b)) => a == b,
+            (StashData::I32Vec(a), StashData::I32Vec(b)) => a == b,
+            (StashData::U64Vec(a), StashData::U64Vec(b)) => a == b,
+            (StashData::I64Vec(a), StashData::I64Vec(b)) => a == b,
+            (StashData::F32Vec(a), StashData::F32Vec(b)) => a
+                .iter()
+                .map(|x| x.to_bits())
+                .eq(b.iter().map(|x| x.to_bits())),
+            (StashData::F64Vec(a), StashData::F64Vec(b)) => a
+                .iter()
+                .map(|x| x.to_bits())
+                .eq(b.iter().map(|x| x.to_bits())),
+            (StashData::StringArray(a_bytes, a), StashData::StringArray(b_bytes, b)) => {
+                a_bytes == b_bytes
+                    && a.len() == b.len()
+                    && a.iter().zip(b).all(|(&a, &b)| {
+                        // SAFETY: each pointer of a string array is null or points at a
+                        // NUL-terminated string its storage owns, in its bytes or as a copy.
+                        unsafe { same_c_string(a, b) }
+                    })
+            }
+            (StashData::ObjectArray(_, a), StashData::ObjectArray(_, b)) => !a.is_empty() && a == b,
+            _ => false,
+        }
+    }
+
     pub fn unit(ptr: *mut c_void) -> Self {
         Self::new(ptr, StashData::Unit)
     }
@@ -449,6 +483,19 @@ impl Drop for StashStorage {
             | StashData::PtrSlot(_, _) => {}
         }
     }
+}
+
+/// Whether `a` and `b` are both null or point at equal strings.
+///
+/// # Safety
+///
+/// Each of `a` and `b` must be null or point at a NUL-terminated string.
+unsafe fn same_c_string(a: *mut c_void, b: *mut c_void) -> bool {
+    if a.is_null() || b.is_null() {
+        return a.is_null() && b.is_null();
+    }
+    // SAFETY: neither is null, so the caller guarantees both point at NUL-terminated strings.
+    unsafe { std::ffi::CStr::from_ptr(a.cast()) == std::ffi::CStr::from_ptr(b.cast()) }
 }
 
 fn allocated_ptr<T>(vec: &mut Vec<T>) -> *mut c_void {
