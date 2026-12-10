@@ -1,9 +1,7 @@
-import * as Gtk from "@gtkx/gi/gtk";
 import { indexBeforeOrEnd, remove } from "@gtkx/utils";
 import type {
     AnyNode,
     ContentChild,
-    ContentKind,
     ElementChild,
     ElementNode,
     LazyNode,
@@ -13,20 +11,7 @@ import type {
 } from "./node.js";
 import { DEFAULT_SLOT, ELEMENT_KIND, LAZY_KIND, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { placeChild, unplaceChild } from "./placement.js";
-import { addContent, canAcceptText, removeContent, textRestrictionError } from "./text.js";
-
-const isBufferContent = (child: ElementNode): boolean =>
-    child.contentKind === "tag" || child.contentKind === "anchor" || child.object instanceof Gtk.TextMark;
-
-const CONTENT_ELEMENTS: Record<ContentKind, (child: ElementNode) => boolean> = {
-    label: () => false,
-    buffer: isBufferContent,
-    tag: isBufferContent,
-    anchor: (child) => child.object instanceof Gtk.Widget,
-};
-
-const isContentElement = (host: ElementNode, child: ElementNode): boolean =>
-    host.contentKind !== null && CONTENT_ELEMENTS[host.contentKind](child);
+import { addContent, canAcceptText, isContentElement, removeContent, textRestrictionError } from "./text.js";
 
 const asPlaceable = (node: AnyNode | null): PlaceableNode | null =>
     node !== null && (node.kind === ELEMENT_KIND || node.kind === LAZY_KIND) ? node : null;
