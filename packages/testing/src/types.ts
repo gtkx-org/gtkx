@@ -33,7 +33,7 @@ type WaitForOptions = {
     timeout?: number | undefined;
     /** Delay in milliseconds between retries. */
     interval?: number | undefined;
-    /** Transforms the error thrown when the timeout elapses. */
+    /** Transforms the error the wait rejects with when no call succeeds: the last call's error, or a timeout error. */
     onTimeout?: ((error: Error) => Error) | undefined;
     /** Error whose stack trace attributes the timeout failure to the calling code. */
     stackTraceError?: Error | undefined;

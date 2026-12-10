@@ -185,12 +185,7 @@ const suggestionError = (suggestion: string, container: Container): Error => {
     return config.getElementError(message, container);
 };
 
-const timeoutError = (timeout: number, lastError: Error | null): Error => {
-    const baseMessage = `Timed out after ${String(timeout)}ms`;
-    const message = lastError ? `${baseMessage}.\n\n${lastError.message}` : baseMessage;
-
-    return getConfig().getElementError(message);
-};
+const timeoutError = (timeout: number): Error => getConfig().getElementError(`Timed out after ${String(timeout)}ms`);
 
 export {
     runWithExpensiveErrorDiagnosticsDisabled,
