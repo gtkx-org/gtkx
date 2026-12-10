@@ -25,7 +25,7 @@ import {
 import { act, render, screen, type TypeOptions, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type Answer<V> = (proposed: V, current: V | undefined) => V | undefined;
 type FieldProps<V> = { value: V | undefined; onUserChange: (proposed: V) => void };
@@ -101,6 +101,30 @@ const fieldText = (): Gtk.Text => {
     }
 
     return text;
+};
+
+/** Spies on the reads of a text buffer's whole text, returning a function that counts those made since it last ran. */
+const watchTextReads = (): (() => number) => {
+    const spies = [
+        vi.spyOn(Gtk.TextBuffer.prototype, "text", "get"),
+        vi.spyOn(Gtk.TextBuffer.prototype, "getText"),
+        vi.spyOn(Gtk.TextBuffer.prototype, "getSlice"),
+    ];
+    onTestFinished(() => {
+        for (const spy of spies) {
+            spy.mockRestore();
+        }
+    });
+
+    return () => {
+        const count = spies.reduce((total, spy) => total + spy.mock.calls.length, 0);
+
+        for (const spy of spies) {
+            spy.mockClear();
+        }
+
+        return count;
+    };
 };
 
 const ENTRY_TEXT: ControlledCase<boolean | number | string> = {
@@ -512,6 +536,27 @@ describe("controlled props", () => {
             expect(viewCursor()).toBe(0);
             expect(buffer.getIterAtMark(buffer.getSelectionBound()).getOffset()).toBe(5);
         });
+    });
+
+    it("reads a text buffer's text once per edit and not when the app renders it again", async () => {
+        const rerenders: (() => void)[] = [];
+        const Editor = (): ReactNode => {
+            const [text, setText] = useState("hello");
+            const [renders, setRenders] = useState(0);
+            rerenders.push(() => setRenders(renders + 1));
+
+            return <GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text={text} onNotifyText={setText} />} />;
+        };
+        await render(<Editor />);
+        await act(() => {
+            const buffer = mounted(textViewRef).getBuffer();
+            buffer.placeCursor(buffer.getIterAtOffset(5));
+        });
+        const readsSince = watchTextReads();
+        await userEvent.type(mounted(textViewRef), "a");
+        const perEdit = readsSince();
+        await act(() => rerenders.at(-1)?.());
+        expect({ perEdit, perRender: readsSince() }).toEqual({ perEdit: 1, perRender: 0 });
     });
 
     describe("GtkTextBuffer undo history", () => {

@@ -53,6 +53,11 @@ const placedAnchors: WeakSet<Gtk.TextChildAnchor> = new WeakSet();
 const editedBuffers: WeakMap<Gtk.TextBuffer, boolean> = new WeakMap();
 /** The range each tag covered when GTKX last wrote the content of its buffer. */
 const writtenTagRanges: WeakMap<Gtk.TextTag, CharRange> = new WeakMap();
+/**
+ * The text each buffer held when GTKX last wrote or read its `text`, or null once anything else changed it since. GTK
+ * reports every change to a buffer's text with `changed`.
+ */
+const heldTexts: WeakMap<Gtk.TextBuffer, string | null> = new WeakMap();
 const TEXT_CONTENT_KINDS: Set<string> = new Set(["label", "buffer", "tag"]);
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
@@ -100,6 +105,22 @@ const currentText = (object: GObject.Object): string | null => {
 
 const hasSameText = (object: GObject.Object, prop: string, value: unknown): boolean =>
     prop === TEXT_PROP && typeof value === "string" && currentText(object) === value;
+
+/** Records that `buffer` holds `text`, as GTKX just wrote or read it, until anything else changes the buffer. */
+const holdText = (buffer: Gtk.TextBuffer, text: string): string => {
+    if (!heldTexts.has(buffer)) {
+        buffer.connect("changed", () => {
+            heldTexts.set(buffer, null);
+        });
+    }
+
+    heldTexts.set(buffer, text);
+
+    return text;
+};
+
+/** The text of `buffer`, read from it only when something other than GTKX changed it since GTKX last wrote or read it. */
+const heldText = (buffer: Gtk.TextBuffer): string => heldTexts.get(buffer) ?? holdText(buffer, bufferText(buffer));
 
 /** How many characters `held` and `next` share at their start. */
 const sharedStart = (held: readonly string[], next: readonly string[]): number => {
@@ -630,6 +651,8 @@ const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): TextChange | n
         applyEdit(buffer, edit);
     }
 
+    holdText(buffer, text);
+
     return edit === null
         ? null
         : { start: edit.start, end: edit.end, length: charLength(text.slice(edit.from, edit.to)) };
@@ -785,7 +808,7 @@ export {
     TEXT_PROP,
     charLength,
     textRestrictionError,
-    bufferText,
+    heldText,
     hasSameText,
     keepingBufferSelection,
     replaceBufferText,

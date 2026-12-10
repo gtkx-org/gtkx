@@ -61,8 +61,8 @@ import {
 } from "./signals.js";
 import { updateStyle } from "./style.js";
 import {
-    bufferText,
     hasSameText,
+    heldText,
     isContentPaintableProp,
     keepingBufferSelection,
     keepingEditableSelection,
@@ -415,7 +415,7 @@ const flushPlacedPositions = (): void => {
 };
 
 const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
-    if (bufferText(buffer) === text) {
+    if (heldText(buffer) === text) {
         return;
     }
 
@@ -1072,7 +1072,7 @@ const settleControlledProps = (node: ElementNode): void => {
     }
 
     for (const [name, value] of controlledValues(node, info)) {
-        const prevValue = shownValue(node.object, name);
+        const prevValue = isBufferText(node, name) ? heldText(node.object) : shownValue(node.object, name);
 
         if (Object.is(prevValue, value)) {
             settleQueuedNotifies(node.object, name);
