@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/native",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "description": "Node.js addon that calls GTK and other C libraries for GTKX.",
     "keywords": [
         "gtkx",
