@@ -1,3 +1,40 @@
+## 2.4.0 (2026-12-10)
+
+### 🚀 Features
+
+- `gtkx dev` now tells you, at most once a day, when a newer GTKX release is available and names `gtkx upgrade`; set `updateNotifier: false` in `gtkx.config.ts` to turn it off. ([#1691](https://github.com/gtkx-org/gtkx/pull/1691))
+- A class registered with `registerClass` whose parent types place no widget children, such as a direct `Gtk.Widget` subclass, now takes its JSX children as GtkBuilder does, so its `vfuncMeasure` and `vfuncSizeAllocate` lay them out without an attach behavior. ([#1688](https://github.com/gtkx-org/gtkx/pull/1688))
+- The new `findPosition` returns the position of an item's row in a `ListView`, `GridView` or `ColumnView` for the view's `scrollTo`, and `ListItem.isExpandable` gives a tree row an expander before its children are loaded. ([#1694](https://github.com/gtkx-org/gtkx/pull/1694))
+- `ListView`, `GridView` and `ColumnView` take `shouldRecycle`, which keeps each cell's state and widgets with the GTK list item, so scrolling renders cells in place instead of mounting new ones. ([#1701](https://github.com/gtkx-org/gtkx/pull/1701))
+- `userEvent.keyboard` and `userEvent.type` now press any key by its GDK name, such as `{Print}` or `{XF86AudioMute}`, and hold the logo key with `{Super>}`. ([#1706](https://github.com/gtkx-org/gtkx/pull/1706))
+- `userEvent.drag` takes `button` in its options, so a test can drag with a button other than the primary one. ([#1710](https://github.com/gtkx-org/gtkx/pull/1710))
+
+### 🩹 Fixes
+
+- An error for an argument a native call rejects now names the C function and the parameter, as in `gtk_widget_set_size_request: argument "height"`, and its stack starts at the line that made the call. ([#1698](https://github.com/gtkx-org/gtkx/pull/1698))
+- `waitFor` now rejects with its callback's last error, so a failing assertion keeps its diff, and resolves with a call that succeeds after the timeout, so a slow `findBy*` or MCP widget query no longer reports a missing widget. ([#1704](https://github.com/gtkx-org/gtkx/pull/1704))
+- A Vitest config with several projects that use the GTKX plugin no longer prints a `MaxListenersExceededWarning`. ([#1695](https://github.com/gtkx-org/gtkx/pull/1695))
+- A `GtkTextBuffer` that renders its text as children no longer duplicates what the user types, keeps the text it renders out of the undo history, and, like the `text` prop, writes only the characters that changed. ([#1692](https://github.com/gtkx-org/gtkx/pull/1692))
+- Passing strings to native functions and reading the strings they return now costs less CPU, a string array crosses as one buffer instead of one array per string, and byte and number arrays a call returns are no longer copied a second time. ([#1712](https://github.com/gtkx-org/gtkx/pull/1712))
+- GTKX now releases a collected object only after the idle callbacks already queued in the main loop have run. ([#1718](https://github.com/gtkx-org/gtkx/pull/1718))
+- `gtkx codegen` now refuses a library that needs another version of a namespace the bindings already hold, such as `Vte-2.91`, which needs GTK 3, and names the library and both versions instead of generating bindings that do not typecheck. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
+- `userEvent` pointer helpers now press, move and release like a real pointer: React renders between steps, and each step reaches the click, drag, long-press and swipe gestures on the widget and its ancestors in GTK's order, with `begin`, `end`, claims and button filters applied. ([#1710](https://github.com/gtkx-org/gtkx/pull/1710))
+- The children of an element passed to a read-only property, such as `annotations={<GtkSourceAnnotations>…</GtkSourceAnnotations>}`, are now placed in the object its parent owns, and a child that object cannot hold throws instead of being dropped. ([#1688](https://github.com/gtkx-org/gtkx/pull/1688))
+- The bindings now leave out records without fields and interface type structs that no app can construct or receive, such as `GLib.Timer` and `GLib.StringChunk`, and the functions that need one as an argument. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
+- A `GtkNotebook` now stays allocated until every pages model read from it is released, including the one GTKX reads for `page` and `defaultPage`. ([#1714](https://github.com/gtkx-org/gtkx/pull/1714))
+- Calls to native functions and methods now cost less CPU: a call returns its value without building a result object, and scalar out parameters and enum arguments no longer make extra calls into the native module. ([#1698](https://github.com/gtkx-org/gtkx/pull/1698))
+- List views keep keyboard focus and selection on their rows when an update reorders up to 4,096 rows, and selecting a row in a large list no longer reads every row. ([#1694](https://github.com/gtkx-org/gtkx/pull/1694))
+- List components render a cell again only when its item or something it reads changes, tree rows leave the keyboard focus to their expander, and `userEvent` helpers render the rows a list binds afterwards inside `act`. ([#1701](https://github.com/gtkx-org/gtkx/pull/1701))
+- A `GtkPopover` rendered inside a `GtkLabel` is now anchored to the label, and an element child that a label or a text buffer cannot hold throws instead of being dropped. ([#1688](https://github.com/gtkx-org/gtkx/pull/1688))
+- `userEvent.keyboard` now delivers keys as real ones: printable keys type into a focused text field without selecting its text first, and keys for a widget that cannot take focus go to the window's focus widget instead of that widget. ([#1706](https://github.com/gtkx-org/gtkx/pull/1706))
+- Relative links in the generated API documentation now point to the library's online manual, such as `https://docs.gtk.org/gio/`, and keep only their text when GTKX does not know the library's manual. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
+- Links in the generated API documentation now name a function or virtual method by the member the bindings generate, such as `Gtk.Widget.vfuncSnapshot()`, and by its C name when the bindings leave it out. ([#1697](https://github.com/gtkx-org/gtkx/pull/1697))
+- `gtkx dev` now reports an error naming the library, as `gtkx build` does, when a workspace package the app uses imports a GIR library the app does not declare in `libraries`. ([#1695](https://github.com/gtkx-org/gtkx/pull/1695))
+
+### ❤️ Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.3.0 (2026-12-09)
 
 ### 🚀 Features
