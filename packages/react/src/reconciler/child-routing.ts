@@ -99,6 +99,10 @@ const attachToElement = (parent: ElementNode, child: AnyNode, before: AnyNode | 
 };
 
 const insertChild = (parent: PropNode | LazyNode, child: AnyNode, before: AnyNode | null): PlaceableNode | null => {
+    if (child.kind === TEXT_KIND) {
+        throw textRestrictionError(child.text);
+    }
+
     const placeable = asPlaceable(child);
 
     if (placeable === null) {

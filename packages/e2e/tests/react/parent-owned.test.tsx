@@ -221,6 +221,10 @@ describe("parent-owned objects", () => {
         ).rejects.toThrow();
     });
 
+    it("rejects text the object cannot hold", async () => {
+        await expect(render(<ToolbarHolderElement toolbar={<GtkBox>Cut</GtkBox>} />)).rejects.toThrow();
+    });
+
     it("rejects an element of a class the parent does not hold there", async () => {
         await expect(render(<GtkSourceView completion={<GtkSourceSpaceDrawer />} />)).rejects.toThrow();
     });
