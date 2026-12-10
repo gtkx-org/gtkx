@@ -1,5 +1,5 @@
 use super::super::prelude::*;
-use crate::ffi::codec::with_bytes;
+use super::read_bytes_item;
 use crate::value::{TypedView, ViewKind};
 
 /// The strings of an array argument, copied out of JavaScript into one allocation in which each
@@ -36,14 +36,11 @@ impl ByteStrings {
     pub(super) fn from_items(items: &[Unknown<'_>]) -> anyhow::Result<Self> {
         let mut strings = Self::default();
         for &item in items {
-            with_bytes(item, |bytes| {
-                anyhow::ensure!(!bytes.contains(&0), "A string array element holds a NUL");
-                strings.starts.push(strings.bytes.len());
-                strings.bytes.extend_from_slice(bytes);
-                strings.bytes.push(0);
-                Ok(())
-            })?
-            .ok_or_else(|| anyhow::anyhow!("Expected Uint8Array"))?;
+            let bytes = read_bytes_item(item)?;
+            anyhow::ensure!(!bytes.contains(&0), "A string array element holds a NUL");
+            strings.starts.push(strings.bytes.len());
+            strings.bytes.extend_from_slice(&bytes);
+            strings.bytes.push(0);
         }
         Ok(strings)
     }

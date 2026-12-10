@@ -13,15 +13,9 @@ pub fn bytes_to_glib_full(bytes: &[u8]) -> anyhow::Result<*mut c_char> {
     Ok(unsafe { glib::ffi::g_strndup(bytes.as_ptr().cast(), bytes.len()) })
 }
 
+/// Copies the bytes of the `Uint8Array` in `value`, or returns `None` for `null`. Callers check
+/// and use the copy only.
 pub fn read_bytes(value: Unknown<'_>) -> anyhow::Result<Option<Vec<u8>>> {
-    with_bytes(value, |bytes| Ok(bytes.to_vec()))
-}
-
-/// Runs `read` on the bytes of the `Uint8Array` in `value`, or returns `None` for `null`.
-pub(crate) fn with_bytes<T>(
-    value: Unknown<'_>,
-    read: impl FnOnce(&[u8]) -> anyhow::Result<T>,
-) -> anyhow::Result<Option<T>> {
     if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
         return Ok(None);
     }
@@ -29,13 +23,7 @@ pub(crate) fn with_bytes<T>(
     let view = value::TypedView::from_unknown(&env, value)?
         .ok_or_else(|| anyhow::anyhow!("Expected Uint8Array"))?;
     anyhow::ensure!(view.kind() == value::ViewKind::Uint8, "Expected Uint8Array");
-    if view.ptr().is_null() {
-        return read(&[]).map(Some);
-    }
-    // SAFETY: the view holds `byte_length` bytes, which stay in place while `read` runs, since no
-    // JavaScript runs before it returns.
-    read(unsafe { std::slice::from_raw_parts(view.ptr().cast::<u8>(), view.byte_length()) })
-        .map(Some)
+    Ok(Some(view.to_vec()))
 }
 
 /// What an integer argument counts in the string it measures.
@@ -244,18 +232,14 @@ impl Encoder for BytesCodec {
     }
 
     fn encode(&self, _env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
+        let Some(bytes) = read_bytes(value)? else {
+            return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
+        };
         if self.ownership.is_full() {
-            let Some(glib_ptr) = with_bytes(value, bytes_to_glib_full)? else {
-                return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
-            };
-            Ok(full_transfer_stash(
-                glib_ptr.cast::<c_void>(),
-                ffi::ReleaseKind::GFree,
-            ))
+            let glib_ptr = bytes_to_glib_full(&bytes)?.cast::<c_void>();
+            Ok(full_transfer_stash(glib_ptr, ffi::ReleaseKind::GFree))
         } else {
-            let Some(cstring) = with_bytes(value, |bytes| Ok(CString::new(bytes)?))? else {
-                return Ok(ffi::Stash::Ptr(std::ptr::null_mut()));
-            };
+            let cstring = CString::new(bytes)?;
             let ptr = cstring.as_ptr() as *mut c_void;
             Ok(ffi::Stash::Storage(ffi::StashStorage::new(
                 ptr,
@@ -313,9 +297,10 @@ impl PtrWriter for BytesCodec {
         value: &std::result::Result<Unknown<'_>, ()>,
     ) {
         let ptr = match value {
-            Ok(unknown) => with_bytes(*unknown, bytes_to_glib_full)
+            Ok(unknown) => read_bytes(*unknown)
                 .ok()
                 .flatten()
+                .and_then(|s| bytes_to_glib_full(&s).ok())
                 .map_or(std::ptr::null_mut(), <*mut c_char>::cast::<c_void>),
             Err(()) => std::ptr::null_mut(),
         };
@@ -329,8 +314,10 @@ impl PtrWriter for BytesCodec {
         value: Unknown<'_>,
         init: SlotInit,
     ) -> anyhow::Result<Option<ffi::PendingTransfer>> {
-        let new_ptr = with_bytes(value, bytes_to_glib_full)?
-            .map_or(std::ptr::null_mut(), <*mut c_char>::cast::<c_void>);
+        let new_ptr = match read_bytes(value)? {
+            Some(bytes) => bytes_to_glib_full(&bytes)?.cast::<c_void>(),
+            None => std::ptr::null_mut(),
+        };
         let displaces =
             init.is_initialized() && (self.has_owned_storage || self.ownership.is_full());
         let old_ptr = if displaces {

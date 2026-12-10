@@ -367,6 +367,10 @@ pub(super) fn build_js_array<'e>(
     Ok(value::js_array(env, items)?)
 }
 
+pub(super) fn read_bytes_item(value: Unknown<'_>) -> anyhow::Result<Vec<u8>> {
+    super::bytes::read_bytes(value)?.ok_or_else(|| anyhow::anyhow!("Expected Uint8Array"))
+}
+
 /// The elements of an array argument as read from JavaScript.
 enum ArrayItems<'a, 'v> {
     Values(&'a [Unknown<'v>]),

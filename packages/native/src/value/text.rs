@@ -22,16 +22,40 @@ struct TextBuffer {
 }
 
 impl TextBuffer {
-    fn end(&self) -> usize {
-        // SAFETY: the buffer starts with the four bytes that hold the end of the space in use.
-        let bytes = unsafe { self.data.cast::<[u8; 4]>().read() };
-        u32::from_le_bytes(bytes) as usize
+    /// Reads the `N` bytes at `offset` in one fetch, or returns `None` when they do not lie in the
+    /// buffer.
+    fn read<const N: usize>(&self, offset: usize) -> Option<[u8; N]> {
+        if self.data.is_null() || offset.checked_add(N)? > self.len {
+            return None;
+        }
+        // SAFETY: `data` is not null and `offset..offset + N` lies within the `len` bytes it
+        // points to, which the retained view keeps alive and in place. A `[u8; N]` needs no
+        // alignment, and a volatile read fetches the bytes once although JavaScript can write
+        // them at the same time.
+        Some(unsafe { self.data.add(offset).cast::<[u8; N]>().read_volatile() })
     }
 
-    fn set_end(&self, end: usize) {
-        let end = u32::try_from(end).expect("the text buffer holds fewer than 2^32 bytes");
-        // SAFETY: as in `end`.
-        unsafe { self.data.cast::<[u8; 4]>().write(end.to_le_bytes()) };
+    /// Copies `bytes` to `offset`, or returns `None` when they do not fit in the buffer there.
+    fn write(&self, offset: usize, bytes: &[u8]) -> Option<()> {
+        if self.data.is_null() || offset.checked_add(bytes.len())? > self.len {
+            return None;
+        }
+        // SAFETY: as in `read`, `offset..offset + bytes.len()` lies within the buffer; the copy
+        // forms no reference to the buffer, and `bytes`, which native code owns, does not
+        // overlap it.
+        unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.data.add(offset), bytes.len());
+        }
+        Some(())
+    }
+
+    fn end(&self) -> Option<usize> {
+        self.read::<TEXT_START>(0)
+            .map(|end| u32::from_le_bytes(end) as usize)
+    }
+
+    fn set_end(&self, end: usize) -> Option<()> {
+        self.write(0, &u32::try_from(end).ok()?.to_le_bytes())
     }
 }
 
@@ -56,9 +80,10 @@ pub fn install(env: &Env) -> Result<Unknown<'_>> {
     let text = TextBuffer {
         view: ClosureHandle::from_js_value(env, &view)?,
         data: typed.ptr().cast(),
-        len: typed.byte_length(),
+        len: typed.byte_length().min(TEXT_BUFFER_BYTES as usize),
     };
-    text.set_end(TEXT_START);
+    text.set_end(TEXT_START)
+        .ok_or_else(|| Error::from_reason("The text buffer has no room for its end marker"))?;
     TEXT.set(Some(text));
     env.add_env_cleanup_hook((), |()| TEXT.set(None))?;
     Ok(view)
@@ -69,17 +94,11 @@ pub fn install(env: &Env) -> Result<Unknown<'_>> {
 pub fn to_js<'e>(env: &'e Env, bytes: &[u8]) -> Result<Unknown<'e>> {
     let offset = TEXT.with_borrow(|text| {
         let text = text.as_ref()?;
-        let start = text.end();
-        let end = start
-            .checked_add(bytes.len())
-            .filter(|&end| start >= TEXT_START && end < text.len)?;
-        // SAFETY: `start..=end` lies inside the buffer, whose memory the retained view keeps in
-        // place.
-        unsafe {
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), text.data.add(start), bytes.len());
-            text.data.add(end).write(0);
-        }
-        text.set_end(end + 1);
+        let start = text.end().filter(|&start| start >= TEXT_START)?;
+        let end = start.checked_add(bytes.len())?;
+        text.write(start, bytes)?;
+        text.write(end, &[0])?;
+        text.set_end(end + 1)?;
         u32::try_from(start).ok()
     });
     match offset {
@@ -96,7 +115,7 @@ pub struct TextFrame(Option<usize>);
 impl TextFrame {
     #[must_use]
     pub fn open() -> Self {
-        Self(TEXT.with_borrow(|text| text.as_ref().map(TextBuffer::end)))
+        Self(TEXT.with_borrow(|text| text.as_ref().and_then(TextBuffer::end)))
     }
 }
 

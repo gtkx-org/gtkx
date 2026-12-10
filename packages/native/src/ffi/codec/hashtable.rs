@@ -1,6 +1,6 @@
 use anyhow::bail;
 
-use super::bytes::{bytes_to_glib_full, with_bytes};
+use super::bytes::bytes_to_glib_full;
 use super::object::g_object_unref_wrapper;
 use super::prelude::*;
 use crate::ffi::codec::{BigIntCodec, Codec, FloatCodec, IntegerCodec};
@@ -116,9 +116,10 @@ impl HashTableEntryCodec {
 
     pub fn encode(&self, value: Unknown<'_>) -> anyhow::Result<*mut c_void> {
         match self {
-            Self::Bytes => Ok(with_bytes(value, bytes_to_glib_full)?
-                .ok_or_else(|| anyhow::anyhow!("Expected Uint8Array"))?
-                .cast::<c_void>()),
+            Self::Bytes => {
+                let bytes = super::array::read_bytes_item(value)?;
+                Ok(bytes_to_glib_full(&bytes)?.cast::<c_void>())
+            }
             Self::Integer(integer) => Self::pointer_word(*integer, value),
             Self::Float(float) => {
                 let ValueType::Number = value.get_type()? else {

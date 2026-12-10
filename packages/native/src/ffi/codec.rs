@@ -34,7 +34,6 @@ pub(crate) use array::{ArrayCount, CountedArray};
 pub use bigint::BigIntCodec;
 pub use boxed::{BoxedCodec, BoxedTypeSource, Lending};
 pub use buffer::BufferCodec;
-pub(crate) use bytes::with_bytes;
 pub use bytes::{
     BytesCodec, StringLength, StringLengthUnit, WholeString, bytes_to_glib_full, read_bytes,
 };

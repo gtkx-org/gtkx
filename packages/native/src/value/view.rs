@@ -129,16 +129,30 @@ impl TypedView {
         self.kind
     }
 
+    /// Copies the view's memory into elements of `T`, a number type that every bit pattern is a
+    /// value of. The copy is a byte copy that forms no Rust reference to the view's memory, which
+    /// another thread can write at the same time when it belongs to a `SharedArrayBuffer`, so a
+    /// caller checks and uses the copy only.
     #[must_use]
     pub fn to_vec<T: Copy>(&self) -> Vec<T> {
         if self.ptr.is_null() {
             return Vec::new();
         }
-
+        let length = self.byte_length / size_of::<T>();
+        let mut copy = Vec::<T>::with_capacity(length);
+        // SAFETY: the view holds `byte_length` bytes at `ptr`, which is not null, and stays
+        // attached while no JavaScript runs; `copy` has room for `length` elements of
+        // `size_of::<T>()` bytes each, which every bit pattern initializes, and does not overlap
+        // the view.
         unsafe {
-            std::slice::from_raw_parts(self.ptr.cast::<T>(), self.byte_length / size_of::<T>())
+            std::ptr::copy_nonoverlapping(
+                self.ptr.cast::<u8>().cast_const(),
+                copy.as_mut_ptr().cast::<u8>(),
+                length * size_of::<T>(),
+            );
+            copy.set_len(length);
         }
-        .to_vec()
+        copy
     }
 
     fn from_typed_array(env: &Env, value: &Unknown<'_>) -> Result<Self> {
