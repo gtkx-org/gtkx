@@ -3,7 +3,8 @@ import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { createServer } from "vite";
+import { setImmediate } from "node:timers/promises";
+import { createServer, type ViteDevServer } from "vite";
 import { describe, expect, it } from "vitest";
 import { createVitest } from "vitest/node";
 import { createCommand } from "../dist/command.js";
@@ -225,6 +226,39 @@ describe("runtime configuration", () => {
         } finally {
             await firstServer.close();
             await secondServer.close();
+        }
+    });
+
+    it("stages the schemas and fonts of many Vite projects in one process without a listener leak warning", async () => {
+        using project = createProject();
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
+                <key name="value" type="s"><default>'app'</default></key>
+            </schema></schemalist>`,
+        );
+        project.write("src/index.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
+        const warnings: Error[] = [];
+        const onWarning = (warning: Error) => warnings.push(warning);
+        process.on("warning", onWarning);
+        const servers: ViteDevServer[] = [];
+        try {
+            for (let index = 0; index < 6; index++) {
+                servers.push(
+                    await createServer({
+                        configFile: false,
+                        root: project.root,
+                        plugins: gtkx(),
+                        server: { middlewareMode: true, ws: false },
+                        appType: "custom",
+                    }),
+                );
+            }
+            await setImmediate();
+            expect(warnings.map((warning) => warning.name)).not.toContain("MaxListenersExceededWarning");
+        } finally {
+            process.off("warning", onWarning);
+            await Promise.all(servers.map((server) => server.close()));
         }
     });
 
