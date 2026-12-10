@@ -31,9 +31,9 @@ function useCollectionData(options: CollectionDataOptions): Collection {
     const onSectionsFilled = useLatestRef(options.onSectionsFilled);
 
     useLayoutEffect(() => {
-        if (syncCollection(state, source)) {
+        syncCollection(state, source, () => {
             onSectionsFilled.current?.();
-        }
+        });
     }, [state, source, onSectionsFilled]);
 
     return useMemo(() => ({ state, source }), [state, source]);

@@ -205,10 +205,11 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
 }
 
 /**
- * Gives the collection new data, splicing each group by key, and returns whether sections filled a collection that had
- * no rows. A change between items and sections, or between a flat list and a tree, replaces every group.
+ * Gives the collection new data, splicing each group by key, and calls `onSectionsFilled` when sections fill a
+ * collection that had no rows. A change between items and sections, or between a flat list and a tree, replaces every
+ * group. Selection and expansion changes GTK makes meanwhile, `onSectionsFilled` included, are not reported.
  */
-function syncCollection(state: CollectionState, source: CollectionSource): boolean {
+function syncCollection(state: CollectionState, source: CollectionSource, onSectionsFilled: () => void): void {
     const previous = state.source;
     const isTree = isTreeSource(source);
     const sources = groupSources(source);
@@ -217,6 +218,10 @@ function syncCollection(state: CollectionState, source: CollectionSource): boole
 
     try {
         applyGroups(state, sources, isTree, isReplaced);
+
+        if (rowCount(previous) === 0 && sources.some((group) => group.section !== null && group.items.length > 0)) {
+            onSectionsFilled();
+        }
     } finally {
         state.isSyncing = false;
     }
@@ -228,8 +233,6 @@ function syncCollection(state: CollectionState, source: CollectionSource): boole
     for (const listener of state.listeners) {
         listener();
     }
-
-    return rowCount(previous) === 0 && sources.some((group) => group.section !== null && group.items.length > 0);
 }
 
 function createCollectionState(): CollectionState {
