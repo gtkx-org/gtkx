@@ -3,13 +3,13 @@ import type { ElementType, ReactNode, Ref } from "react";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import type * as Pango from "@gtkx/gi/pango";
-import { GtkBox, GtkImage, GtkLabel, GtkSignalListItemFactory } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkImage, GtkLabel } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
 import { omit, type Primitive } from "@gtkx/utils";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DropDownOwnProps, ListItem, ListItemRenderer } from "../types.js";
 import { ItemObjectClass } from "../list-model.js";
-import { ItemPortals, useItemCells, useSectionHeader } from "./cells.js";
+import { useCollectionCells, useCollectionHeaders } from "./collection-cells.js";
 import { type Collection, idAt, isIdle, positionFor } from "./collection.js";
 import { useControlledSync } from "./controlled-sync.js";
 import { showFirstHeader } from "./first-header.js";
@@ -52,6 +52,8 @@ type KnownSelection = {
     onSelectionChanged: ((id: string | null) => void) | null | undefined;
 };
 
+const NO_ITEM_LABEL: ItemLabelProps = {};
+
 const DROP_DOWN_PROPS: string[] = [
     "component",
     "itemLabel",
@@ -74,8 +76,6 @@ const defaultRenderer =
     (itemLabel: ItemLabelProps): ListItemRenderer<Primitive> =>
     ({ item }) =>
         item == null ? null : <GtkLabel {...itemLabel}>{String(item)}</GtkLabel>;
-const faceRenderer = (props: DropDownBaseProps, itemLabel: ItemLabelProps): ListItemRenderer<never> =>
-    props.renderItem ?? defaultRenderer(itemLabel);
 
 const selectionMarkedRenderer =
     (selected: number | undefined, itemLabel: ItemLabelProps): ListItemRenderer<Primitive> =>
@@ -91,13 +91,6 @@ const selectionMarkedRenderer =
             />
         </GtkBox>
     );
-
-const popupRenderer = (
-    props: DropDownBaseProps,
-    selected: number | undefined,
-    itemLabel: ItemLabelProps,
-): ListItemRenderer<never> | null =>
-    props.renderListItem ?? (props.renderItem == null ? selectionMarkedRenderer(selected, itemLabel) : null);
 
 const textOf = (value: unknown): string => {
     switch (typeof value) {
@@ -259,7 +252,8 @@ const useDropDownSelection = (options: SelectionOptions): NotifySelectedHandler 
 };
 
 function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemLabel?: ItemLabelProps }): ReactNode {
-    const { component: Component, itemLabel = {}, items, sections, renderHeader, ref } = props;
+    const { component: Component, itemLabel = NO_ITEM_LABEL, items, sections, ref } = props;
+    const { renderItem, renderListItem, renderHeader } = props;
     const rest = omit(props, DROP_DOWN_PROPS);
     const [widget, refCallback, widgetRef] = useWidgetRef<SelectableWidget>(ref);
     const collection = useCollectionData({
@@ -268,12 +262,18 @@ function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemL
         isFlat: true,
         onSectionsFilled: () => showFirstHeader(widgetRef.current),
     });
-    const faceCells = useItemCells({ width: -1, height: -1 });
-    const listCells = useItemCells({ width: -1, height: -1 });
-    const header = useSectionHeader(renderHeader, collection, { width: -1, height: -1 });
     const handleNotifySelected = useDropDownSelection({ widget, collection, props });
-    const renderListItem = popupRenderer(props, useProperty(widget, "selected"), itemLabel);
+    const selected = useProperty(widget, "selected");
     const expression = useItemTextExpression(widget);
+    const renderFace = useMemo(() => renderItem ?? defaultRenderer(itemLabel), [renderItem, itemLabel]);
+    const renderPopup = useMemo(
+        () => renderListItem ?? (renderItem == null ? selectionMarkedRenderer(selected, itemLabel) : null),
+        [renderListItem, renderItem, selected, itemLabel],
+    );
+    const cells = { state: collection.state, hasExpander: false, width: -1, height: -1, isFiltered: true };
+    const [factory, faceCells] = useCollectionCells({ ...cells, render: renderFace });
+    const [listFactory, listCells] = useCollectionCells({ ...cells, render: renderPopup ?? renderFace });
+    const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height: -1 });
 
     return (
         <>
@@ -281,19 +281,15 @@ function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemL
                 ref={refCallback}
                 expression={expression}
                 model={collection.state.model}
-                factory={<GtkSignalListItemFactory {...faceCells.handlers} />}
-                {...(renderListItem !== null && {
-                    listFactory: <GtkSignalListItemFactory {...listCells.handlers} />,
-                })}
-                {...header.factoryProps}
+                factory={factory}
+                listFactory={renderPopup === null ? null : listFactory}
+                headerFactory={renderHeader == null ? null : headerFactory}
                 {...rest}
                 onNotifySelected={handleNotifySelected}
             />
-            <ItemPortals registry={faceCells} render={faceRenderer(props, itemLabel)} collection={collection} />
-            {renderListItem !== null && (
-                <ItemPortals registry={listCells} render={renderListItem} collection={collection} />
-            )}
-            {header.portals}
+            {faceCells}
+            {renderPopup !== null && listCells}
+            {headers}
         </>
     );
 }

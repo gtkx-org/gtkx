@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { GtkGridView, GtkSignalListItemFactory } from "@gtkx/jsx/gtk";
+import { GtkGridView } from "@gtkx/jsx/gtk";
 import { omit } from "@gtkx/utils";
 import type { GridViewProps } from "./types.js";
-import { ItemPortals, useItemCells } from "./internal/cells.js";
+import { useCollectionCells } from "./internal/collection-cells.js";
 import { useCollection } from "./internal/use-collection.js";
 
 const GRID_VIEW_PROPS = [
@@ -12,6 +12,7 @@ const GRID_VIEW_PROPS = [
     "selectedIds",
     "onSelectionChanged",
     "selectionMode",
+    "shouldRecycle",
     "estimatedItemHeight",
     "estimatedItemWidth",
 ] as const satisfies (keyof GridViewProps)[];
@@ -26,16 +27,24 @@ type GridViewComponent = <T = unknown, I extends string = string>(props: GridVie
 const GridView: GridViewComponent = GridViewImpl as GridViewComponent;
 
 function GridViewImpl(props: GridViewProps): ReactNode {
-    const { renderItem, rowProps, estimatedItemHeight, estimatedItemWidth } = props;
+    const { renderItem, rowProps, shouldRecycle } = props;
     const rest = omit(props, GRID_VIEW_PROPS);
-    const size = { width: estimatedItemWidth ?? -1, height: estimatedItemHeight ?? -1 };
     const { collection, selection } = useCollection({ ...props, isFlat: true });
-    const itemCells = useItemCells(size);
+    const [factory, cells] = useCollectionCells({
+        state: collection.state,
+        render: renderItem,
+        hasExpander: false,
+        width: props.estimatedItemWidth ?? -1,
+        height: props.estimatedItemHeight ?? -1,
+        shouldRecycle,
+        isRow: true,
+        rowProps,
+    });
 
     return (
         <>
-            <GtkGridView model={selection} factory={<GtkSignalListItemFactory {...itemCells.handlers} />} {...rest} />
-            <ItemPortals registry={itemCells} render={renderItem} rowProps={rowProps} collection={collection} />
+            <GtkGridView model={selection} factory={factory} {...rest} />
+            {cells}
         </>
     );
 }

@@ -7,6 +7,8 @@ import { applyItems, createListModel, ItemObjectClass, type KeyOf, type ListMode
 
 type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
     key: KeyOf<T>;
+    /** Whether an item renders the same as the item it replaces under its key; `Object.is` when not given. */
+    isSameValue?: ((previous: T, next: T) => boolean) | undefined;
 };
 
 type TreeState<T> = {
@@ -21,9 +23,14 @@ type Tree<T> = {
 };
 
 /** A level of the tree: a keyed store whose moves leave the rows they cross in place, so those keep their tree rows. */
-function createLevel<T>(items: readonly T[], key: KeyOf<T>): ListModelStore<T> {
+function createLevel<T>(
+    items: readonly T[],
+    key: KeyOf<T>,
+    isSameValue: (previous: T, next: T) => boolean = Object.is,
+): ListModelStore<T> {
     const level = createListModel(items, key);
     level.shouldSplitMoves = true;
+    level.isSameValue = isSameValue;
 
     return level;
 }
@@ -40,9 +47,9 @@ function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object):
         return answered;
     }
 
-    const { getChildren, key } = state.options.current;
+    const { getChildren, key, isSameValue } = state.options.current;
     const items = getChildren(object.value as T);
-    const model = items == null ? null : createLevel(items, key);
+    const model = items == null ? null : createLevel(items, key, isSameValue);
     state.children.set(object, model);
 
     return model;

@@ -2,9 +2,9 @@ import type { ColumnViewColumn, ExpanderDescriptions, ListItem, ListItemRenderAr
 import type { ReactNode, RefObject } from "react";
 import { ColumnView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel } from "@gtkx/jsx/gtk";
-import { render, screen, within } from "@gtkx/testing";
-import { createRef } from "react";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { render, screen, userEvent, within } from "@gtkx/testing";
+import { createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { dataRows } from "./helpers/column-rows.js";
 import { expanderCount, expanderNamed } from "./helpers/expanders.js";
@@ -136,5 +136,33 @@ describe("ColumnView tree expanders", () => {
         await render(drawTree(ref, [HIDDEN]));
         expect(expanderCount()).toBe(4);
         expect(expanderColumns(ref)).toEqual([0, 0, 0, 0]);
+    });
+});
+
+function Threads(): ReactNode {
+    const [expandedIds, setExpandedIds] = useState<string[]>([]);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkButton label="Before" />
+            <ColumnView<Named>
+                items={treeItems}
+                columns={columnsWith([])}
+                expandedIds={expandedIds}
+                onExpandedChange={setExpandedIds}
+            />
+        </GtkBox>
+    );
+}
+
+describe("ColumnView tree keyboard", () => {
+    it("expands a row with + once the keyboard reaches its expander", async () => {
+        await render(<Threads />);
+        const before = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Before" });
+        before.grabFocus();
+        await userEvent.tab(before);
+        await userEvent.keyboard("+");
+
+        expect(await screen.findByText("Child 1")).toBeVisible();
     });
 });

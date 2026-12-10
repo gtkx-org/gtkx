@@ -43,6 +43,7 @@ export type {
     ListSectionRenderer,
     ListViewOwnProps,
     ListViewProps,
+    RecyclingProps,
     RowPropsProps,
     SectionsSourceProps,
     SelectionProps,

@@ -5,7 +5,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { act, getWidgetText, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, Suspense, use } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
     asCollectionView,
     expectFiltering,
@@ -13,6 +13,7 @@ import {
     expectReordering,
 } from "./helpers/collection-view.js";
 import { dataRows } from "./helpers/column-rows.js";
+import { frames, settle } from "./helpers/frames.js";
 import { renderColumnView } from "./helpers/list-fixtures.js";
 import { expectRowTexts } from "./helpers/row-texts.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
@@ -212,6 +213,50 @@ describe("ColumnView cells", () => {
     });
 });
 
+describe("ColumnView bound cells", () => {
+    it("appends a row past the bound cells without rendering them or reading them back", async () => {
+        const rows = Array.from({ length: 10_001 }, (_, row): ListItem<number> => ({ id: String(row), value: row }));
+        const renders = { count: 0 };
+        const columns = Array.from({ length: 20 }, (_, column): ColumnViewColumn<number> => ({
+            id: `c${String(column)}`,
+            title: `C${String(column)}`,
+            fixedWidth: 60,
+            renderCell: ({ item }) => {
+                renders.count += 1;
+
+                return <GtkLabel>{`${String(item)}:${String(column)}`}</GtkLabel>;
+            },
+        }));
+        const ref = createRef<Gtk.ColumnView>();
+        const draw = (count: number): ReactNode => (
+            <ScrollWrapper minContentHeight={600} minContentWidth={1280}>
+                <ColumnView<number> ref={ref} items={rows.slice(0, count)} columns={columns} isFlat />
+            </ScrollWrapper>
+        );
+        const { rerender } = await render(draw(10_000));
+        const view = ref.current;
+
+        if (view === null) {
+            throw new TypeError("Expected the column view to render");
+        }
+
+        await settle(view, () => renders.count);
+
+        const reads = [
+            vi.spyOn(Gtk.ColumnViewCell.prototype, "getItem"),
+            vi.spyOn(Gtk.ColumnViewCell.prototype, "getPosition"),
+            vi.spyOn(Gtk.FlattenListModel.prototype, "getItem"),
+        ];
+        renders.count = 0;
+        await rerender(draw(10_001));
+        await frames(view, 5);
+        const counts = reads.map((read) => read.mock.calls.length);
+        vi.restoreAllMocks();
+
+        expect({ renders: renders.count, reads: counts }).toEqual({ renders: 0, reads: [0, 0, 0] });
+    });
+});
+
 describe("ColumnView suspending cells", () => {
     it("shows cells whose content suspends under a boundary above the table once it resolves", async () => {
         const author = Promise.withResolvers<string>();
@@ -288,13 +333,7 @@ describe("ColumnView estimated item size", () => {
             expect(height).toBe(ESTIMATED_HEIGHT);
         }
 
-        const unsized = cellSizeRequests(await renderSizedCells());
-        expect(unsized).toHaveLength(sizedItems.length);
-
-        for (const [width, height] of unsized) {
-            expect(width).toBe(-1);
-            expect(height).toBe(-1);
-        }
+        expect(cellSizeRequests(await renderSizedCells())).toEqual([]);
     });
 });
 

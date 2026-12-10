@@ -9,6 +9,7 @@ import {
     type ItemObject,
     ItemObjectClass,
     type ListModelStore,
+    notifyValues,
     positionsOf,
 } from "../list-model.js";
 import { createLevel, createTree, syncChildren, type Tree } from "../tree-list-model.js";
@@ -112,7 +113,17 @@ const isExpandable = (item: ListItem): boolean =>
 
 const childrenOf = (item: ListItem): ListItem[] | null => (isExpandable(item) ? (item.children ?? NO_ITEMS) : null);
 
-const TREE_OPTIONS = { current: { key: keyOf, getChildren: childrenOf } };
+/**
+ * Whether an item renders the same as the item it replaces under its id: new `{ id, value }` wrappers around the same
+ * value change nothing.
+ */
+const isSameItem = (previous: ListItem, next: ListItem): boolean =>
+    Object.is(previous.value, next.value) &&
+    previous.shouldHideExpander === next.shouldHideExpander &&
+    previous.shouldIndentForDepth === next.shouldIndentForDepth &&
+    previous.shouldIndentForIcon === next.shouldIndentForIcon;
+
+const TREE_OPTIONS = { current: { key: keyOf, getChildren: childrenOf, isSameValue: isSameItem } };
 
 function itemOf(object: GObject.Object | null): ListItem | null {
     return object instanceof ItemObjectClass ? (object.value as ListItem) : null;
@@ -154,11 +165,16 @@ function createGroup({ key, section, items }: GroupSource, isTree: boolean): Gro
     const object = section === null ? null : new ItemObjectClass(key, section);
     const root = isTree ? createLevel(items, keyOf) : createListModel(items, keyOf);
     root.section = object;
+    root.isSameValue = isSameItem;
 
     return { section: object, root, tree: isTree ? createTree(root, TREE_OPTIONS) : null, expanded: new Set() };
 }
 
-function updateGroup(state: CollectionState, { key, section, items }: GroupSource): Group | undefined {
+function updateGroup(
+    state: CollectionState,
+    { key, section, items }: GroupSource,
+    renamed: Set<GObject.Object>,
+): Group | undefined {
     const position = state.positions.get(key);
     const group = position === undefined ? undefined : state.groups[position];
 
@@ -167,6 +183,10 @@ function updateGroup(state: CollectionState, { key, section, items }: GroupSourc
     }
 
     if (group.section !== null && section !== null && !Object.is(group.section.value, section)) {
+        if (!Object.is(group.section.value.value, section.value)) {
+            renamed.add(group.section);
+        }
+
         assignValue(group.section, section);
     }
 
@@ -180,8 +200,9 @@ function updateGroup(state: CollectionState, { key, section, items }: GroupSourc
 }
 
 function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boolean, isReplaced: boolean): void {
+    const renamed: Set<GObject.Object> = new Set();
     const groups = sources.map(
-        (source) => (isReplaced ? undefined : updateGroup(state, source)) ?? createGroup(source, isTree),
+        (source) => (isReplaced ? undefined : updateGroup(state, source, renamed)) ?? createGroup(source, isTree),
     );
     const keys = sources.map(({ key }) => key);
     const positions = positionsOf(keys);
@@ -202,6 +223,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     state.groups = groups;
     state.keys = keys;
     state.positions = positions;
+    notifyValues(renamed);
 }
 
 /**
@@ -267,10 +289,6 @@ function createCollectionState(): CollectionState {
 /** The collection whose model is `model`, if a component created it. */
 function stateOf(model: GObject.Object | null): CollectionState | undefined {
     return model instanceof Gtk.FlattenListModel ? states.get(model) : undefined;
-}
-
-function isPending({ state, source }: Collection): boolean {
-    return state.source !== source;
 }
 
 function isIdle(state: CollectionState): boolean {
@@ -535,7 +553,6 @@ export {
     idsAt,
     indexOf,
     isIdle,
-    isPending,
     positionFor,
     rowsFor,
     stateOf,
@@ -543,5 +560,6 @@ export {
     toggleRow,
     watchToggles,
     type Collection,
+    type CollectionState,
     type MatchedRows,
 };

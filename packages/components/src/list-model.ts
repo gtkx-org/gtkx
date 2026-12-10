@@ -56,6 +56,7 @@ class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     splicing: Splicing<T> | null = null;
     section: ItemObject | null = null;
     shouldSplitMoves = false;
+    isSameValue: (previous: T, next: T) => boolean = Object.is;
 
     vfuncGetItemType(): typeof ItemObject {
         return ItemObjectClass;
@@ -146,6 +147,24 @@ function assignValue<T>(object: ItemObject<T>, value: T): void {
     target.value = value;
 }
 
+/** Gives an object its item's latest value, and counts it as changed unless the model finds both values the same. */
+function refreshValue<T>(
+    model: KeyedListModel<T>,
+    object: ItemObject<T>,
+    value: T,
+    changed: Set<GObject.Object>,
+): void {
+    if (Object.is(object.value, value)) {
+        return;
+    }
+
+    if (!model.isSameValue(object.value, value)) {
+        changed.add(object);
+    }
+
+    assignValue(object, value);
+}
+
 function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
     const changed: Set<GObject.Object> = new Set();
 
@@ -154,9 +173,8 @@ function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
 
         if (position === undefined) {
             model.objects.delete(key);
-        } else if (!Object.is(object.value, model.current.items[position])) {
-            assignValue(object, model.current.items[position] as T);
-            changed.add(object);
+        } else {
+            refreshValue(model, object, model.current.items[position] as T, changed);
         }
     }
 

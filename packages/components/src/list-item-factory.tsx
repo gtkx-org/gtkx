@@ -2,16 +2,10 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
 import type { ReactNode } from "react";
 import { GtkBox, GtkSignalListItemFactory } from "@gtkx/jsx/gtk";
-import { useLatestRef } from "@gtkx/react/internal";
-import { useCallback, useLayoutEffect, useState } from "react";
-import type { ListItemFactoryProps, ListItemRenderArgs, ListRowProps } from "./types.js";
-import {
-    type CellSize,
-    prepareCell,
-    resolveRowProps,
-    useAppliedRowProps,
-    warnEstimatedSize,
-} from "./internal/cells.js";
+import { useCallback } from "react";
+import type { ListItemFactoryProps, ListItemRenderArgs } from "./types.js";
+import { resolveRowProps, RowProps } from "./internal/row-props.js";
+import { useSizedCells } from "./internal/sized-cells.js";
 import {
     type BoundItem,
     type CellRecord,
@@ -21,36 +15,6 @@ import {
     ItemCells,
     trackPosition,
 } from "./item-factory.js";
-
-type AppliedRowPropsProps = {
-    listItem: Gtk.ListItem;
-    props: ListRowProps;
-};
-
-function AppliedRowProps({ listItem, props }: AppliedRowPropsProps): ReactNode {
-    useAppliedRowProps(listItem, resolveRowProps(props));
-
-    return null;
-}
-
-function useSizedCells(width: number, height: number): CellStore<Gtk.ListItem> {
-    const size = useLatestRef<CellSize>({ width, height });
-    const [store] = useState(() =>
-        createCellStore(isListItem, (listItem) => {
-            prepareCell(listItem, size.current);
-        }),
-    );
-
-    useLayoutEffect(() => {
-        warnEstimatedSize(size.current);
-
-        for (const listItem of store.records.keys()) {
-            prepareCell(listItem, size.current);
-        }
-    }, [store, size, width, height]);
-
-    return store;
-}
 
 function listItemArgs<T extends GObject.Object>(
     store: CellStore<Gtk.ListItem>,
@@ -79,34 +43,34 @@ function ListItemFactory<T extends GObject.Object>({
     estimatedItemHeight = -1,
     estimatedItemWidth = -1,
 }: ListItemFactoryProps<T>): ReactNode {
-    const store = useSizedCells(estimatedItemWidth, estimatedItemHeight);
+    const { store } = useSizedCells(
+        (options) => ({ store: createCellStore(isListItem, options) }),
+        estimatedItemWidth,
+        estimatedItemHeight,
+    );
     const render = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
-            const args = listItemArgs<T>(store, record, bound);
-            const content = renderItem(args);
-            const body =
-                content == null || typeof content === "boolean" ? (
-                    <GtkBox widthRequest={estimatedItemWidth} heightRequest={estimatedItemHeight} />
-                ) : (
-                    content
-                );
+            const content = renderItem(listItemArgs<T>(store, record, bound));
 
-            return rowProps == null ? (
-                body
+            return content == null || typeof content === "boolean" ? (
+                <GtkBox widthRequest={estimatedItemWidth} heightRequest={estimatedItemHeight} />
             ) : (
-                <>
-                    {body}
-                    <AppliedRowProps listItem={record.host} props={rowProps(args)} />
-                </>
+                content
             );
         },
-        [store, renderItem, rowProps, estimatedItemWidth, estimatedItemHeight],
+        [store, renderItem, estimatedItemWidth, estimatedItemHeight],
+    );
+    const resolveRow = useCallback(
+        (record: CellRecord<Gtk.ListItem>, bound: BoundItem) =>
+            resolveRowProps(rowProps?.(listItemArgs<T>(store, record, bound)) ?? {}, false),
+        [store, rowProps],
     );
 
     return (
         <>
             <GtkSignalListItemFactory {...store.handlers} />
             <ItemCells store={store} render={render} shouldRecycle={shouldRecycle} />
+            {rowProps != null && <RowProps store={store} resolve={resolveRow} />}
         </>
     );
 }

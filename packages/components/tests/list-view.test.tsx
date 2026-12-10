@@ -2,10 +2,10 @@ import type { ListItem, ListItemRenderer } from "@gtkx/components";
 import type { ReactNode } from "react";
 import { GridView, ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton, GtkLabel, GtkPaned, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel, GtkPaned, GtkScrolledWindow, GtkWindow } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { Activity, createRef, Suspense, use, useState } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { Activity, createRef, type RefObject, Suspense, use, useEffect, useState } from "react";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
     asCollectionView,
     expectFiltering,
@@ -13,6 +13,7 @@ import {
     expectReordering,
 } from "./helpers/collection-view.js";
 import { expanderCount } from "./helpers/expanders.js";
+import { frames, settle } from "./helpers/frames.js";
 import {
     firstSecondItems,
     firstSecondThirdItems,
@@ -25,6 +26,8 @@ import { labelTexts } from "./helpers/row-texts.js";
 import { getSelectionModel } from "./helpers/selection-model.js";
 
 type NamedItem = ListItem<{ name: string }>;
+type Message = { id: string; text: string };
+type MessageUpdate = (messages: Message[]) => Message[];
 
 const LARGE_FLAT_COUNT = 200_000;
 const hundredItems: ListItem<{ name: string }>[] = Array.from({ length: 100 }, (_, index) => ({
@@ -57,6 +60,50 @@ const MountedRow = ({ text, onMount }: { text: string; onMount: () => void }): R
 const SignedRow = ({ author, text }: { author: Promise<string>; text: string }): ReactNode => (
     <GtkLabel>{`${use(author)}: ${text}`}</GtkLabel>
 );
+
+const cellRenders = { count: 0 };
+
+const CountedLabel = ({ text }: { text: string }): ReactNode => {
+    useEffect(() => {
+        cellRenders.count += 1;
+    });
+
+    return <GtkLabel label={text} xalign={0} />;
+};
+
+const renderMessage: ListItemRenderer<Message> = ({ item }) => <CountedLabel text={item.text} />;
+const renderFile: ListItemRenderer<string> = ({ item }) => <CountedLabel text={item} />;
+
+const Chat = ({ messages, scrolled }: { messages: Message[]; scrolled: RefObject<Gtk.ScrolledWindow | null> }) => (
+    <GtkScrolledWindow ref={scrolled} minContentHeight={400}>
+        <ListView<Message>
+            items={messages.map((message) => ({ id: message.id, value: message }))}
+            renderItem={renderMessage}
+        />
+    </GtkScrolledWindow>
+);
+
+const words: ListItem<string>[] = Array.from({ length: 400 }, (_, index) => ({
+    id: `item ${String(index)}`,
+    value: `item ${String(index)}`,
+}));
+
+const renderWord: ListItemRenderer<string> = ({ item }) => <GtkLabel label={item} />;
+
+function FilteredList(): ReactNode {
+    const [query, setQuery] = useState("");
+
+    return (
+        <GtkWindow defaultWidth={300} defaultHeight={400}>
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton label="Only ones" onClicked={() => setQuery("1")} />
+                <GtkScrolledWindow vexpand>
+                    <ListView items={words.filter(({ id }) => id.includes(query))} renderItem={renderWord} />
+                </GtkScrolledWindow>
+            </GtkBox>
+        </GtkWindow>
+    );
+}
 
 const countedItems = (offset: number): ListItem<{ count: number }>[] => [
     { id: "1", value: { count: offset } },
@@ -582,6 +629,133 @@ describe("ListView selection across many rows", () => {
         });
 
         expect(reads.count).toBeLessThan(items.length / 10);
+    });
+});
+
+describe("ListView cell renders", () => {
+    it("renders only the row whose value changes when the items are mapped again", async () => {
+        const scrolled = createRef<Gtk.ScrolledWindow>();
+        let messages = Array.from({ length: 5000 }, (_, index) => ({
+            id: `m${String(index)}`,
+            text: `message ${String(index)}`,
+        }));
+        const { rerender } = await render(<Chat messages={messages} scrolled={scrolled} />);
+        const window = scrolled.current;
+
+        if (window === null) {
+            throw new TypeError("Expected the list to render");
+        }
+
+        await settle(window, () => cellRenders.count);
+        const updates: [string, MessageUpdate][] = [
+            ["append", (current) => [...current, { id: "new", text: "new" }]],
+            ["edit row 3", (current) => current.map((m, i) => (i === 3 ? { ...m, text: "edited" } : m))],
+            ["remove row 4000", (current) => current.filter((_, i) => i !== 4000)],
+        ];
+        const renders: Record<string, number> = {};
+
+        for (const [name, update] of updates) {
+            cellRenders.count = 0;
+            messages = update(messages);
+            await rerender(<Chat messages={messages} scrolled={scrolled} />);
+            await frames(window, 5);
+            renders[name] = cellRenders.count;
+        }
+
+        expect(renders).toEqual({ append: 0, "edit row 3": 1, "remove row 4000": 0 });
+    });
+
+    it("renders only the new cell when an item is inserted before the others", async () => {
+        const scrolled = createRef<Gtk.ScrolledWindow>();
+        const files: ListItem<string>[] = Array.from({ length: 300 }, (_, index) => ({
+            id: String(index),
+            value: `file ${String(index)}`,
+        }));
+        const draw = (items: ListItem<string>[]): ReactNode => (
+            <GtkScrolledWindow ref={scrolled} minContentWidth={1400} minContentHeight={700}>
+                <GridView items={items} minColumns={30} maxColumns={30} renderItem={renderFile} />
+            </GtkScrolledWindow>
+        );
+        const { rerender } = await render(draw(files));
+        const window = scrolled.current;
+
+        if (window === null) {
+            throw new TypeError("Expected the grid to render");
+        }
+
+        await settle(window, () => cellRenders.count);
+        cellRenders.count = 0;
+        await rerender(draw([{ id: "new", value: "new file" }, ...files]));
+        await frames(window, 5);
+
+        expect(cellRenders.count).toBe(1);
+    });
+
+    it.each([false, true])(
+        "creates a label for each row it renders while scrolling unless it recycles cells (shouldRecycle: %s)",
+        async (shouldRecycle) => {
+            const scrolled = createRef<Gtk.ScrolledWindow>();
+            const counts = { renders: 0, labels: 0 };
+            const countLabel = (label: Gtk.Label | null): void => {
+                if (label !== null) {
+                    counts.labels += 1;
+                }
+            };
+            const Row = ({ index }: { index: number }): ReactNode => {
+                useEffect(() => {
+                    counts.renders += 1;
+                });
+
+                return <GtkLabel ref={countLabel} label={`Row ${String(index)}`} />;
+            };
+            const items = Array.from({ length: 100_000 }, (_, index) => ({ id: String(index), value: index }));
+            await render(
+                <GtkScrolledWindow ref={scrolled} heightRequest={600} widthRequest={300}>
+                    <ListView
+                        items={items}
+                        isFlat
+                        shouldRecycle={shouldRecycle}
+                        renderItem={({ item }) => <Row index={item} />}
+                    />
+                </GtkScrolledWindow>,
+            );
+            const window = scrolled.current;
+
+            if (window === null) {
+                throw new TypeError("Expected the list to render");
+            }
+
+            const adjustment = window.getVadjustment();
+            const scrollPage = async (): Promise<void> => {
+                await act(() => {
+                    adjustment.setValue(adjustment.getValue() + adjustment.getPageSize());
+                });
+                await frames(window, 2);
+            };
+            await settle(window, () => counts.renders);
+            await scrollPage();
+            const before = { ...counts };
+
+            for (let page = 0; page < 20; page++) {
+                await scrollPage();
+            }
+
+            const renders = counts.renders - before.renders;
+            expect(renders).toBeGreaterThan(0);
+            expect(counts.labels - before.labels).toBe(shouldRecycle ? 0 : renders);
+        },
+    );
+
+    it.each([1, 2, 3, 4, 5, 6])("renders the rows a click filters inside act, run %i", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await render(<FilteredList />);
+        await screen.findByText("item 0");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Only ones" }));
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        const warnings = errors.mock.calls.filter(([message]) => String(message).includes("not wrapped in act"));
+        errors.mockRestore();
+
+        expect(warnings).toEqual([]);
     });
 });
 
