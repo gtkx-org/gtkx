@@ -7,6 +7,7 @@ import { useCollectionCells, useCollectionHeaders } from "./internal/collection-
 import { showFirstHeader } from "./internal/first-header.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
+import { useStickToEnd } from "./use-stick-to-end.js";
 
 const LIST_VIEW_PROPS = [
     "items",
@@ -16,12 +17,15 @@ const LIST_VIEW_PROPS = [
     "renderHeader",
     "rowProps",
     "selectedIds",
+    "defaultSelectedIds",
     "onSelectionChanged",
     "selectionMode",
     "expandedIds",
+    "defaultExpandedIds",
     "onExpandedChange",
     "expanderDescriptions",
     "shouldRecycle",
+    "stickToEnd",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -43,7 +47,7 @@ function ListViewImpl(props: ListViewProps): ReactNode {
     const width = props.estimatedItemWidth ?? -1;
     const height = props.estimatedItemHeight ?? -1;
     const rest = omit(props, LIST_VIEW_PROPS);
-    const [, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
+    const [view, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
     const { collection, selection } = useCollection({
         ...props,
         onSectionsFilled: () => showFirstHeader(viewRef.current),
@@ -60,6 +64,7 @@ function ListViewImpl(props: ListViewProps): ReactNode {
         rowProps,
     });
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width, height });
+    useStickToEnd(props.stickToEnd === true ? view : null);
 
     return (
         <>

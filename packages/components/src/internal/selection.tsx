@@ -4,12 +4,13 @@ import { GtkMultiSelection, GtkNoSelection, GtkSingleSelection } from "@gtkx/jsx
 import { useState } from "react";
 import type { Collection, MatchedRows } from "./collection.js";
 import { idsAt, isIdle, rowsFor } from "./collection.js";
-import { hasSameIds, useControlledSync } from "./controlled-sync.js";
+import { hasSameIds, useControlledSync, useHeldIds } from "./controlled-sync.js";
 import { joinParts } from "./keys.js";
 
 type SelectionOptions = {
     collection: Collection;
     selectedIds?: string[] | null | undefined;
+    defaultSelectedIds?: string[] | undefined;
     onSelectionChanged?: ((ids: string[]) => void) | null | undefined;
     selectionMode?: Gtk.SelectionMode | null | undefined;
 };
@@ -250,7 +251,13 @@ function newApplyState(): ApplyState {
 }
 
 function useSelection(options: SelectionOptions): ReactElement {
-    const { collection, selectedIds, onSelectionChanged, selectionMode } = options;
+    const { collection, selectionMode } = options;
+    const { value: selectedIds, onChange: onSelectionChanged } = useHeldIds({
+        value: options.selectedIds,
+        defaultValue: options.defaultSelectedIds,
+        onChange: options.onSelectionChanged,
+        names: ["selectedIds", "defaultSelectedIds", "onSelectionChanged"],
+    });
     const [selection, setSelection] = useState<Gtk.SelectionModel | null>(null);
     const [last] = useState<LastSelection>(newLastSelection);
     const [state] = useState<ApplyState>(newApplyState);

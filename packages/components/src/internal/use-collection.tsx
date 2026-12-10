@@ -45,12 +45,14 @@ function useCollection(options: CollectionOptions): CollectionResult {
     useExpansion({
         collection,
         expandedIds: options.expandedIds,
+        defaultExpandedIds: options.defaultExpandedIds,
         onExpandedChange: options.onExpandedChange,
     });
 
     const selection = useSelection({
         collection,
         selectedIds: options.selectedIds,
+        defaultSelectedIds: options.defaultSelectedIds,
         onSelectionChanged: options.onSelectionChanged,
         selectionMode: options.selectionMode,
     });

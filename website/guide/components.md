@@ -21,7 +21,7 @@ See the [component reference](/reference/@gtkx/components/) for props.
 
 ### ListView
 
-`ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection.
+`ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection. To leave the selection to the user, pass `defaultSelectedIds` for a starting one, or set [`future.v3ControlledRestore`](/guide/controlled-props), under which leaving `selectedIds` out does the same.
 
 <<< @/figures/guide/components-list-view.tsx [src/task-list.tsx]
 
@@ -31,11 +31,13 @@ See the [component reference](/reference/@gtkx/components/) for props.
     <figcaption>Captured from the <a href="#listview"><code>ListView</code> sample</a> above, with two tasks selected.</figcaption>
 </figure>
 
-Nesting [`ListItem.children`](/reference/@gtkx/components/type-aliases/ListItem#children) turns the same component into an acyclic tree, with `expandedIds` and `onExpandedChange` driving expansion the same way.
+Nesting [`ListItem.children`](/reference/@gtkx/components/type-aliases/ListItem#children) turns the same component into an acyclic tree, with `expandedIds`, `defaultExpandedIds` and `onExpandedChange` driving expansion the same way.
 
 IDs also give rows their identity. When items are inserted, removed or reordered, GTK keeps every row whose ID stays among the same siblings bound, so its component state survives, and only new rows mount. With [`shouldRecycle`](/reference/@gtkx/components/type-aliases/RecyclingProps#shouldrecycle), state stays with the GTK list item instead.
 
 To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group.
+
+A chat or a log passes [`stickToEnd`](/reference/@gtkx/components/type-aliases/StickToEndProps#sticktoend) to stay at its newest row while rows arrive, until the user scrolls away; `GridView` and `ColumnView` take it too, and [`useStickToEnd`](/reference/@gtkx/components/functions/useStickToEnd) does the same for a `GtkListView` rendered directly.
 
 ### GridView
 

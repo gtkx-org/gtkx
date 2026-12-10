@@ -11,6 +11,7 @@ export { ListView } from "./list-view.js";
 export { StatefulAction } from "./stateful-action.js";
 export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
 export { useTreeListModel } from "./tree-list-model.js";
+export { useStickToEnd } from "./use-stick-to-end.js";
 export type {
     ColumnViewColumn,
     ColumnViewOwnProps,
@@ -49,6 +50,7 @@ export type {
     SelectionProps,
     SortProps,
     SourceProps,
+    StickToEndProps,
     StatefulActionBaseProps,
     StatefulActionProps,
     ToastController,

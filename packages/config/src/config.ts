@@ -330,6 +330,9 @@ type FutureOptions = {
      * A pane's `position` stays within the range its size allows: a position out of reach settles on the nearest one
      * the pane accepts, and the pane returns to the rendered position once it has room.
      *
+     * In `@gtkx/components`, leaving `selectedIds` or `expandedIds` out of `ListView`, `GridView` and `ColumnView`
+     * leaves the selection or the expansion to the user, as leaving `selectedId` out of `DropDown` does.
+     *
      * A text buffer keeps its undo history: the text GTKX writes back after an edit, whether it restores the old text
      * or shows text the handler transformed, is recorded as an edit. Text the app renders on its own, such as a newly
      * opened file, replaces the history. A handler that rewrites or rejects text blocks Undo at that edit, as a
@@ -341,7 +344,7 @@ type FutureOptions = {
      *
      * @defaultValue `false`: these props are written only when their rendered value changes, so a change the handler
      * ignores stays, and removing one the app rendered resets it to its default where GTKX knows one, and closes a
-     * popover
+     * popover. The collection views keep an omitted `selectedIds` or `expandedIds` empty.
      */
     v3ControlledRestore?: boolean | undefined;
     /**

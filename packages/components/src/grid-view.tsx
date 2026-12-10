@@ -1,20 +1,26 @@
+import type * as Gtk from "@gtkx/gi/gtk";
 import type { ReactNode } from "react";
 import { GtkGridView } from "@gtkx/jsx/gtk";
 import { omit } from "@gtkx/utils";
 import type { GridViewProps } from "./types.js";
 import { useCollectionCells } from "./internal/collection-cells.js";
 import { useCollection } from "./internal/use-collection.js";
+import { useWidgetRef } from "./internal/use-widget-ref.js";
+import { useStickToEnd } from "./use-stick-to-end.js";
 
 const GRID_VIEW_PROPS = [
     "items",
     "renderItem",
     "rowProps",
     "selectedIds",
+    "defaultSelectedIds",
     "onSelectionChanged",
     "selectionMode",
     "shouldRecycle",
+    "stickToEnd",
     "estimatedItemHeight",
     "estimatedItemWidth",
+    "ref",
 ] as const satisfies (keyof GridViewProps)[];
 
 /** Call signature of {@link GridView}, generic in the item value and item id types. */
@@ -27,8 +33,9 @@ type GridViewComponent = <T = unknown, I extends string = string>(props: GridVie
 const GridView: GridViewComponent = GridViewImpl as GridViewComponent;
 
 function GridViewImpl(props: GridViewProps): ReactNode {
-    const { renderItem, rowProps, shouldRecycle } = props;
+    const { renderItem, rowProps, shouldRecycle, ref } = props;
     const rest = omit(props, GRID_VIEW_PROPS);
+    const [view, refCallback] = useWidgetRef<Gtk.GridView>(ref);
     const { collection, selection } = useCollection({ ...props, isFlat: true });
     const [factory, cells] = useCollectionCells({
         state: collection.state,
@@ -40,10 +47,11 @@ function GridViewImpl(props: GridViewProps): ReactNode {
         isRow: true,
         rowProps,
     });
+    useStickToEnd(props.stickToEnd === true ? view : null);
 
     return (
         <>
-            <GtkGridView model={selection} factory={factory} {...rest} />
+            <GtkGridView ref={refCallback} model={selection} factory={factory} {...rest} />
             {cells}
         </>
     );
