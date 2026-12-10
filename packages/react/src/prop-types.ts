@@ -372,7 +372,7 @@ type GtkWindowProps = {
      * is absent and `defaultVisible` is `false`; a window rendered with `visible={false}` stays hidden until `visible`
      * becomes `true`.
      */
-    visible?: boolean | null | undefined;
+    visible?: boolean | undefined;
     /**
      * Window the window stays above as its transient parent. Except on an application window, it defaults to the
      * nearest window ancestor; another window makes that one the parent, and `null` keeps the window independent.

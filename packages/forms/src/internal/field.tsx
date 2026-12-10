@@ -27,7 +27,7 @@ type FieldWidgetOptions<Widget extends FieldWidget> = {
     ref?: Ref<Widget> | undefined;
     controllers?: ReactNode | null | undefined;
     cssClasses?: string[] | null | undefined;
-    sensitive?: boolean | null | undefined;
+    sensitive?: boolean | undefined;
     tooltipText?: string | null | undefined;
 };
 
@@ -46,7 +46,7 @@ type FieldWidgetBinding<Widget extends FieldWidget> = {
     ref: Ref<Widget>;
     controllers: ReactElement;
     cssClasses: string[] | null | undefined;
-    sensitive: boolean | null | undefined;
+    sensitive: boolean | undefined;
     tooltipText: string | null | undefined;
     accessibleInvalid: Gtk.AccessibleInvalidState;
 };

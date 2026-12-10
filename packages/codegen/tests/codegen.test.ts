@@ -3263,6 +3263,23 @@ describe("generated bindings", () => {
         expect(
             diagnostics(directory.path, `${imports} export const button = createElement(GtkButton, { label: 42 });`),
         ).not.toEqual([]);
+        const elements =
+            'import { createElement } from "react"; import { GtkBox, GtkButton, GtkImage } from "@gtkx/jsx/gtk";';
+        for (const props of ["{ spacing: null }", "{ homogeneous: null }", "{ orientation: null }"]) {
+            expect(
+                diagnostics(directory.path, `${elements} export const box = createElement(GtkBox, ${props});`),
+            ).not.toEqual([]);
+        }
+        expect(
+            diagnostics(
+                directory.path,
+                `${elements} export const elements = [
+                    createElement(GtkBox, { spacing: undefined, homogeneous: undefined, orientation: undefined }),
+                    createElement(GtkButton, { label: null }),
+                    createElement(GtkImage, { gicon: null }),
+                ];`,
+            ),
+        ).toEqual([]);
         expect(
             diagnostics(
                 directory.path,
@@ -3325,6 +3342,80 @@ describe("generated bindings", () => {
                 `${imports} export const box = createElement(GtkBox, { parent: createElement(GtkBox) });`,
             ),
         ).not.toEqual([]);
+    });
+
+    it("leaves a read-only object a constructor takes to the app instead of typing it as parent-owned", async () => {
+        using directory = createProject();
+        const getPlayer = (owner: string) =>
+            `<method name="get_player" c:identifier="watch_${owner}_get_player">
+               <return-value transfer-ownership="none"><type name="Player" c:type="WatchPlayer*"/></return-value>
+               <parameters>
+                 <instance-parameter name="self" transfer-ownership="none"><type name="${upperFirst(owner)}"/></instance-parameter>
+               </parameters>
+             </method>
+             <property name="player" transfer-ownership="none" getter="get_player"><type name="Player"/></property>`;
+        const watcher = (name: string, members: string) =>
+            `<class name="${upperFirst(name)}" c:type="Watch${upperFirst(name)}" parent="GObject.Object"
+               glib:type-name="Watch${upperFirst(name)}" glib:get-type="watch_${name}_get_type">${members}</class>`;
+        writeFileSync(
+            join(directory.path, "Watch-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Watch" version="1.0" shared-library="libgobject-2.0.so.0"
+                 c:identifier-prefixes="Watch" c:symbol-prefixes="watch">
+                 ${watcher("player", "")}
+                 ${watcher(
+                     "adapter",
+                     `<constructor name="new" c:identifier="watch_adapter_new">
+                        <return-value transfer-ownership="full"><type name="Adapter" c:type="WatchAdapter*"/></return-value>
+                        <parameters>
+                          <parameter name="player" transfer-ownership="none"><type name="Player" c:type="WatchPlayer*"/></parameter>
+                        </parameters>
+                      </constructor>
+                      ${getPlayer("adapter")}`,
+                 )}
+                 ${watcher("owner", getPlayer("owner"))}
+               </namespace>
+             </repository>`,
+        );
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({
+            libraries: ["Watch-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+            jsx,
+        });
+        const imports =
+            'import { createElement } from "react"; import type * as Watch from "@gtkx/gi/watch"; ' +
+            'import { WatchAdapter, WatchOwner, WatchPlayer } from "@gtkx/jsx/watch";';
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const owner = createElement(WatchOwner, { player: createElement(WatchPlayer) });`,
+            ),
+        ).toEqual([]);
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports} export const adapter = createElement(WatchAdapter, { player: createElement(WatchPlayer) });`,
+            ),
+        ).not.toEqual([]);
+        expect(
+            diagnostics(
+                directory.path,
+                `${imports}
+                declare module "@gtkx/jsx/watch" {
+                    interface WatchAdapterProps {
+                        player?: Watch.Player;
+                    }
+                }
+                declare const player: Watch.Player;
+                export const adapter = createElement(WatchAdapter, { player });`,
+            ),
+        ).toEqual([]);
     });
 
     it("types a default prop beside every controlled prop, inherited by the elements that implement it", async () => {
