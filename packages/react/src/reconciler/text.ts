@@ -132,6 +132,19 @@ const textRestrictionError = (text: string): Error =>
 const canAcceptText = (host: ElementNode): boolean =>
     host.contentKind !== null && TEXT_CONTENT_KINDS.has(host.contentKind);
 
+const isBufferContent = (child: ElementNode): boolean =>
+    child.contentKind === "tag" || child.contentKind === "anchor" || child.object instanceof Gtk.TextMark;
+
+const CONTENT_ELEMENTS: Record<ContentKind, (child: ElementNode) => boolean> = {
+    label: () => false,
+    buffer: isBufferContent,
+    tag: isBufferContent,
+    anchor: (child) => child.object instanceof Gtk.Widget,
+};
+
+const isContentElement = (host: ElementNode, child: ElementNode): boolean =>
+    host.contentKind !== null && CONTENT_ELEMENTS[host.contentKind](child);
+
 const isRootHost = (node: ElementNode): boolean => node.contentKind === "label" || node.contentKind === "buffer";
 
 const mapElementParent = <T>(parent: ParentNode | null, map: (element: ElementNode) => T): T | null =>
@@ -686,6 +699,7 @@ export {
     keepingEditableSelection,
     writeEditableText,
     canAcceptText,
+    isContentElement,
     isContentPaintableProp,
     markTextDirty,
     enclosingHost,
