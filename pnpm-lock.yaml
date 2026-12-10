@@ -509,6 +509,9 @@ importers:
 
   packages/animated:
     dependencies:
+      '@gtkx/utils':
+        specifier: workspace:*
+        version: link:../utils
       '@react-spring/types':
         specifier: ^10.1.2
         version: 10.1.2

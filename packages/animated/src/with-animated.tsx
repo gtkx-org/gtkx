@@ -1,5 +1,6 @@
 import type { Lookup } from "@react-spring/types";
 import { useMergedRef } from "@gtkx/react/internal";
+import { isDeepEqual } from "@gtkx/utils";
 import {
     addFluidObserver,
     type FluidEvent,
@@ -114,16 +115,29 @@ const getDependencies = (props: Lookup): Set<FluidValue> => {
     return dependencies;
 };
 
-const getFluidNames = (props: Lookup): Set<string> => {
-    const names: Set<string> = new Set();
+const collectChanges = (values: Lookup, applied: Lookup): Lookup => {
+    const changes: Lookup = {};
 
-    for (const name in props) {
-        if (isFluidNamed(name, props[name])) {
-            names.add(name);
+    for (const name in values) {
+        const value: unknown = values[name];
+
+        if (!isDeepEqual(value, applied[name])) {
+            changes[name] = value;
+            applied[name] = value;
         }
     }
 
-    return names;
+    return changes;
+};
+
+const collectRendered = (rendered: Lookup, previous: Lookup, applied: Lookup): void => {
+    for (const name in rendered) {
+        const value: unknown = rendered[name];
+
+        if (!Object.is(value, previous[name])) {
+            applied[name] = value;
+        }
+    }
 };
 
 const observe = (observer: PropsObserver): void => {
@@ -150,28 +164,17 @@ const useObserver = (observer: PropsObserver): void => {
     });
 };
 
-const collectStaticReplacements = (
+const useCommitSync = (
+    instanceRef: RefObject<object | null>,
+    appliedRef: RefObject<Lookup>,
     props: Lookup,
-    previous: Set<string>,
-    current: Set<string>,
-    values: Lookup,
+    rendered: Lookup,
 ): void => {
-    for (const name of previous) {
-        const value: unknown = props[name];
-
-        if (value !== undefined && !current.has(name)) {
-            values[name] = value;
-        }
-    }
-};
-
-const useCommitSync = (instanceRef: RefObject<object | null>, props: Lookup): void => {
-    const fluidNamesRef = useRef<Set<string>>(new Set());
+    const renderedRef = useRef<Lookup>({});
 
     useLayoutEffect(() => {
-        const previous = fluidNamesRef.current;
-        const current = getFluidNames(props);
-        fluidNamesRef.current = current;
+        collectRendered(rendered, renderedRef.current, appliedRef.current);
+        renderedRef.current = rendered;
         trackReducedMotion();
         const instance = instanceRef.current;
 
@@ -179,18 +182,22 @@ const useCommitSync = (instanceRef: RefObject<object | null>, props: Lookup): vo
             return;
         }
 
-        const values = resolveProps(props, true);
-        collectStaticReplacements(props, previous, current, values);
-        didApplyAnimatedValues(instance, values);
+        didApplyAnimatedValues(instance, collectChanges(resolveProps(props, false), appliedRef.current));
     });
 };
 
-const useAnimatedUpdate = (instanceRef: RefObject<object | null>, props: Lookup): (() => void) => {
+const useAnimatedUpdate = (
+    instanceRef: RefObject<object | null>,
+    appliedRef: RefObject<Lookup>,
+    props: Lookup,
+): (() => void) => {
     const forceUpdate = useForceUpdate();
 
     return () => {
         const instance = instanceRef.current;
-        const isApplied = instance !== null && didApplyAnimatedValues(instance, resolveProps(props, true));
+        const isApplied =
+            instance !== null &&
+            didApplyAnimatedValues(instance, collectChanges(resolveProps(props, true), appliedRef.current));
 
         if (!isApplied) {
             forceUpdate();
@@ -204,12 +211,14 @@ const useAnimatedUpdate = (instanceRef: RefObject<object | null>, props: Lookup)
 const createAnimatedComponent = (Component: Wrappable): AnimatedComponent<Wrappable> => {
     const Animated = ({ ref: givenRef, ...props }: AnimatedInput): ReactNode => {
         const instanceRef = useRef<object | null>(null);
+        const appliedRef = useRef<Lookup>({});
         const ref = useMergedRef(givenRef, instanceRef);
-        const update = useAnimatedUpdate(instanceRef, props);
+        const rendered = resolveProps(props, false);
+        const update = useAnimatedUpdate(instanceRef, appliedRef, props);
         useObserver(new PropsObserver(update, getDependencies(props)));
-        useCommitSync(instanceRef, props);
+        useCommitSync(instanceRef, appliedRef, props, rendered);
 
-        return <Component {...resolveProps(props, false)} ref={ref} />;
+        return <Component {...rendered} ref={ref} />;
     };
 
     Animated.displayName = `Animated(${getDisplayName(Component)})`;
