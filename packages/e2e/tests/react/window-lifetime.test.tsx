@@ -1,4 +1,5 @@
 import * as Adw from "@gtkx/gi/adw";
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getHandle, isNativeHandleAlive, type NativeHandle, resolveFunction, t } from "@gtkx/runtime/internal";
@@ -33,14 +34,18 @@ const writes: { name: string; write: DefaultWrite }[] = [
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-async function collect(rounds: number): Promise<void> {
+function collectGarbage(): void {
     if (globalThis.gc === undefined) {
         throw new Error("Window lifetime tests require --expose-gc");
     }
 
+    globalThis.gc();
+}
+
+async function collect(rounds: number): Promise<void> {
     for (let round = 0; round < rounds; round++) {
         await settle();
-        globalThis.gc();
+        collectGarbage();
         await settle();
     }
 }
@@ -226,3 +231,56 @@ it.each(pageReads)(
         expect(isNativeHandleAlive(notebookWitness)).toBe(false);
     },
 );
+
+function detachButtonLabel(): { handle: NativeHandle; held: Set<Gtk.Widget>; wrapper: WeakRef<Gtk.Widget> } {
+    const button = new Gtk.Button({ label: "Released" });
+    const label = button.getChild();
+    if (label === null) {
+        throw new Error("A button given a label has a label child");
+    }
+    button.setChild(null);
+
+    return { handle: getHandle(label), held: new Set([label]), wrapper: new WeakRef(label) };
+}
+
+it("runs the idle callbacks queued before a release was queued ahead of that release", async () => {
+    const { handle, held, wrapper } = detachButtonLabel();
+    await collect(3);
+
+    const earlier = new WeakRef(new GObject.Object());
+    let isAliveInIdle: boolean | undefined;
+    let isIdleHeld = true;
+    await settle();
+    collectGarbage();
+    await settle();
+    expect(earlier.deref()).toBeUndefined();
+
+    GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        isAliveInIdle = isNativeHandleAlive(handle);
+        return false;
+    });
+    GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 0, () => isIdleHeld);
+    held.clear();
+    collectGarbage();
+    await settle();
+    expect(wrapper.deref()).toBeUndefined();
+    expect(isAliveInIdle).toBeUndefined();
+
+    isIdleHeld = false;
+    await collect(3);
+
+    expect(isAliveInIdle).toBe(true);
+    expect(isNativeHandleAlive(handle)).toBe(false);
+});
+
+it("releases a collected object while an idle callback at default priority stays ready", async () => {
+    const witness = finalizationWitness(new GObject.Object());
+    const busy = GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => true);
+
+    try {
+        await collect(10);
+        expect(isNativeHandleAlive(witness)).toBe(false);
+    } finally {
+        GLib.sourceRemove(busy);
+    }
+});
