@@ -112,16 +112,28 @@ type UserEvent = {
     /** Adds the delta to the adjustments of the widget itself, or of its nearest scrollable ancestor. */
     scroll: (widget: Gtk.Accessible, delta: ScrollDelta) => Promise<void>;
     /**
-     * Sends a key sequence through GTK's propagation chain. With a widget, the keys go to the focused widget inside
-     * it, or to the widget itself. A given widget that can take focus, or passes it to a child as a menu button does
-     * to its button, is focused first unless the focus is already inside it, as a user would before typing. Without a
-     * widget, the keys go to the focused widget of the active window, as in Testing Library, or to the window itself
-     * while its focus widget is not on screen.
+     * Presses a key sequence as a user does on the keyboard. Each key goes to the focus widget of the window, or to
+     * the window itself while its focus widget is not on screen, and propagates through its ancestors as a real key
+     * does. While an autohide popover is open, a key whose focus widget is outside it goes to the popover. A given
+     * widget is focused first unless it holds or contains the focus, as a user would before typing; a menu button
+     * passes the focus to its button. A widget that cannot take focus and passes it to no child leaves it where it
+     * is, so its own key controllers do not receive the keys. Without a widget, the keys go to the focus widget of the
+     * active window, as in Testing Library.
      *
-     * Keys go through GTK's key bindings and key controllers, including the ones GTK's own widgets add, so `{Space}`
-     * or `{Enter}` selects a swatch in a `GtkColorChooserWidget`. Keys no widget handles reach the window's bindings,
-     * so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys move focus. Key controllers the app adds always receive the
-     * keys. As in Testing Library, input that nothing handles is not an error.
+     * A plain character presses its key. Name any other key in braces, by its DOM name such as `{Enter}`,
+     * `{ArrowUp}` or `{PrintScreen}`, or by its GDK name such as `{Print}` or `{XF86AudioMute}`. Hold a key with a
+     * trailing `>`, as in `{Super>}`, and release it with a leading `/`, as in `{/Super}`. A lock key such as
+     * `{CapsLock}` is pressed without changing the lock state.
+     *
+     * Keys go through input methods, key bindings and key controllers, including the ones GTK's own widgets add, so
+     * printable keys type into a focused text field and `{Space}` or `{Enter}` selects a swatch in a
+     * `GtkColorChooserWidget`. As with real keys, a key an input method takes, such as a printable key in a text
+     * field, reaches no key controller after it. A character the keyboard layout lacks, such as `é` on a US layout,
+     * goes to the input method as committed text. Keys no widget handles reach the window's bindings, so `{Tab}`,
+     * `{Shift>}{Tab}{/Shift}` and arrow keys move focus. Each key carries the modifiers held before it: the press of
+     * `{Control>}` carries none and its release carries Control. Key controllers the app adds receive every key that
+     * reaches them, and emit `modifiers` when the modifiers change. As in Testing Library, input that nothing handles
+     * is not an error.
      *
      * Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
      *

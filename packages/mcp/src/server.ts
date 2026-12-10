@@ -218,8 +218,9 @@ const pressKeysShape = {
         keys:
             "Keys to press in order. A plain character presses that key. Name other keys in braces: {Enter}, " +
             "{Escape}, {Tab}, {Backspace}, {Delete}, {Space}, {ArrowUp}, {ArrowDown}, {ArrowLeft}, {ArrowRight}, " +
-            "{Home}, {End}, {PageUp}, {PageDown} and {F1} to {F12}. Hold a modifier with {Control>}, {Shift>}, " +
-            "{Alt>} or {Meta>} and release it with {/Control} and so on, so Ctrl+S is `{Control>}s{/Control}`.",
+            "{Home}, {End}, {PageUp}, {PageDown}, {F1} to {F12}, or any key by its GDK name, such as {Print}, " +
+            "{Insert} or {XF86AudioMute}. Hold a modifier with {Control>}, {Shift>}, {Alt>}, {Super>} or {Meta>} " +
+            "and release it with {/Control} and so on, so Ctrl+S is `{Control>}s{/Control}`.",
     }),
 };
 

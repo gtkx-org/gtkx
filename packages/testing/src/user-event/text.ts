@@ -17,7 +17,10 @@ type InsertKind = "typing" | "pasting";
 
 /** Options for `userEvent.type`. */
 type TypeOptions = {
-    /** Focus the widget before typing; defaults to true. */
+    /**
+     * Focus the widget before typing; defaults to true. The text goes into the widget either way, while keys named in
+     * braces go to the window's focus widget, as `keyboard` presses them.
+     */
     shouldFocus?: boolean | undefined;
     /** Select from this offset before typing, replacing the selected range with the typed text. */
     initialSelectionStart?: number | undefined;
@@ -30,7 +33,12 @@ const CLEAR_REFUSED = "Cannot clear element: the widget refuses to delete part o
 const SELECTION_DELETE_COUNT = 1;
 const SINGLE_CHARACTER_LENGTH = 1;
 const TEXT_END_POSITION = -1;
-const SHORTCUT_MODIFIERS = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.META_MASK;
+const SHORTCUT_MODIFIERS =
+    Gdk.ModifierType.CONTROL_MASK |
+    Gdk.ModifierType.ALT_MASK |
+    Gdk.ModifierType.META_MASK |
+    Gdk.ModifierType.SUPER_MASK |
+    Gdk.ModifierType.HYPER_MASK;
 
 const isWidgetEditable = (widget: Gtk.Widget): boolean => callBooleanGetter(widget, "getEditable") ?? true;
 const hasSelectedText = (widget: Gtk.Editable): boolean => widget.getSelectionBounds()[0];

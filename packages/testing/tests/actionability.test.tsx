@@ -431,7 +431,7 @@ describe("userEvent actionability - targets outside a mapped toplevel", () => {
         expect(clicks.count).toBe(1);
     });
 
-    it("presses a button inside a drag icon, whose root is no window, but refuses to click it", async () => {
+    it("refuses to click a button inside a drag icon, whose root is no window and takes no keys", async () => {
         const { button, clicks } = await renderDragIconButton(true);
 
         await waitFor(() => {
@@ -439,11 +439,8 @@ describe("userEvent actionability - targets outside a mapped toplevel", () => {
         });
 
         await userEvent.keyboard(button, "{Enter}");
-        await waitFor(() => {
-            expect(clicks.count).toBe(1);
-        });
         await expect(userEvent.click(button)).rejects.toThrow();
-        expect(clicks.count).toBe(1);
+        expect(clicks.count).toBe(0);
     });
 
     it("refuses an unmapped button inside a drag icon", async () => {
