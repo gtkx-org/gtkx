@@ -331,7 +331,7 @@ const renderRecordFieldAccessor = (
     }
 
     const { field, jsName } = admitted;
-    const doc = getDoc(field);
+    const doc = getDoc(context.docLinks, field);
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields };
     const arrayAccessor = renderInlineArrayAccessor(context, target) ?? renderStructArrayAccessor(context, target);
 

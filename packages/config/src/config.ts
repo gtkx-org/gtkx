@@ -41,7 +41,8 @@ type ResolvedReactCompilerOptions = ReactCompilerOptions & {
 type Config = {
     /**
      * Additional GIR libraries to bind, such as `WebKit-6.0`.
-     * Adwaita and GTK are included implicitly and must not be listed.
+     * Adwaita and GTK are included implicitly and must not be listed. Codegen fails for a library that needs another
+     * version of a namespace than the bindings hold, such as `Vte-2.91`, which needs GTK 3.
      *
      * @defaultValue None: GTKX binds `Adw-1`, `Gtk-4.0` and the libraries they depend on
      */

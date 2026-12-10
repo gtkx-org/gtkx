@@ -1,7 +1,11 @@
+import type { DocLinks } from "./gtk-doc.js";
+
 type JsDocParam = { name: string; doc: string };
 type JsDocDeprecation = { since: string | undefined; doc: string | undefined };
 
 type JsDocSpec = {
+    /** How the GIR documentation the spec and its tags hold renders its links. */
+    links: DocLinks;
     params?: JsDocParam[];
     returns?: string | undefined;
     throws?: string | undefined;

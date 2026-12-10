@@ -2,10 +2,12 @@ import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { Library } from "../../gir/library.js";
 import type { GirNamespace } from "../../gir/namespace.js";
+import type { DocLinks } from "../../writer/gtk-doc.js";
 import type { ImportsBuilder } from "../../writer/imports.js";
 import type { GirIndex } from "./gir-index.js";
 import { externalPackageFor } from "../../gir/external-namespaces.js";
 import { renderBlock } from "../../writer/emit.js";
+import { docLinksFor } from "../gi/doc-links.js";
 import { getDoc } from "../gi/doc-spec.js";
 import {
     constructOnlyPropNames,
@@ -111,10 +113,11 @@ const generateJsxSection = (
     const { excludeNames, imports, intrinsicElements, intrinsicElementByGlibName } = options;
     const namespaceElements = intrinsicElements.filter((entry) => entry.namespace.name === targetNamespace.name);
     const intrinsicElementConsts = namespaceElements.filter((entry) => !excludeNames.has(entry.glibName));
+    const links = docLinksFor(library, targetNamespace);
 
     const constLines = intrinsicElementConsts.map(
         (entry) =>
-            `${getDoc(entry.klass)}export const ${entry.glibName} = ` +
+            `${getDoc(links, entry.klass)}export const ${entry.glibName} = ` +
             `${sourceStringLiteral(entry.glibName)} as const;`,
     );
 
@@ -158,7 +161,7 @@ const generateJsxSection = (
         "",
         propBlocks.join("\n\n"),
         "",
-        renderJsxAugmentation(namespaceElements),
+        renderJsxAugmentation(namespaceElements, links),
     ].join("\n");
 
     return { source, intrinsicCount: intrinsicElementConsts.length };
@@ -331,7 +334,7 @@ const renderInterfacePropsBlock = (
 
     addGiNamespace(imports, iface.namespace.name, giNamespaceAlias(iface.namespace.name));
     const selfDefault = `${giNamespaceAlias(iface.namespace.name)}.${sanitizeTypeIdentifier(iface.klass.name)}`;
-    const block = `${getDoc(iface.klass)}${renderPropsDeclaration(
+    const block = `${getDoc(docLinksFor(library, iface.namespace), iface.klass)}${renderPropsDeclaration(
         `${glib}Props<Self = ${selfDefault}>`,
         prerequisiteExtends,
         ownerLines.join("\n"),
@@ -341,10 +344,10 @@ const renderInterfacePropsBlock = (
     return { block, objectPropNames };
 };
 
-const renderJsxAugmentation = (namespaceElements: GlibNamedClass[]): string => {
+const renderJsxAugmentation = (namespaceElements: GlibNamedClass[], links: DocLinks): string => {
     const elementLines = namespaceElements
         .filter(isMountableElement)
-        .map((entry) => `${getDoc(entry.klass)}${entry.glibName}: ${entry.glibName}Props;`)
+        .map((entry) => `${getDoc(links, entry.klass)}${entry.glibName}: ${entry.glibName}Props;`)
         .join("\n");
 
     const intrinsicInterface = renderBlock("interface IntrinsicElements", elementLines);
@@ -402,7 +405,7 @@ const renderNamedProps = (
     context: RenderPropBlockContext,
 ): string => {
     const factory = factoryElementPropTypeFor(entry.glibName);
-    const doc = getDoc(entry.klass);
+    const doc = getDoc(docLinksFor(context.girIndex.library, entry.namespace), entry.klass);
 
     if (factory === undefined) {
         return `${doc}${inherited}`;

@@ -48,8 +48,8 @@ const PROPERTY_MAP_SPECS: PropertyMapSpec[] = [
     },
 ];
 
-const propertyEntry = (accessor: ResolvedAccessor, spec: PropertyMapSpec): string =>
-    `${getDoc(accessor.property)}${accessor.jsName}: ${spec.valueType(accessor)};`;
+const propertyEntry = (context: ModuleContext, accessor: ResolvedAccessor, spec: PropertyMapSpec): string =>
+    `${getDoc(context.docLinks, accessor.property)}${accessor.jsName}: ${spec.valueType(accessor)};`;
 
 const isPropertyMatch = (context: ModuleContext, property: GirProperty, spec: PropertyMapSpec): boolean => {
     const accessor = resolvePropertyMetadata(context, property);
@@ -70,7 +70,7 @@ const interfaceEntries = (context: ModuleContext, klass: GirClass, spec: Propert
             continue;
         }
 
-        entries.push(propertyEntry(accessor, spec));
+        entries.push(propertyEntry(context, accessor, spec));
     }
 
     return entries;
@@ -108,7 +108,7 @@ const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration =
 
     const extendsClause = bases.length === 0 ? "" : ` extends ${bases.join(", ")}`;
     const entries = [
-        ...accepted.map((accessor) => propertyEntry(accessor, spec)),
+        ...accepted.map((accessor) => propertyEntry(context, accessor, spec)),
         ...interfaceEntries(context, klass, spec),
     ];
     const map = `${className}${spec.suffix}`;
@@ -187,7 +187,7 @@ const renderInterfacePropertyDeclarations = (
         const map = interfacePropertyMapName(context.namespace, className, spec.suffix);
         const keys = accepted.map((accessor) => sourceStringLiteral(accessor.jsName)).join(" | ");
         const base = `Omit<${interfacePropertyBase(context, iface, spec.member)}, ${keys}>`;
-        const entries = accepted.map((accessor) => propertyEntry(accessor, spec));
+        const entries = accepted.map((accessor) => propertyEntry(context, accessor, spec));
         declarations.push({ name: map, code: `export type ${map} = ${base} & ${renderBraced(entries.join("\n"))};` });
         members.push(`${spec.member}: ${map};`);
     }

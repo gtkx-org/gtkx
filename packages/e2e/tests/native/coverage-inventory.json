@@ -230,8 +230,8 @@
     ],
     "namespaces": {
         "GIMarshallingTests": {
-            "generated": 870,
-            "executed": 862,
+            "generated": 867,
+            "executed": 859,
             "unavailable": [
                 {
                     "reason": "Abstract record with no upstream constructor, factory or function returning an instance.",
@@ -252,8 +252,8 @@
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 605,
-            "executed": 603,
+            "generated": 602,
+            "executed": 600,
             "unavailable": [
                 {
                     "reason": "Private owned pointer; overwriting it would corrupt the boxed destructor's ownership.",

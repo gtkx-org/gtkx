@@ -11,7 +11,6 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"]> = ne
     ["gdk_content_provider_get_value:value", "inout"],
     /* GIR leaves these pointers to one value without a direction. The callee only writes through them. */
     ["g_io_channel_read_line_string:terminator_pos", "out"],
-    ["g_timer_elapsed:microseconds", "out"],
     ["gtk_source_view_get_mark_attributes:priority", "out"],
     ["hb_ot_layout_script_find_language:language_index", "out"],
     ["hb_ot_var_find_axis:axis_index", "out"],

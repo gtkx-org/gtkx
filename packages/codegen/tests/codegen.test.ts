@@ -1732,8 +1732,7 @@ describe("generated bindings", () => {
                 protected override vfuncChangeEvent(keys: GLib.Quark[]): boolean {
                     return super.vfuncChangeEvent(keys);
                 }
-            }
-            export const elapsed = (timer: GLib.Timer): [number, bigint] => timer.elapsed();`;
+            }`;
         expect(diagnostics(directory.path, declarations)).toEqual([]);
         const consumer = `import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
             import * as GLib from "@gtkx/gi/glib";
@@ -2046,8 +2045,6 @@ describe("generated bindings", () => {
             // @ts-expect-error listed as not generated
             void Gio.Application.prototype.addMainOptionEntries;
             // @ts-expect-error listed as not generated
-            void GLib.OptionContext.prototype.addMainEntries;
-            // @ts-expect-error listed as not generated
             void GLib.OptionGroup.prototype.addEntries;
             const app = new Gio.Application({
                 applicationId: "org.gtkx.CodegenOptions",
@@ -2065,7 +2062,6 @@ describe("generated bindings", () => {
             console.log(JSON.stringify({
                 removed: [
                     "addMainOptionEntries" in Gio.Application.prototype,
-                    "addMainEntries" in GLib.OptionContext.prototype,
                     "addEntries" in GLib.OptionGroup.prototype,
                     "infos" in Gio.FileAttributeInfoList.prototype,
                 ].filter(Boolean).length,
@@ -2166,6 +2162,118 @@ describe("generated bindings", () => {
         const page = result.outcome === "page" ? result.markdown : "";
         expect(page).toContain("### `setContext`");
         expect(page).not.toContain("### `setSync`");
+    });
+
+    it("omits fieldless records and interface type structs no application can obtain, and calls taking them", async () => {
+        using directory = createProject();
+        const record = (name: string, members = "") =>
+            `<record name="${name}" c:type="Shapes${name}">${members}</record>`;
+        const takes = (name: string, type: string, attributes = "") =>
+            `<parameters><parameter name="${name}" transfer-ownership="none" ${attributes}>
+               <type name="${type}" c:type="Shapes${type}*"/></parameter></parameters>`;
+        const returnsNothing =
+            '<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>';
+        writeFileSync(
+            join(directory.path, "Shapes-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Shapes" version="1.0" shared-library="libgobject-2.0.so.0,libglib-2.0.so.0"
+                 c:identifier-prefixes="Shapes" c:symbol-prefixes="shapes">
+                 ${record("Kept")}
+                 ${record("Filled", '<field name="count"><type name="gint" c:type="int"/></field>')}
+                 <interface name="Plugin" c:type="GTypePlugin" glib:type-name="GTypePlugin"
+                   glib:get-type="g_type_plugin_get_type" glib:type-struct="PluginInterface"/>
+                 <record name="PluginInterface" c:type="GTypePluginClass" glib:is-gtype-struct-for="Plugin">
+                   <field name="base_iface"><type name="GObject.TypeInterface" c:type="GTypeInterface"/></field>
+                 </record>
+                 ${record("Received")}
+                 ${record("Optional")}
+                 ${record("Hidden")}
+                 ${record(
+                     "Orphan",
+                     `<method name="name" c:identifier="g_get_prgname">
+                        <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+                        <parameters><instance-parameter name="orphan" transfer-ownership="none">
+                          <type name="Orphan" c:type="ShapesOrphan*"/></instance-parameter></parameters>
+                      </method>`,
+                 )}
+                 <callback name="ReceivedFunc" c:type="ShapesReceivedFunc">
+                   ${returnsNothing}
+                   <parameters>
+                     <parameter name="received" transfer-ownership="none">
+                       <type name="Received" c:type="ShapesReceived*"/>
+                     </parameter>
+                     <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1" closure="1">
+                       <type name="gpointer" c:type="gpointer"/>
+                     </parameter>
+                   </parameters>
+                 </callback>
+                 <function name="kept" c:identifier="g_get_prgname">
+                   <return-value transfer-ownership="none"><type name="Kept" c:type="ShapesKept*"/></return-value>
+                 </function>
+                 <function name="each" c:identifier="g_list_foreach">
+                   ${returnsNothing}
+                   <parameters>
+                     <parameter name="func" transfer-ownership="none" scope="call" closure="1">
+                       <type name="ReceivedFunc" c:type="ShapesReceivedFunc"/>
+                     </parameter>
+                     <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1">
+                       <type name="gpointer" c:type="gpointer"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 <function name="configure" c:identifier="g_free">
+                   ${returnsNothing}${takes("options", "Optional", 'nullable="1" allow-none="1"')}
+                 </function>
+                 <function name="consume" c:identifier="g_free">${returnsNothing}${takes("hidden", "Hidden")}</function>
+                 <function name="fill" c:identifier="g_free">${returnsNothing}${takes("filled", "Filled")}</function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Shapes-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as Shapes from "@gtkx/gi/shapes";
+            export type Declared = [Shapes.Kept, Shapes.Received, Shapes.Optional, Shapes.Filled, GLib.Queue];
+            export const fill = (filled: Shapes.Filled): void => Shapes.fill(filled);
+            export const each = (): void => Shapes.each((received: Shapes.Received) => void received);
+            export const configure = (): void => Shapes.configure(null);
+            // @ts-expect-error no application can obtain one
+            export type Hidden = Shapes.Hidden;
+            // @ts-expect-error no application can obtain one
+            export type Orphan = Shapes.Orphan;
+            // @ts-expect-error no application can obtain one
+            export type Timer = GLib.Timer;
+            // @ts-expect-error no application can obtain one
+            export type StringChunk = GLib.StringChunk;
+            // @ts-expect-error an interface's type struct only describes its virtual methods
+            export type PluginInterface = Shapes.PluginInterface;
+            // @ts-expect-error no application can pass the record it takes
+            void Shapes.consume;
+            console.log(JSON.stringify([
+                ["Kept", "Received", "Optional", "Filled", "fill", "Plugin"].map((name) => name in Shapes),
+                ["Hidden", "Orphan", "consume", "PluginInterface"].map((name) => name in Shapes),
+                ["Queue", "Timer", "StringChunk"].map((name) => name in GLib),
+            ]));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([
+            [true, true, true, true, true, true],
+            [false, false, false, false],
+            [true, false, false],
+        ]);
     });
 
     it("fills the user data GIR leaves unannotated beside a callback with the binding's closure data", async () => {
@@ -3294,6 +3402,63 @@ describe("generated bindings", () => {
         ).not.toEqual([]);
     });
 
+    it("points relative documentation links at the library's manual and drops those of an unknown manual", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Manual-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Manual" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Manual" c:symbol-prefixes="manual">
+                 <function name="name" c:identifier="g_get_prgname">
+                   <doc xml:space="preserve">Follows [the tutorial](tutorial.html#first-steps) and [GLib](https://docs.gtk.org/glib/).</doc>
+                   <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Manual-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = (namespace: string) =>
+            readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = reference.lookup("Manual.name");
+        const followed = "Follows the tutorial and [GLib](https://docs.gtk.org/glib/).";
+        expect(declarations("manual")).toContain(followed);
+        expect(page.outcome === "page" ? page.markdown : "").toContain(followed);
+        expect(declarations("glib")).toContain("](https://docs.gtk.org/glib/running.html");
+        expect(declarations("glib")).not.toMatch(/\]\([\w.-]+\.html/);
+    });
+
+    it("renders documentation links with the names the bindings generate and C names for the rest", async () => {
+        using directory = createProject();
+        const libraries = ["Gio-2.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = (namespace: string) =>
+            readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (name: string) => {
+            const result = reference.lookup(name);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        for (const documentation of [declarations("gio"), page("Gio.Application") + page("Gio.Task")]) {
+            expect(documentation).toContain("`Gio.Application.vfuncLocalCommandLine()`");
+            expect(documentation).not.toContain("`Gio.Application.localCommandLine()`");
+            expect(documentation).toContain("`g_task_run_in_thread()`");
+            expect(documentation).not.toContain("`Gio.Task.runInThread()`");
+        }
+        expect(declarations("gio")).toContain("`Gio.FileEnumerator.getChild()`");
+        expect(declarations("gio")).not.toContain("`FileEnumerator.getChild()`");
+        expect(declarations("glib")).toContain("`GLib.ioAddWatch()`");
+        expect(declarations("glib")).not.toContain("`GLib.ioAddWatchFull()`");
+    });
+
     it("indexes upstream class, function and documentation contracts", () => {
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
@@ -3524,6 +3689,27 @@ describe("generated bindings", () => {
             runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi }),
         ).rejects.toThrow();
         expect(existsSync(join(gi.linkDir, "unbound"))).toBe(false);
+    });
+
+    it("refuses a library that depends on another version of a namespace the bindings hold", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Vte-2.91.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gtk" version="3.0"/>
+               <namespace name="Vte" version="2.91" shared-library="libvte-2.91.so.0" c:identifier-prefixes="Vte"
+                 c:symbol-prefixes="vte"/>
+             </repository>`,
+        );
+        await expect(
+            generateBindings({
+                cwd: directory.path,
+                config: { applicationId: "org.gtkx.Terminal", libraries: ["Vte-2.91"], girPath: [directory.path] },
+            }),
+        ).rejects.toThrow();
+        expect(existsSync(join(resolveStore(directory.path).gi.linkDir, "vte"))).toBe(false);
     });
 
     it.each([

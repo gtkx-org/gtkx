@@ -228,7 +228,7 @@ const renderResolvedPropertyAccessor = (
         blocks.push(renderBlock(`set ${jsName}(value: ${writeType})`, body));
     }
 
-    return `${getDoc(property)}${blocks.join("\n\n")}`;
+    return `${getDoc(context.docLinks, property)}${blocks.join("\n\n")}`;
 };
 
 const renderPropertyAccessor = (args: PropertyAccessorArgs): string | undefined =>
@@ -253,7 +253,10 @@ const renderAccessorPairSignature = (accessor: ResolvedAccessor): string => {
 };
 
 const renderPropertyAccessorSignature = (args: PropertyAccessorArgs): string | undefined =>
-    withAccessor(args, (accessor) => `${getDoc(args.property)}${renderAccessorPairSignature(accessor)}`);
+    withAccessor(
+        args,
+        (accessor) => `${getDoc(args.context.docLinks, args.property)}${renderAccessorPairSignature(accessor)}`,
+    );
 
 const renderPropertyDescriptor = (context: ModuleContext, property: GirProperty): string => {
     const descriptor = renderDescriptor(context, property.type, property.transferOwnership, { isReceived: true });

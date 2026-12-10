@@ -1,16 +1,18 @@
-import { camelCase, kebabCase } from "@gtkx/utils";
+import { camelCase } from "@gtkx/utils";
 import { enumMemberKey } from "../gir/enum.js";
-import { HIDDEN_SYMBOLS } from "../gir/hidden-symbols.js";
+
+/** How the documentation of one namespace renders the links it holds. */
+type DocLinks = {
+    /**
+     * The name to show for the function, method, constructor or virtual method a `func`, `method`, `ctor`, `vfunc`
+     * or `id` link points at: the member the bindings generate for it, otherwise its C name.
+     */
+    callable: (kind: string, target: string) => string;
+    /** The URL of the manual the namespace's relative links point into, when it is known. */
+    manual: string | undefined;
+};
 
 const CONSTANT_MAP: Record<string, string> = { TRUE: "true", FALSE: "false", NULL: "null" };
-
-const HIDDEN_LINK_PREFIXES: Map<string, string> = new Map([
-    ["GLib", "g"],
-    ["GObject", "g"],
-    ["Gio", "g"],
-    ["Pango", "pango"],
-    ["PangoCairo", "pango_cairo"],
-]);
 
 const CALLABLE_LINK_KINDS: Set<string> = new Set(["method", "func", "ctor", "vfunc", "id"]);
 const MEMBER_LINK_KINDS: Set<string> = new Set(["enum", "flags", "error"]);
@@ -21,6 +23,8 @@ const CODE_LANGUAGE_PATTERN = /^\s*<!--\s*language="([^"]*)"\s*-->/;
 const FENCED_BLOCK_PATTERN = /```[\s\S]*?```/g;
 const INLINE_CODE_PATTERN = /`[^`\n]*`/g;
 const LINK_PATTERN = /\[(\w+)@([\w.:%#-]+)\]/g;
+const MARKDOWN_LINK_PATTERN = /(?<!!)\[([^\]\n]*)\]\(([^()\s]+)\)/g;
+const URL_SCHEME_PATTERN = /^[a-z][a-z\d+.-]*:/i;
 const CONSTANT_PATTERN = /(?<![\w\\])%(\w+)/g;
 const ESCAPED_CONSTANT_PATTERN = /\\%/g;
 const TYPE_REF_PATTERN = /(?<!\w)#(\w+)(::[\w-]+|:[\w-]+)?/g;
@@ -39,48 +43,32 @@ const DOCBOOK_LIST_PATTERN = /<\/?itemizedlist>\s*/g;
 const DOCBOOK_PARA_PATTERN = /<\/?para>\s*/g;
 const BLANK_LINE_RUN_PATTERN = /\n{3,}/g;
 
-const cSymbolSegment = (segment: string): string => kebabCase(segment).replaceAll("-", "_");
-
-const hiddenLinkCandidate = (segments: string[]): string | undefined => {
-    const [namespace, ...rest] = segments;
-    const prefix = namespace === undefined ? undefined : HIDDEN_LINK_PREFIXES.get(namespace);
-
-    if (prefix === undefined || rest.length === 0) {
-        return undefined;
-    }
-
-    return [prefix, ...rest.map(cSymbolSegment)].join("_");
-};
-
-const hiddenCIdentifier = (kind: string, target: string, segments: string[]): string | undefined => {
-    if (!CALLABLE_LINK_KINDS.has(kind)) {
-        return undefined;
-    }
-
-    const candidate = kind === "id" ? target : hiddenLinkCandidate(segments);
-
-    return candidate !== undefined && HIDDEN_SYMBOLS.has(candidate) ? candidate : undefined;
-};
-
-const renderLink = (kind: string, target: string): string => {
+const renderMemberLink = (kind: string, target: string): string => {
     const segments = target.split(/::|[.:]/);
-    const hidden = hiddenCIdentifier(kind, target, segments);
-
-    if (hidden !== undefined) {
-        return `\`${hidden}()\``;
-    }
-
     const lastIndex = segments.length - 1;
 
-    if (kind === "property" || CALLABLE_LINK_KINDS.has(kind)) {
+    if (kind === "property") {
         segments[lastIndex] = camelCase(segments[lastIndex] ?? "");
     } else if (MEMBER_LINK_KINDS.has(kind) && segments.length === 3) {
         segments[lastIndex] = enumMemberKey(segments[lastIndex] ?? "");
     }
 
-    const symbol = segments.join(".");
+    return `\`${segments.join(".")}\``;
+};
 
-    return `\`${symbol}${CALLABLE_LINK_KINDS.has(kind) ? "()" : ""}\``;
+const renderLink = (kind: string, target: string, links: DocLinks): string =>
+    CALLABLE_LINK_KINDS.has(kind) ? `\`${links.callable(kind, target)}()\`` : renderMemberLink(kind, target);
+
+/**
+ * Points a relative link of a library's documentation at the page of its manual, or keeps only the link's text when
+ * the manual is unknown or the link names a section of the page the documentation came from.
+ */
+const renderMarkdownLink = (text: string, href: string, manual: string | undefined): string => {
+    if (URL_SCHEME_PATTERN.test(href)) {
+        return `[${text}](${href})`;
+    }
+
+    return manual === undefined || href.startsWith("#") ? text : `[${text}](${new URL(href, manual).href})`;
 };
 
 const renderTypeRef = (name: string, member: string | undefined): string => {
@@ -88,7 +76,7 @@ const renderTypeRef = (name: string, member: string | undefined): string => {
         return `\`${name}\``;
     }
 
-    return renderLink(member.startsWith("::") ? "signal" : "property", `${name}${member}`);
+    return renderMemberLink(member.startsWith("::") ? "signal" : "property", `${name}${member}`);
 };
 
 const renderParamRef = (name: string, identifiers: Map<string, string> | undefined): string =>
@@ -174,7 +162,7 @@ const stripHtmlComments = (text: string): string => {
     return current;
 };
 
-const gtkDocToMarkdown = (raw: string, identifiers?: Map<string, string>): string => {
+const gtkDocToMarkdown = (raw: string, links: DocLinks, identifiers?: Map<string, string>): string => {
     const stash: string[] = [];
 
     const protect = (value: string): string => {
@@ -187,7 +175,12 @@ const gtkDocToMarkdown = (raw: string, identifiers?: Map<string, string>): strin
     let text = protectCodeBlocks(docBookToMarkdown(raw), protect);
     text = text.replaceAll(FENCED_BLOCK_PATTERN, protect);
     text = text.replaceAll(INLINE_CODE_PATTERN, protect);
-    text = text.replaceAll(LINK_PATTERN, (_match, kind: string, target: string) => protect(renderLink(kind, target)));
+    text = text.replaceAll(LINK_PATTERN, (_match, kind: string, target: string) =>
+        protect(renderLink(kind, target, links)),
+    );
+    text = text.replaceAll(MARKDOWN_LINK_PATTERN, (_match, label: string, href: string) =>
+        renderMarkdownLink(label, href, links.manual),
+    );
     text = text.replaceAll(CONSTANT_PATTERN, (_match, name: string) => protect(`\`${CONSTANT_MAP[name] ?? name}\``));
     text = text.replaceAll(ESCAPED_CONSTANT_PATTERN, "%");
 
@@ -207,4 +200,4 @@ const gtkDocToMarkdown = (raw: string, identifiers?: Map<string, string>): strin
     return text;
 };
 
-export { gtkDocToMarkdown };
+export { type DocLinks, gtkDocToMarkdown };

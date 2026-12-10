@@ -5,6 +5,7 @@ import type { GirClass } from "../gir/class.js";
 import type { GirFunction } from "../gir/function.js";
 import type { GirRecord } from "../gir/record.js";
 import { isEmittableAlias } from "../analysis/alias-admission.js";
+import { isAdmittedRecord } from "../analysis/record-admission.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { isSupportedCallback } from "../analysis/callback-shape.js";
 import { computeGiFingerprint, type GiFingerprint, type GiInputs, isGiFingerprintFresh } from "../fingerprint.js";
@@ -14,6 +15,7 @@ import { Library } from "../gir/library.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { dedupeCallables } from "../store/gi/callables.js";
 import { isEmittableConstant } from "../store/gi/constant.js";
+import { docLinksFor } from "../store/gi/doc-links.js";
 import { isEmittableNamespaceFunction, namespaceFunctionExportName } from "../store/gi/function.js";
 import { setAcceptedChildTypes } from "../store/jsx/accepted-child-types.js";
 import { type ElementProps, setElementProps } from "../store/jsx/element-prop-imports.js";
@@ -323,19 +325,23 @@ const classEntries = (namespace: GirNamespace): GiSymbolEntry[] => {
 
 const hasClassStructMethods = (record: GirRecord): boolean => record.methods.some((method) => method.introspectable);
 
-const recordEntry = (namespace: GirNamespace, record: GirRecord): GiSymbolEntry | undefined => {
-    if ((record.isVtable && !hasClassStructMethods(record)) || !isEmittableEntity(record)) {
+const recordEntry = (library: Library, namespace: GirNamespace, record: GirRecord): GiSymbolEntry | undefined => {
+    if (
+        (record.isVtable && !hasClassStructMethods(record)) ||
+        !isEmittableEntity(record) ||
+        !isAdmittedRecord(library, record)
+    ) {
         return undefined;
     }
 
     return { kind: "record", namespace, name: sanitizeTypeIdentifier(record.name), doc: record.doc, record };
 };
 
-const recordEntries = (namespace: GirNamespace): GiSymbolEntry[] => {
+const recordEntries = (namespace: GirNamespace, library: Library): GiSymbolEntry[] => {
     const entries: GiSymbolEntry[] = [];
 
     for (const record of namespace.records) {
-        const entry = recordEntry(namespace, record);
+        const entry = recordEntry(library, namespace, record);
 
         if (entry !== undefined) {
             entries.push(entry);
@@ -586,7 +592,7 @@ class ApiReference {
     private indexNamespace(namespace: GirNamespace): void {
         const entries = [
             ...classEntries(namespace),
-            ...recordEntries(namespace),
+            ...recordEntries(namespace, this.library),
             ...valueEntries(namespace, this.library),
         ];
 
@@ -618,7 +624,7 @@ class ApiReference {
             namespace: entry.namespace.name,
             name: entry.name,
             kind: entry.kind,
-            summary: firstSentence(entry.doc),
+            summary: firstSentence(docLinksFor(this.library, entry.namespace), entry.doc),
         };
     }
 
@@ -637,7 +643,7 @@ class ApiReference {
         }
 
         if (isOverrideEntry(entry)) {
-            return renderOverridePage(entry);
+            return renderOverridePage(entry, this.library);
         }
 
         return renderSymbolPage(entry, this.symbolPageOptions());

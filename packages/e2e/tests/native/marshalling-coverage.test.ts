@@ -66,24 +66,6 @@ test("single-type unions alias their inline struct members", () => {
     expect(value.simpleStruct2.parent.int8).toBe(-3);
 });
 
-test("interface records expose their registered base interface type", () => {
-    const first = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(GIMarshallingTests.Interface)),
-        GIMarshallingTests.InterfaceIface,
-    );
-    const second = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(GIMarshallingTests.Interface2)),
-        GIMarshallingTests.Interface2Iface,
-    );
-    const third = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(GIMarshallingTests.Interface3)),
-        GIMarshallingTests.Interface3Iface,
-    );
-    expect(first.baseIface).toBeInstanceOf(GObject.TypeInterface);
-    expect(second.baseIface).toBeInstanceOf(GObject.TypeInterface);
-    expect(third.baseIface).toBeInstanceOf(GObject.TypeInterface);
-});
-
 test.each([
     ["PropertiesObject", () => new GIMarshallingTests.PropertiesObject({})],
     ["PropertiesAccessorsObject", () => GIMarshallingTests.PropertiesAccessorsObject.new()],

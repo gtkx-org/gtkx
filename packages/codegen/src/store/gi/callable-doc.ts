@@ -151,7 +151,7 @@ const canCallableThrow = (callable: GirFunction, finishFn: GirFunction | undefin
     callable.throws || finishFn?.throws === true;
 
 const callableSpec = (context: ModuleContext, callable: GirFunction, options: CallableDocOptions): JsDocSpec => ({
-    ...annotationSpec(callable.annotations),
+    ...annotationSpec(context.docLinks, callable.annotations),
     identifiers: docIdentifiers(callable, options.renames),
     params: documentedParameters(
         context.library,

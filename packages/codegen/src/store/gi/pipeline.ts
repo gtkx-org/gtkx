@@ -86,7 +86,7 @@ const generateAlias = (context: ModuleContext, alias: GirAlias): void => {
     }
 
     const targetType = renderAliasTargetTsType(context, alias);
-    const doc = getDoc(alias);
+    const doc = getDoc(context.docLinks, alias);
     const name = sanitizeTypeIdentifier(alias.name);
 
     context.declare({

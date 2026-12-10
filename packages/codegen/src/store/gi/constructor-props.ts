@@ -71,7 +71,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
             canAcceptTypedArrayViews: property.transferOwnership === "none",
         });
 
-        return `${getDoc(property)}${name}: ${type}${isRequired ? "" : " | undefined"};`;
+        return `${getDoc(context.docLinks, property)}${name}: ${type}${isRequired ? "" : " | undefined"};`;
     });
 
     return renderBracedOrEmpty(`export interface ${className}ConstructorProps${extendsClause}`, lines.join("\n"));

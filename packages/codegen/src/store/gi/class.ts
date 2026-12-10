@@ -185,7 +185,7 @@ const declareClass = (context: ModuleContext, options: ClassDeclarationOptions):
     declareFoldedClass({
         context,
         className,
-        doc: getDoc(klass),
+        doc: getDoc(context.docLinks, klass),
         owner: klass.name,
         localDeclaration: `${classModifier(context, klass)}class ${localName}${heritage} {\n${body}\n}`,
         registrations,

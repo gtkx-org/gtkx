@@ -9,6 +9,7 @@ import type { Library } from "../gir/library.js";
 import type { GirRecord } from "../gir/record.js";
 import type { ModuleContext } from "../writer/context.js";
 import type { JsDocSpec } from "../writer/doc.js";
+import type { DocLinks } from "../writer/gtk-doc.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isEmittableSignal } from "../analysis/signal-admission.js";
 import { renderAliasTargetTsType } from "../analysis/ts-type.js";
@@ -25,6 +26,7 @@ import {
 import { callbackSignature } from "../store/gi/callback.js";
 import { enumStaticFunctions } from "../store/gi/function.js";
 import { constantLiteral } from "../store/gi/constant.js";
+import { docLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
     methodExportName,
@@ -142,8 +144,8 @@ type ResolvedRecordField = NonNullable<ReturnType<typeof resolveRecordFieldEntry
 const qualifiedName = (entry: GiSymbolBase): string => `${entry.namespace.name}.${entry.name}`;
 const pageTagNotes = (spec: JsDocSpec): string[] => tagNotes({ ...spec, deprecated: undefined, since: undefined });
 
-const frontmatter = (entry: GiSymbolBase, kindLabel: string): string => {
-    const sentence = firstSentence(entry.doc);
+const frontmatter = (entry: GiSymbolBase, kindLabel: string, links: DocLinks): string => {
+    const sentence = firstSentence(links, entry.doc);
     const description = sentence.length > 0 ? sentence : `API reference for the ${qualifiedName(entry)} ${kindLabel}.`;
 
     return `---\ndescription: ${JSON.stringify(description)}\n---`;
@@ -182,14 +184,18 @@ const entryAnnotations = (entry: GiSymbolEntry): GirAnnotations => {
     }
 };
 
-const pageHeader = (entry: GiSymbolEntry, kindLabel: string): string[] => [
-    frontmatter(entry, kindLabel),
-    `# ${qualifiedName(entry)}`,
-    kindLine(kindLabel, entry.namespace),
-    docMarkdown(entry.doc),
-    ...annotationNotes(entryAnnotations(entry)),
-    importBlock(entry),
-];
+const pageHeader = (entry: GiSymbolEntry, kindLabel: string, library: Library): string[] => {
+    const links = docLinksFor(library, entry.namespace);
+
+    return [
+        frontmatter(entry, kindLabel, links),
+        `# ${qualifiedName(entry)}`,
+        kindLine(kindLabel, entry.namespace),
+        docMarkdown(links, entry.doc),
+        ...annotationNotes(links, entryAnnotations(entry)),
+        importBlock(entry),
+    ];
+};
 
 const elementNote = (entry: ClassSymbol, options: SymbolPageOptions): string[] => {
     const glibName = options.elementNameFor(entry.namespace.name, entry.klass.name);
@@ -284,7 +290,7 @@ const implementingSection = (entry: ClassPageSymbol, library: Library): string[]
     }
 
     const blocks = sortStringsBy(entries, (item) => item.name).map((item) =>
-        signatureBlock(item.name, item.signature, [docMarkdown(item.doc)]),
+        signatureBlock(item.name, item.signature, [docMarkdown(context.docLinks, item.doc)]),
     );
 
     return ["## Implementing", implementingIntro(entry), ...blocks];
@@ -393,8 +399,8 @@ const ownerPropertyEntries = (owner: MemberOwner, setup: PropertyAccessorSetup, 
                     fieldAccessor === undefined ? hiddenPropertyAccessNotes(accessor) : getAccessNotes(accessor),
                 origin: owner.origin,
             }),
-            doc: docMarkdown(property.doc),
-            tags: annotationSpec(property.annotations),
+            doc: docMarkdown(setup.context.docLinks, property.doc),
+            tags: annotationSpec(setup.context.docLinks, property.annotations),
             origin: owner.origin,
         });
     }
@@ -438,8 +444,8 @@ const ownerSignalEntries = (owner: MemberOwner, library: Library, seen: Set<stri
         entries.push({
             name: signal.name,
             signature: renderDocsSignalHandlerType(library, signal),
-            doc: docMarkdown(signal.doc),
-            tags: signalTags(library, signal, false),
+            doc: docMarkdown(docLinksFor(library, owner.namespace), signal.doc),
+            tags: signalTags(docLinksFor(library, owner.namespace), library, signal, false),
             origin: owner.origin,
         });
     }
@@ -523,7 +529,7 @@ const classPage = (entry: ClassPageSymbol, options: SymbolPageOptions): string =
     const { library } = options;
 
     return joinSections([
-        ...pageHeader(entry, entry.kind),
+        ...pageHeader(entry, entry.kind, library),
         ...elementNote(entry, options),
         ...(entry.kind === "interface" ? prerequisitesLine(entry, library) : hierarchySection(entry, library)),
         ...classMemberSections(entry, library).flatMap(sectionBlocks),
@@ -622,7 +628,7 @@ const recordInstanceEntries = (context: ModuleContext, record: GirRecord): Signa
         entries.push({
             name: rendered.name,
             signature: rendered.signature,
-            doc: callableDocMarkdown(callable.doc, callableNote(context, callable, undefined)),
+            doc: callableDocMarkdown(context.docLinks, callable.doc, callableNote(context, callable, undefined)),
             tags: callableSpec(context, callable, {}),
         });
     }
@@ -663,7 +669,7 @@ const recordKindLabel = (entry: RecordPageSymbol): string => (entry.record.isUni
 
 const recordPage = (entry: RecordPageSymbol, library: Library): string =>
     joinSections([
-        ...pageHeader(entry, recordKindLabel(entry)),
+        ...pageHeader(entry, recordKindLabel(entry), library),
         ...recordMemberSections(entry, library).flatMap(sectionBlocks),
     ]);
 
@@ -686,18 +692,18 @@ const fieldsSection = (record: GirRecord, context: ModuleContext, claimedNames: 
         entries.push({
             name: field.jsName,
             meta: fieldMeta(field),
-            doc: docMarkdown(field.doc),
-            tags: annotationSpec(field.annotations),
+            doc: docMarkdown(context.docLinks, field.doc),
+            tags: annotationSpec(context.docLinks, field.annotations),
         });
     }
 
     return { kind: "field", title: "## Fields", intro: "", members: metaMembers(entries) };
 };
 
-const memberDescription = (member: EnumMember): string => {
+const memberDescription = (member: EnumMember, links: DocLinks): string => {
     const markers = deprecationMeta(member.annotations).map((note) => `**${upperFirst(note)}.**`);
 
-    return [...markers, plainText(member.doc)]
+    return [...markers, plainText(links, member.doc)]
         .filter((part) => part.length > 0)
         .join(" ")
         .replaceAll("|", String.raw`\|`);
@@ -731,7 +737,9 @@ const enumPage = (entry: GiSymbolBase & { kind: "enum"; enumeration: GirEnum }, 
     const qualified = qualifiedName(entry);
 
     const rows = enumeration.members.map(
-        (member) => `| \`${enumMemberKey(member.name)}\` | \`${member.value}\` | ${memberDescription(member)} |`,
+        (member) =>
+            `| \`${enumMemberKey(member.name)}\` | \`${member.value}\` | ` +
+            `${memberDescription(member, docLinksFor(library, entry.namespace))} |`,
     );
 
     const usage =
@@ -748,7 +756,7 @@ const enumPage = (entry: GiSymbolBase & { kind: "enum"; enumeration: GirEnum }, 
     const table = ["| Member | Value | Description |", "| --- | --- | --- |", ...rows].join("\n");
 
     return joinSections([
-        ...pageHeader(entry, kindLabel),
+        ...pageHeader(entry, kindLabel, library),
         "## Members",
         `${usage}${gtype}`,
         table,
@@ -762,7 +770,7 @@ const callbackPage = (entry: GiSymbolBase & { kind: "callback"; callback: GirCal
     const signature = `type ${entry.name} = (${parameters}) => ${returnType}`;
 
     return joinSections([
-        ...pageHeader(entry, "callback"),
+        ...pageHeader(entry, "callback", library),
         "## Signature",
         `\`\`\`ts\n${signature}\n\`\`\``,
         ...pageTagNotes(callableSpec(docsContext, fn, options)),
@@ -773,7 +781,7 @@ const aliasPage = (entry: GiSymbolBase & { kind: "alias"; alias: GirAlias }, lib
     const docsContext = docsSignatureContext(entry.namespace, library);
     const target = renderAliasTargetTsType(docsContext, entry.alias);
 
-    return joinSections([...pageHeader(entry, "alias"), `\`\`\`ts\ntype ${entry.name} = ${target}\n\`\`\``]);
+    return joinSections([...pageHeader(entry, "alias", library), `\`\`\`ts\ntype ${entry.name} = ${target}\n\`\`\``]);
 };
 
 const functionSignature = (context: ModuleContext, name: string, fn: GirFunction, siblings: GirFunction[]): string => {
@@ -800,7 +808,7 @@ const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction 
     const note = callableNote(docsContext, entry.fn, finishFn) ?? "";
 
     return joinSections([
-        ...pageHeader(entry, "function"),
+        ...pageHeader(entry, "function", library),
         `\`\`\`ts\n${signature}\n\`\`\``,
         note,
         ...pageTagNotes(spec),
@@ -812,14 +820,14 @@ const constantPage = (entry: GiSymbolBase & { kind: "constant"; constant: GirCon
     const type = renderDocsType(library, entry.constant.type, false);
 
     return joinSections([
-        ...pageHeader(entry, "constant"),
+        ...pageHeader(entry, "constant", library),
         `\`\`\`ts\nconst ${entry.name}: ${type} = ${constantLiteral(docsContext, entry.constant)}\n\`\`\``,
     ]);
 };
 
-const renderOverridePage = (entry: OverrideSymbolEntry): string =>
+const renderOverridePage = (entry: OverrideSymbolEntry, library: Library): string =>
     joinSections([
-        frontmatter(entry, entry.kind),
+        frontmatter(entry, entry.kind, docLinksFor(library, entry.namespace)),
         `# ${qualifiedName(entry)}`,
         kindLine(entry.kind, entry.namespace),
         entry.doc ?? "",

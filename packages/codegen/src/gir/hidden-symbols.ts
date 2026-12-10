@@ -33,7 +33,6 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "g_object_set_qdata_full",
     "g_object_steal_data",
     "g_object_steal_qdata",
-    "g_option_context_add_main_entries",
     "g_option_group_add_entries",
     "g_param_spec_get_qdata",
     "g_param_spec_set_qdata",

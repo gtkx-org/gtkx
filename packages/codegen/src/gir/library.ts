@@ -5,7 +5,7 @@ import type { GirType } from "./type.js";
 import { callbackFromNode } from "./callback.js";
 import { inferNamespaceClosures } from "./closure-convention.js";
 import { resolveTypelibPath } from "./gir-path.js";
-import { locateGirFile } from "./libraries.js";
+import { getNamespace, locateGirFile } from "./libraries.js";
 import {
     createNamespaceShell,
     type GirNamespace,
@@ -27,6 +27,15 @@ type DiscoveredNamespace = {
     header: NamespaceHeader;
     shell: GirNamespace;
 };
+
+/** A GIR identifier to load and the configured library that depends on it. */
+type Requirement = {
+    identifier: string;
+    library: string;
+};
+
+const describeRequirement = ({ identifier, library }: Requirement): string =>
+    identifier === library ? `${library} is listed` : `${library} depends on ${identifier}`;
 
 /** The `future` flags that change the generated bindings. */
 const BINDING_FLAGS = ["v3SignalHandlerArguments", "v3InterfaceMethodPrecedence", "v3NullArrayReturns"] as const;
@@ -278,21 +287,30 @@ class Library {
     }
 
     private processIdentifier(input: {
-        identifier: string;
+        requirement: Requirement;
         girPath: string[];
-        seen: Set<string>;
-        queue: string[];
+        seen: Map<string, Requirement>;
+        queue: Requirement[];
         girFiles: string[];
         discovered: DiscoveredNamespace[];
     }): void {
-        const { identifier, girPath, seen, queue, girFiles, discovered } = input;
-        const namespaceName = identifier.split("-", 1)[0] ?? identifier;
+        const { requirement, girPath, seen, queue, girFiles, discovered } = input;
+        const { identifier, library } = requirement;
+        const namespaceName = getNamespace(identifier);
+        const reached = seen.get(namespaceName);
 
-        if (seen.has(namespaceName)) {
+        if (reached !== undefined) {
+            if (reached.identifier !== identifier) {
+                throw new Error(
+                    `${describeRequirement(requirement)}, but ${describeRequirement(reached)}: ` +
+                        `the bindings can hold only one version of ${namespaceName}`,
+                );
+            }
+
             return;
         }
 
-        seen.add(namespaceName);
+        seen.set(namespaceName, requirement);
         const path = locateGirFile(identifier, girPath);
         girFiles.push(path);
         const header = parseNamespaceHeader(readRepositoryNode(path), path);
@@ -300,7 +318,7 @@ class Library {
         discovered.push({ header, shell });
 
         for (const include of header.includes) {
-            queue.push(`${include.name}-${include.version}`);
+            queue.push({ identifier: `${include.name}-${include.version}`, library });
         }
     }
 
@@ -308,16 +326,16 @@ class Library {
         libraries: string[],
         girPath: string[],
     ): { discovered: DiscoveredNamespace[]; girFiles: string[] } {
-        const queue: string[] = [...libraries];
-        const seen: Set<string> = new Set();
+        const queue: Requirement[] = libraries.map((library) => ({ identifier: library, library }));
+        const seen: Map<string, Requirement> = new Map();
         const discovered: DiscoveredNamespace[] = [];
         const girFiles: string[] = [];
 
         while (queue.length > 0) {
-            const identifier = queue.shift();
+            const requirement = queue.shift();
 
-            if (identifier !== undefined) {
-                this.processIdentifier({ identifier, girPath, seen, queue, girFiles, discovered });
+            if (requirement !== undefined) {
+                this.processIdentifier({ requirement, girPath, seen, queue, girFiles, discovered });
             }
         }
 

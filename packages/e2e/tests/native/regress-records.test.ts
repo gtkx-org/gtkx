@@ -182,7 +182,7 @@ test("anonymous union numeric variants share their native representation", () =>
     expect(value.vDouble).toBe(2.5);
 });
 
-test("class and interface records come from registered native types", () => {
+test("class records come from registered native types", () => {
     const objectClass = wrapHandle(getHandle(GObject.ObjectClass.peek(Regress.TestObj)), Regress.TestObjClass);
     expect(objectClass.testSignal).toBe(GObject.signalLookup("test", Regress.TestObj));
     expect(objectClass.testSignalWithStaticScopeArg).toBe(
@@ -193,19 +193,4 @@ test("class and interface records come from registered native types", () => {
         Regress.TestFundamentalObjectClass,
     );
     expect(fundamentalClass.typeClass).toBeInstanceOf(GObject.TypeClass);
-    const fooInterface = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(Regress.FooInterface)),
-        Regress.FooInterfaceIface,
-    );
-    expect(fooInterface.parentIface).toBeInstanceOf(GObject.TypeInterface);
-    const fooSubInterface = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(Regress.FooSubInterface)),
-        Regress.FooSubInterfaceIface,
-    );
-    expect(fooSubInterface.parentIface).toBeInstanceOf(GObject.TypeInterface);
-    const testInterface = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(Regress.TestInterface)),
-        Regress.TestInterfaceIface,
-    );
-    expect(testInterface.baseIface).toBeInstanceOf(GObject.TypeInterface);
 });
