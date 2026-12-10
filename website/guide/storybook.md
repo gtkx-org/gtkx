@@ -102,4 +102,4 @@ A content story whose component has its own header bar shows the explorer's wind
 
 Give a window story a component that does not call `quit()`, such as a window without the scaffold's `onCloseRequest={quit}`. `quit()` unmounts every root in the process and quits their applications, so it stops the explorer instead of closing the story.
 
-The [example project](https://github.com/gtkx-org/gtkx/tree/v2.3.0/examples/storybook) demonstrates controls, dialog and window stories, and native integration tests.
+The [example project](https://github.com/gtkx-org/gtkx/tree/v2.4.0/examples/storybook) demonstrates controls, dialog and window stories, and native integration tests.

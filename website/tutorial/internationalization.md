@@ -42,7 +42,7 @@ msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 ```
 
-The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.3.0/tutorial/po/fr.po) has every French message. When you change a message later, run codegen again: it updates the template and merges the change into `fr.po`. `npm run dev` updates only the template as you save, and leaves the PO files to codegen and builds.
+The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.4.0/tutorial/po/fr.po) has every French message. When you change a message later, run codegen again: it updates the template and merges the change into `fr.po`. `npm run dev` updates only the template as you save, and leaves the PO files to codegen and builds.
 
 ## Plurals
 
