@@ -224,6 +224,52 @@ describe("waitFor", () => {
         await expect(waitFor(failingCallback, { timeout: 300, interval: 50 })).rejects.toThrow();
     });
 
+    it("rejects with the last failing assertion, keeping its expected and actual values", async () => {
+        const expected = { title: "Renamed" };
+        const failing = waitFor(() => expect({ title: "Note" }).toEqual(expected), { timeout: 100 });
+        await expect(failing).rejects.toHaveProperty("expected", expected);
+        await expect(failing).rejects.toHaveProperty("actual", { title: "Note" });
+    });
+
+    it("resolves with a call that succeeds after the timeout elapses", async () => {
+        const blockFor = (ms: number): void => {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+        };
+
+        await expect(waitFor(() => "ready", { timeout: 0 })).resolves.toBe("ready");
+        await expect(
+            waitFor(
+                () => {
+                    blockFor(150);
+
+                    return "ready";
+                },
+                { timeout: 50 },
+            ),
+        ).resolves.toBe("ready");
+    });
+
+    it("makes a final call when the timeout elapses between polls", async () => {
+        let isReady = false;
+
+        setTimeout(() => {
+            isReady = true;
+        }, 20);
+
+        const result = waitFor(
+            () => {
+                if (!isReady) {
+                    throw new Error("Not ready");
+                }
+
+                return "ready";
+            },
+            { timeout: 100, interval: 1000 },
+        );
+
+        await expect(result).resolves.toBe("ready");
+    });
+
     it("routes a custom onTimeout through waitFor and through a find query", async () => {
         let timeoutCalls = 0;
 

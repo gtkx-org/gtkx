@@ -3,7 +3,7 @@ import type { WaitForOptions } from "./types.js";
 import { runWithActEnvironment } from "./act.js";
 import { getConfig } from "./config.js";
 import { timeoutError } from "./errors.js";
-import { advanceFakeClock, cancelTimeout, delay, now, scheduleTimeout } from "./timers.js";
+import { advanceFakeClock, cancelTimeout, delay, scheduleTimeout } from "./timers.js";
 import { requireWidget } from "./widget-target.js";
 
 type PollResult<T> = { status: "resolved"; value: T } | { status: "timedout"; lastError: Error | null };
@@ -13,7 +13,7 @@ type RemovalTarget = Gtk.Accessible | Gtk.Accessible[] | null;
 type ElementOrCallback = Gtk.Accessible | Gtk.Accessible[] | (() => RemovalTarget);
 
 const DEFAULT_INTERVAL = 50;
-const ELEMENT_NOT_REMOVED = new Error("Element not yet removed");
+const DEADLINE: unique symbol = Symbol("gtkx.waitForDeadline");
 
 const copyStackTrace = (target: Error, source: Error): void => {
     const { stack } = source;
@@ -38,37 +38,30 @@ const pollUntilSuccess = async <T>(
     timeout: number,
     interval: number,
 ): Promise<PollResult<T>> => {
-    const startTime = now();
     let lastError: Error | null = null;
-    const deadline = Promise.withResolvers<PollResult<T>>();
+    let isPastDeadline = false;
+    const deadline = Promise.withResolvers<typeof DEADLINE>();
     const timer = scheduleTimeout(() => {
-        deadline.resolve({ status: "timedout", lastError });
+        deadline.resolve(DEADLINE);
     }, timeout);
 
-    const poll = async (): Promise<PollResult<T>> => {
-        while (now() - startTime < timeout) {
+    try {
+        for (;;) {
             try {
-                const result = await callback();
-                await delay(0);
+                const result = await Promise.race([callback(), deadline.promise]);
 
-                return { status: "resolved", value: result };
+                return result === DEADLINE ? { status: "timedout", lastError } : { status: "resolved", value: result };
             } catch (error) {
                 lastError = error as Error;
             }
 
-            if (now() - startTime >= timeout) {
-                break;
+            if (isPastDeadline) {
+                return { status: "timedout", lastError };
             }
 
             await advanceFakeClock(interval);
-            await delay(interval);
+            isPastDeadline = (await Promise.race([delay(interval), deadline.promise])) === DEADLINE;
         }
-
-        return { status: "timedout", lastError };
-    };
-
-    try {
-        return await Promise.race([poll(), deadline.promise]);
     } finally {
         cancelTimeout(timer);
     }
@@ -80,7 +73,7 @@ const buildTimeoutError = (
     stackTraceError: Error,
     onTimeout: ((error: Error) => Error) | undefined,
 ): Error => {
-    const error = timeoutError(timeout, lastError);
+    const error = lastError ?? timeoutError(timeout);
     const finalError = onTimeout ? onTimeout(error) : error;
     copyStackTrace(finalError, stackTraceError);
 
@@ -88,12 +81,16 @@ const buildTimeoutError = (
 };
 
 /**
- * Repeatedly invokes a callback until it succeeds without throwing or the
- * timeout elapses, retrying on each rejection at a fixed interval.
+ * Calls a callback until it returns, or its promise resolves, without throwing, waiting the
+ * interval between calls. When the timeout elapses the callback gets a final call, unless a
+ * promise it returned is still pending, which rejects the wait. A call that returns after the
+ * timeout, such as a slow query, still resolves the wait.
  *
  * @param callback The assertion or query to retry; its resolved value is returned.
  * @param options Optional timeout, interval, and timeout error customization.
- * @returns The callback's result once it succeeds.
+ * @returns The value of the first call that succeeds.
+ * @throws The error of the last failed call, such as an assertion error with its expected and
+ * actual values, or a timeout error when no call has settled. `onTimeout` can replace it.
  */
 const waitFor = <T>(callback: () => T | Promise<T>, options?: WaitForOptions): Promise<T> => {
     const stackTraceError = options?.stackTraceError ?? new Error("STACK_TRACE_MESSAGE");
@@ -104,6 +101,8 @@ const waitFor = <T>(callback: () => T | Promise<T>, options?: WaitForOptions): P
         const result = await pollUntilSuccess(callback, timeout, interval);
 
         if (result.status === "resolved") {
+            await delay(0);
+
             return result.value;
         }
 
@@ -154,7 +153,7 @@ const waitForElementToBeRemoved = (elementOrCallback: ElementOrCallback, options
     return waitFor(
         () => {
             if (!isTargetRemoved(getTarget(elementOrCallback))) {
-                throw ELEMENT_NOT_REMOVED;
+                throw new Error("Element not yet removed");
             }
         },
         { ...options, stackTraceError },
