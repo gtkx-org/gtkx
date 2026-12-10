@@ -74,9 +74,19 @@
         }
     ],
     "targetDefaults": {
-        "build": {
-            "inputs": ["...", "sharedGlobals"]
-        },
+        "build": [
+            {
+                "inputs": ["...", "sharedGlobals"]
+            },
+            {
+                "filter": {
+                    "plugin": "@nx/js/typescript"
+                },
+                "options": {
+                    "command": "tsc -p tsconfig.lib.json"
+                }
+            }
+        ],
         "lint": {
             "executor": "nx:noop",
             "cache": true,
@@ -142,9 +152,19 @@
                 }
             ]
         },
-        "typecheck": {
-            "inputs": ["...", "sharedGlobals"]
-        }
+        "typecheck": [
+            {
+                "inputs": ["...", "sharedGlobals"]
+            },
+            {
+                "filter": {
+                    "plugin": "@nx/js/typescript"
+                },
+                "options": {
+                    "command": "rm -f tsconfig.app.tsbuildinfo tsconfig.test.tsbuildinfo && tsc --build --emitDeclarationOnly"
+                }
+            }
+        ]
     },
     "release": {
         "versionPlans": {

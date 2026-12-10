@@ -66,6 +66,8 @@ Fork pull requests run the same jobs directly on Ubuntu 26.04 runners. The share
 
 The native package's TypeScript project holds only `main.d.ts` and has no `tsc` build of its own, so the first dependent build or typecheck that reaches it writes its build info. It sets `emitDeclarationOnly` so that file is identical whichever task writes it; otherwise the typecheck tasks that hash it would miss the cache depending on task order.
 
+Nx restores cached outputs with the modification times they had when they were cached. `tsc --build` skips a project whose build info is newer than its inputs and the declarations of the projects it references, so after a restore it can pass a project without checking it against the restored declarations. Package `build` targets therefore compile `tsconfig.lib.json` with `tsc -p`, which compares file contents with those recorded in the build info, and `typecheck` targets delete the build info of the project's test or application configuration before `tsc --build` checks it.
+
 Typed Oxlint and scoped ESLint checks depend on built package declarations. Their cache inputs include dependent declarations and the lockfile; the shared compiler-version input also invalidates tasks when the native TypeScript compiler changes.
 
 Nx's standard TypeScript, Oxlint, ESLint, and Vitest plugins infer package targets. Other project commands run directly and declare their dependencies and cache outputs in `project.json`.
