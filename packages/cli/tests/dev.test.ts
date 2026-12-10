@@ -1193,6 +1193,24 @@ describe("gtkx dev", () => {
         await expect(
             run("journal", [join(appDir("journal"), "node_modules/vitest/vitest.mjs"), "run", "tests/source.test.tsx"]),
         ).rejects.toThrow();
+        const undeclaredSession = spawn(
+            process.execPath,
+            [workspace.cli("journal"), "dev", "--headless", "--size", "640x480"],
+            { cwd: appDir("journal"), env: childEnv() },
+        );
+        let undeclaredOutput = "";
+        undeclaredSession.stdout.on("data", (chunk: Buffer) => (undeclaredOutput += chunk.toString()));
+        undeclaredSession.stderr.on("data", (chunk: Buffer) => (undeclaredOutput += chunk.toString()));
+        const undeclaredExited = once(undeclaredSession, "exit");
+        try {
+            await expect
+                .poll(() => existsSync(readyPath("journal")) || undeclaredOutput.includes("Waiting for a change"))
+                .toBe(true);
+            expect(existsSync(readyPath("journal"))).toBe(false);
+        } finally {
+            undeclaredSession.kill("SIGTERM");
+            await undeclaredExited;
+        }
         expect(await resolveModule(appDir("journal"), "@gtkx/gi/gtk")).toBe(
             await resolveModule(workspace.root, "@gtkx/gi/gtk"),
         );

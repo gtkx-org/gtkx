@@ -25,15 +25,24 @@ const withStagingDir = <T>(prefix: string, produce: (dir: string) => T): T => {
     }
 };
 
+const retainedDirs: Set<string> = new Set();
+
+const removeRetainedDirs = (): void => {
+    for (const dir of retainedDirs) {
+        removeTempDir(dir);
+    }
+};
+
 const createRetainedStagingDir = (prefix: string): RetainedStagingDir => {
     let path: string | null = null;
-    let cleanupProcessExit: (() => void) | null = null;
 
     const release = (): void => {
-        if (path !== null && cleanupProcessExit) {
+        if (path !== null && retainedDirs.delete(path)) {
             removeTempDir(path);
-            process.removeListener("exit", cleanupProcessExit);
-            cleanupProcessExit = null;
+
+            if (retainedDirs.size === 0) {
+                process.removeListener("exit", removeRetainedDirs);
+            }
         }
 
         path = null;
@@ -44,16 +53,14 @@ const createRetainedStagingDir = (prefix: string): RetainedStagingDir => {
             return path;
         }
 
-        const dir = createStagingDir(prefix);
-        path = dir;
+        if (retainedDirs.size === 0) {
+            process.once("exit", removeRetainedDirs);
+        }
 
-        cleanupProcessExit = (): void => {
-            removeTempDir(dir);
-        };
+        path = createStagingDir(prefix);
+        retainedDirs.add(path);
 
-        process.once("exit", cleanupProcessExit);
-
-        return dir;
+        return path;
     };
 
     const adopt = (dir: string): string => {
