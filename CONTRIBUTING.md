@@ -14,7 +14,7 @@ If an AI tool wrote a commit, that commit should carry the tool's `Co-Authored-B
 
 ## Submit a focused change
 
-Use a short imperative commit subject of at most ten words. CI's `Verify workspace` check builds, tests, typechecks, and lints the affected projects; [Testing](https://gtkx.dev/contributing/testing#ci-verification-and-failure-reproduction) describes what it runs and how to reproduce a failing target. `pnpm build` emits JavaScript and declarations without checking types, so run a project's `typecheck` target to catch type errors before CI does.
+Use a short imperative commit subject of at most ten words. CI's `Verify workspace` check builds, tests, typechecks, and lints the affected projects; [Testing](https://gtkx.dev/contributing/testing#ci-verification-and-failure-reproduction) describes what it runs and how to reproduce a failing target. A package's `build` checks the types of its library sources but not of its tests, so run a project's `typecheck` target to catch every type error before CI does.
 
 Run `pnpm format` before committing. CI checks formatting as part of linting; [Development Setup](https://gtkx.dev/contributing/development#clone-and-build) covers formatting only changed files.
 

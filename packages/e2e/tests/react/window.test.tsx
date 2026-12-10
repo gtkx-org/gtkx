@@ -17,7 +17,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { rootElement, useApplication, useParentWindow } from "@gtkx/react";
 import { act, render as baseRender, render, screen, waitFor } from "@gtkx/testing";
-import { Activity, createRef, Suspense, use, useEffect, useRef, useState } from "react";
+import { Activity, createRef, Suspense, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
@@ -335,15 +335,21 @@ describe("render - Window", () => {
         it("updates default size when props change", async () => {
             const ref = createRef<Gtk.ApplicationWindow>();
             const appId = uniqueAppId();
+            const committedSizes: number[][] = [];
 
             function App({ width, height }: { width: number; height: number }) {
+                // GTK takes the default size from any later resize, including a compositor configure sent before
+                // it saw the new size (#1684), so read it as each commit leaves it.
+                useLayoutEffect(() => {
+                    committedSizes.push(ref.current?.getDefaultSize() ?? []);
+                }, [width, height]);
+
                 return <GtkApplicationWindow ref={ref} defaultWidth={width} defaultHeight={height} />;
             }
 
             const { rerender } = await renderInApplication(<App width={200} height={150} />, appId);
             const window = ref.current;
             expect(window).toBeRooted();
-            expect(window?.getDefaultSize()).toEqual([200, 150]);
 
             await rerender(
                 <GtkApplication applicationId={appId} flags={APP_FLAGS}>
@@ -352,7 +358,10 @@ describe("render - Window", () => {
             );
 
             expect(ref.current).toBe(window);
-            expect(window?.getDefaultSize()).toEqual([400, 300]);
+            expect(committedSizes).toEqual([
+                [200, 150],
+                [400, 300],
+            ]);
         });
 
         it("handles partial size (only width)", async () => {
