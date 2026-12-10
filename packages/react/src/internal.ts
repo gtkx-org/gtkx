@@ -26,6 +26,7 @@ export { createCustomChildrenComponent, createMenuComponent, createMenuItemCompo
 export { createPortaledComponent } from "./components/portaled.js";
 export { createCallbackActionComponent, createShortcutTriggerComponent } from "./components/shortcut.js";
 export { createCustomLayoutComponent } from "./components/custom-layout.js";
+export { createCursorComponent, createThemedIconComponent } from "./components/rebuilt.js";
 /** @internal */
 export { createWindowComponent } from "./components/window.js";
 export { settleAccessible } from "./hooks/use-accessible-map.js";

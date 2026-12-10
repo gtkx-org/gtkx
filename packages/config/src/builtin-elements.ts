@@ -177,6 +177,12 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
             constructOnly: ["accelerator"],
         },
     },
+    GdkCursor: {
+        component: internal("createCursorComponent"),
+    },
+    GThemedIcon: {
+        component: internal("createThemedIconComponent"),
+    },
     GtkTextView: {
         acceptedChildTypes: ["GtkTextBuffer", "GtkWidget"],
         props: internal("ChildrenProps"),

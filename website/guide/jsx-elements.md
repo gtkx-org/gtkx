@@ -55,6 +55,7 @@ export const SearchPane = () => {
 - Signals use handler props, such as `onClicked`. GTKX passes the emitting object after the signal arguments.
 - Property notifications use `onNotifyX`, receiving the new value and the emitting object.
 - Object properties that accept elements can be expressed as JSX, with GTKX managing their lifetime. This includes construct-only ones, such as `userContentManager={<WebKitUserContentManager onScriptMessageReceived={...} />}` on a `WebKitWebView`: GTKX builds the prop's element first and passes its object when it constructs the parent, so the element must stay the same while the parent is mounted.
+- Changing a construct-only prop throws, because GTK accepts it only while it builds the object. Give the element a `key` that changes with the prop, and React builds a new one. `GdkCursor` and `GThemedIcon` elements, whose props are all construct-only, do this themselves, so `cursor={<GdkCursor name={busy ? "wait" : "default"} />}` follows state.
 
 Handlers don't report what GTKX writes for you. Writing a prop doesn't call that property's `onNotifyX` handler, and signal handlers such as `onChanged`, `onRowSelected` or `onClosePage` stay quiet while a commit changes props or children.
 
