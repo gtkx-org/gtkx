@@ -782,6 +782,24 @@ const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
     },
 };
 
+const actionGroupWidgets: WeakMap<Gio.ActionGroup, Gtk.Widget> = new WeakMap();
+
+const actionGroupPrefix = (props: Props): string => (props[ACTION_GROUP_PREFIX_PROP] as string | null) ?? "";
+
+/** Moves an action group that a widget holds from its previous prefix to its new one. */
+const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
+    update: (group, prev, next) => {
+        const widget = actionGroupWidgets.get(group);
+
+        if (widget !== undefined && actionGroupPrefix(prev) !== actionGroupPrefix(next)) {
+            widget.insertActionGroup(actionGroupPrefix(prev), null);
+            widget.insertActionGroup(actionGroupPrefix(next), group);
+        }
+
+        return [ACTION_GROUP_PREFIX_PROP];
+    },
+};
+
 const positionOf = (model: Gio.ListModel, item: GObject.Object): number =>
     itemRange(0, model.getNItems()).findIndex((position) => model.getItem(position) === item);
 
@@ -876,20 +894,18 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             setterSlot<Gtk.Widget, Gtk.LayoutManager>("layoutManager", Gtk.LayoutManager, "setLayoutManager"),
             slot<Gtk.Widget, Gio.ActionGroup>("actionGroups", Gio.ActionGroup, {
                 attach: (widget, group, info) => {
-                    widget.insertActionGroup((info.props[ACTION_GROUP_PREFIX_PROP] as string | null) ?? "", group);
+                    widget.insertActionGroup(actionGroupPrefix(info.props), group);
+                    actionGroupWidgets.set(group, widget);
                 },
-                detach: (widget, _group, info) => {
-                    widget.insertActionGroup((info.props[ACTION_GROUP_PREFIX_PROP] as string | null) ?? "", null);
+                detach: (widget, group, info) => {
+                    widget.insertActionGroup(actionGroupPrefix(info.props), null);
+                    actionGroupWidgets.delete(group);
                 },
             }),
         ],
     },
     GActionGroup: {
-        behaviors: [
-            {
-                update: () => [ACTION_GROUP_PREFIX_PROP],
-            },
-        ],
+        behaviors: [actionGroupPrefixes],
     },
     GtkBox: {
         behaviors: [boxSlot<Gtk.Box>()],

@@ -38,6 +38,7 @@ import {
     AdwWrapBox,
     AdwWindow,
 } from "@gtkx/jsx/adw";
+import { GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
 import {
     GtkActionBar,
     GtkAspectFrame,
@@ -400,6 +401,30 @@ describe("default slots and non-widget children", () => {
         expect(controller?.getGtypes()).toEqual([typeFromName("GdkFileList")]);
         await unmount();
         expect(controller?.getWidget()).toBeNull();
+    });
+
+    it("moves an action group to its new prefix and removes it from the prefix it holds", async () => {
+        const box = createRef<Gtk.Box>();
+        const toolbar = (prefix: string | null) => (
+            <GtkBox
+                ref={box}
+                actionGroups={
+                    prefix === null ? null : (
+                        <GSimpleActionGroup prefix={prefix} actions={<GSimpleAction name="go" />} />
+                    )
+                }
+            />
+        );
+        const reachable = () => ({
+            tab: box.current?.activateAction("tab.go", null),
+            editor: box.current?.activateAction("editor.go", null),
+        });
+        const { rerender } = await render(toolbar("tab"));
+        expect(reachable()).toEqual({ tab: true, editor: false });
+        await rerender(toolbar("editor"));
+        expect(reachable()).toEqual({ tab: false, editor: true });
+        await rerender(toolbar(null));
+        expect(reachable()).toEqual({ tab: false, editor: false });
     });
 
     it("keeps column objects ordered and sorted through insertion, moves and removal", async () => {
