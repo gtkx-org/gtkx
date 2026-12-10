@@ -38,8 +38,24 @@ type BufferLayout = {
     marks: { node: ElementNode; offset: number }[];
 };
 
-/** Replaces the characters of a buffer from `start` to `end` with the UTF-16 units of `content` from `from` to `to`. */
-type ContentEdit = CharRange & { content: InlineText; from: number; to: number };
+/**
+ * The characters of a buffer from `start` to `end`, which are units `heldFrom` to `heldTo` of `held`, the text it
+ * holds, set against units `from` to `to` of `content`, which it should hold there.
+ */
+type Span = CharRange & {
+    held: string;
+    heldFrom: number;
+    heldTo: number;
+    content: InlineText;
+    from: number;
+    to: number;
+};
+
+/** Replaces the characters of a span with its content, `length` characters. */
+type ContentEdit = Span & TextChange;
+
+/** A line that a span holds in both texts, linked to the line kept before it. */
+type SharedLine = Pick<Span, "heldFrom" | "heldTo" | "from" | "to"> & { link: SharedLine | null };
 
 type Match = { units: number; chars: number };
 
@@ -86,7 +102,24 @@ const CONTENT_MIX_RULES: { kind: ContentKind; props: string[]; message: string }
     },
 ];
 
-const charLength = (text: string): number => text[Symbol.iterator]().toArray().length;
+const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+
+const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
+
+/** How many characters the UTF-16 units of `text` from `from` to `to` make up. */
+const charsIn = (text: string, from: number, to: number): number => {
+    let chars = to - from;
+
+    for (let unit = from + 1; unit < to; unit += 1) {
+        if (isLowSurrogate(text.charCodeAt(unit)) && isHighSurrogate(text.charCodeAt(unit - 1))) {
+            chars -= 1;
+        }
+    }
+
+    return chars;
+};
+
+const charLength = (text: string): number => charsIn(text, 0, text.length);
 
 const bufferText = (buffer: Gtk.TextBuffer): string =>
     buffer.getText(buffer.getStartIter(), buffer.getEndIter(), false);
@@ -211,20 +244,21 @@ const writeEditableText = (editable: Gtk.Editable, text: string): void => {
 };
 
 /**
- * Runs `write`, which replaces text of `buffer` and returns that change, keeping its cursor and selection on the
- * characters around them, as {@link movedOffset} places them. The cursor's handlers hear only where it ends.
+ * Runs `write`, which replaces text of `buffer` and returns those changes in the order they appear in it, keeping its
+ * cursor and selection on the characters around them, as {@link movedOffset} places them through each change from the
+ * last. The cursor's handlers hear only where it ends.
  */
-const keepingBufferSelection = (buffer: Gtk.TextBuffer, write: () => TextChange | null): void => {
+const keepingBufferSelection = (buffer: Gtk.TextBuffer, write: () => TextChange[]): void => {
     const cursor = buffer.cursorPosition;
     const bound = buffer.getIterAtMark(buffer.getSelectionBound()).getOffset();
 
     movingCursor(buffer, BUFFER_CURSOR_PROPS, () => {
-        const change = write();
+        const changes = write();
 
-        if (change !== null) {
+        if (changes.length > 0) {
             buffer.selectRange(
-                buffer.getIterAtOffset(movedOffset(cursor, change)),
-                buffer.getIterAtOffset(movedOffset(bound, change)),
+                buffer.getIterAtOffset(changes.reduceRight(movedOffset, cursor)),
+                buffer.getIterAtOffset(changes.reduceRight(movedOffset, bound)),
             );
         }
     });
@@ -503,28 +537,25 @@ const layOutContent = (layout: BufferLayout, nodes: ContentChild[]): void => {
     }
 };
 
-const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
-
-const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
-
 const isSameObject = (buffer: Gtk.TextBuffer, offset: number, content: InlineText, index: number): boolean => {
     const iter = buffer.getIterAtOffset(offset);
 
     return (content.objects.get(index) ?? null) === (iter.getPaintable() ?? iter.getChildAnchor());
 };
 
-/** Measures the start of `held`, the text of `buffer` from `start`, that `content` already holds. */
-const matchStart = (buffer: Gtk.TextBuffer, start: number, held: string, content: InlineText): Match => {
-    const limit = Math.min(held.length, content.text.length);
+/** Measures the start of `span` that the text of `buffer` there and the span's content share. */
+const matchStart = (buffer: Gtk.TextBuffer, span: Span): Match => {
+    const { held, heldFrom, content, from } = span;
+    const limit = Math.min(span.heldTo - heldFrom, span.to - from);
     let units = 0;
     let chars = 0;
 
     while (units < limit) {
-        const unit = held.charCodeAt(units);
+        const unit = held.charCodeAt(heldFrom + units);
 
         if (
-            unit !== content.text.charCodeAt(units) ||
-            (unit === OBJECT_UNIT && !isSameObject(buffer, start + chars, content, units))
+            unit !== content.text.charCodeAt(from + units) ||
+            (unit === OBJECT_UNIT && !isSameObject(buffer, span.start + chars, content, from + units))
         ) {
             break;
         }
@@ -533,23 +564,24 @@ const matchStart = (buffer: Gtk.TextBuffer, start: number, held: string, content
         units += 1;
     }
 
-    return units > 0 && isHighSurrogate(held.charCodeAt(units - 1))
+    return units > 0 && isHighSurrogate(held.charCodeAt(heldFrom + units - 1))
         ? { units: units - 1, chars: chars - 1 }
         : { units, chars };
 };
 
-/** Measures the end of `held`, the text of `buffer` up to `end`, that `content` already holds, within `limit` units. */
-const matchEnd = (buffer: Gtk.TextBuffer, end: number, held: string, content: InlineText, limit: number): Match => {
+/** Measures the end of `span` that the text of `buffer` there and the span's content share, within `limit` units. */
+const matchEnd = (buffer: Gtk.TextBuffer, span: Span, limit: number): Match => {
+    const { held, heldTo, content, to } = span;
     let units = 0;
     let chars = 0;
 
     while (units < limit) {
-        const index = content.text.length - 1 - units;
-        const unit = held.charCodeAt(held.length - 1 - units);
+        const index = to - 1 - units;
+        const unit = held.charCodeAt(heldTo - 1 - units);
 
         if (
             unit !== content.text.charCodeAt(index) ||
-            (unit === OBJECT_UNIT && !isSameObject(buffer, end - chars - 1, content, index))
+            (unit === OBJECT_UNIT && !isSameObject(buffer, span.end - chars - 1, content, index))
         ) {
             break;
         }
@@ -558,51 +590,201 @@ const matchEnd = (buffer: Gtk.TextBuffer, end: number, held: string, content: In
         units += 1;
     }
 
-    return units > 0 && isLowSurrogate(held.charCodeAt(held.length - units))
+    return units > 0 && isLowSurrogate(held.charCodeAt(heldTo - units))
         ? { units: units - 1, chars }
         : { units, chars };
 };
 
-/** Returns the edit that makes the characters of `buffer` from `start` to `end` hold `content`, or null if they do. */
-const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, content: InlineText): ContentEdit | null => {
-    const held = buffer.getSlice(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end), true);
-    const head = matchStart(buffer, start, held, content);
-    const tail = matchEnd(buffer, end, held, content, Math.min(held.length, content.text.length) - head.units);
+/** Returns `span` without the start and end its two texts share, or null when they hold the same. */
+const trimSpan = (buffer: Gtk.TextBuffer, span: Span): Span | null => {
+    const heldUnits = span.heldTo - span.heldFrom;
+    const units = span.to - span.from;
+    const head = matchStart(buffer, span);
+    const tail = matchEnd(buffer, span, Math.min(heldUnits, units) - head.units);
 
-    if (held.length === content.text.length && head.units + tail.units === held.length) {
+    if (heldUnits === units && head.units + tail.units === units) {
         return null;
     }
 
     return {
-        start: start + head.chars,
-        end: end - tail.chars,
-        content,
-        from: head.units,
-        to: content.text.length - tail.units,
+        ...span,
+        start: span.start + head.chars,
+        end: span.end - tail.chars,
+        heldFrom: span.heldFrom + head.units,
+        heldTo: span.heldTo - tail.units,
+        from: span.from + head.units,
+        to: span.to - tail.units,
     };
 };
 
-const insertObject = (buffer: Gtk.TextBuffer, offset: number, object: InlineObject): void => {
+/** The unit after the line of `text` that starts at `from`, or `to` when the line runs past it. */
+const lineEnd = (text: string, from: number, to: number): number => {
+    const newline = text.indexOf("\n", from);
+
+    return newline === -1 || newline >= to ? to : newline + 1;
+};
+
+/**
+ * The unit each line of the text `span` holds starts at, or null for a line it holds more than once or that embeds an
+ * object.
+ */
+const heldLines = (span: Span): Map<string, number | null> => {
+    const lines: Map<string, number | null> = new Map();
+    let heldFrom = span.heldFrom;
+
+    while (heldFrom < span.heldTo) {
+        const heldTo = lineEnd(span.held, heldFrom, span.heldTo);
+        const line = span.held.slice(heldFrom, heldTo);
+        lines.set(line, lines.has(line) || line.includes(OBJECT_CHAR) ? null : heldFrom);
+        heldFrom = heldTo;
+    }
+
+    return lines;
+};
+
+/**
+ * The lines `span` holds in both texts that an edit of the rest keeps: the longest run of lines the held text holds
+ * once that the content holds in the same order.
+ */
+const sharedLines = (span: Span): SharedLine[] => {
+    const lines = heldLines(span);
+    const { text } = span.content;
+    const tails: SharedLine[] = [];
+    let from = span.from;
+
+    while (from < span.to) {
+        const to = lineEnd(text, from, span.to);
+        const heldFrom = lines.get(text.slice(from, to)) ?? null;
+
+        if (heldFrom !== null) {
+            let low = 0;
+            let high = tails.length;
+
+            while (low < high) {
+                const middle = (low + high) >>> 1;
+
+                if ((tails[middle]?.heldFrom ?? heldFrom) < heldFrom) {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+
+            tails[low] = { heldFrom, heldTo: heldFrom + to - from, from, to, link: tails[low - 1] ?? null };
+        }
+
+        from = to;
+    }
+
+    const shared: SharedLine[] = [];
+
+    for (let line = tails.at(-1) ?? null; line !== null; line = line.link) {
+        shared.push(line);
+    }
+
+    return shared.reverse();
+};
+
+/**
+ * Returns the edits, in the order they appear in the buffer, that make the characters of `buffer` from `start` to `end`
+ * hold `content`: one for each stretch that differs between the lines both hold, as {@link sharedLines} finds them.
+ */
+const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, content: InlineText): ContentEdit[] => {
+    const held = buffer.getSlice(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end), true);
+    const span = trimSpan(buffer, {
+        start,
+        end,
+        held,
+        heldFrom: 0,
+        heldTo: held.length,
+        content,
+        from: 0,
+        to: content.text.length,
+    });
+
+    if (span === null) {
+        return [];
+    }
+
+    const stretches: Span[] = [];
+    let rest = span;
+
+    for (const line of sharedLines(span)) {
+        const lineStart = rest.start + charsIn(held, rest.heldFrom, line.heldFrom);
+        stretches.push({ ...rest, end: lineStart, heldTo: line.heldFrom, to: line.from });
+        rest = {
+            ...rest,
+            start: lineStart + charsIn(held, line.heldFrom, line.heldTo),
+            heldFrom: line.heldTo,
+            from: line.to,
+        };
+    }
+
+    stretches.push(rest);
+
+    return stretches.flatMap((stretch) => {
+        const edit = trimSpan(buffer, stretch);
+
+        return edit === null ? [] : [{ ...edit, length: charsIn(content.text, edit.from, edit.to) }];
+    });
+};
+
+const insertObject = (buffer: Gtk.TextBuffer, iter: Gtk.TextIter, object: InlineObject): void => {
     if (object instanceof Gtk.TextChildAnchor) {
-        buffer.insertChildAnchor(buffer.getIterAtOffset(offset), object);
+        buffer.insertChildAnchor(iter, object);
         placedAnchors.add(object);
     } else {
-        buffer.insertPaintable(buffer.getIterAtOffset(offset), object);
+        buffer.insertPaintable(iter, object);
     }
 };
 
-/** Applies `edit`, inserting its content from the end so each piece goes in at the same offset. */
-const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: ContentEdit): void => {
-    buffer.delete(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end));
-    let pieceEnd = to;
+const insertText = (buffer: Gtk.TextBuffer, iter: Gtk.TextIter, text: string): void => {
+    if (text !== "") {
+        buffer.insert(iter, text, -1);
+    }
+};
 
-    for (const [index, object] of [...content.objects].filter(([at]) => at >= from && at < to).reverse()) {
-        buffer.insert(buffer.getIterAtOffset(start), content.text.slice(index + 1, pieceEnd), -1);
-        insertObject(buffer, start, object);
-        pieceEnd = index;
+/**
+ * Applies `edit` at one iterator, which GTK leaves where it deleted the old characters and moves past each piece of
+ * content it inserts, so the content goes in from its start.
+ */
+const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: ContentEdit): void => {
+    const iter = buffer.getIterAtOffset(start);
+
+    if (end > start) {
+        buffer.delete(iter, buffer.getIterAtOffset(end));
     }
 
-    buffer.insert(buffer.getIterAtOffset(start), content.text.slice(from, pieceEnd), -1);
+    let pieceStart = from;
+
+    for (const [index, object] of content.objects) {
+        if (index >= from && index < to) {
+            insertText(buffer, iter, content.text.slice(pieceStart, index));
+            insertObject(buffer, iter, object);
+            pieceStart = index + 1;
+        }
+    }
+
+    insertText(buffer, iter, content.text.slice(pieceStart, to));
+};
+
+/** Applies `edits`, in the order they appear in the buffer, from the last, so each finds its characters in place. */
+const applyEdits = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): void => {
+    for (const edit of edits.toReversed()) {
+        applyEdit(buffer, edit);
+    }
+};
+
+/** The range of the text each of `changes`, in the order they appear in a text, writes once they are all made. */
+const writtenRanges = (changes: readonly TextChange[]): CharRange[] => {
+    let shift = 0;
+
+    return changes.map(({ start, end, length }) => {
+        const range = { start: start + shift, end: start + shift + length };
+        shift += length - end + start;
+
+        return range;
+    });
 };
 
 /**
@@ -611,51 +793,34 @@ const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: Co
  * already holds the runs, such as the text the user typed, nothing is written. Returns the ranges of the text written.
  */
 const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): CharRange[] => {
-    const edits: ContentEdit[] = [];
-    const written: CharRange[] = [];
     let start = 0;
-
-    for (const run of runs) {
+    const edits = runs.flatMap((run) => {
         const end = run.anchor === null ? buffer.getCharCount() : buffer.getIterAtChildAnchor(run.anchor).getOffset();
-        const edit = diffContent(buffer, start, end, run);
-
-        if (edit !== null) {
-            edits.push(edit);
-            written.push({ start: run.start + edit.start - start, end: run.end - end + edit.end });
-        }
-
+        const runEdits = diffContent(buffer, start, end, run);
         start = end + 1;
-    }
+
+        return runEdits;
+    });
 
     if (edits.length > 0) {
         buffer.beginIrreversibleAction();
-
-        for (const edit of edits.reverse()) {
-            applyEdit(buffer, edit);
-        }
-
+        applyEdits(buffer, edits);
         buffer.endIrreversibleAction();
     }
 
-    return written;
+    return writtenRanges(edits);
 };
 
 /**
- * Writes `text` to `buffer`, changing only the characters that differ from what it holds, and returns that change, or
- * null when the buffer already holds `text`.
+ * Writes `text` to `buffer`, changing only the characters that differ from what it holds, and returns those changes in
+ * the order they appear in it: none when the buffer already holds `text`.
  */
-const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): TextChange | null => {
-    const edit = diffContent(buffer, 0, buffer.getCharCount(), { text, objects: new Map() });
-
-    if (edit !== null) {
-        applyEdit(buffer, edit);
-    }
-
+const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): TextChange[] => {
+    const edits = diffContent(buffer, 0, buffer.getCharCount(), { text, objects: new Map() });
+    applyEdits(buffer, edits);
     holdText(buffer, text);
 
-    return edit === null
-        ? null
-        : { start: edit.start, end: edit.end, length: charLength(text.slice(edit.from, edit.to)) };
+    return edits;
 };
 
 const attachAnchoredWidget = (view: Gtk.TextView | null, node: ElementNode): void => {
