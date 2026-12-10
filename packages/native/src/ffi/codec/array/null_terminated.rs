@@ -1,20 +1,23 @@
-use std::ffi::{CStr, c_char};
+use std::ffi::c_char;
 
 use super::super::prelude::*;
 use super::container::{ArrayContainer, ArrayRead, BufferViewSupport};
 use super::item::ItemCodec;
-use super::{ArrayCodec, ArrayKindEncoder, build_js_array, dup_bytes_to_glib, transfer_items};
+use super::{
+    ArrayCodec, ArrayItems, ArrayKindEncoder, ByteStrings, build_js_array, transfer_items,
+};
 use crate::ffi::codec::Codec;
 use crate::ffi::{StashData, StashStorage};
 
-fn byte_ptrs_to_unknowns<'e>(env: &'e Env, items: &[*const c_char]) -> anyhow::Result<Unknown<'e>> {
+fn byte_ptrs_to_unknowns<'e>(
+    env: &'e Env,
+    item_codec: &Codec,
+    items: &[*mut c_void],
+) -> anyhow::Result<Unknown<'e>> {
     let unknowns = items
         .iter()
-        .map(|&item| {
-            let source = unsafe { CStr::from_ptr(item) }.to_bytes();
-            let bytes = unsafe { value::js_byte_array(env, source.as_ptr(), source.len()) };
-            Ok(bytes?)
-        })
+        // SAFETY: each item is a string the array holds before its terminator.
+        .map(|&item| unsafe { item_codec.read(env, ReadCtx::value(item, "array element")) })
         .collect::<anyhow::Result<Vec<_>>>()?;
     build_js_array(env, unknowns)
 }
@@ -55,9 +58,9 @@ impl ArrayContainer for NullTerminatedArrayCodec {
         &self,
         codec: &ArrayCodec,
         env: Env,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
-        codec.encode_zero_terminated_items(env, &NullTerminatedArrayEncoder, array)
+        codec.encode_zero_terminated_items(env, &NullTerminatedArrayEncoder, items)
     }
 
     fn buffer_view_support(&self) -> BufferViewSupport {
@@ -74,43 +77,37 @@ pub(super) struct NullTerminatedArrayEncoder;
 impl ArrayKindEncoder for NullTerminatedArrayEncoder {
     fn encode_byte_strings(
         &self,
-        array: &[Unknown<'_>],
+        strings: ByteStrings,
         dup_items: bool,
         ownership: Ownership,
     ) -> anyhow::Result<ffi::Stash> {
         match (ownership, dup_items) {
             (Ownership::Borrowed, false) => {
-                let strings = ArrayCodec::extract_byte_strings(array)?;
-                let mut ptrs: Vec<*mut c_void> = strings
-                    .iter()
-                    .map(|string| string.as_ptr() as *mut c_void)
-                    .collect();
+                let (bytes, mut ptrs) = strings.into_parts();
                 ptrs.push(std::ptr::null_mut());
                 let ptr = ptrs.as_mut_ptr().cast::<c_void>();
                 Ok(ffi::Stash::Storage(StashStorage::new(
                     ptr,
-                    StashData::StringArray(strings, ptrs),
+                    StashData::StringArray(bytes, ptrs),
                 )))
             }
             (Ownership::Full, true) => {
-                let mut ptrs = dup_bytes_to_glib(array)?;
+                let mut ptrs = strings.dup_to_glib();
                 ptrs.push(std::ptr::null_mut());
                 let container = leak_container_to_callee(&ptrs);
                 Ok(full_transfer_stash(container, ffi::ReleaseKind::StrFreeV))
             }
             (Ownership::Full, false) => {
-                let cstrings = ArrayCodec::extract_byte_strings(array)?;
-                let mut ptrs: Vec<*mut c_void> =
-                    cstrings.iter().map(|s| s.as_ptr() as *mut c_void).collect();
+                let (bytes, mut ptrs) = strings.into_parts();
                 ptrs.push(std::ptr::null_mut());
                 let container = leak_container_to_callee(&ptrs);
                 Ok(ffi::Stash::Storage(
-                    StashStorage::new(container, StashData::StringArray(cstrings, Vec::new()))
+                    StashStorage::new(container, StashData::StringArray(bytes, Vec::new()))
                         .with_pending_transfer(container, ffi::ReleaseKind::GFree),
                 ))
             }
             (Ownership::Borrowed, true) => {
-                let mut ptrs = dup_bytes_to_glib(array)?;
+                let mut ptrs = strings.dup_to_glib();
                 ptrs.push(std::ptr::null_mut());
                 let ptr = ptrs.as_mut_ptr().cast::<c_void>();
                 Ok(ffi::Stash::Storage(
@@ -265,7 +262,7 @@ impl ArrayCodec {
             )
         });
         let length = unsafe { glib::ffi::g_strv_length(ptr.cast::<*mut c_char>()) } as usize;
-        let items = unsafe { std::slice::from_raw_parts(ptr.cast::<*const c_char>(), length) };
-        byte_ptrs_to_unknowns(env, items)
+        let items = unsafe { std::slice::from_raw_parts(ptr.cast::<*mut c_void>(), length) };
+        byte_ptrs_to_unknowns(env, &self.item_codec, items)
     }
 }

@@ -1,8 +1,6 @@
-use std::ffi::CString;
-
 use super::super::prelude::*;
 use super::container::{ArrayContainer, ArrayRead};
-use super::{ArrayCodec, ArrayKindEncoder, dup_bytes_to_glib, transfer_items};
+use super::{ArrayCodec, ArrayItems, ArrayKindEncoder, ByteStrings, transfer_items};
 use crate::ffi::codec::Codec;
 use crate::ffi::{StashData, StashStorage};
 
@@ -47,9 +45,9 @@ impl ArrayContainer for ListArrayCodec {
         &self,
         codec: &ArrayCodec,
         env: Env,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
-        codec.encode_items(env, &ListEncoder(self.ops), array)
+        codec.encode_items(env, &ListEncoder(self.ops), items)
     }
 
     fn decode<'e>(
@@ -77,16 +75,11 @@ impl ArrayContainer for ListArrayCodec {
     }
 }
 
-fn string_list_parts(
-    array: &[Unknown<'_>],
-    dup_items: bool,
-) -> anyhow::Result<(Vec<CString>, Vec<*mut c_void>)> {
+fn string_list_parts(strings: ByteStrings, dup_items: bool) -> (Vec<u8>, Vec<*mut c_void>) {
     if dup_items {
-        Ok((Vec::new(), dup_bytes_to_glib(array)?))
+        (Vec::new(), strings.dup_to_glib())
     } else {
-        let cstrings = ArrayCodec::extract_byte_strings(array)?;
-        let ptrs = cstrings.iter().map(|s| s.as_ptr() as *mut c_void).collect();
-        Ok((cstrings, ptrs))
+        strings.into_parts()
     }
 }
 
@@ -116,12 +109,12 @@ impl ListEncoder {
 impl ArrayKindEncoder for ListEncoder {
     fn encode_byte_strings(
         &self,
-        array: &[Unknown<'_>],
+        strings: ByteStrings,
         dup_items: bool,
         ownership: Ownership,
     ) -> anyhow::Result<ffi::Stash> {
         let should_free = ownership.is_borrowed();
-        let (strings, ptrs) = string_list_parts(array, dup_items)?;
+        let (strings, ptrs) = string_list_parts(strings, dup_items);
         let list = ffi::build_list(self.0, &ptrs);
         let acquired: Vec<ffi::PendingTransfer> = if !should_free && dup_items {
             ptrs.iter()

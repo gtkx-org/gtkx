@@ -1,5 +1,5 @@
 import { alloc, type Descriptor as NativeDescriptor, type Ref } from "./native.js";
-import { isArrayBuffer, isUint8Array } from "node:util/types";
+import { isUint8Array } from "node:util/types";
 import type { Descriptor } from "./descriptor-types.js";
 import { scalarStorageSize } from "./output-storage.js";
 
@@ -19,8 +19,8 @@ const fixedBuffer = (value: unknown, length: number): Uint8Array => {
     if (value == null) {
         return buffer;
     }
-    if (!isUint8Array(value) || !isArrayBuffer(value.buffer)) {
-        throw new TypeError("Expected a Uint8Array with an ArrayBuffer backing store");
+    if (!isUint8Array(value)) {
+        throw new TypeError("Expected a Uint8Array");
     }
     buffer.set(value.subarray(0, length - 1));
 

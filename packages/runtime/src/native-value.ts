@@ -63,7 +63,12 @@ function mapCollection(
 }
 
 function collectionFromNative(descriptor: ArrayDescriptor, value: unknown): unknown {
-    return value === null ? null : mapCollection(descriptor, value, fromNative);
+    const item = descriptor.itemDescriptor;
+    if (value === null || (item.kind !== "callback" && !isMarshalledDescriptor(item))) {
+        return value;
+    }
+
+    return mapCollection(descriptor, value, fromNative);
 }
 
 function boxedFromNative(descriptor: Descriptor, value: unknown): unknown {

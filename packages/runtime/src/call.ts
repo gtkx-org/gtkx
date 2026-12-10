@@ -3,6 +3,7 @@ import type { Descriptor } from "./descriptor-types.js";
 
 import { foldedInputLengthIndices } from "./folded-lengths.js";
 import { compileDescriptors, type DescriptorPlans } from "./scalar-plan.js";
+import { withTextScope } from "./text.js";
 
 type CallPlan = DescriptorPlans & {
     completionIndex: number | undefined;
@@ -56,10 +57,7 @@ const createCall = (
         }
     };
 
-    return (values) => {
-        if (values.length !== args.length) {
-            throw new TypeError("Argument count does not match the bound signature");
-        }
+    const invoke = (values: unknown[]): unknown => {
         const normalized = hasReferences
             ? (index: number) => encode(values, index)
             : values.map((_, index) => encode(values, index));
@@ -77,6 +75,14 @@ const createCall = (
         }
 
         return returned;
+    };
+
+    return (values) => {
+        if (values.length !== args.length) {
+            throw new TypeError("Argument count does not match the bound signature");
+        }
+
+        return withTextScope(() => invoke(values));
     };
 };
 

@@ -1,13 +1,11 @@
-use std::ffi::CString;
-
 use anyhow::bail;
 pub use container::{ArrayBounds, ArrayKind, ElementOwnership};
 use container::{ArrayContainer, ArrayContainerCodec, ArrayRead, ViewEncoding};
 pub(crate) use count::{ArrayCount, CountedArray};
 use item::ItemCodec;
 use null_terminated::terminated_ptrs;
+use strings::ByteStrings;
 
-use super::bytes::bytes_to_glib_full;
 use super::prelude::*;
 use crate::ffi::codec::{Codec, FloatCodec};
 use crate::value::TypedView;
@@ -23,6 +21,7 @@ mod list;
 mod null_terminated;
 mod ptr_array;
 mod sized;
+mod strings;
 
 #[derive(Debug, Clone)]
 pub struct ArrayCodec {
@@ -372,10 +371,27 @@ pub(super) fn read_bytes_item(value: Unknown<'_>) -> anyhow::Result<Vec<u8>> {
     super::bytes::read_bytes(value)?.ok_or_else(|| anyhow::anyhow!("Expected Uint8Array"))
 }
 
+/// The elements of an array argument as read from JavaScript.
+enum ArrayItems<'a, 'v> {
+    Values(&'a [Unknown<'v>]),
+    /// Strings the runtime packed into one `Uint8Array`.
+    Strings(ByteStrings),
+}
+
+impl ArrayItems<'_, '_> {
+    fn len(&self) -> usize {
+        match self {
+            Self::Values(values) => values.len(),
+            Self::Strings(strings) => strings.len(),
+        }
+    }
+}
+
 impl ArrayCodec {
     /// Encodes `value` for a call that may lend it a view's own memory, and returns with it the
     /// number of elements the encoding holds: the elements read from a JavaScript array, the
-    /// elements of a typed array as its own memory holds them, or none for `null`.
+    /// strings a string array packs into one `Uint8Array`, the elements of another typed array as
+    /// its own memory holds them, or none for `null`.
     pub(crate) fn encode_counted(
         &self,
         env: Env,
@@ -410,9 +426,20 @@ impl ArrayCodec {
                     .ok_or_else(|| anyhow::anyhow!("array element {i} is missing"))?;
                 items.push(item);
             }
-            return Ok((self.container.encode(self, env, &items)?, items.len()));
+            let stash = self
+                .container
+                .encode(self, env, ArrayItems::Values(&items))?;
+            return Ok((stash, items.len()));
         }
         if let Some(view) = TypedView::from_unknown(&env, value)? {
+            if matches!(*self.item_codec, Codec::Bytes(_)) {
+                let strings = ByteStrings::unpack(&view)?;
+                let count = strings.len();
+                let stash = self
+                    .container
+                    .encode(self, env, ArrayItems::Strings(strings))?;
+                return Ok((stash, count));
+            }
             let stash = self.container.encode_buffer_view(self, &view, encoding)?;
             return Ok((stash, view.length()));
         }
@@ -501,27 +528,10 @@ impl PtrWriter for ArrayCodec {
     }
 }
 
-pub(super) fn dup_bytes_to_glib(array: &[Unknown<'_>]) -> anyhow::Result<Vec<*mut c_void>> {
-    let mut ptrs: Vec<*mut c_void> = Vec::with_capacity(array.len());
-    for &v in array {
-        let duplicated = read_bytes_item(v).and_then(|s| bytes_to_glib_full(&s));
-        match duplicated {
-            Ok(ptr) => ptrs.push(ptr.cast::<c_void>()),
-            Err(err) => {
-                for ptr in ptrs {
-                    unsafe { glib::ffi::g_free(ptr) };
-                }
-                return Err(err);
-            }
-        }
-    }
-    Ok(ptrs)
-}
-
 trait ArrayKindEncoder {
     fn encode_byte_strings(
         &self,
-        array: &[Unknown<'_>],
+        strings: ByteStrings,
         dup_items: bool,
         ownership: Ownership,
     ) -> anyhow::Result<ffi::Stash>;
@@ -591,11 +601,9 @@ impl ArrayCodec {
             .collect()
     }
 
-    fn extract_byte_strings(array: &[Unknown<'_>]) -> anyhow::Result<Vec<CString>> {
-        array
-            .iter()
-            .map(|&v| Ok(CString::new(read_bytes_item(v)?)?))
-            .collect()
+    /// Whether the callee takes each string of a string array, so that it needs a copy to free.
+    fn dups_strings(&self) -> bool {
+        matches!(&*self.item_codec, Codec::Bytes(item) if item.ownership.is_full())
     }
 
     fn extract_handles(&self, array: &[Unknown<'_>]) -> anyhow::Result<Vec<crate::handle::Handle>> {
@@ -718,18 +726,18 @@ impl ArrayCodec {
         &self,
         env: Env,
         encoder: &dyn ArrayKindEncoder,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
-        self.encode_items_with_terminator(env, encoder, array, self.zero_terminated)
+        self.encode_items_with_terminator(env, encoder, items, self.zero_terminated)
     }
 
     fn encode_zero_terminated_items(
         &self,
         env: Env,
         encoder: &dyn ArrayKindEncoder,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
-        self.encode_items_with_terminator(env, encoder, array, true)
+        self.encode_items_with_terminator(env, encoder, items, true)
     }
 
     fn extract_terminated_numbers(
@@ -774,9 +782,15 @@ impl ArrayCodec {
         &self,
         env: Env,
         encoder: &dyn ArrayKindEncoder,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
         zero_terminated: bool,
     ) -> anyhow::Result<ffi::Stash> {
+        let array = match items {
+            ArrayItems::Strings(strings) => {
+                return encoder.encode_byte_strings(strings, self.dups_strings(), self.ownership);
+            }
+            ArrayItems::Values(array) => array,
+        };
         let terminate_inline = zero_terminated;
         let zero_terminated =
             zero_terminated || (array.is_empty() && self.container.is_length_bounded());
@@ -813,11 +827,11 @@ impl ArrayCodec {
             ItemCodec::Float(kind) => self.finish_scalar_storage(kind.checked_to_stash_storage(
                 &Self::extract_terminated_numbers(array, zero_terminated)?,
             )?),
-            ItemCodec::Bytes => {
-                let dup_items =
-                    matches!(&*self.item_codec, Codec::Bytes(s) if s.ownership.is_full());
-                encoder.encode_byte_strings(array, dup_items, self.ownership)
-            }
+            ItemCodec::Bytes => encoder.encode_byte_strings(
+                ByteStrings::from_items(array)?,
+                self.dups_strings(),
+                self.ownership,
+            ),
             ItemCodec::Pointer => {
                 if matches!(&*self.item_codec, Codec::Array(_) | Codec::Buffer(_)) {
                     return self.encode_pointer_items(env, encoder, array, zero_terminated);

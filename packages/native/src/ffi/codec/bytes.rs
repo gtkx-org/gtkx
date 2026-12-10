@@ -6,11 +6,15 @@ use napi_derive::napi;
 use super::prelude::*;
 use crate::ffi::codec::ArgumentRangeError;
 
+/// Copies `bytes` into a string that `g_free` releases, refusing bytes that hold a NUL.
 pub fn bytes_to_glib_full(bytes: &[u8]) -> anyhow::Result<*mut c_char> {
-    let bytes = CString::new(bytes)?;
-    Ok(unsafe { glib::ffi::g_strdup(bytes.as_ptr()) })
+    anyhow::ensure!(!bytes.contains(&0), "A string holds a NUL byte");
+    // SAFETY: `bytes` holds `bytes.len()` readable bytes.
+    Ok(unsafe { glib::ffi::g_strndup(bytes.as_ptr().cast(), bytes.len()) })
 }
 
+/// Copies the bytes of the `Uint8Array` in `value`, or returns `None` for `null`. Callers check
+/// and use the copy only.
 pub fn read_bytes(value: Unknown<'_>) -> anyhow::Result<Option<Vec<u8>>> {
     if matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) {
         return Ok(None);
@@ -175,9 +179,21 @@ pub struct BytesCodec {
     /// The arguments that hold the length of this string, which a call checks against it and a
     /// callback reads it to.
     pub lengths: Rc<[StringLength]>,
+    /// Whether the runtime decodes the bytes as text, so that they reach it through the text buffer.
+    pub is_text: bool,
 }
 
 impl BytesCodec {
+    /// Hands `bytes` to JavaScript, through the text buffer when they are text.
+    pub(crate) fn to_js<'e>(&self, env: &'e Env, bytes: &[u8]) -> Result<Unknown<'e>> {
+        if self.is_text {
+            value::text::to_js(env, bytes)
+        } else {
+            // SAFETY: `bytes` is a slice, so its pointer reaches `bytes.len()` readable bytes.
+            unsafe { value::js_byte_array(env, bytes.as_ptr(), bytes.len()) }
+        }
+    }
+
     /// The bytes of a string this codec encoded into `stash`, without its terminator.
     pub(crate) fn encoded_text(stash: &ffi::Stash) -> anyhow::Result<&[u8]> {
         let ptr = stash.as_ptr("string")?;
@@ -198,7 +214,10 @@ impl BytesCodec {
     ) -> anyhow::Result<Unknown<'e>> {
         self.decode_call_non_null(env, stash, "string", |str_ptr| {
             let text = str_ptr.cast::<u8>().cast_const();
-            let bytes = unsafe { value::js_byte_array(env, text, measure(text)?) };
+            let length = measure(text)?;
+            // SAFETY: `measure` reaches no further than the string's terminator or the length C
+            // passed it with.
+            let bytes = self.to_js(env, unsafe { std::slice::from_raw_parts(text, length) });
             if self.ownership.is_full() {
                 unsafe { glib::ffi::g_free(str_ptr) };
             }
@@ -262,7 +281,7 @@ impl Decoder for BytesCodec {
 
     read_value_non_null!(|self, env, ptr, transfer| {
         let source = unsafe { CStr::from_ptr(ptr.cast::<c_char>()) }.to_bytes();
-        let bytes = unsafe { value::js_byte_array(env, source.as_ptr(), source.len()) };
+        let bytes = self.to_js(env, source);
         if transfer.is_full() {
             unsafe { glib::ffi::g_free(ptr) };
         }

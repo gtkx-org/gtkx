@@ -1,7 +1,7 @@
 use super::super::prelude::*;
 use super::container::{ArrayContainer, ArrayRead, ElementOwnership};
 use super::item::ItemCodec;
-use super::{ArrayCodec, ArrayKindEncoder, dup_bytes_to_glib, transfer_items};
+use super::{ArrayCodec, ArrayItems, ArrayKindEncoder, ByteStrings, transfer_items};
 use crate::ffi::codec::Codec;
 use crate::ffi::{StashData, StashStorage};
 
@@ -27,7 +27,7 @@ impl ArrayContainer for GPtrArrayCodec {
         &self,
         codec: &ArrayCodec,
         env: Env,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
         // Every slot of a GPtrArray holds one pointer, so an element the encoder would lay out
         // contiguously instead has no representation here.
@@ -45,7 +45,7 @@ impl ArrayContainer for GPtrArrayCodec {
             element_free: codec.container_destroy(false)?,
             owns_elements: codec.element_ownership == ElementOwnership::Container,
         };
-        codec.encode_items(env, &encoder, array)
+        codec.encode_items(env, &encoder, items)
     }
 
     fn decode<'e>(
@@ -125,11 +125,11 @@ impl GPtrArrayEncoder {
 impl ArrayKindEncoder for GPtrArrayEncoder {
     fn encode_byte_strings(
         &self,
-        array: &[Unknown<'_>],
+        strings: ByteStrings,
         dup_items: bool,
         ownership: Ownership,
     ) -> anyhow::Result<ffi::Stash> {
-        let dups = dup_bytes_to_glib(array)?;
+        let dups = strings.dup_to_glib();
 
         // The callee frees the duplicates itself only when it takes both the container and its
         // elements. Everywhere else they stay this side's allocations, and the array's own free

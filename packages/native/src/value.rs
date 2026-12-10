@@ -10,6 +10,7 @@ pub(crate) mod roots;
 mod view;
 
 pub mod pending_wrapper;
+pub mod text;
 pub mod wrapper;
 
 pub use closure::ClosureHandle;

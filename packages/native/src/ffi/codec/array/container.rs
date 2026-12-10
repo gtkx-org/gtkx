@@ -4,7 +4,6 @@ use napi_derive::napi;
 
 use super::super::object::g_object_unref_wrapper;
 use super::super::prelude::*;
-use super::ArrayCodec;
 use super::byte_array::GByteArrayCodec;
 use super::cursor::CursorArrayCodec;
 use super::fixed::FixedArrayCodec;
@@ -13,6 +12,7 @@ use super::list::ListArrayCodec;
 use super::null_terminated::{NullTerminatedArrayCodec, NullTerminatedArrayEncoder};
 use super::ptr_array::GPtrArrayCodec;
 use super::sized::SizedArrayCodec;
+use super::{ArrayCodec, ArrayItems};
 use crate::ffi::codec::Codec;
 use crate::value::TypedView;
 
@@ -76,9 +76,9 @@ pub(super) trait ArrayContainer {
         &self,
         codec: &ArrayCodec,
         env: Env,
-        array: &[Unknown<'_>],
+        items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
-        codec.encode_items(env, &NullTerminatedArrayEncoder, array)
+        codec.encode_items(env, &NullTerminatedArrayEncoder, items)
     }
 
     fn decode<'e>(

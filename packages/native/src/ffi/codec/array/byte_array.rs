@@ -2,8 +2,8 @@ use anyhow::bail;
 use glib::translate::{IntoGlibPtr, ToGlibPtr};
 
 use super::super::prelude::*;
-use super::ArrayCodec;
 use super::container::{ArrayContainer, ArrayRead, BufferViewSupport, ViewEncoding};
+use super::{ArrayCodec, ArrayItems};
 use crate::ffi::{StashData, StashStorage};
 use crate::value::TypedView;
 
@@ -15,7 +15,7 @@ impl ArrayContainer for GByteArrayCodec {
         &self,
         _codec: &ArrayCodec,
         _env: Env,
-        _array: &[Unknown<'_>],
+        _items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
         bail!("Expected a byte view for GByteArray")
     }

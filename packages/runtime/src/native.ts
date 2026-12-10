@@ -33,10 +33,11 @@ if (Reflect.has(globalThis, EVALUATED_KEY)) {
     throw new Error(duplicateMessage(Reflect.get(globalThis, EVALUATED_KEY), loaded));
 }
 
-init(DISPATCH_BUDGET_MS);
+const textBuffer: Uint8Array<SharedArrayBuffer> = init(DISPATCH_BUDGET_MS);
 Reflect.set(globalThis, EVALUATED_KEY, loaded);
 
 export * from "@gtkx/native";
+export { textBuffer };
 export {
     bind,
     bindFunctionPointer,

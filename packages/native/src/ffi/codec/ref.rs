@@ -425,15 +425,14 @@ impl RefCodec {
 
         if let StashData::Buffer(buffer) = storage.data() {
             let source = CStr::from_bytes_until_nul(buffer)?.to_bytes();
-            let bytes = unsafe { value::js_byte_array(env, source.as_ptr(), source.len()) };
-            Ok(bytes?)
+            Ok(bytes_codec.to_js(env, source)?)
         } else {
             let str_ptr = unsafe { *(storage.ptr() as *const *const c_char) };
             if str_ptr.is_null() {
                 return Ok(value::js_null(env)?);
             }
             let source = unsafe { CStr::from_ptr(str_ptr) }.to_bytes();
-            let bytes = unsafe { value::js_byte_array(env, source.as_ptr(), source.len()) };
+            let bytes = bytes_codec.to_js(env, source);
 
             if bytes_codec.ownership.is_full() {
                 unsafe { glib::ffi::g_free(str_ptr as *mut c_void) };
