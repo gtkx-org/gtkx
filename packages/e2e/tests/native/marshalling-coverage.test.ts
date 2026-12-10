@@ -2,6 +2,7 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { callParent, registerClass } from "@gtkx/runtime";
+import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("static constructor slots preserve their first out argument", () => {
@@ -114,6 +115,22 @@ test("each structured union record preserves its tagged inline and pointer field
     pointer.parent = new GIMarshallingTests.PointerStruct({ long: 12n });
     expect(pointer.type).toBe(type.POINTER_STRUCT);
     expect(pointer.parent.long).toBe(12n);
+    const boxed = wrapHandle(
+        getHandle(GIMarshallingTests.StructuredUnion.new(type.BOXED_STRUCT)),
+        GIMarshallingTests.StructuredUnionBoxedStruct,
+    );
+    boxed.type = type.BOXED_STRUCT;
+    expect(boxed.type).toBe(type.BOXED_STRUCT);
+    expect([boxed.parent.long, boxed.parent.string]).toEqual([42n, "hello"]);
+    boxed.parent.inv();
+    const boxedPointer = wrapHandle(
+        getHandle(GIMarshallingTests.StructuredUnion.new(type.NONE)),
+        GIMarshallingTests.StructuredUnionBoxedStructPtr,
+    );
+    boxedPointer.type = type.BOXED_STRUCT_PTR;
+    boxedPointer.parent = new GIMarshallingTests.BoxedStruct({ long: 18n });
+    expect(boxedPointer.type).toBe(type.BOXED_STRUCT_PTR);
+    expect(boxedPointer.parent.long).toBe(18n);
     const union = new GIMarshallingTests.StructuredUnionUnionStruct({});
     union.type = type.SINGLE_UNION;
     union.union = new GIMarshallingTests.Union({ long: -5n });

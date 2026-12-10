@@ -5,6 +5,27 @@ import { getClassType } from "@gtkx/runtime";
 import { alloc, getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
+test("scanner record fields read and write caller-allocated memory", () => {
+    const fields = wrapHandle(alloc(32), Regress.AnnotationFields);
+    fields.field1 = -42;
+    fields.field4 = 2 ** 32 - 1;
+    expect([fields.field1, fields.len, fields.field4]).toEqual([-42, 0n, 2 ** 32 - 1]);
+    const anonymous = wrapHandle(alloc(4), Regress.AnAnonymousUnion);
+    anonymous.x = 123;
+    expect(anonymous.x).toBe(123);
+    const nested = wrapHandle(alloc(4), Regress.AnonymousUnionAndStruct);
+    nested.x = -123;
+    expect(nested.x).toBe(-123);
+    const privateFields = wrapHandle(alloc(12), Regress.TestPrivateStruct);
+    privateFields.thisIsPublicBefore = 11;
+    privateFields.thisIsPublicAfter = 22;
+    expect([privateFields.thisIsPublicBefore, privateFields.thisIsPublicAfter]).toEqual([11, 22]);
+    const schema = wrapHandle(alloc(528), Regress.LikeGnomeKeyringPasswordSchema);
+    schema.dummy = 42;
+    schema.dummy2 = 2.5;
+    expect([schema.dummy, schema.dummy2]).toEqual([42, 2.5]);
+});
+
 test("boxed rectangles and plain rectangles preserve their native no-op method behavior", () => {
     const boxed = new Regress.FooBRect({ x: 1, y: 2 });
     const other = Regress.FooBRect.new(3, 4);
@@ -84,6 +105,12 @@ test("foreign records copy their scalar field", () => {
 });
 
 test("fixed character arrays maintain their bounds and null termination", () => {
+    const array = wrapHandle(alloc(88), Regress.FooThingWithArray);
+    array.x = 1;
+    array.y = 2;
+    array.lines = Int8Array.from({ length: 80 }, (_, index) => index);
+    expect([array.x, array.y]).toEqual([1, 2]);
+    expect(array.lines).toEqual(Array.from({ length: 80 }, (_, index) => index));
     const item = new Regress.LikeXklConfigItem({});
     item.setName("native");
     expect(Buffer.from(item.name).subarray(0, 7).toString()).toBe("native\0");
@@ -109,6 +136,24 @@ test("reference count typedefs preserve scalar field access", () => {
 });
 
 test("pointer record fields retain their native wrappers", () => {
+    const c = wrapHandle(alloc(16), Regress.TestStructC);
+    const object = new GObject.Object({});
+    c.anotherInt = 42;
+    c.obj = object;
+    expect(c.anotherInt).toBe(42);
+    expect(c.obj).toBe(object);
+    const d = wrapHandle(alloc(40), Regress.TestStructD);
+    const testObject = new Regress.TestObj({});
+    d.field = testObject;
+    expect(d.field).toBe(testObject);
+    expect(d.array1).toEqual([]);
+    const e = wrapHandle(alloc(24), Regress.TestStructE);
+    e.someType = GObject.Object;
+    expect(e.someType).toBe(getClassType(GObject.Object));
+    const f = wrapHandle(alloc(64), Regress.TestStructF);
+    f.refCount = 3;
+    f.data7 = 255;
+    expect([f.refCount, f.data7]).toEqual([3, 255]);
     const foo = wrapHandle(alloc(16), Regress.FooStruct);
     const privateRecord = wrapHandle(alloc(1), Regress.FooStructPrivate);
     foo.priv = privateRecord;
@@ -117,7 +162,27 @@ test("pointer record fields retain their native wrappers", () => {
     expect(foo.priv).toBeInstanceOf(Regress.FooStructPrivate);
 });
 
-test("class and interface records come from registered native types", () => {
+test("anonymous union numeric variants share their native representation", () => {
+    const value = wrapHandle(alloc(8), Regress.TestStructE__some_union__union);
+    value.vInt = -1;
+    expect(value.vInt).toBe(-1);
+    value.vUint = 2 ** 32 - 1;
+    expect(value.vUint).toBe(2 ** 32 - 1);
+    value.vLong = -42n;
+    expect(value.vLong).toBe(-42n);
+    value.vUlong = 42n;
+    expect(value.vUlong).toBe(42n);
+    value.vInt64 = -(2n ** 63n);
+    expect(value.vInt64).toBe(-(2n ** 63n));
+    value.vUint64 = 2n ** 64n - 1n;
+    expect(value.vUint64).toBe(2n ** 64n - 1n);
+    value.vFloat = 1.5;
+    expect(value.vFloat).toBe(1.5);
+    value.vDouble = 2.5;
+    expect(value.vDouble).toBe(2.5);
+});
+
+test("class records come from registered native types", () => {
     const objectClass = wrapHandle(getHandle(GObject.ObjectClass.peek(Regress.TestObj)), Regress.TestObjClass);
     expect(objectClass.testSignal).toBe(GObject.signalLookup("test", Regress.TestObj));
     expect(objectClass.testSignalWithStaticScopeArg).toBe(

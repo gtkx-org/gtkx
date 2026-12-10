@@ -1371,6 +1371,8 @@ describe("generated bindings", () => {
             void GLib.errorDomainRegisterStatic;
             // @ts-expect-error the source keeps the string
             void source.setStaticName;
+            // @ts-expect-error the iterator keeps the strings
+            void GLib.UriParamsIter.prototype.init;
             // @ts-expect-error the task keeps the string
             void task.setStaticName;
             // @ts-expect-error the value keeps the string
@@ -1429,6 +1431,7 @@ describe("generated bindings", () => {
                     "internStaticString" in GLib,
                     "errorDomainRegisterStatic" in GLib,
                     "setStaticName" in source,
+                    "init" in GLib.UriParamsIter.prototype,
                     "setStaticName" in task,
                     "setStaticString" in value,
                     "setInternedString" in value,
@@ -1562,6 +1565,8 @@ describe("generated bindings", () => {
             void GLib.variantTypeStringScan;
             // @ts-expect-error C writes a pointer into the copy of a string
             void GLib.variantParse;
+            // @ts-expect-error C writes a pointer into the copy of a string
+            void GLib.Completion.prototype.completeUtf8;
             // @ts-expect-error the text is parsed whole
             void GLib.Variant.parse(null, "1", null, null);
             const layout = Pango.Layout.new(PangoCairo.FontMap.getDefault().createContext());
@@ -1597,6 +1602,7 @@ describe("generated bindings", () => {
                     "stringScan" in GLib.VariantType,
                     "variantTypeStringScan" in GLib,
                     "variantParse" in GLib,
+                    "completeUtf8" in GLib.Completion.prototype,
                 ].filter(Boolean).length,
                 wordStarts: [wordStarts(layout.getLogAttrs()), wordStarts(layout.getLogAttrsReadonly())],
                 parsed: [parses("[1, 2]"), parses("1 2"), GLib.Variant.parse(new GLib.VariantType("ay"), "[3]").print(true)],
@@ -1954,10 +1960,7 @@ describe("generated bindings", () => {
         const field = (name: string, type: string, cType: string) =>
             `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
         const record = (name: string, cType: string, ...fields: string[]) =>
-            `<record name="${name}" c:type="${cType}">${fields.join("")}</record>
-             <function name="${name.toLowerCase()}" c:identifier="g_get_prgname">
-               <return-value transfer-ownership="none"><type name="${name}" c:type="${cType}*"/></return-value>
-             </function>`;
+            `<record name="${name}" c:type="${cType}">${fields.join("")}</record>`;
         writeFileSync(
             join(directory.path, "Fields-1.0.gir"),
             `<?xml version="1.0"?>
@@ -2016,12 +2019,14 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
         const declarations = `import type * as Gio from "@gtkx/gi/gio";
+            import type * as GLib from "@gtkx/gi/glib";
             import type * as GObject from "@gtkx/gi/gobject";
             export const read = (
                 input: Gio.InputMessage,
                 output: Gio.OutputMessage,
                 infos: Gio.FileAttributeInfoList,
                 values: GObject.ValueArray,
+                log: GLib.TestLogMsg,
             ) => [
                 // @ts-expect-error the address of an address declared as one address
                 input.address,
@@ -2031,6 +2036,8 @@ describe("generated bindings", () => {
                 infos.infos,
                 // @ts-expect-error listed as not generated
                 values.values,
+                // @ts-expect-error an array of strings declared as one string
+                log.strings,
             ];`;
         expect(diagnostics(directory.path, declarations)).toEqual([]);
         const consumer = `import * as Gio from "@gtkx/gi/gio";
@@ -2125,12 +2132,15 @@ describe("generated bindings", () => {
             void GLTextureBuilder.prototype.setSync;
             // @ts-expect-error the task data is an address
             void Task.prototype.getTaskData;
+            // @ts-expect-error the comparator receives the addresses it compares
+            void GLib.Queue.prototype.sort;
             console.log(JSON.stringify({
                 malloc0: "malloc0" in GLib,
                 atomicIntSet: "atomicIntSet" in GLib,
                 signalHandlerFind: "signalHandlerFind" in GObject,
                 setSync: "setSync" in GLTextureBuilder.prototype,
                 getTaskData: "getTaskData" in Task.prototype,
+                sort: "sort" in GLib.Queue.prototype,
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -2145,6 +2155,7 @@ describe("generated bindings", () => {
             signalHandlerFind: false,
             setSync: false,
             getTaskData: false,
+            sort: false,
         });
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const result = reference.lookup("Gdk.GLTextureBuilder");
@@ -2153,7 +2164,7 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `setSync`");
     });
 
-    it("omits records no application can obtain and the calls that take them", async () => {
+    it("omits fieldless records and interface type structs no application can obtain, and calls taking them", async () => {
         using directory = createProject();
         const record = (name: string, members = "") =>
             `<record name="${name}" c:type="Shapes${name}">${members}</record>`;
@@ -2167,10 +2178,16 @@ describe("generated bindings", () => {
             `<?xml version="1.0"?>
              <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
                xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
-               <include name="GLib" version="2.0"/>
-               <namespace name="Shapes" version="1.0" shared-library="libglib-2.0.so.0"
+               <include name="GObject" version="2.0"/>
+               <namespace name="Shapes" version="1.0" shared-library="libgobject-2.0.so.0,libglib-2.0.so.0"
                  c:identifier-prefixes="Shapes" c:symbol-prefixes="shapes">
                  ${record("Kept")}
+                 ${record("Filled", '<field name="count"><type name="gint" c:type="int"/></field>')}
+                 <interface name="Plugin" c:type="GTypePlugin" glib:type-name="GTypePlugin"
+                   glib:get-type="g_type_plugin_get_type" glib:type-struct="PluginInterface"/>
+                 <record name="PluginInterface" c:type="GTypePluginClass" glib:is-gtype-struct-for="Plugin">
+                   <field name="base_iface"><type name="GObject.TypeInterface" c:type="GTypeInterface"/></field>
+                 </record>
                  ${record("Received")}
                  ${record("Optional")}
                  ${record("Hidden")}
@@ -2211,6 +2228,7 @@ describe("generated bindings", () => {
                    ${returnsNothing}${takes("options", "Optional", 'nullable="1" allow-none="1"')}
                  </function>
                  <function name="consume" c:identifier="g_free">${returnsNothing}${takes("hidden", "Hidden")}</function>
+                 <function name="fill" c:identifier="g_free">${returnsNothing}${takes("filled", "Filled")}</function>
                </namespace>
              </repository>`,
         );
@@ -2223,7 +2241,8 @@ describe("generated bindings", () => {
         expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             import * as Shapes from "@gtkx/gi/shapes";
-            export type Obtainable = [Shapes.Kept, Shapes.Received, Shapes.Optional];
+            export type Declared = [Shapes.Kept, Shapes.Received, Shapes.Optional, Shapes.Filled, GLib.Queue];
+            export const fill = (filled: Shapes.Filled): void => Shapes.fill(filled);
             export const each = (): void => Shapes.each((received: Shapes.Received) => void received);
             export const configure = (): void => Shapes.configure(null);
             // @ts-expect-error no application can obtain one
@@ -2234,11 +2253,14 @@ describe("generated bindings", () => {
             export type Timer = GLib.Timer;
             // @ts-expect-error no application can obtain one
             export type StringChunk = GLib.StringChunk;
+            // @ts-expect-error an interface's type struct only describes its virtual methods
+            export type PluginInterface = Shapes.PluginInterface;
             // @ts-expect-error no application can pass the record it takes
             void Shapes.consume;
             console.log(JSON.stringify([
-                ["Kept", "Received", "Optional", "Hidden", "Orphan", "consume"].map((name) => name in Shapes),
-                ["Timer", "StringChunk"].map((name) => name in GLib),
+                ["Kept", "Received", "Optional", "Filled", "fill", "Plugin"].map((name) => name in Shapes),
+                ["Hidden", "Orphan", "consume", "PluginInterface"].map((name) => name in Shapes),
+                ["Queue", "Timer", "StringChunk"].map((name) => name in GLib),
             ]));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -2248,8 +2270,9 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual([
-            [true, true, true, false, false, false],
-            [false, false],
+            [true, true, true, true, true, true],
+            [false, false, false, false],
+            [true, false, false],
         ]);
     });
 
@@ -3815,9 +3838,6 @@ describe("generated bindings", () => {
                  <record name="_Geo" c:type="_GCancellable">
                    <field name="parent" readable="0" private="1"><type name="GObject.Object" c:type="GObject"/></field>
                  </record>
-                 <function name="current" c:identifier="g_cancellable_get_current">
-                   <return-value transfer-ownership="none" nullable="1"><type name="_Geo" c:type="_GCancellable*"/></return-value>
-                 </function>
                </namespace>
              </repository>`,
         );

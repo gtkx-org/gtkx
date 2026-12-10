@@ -5,7 +5,7 @@ import type { GirClass } from "../gir/class.js";
 import type { GirFunction } from "../gir/function.js";
 import type { GirRecord } from "../gir/record.js";
 import { isEmittableAlias } from "../analysis/alias-admission.js";
-import { isObtainableRecord } from "../analysis/record-admission.js";
+import { isAdmittedRecord } from "../analysis/record-admission.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { isSupportedCallback } from "../analysis/callback-shape.js";
 import { computeGiFingerprint, type GiFingerprint, type GiInputs, isGiFingerprintFresh } from "../fingerprint.js";
@@ -329,7 +329,7 @@ const recordEntry = (library: Library, namespace: GirNamespace, record: GirRecor
     if (
         (record.isVtable && !hasClassStructMethods(record)) ||
         !isEmittableEntity(record) ||
-        !isObtainableRecord(library, record)
+        !isAdmittedRecord(library, record)
     ) {
         return undefined;
     }

@@ -4,7 +4,7 @@ import type { ModuleContext } from "../../writer/context.js";
 import { sharedLibraryOf } from "../../gir/namespace.js";
 import { tFn } from "../../analysis/descriptor.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
-import { takesUnobtainableRecord } from "../../analysis/record-admission.js";
+import { takesOmittedRecord } from "../../analysis/record-admission.js";
 import { inputParameters } from "../../analysis/param-structure.js";
 import { arrayLiteral, privateName, renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
@@ -88,7 +88,7 @@ const isBindableNamespaceFunction = (context: ModuleContext, fn: GirFunction): b
     !hasUnmarshalableParam(context, fn);
 
 const isEmittableNamespaceFunction = (context: ModuleContext, fn: GirFunction): boolean =>
-    isBindableNamespaceFunction(context, fn) && !takesUnobtainableRecord(context.library, fn);
+    isBindableNamespaceFunction(context, fn) && !takesOmittedRecord(context.library, fn);
 
 type EnumStaticFunction = {
     name: string;

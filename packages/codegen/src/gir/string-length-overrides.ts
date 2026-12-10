@@ -41,6 +41,7 @@ const PARAMETER_STRING_LENGTH_OVERRIDES: Map<string, StringLength> = new Map([
     ["g_pattern_spec_match:string_length", { string: "string" }],
     ["g_regex_escape_nul:length", { string: "string", wholeString: "negative" }],
     ["g_regex_escape_string:length", { string: "string", wholeString: "negative" }],
+    ["g_scanner_input_text:text_len", { string: "text" }],
     ["g_string_append_len:len", { string: "val", wholeString: "negative" }],
     ["g_string_insert_len:len", { string: "val", wholeString: "negative" }],
     ["g_string_new_len:len", { string: "init", wholeString: "negative" }],

@@ -21,13 +21,14 @@ import { isEmittableSignal } from "./signal-admission.js";
 /** One pass over the library, which binds only the calls whose record arguments are all `passable`. */
 type Reach = {
     library: Library;
+    interfaceStructs: ReadonlySet<GirRecord>;
     passable: ReadonlySet<GirRecord>;
     reached: Set<GirRecord>;
     pending: { context: ModuleContext; record: GirRecord }[];
     contexts: Map<GirNamespace, ModuleContext>;
 };
 
-const obtainableByLibrary: WeakMap<Library, ReadonlySet<GirRecord>> = new WeakMap();
+const admittedByLibrary: WeakMap<Library, ReadonlySet<GirRecord>> = new WeakMap();
 
 const holdsRecordOutside = (library: Library, ref: TypeId | undefined, records: ReadonlySet<GirRecord>): boolean => {
     const type = ref === undefined ? undefined : library.typeFor(ref);
@@ -186,6 +187,7 @@ const reachClass = (reach: Reach, context: ModuleContext, klass: GirClass): void
 };
 
 const isUsableRecord = (reach: Reach, context: ModuleContext, record: GirRecord): boolean =>
+    (record.fields.length > 0 && !reach.interfaceStructs.has(record)) ||
     record.glibGetType !== undefined ||
     externalPackageFor(context.namespace.name) !== undefined ||
     isConstructibleRecord(context, context.namespace.name, record) ||
@@ -209,8 +211,27 @@ const reachNamespace = (reach: Reach, namespace: GirNamespace): void => {
     }
 };
 
-const reachRecords = (library: Library, passable: ReadonlySet<GirRecord>): Set<GirRecord> => {
-    const reach: Reach = { library, passable, reached: new Set(), pending: [], contexts: new Map() };
+/** The type structs of the library's interfaces, which only describe the interfaces' virtual methods. */
+const interfaceTypeStructs = (library: Library): Set<GirRecord> =>
+    new Set(
+        library.namespaces.values().flatMap((namespace) =>
+            namespace.interfaces.flatMap((iface) => {
+                const type =
+                    iface.glibTypeStruct === undefined
+                        ? undefined
+                        : library.resolveType(namespace.name, iface.glibTypeStruct);
+
+                return type?.kind === "record" ? [type.value] : [];
+            }),
+        ),
+    );
+
+const reachRecords = (
+    library: Library,
+    interfaceStructs: ReadonlySet<GirRecord>,
+    passable: ReadonlySet<GirRecord>,
+): Set<GirRecord> => {
+    const reach: Reach = { library, interfaceStructs, passable, reached: new Set(), pending: [], contexts: new Map() };
 
     for (const namespace of library.namespaces.values()) {
         reachNamespace(reach, namespace);
@@ -227,13 +248,14 @@ const reachRecords = (library: Library, passable: ReadonlySet<GirRecord>): Set<G
 
 /**
  * Narrows the records the calls may take until it reaches the records the remaining calls hand out: a call that
- * takes a record no application can obtain is not bound, so it hands out nothing either.
+ * takes a record the bindings leave out is not bound, so it hands out nothing either.
  */
-const collectObtainableRecords = (library: Library): ReadonlySet<GirRecord> => {
+const collectAdmittedRecords = (library: Library): ReadonlySet<GirRecord> => {
+    const interfaceStructs = interfaceTypeStructs(library);
     let passable: ReadonlySet<GirRecord> = new Set(library.namespaces.values().flatMap(({ records }) => records));
 
     for (;;) {
-        const reached = reachRecords(library, passable);
+        const reached = reachRecords(library, interfaceStructs, passable);
 
         if (reached.size === passable.size) {
             return reached;
@@ -243,28 +265,28 @@ const collectObtainableRecords = (library: Library): ReadonlySet<GirRecord> => {
     }
 };
 
-const obtainableRecords = (library: Library): ReadonlySet<GirRecord> => {
-    let obtainable = obtainableByLibrary.get(library);
+const admittedRecords = (library: Library): ReadonlySet<GirRecord> => {
+    let admitted = admittedByLibrary.get(library);
 
-    if (obtainable === undefined) {
-        obtainable = collectObtainableRecords(library);
-        obtainableByLibrary.set(library, obtainable);
+    if (admitted === undefined) {
+        admitted = collectAdmittedRecords(library);
+        admittedByLibrary.set(library, admitted);
     }
 
-    return obtainable;
+    return admitted;
 };
 
 /**
- * Whether an application can hold an instance of a record, so the bindings declare it. It can when the record has a
- * GType, which a `GObject.Value` can carry, when it can be constructed or has static functions, when it is the type
- * struct of a class or the instance struct every class extends, and when a generated function, method, signal,
- * virtual method, property or field hands one out, in any namespace. A record a call accepts in place of `null`
- * stays too, so the call keeps its signature.
+ * Whether the bindings declare a record. They leave out a record without fields and an interface's type struct when no
+ * application can obtain one: it has no GType, which a `GObject.Value` can carry, it cannot be constructed and has no
+ * static functions, and no generated function, method, signal, virtual method, property or field hands one out in any
+ * namespace, nor does a generated call accept one in place of `null`. Every other record stays, including a struct
+ * with fields that no application can obtain.
  */
-const isObtainableRecord = (library: Library, record: GirRecord): boolean => obtainableRecords(library).has(record);
+const isAdmittedRecord = (library: Library, record: GirRecord): boolean => admittedRecords(library).has(record);
 
-/** Whether a call takes a record the bindings omit, which no application can pass. */
-const takesUnobtainableRecord = (library: Library, callable: GirFunction): boolean =>
-    takesRecordOutside(library, callable, obtainableRecords(library));
+/** Whether a call takes a record the bindings leave out, which no application can pass. */
+const takesOmittedRecord = (library: Library, callable: GirFunction): boolean =>
+    takesRecordOutside(library, callable, admittedRecords(library));
 
-export { isObtainableRecord, takesUnobtainableRecord };
+export { isAdmittedRecord, takesOmittedRecord };

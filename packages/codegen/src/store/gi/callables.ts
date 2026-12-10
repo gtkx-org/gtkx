@@ -3,7 +3,7 @@ import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
-import { takesUnobtainableRecord } from "../../analysis/record-admission.js";
+import { takesOmittedRecord } from "../../analysis/record-admission.js";
 import { sharedLibraryOf } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
@@ -87,6 +87,21 @@ type PlainTypeMembersOptions = {
     callables: Callables;
     hasGtype: boolean;
 };
+
+const NEWV_GUARD = [
+    "if (!Array.isArray(parameters)) {",
+    '    if (typeof this !== "function") {',
+    '        throw new TypeError("GObject.Object.newv must be called on a class, " +',
+    '            "as GObject.Object.newv(objectType, parameters)");',
+    "    }",
+    "    throw new TypeError(",
+    '        globalThis.Object.hasOwn(this, "new")',
+    "            ? `Use ${this.name}.new(...)`",
+    "            : `${this.name}.newv(objectType, parameters) takes an array of GObject.Parameter; ` +",
+    "                `construct with new ${this.name}(...) or the factory of the class you need instead`,",
+    "    );",
+    "}",
+].join("\n");
 
 const RUNTIME_OWNED_LIFETIME_METHODS: Set<string> = new Set([
     "force_floating",
@@ -255,10 +270,12 @@ const renderCallableMember = (
     const signature = renderMethodSignature(context, callable);
     const returnType = options.returnTypeOverride ?? renderMethodReturnType(context, callable);
 
-    const body = renderMethodBody(context, callable, {
+    const methodBody = renderMethodBody(context, callable, {
         bindingExpression: nativeBindingName(cIdentifier),
         returnTypeOverride: options.returnTypeOverride,
     });
+    const body = cIdentifier === "g_object_newv" ? `${NEWV_GUARD}\n${methodBody}` : methodBody;
+
     const prefix = options.isStatic ? "static " : "";
     const header = `${prefix}${name}(${signature}): ${returnType}`;
 
@@ -469,7 +486,7 @@ const isBindableCallable = (context: ModuleContext, callable: GirFunction): bool
     !hasUnmarshalableParam(context, callable);
 
 const isEmittableCallable = (context: ModuleContext, callable: GirFunction): boolean =>
-    isBindableCallable(context, callable) && !takesUnobtainableRecord(context.library, callable);
+    isBindableCallable(context, callable) && !takesOmittedRecord(context.library, callable);
 
 const constructorMemberName = (girName: string): string | undefined => {
     const camel = memberName(girName);

@@ -5,7 +5,7 @@ import type { Library } from "../../gir/library.js";
 import type { GirRecord } from "../../gir/record.js";
 import type { EntityType, GirType } from "../../gir/type.js";
 import type { DocLinks } from "../../writer/gtk-doc.js";
-import { isObtainableRecord } from "../../analysis/record-admission.js";
+import { isAdmittedRecord } from "../../analysis/record-admission.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { manualOf } from "../../gir/manuals.js";
 import { type GirNamespace, sharedLibraryOf } from "../../gir/namespace.js";
@@ -78,7 +78,7 @@ const resolveOwner = (scope: LinkScope, namespace: GirNamespace, name: string): 
 };
 
 const isEmittedOwner = (library: Library, owner: OwnerType): boolean =>
-    isEmittableEntity(owner.value) && (owner.kind !== "record" || isObtainableRecord(library, owner.value));
+    isEmittableEntity(owner.value) && (owner.kind !== "record" || isAdmittedRecord(library, owner.value));
 
 const namespaceFunctionName = (scope: LinkScope, namespace: GirNamespace, fn: GirFunction): string | undefined => {
     const { cIdentifier } = fn;

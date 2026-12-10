@@ -15,7 +15,7 @@ import {
 } from "../gir/type-id.js";
 import { gtypeParamTsType, gtypeTsType } from "../store/gi/gtype-binding.js";
 import { isBytesTypeName, isValueTypeName } from "../store/gi/param-marshal.js";
-import { isObtainableRecord } from "./record-admission.js";
+import { isAdmittedRecord } from "./record-admission.js";
 import { declaresPointerType } from "./scalar-pointer.js";
 import { isByteSequence, primitiveCategoryThroughAliases, underlyingType } from "./type-shape.js";
 
@@ -76,7 +76,7 @@ const TYPED_ARRAY_INPUT_TYPES: Partial<Record<PrimitiveCategory, string>> = {
 const NUMBER_INPUT_CATEGORIES: Set<PrimitiveCategory> = new Set(["bigint64", "biguint64", "unichar"]);
 
 const willEmitEntity = (library: Library, type: EntityType): boolean =>
-    isEmittableEntity(type.value) && (type.kind !== "record" || isObtainableRecord(library, type.value));
+    isEmittableEntity(type.value) && (type.kind !== "record" || isAdmittedRecord(library, type.value));
 
 const referenceName = (library: Library, ref: TypeId): ReferenceName | undefined => {
     const name = library.nameFor(ref);
