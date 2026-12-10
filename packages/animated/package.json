@@ -55,6 +55,7 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
+        "@gtkx/utils": "workspace:*",
         "@react-spring/types": "^10.1.2"
     },
     "peerDependencies": {

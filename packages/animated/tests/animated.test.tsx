@@ -9,6 +9,7 @@ import {
     type SpringValue,
     useSpring,
 } from "@gtkx/animated";
+import { ParamFlags, paramSpecDouble } from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gsk from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -25,7 +26,10 @@ import {
     GtkSpinButton,
     GtkStringList,
     type GtkStringListProps,
+    type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useEffect } from "react";
 import { describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
@@ -41,6 +45,41 @@ type PulseProps = {
     onRest?: () => void;
     onSpring?: (opacity: SpringValue<number>) => void;
 };
+type PanelProps = { meterRef: RefObject<Meter | null>; level: number; width?: number; title?: string };
+type Writes = { level: number[]; peak: number[] };
+
+class MeterBase extends Gtk.Widget {
+    declare private storedLevel: number | undefined;
+    declare private storedPeak: number | undefined;
+
+    get level(): number {
+        return this.storedLevel ?? 0;
+    }
+
+    set level(value: number) {
+        this.storedLevel = value;
+        this.notify("level");
+    }
+
+    get peak(): number {
+        return this.storedPeak ?? 0;
+    }
+
+    set peak(value: number) {
+        this.storedPeak = value;
+        this.notify("peak");
+    }
+}
+
+const Meter = registerClass(MeterBase, {
+    typeName: "AnimatedTestMeter",
+    properties: {
+        level: paramSpecDouble("level", null, null, 0, 1, 0, ParamFlags.READWRITE),
+        peak: paramSpecDouble("peak", null, null, 0, 1, 0, ParamFlags.READWRITE),
+    },
+});
+
+type Meter = InstanceType<typeof Meter>;
 
 const ANIMATED = { areAnimationsEnabled: true };
 const AnimatedAdjustment = animated(GtkAdjustment);
@@ -56,6 +95,12 @@ const SETTLE = { timeout: 3000 };
 const AnimatedForwarding = animated(Forwarding);
 const AnimatedOpaque = animated(Opaque);
 const AnimatedForwardingText = animated(ForwardingText);
+const NARROW = 100;
+const WIDE = 200;
+
+const AnimatedMeter = animated(
+    createElementComponent<GtkWidgetProps<Meter> & { level?: number; peak?: number }>("AnimatedTestMeter", Meter),
+);
 
 const translate = (x: number): Gsk.Transform | null => Gsk.Transform.new().translate(new Graphene.Point({ x, y: 0 }));
 
@@ -218,6 +263,20 @@ const Slide = ({ fixedRef }: { fixedRef: RefObject<Gtk.Fixed | null> }): ReactNo
     );
 };
 
+const Panel = ({ meterRef, level, width = NARROW, title = "panel" }: PanelProps): ReactNode => {
+    const springs = useSpring({ level, peak: 0.8, width, config: LONG });
+
+    return (
+        <AnimatedMeter
+            ref={meterRef}
+            level={springs.level}
+            peak={springs.peak}
+            style={springs.width.to((current) => ({ minWidth: current }))}
+            tooltipText={title}
+        />
+    );
+};
+
 const Progress = (): ReactNode => {
     const { value } = useSpring({ from: { value: 0 }, to: { value: 100 }, config: SLOW });
 
@@ -251,6 +310,28 @@ const defaultSettings = (): Gtk.Settings => {
 
     return settings;
 };
+
+const recordWrites = ({ current: meter }: RefObject<Meter | null>): Writes => {
+    const writes: Writes = { level: [], peak: [] };
+
+    if (meter === null) {
+        throw new Error("the meter is not mounted");
+    }
+
+    meter.connect("notify::level", () => {
+        writes.level.push(meter.level);
+    });
+    meter.connect("notify::peak", () => {
+        writes.peak.push(meter.peak);
+    });
+
+    return writes;
+};
+
+const expectLastWrite = (written: number[], value: number): Promise<void> =>
+    waitFor(() => {
+        expect(written.at(-1)).toBe(value);
+    }, SETTLE);
 
 const expectOpacity = (label: Gtk.Label | null, opacity: number): Promise<void> =>
     waitFor(() => {
@@ -388,6 +469,63 @@ describe("animated - spring values across rerenders", () => {
         await expectOpacity(labelRef.current, 0);
         await rerender(<Switching labelRef={labelRef} mode="second" />);
         await expectOpacity(labelRef.current, 0.5);
+    });
+});
+
+describe("animated - property writes", () => {
+    it("writes no spring prop after a render that moves no spring", async () => {
+        const meterRef = createRef<Meter>();
+        const { rerender } = await render(<Panel meterRef={meterRef} level={0.5} title="a" />);
+        const writes = recordWrites(meterRef);
+
+        for (const title of ["b", "c", "d"]) {
+            await rerender(<Panel meterRef={meterRef} level={0.5} title={title} />);
+        }
+
+        expect(meterRef.current?.getTooltipText()).toBe("d");
+        expect(writes).toEqual({ level: [], peak: [] });
+    });
+
+    it("writes only the spring that moves on each frame, and its final value once", async () => {
+        const meterRef = createRef<Meter>();
+        const { rerender } = await render(<Panel meterRef={meterRef} level={0} />, ANIMATED);
+        const writes = recordWrites(meterRef);
+        await rerender(<Panel meterRef={meterRef} level={1} />);
+        await expectLastWrite(writes.level, 1);
+
+        expect(writes.peak).toEqual([]);
+        expect(new Set(writes.level).size).toBe(writes.level.length);
+    });
+
+    it("lands a spring retargeted mid-flight and writes its final value once", async () => {
+        const meterRef = createRef<Meter>();
+        const { rerender } = await render(<Panel meterRef={meterRef} level={0} />, ANIMATED);
+        const writes = recordWrites(meterRef);
+        await rerender(<Panel meterRef={meterRef} level={1} />);
+
+        await waitFor(() => {
+            expect(writes.level.at(-1)).toBeGreaterThan(0.5);
+        });
+
+        await rerender(<Panel meterRef={meterRef} level={0.25} />);
+        await expectLastWrite(writes.level, 0.25);
+
+        expect(writes.level).not.toContain(1);
+        expect(writes.level.filter((value) => value === 0.25)).toHaveLength(1);
+        expect(writes.peak).toEqual([]);
+    });
+
+    it("writes no spring prop that holds still while a style animates", async () => {
+        const meterRef = createRef<Meter>();
+        const { rerender } = await render(<Panel meterRef={meterRef} level={0.5} />, ANIMATED);
+        const writes = recordWrites(meterRef);
+        await rerender(<Panel meterRef={meterRef} level={0.5} width={WIDE} />);
+
+        await waitFor(() => {
+            expect(meterRef.current?.measure(Gtk.Orientation.HORIZONTAL, -1)[0]).toBe(WIDE);
+        }, SETTLE);
+
+        expect(writes).toEqual({ level: [], peak: [] });
     });
 });
 
