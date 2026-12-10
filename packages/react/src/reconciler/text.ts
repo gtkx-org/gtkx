@@ -10,11 +10,19 @@ import { applyMutation } from "./signals.js";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
 
+/** Text in which each object a buffer embeds stands at an object replacement character, keyed by its index. */
+type InlineText = { text: string; objects: Map<number, InlineObject> };
+
+/** Character offsets in a buffer, from `start` to `end`. */
+type CharRange = { start: number; end: number };
+
 /**
- * Content a buffer holds up to `anchor`, an anchor already in the buffer that stays where it is, or up to its end
- * when `anchor` is null. Each object it embeds stands at an object replacement character in `text`, keyed by its index.
+ * Content a buffer holds from `start` to `end` and up to `anchor`, an anchor already in the buffer that stays where it
+ * is, or up to its end when `anchor` is null.
  */
-type BufferRun = { text: string; objects: Map<number, InlineObject>; anchor: Gtk.TextChildAnchor | null };
+type BufferRun = InlineText & CharRange & { anchor: Gtk.TextChildAnchor | null };
+
+type LaidOutTag = CharRange & { node: ElementNode };
 
 /** The content children of a buffer, laid out as runs, with the character offsets their tags and marks cover. */
 type BufferLayout = {
@@ -22,18 +30,25 @@ type BufferLayout = {
     run: BufferRun;
     offset: number;
     anchors: ElementNode[];
-    tags: { node: ElementNode; start: number; end: number }[];
+    tags: LaidOutTag[];
     marks: { node: ElementNode; offset: number }[];
 };
 
-/** Replaces the characters of a buffer from `start` to `end` with the UTF-16 units of `run` from `from` to `to`. */
-type RunEdit = { start: number; end: number; run: BufferRun; from: number; to: number };
+/** Replaces the characters of a buffer from `start` to `end` with the UTF-16 units of `content` from `from` to `to`. */
+type ContentEdit = CharRange & { content: InlineText; from: number; to: number };
 
 type Match = { units: number; chars: number };
 
 const dirtyHosts: Set<ElementNode> = new Set();
 const tagTables: WeakMap<object, Gtk.TextTagTable> = new WeakMap();
 const placedAnchors: WeakSet<Gtk.TextChildAnchor> = new WeakSet();
+/**
+ * Whether each buffer GTKX has written its content children to changed since then by anything but that write, such as
+ * typing, an undo or the app's own calls. GTK reports every change to a buffer's text with `changed`.
+ */
+const editedBuffers: WeakMap<Gtk.TextBuffer, boolean> = new WeakMap();
+/** The range each tag covered when GTKX last wrote the content of its buffer. */
+const writtenTagRanges: WeakMap<Gtk.TextTag, CharRange> = new WeakMap();
 const TEXT_CONTENT_KINDS: Set<string> = new Set(["label", "buffer", "tag"]);
 const PAINTABLE_PROP = "paintable";
 const TEXT_PROP = "text";
@@ -307,7 +322,7 @@ const releaseTextResource = (node: ElementNode): void => {
     }
 };
 
-const emptyRun = (): BufferRun => ({ text: "", objects: new Map(), anchor: null });
+const emptyRun = (start: number): BufferRun => ({ text: "", objects: new Map(), anchor: null, start, end: start });
 
 const addObject = (layout: BufferLayout, object: InlineObject): void => {
     layout.run.objects.set(layout.run.text.length, object);
@@ -345,9 +360,10 @@ const layOutAnchor = (layout: BufferLayout, node: ElementNode): void => {
         layout.anchors.push(node);
     } else if (anchor instanceof Gtk.TextChildAnchor && !anchor.getDeleted()) {
         layout.run.anchor = anchor;
-        layout.run = emptyRun();
-        layout.runs.push(layout.run);
+        layout.run.end = layout.offset;
         layout.offset += 1;
+        layout.run = emptyRun(layout.offset);
+        layout.runs.push(layout.run);
         layout.anchors.push(node);
     }
 };
@@ -371,15 +387,15 @@ const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xd
 
 const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
 
-const isSameObject = (buffer: Gtk.TextBuffer, offset: number, run: BufferRun, index: number): boolean => {
+const isSameObject = (buffer: Gtk.TextBuffer, offset: number, content: InlineText, index: number): boolean => {
     const iter = buffer.getIterAtOffset(offset);
 
-    return (run.objects.get(index) ?? null) === (iter.getPaintable() ?? iter.getChildAnchor());
+    return (content.objects.get(index) ?? null) === (iter.getPaintable() ?? iter.getChildAnchor());
 };
 
-/** Measures the start of `held`, the text of `buffer` from `start`, that `run` already holds. */
-const matchStart = (buffer: Gtk.TextBuffer, start: number, held: string, run: BufferRun): Match => {
-    const limit = Math.min(held.length, run.text.length);
+/** Measures the start of `held`, the text of `buffer` from `start`, that `content` already holds. */
+const matchStart = (buffer: Gtk.TextBuffer, start: number, held: string, content: InlineText): Match => {
+    const limit = Math.min(held.length, content.text.length);
     let units = 0;
     let chars = 0;
 
@@ -387,8 +403,8 @@ const matchStart = (buffer: Gtk.TextBuffer, start: number, held: string, run: Bu
         const unit = held.charCodeAt(units);
 
         if (
-            unit !== run.text.charCodeAt(units) ||
-            (unit === OBJECT_UNIT && !isSameObject(buffer, start + chars, run, units))
+            unit !== content.text.charCodeAt(units) ||
+            (unit === OBJECT_UNIT && !isSameObject(buffer, start + chars, content, units))
         ) {
             break;
         }
@@ -402,18 +418,18 @@ const matchStart = (buffer: Gtk.TextBuffer, start: number, held: string, run: Bu
         : { units, chars };
 };
 
-/** Measures the end of `held`, the text of `buffer` up to `end`, that `run` already holds, within `limit` units. */
-const matchEnd = (buffer: Gtk.TextBuffer, end: number, held: string, run: BufferRun, limit: number): Match => {
+/** Measures the end of `held`, the text of `buffer` up to `end`, that `content` already holds, within `limit` units. */
+const matchEnd = (buffer: Gtk.TextBuffer, end: number, held: string, content: InlineText, limit: number): Match => {
     let units = 0;
     let chars = 0;
 
     while (units < limit) {
-        const index = run.text.length - 1 - units;
+        const index = content.text.length - 1 - units;
         const unit = held.charCodeAt(held.length - 1 - units);
 
         if (
-            unit !== run.text.charCodeAt(index) ||
-            (unit === OBJECT_UNIT && !isSameObject(buffer, end - chars - 1, run, index))
+            unit !== content.text.charCodeAt(index) ||
+            (unit === OBJECT_UNIT && !isSameObject(buffer, end - chars - 1, content, index))
         ) {
             break;
         }
@@ -427,22 +443,22 @@ const matchEnd = (buffer: Gtk.TextBuffer, end: number, held: string, run: Buffer
         : { units, chars };
 };
 
-/** Returns the edit that makes the characters of `buffer` from `start` to `end` hold `run`, or null if they do. */
-const diffRun = (buffer: Gtk.TextBuffer, start: number, end: number, run: BufferRun): RunEdit | null => {
+/** Returns the edit that makes the characters of `buffer` from `start` to `end` hold `content`, or null if they do. */
+const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, content: InlineText): ContentEdit | null => {
     const held = buffer.getSlice(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end), true);
-    const head = matchStart(buffer, start, held, run);
-    const tail = matchEnd(buffer, end, held, run, Math.min(held.length, run.text.length) - head.units);
+    const head = matchStart(buffer, start, held, content);
+    const tail = matchEnd(buffer, end, held, content, Math.min(held.length, content.text.length) - head.units);
 
-    if (held.length === run.text.length && head.units + tail.units === held.length) {
+    if (held.length === content.text.length && head.units + tail.units === held.length) {
         return null;
     }
 
     return {
         start: start + head.chars,
         end: end - tail.chars,
-        run,
+        content,
         from: head.units,
-        to: run.text.length - tail.units,
+        to: content.text.length - tail.units,
     };
 };
 
@@ -456,55 +472,57 @@ const insertObject = (buffer: Gtk.TextBuffer, offset: number, object: InlineObje
 };
 
 /** Applies `edit`, inserting its content from the end so each piece goes in at the same offset. */
-const applyEdit = (buffer: Gtk.TextBuffer, { start, end, run, from, to }: RunEdit): void => {
+const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: ContentEdit): void => {
     buffer.delete(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end));
     let pieceEnd = to;
 
-    for (const [index, object] of [...run.objects].filter(([at]) => at >= from && at < to).reverse()) {
-        buffer.insert(buffer.getIterAtOffset(start), run.text.slice(index + 1, pieceEnd), -1);
+    for (const [index, object] of [...content.objects].filter(([at]) => at >= from && at < to).reverse()) {
+        buffer.insert(buffer.getIterAtOffset(start), content.text.slice(index + 1, pieceEnd), -1);
         insertObject(buffer, start, object);
         pieceEnd = index;
     }
 
-    buffer.insert(buffer.getIterAtOffset(start), run.text.slice(from, pieceEnd), -1);
+    buffer.insert(buffer.getIterAtOffset(start), content.text.slice(from, pieceEnd), -1);
 };
 
 /**
  * Makes `buffer` hold `runs`, writing only the characters that differ from what it holds, so the cursor, the selection
  * and the tags on the rest stay. The write replaces the buffer's undo history, as a `text` write does; when the buffer
- * already holds the runs, such as the text the user typed, nothing is written.
+ * already holds the runs, such as the text the user typed, nothing is written. Returns the ranges of the text written.
  */
-const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): void => {
-    const edits: RunEdit[] = [];
+const writeRuns = (buffer: Gtk.TextBuffer, runs: BufferRun[]): CharRange[] => {
+    const edits: ContentEdit[] = [];
+    const written: CharRange[] = [];
     let start = 0;
 
     for (const run of runs) {
         const end = run.anchor === null ? buffer.getCharCount() : buffer.getIterAtChildAnchor(run.anchor).getOffset();
-        const edit = diffRun(buffer, start, end, run);
+        const edit = diffContent(buffer, start, end, run);
 
         if (edit !== null) {
             edits.push(edit);
+            written.push({ start: run.start + edit.start - start, end: run.end - end + edit.end });
         }
 
         start = end + 1;
     }
 
-    if (edits.length === 0) {
-        return;
+    if (edits.length > 0) {
+        buffer.beginIrreversibleAction();
+
+        for (const edit of edits.reverse()) {
+            applyEdit(buffer, edit);
+        }
+
+        buffer.endIrreversibleAction();
     }
 
-    buffer.beginIrreversibleAction();
-
-    for (const edit of edits.reverse()) {
-        applyEdit(buffer, edit);
-    }
-
-    buffer.endIrreversibleAction();
+    return written;
 };
 
 /** Writes `text` to `buffer`, changing only the characters that differ from what it holds. */
 const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
-    const edit = diffRun(buffer, 0, buffer.getCharCount(), { text, objects: new Map(), anchor: null });
+    const edit = diffContent(buffer, 0, buffer.getCharCount(), { text, objects: new Map() });
 
     if (edit !== null) {
         applyEdit(buffer, edit);
@@ -527,7 +545,7 @@ const attachAnchoredWidget = (view: Gtk.TextView | null, node: ElementNode): voi
 };
 
 /** Returns whether `tag` covers exactly the characters of `buffer` from `start` to `end`. */
-const coversExactly = (buffer: Gtk.TextBuffer, tag: Gtk.TextTag, start: number, end: number): boolean => {
+const coversExactly = (buffer: Gtk.TextBuffer, tag: Gtk.TextTag, { start, end }: CharRange): boolean => {
     const iter = buffer.getStartIter();
 
     if (!iter.startsTag(tag) && !iter.forwardToTagToggle(tag)) {
@@ -543,18 +561,36 @@ const coversExactly = (buffer: Gtk.TextBuffer, tag: Gtk.TextTag, start: number, 
     return iter.getOffset() === end && !iter.forwardToTagToggle(tag);
 };
 
-const applyTagRange = (buffer: Gtk.TextBuffer, node: ElementNode, start: number, end: number): void => {
-    const tag = node.object;
+const touches = (range: CharRange, other: CharRange): boolean => range.start <= other.end && other.start <= range.end;
+
+/**
+ * Makes the tag of `laidOut` cover its range. GTK moves a tag with the text around it, so when nothing but GTKX has
+ * edited the buffer since its last write, a tag still in the table whose range is unchanged and touches none of the
+ * text this write changed already covers it. Any other tag is read back and corrected.
+ */
+const applyTagRange = (
+    buffer: Gtk.TextBuffer,
+    table: Gtk.TextTagTable,
+    laidOut: LaidOutTag,
+    mayHaveMoved: boolean,
+): void => {
+    const tag = laidOut.node.object;
 
     if (!(tag instanceof Gtk.TextTag)) {
         return;
     }
 
-    ensureTag(buffer.getTagTable(), node);
+    const previous = tagTables.get(tag) === table ? writtenTagRanges.get(tag) : undefined;
+    ensureTag(table, laidOut.node);
+    writtenTagRanges.set(tag, laidOut);
 
-    if (!coversExactly(buffer, tag, start, end)) {
+    if (!mayHaveMoved && previous?.start === laidOut.start && previous.end === laidOut.end) {
+        return;
+    }
+
+    if (!coversExactly(buffer, tag, laidOut)) {
         buffer.removeTag(tag, buffer.getStartIter(), buffer.getEndIter());
-        buffer.applyTag(tag, buffer.getIterAtOffset(start), buffer.getIterAtOffset(end));
+        buffer.applyTag(tag, buffer.getIterAtOffset(laidOut.start), buffer.getIterAtOffset(laidOut.end));
     }
 };
 
@@ -581,25 +617,38 @@ const syncBuffer = (node: ElementNode): void => {
         return;
     }
 
-    const run = emptyRun();
+    const run = emptyRun(0);
     const layout: BufferLayout = { runs: [run], run, offset: 0, anchors: [], tags: [], marks: [] };
     layOutContent(layout, node.content);
+    layout.run.end = layout.offset;
+
+    if (!editedBuffers.has(buffer)) {
+        buffer.connect("changed", () => {
+            editedBuffers.set(buffer, true);
+        });
+    }
+
+    const isEdited = editedBuffers.get(buffer) !== false;
 
     applyMutation(() => {
-        writeRuns(buffer, layout.runs);
+        const written = writeRuns(buffer, layout.runs);
 
         for (const anchor of layout.anchors) {
             attachAnchoredWidget(node.bufferView, anchor);
         }
 
+        const table = buffer.getTagTable();
+
         for (const tag of layout.tags) {
-            applyTagRange(buffer, tag.node, tag.start, tag.end);
+            applyTagRange(buffer, table, tag, isEdited || written.some((range) => touches(range, tag)));
         }
 
         for (const mark of layout.marks) {
             placeMark(buffer, mark.node, mark.offset);
         }
     });
+
+    editedBuffers.set(buffer, false);
 };
 
 const rebuildLabel = (node: ElementNode): void => {

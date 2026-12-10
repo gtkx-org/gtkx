@@ -583,6 +583,21 @@ const pressUndo = async (view: Gtk.TextView): Promise<void> => {
     await userEvent.keyboard("{Control>}z{/Control}");
 };
 
+const LabelledLine = ({ suffix }: { suffix: string }) => (
+    <GtkTextView
+        accessibleLabel="Editor"
+        buffer={
+            <GtkTextBuffer enableUndo>
+                const{" "}
+                <GtkTextTag name="diagnostic" underline={Pango.Underline.ERROR}>
+                    label
+                </GtkTextTag>{" "}
+                = 1;{suffix}
+            </GtkTextBuffer>
+        }
+    />
+);
+
 describe("render - TextView", () => {
     describe("basic text content", () => {
         it("renders plain text inside the buffer", async () => {
@@ -1282,6 +1297,45 @@ describe("render - TextBuffer content writes", () => {
         await rerender(["alpha ", "gamma", "!"]);
         expect(edits).toEqual(["delete 6-11", 'insert "!" at 11']);
         expect(getBufferText(buffer)).toBe("alpha gamma!");
+    });
+
+    it("puts a tag back on text an undo restored without it once the children change", async () => {
+        const { rerender } = await render(<LabelledLine suffix="" />);
+        const view = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Editor", as: Gtk.TextView });
+        const buffer = view.getBuffer();
+        await act(() => {
+            buffer.selectRange(buffer.getIterAtOffset(6), buffer.getIterAtOffset(11));
+        });
+        await userEvent.type(view, "{Delete}", { shouldFocus: false });
+        await userEvent.keyboard("{Control>}z{/Control}");
+        expect(getBufferText(buffer)).toBe("const label = 1;");
+        expect(hasTagAtOffset(buffer, "diagnostic", 6)).toBe(false);
+        await rerender(<LabelledLine suffix="!" />);
+        expect(getBufferText(buffer)).toBe("const label = 1;!");
+        expect(hasTagAtOffset(buffer, "diagnostic", 6)).toBe(true);
+        expect(hasTagAtOffset(buffer, "diagnostic", 10)).toBe(true);
+        expect(hasTagAtOffset(buffer, "diagnostic", 11)).toBe(false);
+    });
+
+    it("leaves a tag the app applied itself on the text it does not rewrite", async () => {
+        const { buffer, rerender } = await renderTextBuffer(
+            ["alpha ", "beta ", "gamma"],
+            (items: ReactNode[]) => items,
+        );
+        const search = new Gtk.TextTag({ name: "search" });
+        buffer.getTagTable().add(search);
+        buffer.applyTag(search, buffer.getIterAtOffset(0), buffer.getIterAtOffset(5));
+        await rerender([
+            "alpha ",
+            <GtkTextTag key="beta" name="marked">
+                beta{" "}
+            </GtkTextTag>,
+            "gamma!",
+        ]);
+        expect(hasTagAtOffset(buffer, "search", 0)).toBe(true);
+        expect(hasTagAtOffset(buffer, "search", 4)).toBe(true);
+        expect(hasTagAtOffset(buffer, "search", 5)).toBe(false);
+        expect(hasTagAtOffset(buffer, "marked", 6)).toBe(true);
     });
 
     it.each([
