@@ -22,7 +22,6 @@ import {
     readPointerField,
     t,
     toValueHandle,
-    wrapHandle,
     write,
     writePointerField,
 } from "@gtkx/runtime/internal";
@@ -257,15 +256,11 @@ test("an inline record that holds no pointers reads as a view bounded by its siz
     expect(() => read(record, inline, 9)).toThrow();
 });
 
-test("generated accessors still read and write string and object fields", () => {
+test("generated accessors still read and write string fields", () => {
     const box = new GIMarshallingTests.BoxedStruct({ long: 1n, string: "first" });
     box.string = "second";
-    const object = new Regress.TestObj({});
-    const record = wrapHandle(alloc(40), Regress.TestStructD);
-    record.field = object;
 
     expect(box.string).toBe("second");
-    expect(record.field).toBe(object);
 });
 
 test("Cairo paths and clip rectangle lists yield exactly the elements they store", () => {

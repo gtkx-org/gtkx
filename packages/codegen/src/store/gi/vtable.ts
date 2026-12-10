@@ -508,6 +508,10 @@ const callableVfuncSlots = (context: ModuleContext, namespaceName: string, klass
     return vtable.slots.filter((slot) => isCallableSlot(slot) && !inherited.has(slotIdentity(slot)));
 };
 
+/** The callbacks of the virtual methods a class or interface adds, which a subclass implements and calls up to. */
+const vfuncSlotCallbacks = (context: ModuleContext, namespaceName: string, klass: GirClass): GirCallback[] =>
+    callableVfuncSlots(context, namespaceName, klass).map((slot) => slot.callback);
+
 const hasCallableVfuncSlots = (context: ModuleContext, namespaceName: string, klass: GirClass): boolean =>
     callableVfuncSlots(context, namespaceName, klass).length > 0;
 
@@ -738,5 +742,6 @@ export {
     renderVfuncMetadata,
     vfuncEntries,
     vfuncMemberNames,
+    vfuncSlotCallbacks,
     type VfuncMemberMode,
 };

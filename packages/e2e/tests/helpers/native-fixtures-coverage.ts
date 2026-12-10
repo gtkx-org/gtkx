@@ -18,23 +18,7 @@ if (JSON.stringify(suites) !== JSON.stringify(reports)) {
 }
 
 const unavailable = {
-    GIMarshallingTests: [
-        {
-            reason: "Abstract record with no upstream constructor, factory or function returning an instance.",
-            members: ["NotSimpleStruct.get:pointer", "NotSimpleStruct.set:pointer"],
-        },
-        {
-            reason: "Abstract union with no upstream constructor, factory or function returning an instance.",
-            members: [
-                "UnregisteredUnion.get:long",
-                "UnregisteredUnion.set:long",
-                "UnregisteredUnion.get:size",
-                "UnregisteredUnion.set:size",
-                "UnregisteredUnion.get:str",
-                "UnregisteredUnion.set:str",
-            ],
-        },
-    ],
+    GIMarshallingTests: [],
     Regress: [
         {
             reason: "Private owned pointer; overwriting it would corrupt the boxed destructor's ownership.",

@@ -5,6 +5,7 @@ import { isEmittableEntity } from "../../gir/emittable.js";
 import { indentMembers, privateName } from "../../writer/emit.js";
 import { type Callables, dedupeCallables, generateBindings, renderPlainTypeMembers } from "./callables.js";
 import { recordExpression } from "../../analysis/descriptor-render.js";
+import { isObtainableRecord } from "../../analysis/record-admission.js";
 import { getDoc } from "./doc-spec.js";
 import { declareFoldedClass } from "./folded.js";
 import { renderSourceGtype } from "./gtype-binding.js";
@@ -82,7 +83,7 @@ const declareFoldedRecord = (context: ModuleContext, options: FoldedRecordOption
 };
 
 const generateRecord = (context: ModuleContext, record: GirRecord): void => {
-    if (!isEmittableEntity(record)) {
+    if (!isEmittableEntity(record) || !isObtainableRecord(context.library, record)) {
         return;
     }
 

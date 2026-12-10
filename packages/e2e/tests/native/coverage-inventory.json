@@ -230,30 +230,14 @@
     ],
     "namespaces": {
         "GIMarshallingTests": {
-            "generated": 870,
-            "executed": 862,
-            "unavailable": [
-                {
-                    "reason": "Abstract record with no upstream constructor, factory or function returning an instance.",
-                    "members": ["NotSimpleStruct.get:pointer", "NotSimpleStruct.set:pointer"]
-                },
-                {
-                    "reason": "Abstract union with no upstream constructor, factory or function returning an instance.",
-                    "members": [
-                        "UnregisteredUnion.get:long",
-                        "UnregisteredUnion.set:long",
-                        "UnregisteredUnion.get:size",
-                        "UnregisteredUnion.set:size",
-                        "UnregisteredUnion.get:str",
-                        "UnregisteredUnion.set:str"
-                    ]
-                }
-            ],
+            "generated": 852,
+            "executed": 852,
+            "unavailable": [],
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 605,
-            "executed": 603,
+            "generated": 550,
+            "executed": 548,
             "unavailable": [
                 {
                     "reason": "Private owned pointer; overwriting it would corrupt the boxed destructor's ownership.",

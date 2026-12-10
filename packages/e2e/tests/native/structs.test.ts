@@ -2,11 +2,9 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
-
 import { expect, test } from "vitest";
 
-import { didSettle, drainGC } from "./helpers/memory.js";
+import { drainGC } from "./helpers/memory.js";
 
 test("SimpleStruct round trips through construction, methods, and returnv", () => {
     const constructed = new GIMarshallingTests.SimpleStruct({ long: 6n, int8: 7 });
@@ -49,21 +47,6 @@ test("NestedStruct inline struct field reads alias the owner", () => {
     inner.long = 55n;
     expect(nested.simpleStruct.long).toBe(55n);
     expect(nested.simpleStruct.int8).toBe(2);
-});
-
-test("an embedded pointer-carrying struct view keeps its parent's memory alive", async () => {
-    const finalized: string[] = [];
-    const registry = new FinalizationRegistry((name: string) => finalized.push(name));
-    const view = (() => {
-        const union = GIMarshallingTests.StructuredUnion.new(GIMarshallingTests.StructuredUnionType.BOXED_STRUCT);
-        const member = wrapHandle(getHandle(union), GIMarshallingTests.StructuredUnionBoxedStruct);
-        registry.register(union, "union");
-        registry.register(member, "member");
-        return member.parent;
-    })();
-    expect(await didSettle(() => finalized.length === 2)).toBe(true);
-    expect([view.long, view.string]).toEqual([42n, "hello"]);
-    view.inv();
 });
 
 test("NestedStruct inline struct field writes copy the donor struct", () => {
@@ -302,18 +285,14 @@ test("struct field writes reject out-of-range and mistyped values", () => {
 
 test("abstract structs and unions cannot be constructed", () => {
     const abstractRecords: (new () => object)[] = [
-        // @ts-expect-error NotSimpleStruct is abstract
-        GIMarshallingTests.NotSimpleStruct,
-        // @ts-expect-error UnregisteredUnion is abstract
-        GIMarshallingTests.UnregisteredUnion,
-        // @ts-expect-error TestStructC is abstract
-        Regress.TestStructC,
-        // @ts-expect-error TestStructD is abstract
-        Regress.TestStructD,
-        // @ts-expect-error TestStructE is abstract
-        Regress.TestStructE,
-        // @ts-expect-error TestStructF is abstract
-        Regress.TestStructF,
+        // @ts-expect-error PointerArrayStruct is abstract
+        GIMarshallingTests.PointerArrayStruct,
+        // @ts-expect-error FooDBusData is abstract
+        Regress.FooDBusData,
+        // @ts-expect-error FooStruct is abstract
+        Regress.FooStruct,
+        // @ts-expect-error Bitmask is abstract
+        Regress.Bitmask,
     ];
 
     for (const AbstractRecord of abstractRecords) {

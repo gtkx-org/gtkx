@@ -15,6 +15,7 @@ import {
 } from "../gir/type-id.js";
 import { gtypeParamTsType, gtypeTsType } from "../store/gi/gtype-binding.js";
 import { isBytesTypeName, isValueTypeName } from "../store/gi/param-marshal.js";
+import { isObtainableRecord } from "./record-admission.js";
 import { declaresPointerType } from "./scalar-pointer.js";
 import { isByteSequence, primitiveCategoryThroughAliases, underlyingType } from "./type-shape.js";
 
@@ -74,7 +75,8 @@ const TYPED_ARRAY_INPUT_TYPES: Partial<Record<PrimitiveCategory, string>> = {
 };
 const NUMBER_INPUT_CATEGORIES: Set<PrimitiveCategory> = new Set(["bigint64", "biguint64", "unichar"]);
 
-const willEmitEntity = (type: EntityType): boolean => isEmittableEntity(type.value);
+const willEmitEntity = (library: Library, type: EntityType): boolean =>
+    isEmittableEntity(type.value) && (type.kind !== "record" || isObtainableRecord(library, type.value));
 
 const referenceName = (library: Library, ref: TypeId): ReferenceName | undefined => {
     const name = library.nameFor(ref);
@@ -102,8 +104,12 @@ const renderPrimitiveType = (target: TsTypeTarget, type: Extract<GirType, { kind
     return type.category === "unichar" ? `${rendered} | number` : rendered;
 };
 
-const renderEntityType = (target: TsTypeTarget, type: EntityType, name: ReferenceName | undefined): string =>
-    renderNamedType(target, type, willEmitEntity(type) ? name : undefined);
+const renderEntityType = (
+    library: Library,
+    target: TsTypeTarget,
+    type: EntityType,
+    name: ReferenceName | undefined,
+): string => renderNamedType(target, type, willEmitEntity(library, type) ? name : undefined);
 
 const renderBaseType = (library: Library, target: TsTypeTarget, ref: TypeId | undefined): string => {
     if (ref === undefined) {
@@ -131,7 +137,7 @@ const renderBaseType = (library: Library, target: TsTypeTarget, ref: TypeId | un
         case "record":
         case "enum":
         case "alias": {
-            return renderEntityType(target, type, name);
+            return renderEntityType(library, target, type, name);
         }
         case "carray":
         case "list":

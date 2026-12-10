@@ -5,6 +5,7 @@ import type { GirClass } from "../gir/class.js";
 import type { GirFunction } from "../gir/function.js";
 import type { GirRecord } from "../gir/record.js";
 import { isEmittableAlias } from "../analysis/alias-admission.js";
+import { isObtainableRecord } from "../analysis/record-admission.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { isSupportedCallback } from "../analysis/callback-shape.js";
 import { computeGiFingerprint, type GiFingerprint, type GiInputs, isGiFingerprintFresh } from "../fingerprint.js";
@@ -323,19 +324,23 @@ const classEntries = (namespace: GirNamespace): GiSymbolEntry[] => {
 
 const hasClassStructMethods = (record: GirRecord): boolean => record.methods.some((method) => method.introspectable);
 
-const recordEntry = (namespace: GirNamespace, record: GirRecord): GiSymbolEntry | undefined => {
-    if ((record.isVtable && !hasClassStructMethods(record)) || !isEmittableEntity(record)) {
+const recordEntry = (library: Library, namespace: GirNamespace, record: GirRecord): GiSymbolEntry | undefined => {
+    if (
+        (record.isVtable && !hasClassStructMethods(record)) ||
+        !isEmittableEntity(record) ||
+        !isObtainableRecord(library, record)
+    ) {
         return undefined;
     }
 
     return { kind: "record", namespace, name: sanitizeTypeIdentifier(record.name), doc: record.doc, record };
 };
 
-const recordEntries = (namespace: GirNamespace): GiSymbolEntry[] => {
+const recordEntries = (namespace: GirNamespace, library: Library): GiSymbolEntry[] => {
     const entries: GiSymbolEntry[] = [];
 
     for (const record of namespace.records) {
-        const entry = recordEntry(namespace, record);
+        const entry = recordEntry(library, namespace, record);
 
         if (entry !== undefined) {
             entries.push(entry);
@@ -586,7 +591,7 @@ class ApiReference {
     private indexNamespace(namespace: GirNamespace): void {
         const entries = [
             ...classEntries(namespace),
-            ...recordEntries(namespace),
+            ...recordEntries(namespace, this.library),
             ...valueEntries(namespace, this.library),
         ];
 

@@ -2,7 +2,6 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { callParent, registerClass } from "@gtkx/runtime";
-import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 test("static constructor slots preserve their first out argument", () => {
@@ -66,24 +65,6 @@ test("single-type unions alias their inline struct members", () => {
     expect(value.simpleStruct2.parent.int8).toBe(-3);
 });
 
-test("interface records expose their registered base interface type", () => {
-    const first = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(GIMarshallingTests.Interface)),
-        GIMarshallingTests.InterfaceIface,
-    );
-    const second = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(GIMarshallingTests.Interface2)),
-        GIMarshallingTests.Interface2Iface,
-    );
-    const third = wrapHandle(
-        getHandle(GObject.typeDefaultInterfaceGet(GIMarshallingTests.Interface3)),
-        GIMarshallingTests.Interface3Iface,
-    );
-    expect(first.baseIface).toBeInstanceOf(GObject.TypeInterface);
-    expect(second.baseIface).toBeInstanceOf(GObject.TypeInterface);
-    expect(third.baseIface).toBeInstanceOf(GObject.TypeInterface);
-});
-
 test.each([
     ["PropertiesObject", () => new GIMarshallingTests.PropertiesObject({})],
     ["PropertiesAccessorsObject", () => GIMarshallingTests.PropertiesAccessorsObject.new()],
@@ -133,22 +114,6 @@ test("each structured union record preserves its tagged inline and pointer field
     pointer.parent = new GIMarshallingTests.PointerStruct({ long: 12n });
     expect(pointer.type).toBe(type.POINTER_STRUCT);
     expect(pointer.parent.long).toBe(12n);
-    const boxed = wrapHandle(
-        getHandle(GIMarshallingTests.StructuredUnion.new(type.BOXED_STRUCT)),
-        GIMarshallingTests.StructuredUnionBoxedStruct,
-    );
-    boxed.type = type.BOXED_STRUCT;
-    expect(boxed.type).toBe(type.BOXED_STRUCT);
-    expect([boxed.parent.long, boxed.parent.string]).toEqual([42n, "hello"]);
-    boxed.parent.inv();
-    const boxedPointer = wrapHandle(
-        getHandle(GIMarshallingTests.StructuredUnion.new(type.NONE)),
-        GIMarshallingTests.StructuredUnionBoxedStructPtr,
-    );
-    boxedPointer.type = type.BOXED_STRUCT_PTR;
-    boxedPointer.parent = new GIMarshallingTests.BoxedStruct({ long: 18n });
-    expect(boxedPointer.type).toBe(type.BOXED_STRUCT_PTR);
-    expect(boxedPointer.parent.long).toBe(18n);
     const union = new GIMarshallingTests.StructuredUnionUnionStruct({});
     union.type = type.SINGLE_UNION;
     union.union = new GIMarshallingTests.Union({ long: -5n });
