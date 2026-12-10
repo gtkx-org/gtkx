@@ -480,7 +480,7 @@ const adaptedArgument = (
     if (isAsyncReadyCallback(promisify.context, parameter)) {
         return parameter.closureSignature === undefined
             ? "__callback"
-            : closureArgument(promisify.context, "__callback", false);
+            : closureArgument(promisify.context, "__callback", false, parameter.closureSignature);
     }
 
     if (index === promisify.cancellableIndex) {
@@ -976,11 +976,18 @@ const handleArgument = (context: ModuleContext, name: string, isNullable: boolea
     return isNullable ? nullableHandleExpression(name) : `getHandle(${name})`;
 };
 
-const closureArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
+const closureArgument = (
+    context: ModuleContext,
+    name: string,
+    isNullable: boolean,
+    signature: TypeId | undefined,
+): string => {
     const helper = isNullable ? "tryToClosure" : "toClosure";
     context.addRuntimeInternalImport(helper);
 
-    return `${helper}(${name})`;
+    return signature === undefined
+        ? `${helper}(${name})`
+        : `${helper}(${name}, ${context.hoistDescriptor(renderDescriptor(context, signature))})`;
 };
 
 const valueArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
@@ -1074,7 +1081,7 @@ const parameterCallExpression = (
     const isNullable = isNullableInput(parameter);
 
     if (requiresClosureMarshal(context, fn, ref)) {
-        return closureArgument(context, name, isNullable);
+        return closureArgument(context, name, isNullable, parameter.closureSignature);
     }
 
     if (isBytesRead(parameter) && isBytesType(context, ref)) {

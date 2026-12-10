@@ -893,6 +893,41 @@ describe("gtkx build", () => {
         }
     });
 
+    it("hands the closures of a production bundle the classes their signatures declare", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write("source.txt", "GTKX");
+        project.write(
+            "src/index.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            const file = (name: string) => Gio.File.newForPath(${JSON.stringify(project.root)} + "/" + name);
+            const source = file("source.txt");
+            const progress: string[] = [];
+            const pending = setInterval(() => {}, 1000);
+            const copied = await new Promise<boolean>((resolve) => {
+                source.copyAsync(
+                    file("copy.txt"),
+                    Gio.FileCopyFlags.NONE,
+                    0,
+                    null,
+                    (current, total) => progress.push(typeof current, typeof total),
+                    (_source, result) => resolve(source.copyFinish(result)),
+                );
+            });
+            clearInterval(pending);
+            const moved = await file("copy.txt").moveAsync(file("moved.txt"), Gio.FileCopyFlags.NONE, 0);
+            process.stdout.write(JSON.stringify({ copied, moved, progress: [...new Set(progress)] }));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const result = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+            timeout: 30_000,
+        });
+
+        expect(JSON.parse(result.stdout)).toEqual({ copied: true, moved: true, progress: ["bigint"] });
+        expect(result.stderr).toBe("");
+    });
+
     it("tears a column view over a JavaScript list model down while JavaScript runs when the app quits", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

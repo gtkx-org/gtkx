@@ -1,6 +1,7 @@
 import { createFunction, type ExternalObject, type Handle } from "./native.js";
 import { type AnyClass } from "@gtkx/utils";
 import { bind } from "./bind.js";
+import { wrapCallbackValue } from "./callback.js";
 import {
     boxedT,
     bufferT,
@@ -63,7 +64,7 @@ const NESTED_VALUE_T = structT("borrowed", { size: VALUE_SIZE });
 const marshalPlan = compileDescriptor(MARSHAL_T);
 const gValueGetBoxed = bind(LIB, "g_value_get_boxed", [VALUE_T], NESTED_VALUE_T);
 const gValueReset = bind(LIB, "g_value_reset", [VALUE_T], voidT);
-const callbackPlans = new Map<string, ReturnType<typeof compileDescriptor>>();
+const callbackPlans = new Map<string | CallbackDescriptor, ReturnType<typeof compileDescriptor>>();
 const closureReleaseRegistry: FinalizationRegistry<ClosureRelease> = new FinalizationRegistry((release) => {
     release();
 });
@@ -119,7 +120,7 @@ function newSignalClosure(callback: ClosureCallback, release?: ClosureRelease): 
 }
 
 function newCCallbackClosure(
-    key: string,
+    key: string | CallbackDescriptor,
     callback: CallbackDescriptor,
     fn: unknown,
     release?: ClosureRelease,
@@ -139,11 +140,15 @@ function newCCallbackClosure(
  * Marshals a value passed where a `GObject.Closure` is expected into a closure handle: a function
  * becomes a new `GClosure` dispatching into it, and an existing closure yields its own handle.
  * @param value Function to wrap, or an already-built closure.
+ * @param callback Signature the closure is invoked with. The function then receives its arguments
+ * as a callback of that signature does. Without one, each argument is read from its `GValue`.
  * @throws {ClosureMarshalError} When the value is neither.
  */
-function toClosure(value: unknown): ExternalObject<Handle> {
+function toClosure(value: unknown, callback?: CallbackDescriptor): ExternalObject<Handle> {
     if (typeof value === "function") {
-        return newClosure(value as ClosureCallback);
+        return callback === undefined
+            ? newClosure(value as ClosureCallback)
+            : newCCallbackClosure(callback, callback, wrapCallbackValue(callback, value));
     }
 
     if (typeof value === "object" && value !== null && isClosureInstance(value)) {
@@ -154,8 +159,8 @@ function toClosure(value: unknown): ExternalObject<Handle> {
 }
 
 /** Same as {@link toClosure}, but passes a null or undefined value through as no closure at all. */
-function tryToClosure(value: unknown): ExternalObject<Handle> | undefined {
-    return value == null ? undefined : toClosure(value);
+function tryToClosure(value: unknown, callback?: CallbackDescriptor): ExternalObject<Handle> | undefined {
+    return value == null ? undefined : toClosure(value, callback);
 }
 
 /** Thrown when a value passed where a `GObject.Closure` is expected cannot be marshalled into one. */
