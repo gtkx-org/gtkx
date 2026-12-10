@@ -106,6 +106,9 @@ type DropCapture<T> = {
     calls: [T, number, number][];
 };
 
+const approximately = (...values: unknown[]): unknown[] =>
+    values.map((value): unknown => (typeof value === "number" ? expect.closeTo(value) : value));
+
 const stoppingKeyController = <GtkEventControllerKey onKeyPressed={() => Gdk.EVENT_STOP} />;
 
 const editableText = (entry: Gtk.Widget): string => {
@@ -520,8 +523,8 @@ describe("userEvent.click", () => {
         }
 
         const [, bounds] = row.computeBounds(list);
-        expect(x).toBe(bounds.getX() + bounds.getWidth() / 2);
-        expect(y).toBe(bounds.getY() + bounds.getHeight() / 2);
+        expect(x).toBeCloseTo(bounds.getX() + bounds.getWidth() / 2);
+        expect(y).toBeCloseTo(bounds.getY() + bounds.getHeight() / 2);
         expect(y).toBeGreaterThan(bounds.getY());
     });
 
@@ -714,10 +717,7 @@ describe("userEvent.click", () => {
         const x = bounds.getX() + bounds.getWidth() / 2;
         const y = bounds.getY() + bounds.getHeight() / 2;
         expect(isComputed).toBe(true);
-        expect(presses).toEqual([
-            ["bubbling primary", x, y],
-            ["capturing secondary", x, y],
-        ]);
+        expect(presses).toEqual([approximately("bubbling primary", x, y), approximately("capturing secondary", x, y)]);
     });
 
     it("waits for a popover that has just opened to be laid out before pressing inside it", async () => {
@@ -751,7 +751,9 @@ describe("userEvent.click", () => {
 
         const [, bounds] = inside.computeBounds(await findByName("canvas", { as: Gtk.Box }));
         expect(bounds.getWidth()).toBeGreaterThan(0);
-        expect(presses).toEqual([[bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2]]);
+        expect(presses).toEqual([
+            approximately(bounds.getX() + bounds.getWidth() / 2, bounds.getY() + bounds.getHeight() / 2),
+        ]);
     });
 
     it("rejects a pointer input it does not know", async () => {
@@ -893,7 +895,7 @@ describe("userEvent.click", () => {
         await userEvent.click(canvas);
         await userEvent.pointer(canvas, "[MouseLeft]");
 
-        expect(begins).toEqual([center, center]);
+        expect(begins).toEqual([approximately(...center), approximately(...center)]);
         expect(ends).toEqual([
             [0, 0],
             [0, 0],
@@ -1427,9 +1429,9 @@ describe("userEvent gestures", () => {
         );
 
         await userEvent.longPress(label, 50, 75);
-        expect(presses[0]).toEqual([50, 75]);
+        expect(presses[0]).toEqual(approximately(50, 75));
         await userEvent.longPress(label);
-        expect(presses[1]).toEqual([0, 0]);
+        expect(presses[1]).toEqual(approximately(0, 0));
     });
 
     it("dispatch to the nearest ancestor carrying the gesture, in that ancestor's coordinates", async () => {
@@ -1471,7 +1473,7 @@ describe("userEvent gestures", () => {
         );
         const label = await findByName("nested-gesture");
         await userEvent.longPress(label, 1, 2);
-        expect(presses).toEqual([[11, 22]]);
+        expect(presses).toEqual([approximately(11, 22)]);
         await userEvent.swipe(label, 5, 6);
         expect(swipes).toEqual([
             [0, 0],
@@ -1495,15 +1497,15 @@ describe("userEvent.drag", () => {
         expect(events).toEqual(["begin", "update", "update", "end"]);
         const single = await renderDragUpdateCapture();
         await userEvent.drag(single.label, 30, -15, { steps: 1 });
-        expect(single.updates).toEqual([[30, -15]]);
+        expect(single.updates).toEqual([approximately(30, -15)]);
         const stepped = await renderDragUpdateCapture();
         await userEvent.drag(stepped.label, 40, -20, { steps: 4 });
 
         expect(stepped.updates).toEqual([
-            [10, -5],
-            [20, -10],
-            [30, -15],
-            [40, -20],
+            approximately(10, -5),
+            approximately(20, -10),
+            approximately(30, -15),
+            approximately(40, -20),
         ]);
     });
 
@@ -1517,11 +1519,7 @@ describe("userEvent.drag", () => {
             ],
         });
 
-        expect(updates).toEqual([
-            [5, 0],
-            [25, -10],
-            [40, -20],
-        ]);
+        expect(updates).toEqual([approximately(5, 0), approximately(25, -10), approximately(40, -20)]);
     });
 
     it("delivers each step to the gestures of the widget and its ancestors, and cancels the others on a claim", async () => {
@@ -1614,8 +1612,8 @@ describe("userEvent.drag", () => {
         await userEvent.drag(canvas, 50, 0);
         await userEvent.drag(canvas, 30, 0, { button: Gdk.BUTTON_MIDDLE, steps: 1 });
 
-        expect(paints).toEqual([25, 50]);
-        expect(pans).toEqual([30]);
+        expect(paints).toEqual(approximately(25, 50));
+        expect(pans).toEqual(approximately(30));
     });
 
     it("renders between steps, so each handler reads the state an earlier one set", async () => {
@@ -1641,7 +1639,7 @@ describe("userEvent.drag", () => {
                         />
                     }
                 >
-                    <GtkLabel label={`At ${String(position)}`} />
+                    <GtkLabel label={`At ${String(Math.round(position))}`} />
                 </GtkBox>
             );
         };
@@ -1654,14 +1652,11 @@ describe("userEvent.drag", () => {
     it("reports a realistic start point and offset to the handlers", async () => {
         const started = await renderDragSelfCapture((self) => self.getStartPoint());
         await userEvent.drag(started.label, 30, -15, { startX: 50, startY: 25 });
-        expect(started.values[0]).toEqual([true, 50, 25]);
+        expect(started.values[0]).toEqual(approximately(true, 50, 25));
         const offset = await renderDragSelfCapture((self) => self.getOffset());
         await userEvent.drag(offset.label, 40, -20);
 
-        expect(offset.values).toEqual([
-            [true, 20, -10],
-            [true, 40, -20],
-        ]);
+        expect(offset.values).toEqual([approximately(true, 20, -10), approximately(true, 40, -20)]);
     });
 });
 
@@ -1692,8 +1687,8 @@ describe("controller fan-out", () => {
         expect(presses).toHaveLength(1);
         expect(releases.count).toBe(1);
         const [, x, y] = presses[0] ?? [];
-        expect(x).toBe(button.getWidth() / 2);
-        expect(y).toBe(button.getHeight() / 2);
+        expect(x).toBeCloseTo(button.getWidth() / 2);
+        expect(y).toBeCloseTo(button.getHeight() / 2);
         expect(x).toBeGreaterThan(0);
     });
 

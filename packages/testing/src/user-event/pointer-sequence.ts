@@ -557,6 +557,5 @@ export {
     pressPointer,
     releasePointer,
     type NativeStop,
-    type Point,
     type PointerSequence,
 };
