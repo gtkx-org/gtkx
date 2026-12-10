@@ -62,6 +62,8 @@ Properties the widget changes in reaction still notify. When adding or removing 
 
 A widget that a commit adds to a shown window gets its `onRealize` and `onMap`, like any signal that adding it makes it emit, at that point too, so its refs and layout effects are ready, as on the window's first render. A handler that returns a value to GTK, such as `onCreateContext`, still runs at once, and so do the handlers of other objects, such as a list item factory's `onSetup` and `onBind`.
 
+When React removes a widget, its `onUnmap` and `onUnrealize` run while GTK takes it out of its parent, and a window that React removes runs its own while it closes. Release what `onRealize` created in `onUnrealize`, not in `onDestroy`: GTK emits `destroy` only when the object is disposed, which happens once JavaScript no longer holds it.
+
 ## Child slots
 
 - Elements that show one child, such as `GtkScrolledWindow`, `AdwClamp`, window content or `AdwToolbarView` content, show the last one passed. Development builds warn when such an element holds more than one visible child; wrap them in a `GtkBox`.
