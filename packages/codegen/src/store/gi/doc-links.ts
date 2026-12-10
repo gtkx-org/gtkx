@@ -7,6 +7,7 @@ import type { EntityType, GirType } from "../../gir/type.js";
 import type { DocLinks } from "../../writer/gtk-doc.js";
 import { isObtainableRecord } from "../../analysis/record-admission.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
+import { manualOf } from "../../gir/manuals.js";
 import { type GirNamespace, sharedLibraryOf } from "../../gir/namespace.js";
 import { ModuleContext } from "../../writer/context.js";
 import { constructorMemberName, getEmittableCIdentifier } from "./callables.js";
@@ -241,8 +242,8 @@ const identifierLink = (scope: LinkScope, identifier: string): string => {
 };
 
 /**
- * How the documentation of a namespace names the callables its links point at: by the name the bindings give a
- * callable they generate, and otherwise by its C name.
+ * How the documentation of a namespace renders its links: a callable by the name the bindings give it when they
+ * generate it and otherwise by its C name, and a relative link by the page of the library's manual it points to.
  */
 const docLinksFor = (library: Library, namespace: GirNamespace): DocLinks => {
     const existing = docLinksByNamespace.get(namespace);
@@ -261,6 +262,7 @@ const docLinksFor = (library: Library, namespace: GirNamespace): DocLinks => {
     const scope: LinkScope = { library, namespace, contexts };
     const links: DocLinks = {
         callable: (kind, target) => (kind === "id" ? identifierLink(scope, target) : callableLink(scope, kind, target)),
+        manual: manualOf(namespace),
     };
     docLinksByNamespace.set(namespace, links);
 

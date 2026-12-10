@@ -3379,6 +3379,38 @@ describe("generated bindings", () => {
         ).not.toEqual([]);
     });
 
+    it("points relative documentation links at the library's manual and drops those of an unknown manual", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Manual-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Manual" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Manual" c:symbol-prefixes="manual">
+                 <function name="name" c:identifier="g_get_prgname">
+                   <doc xml:space="preserve">Follows [the tutorial](tutorial.html#first-steps) and [GLib](https://docs.gtk.org/glib/).</doc>
+                   <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Manual-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = (namespace: string) =>
+            readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = reference.lookup("Manual.name");
+        const followed = "Follows the tutorial and [GLib](https://docs.gtk.org/glib/).";
+        expect(declarations("manual")).toContain(followed);
+        expect(page.outcome === "page" ? page.markdown : "").toContain(followed);
+        expect(declarations("glib")).toContain("](https://docs.gtk.org/glib/running.html");
+        expect(declarations("glib")).not.toMatch(/\]\([\w.-]+\.html/);
+    });
+
     it("renders documentation links with the names the bindings generate and C names for the rest", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0"];

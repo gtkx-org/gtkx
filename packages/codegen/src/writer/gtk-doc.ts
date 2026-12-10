@@ -8,6 +8,8 @@ type DocLinks = {
      * or `id` link points at: the member the bindings generate for it, otherwise its C name.
      */
     callable: (kind: string, target: string) => string;
+    /** The URL of the manual the namespace's relative links point into, when it is known. */
+    manual: string | undefined;
 };
 
 const CONSTANT_MAP: Record<string, string> = { TRUE: "true", FALSE: "false", NULL: "null" };
@@ -21,6 +23,8 @@ const CODE_LANGUAGE_PATTERN = /^\s*<!--\s*language="([^"]*)"\s*-->/;
 const FENCED_BLOCK_PATTERN = /```[\s\S]*?```/g;
 const INLINE_CODE_PATTERN = /`[^`\n]*`/g;
 const LINK_PATTERN = /\[(\w+)@([\w.:%#-]+)\]/g;
+const MARKDOWN_LINK_PATTERN = /(?<!!)\[([^\]\n]*)\]\(([^()\s]+)\)/g;
+const URL_SCHEME_PATTERN = /^[a-z][a-z\d+.-]*:/i;
 const CONSTANT_PATTERN = /(?<![\w\\])%(\w+)/g;
 const ESCAPED_CONSTANT_PATTERN = /\\%/g;
 const TYPE_REF_PATTERN = /(?<!\w)#(\w+)(::[\w-]+|:[\w-]+)?/g;
@@ -54,6 +58,18 @@ const renderMemberLink = (kind: string, target: string): string => {
 
 const renderLink = (kind: string, target: string, links: DocLinks): string =>
     CALLABLE_LINK_KINDS.has(kind) ? `\`${links.callable(kind, target)}()\`` : renderMemberLink(kind, target);
+
+/**
+ * Points a relative link of a library's documentation at the page of its manual, or keeps only the link's text when
+ * the manual is unknown or the link names a section of the page the documentation came from.
+ */
+const renderMarkdownLink = (text: string, href: string, manual: string | undefined): string => {
+    if (URL_SCHEME_PATTERN.test(href)) {
+        return `[${text}](${href})`;
+    }
+
+    return manual === undefined || href.startsWith("#") ? text : `[${text}](${new URL(href, manual).href})`;
+};
 
 const renderTypeRef = (name: string, member: string | undefined): string => {
     if (member === undefined) {
@@ -161,6 +177,9 @@ const gtkDocToMarkdown = (raw: string, links: DocLinks, identifiers?: Map<string
     text = text.replaceAll(INLINE_CODE_PATTERN, protect);
     text = text.replaceAll(LINK_PATTERN, (_match, kind: string, target: string) =>
         protect(renderLink(kind, target, links)),
+    );
+    text = text.replaceAll(MARKDOWN_LINK_PATTERN, (_match, label: string, href: string) =>
+        renderMarkdownLink(label, href, links.manual),
     );
     text = text.replaceAll(CONSTANT_PATTERN, (_match, name: string) => protect(`\`${CONSTANT_MAP[name] ?? name}\``));
     text = text.replaceAll(ESCAPED_CONSTANT_PATTERN, "%");
