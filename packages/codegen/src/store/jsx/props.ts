@@ -16,6 +16,7 @@ import {
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { isEmittableSignal } from "../../analysis/signal-admission.js";
 import { isNativeInstanceType, recordTypeTarget, renderBaseType, type TsTypeTarget } from "../../analysis/ts-type.js";
+import { isScalarRef } from "../../analysis/type-shape.js";
 import { ancestorChain } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
@@ -151,6 +152,13 @@ const renderObjectPropType = (
     return `${tsType} | ReactElement`;
 };
 
+/**
+ * The types an optional prop takes beside its property's: `undefined` leaves the prop out, and `null` is written to the
+ * property, which a number, boolean or enumeration property refuses.
+ */
+const optionalValueTypes = (library: Library, property: GirProperty): string =>
+    isScalarRef(library, property.type) ? " | undefined" : " | null | undefined";
+
 const appendPropertyLines = (
     state: PropCollectorState,
     property: GirProperty,
@@ -168,7 +176,7 @@ const appendPropertyLines = (
     const doc = renderJsDoc(property.doc, undefined, spec);
     const isRequired = state.requiredProps.has(property.name);
     const name = `${jsName}${isRequired ? "" : "?"}`;
-    const nullable = isRequired ? "" : " | null | undefined";
+    const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);
 
     if (isObjectProp(state.owner.library, property)) {
         const objectType = renderObjectPropType(state, property, jsName, writeType);
@@ -367,9 +375,18 @@ const isReactElementProp = (library: Library, property: GirProperty): boolean =>
     );
 };
 
+/** Whether a constructor of `klass` takes the value of `property`, as a signal adapter takes the player it watches. */
+const isConstructorArgument = (klass: GirClass, property: GirProperty): boolean =>
+    klass.constructors.some((constructor) =>
+        constructor.parameters.some(
+            (parameter) => toCamelIdentifier(parameter.name) === toCamelIdentifier(property.name),
+        ),
+    );
+
 /**
  * Whether a read-only property holds a non-widget object its owner keeps, which JSX configures through an
- * element of the property's class: its getter returns a non-null object without transferring ownership.
+ * element of the property's class: its getter returns a non-null object without transferring ownership, and no
+ * constructor takes the object from the caller.
  */
 const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirProperty): boolean => {
     const getter = declaring.methods.find((method) => method.name === property.getter);
@@ -378,6 +395,7 @@ const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirP
     return (
         property.readable &&
         !isConstructableProperty(property) &&
+        !isConstructorArgument(declaring, property) &&
         getter?.returnValue.nullable === false &&
         getter.returnValue.transferOwnership === "none" &&
         resolved?.kind === "class" &&
