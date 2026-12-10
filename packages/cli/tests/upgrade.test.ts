@@ -7,20 +7,29 @@ import {
     readFileSync,
     rmSync,
     symlinkSync,
+    utimesSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { stdout, stderr } from "test-console";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { inc, prerelease } from "semver";
 import { parse } from "yaml";
 import { createCommand } from "../dist/command.js";
+import { startDevSession, writeWidgetApp } from "./invoke.js";
 import { createProject } from "./project.js";
 
 type LoggedCommand = { name: string; cwd: string; args: string[]; settings: Record<string, string> };
 
-type ProjectOptions = { yarnVersion?: string; isInstallFailing?: boolean; latest?: string };
+type RegistryOptions = {
+    yarnVersion?: string;
+    isInstallFailing?: boolean;
+    latest?: string;
+    isReachable?: boolean;
+    isAnswerHeld?: boolean;
+};
 
 const SETTINGS_FILES = [".npmrc", ".yarnrc.yml", "pnpm-workspace.yaml"];
 
@@ -66,25 +75,26 @@ const registryOutput = (name: string, yarnVersion: string, latest: string): stri
     return JSON.stringify(document);
 };
 
-const createTemporaryProject = (
-    files: Record<string, string>,
-    { yarnVersion = "4.18.1", isInstallFailing = false, latest = STABLE_VERSION }: ProjectOptions = {},
+const createPackageManagers = (
+    directory: string,
+    {
+        yarnVersion = "4.18.1",
+        isInstallFailing = false,
+        latest = STABLE_VERSION,
+        isReachable = true,
+        isAnswerHeld = false,
+    }: RegistryOptions,
 ) => {
-    const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-upgrade-"));
-    const root = join(directory.path, "project");
-    const bin = join(directory.path, "node_modules/.bin");
-    const log = join(directory.path, "commands.log");
-    const write = (path: string, content: string) => {
-        mkdirSync(dirname(join(root, path)), { recursive: true });
-        writeFileSync(join(root, path), content);
-    };
-    for (const [path, content] of Object.entries(files)) write(path, content);
+    const bin = join(directory, "node_modules/.bin");
+    const log = join(directory, "commands.log");
+    const answer = join(directory, "registry-answer");
     mkdirSync(bin, { recursive: true });
     for (const name of ["npm", "pnpm", "yarn"]) {
         writeFileSync(
             join(bin, name),
             `#!${process.execPath}
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
 const args = process.argv.slice(2);
 if (args[0] === "--version") {
     console.log(${JSON.stringify(name === "yarn" ? yarnVersion : "11.0.0")});
@@ -94,7 +104,14 @@ const settings = Object.fromEntries(
     ${JSON.stringify(SETTINGS_FILES)}.filter((file) => existsSync(file)).map((file) => [file, readFileSync(file, "utf8")]),
 );
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ name: ${JSON.stringify(name)}, cwd: process.cwd(), args, settings }) + "\\n");
-if (args.includes("view") || args.includes("info")) console.log(${JSON.stringify(registryOutput(name, yarnVersion, latest))});
+if (args.includes("view") || args.includes("info")) {
+    while (${JSON.stringify(isAnswerHeld)} && !existsSync(${JSON.stringify(answer)})) await setTimeout(50);
+    if (!${JSON.stringify(isReachable)}) {
+        console.error("npm error code ENOTFOUND");
+        process.exit(1);
+    }
+    console.log(${JSON.stringify(registryOutput(name, yarnVersion, latest))});
+}
 if (${JSON.stringify(isInstallFailing)} && args[0] === "install") {
     writeFileSync(${JSON.stringify(LOCKFILES[name])}, "partial");
     process.exit(1);
@@ -104,6 +121,27 @@ if (${JSON.stringify(isInstallFailing)} && args[0] === "install") {
         );
     }
     vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+    return {
+        commands: (): LoggedCommand[] =>
+            existsSync(log)
+                ? readFileSync(log, "utf8")
+                      .trim()
+                      .split("\n")
+                      .map((line) => JSON.parse(line) as LoggedCommand)
+                : [],
+        answer: () => writeFileSync(answer, ""),
+    };
+};
+
+const createTemporaryProject = (files: Record<string, string>, options: RegistryOptions = {}) => {
+    const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-upgrade-"));
+    const root = join(directory.path, "project");
+    const write = (path: string, content: string) => {
+        mkdirSync(dirname(join(root, path)), { recursive: true });
+        writeFileSync(join(root, path), content);
+    };
+    for (const [path, content] of Object.entries(files)) write(path, content);
+    const { commands } = createPackageManagers(directory.path, options);
     return {
         root,
         write,
@@ -117,13 +155,7 @@ if (${JSON.stringify(isInstallFailing)} && args[0] === "install") {
                         readFileSync(join(entry.parentPath, entry.name), "utf8"),
                     ]),
             ),
-        commands: (): LoggedCommand[] =>
-            existsSync(log)
-                ? readFileSync(log, "utf8")
-                      .trim()
-                      .split("\n")
-                      .map((line) => JSON.parse(line) as LoggedCommand)
-                : [],
+        commands,
         [Symbol.dispose]: () => directory[Symbol.dispose](),
     };
 };
@@ -557,4 +589,99 @@ describe("GTKX version skew", () => {
         expect(output).toContain("@gtkx/cairo 2.0.0-beta.11");
         expect(output).toContain("gtkx upgrade");
     });
+});
+
+describe("gtkx dev release notice", () => {
+    const NEWER_VERSION = inc(CLI_VERSION, "minor") ?? CLI_VERSION;
+    const QUIET_PERIOD_MS = 2000;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    const createDevProject = (config: Record<string, unknown>, registry: RegistryOptions) => {
+        const project = createProject(config);
+        const home = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-notice-"));
+        const state = join(home.path, "state");
+        const readyPath = join(project.root, "ready.txt");
+        project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        writeWidgetApp(project, readyPath, "export const Content = () => null;");
+        vi.stubEnv("XDG_STATE_HOME", state);
+        vi.stubEnv("CI", undefined);
+        vi.stubEnv("GITHUB_ACTIONS", undefined);
+        const packageManagers = createPackageManagers(home.path, registry);
+        return {
+            start: async (hasTerminal = true) => {
+                rmSync(readyPath, { force: true });
+                const session = startDevSession(project.root, { hasTerminal });
+                await expect.poll(() => existsSync(readyPath)).toBe(true);
+                return session;
+            },
+            queries: () => packageManagers.commands().filter(({ args }) => args.includes("view")).length,
+            answer: packageManagers.answer,
+            age: (milliseconds: number) => {
+                const time = new Date(Date.now() - milliseconds);
+                for (const entry of readdirSync(state, { recursive: true, encoding: "utf8" })) {
+                    utimesSync(join(state, entry), time, time);
+                }
+            },
+            [Symbol.dispose]: () => {
+                project[Symbol.dispose]();
+                home[Symbol.dispose]();
+            },
+        };
+    };
+
+    it("names a newer release once a day, after the app has started", async () => {
+        using project = createDevProject({}, { latest: NEWER_VERSION, isAnswerHeld: true });
+
+        const first = await project.start();
+        await expect.poll(project.queries).toBe(1);
+        expect(first.output()).not.toContain(NEWER_VERSION);
+        project.answer();
+        await expect.poll(first.output).toContain(NEWER_VERSION);
+        expect(first.output()).toContain("gtkx upgrade");
+        await first.stop();
+
+        const second = await project.start();
+        await setTimeout(QUIET_PERIOD_MS);
+        await second.stop();
+        expect(project.queries()).toBe(1);
+        expect(second.output()).not.toContain("gtkx upgrade");
+
+        project.age(DAY_MS);
+        const third = await project.start();
+        await expect.poll(third.output).toContain(NEWER_VERSION);
+        await third.stop();
+        expect(project.queries()).toBe(2);
+    });
+
+    it.each([
+        { scenario: "the project is on the newest release", registry: { latest: STABLE_VERSION }, queries: 1 },
+        {
+            scenario: "the registry cannot be reached",
+            registry: { latest: NEWER_VERSION, isReachable: false },
+            queries: 1,
+        },
+        {
+            scenario: "the session stops before the registry answers",
+            registry: { latest: NEWER_VERSION, isAnswerHeld: true },
+            queries: 1,
+        },
+        { scenario: "updateNotifier is false", config: { updateNotifier: false }, queries: 0 },
+        { scenario: "it runs in CI", env: { CI: "true" }, queries: 0 },
+        { scenario: "it runs without a terminal", hasTerminal: false, queries: 0 },
+    ])(
+        "stays silent when $scenario",
+        async ({ registry = { latest: NEWER_VERSION }, config = {}, env = {}, hasTerminal = true, queries }) => {
+            using project = createDevProject(config, registry);
+            for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+
+            const session = await project.start(hasTerminal);
+            await expect.poll(project.queries).toBe(queries);
+            await setTimeout(QUIET_PERIOD_MS);
+            await session.stop();
+
+            expect(project.queries()).toBe(queries);
+            expect(session.output()).not.toContain("gtkx upgrade");
+            expect(session.output()).not.toContain("ENOTFOUND");
+        },
+    );
 });

@@ -11,6 +11,8 @@ GTKX packages are released together under one version and depend on that exact v
 npx gtkx upgrade
 ```
 
+[`gtkx dev`](/guide/cli#new-releases) tells you when a newer release is available on the dist-tag your project follows.
+
 To move a 1.x project to 2.0, follow [Upgrading to 2.0](/guide/upgrading-to-2) instead.
 
 Read the [changelog](https://github.com/gtkx-org/gtkx/releases) before you update: it lists each release's changes, with breaking changes apart. A prerelease can remove an API that an earlier prerelease added, as [Releases](/releases#prereleases) explains, along with how to pin an exact release.

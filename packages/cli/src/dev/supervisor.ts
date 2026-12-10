@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import packageManifest from "../../package.json" with { type: "json" };
 import { WORKER_PRELOAD_ARGS } from "../internal/worker-preload-args.js";
 import { installedDirectory } from "../internal/linked-packages.js";
-import { DEV_RUNNER_READY, DEV_RUNNER_RESTART, type DevRunnerBootstrap } from "./bootstrap.js";
+import { DEV_RUNNER_READY, DEV_RUNNER_RESTART, DEV_RUNNER_STARTED, type DevRunnerBootstrap } from "./bootstrap.js";
 
 type DevWatch = {
     paths: string[];
@@ -26,6 +26,7 @@ type SupervisorState = {
     storybookConfig: string | undefined;
     mcpSocketPath: string | undefined;
     devtools: boolean | undefined;
+    onStarted: (() => void) | undefined;
     cwd: string;
     projectCli: string | null;
     args: string[];
@@ -47,6 +48,7 @@ type DevSupervisorOptions = {
     storybookConfig?: string | undefined;
     mcpSocketPath?: string | undefined;
     devtools?: boolean | undefined;
+    onStarted?: (() => void) | undefined;
     cwd: string;
     args?: string[] | undefined;
     watch?: DevWatch | undefined;
@@ -145,6 +147,10 @@ const launch = (state: SupervisorState): void => {
     child.on("message", (message: unknown) => {
         if (message === DEV_RUNNER_RESTART && isCurrentRunner() && !state.isRestarting) {
             relaunchWhenStopped(state, child);
+        }
+
+        if (message === DEV_RUNNER_STARTED && isCurrentRunner()) {
+            state.onStarted?.();
         }
     });
 
@@ -450,7 +456,17 @@ const installShutdown = (state: SupervisorState): (() => void) => {
 
 const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> => {
     const completion = Promise.withResolvers<number>();
-    const { entryPath, configFile, storybookConfig, mcpSocketPath, devtools, cwd, args = [], watch } = options;
+    const {
+        entryPath,
+        configFile,
+        storybookConfig,
+        mcpSocketPath,
+        devtools,
+        onStarted,
+        cwd,
+        args = [],
+        watch,
+    } = options;
 
     const state: SupervisorState = {
         finish: completion.resolve,
@@ -461,6 +477,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         storybookConfig,
         mcpSocketPath,
         devtools,
+        onStarted,
         cwd,
         projectCli: installedDirectory(cwd, "@gtkx/cli"),
         args,

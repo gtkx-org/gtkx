@@ -1,3 +1,4 @@
+import { once } from "@gtkx/utils";
 import { reapStaleHeadlessDisplaysAtStartup } from "@gtkx/vitest/headless";
 import { defineCommand } from "citty";
 import { resolveConfigWatch } from "../codegen/run-codegen.js";
@@ -6,6 +7,7 @@ import { type DevWatch, runDevSupervisor } from "../dev/supervisor.js";
 import { splitApplicationArgs } from "../internal/application-args.js";
 import { configArg, entryArg } from "../internal/entry-arg.js";
 import { prepareProject } from "../internal/prepare-project.js";
+import { notifyNewerRelease } from "../upgrade/update-notifier.js";
 
 const DEV_MODE = "development";
 
@@ -40,6 +42,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
             const {
                 cwd,
                 entry: entryPath,
+                config,
                 configFile,
                 configDependencies,
             } = await prepareProject(args, DEV_MODE, {
@@ -53,6 +56,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
             );
             const applicationArgs = options.applicationArgs ?? splitApplicationArgs(rawArgs).applicationArgs;
             const headless = args.headless ? await startHeadlessDevDisplay(args.size) : undefined;
+            const releaseCheck = new AbortController();
 
             try {
                 return await runDevSupervisor({
@@ -63,9 +67,14 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                     mcpSocketPath: headless?.mcpSocketPath,
                     devtools: args.devtools,
                     watch,
+                    onStarted:
+                        config.updateNotifier === false
+                            ? undefined
+                            : once(() => void notifyNewerRelease(cwd, releaseCheck.signal)),
                     ...(options.signal === undefined ? {} : { signal: options.signal }),
                 });
             } finally {
+                releaseCheck.abort();
                 headless?.stop();
             }
         },

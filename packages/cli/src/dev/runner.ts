@@ -59,6 +59,7 @@ type DevRunnerDeps = {
     deployOutDir: string | undefined;
     plugins(entryPath: string): Plugin[];
     log(message: string): void;
+    announceStarted(): void;
     exit(code: number): never;
     exitWhenIdle(code: number): void;
     restart(): Promise<never>;
@@ -1006,6 +1007,7 @@ const announceReady = (session: DevSession): void => {
     }
 
     session.deps.log("HMR enabled - watching for changes...");
+    session.deps.announceStarted();
 };
 
 const trackModuleImports = (imports: Map<string, Set<string>>): Plugin => ({

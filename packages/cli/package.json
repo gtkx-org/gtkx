@@ -97,6 +97,7 @@
         "react-refresh": "^0.19.0",
         "semver": "^7.8.6",
         "spdx-expression-parse": "^5.0.0",
+        "std-env": "^4.3.0",
         "vite": "catalog:",
         "vitefu": "^1.1.4",
         "yaml": "catalog:",

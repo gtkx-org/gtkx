@@ -114,6 +114,15 @@ type Config = {
      */
     codegen?: boolean | undefined;
     /**
+     * Whether `gtkx dev` tells you when a newer GTKX release is available. At most once a day, after the app has
+     * started, it asks the registry through the project's package manager for the release `gtkx upgrade` would move
+     * the project to, and names it when it is newer than the version the project uses. It does not ask in CI or
+     * without an interactive terminal, and stays silent when the registry cannot be reached.
+     *
+     * @defaultValue `true`
+     */
+    updateNotifier?: boolean | undefined;
+    /**
      * Additional signals to suppress during React property updates, keyed by GLib type name.
      * Entries extend the built-in signal lists.
      *
@@ -612,6 +621,7 @@ const configSchema = z.strictObject({
     reactCompiler: reactCompilerSchema.optional(),
     sourceMaps: z.boolean({ error: "must be a boolean" }).optional(),
     codegen: z.boolean({ error: "must be a boolean" }).optional(),
+    updateNotifier: z.boolean({ error: "must be a boolean" }).optional(),
     userEventSignals: userEventSignalsSchema.optional(),
     elements: elementsSchema.optional(),
     applicationIcon: text("must be a path to an icon theme directory or a single icon file").optional(),
