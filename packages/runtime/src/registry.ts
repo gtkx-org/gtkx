@@ -549,6 +549,16 @@ function isRegisteredType(type: bigint): boolean {
     return classRegistry.has(type);
 }
 
+/**
+ * Whether `registerClass` registered a GType, rather than a library.
+ * @param type GType to check.
+ */
+function isDerivedType(type: bigint): boolean {
+    const cls = classRegistry.get(type);
+
+    return cls !== undefined && derivedClasses.has(cls);
+}
+
 function resolveWrapperClass(type: bigint): AnyClass | null {
     let currentType = type;
 
@@ -864,6 +874,7 @@ export {
     getInterfaceVfuncRegistry,
     instanceClassName,
     isCallScopedWrapper,
+    isDerivedType,
     keepWrapper,
     registerWrapper,
     resolveWrapperType,

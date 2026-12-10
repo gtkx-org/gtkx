@@ -1,7 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkPopover } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent } from "@gtkx/testing";
-import { useEffect, useState } from "react";
+import { createRef, type RefObject, useEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 type ClickCounter = { count: number };
@@ -36,6 +36,28 @@ function OptionalTextLabel({ shouldShowText }: { shouldShowText: boolean }) {
 
 function PropOrChildrenLabel({ shouldUseProp }: { shouldUseProp: boolean }) {
     return shouldUseProp ? <GtkLabel label="From prop" /> : <GtkLabel>From children</GtkLabel>;
+}
+
+function PositionLabel({
+    popover,
+    isModified,
+    hasPopover,
+}: {
+    popover: RefObject<Gtk.Popover | null>;
+    isModified: boolean;
+    hasPopover: boolean;
+}) {
+    return (
+        <GtkLabel>
+            Ln 3{isModified && "*"}
+            {hasPopover && (
+                <GtkPopover ref={popover}>
+                    <GtkEntry />
+                </GtkPopover>
+            )}
+            , Col 5
+        </GtkLabel>
+    );
 }
 
 const renderSaveButton = async (): Promise<ClickCounter> => {
@@ -115,6 +137,42 @@ describe("render - Label text children", () => {
 
     it("throws when a label mixes a label prop with text children", async () => {
         await expect(render(<GtkLabel label="prop">children</GtkLabel>)).rejects.toThrow();
+    });
+});
+
+describe("render - Label element children", () => {
+    it("anchors a popover child to the label and keeps the text around it in order", async () => {
+        const popover = createRef<Gtk.Popover>();
+        const { rerender } = await render(<PositionLabel popover={popover} isModified={false} hasPopover />);
+        const label = screen.getByText("Ln 3, Col 5");
+        const anchored = popover.current;
+        expect(anchored?.getParent()).toBe(label);
+        await rerender(<PositionLabel popover={popover} isModified hasPopover />);
+        expect(screen.getByText("Ln 3*, Col 5")).toBe(label);
+        await rerender(<PositionLabel popover={popover} isModified hasPopover={false} />);
+        expect(anchored?.getParent()).toBeNull();
+        expect(screen.getByText("Ln 3*, Col 5")).toBe(label);
+    });
+
+    it("anchors a popover child to a label that takes its text from the label prop", async () => {
+        const popover = createRef<Gtk.Popover>();
+        await render(
+            <GtkLabel label="Ln 3, Col 5">
+                <GtkPopover ref={popover} />
+            </GtkLabel>,
+        );
+        expect(popover.current?.getParent()).toBe(screen.getByText("Ln 3, Col 5"));
+    });
+
+    it("rejects a child a label cannot hold", async () => {
+        await expect(
+            render(
+                <GtkLabel>
+                    Name
+                    <GtkEntry />
+                </GtkLabel>,
+            ),
+        ).rejects.toThrow();
     });
 });
 

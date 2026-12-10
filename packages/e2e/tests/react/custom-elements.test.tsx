@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import * as Gdk from "@gtkx/gi/gdk";
 import {
     BindingFlags,
     getProperty,
@@ -17,6 +18,7 @@ import {
     type GtkFrameProps,
     GtkLabel,
     type GtkLabelProps,
+    type GtkListBoxProps,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
@@ -25,6 +27,7 @@ import { callParent, registerClass, withSignals } from "@gtkx/runtime";
 import { render, screen } from "@gtkx/testing";
 import { createRef } from "react";
 import { assert, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { getChildLabels } from "../helpers/child-labels.js";
 import "@gtkx/jsx/adw";
 
 type TaggedScaleProps = {
@@ -89,6 +92,45 @@ type Gauge = InstanceType<typeof Gauge>;
 
 const GaugeElement = createElementComponent<GtkWidgetProps<Gauge>>("GtkxGauge", Gauge);
 
+class RowBase extends Gtk.Widget {
+    override vfuncMeasure(orientation: Gtk.Orientation, forSize: number): [number, number, number, number] {
+        let minimum = 0;
+        let natural = 0;
+
+        for (let child = this.getFirstChild(); child !== null; child = child.getNextSibling()) {
+            const [childMinimum, childNatural] = child.measure(orientation, forSize);
+            const isHorizontal = orientation === Gtk.Orientation.HORIZONTAL;
+            minimum = isHorizontal ? minimum + childMinimum : Math.max(minimum, childMinimum);
+            natural = isHorizontal ? natural + childNatural : Math.max(natural, childNatural);
+        }
+
+        return [minimum, natural, -1, -1];
+    }
+
+    override vfuncSizeAllocate(_width: number, height: number, baseline: number): void {
+        let x = 0;
+
+        for (let child = this.getFirstChild(); child !== null; child = child.getNextSibling()) {
+            const [, natural] = child.measure(Gtk.Orientation.HORIZONTAL, -1);
+            child.sizeAllocate(new Gdk.Rectangle({ x, y: 0, width: natural, height }), baseline);
+            x += natural;
+        }
+    }
+}
+
+const Row = registerClass(RowBase, { typeName: "GtkxRow" });
+
+type Row = InstanceType<typeof Row>;
+
+const RowElement = createElementComponent<GtkWidgetProps<Row>>("GtkxRow", Row);
+
+const RegisteredListBox = registerClass(class extends Gtk.ListBox {}, { typeName: "GtkxRegisteredListBox" });
+
+const RegisteredListBoxElement = createElementComponent<GtkListBoxProps<InstanceType<typeof RegisteredListBox>>>(
+    "GtkxRegisteredListBox",
+    RegisteredListBox,
+);
+
 describe("createElementComponent for a type codegen does not cover", () => {
     it("renders a registered subclass with its own props", async () => {
         await render(<TaggedScaleElement name="tagged" tag="mine" />);
@@ -148,6 +190,45 @@ describe("createElementComponent for a type codegen does not cover", () => {
         const UnknownElement = createElementComponent("GtkxUnregisteredCustomElement");
 
         await expect(render(<UnknownElement />)).rejects.toThrow();
+    });
+});
+
+describe("the widget children of a registered class", () => {
+    it("become its children in order as they are added, moved and removed", async () => {
+        const ref = createRef<Row>();
+        const app = (names: string[]) => (
+            <RowElement ref={ref}>
+                {names.map((name) => (
+                    <GtkLabel key={name} label={name} />
+                ))}
+            </RowElement>
+        );
+        const { rerender } = await render(app(["Fill", "Stroke"]));
+        const row = ref.current;
+        expect(getChildLabels(row)).toEqual(["Fill", "Stroke"]);
+        await rerender(app(["Stroke", "Fill"]));
+        expect(getChildLabels(row)).toEqual(["Stroke", "Fill"]);
+        await rerender(app(["Opacity", "Fill"]));
+        expect(getChildLabels(row)).toEqual(["Opacity", "Fill"]);
+    });
+
+    it("follow the children the class creates itself", async () => {
+        const ref = createRef<CaptionedBin>();
+        await render(
+            <CaptionedBinElement ref={ref} caption="Forecast">
+                <GtkLabel label="Sunny" />
+            </CaptionedBinElement>,
+        );
+        expect(getChildLabels(ref.current)).toEqual(["Forecast", "Sunny"]);
+    });
+
+    it("go where the class's parent type places them", async () => {
+        await render(
+            <RegisteredListBoxElement>
+                <GtkLabel label="Inbox" />
+            </RegisteredListBoxElement>,
+        );
+        expect(screen.getByText("Inbox").getParent()).toBeInstanceOf(Gtk.ListBoxRow);
     });
 });
 

@@ -34,7 +34,7 @@ type PlacedChild = {
 type ElementNode = SignalTarget & {
     kind: typeof ELEMENT_KIND;
     props: Props;
-    children: PlaceableNode[];
+    children: ElementChild[];
     placements: Map<string, PlacedChild[]>;
     externalChildren: Set<AnyNode>;
     ownedClasses: Set<string>;
@@ -77,6 +77,7 @@ type TextNode = {
 type PlaceableNode = ElementNode | LazyNode;
 type ParentNode = ElementNode | PropNode | LazyNode;
 type ContentChild = TextNode | ElementNode;
+type ElementChild = PlaceableNode | TextNode;
 type Instance = ElementNode | PropNode | LazyNode;
 type AnyNode = Instance | TextNode;
 
@@ -230,6 +231,7 @@ export {
     type PlaceableNode,
     type ParentNode,
     type ContentChild,
+    type ElementChild,
     type Instance,
     type AnyNode,
 };

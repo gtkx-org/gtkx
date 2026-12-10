@@ -137,12 +137,22 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
     node.adopted = object;
     node.propertyHost = object === null ? null : createElementNode(node.typeName, object, node.dispatch, null);
 
-    if (node.propertyHost !== null) {
-        for (const prop of node.propChildren) {
-            for (const child of prop.children) {
-                placeChild(node.propertyHost, prop.slot, child, null);
-            }
+    if (node.propertyHost === null) {
+        return;
+    }
+
+    for (const prop of node.propChildren) {
+        for (const child of prop.children) {
+            placeChild(node.propertyHost, prop.slot, child, null);
         }
+    }
+
+    if (!node.isParentOwned) {
+        return;
+    }
+
+    for (const child of node.children) {
+        placeChild(node.propertyHost, DEFAULT_SLOT, child, null);
     }
 };
 
@@ -645,8 +655,9 @@ const commitParentOwned = (node: LazyNode): void => {
 };
 
 /**
- * Applies the props and handlers of the parent-owned nodes the commit inserted to the objects they adopted, after the
- * commit's updates, so a render React abandons leaves the parent's object untouched.
+ * Applies the props and handlers of the parent-owned nodes the commit inserted to the objects they adopted, and places
+ * their children in those objects, after the commit's updates, so a render React abandons leaves the parent's object
+ * untouched.
  */
 const flushParentOwned = (): void => {
     drain(committedParentOwned, mountParentOwned);
