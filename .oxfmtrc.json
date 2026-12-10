@@ -19,7 +19,7 @@
         "examples/adwaita-demo/src/styles/demo.css",
         "packages/gl/src/generated/**",
         "packages/.native.napi-stage-*/**",
-        "packages/native/.napi-rs-filesystem-transaction.swp/**",
+        "packages/native/.napi-rs-filesystem-transaction*/**",
         "packages/native/index.js",
         "packages/native/index.d.ts",
         "packages/native/npm/**",
