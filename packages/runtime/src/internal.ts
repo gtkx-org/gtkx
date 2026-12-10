@@ -89,6 +89,7 @@ export {
     getHandle,
     getVfuncRegistry,
     installInterfaces,
+    isDerivedType,
     keepWrapper,
     peekTypeClass,
     registerClassStruct,

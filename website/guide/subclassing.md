@@ -76,7 +76,7 @@ const TaggedScaleElement = createElementComponent<GtkScaleProps<TaggedScale>>(
 />;
 ```
 
-The element inherits its parent type's props, signals and child-placement behavior, and takes the properties and signals the registration declares.
+The element inherits its parent type's props, signals and child-placement behavior, and takes the properties and signals the registration declares. When no type it inherits from places widget children, as for a direct `Gtk.Widget` subclass, the element places them as GtkBuilder places a `<child>` of such a class: each widget becomes a child of the instance, in JSX order after the children the class creates itself, for its `vfuncMeasure` and `vfuncSizeAllocate` or its layout manager to lay out.
 
 Declared native properties are passed into construction. Construct-only props must remain unchanged while the element is mounted. Omitting a writable prop on a later render restores its ParamSpec default. <span id="initialization-order"></span>Other element props are set only after `vfuncConstructed` returns, so reading them there returns their defaults; see [Construction](/guide/subclassing-advanced#construction).
 

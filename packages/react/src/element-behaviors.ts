@@ -23,8 +23,8 @@ import {
     MENU_ITEM_ATTRIBUTES,
     SINGLE_CHILD_TYPES,
 } from "@gtkx/config/elements";
-import { onceSignal, type SignalHandlerId } from "@gtkx/runtime";
-import { findNativeSignalHandler, getHandle } from "@gtkx/runtime/internal";
+import { getInstanceType, onceSignal, type SignalHandlerId } from "@gtkx/runtime";
+import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import {
@@ -253,6 +253,20 @@ const tabInsertionPosition = (view: Adw.TabView, info: PlaceInfo): number => {
         );
 
     return successor instanceof Gtk.Widget ? view.getPagePosition(view.getPage(successor)) : view.getNPages();
+};
+
+const isChildOf = (parent: Gtk.Widget, object: GObject.Object | null | undefined): object is Gtk.Widget =>
+    object instanceof Gtk.Widget && object.getParent() === parent;
+
+const insertInOrder = (parent: Gtk.Widget, child: Gtk.Widget, info: PlaceInfo): void => {
+    if (isChildOf(parent, info.sibling)) {
+        child.insertAfter(parent, info.sibling);
+
+        return;
+    }
+
+    const successor = info.children.slice(info.index + 1).find((next) => isChildOf(parent, next));
+    child.insertBefore(parent, successor ?? null);
 };
 
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
@@ -840,6 +854,16 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     },
                     detach: (_parent, popover) => {
                         popover.unparent();
+                    },
+                }),
+            ),
+            attachingOnCommit(
+                slot<Gtk.Widget, Gtk.Widget>("children", Gtk.Widget, {
+                    accepts: (parent) => isDerivedType(getInstanceType(parent)),
+                    attach: insertInOrder,
+                    reorder: insertInOrder,
+                    detach: (_parent, child) => {
+                        child.unparent();
                     },
                 }),
             ),
