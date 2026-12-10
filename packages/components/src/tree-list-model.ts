@@ -3,12 +3,16 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { TreeListModelOptions } from "./types.js";
-import { applyItems, createListModel, ItemObjectClass, type ListModelStore } from "./list-model.js";
+import { applyItems, createListModel, ItemObjectClass, type KeyOf, type ListModelStore } from "./list-model.js";
+
+type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
+    key: KeyOf<T>;
+};
 
 type TreeState<T> = {
     root: ListModelStore<T>;
     children: WeakMap<GObject.Object, ListModelStore<T> | null>;
-    options: RefObject<TreeListModelOptions<T>>;
+    options: RefObject<TreeOptions<T>>;
 };
 
 type Tree<T> = {
@@ -17,7 +21,7 @@ type Tree<T> = {
 };
 
 /** A level of the tree: a keyed store whose moves leave the rows they cross in place, so those keep their tree rows. */
-function createLevel<T>(items: readonly T[], key: TreeListModelOptions<T>["key"]): ListModelStore<T> {
+function createLevel<T>(items: readonly T[], key: KeyOf<T>): ListModelStore<T> {
     const level = createListModel(items, key);
     level.shouldSplitMoves = true;
 
@@ -81,12 +85,8 @@ function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>): void {
  * can reach the tree model through the component's closures, so the function reaches `state` only weakly: a strong
  * reference would keep the tree model alive after the component unmounts.
  */
-function createTree<T>(items: readonly T[], options: RefObject<TreeListModelOptions<T>>): Tree<T> {
-    const state: TreeState<T> = {
-        root: createLevel(items, options.current.key),
-        children: new WeakMap(),
-        options,
-    };
+function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T>>): Tree<T> {
+    const state: TreeState<T> = { root, children: new WeakMap(), options };
     const owner = new WeakRef(state);
     const model = Gtk.TreeListModel.new(state.root, false, options.current.autoexpand ?? false, (object) =>
         childModel(owner.deref(), object),
@@ -123,7 +123,7 @@ function createTree<T>(items: readonly T[], options: RefObject<TreeListModelOpti
  */
 function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<T>): Gtk.TreeListModel {
     const latest = useLatestRef(options);
-    const [{ state, model }] = useState(() => createTree(items, latest));
+    const [{ state, model }] = useState(() => createTree(createLevel(items, options.key), latest));
     const { getChildren, autoexpand = false } = options;
 
     useLayoutEffect(() => {
@@ -138,4 +138,4 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
     return model;
 }
 
-export { useTreeListModel };
+export { createLevel, createTree, syncChildren, useTreeListModel, type Tree };

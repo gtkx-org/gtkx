@@ -42,8 +42,11 @@ function ListViewImpl(props: ListViewProps): ReactNode {
     const { estimatedItemHeight, estimatedItemWidth } = props;
     const rest = omit(props, LIST_VIEW_PROPS);
     const size = { width: estimatedItemWidth ?? -1, height: estimatedItemHeight ?? -1 };
-    const [view, refCallback] = useWidgetRef<Gtk.ListView>(ref);
-    const { collection, selection } = useCollection({ ...props, onSectionsFilled: () => showFirstHeader(view) });
+    const [, refCallback, viewRef] = useWidgetRef<Gtk.ListView>(ref);
+    const { collection, selection } = useCollection({
+        ...props,
+        onSectionsFilled: () => showFirstHeader(viewRef.current),
+    });
     const itemCells = useItemCells(size);
     const header = useSectionHeader(renderHeader, collection, size);
 

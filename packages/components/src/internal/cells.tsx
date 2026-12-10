@@ -2,7 +2,7 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkSignalListItemFactory, GtkTreeExpander } from "@gtkx/jsx/gtk";
-import { createPortal, useProperty } from "@gtkx/react";
+import { createPortal, useProperty, useSignal } from "@gtkx/react";
 import { useLatestRef } from "@gtkx/react/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { createRef, Fragment, memo, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -13,11 +13,11 @@ import type {
     ListItemRenderer,
     ListRowProps,
     ListRowPropsResolver,
+    ListSection,
     ListSectionRenderer,
 } from "../types.js";
-import type { Collection } from "./collection.js";
-import { type LazyLevelStore, levelStoreFor, slotRefFor } from "./collection-model.js";
-import { joinParts } from "./keys.js";
+import { type ItemObject, ItemObjectClass, sectionOf } from "../list-model.js";
+import { type Collection, indexOf, isPending, toggleRow } from "./collection.js";
 
 type CellSize = {
     width: number;
@@ -181,6 +181,8 @@ const NO_SIZE: CellSize = { width: -1, height: -1 };
 const NO_ROW_PROPS: ListRowProps = {};
 const DEFAULT_ROW_PROPS = resolveRowProps(NO_ROW_PROPS);
 const placeholders: WeakSet<Gtk.Widget> = new WeakSet();
+const objectKeys: WeakMap<GObject.Object, string> = new WeakMap();
+const objectSerial = { value: 0 };
 const log: Logger = createLogger("components");
 const deprecation = { hasWarned: false };
 
@@ -190,6 +192,21 @@ const placeholder = (size: CellSize): Gtk.Widget => {
 
     return widget;
 };
+
+/** A key that stays with one item or section object, so content keyed by it mounts again for another object. */
+function objectKey(object: GObject.Object): string {
+    return objectKeys.getOrInsertComputed(object, () => {
+        objectSerial.value += 1;
+
+        return String(objectSerial.value);
+    });
+}
+
+function boundObject(item: GObject.Object | null): ItemObject | null {
+    const object = item instanceof Gtk.TreeListRow ? item.getItem() : item;
+
+    return object instanceof ItemObjectClass ? object : null;
+}
 
 function isListItem(value: GObject.Object): value is Gtk.ListItem {
     return value instanceof Gtk.ListItem;
@@ -344,18 +361,8 @@ function isRowWanted(options: ItemSlotOptions, item: ListItem): boolean {
     return options.expandedIds?.includes(item.id) ?? false;
 }
 
-function collectionIndex(collection: Collection, item: ListItem, position: number | undefined): number {
-    if (position === undefined) {
-        return 0;
-    }
-
-    if (collection.idAt(position) === item.id) {
-        return position;
-    }
-
-    const index = collection.positionFor(item.id);
-
-    return index === -1 ? position : index;
+function collectionIndex(collection: Collection, object: ItemObject, position: number | undefined): number {
+    return position === undefined ? 0 : indexOf(collection.state, object, position);
 }
 
 function itemArgs(
@@ -380,26 +387,22 @@ function itemArgs(
 }
 
 function slotFor(options: ItemSlotOptions): ItemSlot | null {
-    const ref = slotRefFor(options.item);
+    const object = boundObject(options.item);
 
-    if (ref === null) {
+    if (object === null) {
         return null;
     }
 
-    const item = options.collection.itemAt(ref);
-
-    if (item === undefined) {
-        return null;
-    }
+    const item = object.value as ListItem;
 
     return {
-        itemKey: ref.key,
+        itemKey: objectKey(object),
         item,
         position: options.position,
         row: options.row,
         args: itemArgs(
             item,
-            collectionIndex(options.collection, item, options.position),
+            collectionIndex(options.collection, object, options.position),
             options.row,
             isRowWanted(options, item),
         ),
@@ -436,15 +439,15 @@ function itemIdentity(
     collection: Collection,
     expandedIds: string[] | null | undefined,
 ): ItemIdentity {
-    const ref = slotRefFor(entry.host.getItem());
-    const item = ref === null ? undefined : collection.itemAt(ref);
+    const object = boundObject(entry.host.getItem());
+    const item = object === null ? undefined : (object.value as ListItem);
     const position = entry.host.getPosition();
 
     return {
-        itemKey: ref === null || item === undefined ? "" : ref.key,
+        itemKey: object === null ? "" : objectKey(object),
         item,
         position,
-        index: item === undefined ? 0 : collectionIndex(collection, item, position),
+        index: object === null ? 0 : collectionIndex(collection, object, position),
         isExpanded: item !== undefined && (expandedIds?.includes(item.id) ?? false),
     };
 }
@@ -632,8 +635,14 @@ function ItemCellImpl({
     ...identity
 }: ItemCellProps): ReactNode {
     const slot = useItemSlot(entry, state, identity);
+    const row = hasExpander ? (slot?.row ?? null) : null;
     useRememberIdentity(entry, slot);
     useAppliedRowProps(entry.host, rowProps == null ? null : rowPropsFor(slot, rowProps));
+    useSignal(row, "notify::expanded", () => {
+        if (row !== null) {
+            toggleRow(state.current.collection.state, row);
+        }
+    });
     const body = itemBody(slot, render, hasExpander, expanderDescriptions);
 
     return cellPortal(body, entry);
@@ -650,28 +659,30 @@ function ItemRowImpl({ entry, rowProps, state, ...identity }: ItemRowProps): Rea
 function HeaderCellImpl({ entry, render }: HeaderCellProps): ReactNode {
     const item = useProperty(entry.host, "item") ?? null;
 
-    return cellPortal(headerBody(levelStoreFor(item), render), entry);
+    return cellPortal(headerBody(item, render), entry);
 }
 
-function headerBody(store: LazyLevelStore | null, render: ListSectionRenderer<never>): ReactNode {
-    const section = store?.level.section;
+function headerBody(item: GObject.Object | null, render: ListSectionRenderer<never>): ReactNode {
+    const object = boundObject(item);
+    const section = object === null ? null : sectionOf(object);
 
-    if (store === null || section === undefined) {
+    if (section === null) {
         return null;
     }
 
     const renderHeader = render as ListSectionRenderer<unknown>;
-    const key = joinParts([store.key, section.id]);
 
-    return <Fragment key={key}>{renderHeader({ section: section.value })}</Fragment>;
+    return (
+        <Fragment key={objectKey(section)}>{renderHeader({ section: (section.value as ListSection).value })}</Fragment>
+    );
 }
 
 function usePortalEntries<H extends FactoryHost>(registry: CellRegistry<H>): CellEntry<H>[] {
     return useSyncExternalStore(registry.subscribe, registry.getEntries);
 }
 
-function useCollectionVersion(collection: Collection): number {
-    return useSyncExternalStore(collection.subscribe, collection.getVersion);
+function useCollectionVersion({ state }: Collection): number {
+    return useSyncExternalStore(state.subscribe, state.getVersion);
 }
 
 function ItemCellListImpl({
@@ -703,7 +714,7 @@ const ItemPortals = ({ registry, ...props }: ItemPortalsProps): ReactNode => {
     const entries = usePortalEntries(registry);
     useCollectionVersion(props.collection);
 
-    return <ItemCellList {...props} entries={entries} isPending={props.collection.isPending()} />;
+    return <ItemCellList {...props} entries={entries} isPending={isPending(props.collection)} />;
 };
 
 function ItemRowListImpl({ entries, rowProps, collection, expandedIds }: ItemRowListProps): ReactNode {
@@ -724,7 +735,7 @@ const RowPortals = ({ registry, ...props }: RowPortalsProps): ReactNode => {
     const entries = usePortalEntries(registry);
     useCollectionVersion(props.collection);
 
-    return <ItemRowList {...props} entries={entries} isPending={props.collection.isPending()} />;
+    return <ItemRowList {...props} entries={entries} isPending={isPending(props.collection)} />;
 };
 
 const HeaderPortals = ({ registry, render, collection }: HeaderPortalsProps): ReactNode => {

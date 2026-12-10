@@ -2,20 +2,16 @@ import type { ReactElement } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkMultiSelection, GtkNoSelection, GtkSingleSelection } from "@gtkx/jsx/gtk";
 import { useState } from "react";
-import type { Collection } from "./collection.js";
-import type { ItemsChangeHandler } from "./expansion.js";
-import type { MatchedRows } from "./tree-order.js";
-import { isCollectionIdle } from "./collection.js";
+import type { Collection, MatchedRows } from "./collection.js";
+import { idsAt, isIdle, rowsFor } from "./collection.js";
 import { hasSameIds, useControlledSync } from "./controlled-sync.js";
 import { joinParts } from "./keys.js";
 
 type SelectionOptions = {
     collection: Collection;
-    model: ReactElement;
     selectedIds?: string[] | null | undefined;
     onSelectionChanged?: ((ids: string[]) => void) | null | undefined;
     selectionMode?: Gtk.SelectionMode | null | undefined;
-    onItemsChanged: ItemsChangeHandler;
 };
 
 type LastSelection = {
@@ -42,9 +38,8 @@ type PositionRun = {
 
 type SelectionElementProps = {
     ref: (value: Gtk.SelectionModel | null) => void;
-    model: ReactElement;
+    model: Gtk.FlattenListModel;
     onSelectionChanged: () => void;
-    onItemsChanged: ItemsChangeHandler;
 };
 
 function contiguousPositions(bitset: Gtk.Bitset, size: number): number[] | null {
@@ -87,7 +82,7 @@ function plannedSelection(context: SelectionContext, ids: string[]): MatchedRows
         return null;
     }
 
-    const rows = collection.rowsFor(ids);
+    const rows = rowsFor(collection.state, ids);
 
     if (selection instanceof Gtk.SingleSelection) {
         return { positions: rows.positions.slice(0, 1), ids: rows.ids.slice(0, 1) };
@@ -214,7 +209,7 @@ function applyControlledSelection(context: SelectionContext, selectedIds: string
         return;
     }
 
-    settleSelection(context, collection.idsAt(selectedPositions(selection)), requested);
+    settleSelection(context, idsAt(collection.state, selectedPositions(selection)), requested);
 }
 
 function reportDrift(
@@ -237,12 +232,12 @@ function observeSelection(
 ): void {
     const { selection, collection, state } = context;
 
-    if (selection === null || state.isApplying || !isCollectionIdle(collection)) {
+    if (selection === null || state.isApplying || !isIdle(collection.state)) {
         return;
     }
 
     const positions = selectedPositions(selection);
-    reportSelection(context, collection.idsAt(positions));
+    reportSelection(context, idsAt(collection.state, positions));
     reportDrift(context, selectedIds, positions, onDrift);
 }
 
@@ -272,11 +267,10 @@ function useSelection(options: SelectionOptions): ReactElement {
 
     return selectionElement(selectionMode, {
         ref: setSelection,
-        model: options.model,
+        model: collection.state.model,
         onSelectionChanged: () => {
             observeSelection(context, selectedIds, markDrift);
         },
-        onItemsChanged: options.onItemsChanged,
     });
 }
 

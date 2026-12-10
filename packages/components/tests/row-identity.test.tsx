@@ -1,10 +1,10 @@
 import type { ListItem, ListSection } from "@gtkx/components";
 import type { ReactNode } from "react";
 import { ColumnView, GridView, ListView } from "@gtkx/components";
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
-import { render, waitFor } from "@gtkx/testing";
-import { useEffect, useState } from "react";
+import { act, render, waitFor } from "@gtkx/testing";
+import { createRef, useEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { labelTexts } from "./helpers/row-texts.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
@@ -139,6 +139,43 @@ describe.each<Shape>(["list", "tree"])("%s rows of a large reorder", (shape) => 
             expect(shown.length).toBeGreaterThan(1);
             expect(shown.every((text) => text.split(":")[0] === text.split(":")[1])).toBe(true);
             expect(shown.map(Number.parseFloat).toSorted((a, b) => b - a)).toEqual(shown.map(Number.parseFloat));
+        });
+    });
+});
+
+describe.each([1100, 2000])("list rows reversed across %i rows", (count) => {
+    const focusedText = (view: Gtk.ListView | null): string | null => {
+        let widget = view?.getFocusChild() ?? null;
+
+        while (widget !== null && !(widget instanceof Gtk.Label)) {
+            widget = widget.getFirstChild();
+        }
+
+        return widget?.getLabel() ?? null;
+    };
+
+    it("keep the keyboard focus on the row that had it", async () => {
+        const ref = createRef<Gtk.ListView>();
+        const names = Array.from({ length: count }, (_, index) => `row ${String(index)}`);
+        const draw = (next: string[]): ReactNode => (
+            <ScrollWrapper minContentHeight={400}>
+                <ListView ref={ref} items={leaves(next)} renderItem={({ item }) => <GtkLabel label={item} />} />
+            </ScrollWrapper>
+        );
+        const { rerender } = await render(draw(names));
+
+        await act(() => {
+            ref.current?.scrollTo(5, Gtk.ListScrollFlags.FOCUS, null);
+        });
+
+        await waitFor(() => {
+            expect(focusedText(ref.current)).toBe("row 5");
+        });
+
+        await rerender(draw(names.toReversed()));
+
+        await waitFor(() => {
+            expect(focusedText(ref.current)).toBe("row 5");
         });
     });
 });

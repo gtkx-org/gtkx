@@ -202,6 +202,23 @@ describe("useListModel", () => {
         expect(list.log.mounts).toEqual([]);
     });
 
+    it.each([
+        [4096, [[0, 4096, 4096]]],
+        [
+            4097,
+            [
+                [0, 4096, 4096],
+                [4096, 1, 1],
+            ],
+        ],
+    ])("reverses %i rows in one splice up to 4,096 rows, and in blocks of 4,096 rows above", async (count, splices) => {
+        const items = words(...Array.from({ length: count }, (_, index) => `w${String(index)}`));
+        const list = await renderWords(items);
+        await list.to(items.toReversed());
+
+        expect(list.log.splices).toEqual(splices);
+    });
+
     it("renders again only the row whose item changed, without a splice", async () => {
         const items = words("a", "b");
         const list = await renderWords(items);

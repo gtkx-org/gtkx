@@ -296,6 +296,29 @@ describe.each([DropDown, ComboRow])("sectioned dropdown popup", (Component) => {
     });
 });
 
+describe.each([DropDown, ComboRow])("a sectioned dropdown whose items arrive after its selectedId", (Component) => {
+    it("selects the item selectedId names and reports nothing", async () => {
+        const selectionChanges: (string | null)[] = [];
+        const draw = (data: IdItem[]): ReactNode => (
+            <AdwPreferencesGroup>
+                <Component
+                    sections={[{ id: "group", value: "Group", data }]}
+                    selectedId="b"
+                    onSelectionChanged={(id: string | null) => selectionChanges.push(id)}
+                />
+            </AdwPreferencesGroup>
+        );
+        const { rerender } = await render(draw([]));
+        await rerender(draw(abcItems()));
+
+        await waitFor(() => {
+            expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX)).toHaveDisplayValue("Second");
+        });
+
+        expect(selectionChanges).toEqual([]);
+    });
+});
+
 describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
     it.each([
         ["text", "text"],

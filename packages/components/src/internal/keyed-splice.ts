@@ -16,6 +16,12 @@ type AnchorLink = Anchor & {
     link: AnchorLink | null;
 };
 
+/**
+ * The most rows one emission adds while it removes rows. When an emission removes the focused, selected or first
+ * visible row, GTK reads every row it adds to find that row again, through a call into JavaScript per row.
+ */
+const SEARCH_LIMIT = 4096;
+
 const positionOf = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
     key === undefined ? -1 : (positions.get(key) ?? -1);
 
@@ -171,4 +177,37 @@ function keyedSplices(
     return splices;
 }
 
-export { keyedSplices };
+/**
+ * Splits each splice that removes entries and adds more than {@link SEARCH_LIMIT} rows into blocks of `blockSize`
+ * entries, each removed and added in one emission, so GTK reads the rows of at most the blocks that held a row it
+ * tracks. A moved row keeps its list item, focus and selection only when it stays in its block; otherwise the focus
+ * stays at its position, and so does the view.
+ *
+ * @param addedRows The rows a splice adds: its `added` when each entry is a row, and the rows of its sections when each
+ * entry is a section.
+ * @param blockSize The entries of a block: {@link SEARCH_LIMIT} rows, or one section.
+ */
+function boundedSplices(
+    splices: KeyedSplice[],
+    addedRows: (splice: KeyedSplice) => number,
+    blockSize: number,
+): KeyedSplice[] {
+    return splices.flatMap((splice) =>
+        splice.removed === 0 || addedRows(splice) <= SEARCH_LIMIT ? [splice] : blocks(splice, blockSize),
+    );
+}
+
+function blocks({ start, previousStart, removed, added }: KeyedSplice, size: number): KeyedSplice[] {
+    return Array.from({ length: Math.ceil(Math.max(removed, added) / size) }, (_, block) => {
+        const offset = block * size;
+
+        return {
+            start: start + offset,
+            previousStart: previousStart + offset,
+            removed: Math.min(Math.max(removed - offset, 0), size),
+            added: Math.min(Math.max(added - offset, 0), size),
+        };
+    });
+}
+
+export { boundedSplices, keyedSplices, SEARCH_LIMIT, type KeyedSplice };

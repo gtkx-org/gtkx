@@ -254,6 +254,24 @@ describe("useFlattenListModel", () => {
         expect(selectionRef.current?.getSelected()).toBe(610);
         expect(selected instanceof ItemObject ? selected.key : null).toBe("5-10");
     });
+
+    it("splices each section on its own when a moved section crosses more than 4,096 rows", async () => {
+        const groups = Array.from({ length: 3 }, (_, section) =>
+            group(
+                `s${String(section)}`,
+                `Section ${String(section)}`,
+                rows(...Array.from({ length: 2100 }, (_, row) => `${String(section)}-${String(row)}`)),
+            ),
+        );
+        const list = await renderGroups(groups);
+        await list.to([...groups.slice(2), ...groups.slice(0, 2)]);
+
+        expect(list.log.splices).toEqual([
+            [0, 2100, 2100],
+            [2100, 2100, 2100],
+            [4200, 2100, 2100],
+        ]);
+    });
 });
 
 describe("useTreeListModel", () => {

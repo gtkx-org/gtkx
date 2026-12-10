@@ -4,9 +4,10 @@ import { useLatestRef } from "@gtkx/react/internal";
 import { registerClass } from "@gtkx/runtime";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
-import { keyedSplices } from "./internal/keyed-splice.js";
+import { boundedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
 
-type KeyOf<T> = ListModelOptions<T>["key"];
+/** Returns the key of an item from the item, its index and the whole array, as `Array.prototype.map` passes them. */
+type KeyOf<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
 
 type ItemArray<T> = {
     items: readonly T[];
@@ -172,7 +173,9 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf
     const next = { items, keys: items.map(key) };
     const positions = positionsOf(next.keys);
 
-    for (const splice of keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves)) {
+    const splices = keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves);
+
+    for (const splice of boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT)) {
         model.splicing = {
             previous,
             next,
@@ -230,7 +233,9 @@ function subscribeItemValues(listener: ValuesListener): () => void {
  * their place. A stretch spans every row a moved key crosses, so that GTK finds the moved row among the rows the same
  * emission adds and keeps its list item, selection and focus. When a stretch removes the focused, selected or first
  * visible row, GTK reads every row the stretch adds to find it again, so a reorder costs time in proportion to the rows
- * it moves.
+ * it moves. A stretch of more than 4,096 rows is spliced in blocks of 4,096 rows instead, which bounds what GTK reads:
+ * a row that moves out of its block loses its list item, selection and focus, and the view keeps its position rather
+ * than its rows.
  *
  * The model reads the array by position after the commit, so pass a new array for a change rather than mutating one.
  *
@@ -261,5 +266,6 @@ export {
     sectionOf,
     subscribeItemValues,
     useListModel,
+    type KeyOf,
     type ListModelStore,
 };

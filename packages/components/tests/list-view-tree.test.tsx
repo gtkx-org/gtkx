@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
-import { act, render, userEvent, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import type { TreeName } from "./helpers/trees.js";
 import { expanderCount, expanderNamed, listRowByName } from "./helpers/expanders.js";
@@ -246,6 +247,70 @@ describe("ListView tree structure changes", () => {
         await expectRowTexts(ref, ["y", "a", "a0", "z"]);
         await rerender([treeLeaf("z"), treeBranch("a", [treeLeaf("a0")]), treeLeaf("y")]);
         await expectRowTexts(ref, ["z", "a", "a0", "y"]);
+    });
+});
+
+describe("ListView tree rows that move", () => {
+    it("expands and selects a moved row again by its id without reporting it", async () => {
+        const reported: string[][] = [];
+        const options = {
+            expandedIds: ["a"],
+            selected: ["a"],
+            onExpandedChange: (ids: string[]) => reported.push(ids),
+            onSelectionChanged: (ids: string[]) => reported.push(ids),
+        };
+        const branch = (id: string): ListItem<TreeName> => treeBranch(id, [treeLeaf(`${id}0`)]);
+        const { ref, rerender } = await renderListView<TreeName>([branch("a"), branch("b"), treeLeaf("c")], options);
+        await expectRowTexts(ref, ["a", "a0", "b", "c"]);
+        await rerender([branch("b"), treeLeaf("c"), branch("a")], options);
+        await expectRowTexts(ref, ["b", "c", "a", "a0"]);
+
+        await waitFor(() => {
+            expect(getSelectionModel(ref).getSelection().getNth(0)).toBe(2);
+        });
+
+        expect(reported).toEqual([]);
+    });
+});
+
+describe("ListView tree rows whose children load later", () => {
+    const Thread = ({ loaded }: { loaded: Promise<string[]> }): ReactNode => {
+        const [expandedIds, setExpandedIds] = useState<string[]>([]);
+        const [replies, setReplies] = useState<string[] | undefined>();
+        const thread: ListItem<string> = {
+            id: "lunch",
+            value: "Lunch on Friday",
+            isExpandable: true,
+            children: replies?.map((reply) => ({ id: reply, value: reply })),
+        };
+
+        return (
+            <ScrollWrapper>
+                <ListView
+                    items={[thread]}
+                    expandedIds={expandedIds}
+                    onExpandedChange={(ids) => {
+                        setExpandedIds(ids);
+                        void loaded.then(setReplies);
+                    }}
+                    renderItem={({ item }) => <GtkLabel>{item}</GtkLabel>}
+                />
+            </ScrollWrapper>
+        );
+    };
+
+    it("expands a row that can expand before its children arrive, and shows them once they do", async () => {
+        const replies = Promise.withResolvers<string[]>();
+        await render(<Thread loaded={replies.promise} />);
+        await userEvent.click(expanderNamed("Lunch on Friday"));
+        expect(expanderNamed("Lunch on Friday")).toHaveAccessibleState(Gtk.AccessibleState.EXPANDED, true);
+
+        await act(() => {
+            replies.resolve(["Reply 1", "Reply 2"]);
+        });
+
+        expect(await screen.findByText("Reply 2")).toBeVisible();
+        expect(expanderNamed("Reply 1")).not.toHaveAccessibleState(Gtk.AccessibleState.EXPANDED);
     });
 });
 

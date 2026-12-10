@@ -1,13 +1,8 @@
-import type * as Gtk from "@gtkx/gi/gtk";
 import type { ReactElement } from "react";
-import { GtkFlattenListModel } from "@gtkx/jsx/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { ExpansionProps, ListItem, ListSection, SelectionProps } from "../types.js";
-import type { Collection } from "./collection.js";
-import { createCollectionIndex } from "./collection-index.js";
-import { CollectionRoot, type CollectionRootStore, createCollectionModel } from "./collection-model.js";
-import { createCollection } from "./collection.js";
+import { type Collection, createCollectionState, syncCollection } from "./collection.js";
 import { useExpansion } from "./expansion.js";
 import { useSelection } from "./selection.js";
 
@@ -25,43 +20,29 @@ type CollectionResult = {
     selection: ReactElement;
 };
 
-type CollectionDataResult = {
-    collection: Collection;
-    model: ReactElement;
-};
-
-function useCollectionData(options: CollectionDataOptions): CollectionDataResult {
+/**
+ * Keeps the component's collection model in step with its data, in a layout effect of the commit that rendered it. The
+ * model starts empty, so a column view holds its columns before it holds rows.
+ */
+function useCollectionData(options: CollectionDataOptions): Collection {
     const { items, sections, isFlat } = options;
-    const [gtkModel] = useState(createCollectionModel);
-    const [root, setRoot] = useState<CollectionRootStore | null>(null);
-    const [model, setModel] = useState<Gtk.FlattenListModel | null>(null);
-    const index = useMemo(() => createCollectionIndex(items, sections, isFlat === true), [items, sections, isFlat]);
-    const collection = useMemo(() => createCollection(gtkModel, index, model), [gtkModel, index, model]);
-
-    useLayoutEffect(() => {
-        if (root !== null) {
-            gtkModel.bind(root);
-        }
-    }, [gtkModel, root]);
-
+    const source = useMemo(() => ({ items, sections, isFlat: isFlat === true }), [items, sections, isFlat]);
+    const [state] = useState(createCollectionState);
     const onSectionsFilled = useLatestRef(options.onSectionsFilled);
 
     useLayoutEffect(() => {
-        gtkModel.sync(index, () => {
+        syncCollection(state, source, () => {
             onSectionsFilled.current?.();
         });
-    }, [gtkModel, index, root, onSectionsFilled]);
+    }, [state, source, onSectionsFilled]);
 
-    return {
-        collection,
-        model: <GtkFlattenListModel ref={setModel} model={<CollectionRoot ref={setRoot} />} />,
-    };
+    return useMemo(() => ({ state, source }), [state, source]);
 }
 
 function useCollection(options: CollectionOptions): CollectionResult {
-    const { collection, model } = useCollectionData(options);
+    const collection = useCollectionData(options);
 
-    const onItemsChanged = useExpansion({
+    useExpansion({
         collection,
         expandedIds: options.expandedIds,
         onExpandedChange: options.onExpandedChange,
@@ -69,11 +50,9 @@ function useCollection(options: CollectionOptions): CollectionResult {
 
     const selection = useSelection({
         collection,
-        model,
         selectedIds: options.selectedIds,
         onSelectionChanged: options.onSelectionChanged,
         selectionMode: options.selectionMode,
-        onItemsChanged,
     });
 
     return { collection, selection };
