@@ -224,6 +224,9 @@ pub(crate) fn invoke_current(context: &'static str, work: impl FnOnce() + Send +
     }
 }
 
+/// Queues `work` for this thread's main loop, which runs it once no idle callback at default or
+/// higher idle priority is pending. Releases queued here therefore follow the idle callbacks that
+/// libraries scheduled for the objects being released.
 pub(crate) fn defer(work: impl FnOnce() + 'static) {
     let (retiring, needs_source) = LOCAL.with_borrow_mut(|queue| {
         queue.pending.push_back(Box::new(work));
@@ -240,19 +243,15 @@ pub(crate) fn defer(work: impl FnOnce() + 'static) {
         return;
     }
     let owner = owner();
-    let source = glib::idle_source_new(
-        Some("native cleanup"),
-        glib::Priority::DEFAULT_IDLE,
-        move || {
-            if owner.is_current_thread() {
-                LOCAL.with_borrow_mut(|queue| {
-                    queue.source.take();
-                });
-                drain();
-            }
-            glib::ControlFlow::Break
-        },
-    );
+    let source = glib::idle_source_new(Some("native cleanup"), glib::Priority::LOW, move || {
+        if owner.is_current_thread() {
+            LOCAL.with_borrow_mut(|queue| {
+                queue.source.take();
+            });
+            drain();
+        }
+        glib::ControlFlow::Break
+    });
     source.attach(Some(&glib::MainContext::default()));
     LOCAL.with_borrow_mut(|queue| queue.source = Some(source));
     crate::runloop::request_dispatch();

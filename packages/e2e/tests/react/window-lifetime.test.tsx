@@ -1,4 +1,5 @@
 import * as Adw from "@gtkx/gi/adw";
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getHandle, isNativeHandleAlive, type NativeHandle, resolveFunction, t } from "@gtkx/runtime/internal";
@@ -33,14 +34,22 @@ const writes: { name: string; write: DefaultWrite }[] = [
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
-async function collect(rounds: number): Promise<void> {
+const MAX_IDLE_ROUNDS = 100;
+
+type IdleRound = { isAliveBefore: boolean; isAliveInIdle?: boolean };
+
+function collectGarbage(): void {
     if (globalThis.gc === undefined) {
         throw new Error("Window lifetime tests require --expose-gc");
     }
 
+    globalThis.gc();
+}
+
+async function collect(rounds: number): Promise<void> {
     for (let round = 0; round < rounds; round++) {
         await settle();
-        globalThis.gc();
+        collectGarbage();
         await settle();
     }
 }
@@ -226,3 +235,31 @@ it.each(pageReads)(
         expect(isNativeHandleAlive(notebookWitness)).toBe(false);
     },
 );
+
+it("releases a collected object only after the idle callbacks queued before its release have run", async () => {
+    const witness = finalizationWitness(new GObject.Object());
+    const rounds: IdleRound[] = [];
+
+    await new Promise<void>((resolve) => {
+        const round = (): void => {
+            const entry: IdleRound = { isAliveBefore: isNativeHandleAlive(witness) };
+            rounds.push(entry);
+            GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                entry.isAliveInIdle = isNativeHandleAlive(witness);
+                if (!entry.isAliveBefore || rounds.length === MAX_IDLE_ROUNDS) {
+                    resolve();
+                }
+
+                return false;
+            });
+            if (entry.isAliveBefore && rounds.length < MAX_IDLE_ROUNDS) {
+                collectGarbage();
+                setImmediate(round);
+            }
+        };
+        setImmediate(round);
+    });
+
+    expect(rounds.at(-1)?.isAliveBefore).toBe(false);
+    expect(rounds.filter((entry) => entry.isAliveBefore && entry.isAliveInIdle === false)).toEqual([]);
+});
