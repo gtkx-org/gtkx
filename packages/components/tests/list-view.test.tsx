@@ -556,6 +556,33 @@ describe("ListView selection across many rows", () => {
 
         expect(selectedIds).toBeNull();
     });
+
+    it("selects a clicked row without reading every item of the list", async () => {
+        const reads = { count: 0 };
+        const items: NamedItem[] = Array.from({ length: 10_000 }, (_, index) => ({
+            get id() {
+                reads.count += 1;
+
+                return `item-${String(index)}`;
+            },
+            value: { name: `Item ${String(index)}` },
+        }));
+        let selectedIds: string[] = [];
+        await renderStatefulListView(items, {
+            onSelectionChanged: (ids) => {
+                selectedIds = ids;
+            },
+        });
+        const row = await screen.findByText("Item 5");
+        reads.count = 0;
+        await userEvent.click(row);
+
+        await waitFor(() => {
+            expect(selectedIds).toEqual(["item-5"]);
+        });
+
+        expect(reads.count).toBeLessThan(items.length / 10);
+    });
 });
 
 describe("ListView row properties", () => {

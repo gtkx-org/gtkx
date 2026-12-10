@@ -1,104 +1,544 @@
-import type * as Gtk from "@gtkx/gi/gtk";
-import type { ListItem } from "../types.js";
-import type { CollectionIndex } from "./collection-index.js";
-import type { CollectionModel, SlotRef } from "./collection-model.js";
-import type { MatchedRows } from "./tree-order.js";
-import { rowAt, slotPathAt, slotRefFor } from "./collection-model.js";
-import { orderFor } from "./tree-expansion.js";
-import { findIds, findRows } from "./tree-order.js";
+import * as Gio from "@gtkx/gi/gio";
+import type * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import type { ItemKey, ListItem, ListSection } from "../types.js";
+import {
+    applyItems,
+    assignValue,
+    createListModel,
+    type ItemObject,
+    ItemObjectClass,
+    type ListModelStore,
+    positionsOf,
+} from "../list-model.js";
+import { createLevel, createTree, syncChildren, type Tree } from "../tree-list-model.js";
+import { boundedSplices, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
+import { joinParts } from "./keys.js";
 
-type Collection = Pick<CollectionModel, "expansion" | "subscribe" | "getVersion"> & {
-    isTree: boolean;
-    rowAt: (position: number) => Gtk.TreeListRow | null;
-    itemAt: (ref: SlotRef) => ListItem | undefined;
-    idAt: (position: number) => string | null;
-    idsAt: (positions: number[]) => string[];
-    pathAt: (position: number) => string | null;
-    isPending: () => boolean;
-    positionFor: (id: string) => number;
-    rowsFor: (ids: string[]) => MatchedRows;
+type CollectionSource = {
+    items: ListItem[] | undefined;
+    sections: ListSection[] | undefined;
+    isFlat: boolean;
 };
 
-const NO_ROWS: MatchedRows = { positions: [], ids: [] };
-const NO_IDS: string[] = [];
+type Group = {
+    section: ItemObject<ListSection> | null;
+    root: ListModelStore<ListItem>;
+    tree: Tree<ListItem> | null;
+    expanded: Set<Gtk.TreeListRow>;
+};
 
-function rowsFor(gtkModel: CollectionModel, ids: string[]): MatchedRows {
-    if (ids.length === 0) {
+type GroupSource = {
+    key: ItemKey;
+    section: ListSection | null;
+    items: ListItem[];
+};
+
+type CollectionState = {
+    store: Gio.ListStore;
+    model: Gtk.FlattenListModel;
+    source: CollectionSource;
+    isTree: boolean;
+    groups: Group[];
+    keys: readonly ItemKey[];
+    positions: Map<ItemKey, number>;
+    version: number;
+    listeners: Set<() => void>;
+    toggleListeners: Set<() => void>;
+    isSyncing: boolean;
+    isApplying: boolean;
+    subscribe: (listener: () => void) => () => void;
+    getVersion: () => number;
+};
+
+/** The state of a component's collection, and the data the component rendered with it. */
+type Collection = {
+    state: CollectionState;
+    source: CollectionSource;
+};
+
+type MatchedRows = {
+    positions: number[];
+    ids: string[];
+};
+
+type Match = {
+    position: number;
+    id: string;
+};
+
+type ExpandedRow = {
+    row: Gtk.TreeListRow;
+    group: Group;
+    id: string;
+    offset: number;
+    position: number;
+};
+
+type Level = {
+    store: ListModelStore<ListItem>;
+    rowAt: (index: number) => Gtk.TreeListRow | null;
+};
+
+type Identified = { id: string };
+
+const NO_ITEMS: ListItem[] = [];
+const NO_ROWS: MatchedRows = { positions: [], ids: [] };
+const EMPTY_SOURCE: CollectionSource = { items: undefined, sections: undefined, isFlat: false };
+const pairedKeys: WeakMap<readonly Identified[], ItemKey[]> = new WeakMap();
+const states: WeakMap<Gtk.FlattenListModel, CollectionState> = new WeakMap();
+
+const occurrenceKey = (id: string, occurrence: number): ItemKey =>
+    occurrence === 0 ? id : joinParts([id, String(occurrence)]);
+
+function pairKeys(entries: readonly Identified[]): ItemKey[] {
+    const counts: Map<string, number> = new Map();
+
+    return entries.map(({ id }) => {
+        const occurrence = counts.get(id) ?? 0;
+        counts.set(id, occurrence + 1);
+
+        return occurrenceKey(id, occurrence);
+    });
+}
+
+/** The key of an item or section: its id, paired with its occurrence when the id repeats among its siblings. */
+function keyOf(_entry: Identified, index: number, entries: readonly Identified[]): ItemKey {
+    return pairedKeys.getOrInsertComputed(entries, pairKeys)[index] as ItemKey;
+}
+
+const isExpandable = (item: ListItem): boolean =>
+    item.isExpandable ?? (item.children !== undefined && item.children.length > 0);
+
+const childrenOf = (item: ListItem): ListItem[] | null => (isExpandable(item) ? (item.children ?? NO_ITEMS) : null);
+
+const TREE_OPTIONS = { current: { key: keyOf, getChildren: childrenOf } };
+
+function itemOf(object: GObject.Object | null): ListItem | null {
+    return object instanceof ItemObjectClass ? (object.value as ListItem) : null;
+}
+
+function isTreeSource({ items, sections, isFlat }: CollectionSource): boolean {
+    if (isFlat) {
+        return false;
+    }
+
+    return sections === undefined
+        ? (items ?? NO_ITEMS).some(isExpandable)
+        : sections.some((section) => section.data.some(isExpandable));
+}
+
+function groupSources({ items, sections }: CollectionSource): GroupSource[] {
+    if (sections === undefined) {
+        return [{ key: "", section: null, items: items ?? NO_ITEMS }];
+    }
+
+    return sections.map((section, index) => ({ key: keyOf(section, index, sections), section, items: section.data }));
+}
+
+function rowCount({ items, sections }: CollectionSource): number {
+    return sections === undefined
+        ? (items?.length ?? 0)
+        : sections.reduce((rows, section) => rows + section.data.length, 0);
+}
+
+function groupModel(group: Group): GObject.Object {
+    return group.tree?.model ?? group.root;
+}
+
+function groupSize(group: Group): number {
+    return group.tree === null ? group.root.current.keys.length : group.tree.model.getNItems();
+}
+
+function createGroup({ key, section, items }: GroupSource, isTree: boolean): Group {
+    const object = section === null ? null : new ItemObjectClass(key, section);
+    const root = isTree ? createLevel(items, keyOf) : createListModel(items, keyOf);
+    root.section = object;
+
+    return { section: object, root, tree: isTree ? createTree(root, TREE_OPTIONS) : null, expanded: new Set() };
+}
+
+function updateGroup(state: CollectionState, { key, section, items }: GroupSource): Group | undefined {
+    const position = state.positions.get(key);
+    const group = position === undefined ? undefined : state.groups[position];
+
+    if (group === undefined) {
+        return undefined;
+    }
+
+    if (group.section !== null && section !== null && !Object.is(group.section.value, section)) {
+        assignValue(group.section, section);
+    }
+
+    applyItems(group.root, items, keyOf);
+
+    if (group.tree !== null) {
+        syncChildren(group.tree.state, group.root);
+    }
+
+    return group;
+}
+
+function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boolean, isReplaced: boolean): void {
+    const groups = sources.map(
+        (source) => (isReplaced ? undefined : updateGroup(state, source)) ?? createGroup(source, isTree),
+    );
+    const keys = sources.map(({ key }) => key);
+    const positions = positionsOf(keys);
+
+    if (isReplaced) {
+        state.store.splice(0, state.groups.length, groups.map(groupModel));
+    } else {
+        const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
+        const addedGroups = ({ start, added }: KeyedSplice) => groups.slice(start, start + added);
+        const addedRows = (splice: KeyedSplice) =>
+            addedGroups(splice).reduce((rows, group) => rows + groupSize(group), 0);
+
+        for (const splice of boundedSplices(splices, addedRows, 1)) {
+            state.store.splice(splice.start, splice.removed, addedGroups(splice).map(groupModel));
+        }
+    }
+
+    state.groups = groups;
+    state.keys = keys;
+    state.positions = positions;
+}
+
+/**
+ * Gives the collection new data, splicing each group by key, and returns whether sections filled a collection that had
+ * no rows. A change between items and sections, or between a flat list and a tree, replaces every group.
+ */
+function syncCollection(state: CollectionState, source: CollectionSource): boolean {
+    const previous = state.source;
+    const isTree = isTreeSource(source);
+    const sources = groupSources(source);
+    const isReplaced = isTree !== state.isTree || (source.sections === undefined) !== (previous.sections === undefined);
+    state.isSyncing = true;
+
+    try {
+        applyGroups(state, sources, isTree, isReplaced);
+    } finally {
+        state.isSyncing = false;
+    }
+
+    state.source = source;
+    state.isTree = isTree;
+    state.version += 1;
+
+    for (const listener of state.listeners) {
+        listener();
+    }
+
+    return rowCount(previous) === 0 && sources.some((group) => group.section !== null && group.items.length > 0);
+}
+
+function createCollectionState(): CollectionState {
+    const store = Gio.ListStore.new(Gio.ListModel);
+    const state: CollectionState = {
+        store,
+        model: Gtk.FlattenListModel.new(store),
+        source: EMPTY_SOURCE,
+        isTree: false,
+        groups: [],
+        keys: [],
+        positions: new Map(),
+        version: 0,
+        listeners: new Set(),
+        toggleListeners: new Set(),
+        isSyncing: false,
+        isApplying: false,
+        subscribe: (listener) => {
+            state.listeners.add(listener);
+
+            return () => {
+                state.listeners.delete(listener);
+            };
+        },
+        getVersion: () => state.version,
+    };
+    states.set(state.model, state);
+
+    return state;
+}
+
+/** The collection whose model is `model`, if a component created it. */
+function stateOf(model: GObject.Object | null): CollectionState | undefined {
+    return model instanceof Gtk.FlattenListModel ? states.get(model) : undefined;
+}
+
+function isPending({ state, source }: Collection): boolean {
+    return state.source !== source;
+}
+
+function isIdle(state: CollectionState): boolean {
+    return !state.isApplying && !state.isSyncing;
+}
+
+function* indexesOf(store: ListModelStore<ListItem>, id: string): Generator<number> {
+    for (let occurrence = 0; ; occurrence++) {
+        const index = store.positions.get(occurrenceKey(id, occurrence));
+
+        if (index === undefined) {
+            return;
+        }
+
+        yield index;
+    }
+}
+
+function childStore(group: Group, row: Gtk.TreeListRow): ListModelStore<ListItem> | null {
+    const object = row.getItem();
+
+    return object === null ? null : (group.tree?.state.children.get(object) ?? null);
+}
+
+/** The rows of the tree that are expanded, in visible order. Rows GTK collapsed or removed are forgotten. */
+function expandedRows(state: CollectionState): ExpandedRow[] {
+    const rows: ExpandedRow[] = [];
+    let offset = 0;
+
+    for (const group of state.groups) {
+        for (const row of group.expanded) {
+            const item = row.getExpanded() ? itemOf(row.getItem()) : null;
+
+            if (item === null) {
+                group.expanded.delete(row);
+            } else {
+                rows.push({ row, group, id: item.id, offset, position: offset + row.getPosition() });
+            }
+        }
+
+        offset += groupSize(group);
+    }
+
+    return rows.sort((a, b) => a.position - b.position);
+}
+
+function expandedIds(state: CollectionState): string[] {
+    return expandedRows(state).map(({ id }) => id);
+}
+
+function matchChildren(
+    { row, offset }: ExpandedRow,
+    store: ListModelStore<ListItem>,
+    wanted: ReadonlySet<string>,
+    matches: Match[],
+): void {
+    for (const id of wanted) {
+        for (const index of indexesOf(store, id)) {
+            const child = row.getChildRow(index);
+
+            if (child !== null) {
+                matches.push({ position: offset + child.getPosition(), id });
+            }
+        }
+    }
+}
+
+/**
+ * The positions of the rows that show `ids`, in visible order. A tree row counts only while the rows it is nested in are
+ * expanded.
+ */
+function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
+    const wanted = new Set(ids);
+
+    if (wanted.size === 0) {
         return NO_ROWS;
     }
 
-    const { expansion } = gtkModel;
+    const matches: Match[] = [];
+    let offset = 0;
 
-    return findRows(expansion.index, expansion.slots, new Set(ids));
-}
+    for (const group of state.groups) {
+        const { root, tree } = group;
 
-function positionFor(gtkModel: CollectionModel, id: string): number {
-    return orderFor(gtkModel.expansion).positions.get(id) ?? -1;
-}
+        for (const id of wanted) {
+            for (const index of indexesOf(root, id)) {
+                const position = tree === null ? index : tree.model.getChildRow(index)?.getPosition();
 
-function refAt(model: Gtk.FlattenListModel | null, position: number): SlotRef | null {
-    if (position < 0) {
-        return null;
+                if (position !== undefined) {
+                    matches.push({ position: offset + position, id });
+                }
+            }
+        }
+
+        offset += groupSize(group);
     }
 
-    return slotRefFor(model?.getItem(position) ?? null);
-}
+    for (const expanded of expandedRows(state)) {
+        const store = childStore(expanded.group, expanded.row);
 
-function itemAt(ref: SlotRef): ListItem | undefined {
-    return ref.store.level.items[ref.slot];
-}
-
-function idAt(model: Gtk.FlattenListModel | null, position: number): string | null {
-    const ref = refAt(model, position);
-
-    return ref === null ? null : (itemAt(ref)?.id ?? null);
-}
-
-function pathAt(model: Gtk.FlattenListModel | null, position: number): string | null {
-    const ref = refAt(model, position);
-
-    if (ref === null) {
-        return null;
+        if (store !== null) {
+            matchChildren(expanded, store, wanted, matches);
+        }
     }
 
-    return slotPathAt(ref.store, ref.slot);
+    matches.sort((a, b) => a.position - b.position);
+
+    return { positions: matches.map(({ position }) => position), ids: matches.map(({ id }) => id) };
 }
 
-function idsAt(gtkModel: CollectionModel, positions: number[]): string[] {
-    if (positions.length === 0) {
-        return NO_IDS;
+function positionFor(state: CollectionState, id: string): number {
+    return rowsFor(state, [id]).positions[0] ?? -1;
+}
+
+function itemAt(state: CollectionState, position: number): ListItem | null {
+    let offset = 0;
+
+    for (const group of state.groups) {
+        const size = groupSize(group);
+        const index = position - offset;
+
+        if (index < size) {
+            return group.tree === null
+                ? (group.root.current.items[index] ?? null)
+                : itemOf(group.tree.model.getRow(index)?.getItem() ?? null);
+        }
+
+        offset += size;
     }
 
-    const { expansion } = gtkModel;
-
-    return findIds(expansion.index, expansion.slots, new Set(positions));
+    return null;
 }
 
-function isCollectionIdle(collection: Collection): boolean {
-    const { expansion } = collection;
-
-    return !expansion.isApplying && !expansion.isSyncing;
+function idAt(state: CollectionState, position: number): string | null {
+    return position < 0 ? null : (itemAt(state, position)?.id ?? null);
 }
 
-function createCollection(
-    gtkModel: CollectionModel,
-    index: CollectionIndex,
-    model: Gtk.FlattenListModel | null,
-): Collection {
-    return {
-        expansion: gtkModel.expansion,
-        isTree: index.isTree,
-        rowAt: (position) => rowAt(model, position),
-        subscribe: gtkModel.subscribe,
-        getVersion: gtkModel.getVersion,
-        itemAt,
-        idAt: (position) => idAt(model, position),
-        idsAt: (positions) => idsAt(gtkModel, positions),
-        pathAt: (position) => pathAt(model, position),
-        isPending: () => gtkModel.isPending(index),
-        positionFor: (id) => positionFor(gtkModel, id),
-        rowsFor: (ids) => rowsFor(gtkModel, ids),
+function idsAt(state: CollectionState, positions: number[]): string[] {
+    return positions.flatMap((position) => itemAt(state, position)?.id ?? []);
+}
+
+/**
+ * The position of a bound item in the collection. A cell's own position is the item's in every view but a drop-down
+ * popup that filters its rows, which is never a tree.
+ */
+function indexOf(state: CollectionState, object: ItemObject, position: number): number {
+    if (state.isTree) {
+        return position;
+    }
+
+    let offset = 0;
+
+    for (const group of state.groups) {
+        const index = group.root.positions.get(object.key);
+
+        if (index !== undefined && group.root.objects.get(object.key) === object) {
+            return offset + index;
+        }
+
+        offset += groupSize(group);
+    }
+
+    return position;
+}
+
+function expandWanted(group: Group, tree: Tree<ListItem>, wanted: ReadonlySet<string>): void {
+    const levels: Level[] = [{ store: group.root, rowAt: (index) => tree.model.getChildRow(index) }];
+
+    for (let level = levels.pop(); level !== undefined; level = levels.pop()) {
+        for (const id of wanted) {
+            for (const index of indexesOf(level.store, id)) {
+                const row = level.rowAt(index);
+
+                if (row === null) {
+                    continue;
+                }
+
+                row.setExpanded(true);
+                const store = row.getExpanded() ? childStore(group, row) : null;
+
+                if (store !== null) {
+                    group.expanded.add(row);
+                    levels.push({ store, rowAt: (child) => row.getChildRow(child) });
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Expands the tree rows that show `ids` and collapses the others. A row expands only while its parent is expanded, and
+ * rows collapse from the last one up.
+ */
+function applyExpansion(state: CollectionState, ids: readonly string[]): void {
+    const wanted = new Set(ids);
+    state.isApplying = true;
+
+    try {
+        for (const { row, group, id } of expandedRows(state).toReversed()) {
+            if (!wanted.has(id)) {
+                row.setExpanded(false);
+                group.expanded.delete(row);
+            }
+        }
+
+        for (const group of state.groups) {
+            if (group.tree !== null) {
+                expandWanted(group, group.tree, wanted);
+            }
+        }
+    } finally {
+        state.isApplying = false;
+    }
+}
+
+function groupOfRow(state: CollectionState, row: Gtk.TreeListRow): Group | undefined {
+    let top = row;
+
+    for (let parent = row.getParent(); parent !== null; parent = parent.getParent()) {
+        top = parent;
+    }
+
+    const object = top.getItem();
+
+    return state.groups.find(
+        ({ root }) => object instanceof ItemObjectClass && root.objects.get(object.key) === object,
+    );
+}
+
+/** Records a row the user or the app expanded or collapsed, and tells the toggle listeners. */
+function toggleRow(state: CollectionState, row: Gtk.TreeListRow): void {
+    if (!isIdle(state) || row.getItem() === null) {
+        return;
+    }
+
+    const expanded = groupOfRow(state, row)?.expanded;
+
+    if (row.getExpanded()) {
+        expanded?.add(row);
+    } else {
+        expanded?.delete(row);
+    }
+
+    for (const listener of state.toggleListeners) {
+        listener();
+    }
+}
+
+function watchToggles(state: CollectionState, listener: () => void): () => void {
+    state.toggleListeners.add(listener);
+
+    return () => {
+        state.toggleListeners.delete(listener);
     };
 }
 
-export { createCollection, isCollectionIdle, type Collection };
+export {
+    applyExpansion,
+    createCollectionState,
+    expandedIds,
+    idAt,
+    idsAt,
+    indexOf,
+    isIdle,
+    isPending,
+    positionFor,
+    rowsFor,
+    stateOf,
+    syncCollection,
+    toggleRow,
+    watchToggles,
+    type Collection,
+    type MatchedRows,
+};

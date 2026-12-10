@@ -215,8 +215,11 @@ function ColumnViewImpl(props: ColumnViewProps): ReactNode {
     const { sortColumn, sortOrder, onSortChanged, ref } = props;
     const rest = omit(props, COLUMN_VIEW_PROPS);
     const size = { width: -1, height: props.estimatedItemHeight ?? -1 };
-    const [view, refCallback] = useWidgetRef<Gtk.ColumnView>(ref);
-    const { collection, selection } = useCollection({ ...props, onSectionsFilled: () => showFirstHeader(view) });
+    const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
+    const { collection, selection } = useCollection({
+        ...props,
+        onSectionsFilled: () => showFirstHeader(viewRef.current),
+    });
     const header = useSectionHeader(renderHeader, collection, size);
     const rows = useRowProps(rowProps, collection, expandedIds);
     const columnList = columns as ColumnViewColumn<never>[];

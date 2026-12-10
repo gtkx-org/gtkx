@@ -5,13 +5,12 @@ import * as Gtk from "@gtkx/gi/gtk";
 import type * as Pango from "@gtkx/gi/pango";
 import { GtkBox, GtkImage, GtkLabel, GtkSignalListItemFactory } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
-import { useLatestRef } from "@gtkx/react/internal";
 import { omit, type Primitive } from "@gtkx/utils";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { DropDownOwnProps, ListItemRenderer } from "../types.js";
+import type { DropDownOwnProps, ListItem, ListItemRenderer } from "../types.js";
+import { ItemObjectClass } from "../list-model.js";
 import { ItemPortals, useItemCells, useSectionHeader } from "./cells.js";
-import { type SlotRef, slotRefFor } from "./collection-model.js";
-import { type Collection, isCollectionIdle } from "./collection.js";
+import { type Collection, idAt, isIdle, positionFor } from "./collection.js";
 import { useControlledSync } from "./controlled-sync.js";
 import { showFirstHeader } from "./first-header.js";
 import { useCollectionData } from "./use-collection.js";
@@ -39,7 +38,7 @@ type SelectionOptions = {
 
 type NotifySelectedHandler = NonNullable<DropDownBaseProps["onNotifySelected"]>;
 type ApplyState = { isApplying: boolean; isReady: boolean };
-type ShownSelection = { ref: SlotRef | null; text: string };
+type ShownSelection = { object: GObject.Object | null; text: string };
 
 type NotifyContext = {
     options: SelectionOptions;
@@ -115,30 +114,25 @@ const textOf = (value: unknown): string => {
     }
 };
 
-const slotText = (collection: Collection, ref: SlotRef | null): string =>
-    ref === null ? "" : textOf(collection.itemAt(ref)?.value);
+const itemText = (object: GObject.Object | null): string =>
+    object instanceof ItemObjectClass ? textOf((object.value as ListItem).value) : "";
+
+const createExpression = (): Gtk.Expression => Gtk.ClosureExpression.new(GObject.TYPE_STRING, itemText, null);
 
 /**
  * AdwComboRow reads the selected item's text for its subtitle only when the selected item or the expression changes.
- * Slots keep their objects when an item's value changes in place, so the expression is replaced when the selected
- * item's text changes without a selection change.
+ * Items keep their objects when their value changes in place, so the expression is replaced when the selected item's
+ * text changes without a selection change.
  */
-const useItemTextExpression = (widget: SelectableWidget | null, collection: Collection): Gtk.Expression => {
-    const latest = useLatestRef(collection);
-    const shown = useRef<ShownSelection>({ ref: null, text: "" });
-    const createExpression = (): Gtk.Expression =>
-        Gtk.ClosureExpression.new(
-            GObject.TYPE_STRING,
-            (object: GObject.Object | null) => slotText(latest.current, slotRefFor(object)),
-            null,
-        );
+const useItemTextExpression = (widget: SelectableWidget | null): Gtk.Expression => {
+    const shown = useRef<ShownSelection>({ object: null, text: "" });
     const [expression, setExpression] = useState(createExpression);
 
     useLayoutEffect(() => {
-        const ref = slotRefFor(widget?.getSelectedItem() ?? null);
-        const text = slotText(collection, ref);
-        const isRenamed = ref !== null && ref === shown.current.ref && text !== shown.current.text;
-        shown.current = { ref, text };
+        const object = widget?.getSelectedItem() ?? null;
+        const text = itemText(object);
+        const isRenamed = object !== null && object === shown.current.object && text !== shown.current.text;
+        shown.current = { object, text };
 
         if (isRenamed) {
             setExpression(createExpression());
@@ -153,7 +147,7 @@ const resolvePosition = (widget: SelectableWidget, collection: Collection, selec
         return widget.getSelected();
     }
 
-    const requested = collection.positionFor(selectedId);
+    const requested = positionFor(collection.state, selectedId);
 
     return requested >= 0 ? requested : widget.getSelected();
 };
@@ -193,7 +187,7 @@ const hasSelectionDrifted = (
         return false;
     }
 
-    const requested = collection.positionFor(selectedId);
+    const requested = positionFor(collection.state, selectedId);
 
     return requested >= 0 && widget.getSelected() !== requested;
 };
@@ -217,13 +211,13 @@ const dispatchSelectedNotify = (context: NotifyContext, value: number | null, se
 
     options.props.onNotifySelected?.(value, self);
 
-    if (!state.isReady || !isCollectionIdle(options.collection)) {
+    if (!state.isReady || !isIdle(options.collection.state)) {
         return;
     }
 
     reportKnownSelection(
         { known, onSelectionChanged: options.props.onSelectionChanged },
-        options.collection.idAt(self.getSelected()),
+        idAt(options.collection.state, self.getSelected()),
     );
 
     if (hasSelectionDrifted(self, options.collection, options.props.selectedId)) {
@@ -238,7 +232,7 @@ const useDropDownSelection = (options: SelectionOptions): NotifySelectedHandler 
     const applyState = useRef<ApplyState>(newApplyState());
 
     const syncKnownSelection = (position: number, requestedId: string | undefined): void => {
-        const effectiveId = collection.idAt(position);
+        const effectiveId = idAt(collection.state, position);
         const { onSelectionChanged } = options.props;
         updateKnownSelection({ known, onSelectionChanged }, effectiveId, requestedId);
         applyState.current.isReady = true;
@@ -267,26 +261,26 @@ const useDropDownSelection = (options: SelectionOptions): NotifySelectedHandler 
 function DropDownBase(props: DropDownBaseProps & { component: ElementType; itemLabel?: ItemLabelProps }): ReactNode {
     const { component: Component, itemLabel = {}, items, sections, renderHeader, ref } = props;
     const rest = omit(props, DROP_DOWN_PROPS);
-    const [widget, refCallback] = useWidgetRef<SelectableWidget>(ref);
-    const { collection, model } = useCollectionData({
+    const [widget, refCallback, widgetRef] = useWidgetRef<SelectableWidget>(ref);
+    const collection = useCollectionData({
         items,
         sections,
         isFlat: true,
-        onSectionsFilled: () => showFirstHeader(widget),
+        onSectionsFilled: () => showFirstHeader(widgetRef.current),
     });
     const faceCells = useItemCells({ width: -1, height: -1 });
     const listCells = useItemCells({ width: -1, height: -1 });
     const header = useSectionHeader(renderHeader, collection, { width: -1, height: -1 });
     const handleNotifySelected = useDropDownSelection({ widget, collection, props });
     const renderListItem = popupRenderer(props, useProperty(widget, "selected"), itemLabel);
-    const expression = useItemTextExpression(widget, collection);
+    const expression = useItemTextExpression(widget);
 
     return (
         <>
             <Component
                 ref={refCallback}
-                model={model}
                 expression={expression}
+                model={collection.state.model}
                 factory={<GtkSignalListItemFactory {...faceCells.handlers} />}
                 {...(renderListItem !== null && {
                     listFactory: <GtkSignalListItemFactory {...listCells.handlers} />,

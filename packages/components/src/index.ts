@@ -1,6 +1,7 @@
 export { ColumnView } from "./column-view.js";
 export { ComboRow } from "./combo-row.js";
 export { DropDown } from "./drop-down.js";
+export { findPosition } from "./find-position.js";
 export { useFlattenListModel } from "./flatten-list-model.js";
 export { GridView } from "./grid-view.js";
 export { useHeaderFactory, useItemFactory } from "./item-factory.js";

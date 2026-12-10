@@ -4,7 +4,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useState } from "react";
 import type { FlattenListModelOptions, ItemKey } from "./types.js";
-import { keyedSplices } from "./internal/keyed-splice.js";
+import { boundedSplices, type KeyedSplice, keyedSplices } from "./internal/keyed-splice.js";
 import {
     applyItems,
     assignValue,
@@ -80,11 +80,16 @@ function applySections<S, T>(
     const keys = next.map(({ object }) => object.key);
     const positions = positionsOf(keys);
 
-    for (const splice of keyedSplices(state.keys, keys, state.positions, positions, false)) {
+    const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
+    const addedSections = ({ start, added }: KeyedSplice) => next.slice(start, start + added);
+    const addedRows = (splice: KeyedSplice) =>
+        addedSections(splice).reduce((rows, { model }) => rows + model.current.keys.length, 0);
+
+    for (const splice of boundedSplices(splices, addedRows, 1)) {
         state.store.splice(
             splice.start,
             splice.removed,
-            next.slice(splice.start, splice.start + splice.added).map(({ model }) => model),
+            addedSections(splice).map(({ model }) => model),
         );
     }
 
@@ -119,7 +124,9 @@ function createFlatten<S, T>(sections: readonly S[], options: FlattenListModelOp
  * its key stays in the array, and a section that is no longer `Object.is`-equal to the previous one under its key
  * takes the items `getItems` returns for it: only the rows that changed are spliced, and the header bound to the
  * section renders again. A section that moves is spliced with the sections it crosses, as a moved item of
- * {@link useListModel} is, so GTK keeps its rows, their selection and focus.
+ * {@link useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans more than 4,096
+ * rows, each of its sections is spliced on its own instead, and the rows of a moved section lose their list items,
+ * selection and focus.
  *
  * The model reads the arrays by position after the commit, so pass new arrays for a change rather than mutating them.
  *
