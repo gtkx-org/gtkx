@@ -118,6 +118,7 @@ async function renderShortcutHost(options: ShortcutHostOptions): Promise<Rendere
         <GtkBox name="tree" orientation={Gtk.Orientation.VERTICAL} controllers={options.treeControllers}>
             <GtkBox
                 name="host"
+                focusable
                 sensitive={options.isSensitive ?? true}
                 controllers={
                     <GtkShortcutController

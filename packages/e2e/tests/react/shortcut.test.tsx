@@ -251,6 +251,7 @@ describe("declarative shortcuts", () => {
         const { container } = await render(
             <GtkBox
                 name="host"
+                focusable
                 controllers={
                     <GtkShortcutController
                         shortcuts={
@@ -292,6 +293,7 @@ describe("declarative shortcuts", () => {
         const { container } = await render(
             <GtkBox
                 name="host"
+                focusable
                 controllers={<GtkShortcutController shortcuts={<GtkShortcut trigger={trigger} action={action} />} />}
             />,
         );

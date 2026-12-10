@@ -4,7 +4,8 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
-import { AdwDialog } from "@gtkx/jsx/adw";
+import { AdwApplication, AdwApplicationWindow, AdwDialog, AdwEntryRow } from "@gtkx/jsx/adw";
+import { GSimpleAction } from "@gtkx/jsx/gio";
 import {
     GtkBox,
     GtkButton,
@@ -12,16 +13,19 @@ import {
     GtkCheckButton,
     GtkColorChooserWidget,
     GtkComboBoxText,
+    GtkDrawingArea,
     GtkEntry,
     GtkEventControllerKey,
     GtkFileChooserWidget,
     GtkLabel,
+    GtkListBox,
     GtkMenuButton,
     GtkPopover,
     GtkSearchBar,
     GtkSearchEntry,
     GtkShortcut,
     GtkShortcutController,
+    GtkShortcutTrigger,
     GtkStack,
     GtkStackPage,
     GtkSwitch,
@@ -30,10 +34,11 @@ import {
 } from "@gtkx/jsx/gtk";
 import { GtkSourceView } from "@gtkx/jsx/gtksource";
 import { WebKitWebView } from "@gtkx/jsx/webkit";
+import { rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render, screen, userEvent } from "@gtkx/testing";
-import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { createRef, useState } from "react";
+import { describe, expect, it, vi } from "vitest";
 
 const CRITICAL_DOMAINS = ["Gtk", "Gdk"];
 
@@ -124,6 +129,53 @@ const WordProvider = registerClass(WordProviderBase, {
     implements: [GtkSource.CompletionProvider],
 });
 
+const TypeToEdit = () => {
+    const [text, setText] = useState<string | null>(null);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkDrawingArea
+                name="grid"
+                focusable
+                contentWidth={100}
+                contentHeight={100}
+                controllers={
+                    <GtkEventControllerKey
+                        onKeyPressed={(keyval) => {
+                            setText(String.fromCodePoint(Gdk.keyvalToUnicode(keyval)));
+
+                            return Gdk.EVENT_STOP;
+                        }}
+                    />
+                }
+            />
+            {text !== null && (
+                <GtkEntry
+                    name="editor"
+                    text={text}
+                    onChanged={(entry) => setText(entry.getText())}
+                    ref={(entry) => {
+                        entry?.grabFocusWithoutSelecting();
+                        entry?.setPosition(-1);
+                    }}
+                />
+            )}
+        </GtkBox>
+    );
+};
+
+const editableFields = [
+    ["GtkEntry", <GtkEntry key="entry" accessibleLabel="To" />],
+    [
+        "AdwEntryRow",
+        <GtkListBox key="list">
+            <AdwEntryRow title="To" />
+        </GtkListBox>,
+    ],
+] as const;
+
+const editableField = (): Gtk.Accessible => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "To" });
+
 describe("Unicode keyboard input", () => {
     it.each(["a", "é", "λ", "🚀", "Aλ🚀Z"])("delivers each character of %s once", async (input) => {
         const pressed: number[] = [];
@@ -132,6 +184,7 @@ describe("Unicode keyboard input", () => {
         await render(
             <GtkBox
                 name="keys"
+                focusable
                 controllers={
                     <GtkEventControllerKey
                         onKeyPressed={(keyval) => {
@@ -159,6 +212,7 @@ describe("Unicode keyboard input", () => {
         await render(
             <GtkBox
                 name="keys"
+                focusable
                 controllers={
                     <GtkEventControllerKey
                         onKeyPressed={(keyval) => {
@@ -176,6 +230,205 @@ describe("Unicode keyboard input", () => {
 
         await userEvent.keyboard(screen.getByName("keys"), "{=}{a>}b{/a}");
         expect(events).toEqual(["+=", "-=", "+a", "+b", "-b", "-a"]);
+    });
+});
+
+describe("keyboard text input", () => {
+    it("types printable keys into a focused entry through its input method", async () => {
+        await render(<GtkEntry name="name" />);
+
+        const name = screen.getByName("name");
+        await userEvent.keyboard(name, "Ada Lovelace");
+        expect(name).toHaveDisplayValue("Ada Lovelace");
+    });
+
+    it("types printable keys and Enter into a focused text view through its input method", async () => {
+        await render(<GtkTextView name="notes" />);
+
+        const notes = screen.getByName("notes");
+        await userEvent.keyboard(notes, "Ada{Enter}é");
+        expect(notes).toHaveDisplayValue("Ada\né");
+    });
+
+    it("types a character the keyboard layout lacks into a focused entry", async () => {
+        await render(<GtkEntry name="name" />);
+
+        const name = screen.getByName("name");
+        await userEvent.keyboard(name, "Zoë λ");
+        expect(name).toHaveDisplayValue("Zoë λ");
+    });
+
+    it("types the rest of a sequence into the editor its first key opened", async () => {
+        await render(<TypeToEdit />);
+
+        await userEvent.keyboard(screen.getByName("grid"), "abc");
+        expect(await screen.findByName("editor")).toHaveDisplayValue("abc");
+    });
+
+    it("gives keys to a key controller's own input method before its key handlers", async () => {
+        const committed: string[] = [];
+        const pressed: number[] = [];
+        const inputMethod = new Gtk.IMMulticontext();
+        inputMethod.on("commit", (text) => {
+            committed.push(text);
+        });
+
+        await render(
+            <GtkDrawingArea
+                name="canvas"
+                focusable
+                contentWidth={100}
+                contentHeight={100}
+                controllers={
+                    <GtkEventControllerKey
+                        ref={(controller) => controller?.setImContext(inputMethod)}
+                        onKeyPressed={(keyval) => {
+                            pressed.push(keyval);
+
+                            return Gdk.EVENT_STOP;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        const canvas = screen.getByName("canvas");
+        inputMethod.setClientWidget(canvas);
+        await userEvent.keyboard(canvas, "hi{Enter}");
+        expect(committed).toEqual(["h", "i"]);
+        expect(pressed).toEqual([Gdk.KEY_Return]);
+    });
+
+    it.each(editableFields)("deletes one character with Backspace in a focused %s", async (_name, element) => {
+        await render(element);
+        await userEvent.type(editableField(), "grace");
+
+        await userEvent.keyboard("{Backspace}");
+        expect(editableField()).toHaveDisplayValue("grac");
+    });
+
+    it.each(editableFields)("leaves the text of a focused %s unselected after a key", async (_name, element) => {
+        await render(element);
+        await userEvent.type(editableField(), "grace");
+
+        await userEvent.keyboard("{Enter}");
+        await userEvent.type(editableField(), "@example.com");
+        expect(editableField()).toHaveDisplayValue("grace@example.com");
+    });
+});
+
+describe("keyboard event delivery", () => {
+    it("sends keys for a widget that cannot take focus to the window's focus widget", async () => {
+        const onKey = vi.fn(() => true);
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton name="settings" label="Settings" />
+                <GtkBox name="windows" controllers={<GtkEventControllerKey onKeyPressed={onKey} />}>
+                    <GtkLabel label="Editor" />
+                </GtkBox>
+            </GtkBox>,
+        );
+
+        const settings = screen.getByName("settings");
+        settings.grabFocus();
+        await userEvent.keyboard(screen.getByName("windows"), "{Escape}");
+        expect(settings).toHaveFocus();
+        expect(onKey).not.toHaveBeenCalled();
+    });
+
+    it("runs a window's capture-phase controllers before the application's accelerators", async () => {
+        const order: string[] = [];
+
+        await render(
+            <AdwApplication
+                applicationId="org.gtkx.capturebeforeaccels"
+                flags={Gio.ApplicationFlags.NON_UNIQUE}
+                actionAccels={[{ detailedActionName: "win.panel", accels: ["<Control>j"] }]}
+            >
+                <AdwApplicationWindow
+                    title="Order"
+                    actions={<GSimpleAction name="panel" onActivate={() => order.push("accelerator")} />}
+                    controllers={
+                        <>
+                            <GtkEventControllerKey
+                                propagationPhase={Gtk.PropagationPhase.CAPTURE}
+                                onKeyPressed={(keyval) => {
+                                    order.push(`capture ${Gdk.keyvalName(keyval) ?? ""}`);
+
+                                    return Gdk.EVENT_PROPAGATE;
+                                }}
+                            />
+                            <GtkShortcutController
+                                propagationPhase={Gtk.PropagationPhase.CAPTURE}
+                                shortcuts={
+                                    <GtkShortcut
+                                        trigger={<GtkShortcutTrigger accelerator="<Control>j" />}
+                                        action={
+                                            <GtkCallbackAction
+                                                callback={() => {
+                                                    order.push("local shortcut");
+
+                                                    return false;
+                                                }}
+                                            />
+                                        }
+                                    />
+                                }
+                            />
+                        </>
+                    }
+                >
+                    <GtkEntry name="field" />
+                </AdwApplicationWindow>
+            </AdwApplication>,
+            { container: rootElement },
+        );
+
+        await userEvent.keyboard(await screen.findByName("field"), "{Control>}j{/Control}");
+        expect(order).toEqual(["capture Control_L", "local shortcut", "capture j", "accelerator"]);
+    });
+
+    it("emits a key controller's modifiers signal before a key whose modifiers differ from the last", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkDrawingArea
+                name="canvas"
+                focusable
+                contentWidth={100}
+                contentHeight={100}
+                controllers={
+                    <GtkEventControllerKey
+                        onModifiers={(state) => {
+                            events.push(`modifiers ${state}`);
+
+                            return false;
+                        }}
+                        onKeyPressed={(keyval, _keycode, state) => {
+                            events.push(`pressed ${Gdk.keyvalName(keyval) ?? ""} ${state}`);
+
+                            return Gdk.EVENT_PROPAGATE;
+                        }}
+                        onKeyReleased={(keyval, _keycode, state) => {
+                            events.push(`released ${Gdk.keyvalName(keyval) ?? ""} ${state}`);
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("canvas"), "{Control>}a{/Control}b");
+        expect(events).toEqual([
+            "pressed Control_L 0",
+            "modifiers 4",
+            "pressed a 4",
+            "released a 4",
+            "released Control_L 4",
+            "modifiers 0",
+            "pressed b 0",
+            "released b 0",
+        ]);
     });
 });
 
@@ -629,6 +882,31 @@ describe("keyboard on GTK's own widgets", () => {
 });
 
 describe("keyboard in popovers", () => {
+    it("sends keys to an open popover that holds no focus widget, as its grab does", async () => {
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkEntry name="anchor" />
+                <GtkMenuButton
+                    name="menu"
+                    label="Menu"
+                    popover={
+                        <GtkPopover>
+                            <GtkLabel name="content" label="Content" />
+                        </GtkPopover>
+                    }
+                />
+            </GtkBox>,
+        );
+
+        const anchor = screen.getByName("anchor");
+        await userEvent.keyboard(anchor, "a");
+        screen.getByName("menu", { as: Gtk.MenuButton }).popup();
+        const content = await screen.findByName("content");
+        await userEvent.keyboard("{Escape}");
+        expect(content).not.toBeVisible();
+        expect(anchor).toHaveDisplayValue("a");
+    });
+
     it("closes an open popover with Escape before an enclosing dialog handles it", async () => {
         let closedDialogs = 0;
 

@@ -17,7 +17,10 @@ type InsertKind = "typing" | "pasting";
 
 /** Options for `userEvent.type`. */
 type TypeOptions = {
-    /** Focus the widget before typing; defaults to true. */
+    /**
+     * Focus the widget before typing; defaults to true. The text goes into the widget either way, while keys named in
+     * braces go to the window's focus widget, as `keyboard` presses them.
+     */
     shouldFocus?: boolean | undefined;
     /** Select from this offset before typing, replacing the selected range with the typed text. */
     initialSelectionStart?: number | undefined;
