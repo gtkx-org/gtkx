@@ -1,12 +1,46 @@
 import * as Gio from "@gtkx/gi/gio";
+import * as GObject from "@gtkx/gi/gobject";
 import { getHandle, t } from "@gtkx/runtime/internal";
-import { expect, test } from "vitest";
+import { resolveExecutable } from "@gtkx/utils";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, expect, test } from "vitest";
 
-type LabeledApplication = Gio.Application & { label?: string };
+type LabeledObject = GObject.Object & { label?: string };
+
+const directory = mkdtempSync(join(tmpdir(), "gtkx-address-reuse-"));
+const library = join(directory, "libgtkx-address-reuse.so");
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "fixtures/address-reuse.c"),
+    "-o",
+    library,
+    ...execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], { encoding: "utf8" })
+        .trim()
+        .split(/\s+/),
+]);
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const getItem = t.bind("libgio-2.0.so.0", "g_list_model_get_item", [t.object(), t.uint32], t.object("full"));
 const directHash = t.bind("libglib-2.0.so.0", "g_direct_hash", [t.object()], t.uint32);
+const newRecycled = t.fn(library, "gtkx_recycled_object_new", { args: [], returns: t.object("full") });
+const hasSurvivor = t.bind(library, "gtkx_recycled_object_has_survivor", [], t.boolean);
+const replaceSurvivor = t.fn(library, "gtkx_recycled_object_replace_survivor", { args: [], returns: t.object("full") });
 const addressOf = (object: object): number => directHash(getHandle(object)) as number;
+
+const asObject = (value: unknown): LabeledObject => {
+    if (!(value instanceof GObject.Object)) {
+        throw new TypeError("The address reuse fixture returned no object");
+    }
+
+    return value;
+};
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -20,26 +54,6 @@ async function collect(): Promise<void> {
     await settle();
 }
 
-async function createApplicationAt(address: number): Promise<LabeledApplication | undefined> {
-    const created: LabeledApplication[] = [];
-
-    for (let round = 0; round < 30; round++) {
-        await collect();
-        for (let attempt = 0; attempt < 200; attempt++) {
-            const candidate: LabeledApplication = Gio.Application.new(
-                "org.gtkx.Next",
-                Gio.ApplicationFlags.DEFAULT_FLAGS,
-            );
-            created.push(candidate);
-            if (addressOf(candidate) === address) {
-                return candidate;
-            }
-        }
-    }
-
-    return undefined;
-}
-
 test("an object that reaches JavaScript again arrives as the handle its wrapper is bound to", () => {
     const store = Gio.ListStore.new(Gio.SimpleAction);
     const action = Gio.SimpleAction.new("held", null);
@@ -51,14 +65,17 @@ test("an object that reaches JavaScript again arrives as the handle its wrapper 
 
 test("an object created where a finalized one lived gets a new wrapper", async () => {
     const address = (() => {
-        const first: LabeledApplication = Gio.Application.new("org.gtkx.First", Gio.ApplicationFlags.DEFAULT_FLAGS);
+        const first = asObject(newRecycled());
         first.label = "first";
 
         return addressOf(first);
     })();
-    const reused = await createApplicationAt(address);
 
-    expect(reused).toBeDefined();
-    expect(reused?.label).toBeUndefined();
-    expect(reused?.getApplicationId()).toBe("org.gtkx.Next");
+    while (hasSurvivor() !== true) {
+        await collect();
+    }
+    const reused = asObject(replaceSurvivor());
+
+    expect(addressOf(reused)).toBe(address);
+    expect(reused.label).toBeUndefined();
 });
