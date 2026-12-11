@@ -1,1 +1,1 @@
-export { indentOf } from "./indent-of.ts";
+export { getIndent, indentOf } from "./get-indent.ts";

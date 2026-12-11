@@ -77,9 +77,13 @@ type DeclaredSignalName<T> = keyof SignalMap<T> & string;
 /** A signal `T` declares, or one marked with `undeclared`. */
 type SignalName<T> = DeclaredSignalName<T> | UndeclaredName;
 type SignalBaseName<K extends string> = K extends `${infer TBase}::${string}` ? TBase : K;
-type SignalHandlerFor<T, K extends string> = K extends UndeclaredName
+type TypedSignalHandler<T, K extends string> = K extends UndeclaredName
     ? SignalHandler
     : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
+/**
+ * @deprecated Since 2.5.0: use {@link TypedSignalHandler}. It will be removed in 3.0.
+ */
+type SignalHandlerFor<T, K extends string> = TypedSignalHandler<T, K>;
 /** Canonical names of the signals that registering `T`'s class or one of its registered ancestors declared. */
 type RegisteredSignalName<T> = keyof NonNullable<
     (T & { [declaredSignalMember]?: unknown })[typeof declaredSignalMember]
@@ -89,11 +93,11 @@ type SignalEmitMap<T> = NonNullable<(T & { __signalEmit__?: unknown })["__signal
 type DeclaredSignalEmitName<T> = keyof SignalEmitMap<T> & string;
 /** A signal `T` declares an emission for, or one marked with `undeclared`. */
 type SignalEmitName<T> = DeclaredSignalEmitName<T> | UndeclaredName;
-type SignalEmissionFor<T, K extends string> = K extends UndeclaredName
+type TypedSignalEmission<T, K extends string> = K extends UndeclaredName
     ? SignalEmission
     : SignalEmitMap<T>[K & DeclaredSignalEmitName<T>] & SignalEmission;
-type SignalEmitArguments<T, K extends SignalEmitName<T>> = SignalEmissionFor<T, K>["args"];
-type SignalEmitResult<T, K extends SignalEmitName<T>> = SignalEmissionFor<T, K>["result"];
+type SignalEmitArguments<T, K extends SignalEmitName<T>> = TypedSignalEmission<T, K>["args"];
+type SignalEmitResult<T, K extends SignalEmitName<T>> = TypedSignalEmission<T, K>["result"];
 
 type SignalConnector = (instance: object, signal: string, handler: SignalHandler, isAfter?: boolean) => SignalHandlerId;
 type SignalEmitter = (instance: object, signal: string, args: unknown[]) => unknown;
@@ -790,7 +794,7 @@ const emitDispatcherFor = (instance: object, signal: string): SignalEmitter => {
 const signalConnect: <T extends object, K extends SignalName<NoInfer<T>>>(
     instance: T,
     signal: K,
-    handler: SignalHandlerFor<NoInfer<T>, K>,
+    handler: TypedSignalHandler<NoInfer<T>, K>,
     isAfter?: boolean,
 ) => SignalHandlerId = connectSignalByName;
 
@@ -841,6 +845,7 @@ export {
     type SignalHandler,
     type SignalHandlerFor,
     type SignalHandlerId,
+    type TypedSignalHandler,
     type SignalMap,
     type SignalName,
     trackSignalListener,

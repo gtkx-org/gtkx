@@ -97,6 +97,7 @@ const guideGroups: DocumentationGroup[] = [
             { text: "Advanced Packaging", path: "guide/advanced-packaging" },
             { text: "Updating GTKX", path: "guide/updating" },
             { text: "Upgrading to 2.0", path: "guide/upgrading-to-2" },
+            { text: "Upgrading to 3.0", path: "guide/upgrading-to-3" },
         ],
     },
     {

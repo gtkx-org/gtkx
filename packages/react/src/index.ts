@@ -28,4 +28,9 @@ export {
     type RootOptions,
 } from "./reconciler/root.js";
 export type { AccessibleProps } from "./utils/accessible-props.js";
-export { lookupSettingsSchema, type SettingsSchema, type SettingsSchemaOf } from "./utils/settings.js";
+export {
+    lookupSettingsSchema,
+    type SettingsSchema,
+    type SettingsSchemaOf,
+    type TypedSettingsSchema,
+} from "./utils/settings.js";

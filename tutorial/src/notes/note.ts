@@ -41,7 +41,7 @@ const readTags = (tree: Root): Pick<Note, "tags" | "tagsError"> => {
         : { tags: [], tagsError: result.error.issues.map((issue) => issue.message).join("; ") };
 };
 
-const excerptOf = (tree: Root): string => {
+const getExcerpt = (tree: Root): string => {
     let excerpt = "";
     visit(tree, "paragraph", (paragraph) => {
         excerpt = toString(paragraph);
@@ -55,5 +55,5 @@ const excerptOf = (tree: Root): string => {
 export const toNote = (name: string, text: string, modified: number): Note => {
     const tree = fromMarkdown(text, { extensions: [frontmatter()], mdastExtensions: [frontmatterFromMarkdown()] });
 
-    return { name, text, modified, tree, ...readTags(tree), excerpt: excerptOf(tree) };
+    return { name, text, modified, tree, ...readTags(tree), excerpt: getExcerpt(tree) };
 };

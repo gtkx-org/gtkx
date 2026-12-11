@@ -9,9 +9,9 @@
         "RegisteredMembers",
         "RegisteredParts",
         "SignalBaseInstance",
-        "SignalHandlerFor",
         "SignalName",
         "TrimmedFinish",
+        "TypedSignalHandler",
         "UndeclaredName"
     ]
 }

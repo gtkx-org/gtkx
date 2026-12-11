@@ -80,7 +80,7 @@ const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] 
     context.addRuntimeInternalImport("connectSignalByName");
     context.addRuntimeInternalImport("emitSignalByName");
     const receiver = context.addRuntimeInternalTypeImport("SignalMethodReceiver");
-    const handler = context.addRuntimeInternalTypeImport("SignalHandlerFor");
+    const handler = context.addRuntimeInternalTypeImport("TypedSignalHandler");
     const handlerId = context.addRuntimeInternalTypeImport("SignalHandlerId");
     const signalName = context.addRuntimeInternalTypeImport("SignalName");
     const emissionName = context.addRuntimeInternalTypeImport("SignalEmitName");

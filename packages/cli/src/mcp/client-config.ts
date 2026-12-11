@@ -1,4 +1,4 @@
-import { errorMessage, indentOf } from "@gtkx/utils";
+import { errorMessage, getIndent } from "@gtkx/utils";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -289,7 +289,7 @@ const writeClientConfig = (root: string, name: ClientName): ClientResult => {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(
         path,
-        `${JSON.stringify({ ...document, [client.key]: section }, null, indentOf(source ?? "", JSON_INDENT))}\n`,
+        `${JSON.stringify({ ...document, [client.key]: section }, null, getIndent(source ?? "", JSON_INDENT))}\n`,
     );
 
     return { kind: "written", path, isCreated: existing === undefined };

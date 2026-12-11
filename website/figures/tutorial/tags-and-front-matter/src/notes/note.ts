@@ -54,7 +54,7 @@ const readTags = (tree: Root): Pick<Note, "tags" | "tagsError"> => {
           };
 };
 
-const excerptOf = (tree: Root): string => {
+const getExcerpt = (tree: Root): string => {
     let excerpt = "";
     visit(tree, "paragraph", (paragraph) => {
         excerpt = toString(paragraph);
@@ -77,6 +77,6 @@ export const toNote = (name: string, text: string, modified: number): Note => {
         modified,
         tree,
         ...readTags(tree),
-        excerpt: excerptOf(tree),
+        excerpt: getExcerpt(tree),
     };
 };
