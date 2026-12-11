@@ -350,7 +350,9 @@ fn received_handles<'v>(
 }
 
 /// Keeps every instance a call received alive for as long as a record it filled or returned
-/// exists, when that record can point into them without holding them itself.
+/// exists, when that record can point into them without holding them itself. A record the call
+/// filled in storage the caller provided, or returned without a copy, also ends when a record it
+/// received is released.
 fn keep_received_alive(
     codec: &Codec,
     value: Unknown<'_>,
@@ -364,7 +366,11 @@ fn keep_received_alive(
     }
     let dependent = crate::value::read_handle(value)?;
     for owner in received {
-        dependent.keep_alive(owner);
+        if codec.is_caller_allocated() || dependent.is_borrowed() {
+            dependent.keep_alive_within(owner);
+        } else {
+            dependent.keep_alive(owner);
+        }
     }
 
     Ok(())

@@ -2037,6 +2037,65 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ answered: true, converted: 42_000 });
     });
 
+    it("maps RTP and RTCP buffers into records the binding allocates, which end when unmapped", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstRtp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            import * as GstRtp from "@gtkx/gi/gstrtp";
+            Gst.init([]);
+            const refused = (use: () => unknown): boolean => {
+                try {
+                    use();
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            const flags = Gst.MapFlags.READ | Gst.MapFlags.WRITE;
+            const rtcpData = GstRtp.rtcpBufferNew(1400);
+            const [, written] = GstRtp.RTCPBuffer.map(rtcpData, flags);
+            const [added, packet] = written.addPacket(GstRtp.RTCPType.RR);
+            packet.rrSetSsrc(42);
+            const count = written.getPacketCount();
+            written.unmap();
+            const [, read] = GstRtp.RTCPBuffer.map(rtcpData, Gst.MapFlags.READ);
+            const [found, first] = read.getFirstPacket();
+            const ssrc = first.rrGetSsrc();
+            read.unmap();
+            const rtpData = GstRtp.RTPBuffer.newAllocate(16, 0, 0);
+            const [mapped, rtp] = GstRtp.RTPBuffer.map(rtpData, flags);
+            rtp.setSeq(42);
+            const seq = rtp.getSeq();
+            rtp.unmap();
+            const [valid, invalid] = GstRtp.RTPBuffer.map(Gst.Buffer.newMemdup(new Uint8Array(16)), Gst.MapFlags.READ);
+            console.log(JSON.stringify({
+                rtcp: [added, count, found, ssrc],
+                rtp: [mapped, seq],
+                invalid: [valid, refused(() => invalid.getSeq())],
+                ended: [
+                    refused(() => written.getPacketCount()),
+                    refused(() => packet.getType()),
+                    refused(() => first.rrGetSsrc()),
+                    refused(() => read.unmap()),
+                    refused(() => rtp.getSeq()),
+                ],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            rtcp: [true, 1, true, 42],
+            rtp: [true, 42],
+            invalid: [false, true],
+            ended: [true, true, true, true, true],
+        });
+    });
+
     it("takes the capacity of a caller-allocated array whose in-out count GIR declares as an output", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

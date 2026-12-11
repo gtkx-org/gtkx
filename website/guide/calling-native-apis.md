@@ -191,7 +191,26 @@ Returned byte arrays are copies typed `Uint8Array<ArrayBuffer>`, which web APIs 
 
 `new` calls a record's own `new` constructor when it has one: `new GLib.VariantType("s")` calls `GLib.VariantType.new("s")`. Any other struct, apart from [`GObject.Value`](#passing-a-gvalue), can be created with `new` only when it holds no pointer field, such as `Gdk.RGBA` or `HarfBuzz.font_extents_t`. Its memory starts zero-filled, a props object sets its public fields, as in `new Gdk.RGBA({ red: 1, alpha: 1 })`, and the wrapper frees it when it is collected.
 
-A struct that holds a pointer, such as `GLib.Queue`, `Json.ObjectIter` or `Gtk.RecentData`, cannot be created with `new`, because a zero-filled pointer is `NULL`. Get one from a function of its library that returns it, or use the JavaScript equivalent: an array instead of a `GLib.Queue`, and `Json.Object.getMembers()` instead of a `Json.ObjectIter`. Functions that need the caller to allocate such a struct, such as `GObject.signalQuery`, are not available.
+A struct that holds a pointer, such as `GLib.Queue`, `Json.ObjectIter` or `Gtk.RecentData`, cannot be created with `new`, because a zero-filled pointer is `NULL`. Get one from a function of its library that returns it, or use the JavaScript equivalent: an array instead of a `GLib.Queue`, and `Json.Object.getMembers()` instead of a `Json.ObjectIter`. `Gtk.RecentManager.addFull` takes a plain object with the fields of a `Gtk.RecentData`.
+
+A function that fills such a struct in memory the caller provides, such as `GObject.signalQuery` or `GstRtp.RTPBuffer.map`, allocates the struct itself and returns it with its other results:
+
+```ts
+import * as Gst from "@gtkx/gi/gst";
+import * as GstRtp from "@gtkx/gi/gstrtp";
+
+const readSequence = (buffer: Gst.Buffer): number | null => {
+    const [mapped, rtp] = GstRtp.RTPBuffer.map(buffer, Gst.MapFlags.READ);
+    if (!mapped) {
+        return null;
+    }
+    const sequence = rtp.getSeq();
+    rtp.unmap();
+    return sequence;
+};
+```
+
+A struct that maps memory ends when you unmap it, and when its mapping fails: every later use of it throws, as does every later use of a struct that points into it, such as a `GstRtp.RTCPPacket` from `GstRtp.RTCPBuffer.getFirstPacket`.
 
 ## Records passed to callbacks
 

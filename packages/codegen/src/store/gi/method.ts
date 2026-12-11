@@ -131,6 +131,8 @@ type ParamDescriptorOptions = {
     isConsumed?: boolean;
     isUnpacked?: boolean;
     isRequired?: boolean;
+    isReleased?: boolean;
+    isReleasedOnFailure?: boolean;
     name?: string;
 };
 
@@ -348,7 +350,9 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
     }
 
     return renderReceivedTsType(context, parameter.type, {
-        isNullable: isNullableResult(context, parameter),
+        isNullable:
+            isNullableResult(context, parameter) &&
+            !(isCallerAllocatedOut(parameter) && isCollectibleCallerOut(context, parameter)),
         isReadonly: isReadonlyResult(context, parameter),
     });
 };
@@ -784,6 +788,14 @@ const paramDescriptorLiteral = (descriptor: string, options: ParamDescriptorOpti
         parts.push("isRequired: true");
     }
 
+    if (options.isReleased === true) {
+        parts.push("isReleased: true");
+    }
+
+    if (options.isReleasedOnFailure === true) {
+        parts.push("isReleasedOnFailure: true");
+    }
+
     if (options.name !== undefined) {
         parts.push(`name: ${sourceStringLiteral(options.name)}`);
     }
@@ -820,7 +832,9 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction): CallArgPlan[] =>
         context.addRuntimeInternalImport("getHandle");
 
         plan.push({
-            paramLiteral: `{ type: ${renderSelfDescriptor(context, fn.instance)} }`,
+            paramLiteral: paramDescriptorLiteral(renderSelfDescriptor(context, fn.instance), {
+                isReleased: fn.instance.isReleased,
+            }),
             inputExpr: instanceHandleExpression(fn.instance),
         });
     }
@@ -942,6 +956,7 @@ const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex
                 direction: "out",
                 isCallerAllocated: true,
                 isUnpacked: isUnpackedOutParameter(context, parameter),
+                isReleasedOnFailure: parameter.isReleasedOnFailure,
             }),
             inputExpr: renderCallerOutInstance(context, parameter),
         };
@@ -1047,6 +1062,7 @@ const planInParam = (
     return {
         paramLiteral: paramDescriptorLiteral(descriptor, {
             isRequired: isRequiredParameter(parameter),
+            isReleased: parameter.isReleased,
             name: parameterIdentifier(parameter, index),
         }),
         inputExpr: parameterCallExpression(context, parameter, index, { fn }),

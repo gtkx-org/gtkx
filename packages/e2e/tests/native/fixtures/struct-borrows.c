@@ -30,6 +30,20 @@ typedef struct {
     GtkxBorrowEntry *entry;
 } GtkxBorrowHolder;
 
+/* A view of a list's numbers that a caller maps, which holds its own copy of them until it is
+ * unmapped, as a mapped buffer holds its data. */
+typedef struct {
+    GtkxBorrowList *list;
+    gint *values;
+} GtkxBorrowView;
+
+/* A position in a view, which points into the view without holding it, as a packet points into
+ * the buffer it was read from. */
+typedef struct {
+    GtkxBorrowView *view;
+    gint index;
+} GtkxBorrowViewIter;
+
 /* The name of an entry, which points into the entry without copying it. */
 typedef struct {
     const gchar *name;
@@ -178,4 +192,63 @@ void gtkx_borrow_name_free(GtkxBorrowName *name)
 gint gtkx_borrow_holders_freed(void)
 {
     return holders_freed;
+}
+
+/* Fills `view` with a copy of the numbers of `list`. */
+void gtkx_borrow_view_map(GtkxBorrowList *list, GtkxBorrowView *view)
+{
+    view->list = list;
+    view->values = g_memdup2(list->values, sizeof *list->values * list->length);
+}
+
+/* Frees the numbers `view` holds, and leaves it pointing at them, as an unmapped buffer may. */
+void gtkx_borrow_view_unmap(GtkxBorrowView *view)
+{
+    g_free(view->values);
+}
+
+/* Fills `view` as `gtkx_borrow_view_map` does, and when `fail` is set frees the numbers again and
+ * returns FALSE, leaving `view` pointing at them, as a mapping that fails validation may. */
+gboolean gtkx_borrow_view_try_map(GtkxBorrowList *list, gboolean fail, GtkxBorrowView *view)
+{
+    gtkx_borrow_view_map(list, view);
+    if (!fail)
+        return TRUE;
+
+    gtkx_borrow_view_unmap(view);
+    return FALSE;
+}
+
+gint gtkx_borrow_view_get(GtkxBorrowView *view, gint index)
+{
+    return view->values[index];
+}
+
+/* One of a view's numbers, read in place. */
+typedef struct {
+    gint value;
+} GtkxBorrowNumber;
+
+/* Returns the number at `index` in place, as a record a call returns without a copy points into
+ * the record it came from. */
+GtkxBorrowNumber *gtkx_borrow_view_peek(GtkxBorrowView *view, gint index)
+{
+    return (GtkxBorrowNumber *) &view->values[index];
+}
+
+gint gtkx_borrow_number_get(GtkxBorrowNumber *number)
+{
+    return number->value;
+}
+
+/* Fills `iter` with the start of `view`. */
+void gtkx_borrow_view_get_start(GtkxBorrowView *view, GtkxBorrowViewIter *iter)
+{
+    iter->view = view;
+    iter->index = 0;
+}
+
+gint gtkx_borrow_view_iter_get(GtkxBorrowViewIter *iter)
+{
+    return iter->view->values[iter->index];
 }

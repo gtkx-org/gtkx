@@ -87,6 +87,7 @@ test("read, write and fields refuse memory that may hold a pointer or a GType", 
             valueAccessOutcomes(getHandle(GIMarshallingTests.BoxedStruct.returnv())),
             valueAccessOutcomes(getHandle(iface)),
             valueAccessOutcomes(getTypeClass(typeFromName("GEnum"))),
+            valueAccessOutcomes(getHandle(GObject.signalQuery(GObject.signalLookup("notify", GObject.Object)))),
         );
         GIMarshallingTests.callbackOwnedBoxed((box) => {
             outcomes.push(valueAccessOutcomes(getHandle(box)));
@@ -95,7 +96,7 @@ test("read, write and fields refuse memory that may hold a pointer or a GType", 
         GObject.typeDefaultInterfaceUnref(iface);
     }
 
-    expect(outcomes).toEqual(Array.from({ length: 5 }, () => [true, true, true, true]));
+    expect(outcomes).toEqual(Array.from({ length: 6 }, () => [true, true, true, true]));
 });
 
 test("read and write reach a record from C whose layout holds plain values only", () => {

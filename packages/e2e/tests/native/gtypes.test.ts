@@ -169,3 +169,26 @@ test("GTypes read from a signal's parameters and from a GValue are accepted back
     expect(received).toEqual([obj]);
     expect(fromValue(getHandle(value))).toBe(obj);
 });
+
+test("a signal query describes the signal its ID names", () => {
+    const signal = GObject.signalLookup("notify", GObject.Object);
+    const query = GObject.signalQuery(signal);
+
+    expect([query.signalId, query.signalName, query.itype, query.nParams]).toEqual([
+        signal,
+        "notify",
+        getClassType(GObject.Object),
+        1,
+    ]);
+});
+
+test("a type query describes the name and sizes of a type", () => {
+    const query = GObject.typeQuery(Regress.TestObj);
+
+    expect([query.type, query.typeName, query.classSize > 0, query.instanceSize > 0]).toEqual([
+        getClassType(Regress.TestObj),
+        "RegressTestObj",
+        true,
+        true,
+    ]);
+});

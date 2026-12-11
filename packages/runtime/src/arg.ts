@@ -13,6 +13,17 @@ type Arg = {
     /** When true, the argument is a `GValue` the callee fills in, packed into the result as what it holds. */
     isUnpacked?: boolean;
     /**
+     * When true, the call releases what the record holds, such as a mapping, so the record ends once
+     * the call returns: every later use of it, and of every record a call filled or returned that
+     * points into it, throws.
+     */
+    isReleased?: boolean;
+    /**
+     * When true, the argument is a record the callee fills only when it returns true, so the record
+     * ends when the call returns false: every later use of it throws.
+     */
+    isReleasedOnFailure?: boolean;
+    /**
      * When true, the caller must provide the argument: `undefined` is rejected instead of reaching
      * C as `NULL`, and so is `null` for a type that reaches C as a pointer.
      */

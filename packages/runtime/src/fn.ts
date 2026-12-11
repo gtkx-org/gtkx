@@ -1,5 +1,5 @@
 import type { BoundCall, ExternalObject, Handle, Ref } from "./native.js";
-import { bind as nativeBind, createFunction } from "./native.js";
+import { bind as nativeBind, createFunction, releaseHandle } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
 import { type Arg, isCallerAllocatedArg, isOutputArg, isRefArg, isUnpackedArg, requiresInputArg } from "./arg.js";
@@ -346,9 +346,17 @@ function fromNativeCallable(
     }
 
     const required = requiredInputs(plans);
+    const releasedOnFailure = plans.filter((plan) => plan.arg.isReleasedOnFailure === true);
 
-    const shape = (inputs: unknown[], nativeValues: unknown[], nativeResult: unknown): unknown =>
-        packTupleResult(readOutParams(outPlans, inputs, nativeValues), readReturn(nativeResult), hasPrimary);
+    const shape = (inputs: unknown[], nativeValues: unknown[], nativeResult: unknown): unknown => {
+        if (nativeResult === false) {
+            for (const plan of releasedOnFailure) {
+                releaseHandle(nativeValues[plan.index] as ExternalObject<Handle>);
+            }
+        }
+
+        return packTupleResult(readOutParams(outPlans, inputs, nativeValues), readReturn(nativeResult), hasPrimary);
+    };
 
     if (canThrow) {
         return (...inputs) => {
@@ -371,6 +379,32 @@ function fromNativeCallable(
     };
 }
 
+/** Ends the records a call releases once it returns, so nothing reaches what they held. */
+const releasingCallable = (
+    callable: (...inputs: unknown[]) => unknown,
+    plans: ArgSpec[],
+): ((...inputs: unknown[]) => unknown) => {
+    const released = plans.filter((plan) => plan.arg.isReleased === true).map((plan) => plan.inputIndex);
+
+    if (released.length === 0) {
+        return callable;
+    }
+
+    return (...inputs) => {
+        const result = callable(...inputs);
+
+        for (const index of released) {
+            const handle = inputs[index];
+
+            if (handle != null) {
+                releaseHandle(handle as ExternalObject<Handle>);
+            }
+        }
+
+        return result;
+    };
+};
+
 const bindNativeCallable = (
     sharedLibrary: string,
     symbol: string,
@@ -391,7 +425,10 @@ const bindNativeCallable = (
         callLayout(nativeArgTypes, spec.fixedArgCount),
     );
 
-    return fromNativeCallable(descriptor, spec, plans, undefined, argumentRejection(symbol, spec.args, entry));
+    return releasingCallable(
+        fromNativeCallable(descriptor, spec, plans, undefined, argumentRejection(symbol, spec.args, entry)),
+        buildArgSpecs(spec.args, plans.countIndices),
+    );
 };
 
 const bindCallbackOwner = (

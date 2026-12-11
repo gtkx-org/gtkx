@@ -355,3 +355,23 @@ describe("mark attributes", () => {
         expect(priority).toBe(7);
     });
 });
+
+describe("regions", () => {
+    it("lists the text of each subregion in order", () => {
+        const buffer = new GtkSource.Buffer();
+        buffer.setText("one two three", -1);
+        const region = GtkSource.Region.new(buffer);
+        region.addSubregion(buffer.getIterAtOffset(0), buffer.getIterAtOffset(3));
+        region.addSubregion(buffer.getIterAtOffset(8), buffer.getIterAtOffset(13));
+
+        const parts: string[] = [];
+        const iter = region.getStartRegionIter();
+        while (!iter.isEnd()) {
+            const [, start, end] = iter.getSubregion();
+            parts.push(buffer.getText(start, end, false));
+            iter.next();
+        }
+
+        expect(parts).toEqual(["one", "three"]);
+    });
+});
