@@ -58,6 +58,7 @@ import {
     flushParentOwned,
     flushReattaches,
     queueSlotCheck,
+    readoptLayoutChildren,
     recordConstructedSlots,
     teardownPlacements,
 } from "./placement.js";
@@ -426,6 +427,10 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
     if (instance.kind === ELEMENT_KIND) {
         assertPropsCanChange(instance.typeName, prev, next);
         applyElementProps(instance, prev, next);
+
+        if (prev.layoutManager !== next.layoutManager) {
+            readoptLayoutChildren(instance);
+        }
 
         return;
     }

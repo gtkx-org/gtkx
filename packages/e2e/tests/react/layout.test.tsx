@@ -884,6 +884,38 @@ describe("render - layout children of any layout manager", () => {
         expect(childRef.current?.inset).toBe(20);
         expect(insetWidth()).toBe(40);
     });
+
+    const first = new Gtk.GridLayout();
+    const second = new Gtk.GridLayout();
+
+    it.each([
+        { name: "an element", manager: (spacing: number) => <GtkGridLayout key={spacing} columnSpacing={spacing} /> },
+        { name: "an instance", manager: (spacing: number) => (spacing === 4 ? first : second) },
+    ])(
+        "configures the layout child of a layout manager passed as $name that replaces the widget's",
+        async ({ manager }) => {
+            const buttonRef = createRef<Gtk.Button>();
+            const childRef = createRef<Gtk.GridLayoutChild>();
+            const grid = (spacing: number) => (
+                <GtkBox layoutManager={manager(spacing)}>
+                    <GtkGridLayoutChild ref={childRef} column={2} row={1}>
+                        <GtkButton ref={buttonRef} label="Cell" />
+                    </GtkGridLayoutChild>
+                </GtkBox>
+            );
+            const cell = () => {
+                const button = buttonRef.current as Gtk.Button;
+
+                return button.getParent()?.getLayoutManager()?.getLayoutChild(button);
+            };
+
+            const { rerender } = await render(grid(4));
+            await rerender(grid(8));
+            expect(cell()).toHaveObjectProperty("column", 2);
+            expect(cell()).toHaveObjectProperty("row", 1);
+            expect(childRef.current).toBe(cell());
+        },
+    );
 });
 
 describe("render - GtkFixedLayoutChild", () => {
