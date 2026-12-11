@@ -8,7 +8,8 @@ import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
 /**
  * Renders an `Adw.PasswordEntryRow` controlled by React Hook Form. Supports `setFocus(name, { shouldSelect: true })`.
  * Its ref receives the native row and keeps React callback-ref cleanup, and controllers passed through `controllers`
- * stay attached beside the form's focus tracking.
+ * stay attached beside the form's focus tracking. While validation reports a message, the password field inside the row
+ * has it as its accessible description.
  */
 function PasswordEntryRow<
     TFieldValues extends FieldValues = FieldValues,

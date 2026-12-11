@@ -16,7 +16,10 @@ type FormFieldProps<
     TTransformedValues = TFieldValues,
 > = UseControllerProps<TFieldValues, TName, TTransformedValues>;
 
-/** Props for an Adwaita entry row controlled by React Hook Form. */
+/**
+ * Props for an Adwaita entry row controlled by React Hook Form. Accessible props such as `accessibleDescription`
+ * describe the row, not the text field inside it that takes the focus.
+ */
 type EntryRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, string> = FormFieldPath<TFieldValues, string>,
@@ -24,7 +27,10 @@ type EntryRowProps<
 > = Omit<AdwEntryRowProps, "accessibleInvalid" | "text" | "defaultText"> &
     FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
-/** Props for an Adwaita password entry row controlled by React Hook Form. */
+/**
+ * Props for an Adwaita password entry row controlled by React Hook Form. Accessible props such as
+ * `accessibleDescription` describe the row, not the password field inside it that takes the focus.
+ */
 type PasswordEntryRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, string> = FormFieldPath<TFieldValues, string>,
@@ -40,7 +46,10 @@ type SwitchRowProps<
 > = Omit<AdwSwitchRowProps, "accessibleInvalid" | "active" | "defaultActive"> &
     FormFieldProps<TFieldValues, TName, TTransformedValues>;
 
-/** Props for an Adwaita spin row controlled by React Hook Form. */
+/**
+ * Props for an Adwaita spin row controlled by React Hook Form. Accessible props such as `accessibleDescription`
+ * describe the row, not the spin button inside it that takes the focus.
+ */
 type SpinRowProps<
     TFieldValues extends FieldValues = FieldValues,
     TName extends FormFieldPath<TFieldValues, number> = FormFieldPath<TFieldValues, number>,

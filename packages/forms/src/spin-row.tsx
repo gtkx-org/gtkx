@@ -9,7 +9,8 @@ import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
  * Renders an `Adw.SpinRow` controlled by React Hook Form. Set its range with a JSX `GtkAdjustment` in `adjustment`,
  * such as `adjustment={<GtkAdjustment lower={1} upper={10} stepIncrement={1} />}`. Supports
  * `setFocus(name, { shouldSelect: true })`. Its ref receives the native row and keeps React callback-ref cleanup, and
- * controllers passed through `controllers` stay attached beside the form's focus tracking.
+ * controllers passed through `controllers` stay attached beside the form's focus tracking. While validation reports a
+ * message, the spin button inside the row has it as its accessible description.
  */
 function SpinRow<
     TFieldValues extends FieldValues = FieldValues,
