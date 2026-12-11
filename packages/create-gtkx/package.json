@@ -62,7 +62,7 @@
         "citty": "^0.2.2",
         "ejs": "catalog:",
         "nypm": "^0.6.12",
-        "tinyexec": "^1.5.0",
+        "tinyexec": "^1.5.1",
         "yaml": "catalog:"
     },
     "devDependencies": {
