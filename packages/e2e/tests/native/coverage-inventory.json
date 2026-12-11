@@ -44,6 +44,7 @@
         "outputs.test.ts",
         "pointer-callbacks.test.ts",
         "properties.test.ts",
+        "record-signals.test.ts",
         "reference-storage.test.ts",
         "regex-ownership.test.ts",
         "regress-coverage.test.ts",

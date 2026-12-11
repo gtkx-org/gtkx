@@ -197,6 +197,16 @@ A struct that holds a pointer, such as `GLib.Queue`, `Json.ObjectIter` or `Gtk.R
 
 A record that a signal handler or callback receives stays valid until the handler returns. Reference-counted records, such as `WebKit.ScriptMessageReply`, and `GLib.Error` are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes.
 
+A signal that declares a record parameter with `G_SIGNAL_TYPE_STATIC_SCOPE`, such as the iterators of `GtkTextView::extend-selection` and `GtkTextBuffer::insert-text`, passes the emitter's own record, so a handler's changes to it reach the code that emitted the signal. `emit` passes your record to such a parameter in the same way, so after the following call `start` and `end` bound the word around offset 8:
+
+```ts
+const start = buffer.getIterAtOffset(8);
+const end = buffer.getIterAtOffset(8);
+view.emit("extend-selection", Gtk.TextExtendSelection.WORD, buffer.getIterAtOffset(8), start, end);
+```
+
+GObject copies a record that any other signal parameter receives, so changes to it stay with the copy. A handler connected through a name marked with `GObject.undeclared` also receives a copy.
+
 ## Passing integers
 
 Integer parameters, properties and vfunc results take whole numbers within their native type's range. GTKX throws a `RangeError` for any other number, such as `pango_font_description_set_size: argument "size": Value 10922.4 is not an integer, int32 expects a whole number`, where GJS truncates a fractional number silently. Code ported from GJS that computes sizes or positions with fractional arithmetic must round each value before passing it:

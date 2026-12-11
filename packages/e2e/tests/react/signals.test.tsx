@@ -626,6 +626,60 @@ describe("signal emit() - boxed inout-parameter (GtkSource.View::push-snippet)",
     });
 });
 
+describe("signal emit() - boxed arguments the signal passes by reference", () => {
+    it("moves the caller's iterators through the default handler and through a connected handler", async () => {
+        await render(<GtkTextView accessibleLabel="Notes" />);
+        const view = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+        const buffer = view.getBuffer();
+        buffer.setText("alpha bravo charlie", -1);
+        const at = (offset: number) => buffer.getIterAtOffset(offset);
+        const offsets = (start: Gtk.TextIter, end: Gtk.TextIter) => [start.getOffset(), end.getOffset()];
+
+        const [start, end] = [at(8), at(8)];
+        view.emit("extend-selection", Gtk.TextExtendSelection.WORD, at(8), start, end);
+        expect(offsets(start, end)).toEqual([6, 11]);
+
+        view.connect("extend-selection", (_granularity, _location, handlerStart, handlerEnd) => {
+            handlerStart.setOffset(0);
+            handlerEnd.setOffset(5);
+
+            return true;
+        });
+        const [start2, end2] = [at(8), at(8)];
+        view.emit("extend-selection", Gtk.TextExtendSelection.WORD, at(8), start2, end2);
+        expect(offsets(start2, end2)).toEqual([0, 5]);
+    });
+
+    it("passes a handler's iterators on to an emission the handler starts", async () => {
+        await render(<GtkTextView accessibleLabel="Notes" />);
+        const view = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+        const buffer = view.getBuffer();
+        buffer.setText("alpha bravo charlie\ndelta", -1);
+        view.connect(
+            "extend-selection",
+            (granularity, location, start, end) =>
+                granularity === Gtk.TextExtendSelection.WORD &&
+                view.emit("extend-selection", Gtk.TextExtendSelection.LINE, location, start, end),
+        );
+        const [start, end] = [buffer.getIterAtOffset(8), buffer.getIterAtOffset(8)];
+
+        expect(view.emit("extend-selection", Gtk.TextExtendSelection.WORD, buffer.getIterAtOffset(8), start, end)).toBe(
+            true,
+        );
+        expect([start.getOffset(), end.getOffset()]).toEqual([0, 19]);
+    });
+
+    it("leaves the caller's location after the text the default insert-text handler inserts", () => {
+        const buffer = new Gtk.TextBuffer();
+        buffer.setText("alpha", -1);
+        const location = buffer.getEndIter();
+
+        buffer.emit("insert-text", location, " bravo", 6);
+        expect(buffer.getText(buffer.getStartIter(), buffer.getEndIter(), false)).toBe("alpha bravo");
+        expect(location.getOffset()).toBe(11);
+    });
+});
+
 describe("signal connect()/emit() - notify::<property> detailed signal", () => {
     it("fires a notify::<property> handler only when that property changes", async () => {
         const labelRef = createRef<Gtk.Label>();
