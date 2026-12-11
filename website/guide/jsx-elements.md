@@ -285,4 +285,4 @@ const layerShell = defineBehavior<Gtk.Window, GtkWindowProps>({
 export default defineElements({ GtkWindow: { behaviors: [layerShell] } });
 ```
 
-A window rendered as `<GtkApplicationWindow layer={LayerShell.Layer.TOP} anchor={[TOP, LEFT, RIGHT]} exclusiveZone="auto">` then spans the top edge and reserves its height. gtk4-layer-shell must be loaded before GTK, so until [#1197](https://github.com/gtkx-org/gtkx/issues/1197) is fixed, start the app with `LD_PRELOAD` set to the library's path, such as `/usr/lib64/libgtk4-layer-shell.so`.
+A window rendered as `<GtkApplicationWindow layer={LayerShell.Layer.TOP} anchor={[TOP, LEFT, RIGHT]} exclusiveZone="auto">` then spans the top edge and reserves its height. gtk4-layer-shell must be loaded before GTK, which the bindings do for the libraries in [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries), in order: list `Gtk4LayerShell-1.0` before any other library that depends on GTK.
