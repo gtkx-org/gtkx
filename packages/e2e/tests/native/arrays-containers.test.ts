@@ -151,6 +151,30 @@ test("a variant built from a Uint8Array keeps its own copy after the array chang
     expect(variant.getUint32()).toBe(7);
 });
 
+test("long string and number array results keep every element", () => {
+    const strings = [
+        "",
+        "plain",
+        "é ♥",
+        ...Array.from({ length: 9 }, (_, index) => `item ${index}`),
+        "x".repeat(70_000),
+    ];
+    const integers = Array.from({ length: 12 }, (_, index) => index * 1000 - 3);
+    const doubles = Array.from({ length: 12 }, (_, index) => index / 4 - 1);
+    const booleans = Array.from({ length: 12 }, (_, index) => index % 3 === 0);
+    const keyFile = new GLib.KeyFile();
+    keyFile.setStringList("group", "strings", strings);
+    keyFile.setIntegerList("group", "integers", integers);
+    keyFile.setDoubleList("group", "doubles", doubles);
+    keyFile.setBooleanList("group", "booleans", booleans);
+
+    expect(keyFile.getStringList("group", "strings")).toEqual(strings);
+    expect(keyFile.getIntegerList("group", "integers")).toEqual(integers);
+    expect(keyFile.getDoubleList("group", "doubles")).toEqual(doubles);
+    expect(keyFile.getBooleanList("group", "booleans")).toEqual(booleans);
+    expect(GLib.strsplit(strings.slice(0, 12).join(","), ",", -1)).toEqual(strings.slice(0, 12));
+});
+
 test("GList and GSList of integers round trip through their pointer slots", () => {
     GIMarshallingTests.glistIntNoneIn([-1, 0, 1, 2]);
     GIMarshallingTests.gslistIntNoneIn([-1, 0, 1, 2]);

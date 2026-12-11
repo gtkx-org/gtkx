@@ -3,6 +3,7 @@ import { textBuffer } from "./native.js";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const end = new DataView(textBuffer.buffer, 0, 4);
+const lengths = new DataView(textBuffer.buffer);
 const textStart = end.getUint32(0, true);
 const textSpace = textBuffer.subarray(textStart);
 let openScopes = 0;
@@ -55,4 +56,16 @@ const decodeText = (value: number | Uint8Array): string =>
         ? decoder.decode(textBuffer.subarray(value, textBuffer.indexOf(0, value)))
         : decoder.decode(value);
 
-export { decodeText, encodeText, withTextScope };
+/**
+ * Decodes the strings of a string array native code returned: one text that holds them separated
+ * by NULs, given as the offset in the shared buffer of its length, a little-endian 32-bit count of
+ * the bytes that follow, or as the text's bytes when it did not fit there.
+ */
+const decodeTextArray = (value: number | Uint8Array): string[] => {
+    const text =
+        typeof value === "number" ? textBuffer.subarray(value + 4, value + 4 + lengths.getUint32(value, true)) : value;
+
+    return decoder.decode(text).split("\0");
+};
+
+export { decodeText, decodeTextArray, encodeText, withTextScope };

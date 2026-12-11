@@ -118,6 +118,66 @@ test("a string array argument is one buffer that holds each string followed by a
     expect(() => join(encoder.encode("a\0b"))).toThrow();
 });
 
+test("a text array result of eight or more strings reaches JavaScript as one text that holds them separated by NULs", () => {
+    const buffer = init(4);
+    const strsplit = bindFunction(
+        [bytes("borrowed"), bytes("borrowed"), compileDescriptor({ kind: "int32" })],
+        compileDescriptor({
+            kind: "array",
+            arrayKind: "array",
+            itemDescriptor: { kind: "bytes", ownership: "full", hasOwnedStorage: false, isText: true },
+            ownership: "full",
+            elementOwnership: "separate",
+            isBytes: false,
+            isCallerAllocated: false,
+            isZeroTerminated: true,
+        }),
+        "g_strsplit",
+        { argOrder: [0, 1, 2] },
+    );
+    const split = (text: string) =>
+        call(strsplit, glibSymbol("g_strsplit"), [encoder.encode(text), encoder.encode(","), -1]);
+    const offset = split("a,,b ♥,c,d,e,f,g") as number;
+    const length = new DataView(buffer.buffer).getUint32(offset, true);
+    const large = Array.from({ length: 8 }, () => "x".repeat(10_000)).join(",");
+    const beyondBuffer = split(large);
+
+    expect(decoder.decode(buffer.subarray(offset + 4, offset + 4 + length))).toBe("a\0\0b ♥\0c\0d\0e\0f\0g");
+    expect(beyondBuffer).toBeInstanceOf(Uint8Array);
+    expect(decoder.decode(beyondBuffer as Uint8Array)).toBe(large.replaceAll(",", "\0"));
+    expect(Array.isArray(split("a,b"))).toBe(true);
+    expect(split("")).toEqual([]);
+});
+
+test("a number array result of eight or more numbers reaches JavaScript as a typed array of them", () => {
+    const toUcs4 = bindFunction(
+        [
+            bytes("borrowed"),
+            compileDescriptor({ kind: "bigint64", isDirectWord: false }),
+            compileDescriptor({ kind: "biguint64", isDirectWord: false }),
+        ],
+        compileDescriptor({
+            kind: "array",
+            arrayKind: "array",
+            itemDescriptor: { kind: "uint32" },
+            ownership: "full",
+            elementOwnership: "separate",
+            isBytes: false,
+            isCallerAllocated: false,
+            isZeroTerminated: true,
+        }),
+        "g_utf8_to_ucs4_fast",
+        { argOrder: [0, 1, 2] },
+    );
+    const decode = (text: string) => call(toUcs4, glibSymbol("g_utf8_to_ucs4_fast"), [encoder.encode(text), -1n, 0n]);
+    const text = "héllo ♥ wörld";
+    const codepoints = decode(text);
+
+    expect(codepoints).toBeInstanceOf(Uint32Array);
+    expect([...(codepoints as Uint32Array)]).toEqual([...text].map((character) => character.codePointAt(0)));
+    expect(decode("h♥")).toEqual([0x68, 0x2665]);
+});
+
 test("a text result reaches JavaScript as the offset of a terminated copy in the buffer init returns", () => {
     const buffer = init(4);
     const strdup = bindFunction([bytes("borrowed")], bytes("full", true), "g_strdup", { argOrder: [0] });

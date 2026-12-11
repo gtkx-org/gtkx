@@ -136,6 +136,37 @@ pub unsafe fn js_byte_array(env: &Env, data: *const u8, len: usize) -> Result<Un
     Uint8ArraySlice::copy_from(env, bytes)?.into_unknown(env)
 }
 
+/// Copies `bytes`, which hold `len` elements of `kind`, into a fresh typed array of that kind, the
+/// representation an array of numbers reaches the runtime as, which turns it into numbers.
+pub fn js_number_array<'e>(
+    env: &'e Env,
+    kind: TypedArrayType,
+    len: usize,
+    bytes: &[u8],
+) -> Result<Unknown<'e>> {
+    checked_array_length(len)?;
+
+    let buffer = ArrayBuffer::copy_from(env, bytes)?;
+    let mut array = std::ptr::null_mut();
+    check_status!(
+        // SAFETY: `buffer` is an array buffer of this environment, and N-API checks that it holds
+        // `len` elements of `kind`.
+        unsafe {
+            sys::napi_create_typedarray(
+                env.raw(),
+                kind.into(),
+                len,
+                buffer.raw(),
+                0,
+                &raw mut array,
+            )
+        },
+        "Failed to create a typed array"
+    )?;
+    // SAFETY: `array` is the typed array N-API just created in this environment.
+    unsafe { Unknown::from_napi_value(env.raw(), array) }
+}
+
 pub fn js_array<'e>(env: &'e Env, items: Vec<Unknown<'e>>) -> Result<Unknown<'e>> {
     let length = checked_array_length(items.len())?;
     let mut js_array = env.create_array(length)?;

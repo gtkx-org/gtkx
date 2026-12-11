@@ -73,7 +73,7 @@ Strings cross the boundary through one `SharedArrayBuffer` that `init` creates a
 
 The buffer's first four bytes hold the end of the space in use, as a little-endian `u32`. Each side takes space at that end and gives it back once nothing reads it: the runtime when a call or field access it made returns, native code when a callback returns. Space is given back in the reverse order it was taken, so a call made from a callback, or from code that encoding a later argument runs, writes past text that is still in use. Text that does not fit, and a string the runtime encodes outside a call, uses a new array instead.
 
-A string array crosses as one encoded buffer that holds each string followed by a NUL. Native code copies it once and points the C array into the copy, or duplicates each string for a callee that takes them.
+A string array crosses as one encoded buffer that holds each string followed by a NUL. Native code copies it once and points the C array into the copy, or duplicates each string for a callee that takes them. A string array of eight or more strings that native code returns crosses as one text that holds them separated by NULs, which the runtime decodes once and splits: native code writes the text's length as a little-endian `u32` into the buffer, followed by the text, and passes the offset of the length, or a new array when the text does not fit. An array of eight or more numbers crosses as a typed array of its element type, which the runtime copies into an array. A shorter array, or a string array with a null element, crosses element by element, which costs less for a few elements.
 
 ## Library handles, lifecycle resolution, and binding targets
 
