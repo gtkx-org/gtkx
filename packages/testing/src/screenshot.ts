@@ -301,12 +301,18 @@ const renderToPng = (widget: Gtk.Widget, node: Gsk.RenderNode, width: number, he
     }
 };
 
+const hasSize = (widget: Gtk.Widget): boolean => {
+    const paintable = new Gtk.WidgetPaintable({ widget });
+
+    return paintable.getIntrinsicWidth() > 0 && paintable.getIntrinsicHeight() > 0;
+};
+
 const captureSnapshot = (widget: Gtk.Widget, scale: number): CaptureResult => {
     const paintable = new Gtk.WidgetPaintable({ widget });
     const width = paintable.getIntrinsicWidth();
     const height = paintable.getIntrinsicHeight();
 
-    if (width <= 0 || height <= 0) {
+    if (width <= 0 || height <= 0 || !getMappedPopovers(widget).every(hasSize)) {
         return { status: "failed", failure: "no-size" };
     }
 
@@ -383,9 +389,9 @@ const captureUntilPaintable = (
  * when supplied, creating missing parent directories.
  *
  * @remarks
- * Open popovers are composited at their on-screen positions. If the display has not presented
- * a frame, captures widget contents directly instead of using GTK's cached render node.
- * If that also fails, the error identifies the display's presentation failure.
+ * Open popovers are composited at their on-screen positions, once the frame that lays them out has
+ * run. If the display has not presented a frame, captures widget contents directly instead of using
+ * GTK's cached render node. If that also fails, the error identifies the display's presentation failure.
  *
  * @param target Widget to capture.
  * @param options Scale, timeout, retry interval, and output path.

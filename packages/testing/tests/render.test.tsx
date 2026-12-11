@@ -374,6 +374,24 @@ describe("render window activation", () => {
         expect(screen.getByName("rename")).toHaveFocus();
     });
 
+    it("hands activation to the last of the windows the tree opens over the harness window", async () => {
+        const titles = ["First", "Second", "Third"];
+        await render(
+            <>
+                {titles.map((title) => (
+                    <GtkWindow key={title} title={title} defaultWidth={160} defaultHeight={100}>
+                        <GtkLabel>{title}</GtkLabel>
+                    </GtkWindow>
+                ))}
+            </>,
+        );
+
+        const windows = await Promise.all(
+            titles.map((name) => screen.findByRole(Gtk.AccessibleRole.WINDOW, { name, as: Gtk.Window })),
+        );
+        expect(windows.map((window) => window.isActive())).toEqual([false, false, true]);
+    });
+
     it("resolves for a window the compositor maps without activating it", async () => {
         await render(
             <GtkWindow title="Panel" ref={fullscreenParentWindow}>

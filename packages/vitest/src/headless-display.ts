@@ -88,6 +88,7 @@ const COMPOSITOR_ENV = {
     WLR_RENDERER_ALLOW_SOFTWARE: "1",
     WLR_LIBINPUT_NO_DEVICES: "1",
     WLR_HEADLESS_OUTPUTS: "1",
+    WLR_SCENE_DISABLE_VISIBILITY: "1",
 };
 
 const PRIVATE_DISPLAY_ENV: string[] = [
@@ -103,7 +104,6 @@ const PRIVATE_DISPLAY_ENV: string[] = [
 const STATIC_HEADLESS_ENV = {
     GDK_BACKEND: "wayland",
     GDK_DISABLE: "vulkan",
-    GDK_DEBUG: "no-vsync",
     GSK_RENDERER: "cairo",
     GTK_A11Y: "test",
     LIBGL_ALWAYS_SOFTWARE: "1",

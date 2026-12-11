@@ -1,5 +1,6 @@
-import * as GLib from "@gtkx/gi/glib";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
+import { isDeepStrictEqual } from "node:util";
 
 type ProbedStyle = {
     color: number[];
@@ -12,28 +13,40 @@ type ProbeOptions = {
     stateFlags?: Gtk.StateFlags;
 };
 
-const SETTLE_ROUNDS = 50;
-
-const settle = async (): Promise<void> => {
-    await new Promise<void>((resolve) => {
-        queueMicrotask(resolve);
-    });
-
-    const context = GLib.MainContext.default();
-
-    for (let round = 0; round < SETTLE_ROUNDS; round++) {
-        while (context.pending()) {
-            context.iteration(false);
-        }
-    }
-};
-
 const readStyle = (label: Gtk.Label): ProbedStyle => {
     const color = label.getColor();
     const [minWidth] = label.measure(Gtk.Orientation.HORIZONTAL, -1);
 
     return { color: [color.red, color.green, color.blue], alpha: color.alpha, minWidth };
 };
+
+const readSettledStyle = (label: Gtk.Label): Promise<ProbedStyle> =>
+    new Promise((resolve) => {
+        const clock = label.getFrameClock();
+
+        if (clock === null) {
+            throw new Error("The probe label has no frame clock");
+        }
+
+        let previous: ProbedStyle | undefined;
+
+        const readAfterFrame = (): void => {
+            const style = readStyle(label);
+
+            if (isDeepStrictEqual(style, previous)) {
+                clock.off("after-paint", readAfterFrame);
+                resolve(style);
+
+                return;
+            }
+
+            previous = style;
+            clock.requestPhase(Gdk.FrameClockPhase.AFTER_PAINT);
+        };
+
+        clock.on("after-paint", readAfterFrame);
+        clock.requestPhase(Gdk.FrameClockPhase.AFTER_PAINT);
+    });
 
 const probeStyle = async (options: ProbeOptions): Promise<ProbedStyle> => {
     const label = new Gtk.Label({ label: "probe" });
@@ -46,8 +59,7 @@ const probeStyle = async (options: ProbeOptions): Promise<ProbedStyle> => {
         label.setStateFlags(options.stateFlags, false);
     }
 
-    await settle();
-    const style = readStyle(label);
+    const style = await readSettledStyle(label);
     window.destroy();
 
     return style;

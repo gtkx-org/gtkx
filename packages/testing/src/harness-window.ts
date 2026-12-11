@@ -62,8 +62,8 @@ const transientsOf = (window: Gtk.Window): Gtk.Window[] =>
 
 /**
  * Presents the harness window after the windows its tree already opened over it, which are hidden
- * first and returned oldest first, because a compositor activates a newly mapped window but not one
- * that is presented again.
+ * first and returned oldest first for `presentHarnessTransient`, because a compositor activates a
+ * newly mapped window but not one that is presented again.
  */
 const presentHarnessWindow = (window: Gtk.Window | null): Gtk.Window[] => {
     if (!window) {
@@ -81,12 +81,10 @@ const presentHarnessWindow = (window: Gtk.Window | null): Gtk.Window[] => {
     return transients;
 };
 
-const presentHarnessTransients = (transients: Gtk.Window[]): Gtk.Window | null => {
-    for (const transient of transients) {
-        presentWithCaretAtEnd(transient);
-    }
+/**
+ * Presents a window `presentHarnessWindow` returned. The compositor maps windows in the order their
+ * first frames reach it and activates the last, so each must be shown before the next is presented.
+ */
+const presentHarnessTransient: (transient: Gtk.Window) => void = presentWithCaretAtEnd;
 
-    return transients.at(-1) ?? null;
-};
-
-export { createHarnessWindow, presentHarnessTransients, presentHarnessWindow };
+export { createHarnessWindow, presentHarnessTransient, presentHarnessWindow };
