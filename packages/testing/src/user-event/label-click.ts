@@ -48,10 +48,20 @@ const pressSelectableLabel = (label: Gtk.Label, x: number, y: number): string | 
     return hasSelection ? null : label.getCurrentUri();
 };
 
+/** Selects the word at a point of a selectable label, from the word start before it to the word end after it. */
+const selectLabelWord = (label: Gtk.Label, x: number, y: number): void => {
+    const offset = labelOffsetAt(label, x, y);
+    const attrs = label.getLayout().getLogAttrsReadonly();
+    const start = attrs.findLastIndex((attr, index) => index > 0 && index < offset && attr.isWordStart !== 0);
+    const end = attrs.findIndex((attr, index) => index > offset && attr.isWordEnd !== 0);
+    label.selectRegion(Math.max(start, 0), end);
+};
+
 /**
  * GTK's own click gesture of a label with links or selectable text. A press claims the sequence, and one elsewhere
  * than on a link of a label that cannot be selected denies it; a single click on a link activates the link at the
- * release. A press on a selectable label focuses it and places the cursor at the pressed point.
+ * release. A press on a selectable label focuses it and places the cursor at the pressed point, a second press selects
+ * the word there and a third the whole text.
  */
 const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeGesture => {
     let pressedLink: string | null = null;
@@ -70,6 +80,12 @@ const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeG
                 }
             } else {
                 pressedLink = nPress === 1 ? pressSelectableLabel(label, x, y) : null;
+
+                if (nPress === 2) {
+                    selectLabelWord(label, x, y);
+                } else if (nPress === 3) {
+                    label.selectRegion(0, -1);
+                }
             }
         },
         released: (nPress) => {

@@ -48,9 +48,15 @@ type UserEvent = {
      * that nothing handles is not an error.
      */
     click: (widget: Gtk.Accessible) => Promise<void>;
-    /** Delivers a double-click gesture. */
+    /**
+     * Presses and releases a widget twice at its center, as `click` presses it, so click gestures count two presses and
+     * a text field or a selectable label selects the word under the pointer.
+     */
     dblClick: (widget: Gtk.Accessible) => Promise<void>;
-    /** Delivers a triple-click gesture. */
+    /**
+     * Presses and releases a widget three times at its center, as `click` presses it, so a text view selects the line
+     * under the pointer, and an entry or a selectable label selects all of its text.
+     */
     tripleClick: (widget: Gtk.Accessible) => Promise<void>;
     /** Moves focus forward or backward within the root. */
     tab: (widget: Gtk.Accessible, options?: TabOptions) => Promise<void>;

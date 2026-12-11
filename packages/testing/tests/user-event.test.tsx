@@ -1190,6 +1190,43 @@ describe("userEvent.click", () => {
         await userEvent.click((await renderUnselected(true)).getByRole(Gtk.AccessibleRole.LIST_ITEM));
         expect(events).toEqual(["box pressed 1", "box released 1"]);
     });
+
+    it("selects the word under the pointer with a double click and the line with a triple click", async () => {
+        const words = "alpha bravo charlie";
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkEntry accessibleLabel="Entry" text={words} xalign={0.5} />
+                <GtkTextView
+                    accessibleLabel="Notes"
+                    justification={Gtk.Justification.CENTER}
+                    buffer={<GtkTextBuffer>{`first line\n${words}\nthird line`}</GtkTextBuffer>}
+                />
+                <GtkLabel label={words} selectable />
+            </GtkBox>,
+        );
+        const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Entry", as: Gtk.Entry });
+        const notes = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+        const label = screen.getByText(words, { as: Gtk.Label });
+        const buffer = notes.getBuffer();
+        const notesSelection = (): [boolean, number, number] => {
+            const [hasSelection, start, end] = buffer.getSelectionBounds();
+
+            return [hasSelection, start.getOffset(), end.getOffset()];
+        };
+
+        await userEvent.dblClick(entry);
+        expect(entry.getSelectionBounds()).toEqual([true, 6, 11]);
+        await userEvent.tripleClick(entry);
+        expect(entry.getSelectionBounds()).toEqual([true, 0, 19]);
+        await userEvent.dblClick(notes);
+        expect(notesSelection()).toEqual([true, 17, 22]);
+        await userEvent.tripleClick(notes);
+        expect(notesSelection()).toEqual([true, 11, 30]);
+        await userEvent.dblClick(label);
+        expect(label.getSelectionBounds()).toEqual([true, 6, 11]);
+        await userEvent.tripleClick(label);
+        expect(label.getSelectionBounds()).toEqual([true, 0, 19]);
+    });
 });
 
 describe("userEvent.type", () => {
