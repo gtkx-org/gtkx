@@ -51,6 +51,8 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. GStreamer's default audio and video sinks discard what they receive, so a test that plays media makes no sound and opens no video window.
 
+To run tests with other GTK or GStreamer settings, set variables such as `GSK_RENDERER` or `GDK_DEBUG` in Vitest's [`test.env`](https://vitest.dev/config/env): a value there replaces GTKX's default. The variables that point a worker at its display, session bus and runtime directory, such as `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, belong to GTKX: the plugin drops them from `test.env`, so every worker stays on its private display. The [plugin reference](/reference/@gtkx/vitest/) lists them.
+
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
 The private session bus contains GTKX's minimal notifications service. Other desktop services, such as portals and keyrings, are absent; provide any D-Bus services the component under test needs on that bus.

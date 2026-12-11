@@ -10,7 +10,12 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type HeadlessOptions, resolveHeadlessExecutables, STATIC_HEADLESS_ENV } from "./headless-display.ts";
+import {
+    type HeadlessOptions,
+    PRIVATE_DISPLAY_ENV,
+    resolveHeadlessExecutables,
+    STATIC_HEADLESS_ENV,
+} from "./headless-display.ts";
 import { reapStaleHeadlessDisplaysAtStartup } from "./reap-headless-displays.ts";
 
 /**
@@ -59,6 +64,12 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * project with a configuration file, its setup file registers the element behaviors
  * that `elements.behaviors` names before each test file loads.
  *
+ * A value in `test.env` replaces the default this environment gives a GTK or
+ * GStreamer variable, such as `GSK_RENDERER` or `GDK_DEBUG`. The plugin drops the
+ * variables the private display sets for the worker and its compositor from
+ * `test.env`: `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`,
+ * `SWAYSOCK`, `I3SOCK`, `DISPLAY` and the `WLR_*` variables it gives Sway.
+ *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
  * runtime, such as GTK's sandboxed image loaders. Creating the plugin reaps orphaned
@@ -93,6 +104,12 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
         loadConfig,
         localeDir,
         config(config) {
+            const env = config.test?.env ?? {};
+
+            for (const name of PRIVATE_DISPLAY_ENV) {
+                Reflect.deleteProperty(env, name);
+            }
+
             return {
                 test: {
                     globals: true,
@@ -103,7 +120,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
                     pool: "forks",
                     isolate: config.test?.isolate ?? true,
                     sharedViteServer: false,
-                    env: STATIC_HEADLESS_ENV,
+                    env: { ...STATIC_HEADLESS_ENV, ...env },
                     server: {
                         deps: {
                             inline: GTKX_INLINE_DEPS,

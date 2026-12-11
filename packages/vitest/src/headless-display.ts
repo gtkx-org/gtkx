@@ -90,6 +90,16 @@ const COMPOSITOR_ENV = {
     WLR_HEADLESS_OUTPUTS: "1",
 };
 
+const PRIVATE_DISPLAY_ENV: string[] = [
+    "XDG_RUNTIME_DIR",
+    "DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "SWAYSOCK",
+    "I3SOCK",
+    "WAYLAND_DISPLAY",
+    ...Object.keys(COMPOSITOR_ENV),
+];
+
 const STATIC_HEADLESS_ENV = {
     GDK_BACKEND: "wayland",
     GDK_DISABLE: "vulkan",
@@ -552,6 +562,7 @@ const startHeadlessDisplay = async (options: HeadlessOptions, runtimeRoot: strin
 };
 
 export {
+    PRIVATE_DISPLAY_ENV,
     STATIC_HEADLESS_ENV,
     resolveHeadlessExecutables,
     resolveHeadlessOptions,

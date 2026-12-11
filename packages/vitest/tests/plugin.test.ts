@@ -170,6 +170,61 @@ describe("headless Vitest integration", () => {
         ).rejects.toThrow();
     });
 
+    it("lets test.env replace GTK's defaults but not the variables of the private display", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-env-"));
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default {
+                plugins: [gtkx()],
+                test: {
+                    include: ["*.test.mjs"],
+                    env: {
+                        GSK_RENDERER: "gl",
+                        GDK_DEBUG: "portals",
+                        WAYLAND_DISPLAY: "wayland-9",
+                        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/0/bus",
+                    },
+                },
+            };`,
+        );
+        writeFileSync(
+            join(directory.path, "env.test.mjs"),
+            `import { test } from "vitest";
+            import { existsSync, writeFileSync } from "node:fs";
+            import { join } from "node:path";
+            test("reports its environment", () => {
+                const { GSK_RENDERER, GDK_DEBUG, WAYLAND_DISPLAY, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS } = process.env;
+                const report = {
+                    GSK_RENDERER,
+                    GDK_DEBUG,
+                    XDG_RUNTIME_DIR,
+                    display: existsSync(join(XDG_RUNTIME_DIR, WAYLAND_DISPLAY)),
+                    bus: DBUS_SESSION_BUS_ADDRESS === "unix:path=" + join(XDG_RUNTIME_DIR, "bus"),
+                };
+                writeFileSync(new URL("./env.json", import.meta.url), JSON.stringify(report));
+            });`,
+        );
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        const report = JSON.parse(readFileSync(join(directory.path, "env.json"), "utf8")) as Record<string, unknown>;
+        expect(report).toMatchObject({ GSK_RENDERER: "gl", GDK_DEBUG: "portals", display: true, bus: true });
+        expect(report["XDG_RUNTIME_DIR"]).toMatch(/[/]gtkx-xdg-[A-Za-z0-9]{6}$/);
+    });
+
     it("lets workers cancelled by bail exit through their exit handlers", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-bail-"));
         mkdirSync(join(directory.path, "node_modules"));
