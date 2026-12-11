@@ -1,5 +1,7 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 
+import * as Gio from "@gtkx/gi/gio";
+
 import * as GLib from "@gtkx/gi/glib";
 
 import * as GObject from "@gtkx/gi/gobject";
@@ -148,6 +150,23 @@ test("plain js values marshal into gvalue params by type inference", () => {
     expect(Regress.testIntValueArg(42)).toBe(42);
     GIMarshallingTests.gvalueFlatArray([42, "42", true]);
     GIMarshallingTests.gvalueFloat(floatValue(fixtureFloat), fixtureFloat);
+});
+
+test("a task returns a plain payload or a built value through returnValue", async () => {
+    const returned = (complete: (task: Gio.Task) => void): Promise<unknown> =>
+        new Promise((resolve) => {
+            complete(
+                Gio.Task.new(null, null, (_source, result) => {
+                    assert(result instanceof Gio.Task);
+                    resolve(result.propagateValue()[1]);
+                }),
+            );
+        });
+    const model = Gio.ListStore.new(GObject.Object);
+
+    await expect(returned((task) => task.returnValue(model))).resolves.toBe(model);
+    await expect(returned((task) => task.returnValue("done"))).resolves.toBe("done");
+    await expect(returned((task) => task.returnValue(intValue(42)))).resolves.toBe(42);
 });
 
 test("gvalue round trips preserve each fundamental type", () => {

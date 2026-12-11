@@ -48,6 +48,18 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     /* Unregistering reads through the registration handle, but GIR marks every gpointer parameter nullable.
      */
     ["polkit_agent_listener_unregister:registration_handle", false],
+    /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
+     * callee stores a value through them that is never NULL.
+     */
+    ["flatpak_installation_update_appstream_full_sync:out_changed", false],
+    ["flatpak_installation_update_appstream_sync:out_changed", false],
+    ["nm_wireguard_peer_get_allowed_ip:out_is_valid", false],
+    ["vte_event_context_get_coordinates:x", false],
+    ["vte_event_context_get_coordinates:y", false],
+    ["xdp_portal_dynamic_launcher_get_icon:out_icon_format", false],
+    ["xdp_portal_dynamic_launcher_get_icon:out_icon_size", false],
+    /* A tag demuxer that asks for more data stores no tags. */
+    ["GstTagDemuxClass.parse_tag:tags", true],
 ]);
 
 export { PARAMETER_NULLABILITY_OVERRIDES };

@@ -20,7 +20,10 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "tab-bar", exports: "*", needsBootstrap: true },
         { module: "breakpoint-bin", exports: [], needsBootstrap: true },
     ],
-    gdk: [{ module: "texture", exports: [], needsBootstrap: true }],
+    gdk: [
+        { module: "content-deserializer", exports: [], needsBootstrap: true },
+        { module: "texture", exports: [], needsBootstrap: true },
+    ],
     gdkpixbuf: [{ module: "pixbuf", exports: [], needsBootstrap: true }],
     gio: [
         { module: "action-map", exports: ["type ActionEntryObj"], interfaces: { ActionMap: "extendActionMap" } },

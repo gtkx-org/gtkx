@@ -1,5 +1,6 @@
 import type { GirAnnotations } from "./annotations.js";
 import { PARAMETER_ARRAY_LENGTH_OVERRIDES } from "./array-length-overrides.js";
+import { PARAMETER_C_TYPE_OVERRIDES } from "./c-type-overrides.js";
 import { PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
 import type { ParseContext } from "./type-id.js";
 import { PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
@@ -50,6 +51,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
     for (const parameter of parameters) {
         const key = `${owner}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
+        parameter.cType = PARAMETER_C_TYPE_OVERRIDES.get(key) ?? parameter.cType;
         parameter.direction = PARAMETER_DIRECTION_OVERRIDES.get(key) ?? parameter.direction;
         parameter.nullable = PARAMETER_NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
     }
