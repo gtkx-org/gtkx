@@ -44,13 +44,13 @@ type PageStore = {
 
 const records = new WeakMap<Adw.TabPage, PageRecord>();
 
-const recordOf = (page: Adw.TabPage): PageRecord | undefined => records.get(page);
+const recordFor = (page: Adw.TabPage): PageRecord | undefined => records.get(page);
 
 const registerPage = (record: PageRecord): void => {
     records.set(record.page, record);
 };
 
-const ownerOf = (page: Adw.TabPage): Adw.TabView | null => {
+const findOwner = (page: Adw.TabPage): Adw.TabView | null => {
     let widget: Gtk.Widget | null = page.getChild();
 
     while (widget !== null) {
@@ -130,10 +130,10 @@ const createPageStore = (): PageStore => {
 export {
     type AppliedOptions,
     createPageStore,
-    ownerOf,
+    findOwner,
     type PageRecord,
     type PageStore,
     readExistingTabs,
-    recordOf,
+    recordFor,
     registerPage,
 };

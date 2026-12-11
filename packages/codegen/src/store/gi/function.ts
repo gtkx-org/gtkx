@@ -1,7 +1,7 @@
 import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { sharedLibraryOf } from "../../gir/namespace.js";
+import { getSharedLibrary } from "../../gir/namespace.js";
 import { tFn } from "../../analysis/descriptor.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
 import { takesOmittedRecord } from "../../analysis/record-admission.js";
@@ -61,7 +61,7 @@ const renderFnExpression = (context: ModuleContext, fn: GirFunction): string | u
         return undefined;
     }
 
-    const library = sharedLibraryOf(context.namespace);
+    const library = getSharedLibrary(context.namespace);
 
     if (library === undefined) {
         return undefined;
@@ -112,7 +112,7 @@ const enumStaticFunctions = (context: ModuleContext, enumName: string): EnumStat
             typeName !== enumName ||
             memberName === undefined ||
             cIdentifier === undefined ||
-            sharedLibraryOf(context.namespace) === undefined ||
+            getSharedLibrary(context.namespace) === undefined ||
             !isEmittableNamespaceFunction(context, fn)
         ) {
             continue;

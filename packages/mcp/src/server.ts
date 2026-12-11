@@ -41,7 +41,7 @@ import {
     buildReferenceTools,
     createReferenceProvider,
     findProjectRoot,
-    projectRootOf,
+    resolveProjectRoot,
     type ReferenceProvider,
     registerReferenceResources,
 } from "./reference.js";
@@ -957,7 +957,7 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     const socketServer = new SocketServer(registry, socketAddress);
     const appRouter = new AppRouter(registry, {
         serverProjectRoot,
-        isServerProject: (projectRoot) => projectRootOf(projectRoot) === serverProjectRoot(),
+        isServerProject: (projectRoot) => resolveProjectRoot(projectRoot) === serverProjectRoot(),
         openSocket: () => socketServer.start(),
     });
     registry.addEventListener("error", logSocketError);

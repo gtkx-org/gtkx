@@ -1635,12 +1635,12 @@ describe("gtkx dev", () => {
                 return gestures;
             };
             const isEventLimit = (widget) => widget instanceof Gtk.Native || widget.getLimitEvents();
-            const eventLimitOf = (widget) => (isEventLimit(widget) ? widget : eventLimitOf(widget.getParent()));
+            const findEventLimit = (widget) => (isEventLimit(widget) ? widget : findEventLimit(widget.getParent()));
             const press = (button) => {
                 const path = [];
                 for (let widget = button; widget !== null; widget = widget.getParent()) path.unshift(widget);
                 let isClaimed = false;
-                for (const owner of path.filter((widget) => eventLimitOf(widget) === eventLimitOf(button))) {
+                for (const owner of path.filter((widget) => findEventLimit(widget) === findEventLimit(button))) {
                     const [, bounds] = button.computeBounds(owner);
                     for (const gesture of captureGestures(owner)) {
                         gesture.setState = (state) => {

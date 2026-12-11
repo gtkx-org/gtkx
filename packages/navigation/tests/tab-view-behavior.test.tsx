@@ -15,7 +15,7 @@ import {
     focusedTitle,
     pageTitles,
     routeTitle,
-    viewOf,
+    getTabView,
 } from "./helpers/tab-view-fixtures.js";
 import { getAncestor } from "./helpers/widget-ancestors.js";
 
@@ -29,7 +29,7 @@ describe("tab view navigator behavior", () => {
     it("keeps a tab whose screen prevents removal", async () => {
         await render(<DocumentsApp screen={GuardedDocument} />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
 
         await act(() => {
             view.closePage(view.getNthPage(0));
@@ -41,7 +41,7 @@ describe("tab view navigator behavior", () => {
     it("mounts unfocused tabs when they are first selected", async () => {
         await render(<DocumentsApp />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open background sibling of First");
         const host = view.getNthPage(1).getChild();
 
@@ -56,7 +56,7 @@ describe("tab view navigator behavior", () => {
         await render(<DocumentsApp prefix="Eager" options={{ lazy: false }} />);
         await screen.findByText("Eager content");
         await clickButton("Open background sibling of Eager");
-        const host = viewOf("Eager content").getNthPage(1).getChild();
+        const host = getTabView("Eager content").getNthPage(1).getChild();
 
         expect(host instanceof Adw.Bin ? host.getChild() : undefined).not.toBeNull();
     });
@@ -76,7 +76,7 @@ describe("tab view navigator behavior", () => {
             />,
         );
         await screen.findByText("First content");
-        const page = viewOf("First content").getNthPage(0);
+        const page = getTabView("First content").getNthPage(0);
         const icon = page.getIcon();
 
         expect(icon instanceof Gio.ThemedIcon ? icon.getNames() : []).toContain("folder-symbolic");
@@ -92,7 +92,7 @@ describe("tab view navigator behavior", () => {
         const states: (NavigationState | undefined)[] = [];
         await render(<DocumentsApp onStateChange={(state) => states.push(state)} />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
 
@@ -117,7 +117,7 @@ describe("tab view navigator behavior", () => {
             />,
         );
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
 
@@ -132,7 +132,7 @@ describe("tab view navigator behavior", () => {
         const states: (NavigationState | undefined)[] = [];
         await render(<DocumentsApp onStateChange={(state) => states.push(state)} />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
         await act(() => {
@@ -153,7 +153,7 @@ describe("tab view navigator behavior", () => {
             <DocumentsApp getId={({ params }) => params.title} onStateChange={(state) => states.push(state)} />,
         );
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
 
@@ -182,7 +182,7 @@ describe("tab view navigator behavior", () => {
     it("closes the other unpinned tabs", async () => {
         await render(<DocumentsApp />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
         await clickButton("Pin First sibling");
@@ -218,7 +218,7 @@ describe("tab view navigator behavior", () => {
         };
         await render(<Windows />);
         await screen.findByText("Main content");
-        const main = viewOf("Main content");
+        const main = getTabView("Main content");
         await clickButton("Open sibling of Main");
         await screen.findByText("Main sibling content");
         let target: Adw.TabView | null = null;

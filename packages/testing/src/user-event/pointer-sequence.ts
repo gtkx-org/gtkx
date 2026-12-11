@@ -174,7 +174,7 @@ const emitToHandlers = (gesture: Gtk.Gesture, signal: GestureSignal, ...args: un
     }
 };
 
-const nativeOf = (widget: Gtk.Widget): (Gtk.Native & Gtk.Widget) | null => {
+const getNativeWidget = (widget: Gtk.Widget): (Gtk.Native & Gtk.Widget) | null => {
     const native = widget.getNative();
 
     return native instanceof Gtk.Widget ? native : null;
@@ -201,20 +201,20 @@ const isAppPointerGesture = (
  * The click, drag, long-press, stylus and swipe gestures an app added to `widget` that GTK runs for a mouse on
  * `target`.
  */
-const pointerGesturesOf = (widget: Gtk.Widget, target: Gtk.Widget): PointerGesture[] =>
+const pointerGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget): PointerGesture[] =>
     queryAllControllers(widget, Gtk.GestureSingle).filter((gesture) => isAppPointerGesture(gesture, widget, target));
 
-const nativeGestureOf = (sequence: PointerSequence, gesture: Gtk.GestureSingle): NativeGesture | null =>
+const findNativeGesture = (sequence: PointerSequence, gesture: Gtk.GestureSingle): NativeGesture | null =>
     sequence.stops.flatMap((stop) => stop.gestures).find((native) => native.gesture === gesture) ?? null;
 
 /**
  * The gestures a pointer drives on a widget, in the order GTK runs them: the ones an app added, and GTK's own that a
  * native stop on the path models.
  */
-const drivenGesturesOf = (sequence: PointerSequence, widget: Gtk.Widget): PointerGesture[] =>
+const drivenGesturesFor = (sequence: PointerSequence, widget: Gtk.Widget): PointerGesture[] =>
     queryAllControllers(widget, Gtk.GestureSingle).filter(
         (gesture): gesture is PointerGesture =>
-            isAppPointerGesture(gesture, widget, sequence.target) || nativeGestureOf(sequence, gesture) !== null,
+            isAppPointerGesture(gesture, widget, sequence.target) || findNativeGesture(sequence, gesture) !== null,
     );
 
 const trackedOn = (sequence: PointerSequence, widget: Gtk.Widget): TrackedGesture[] =>
@@ -428,7 +428,7 @@ const listensFor = (gesture: PointerGesture, button: number): boolean => {
     return listened === 0 || listened === button;
 };
 
-const groupStateOf = (sequence: PointerSequence, gesture: Gtk.Gesture): Gtk.EventSequenceState =>
+const getGroupState = (sequence: PointerSequence, gesture: Gtk.Gesture): Gtk.EventSequenceState =>
     gesture
         .getGroup()
         .flatMap((member) => sequence.tracked.get(member) ?? [])
@@ -443,7 +443,7 @@ const pressGesture = (sequence: PointerSequence, gesture: PointerGesture, owner:
     const tracked: TrackedGesture = {
         gesture,
         owner,
-        native: nativeGestureOf(sequence, gesture),
+        native: findNativeGesture(sequence, gesture),
         nPress: (sequence.counted.get(gesture) ?? 0) + 1,
         state: Gtk.EventSequenceState.NONE,
         hasPoint: true,
@@ -453,7 +453,7 @@ const pressGesture = (sequence: PointerSequence, gesture: PointerGesture, owner:
         start: point,
         last: point,
     };
-    const state = groupStateOf(sequence, gesture);
+    const state = getGroupState(sequence, gesture);
     sequence.tracked.set(gesture, tracked);
     patchGesture(sequence, tracked);
     setSequenceState(sequence, tracked, state);
@@ -504,7 +504,7 @@ const handleEvent = (
 };
 
 /** The signal a stylus gesture emits for an event: a motion is `motion` while the primary button is held. */
-const stylusSignalOf = (sequence: PointerSequence, event: SequenceEvent): "down" | "motion" | "proximity" | "up" => {
+const stylusSignalFor = (sequence: PointerSequence, event: SequenceEvent): "down" | "motion" | "proximity" | "up" => {
     if (event === "press") {
         return "down";
     }
@@ -525,7 +525,7 @@ const MOUSE: PointerTool = { tool: null, axes: new Map() };
  * Reads an axis of the current event as `gdk_event_get_axis` does: X and Y are the pointer's position in its window's
  * surface, and a tablet tool reports every other axis, while a mouse reports none of them.
  */
-const axisOf = ({ tool, axes }: PointerTool, surfacePoint: () => Point, axis: Gdk.AxisUse): [boolean, number] => {
+const readAxis = ({ tool, axes }: PointerTool, surfacePoint: () => Point, axis: Gdk.AxisUse): [boolean, number] => {
     if (axis === Gdk.AxisUse.X || axis === Gdk.AxisUse.Y) {
         const { x, y } = surfacePoint();
 
@@ -547,7 +547,7 @@ const handleStylus = <T>(
     handle: () => T,
 ): T => {
     const restore = patchMethods<Gtk.GestureStylus>(gesture, {
-        getAxis: (axis) => axisOf(pointer, surfacePoint, axis),
+        getAxis: (axis) => readAxis(pointer, surfacePoint, axis),
         getBacklog: () => [false, []],
         getDeviceTool: () => pointer.tool,
     });
@@ -578,7 +578,7 @@ const handleStylusEvent = (
             return false;
         }
 
-        gesture.emit(stylusSignalOf(sequence, event), point.x, point.y);
+        gesture.emit(stylusSignalFor(sequence, event), point.x, point.y);
 
         return true;
     });
@@ -606,7 +606,7 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
 
 /** Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. */
 const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
-    const native = nativeOf(sequence.target);
+    const native = getNativeWidget(sequence.target);
 
     if (native === null) {
         return;
@@ -628,7 +628,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
 
-        for (const gesture of drivenGesturesOf(sequence, widget)) {
+        for (const gesture of drivenGesturesFor(sequence, widget)) {
             if (gesture.getPropagationPhase() === phase) {
                 isConsumed = handle(gesture, widget) || isConsumed;
             }
@@ -670,7 +670,7 @@ type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gt
  * and the target GTK picks there, the deepest widget that can be targeted, when it is inside the widget.
  */
 const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation | null => {
-    const native = nativeOf(widget);
+    const native = getNativeWidget(widget);
 
     if (native === null) {
         return null;
@@ -685,7 +685,7 @@ const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation
 };
 
 /** The widget a press at a point of the widget, or at its center, lands on. */
-const pressTargetOf = (widget: Gtk.Widget, at?: PointerOptions): Gtk.Widget =>
+const pressTargetFor = (widget: Gtk.Widget, at?: PointerOptions): Gtk.Widget =>
     locatePress(widget, at)?.target ?? widget;
 
 /**
@@ -703,13 +703,13 @@ const pointInWidget = (widget: Gtk.Widget, point: Point, receiver: Gtk.Widget): 
 };
 
 /** The motion controllers GTK runs on the widget for pointer events on `target`. */
-const motionControllersOf = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
+const motionControllersFor = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
     queryAllControllers(widget, Gtk.EventControllerMotion).filter((controller) => runsFor(controller, widget, target));
 
 type PointerFocus = { isPointer: boolean; point: Point };
 
 /** The motion controllers of the widget that GTK lets a crossing between the targets reach. */
-const crossedControllersOf = (owner: Gtk.Widget, targets: (Gtk.Widget | undefined)[]): Gtk.EventControllerMotion[] =>
+const crossedControllersFor = (owner: Gtk.Widget, targets: (Gtk.Widget | undefined)[]): Gtk.EventControllerMotion[] =>
     owner.isSensitive()
         ? queryAllControllers(owner, Gtk.EventControllerMotion).filter((controller) =>
               targets.some(
@@ -794,7 +794,7 @@ const crossPointer = (state: UserEventState, location: PressLocation | null): vo
     }
 
     for (const owner of previous.filter((widget) => !next.includes(widget))) {
-        for (const controller of crossedControllersOf(owner, targets)) {
+        for (const controller of crossedControllersFor(owner, targets)) {
             updatePointerFocus(state, controller, null);
         }
     }
@@ -808,7 +808,7 @@ const crossPointer = (state: UserEventState, location: PressLocation | null): vo
     for (const owner of next.toReversed()) {
         const point = pointInWidget(location.widget, location.point, owner);
 
-        for (const controller of crossedControllersOf(owner, targets)) {
+        for (const controller of crossedControllersFor(owner, targets)) {
             updatePointerFocus(state, controller, { isPointer: owner === location.target, point });
         }
     }
@@ -891,10 +891,10 @@ const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
         return;
     }
 
-    const target = pressTargetOf(widget);
+    const target = pressTargetFor(widget);
 
     for (const owner of mappedPath(target)) {
-        for (const controller of motionControllersOf(owner, target)) {
+        for (const controller of motionControllersFor(owner, target)) {
             controller.emit("leave");
         }
     }
@@ -989,10 +989,10 @@ export {
     mappedPath,
     movePointer,
     patchMethods,
-    pointerGesturesOf,
+    pointerGesturesFor,
     pointerPoint,
     pressPointer,
-    pressTargetOf,
+    pressTargetFor,
     releasePointer,
     restPointer,
     unhoverPointer,

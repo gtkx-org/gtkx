@@ -1,5 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { positionFor, stateOf } from "./internal/collection.js";
+import { positionFor, stateFor } from "./internal/collection.js";
 
 /**
  * Returns the position of the row that shows an item in a view rendered by {@link ListView}, {@link GridView} or
@@ -14,7 +14,7 @@ import { positionFor, stateOf } from "./internal/collection.js";
  */
 function findPosition(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView, id: string): number {
     const selection = view.getModel();
-    const state = stateOf(
+    const state = stateFor(
         selection instanceof Gtk.SingleSelection ||
             selection instanceof Gtk.MultiSelection ||
             selection instanceof Gtk.NoSelection

@@ -94,7 +94,7 @@ const emitDisposing = (object: GObject.Object): void => {
 const bump = (object: GObject.Object): void => {
     probeBump(getHandle(object));
 };
-const countOf = (object: GObject.Object): number => probeCount(getHandle(object)) as number;
+const getCount = (object: GObject.Object): number => probeCount(getHandle(object)) as number;
 const disposals = (id: number): number => probeDisposals(id) as number;
 const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
 const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
@@ -105,7 +105,7 @@ const holdNatively = (object: GObject.Object): void => {
 export {
     bump,
     callProbe,
-    countOf,
+    getCount,
     disposals,
     disposedProbe,
     emitDisposing,

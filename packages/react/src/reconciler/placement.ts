@@ -102,12 +102,12 @@ const isLayoutChildNode = (node: PlaceableNode): node is LazyNode =>
  * The layout child that the layout manager of the widget's parent keeps for it, whichever container placed it, as
  * GtkBuilder's `<layout>` element finds it.
  */
-const layoutChildOf = (child: GObject.Object): Gtk.LayoutChild | null =>
+const getLayoutChild = (child: GObject.Object): Gtk.LayoutChild | null =>
     child instanceof Gtk.Widget ? (child.getParent()?.getLayoutManager()?.getLayoutChild(child) ?? null) : null;
 
 const adoptedFrom = (parent: ElementNode, entry: PlacedChild, behavior: ElementBehavior, claim: unknown): void => {
     if (isLayoutChildNode(entry.node)) {
-        entry.adopted = layoutChildOf(entry.object);
+        entry.adopted = getLayoutChild(entry.object);
 
         return;
     }
@@ -190,7 +190,7 @@ const readoptLayoutChildren = (parent: ElementNode): void => {
                 continue;
             }
 
-            entry.adopted = layoutChildOf(entry.object);
+            entry.adopted = getLayoutChild(entry.object);
 
             if (entry.adopted === null) {
                 replaceAdopted(entry.node, null);

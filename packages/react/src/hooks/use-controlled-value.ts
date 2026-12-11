@@ -3,7 +3,7 @@ import type * as GObject from "@gtkx/gi/gobject";
 import { offSignal, onSignal } from "@gtkx/runtime";
 import { type RefObject, useCallback, useLayoutEffect, useRef } from "react";
 import { applyWrite, settleQueuedNotifies } from "../reconciler/signals.js";
-import { describeElement, typeNameOf, warnDismissal } from "../utils/dismissal.js";
+import { describeElement, getTypeName, warnDismissal } from "../utils/dismissal.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
 type ControlledValue<P extends GObject.Object, V> = {
@@ -45,7 +45,7 @@ const applyControlledValue = <P extends GObject.Object, V>(
 
 const warnRestored = (object: GObject.Object, prop: string, value: unknown, handler: string): void => {
     warnDismissal(
-        `${typeNameOf(object)}:${prop}`,
+        `${getTypeName(object)}:${prop}`,
         `The user changed ${prop} on ${describeElement(object, {})} to ${String(!value)}, but the app still ` +
             `renders ${prop}={${String(value)}}, so GTKX restored it. Update the value from ${handler}, or leave ` +
             `${prop} out to let the widget manage it.`,

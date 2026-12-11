@@ -57,7 +57,7 @@ const wordFor = (id: string): Word => {
 };
 
 const words = (...ids: string[]): Word[] => ids.map(wordFor);
-const keyOf = (item: Word): string => item.id;
+const getKey = (item: Word): string => item.id;
 
 function WordRow({ word, log, position }: { word: Word; log: Log; position?: number | undefined }): ReactNode {
     const [initial] = useState(word.text);
@@ -98,7 +98,7 @@ function WordList({
     viewRef,
     height = 400,
 }: WordListProps): ReactNode {
-    const model = useListModel(items, { key: keyOf });
+    const model = useListModel(items, { key: getKey });
     const render = useCallback(
         (args: ItemFactoryRenderArgs<Word>) =>
             shape === "word" ? (
@@ -329,7 +329,7 @@ describe("useItemFactory", () => {
 
     it("renders the cells of a column view column", async () => {
         function Columns(): ReactNode {
-            const model = useListModel(words("a", "b"), { key: keyOf });
+            const model = useListModel(words("a", "b"), { key: getKey });
             const render = useCallback(({ item }: ItemFactoryRenderArgs<Word>) => <GtkLabel label={item.text} />, []);
             const [factory, cells] = useItemFactory(render);
 
@@ -433,7 +433,7 @@ describe("a list mounted into a shown window", () => {
     const items = strings.map((text) => ({ id: text, text }));
 
     function HookList({ viewRef }: { viewRef: RefObject<Gtk.ListView | null> }): ReactNode {
-        const model = useListModel(items, { key: keyOf });
+        const model = useListModel(items, { key: getKey });
         const render = useCallback(({ item }: ItemFactoryRenderArgs<Word>) => <GtkLabel label={item.text} />, []);
         const [factory, cells] = useItemFactory(render);
 

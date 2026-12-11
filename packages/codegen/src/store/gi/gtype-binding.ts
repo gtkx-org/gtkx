@@ -1,6 +1,6 @@
 import { sourceStringLiteral } from "@gtkx/utils";
 import type { ModuleContext } from "../../writer/context.js";
-import { type GirNamespace, sharedLibraryOf } from "../../gir/namespace.js";
+import { type GirNamespace, getSharedLibrary } from "../../gir/namespace.js";
 import { PRIMITIVE_TS_TYPE } from "../../gir/primitives.js";
 
 type TypeSource = {
@@ -53,7 +53,7 @@ const gtypeSource = (namespace: GirNamespace, source: TypeSource): GtypeSource |
         return glibTypeName === undefined ? undefined : { typeName: glibTypeName };
     }
 
-    const library = sharedLibraryOf(namespace);
+    const library = getSharedLibrary(namespace);
 
     return library === undefined ? undefined : { library, typeFnName: glibGetType };
 };

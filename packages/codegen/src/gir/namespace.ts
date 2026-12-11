@@ -170,7 +170,7 @@ const collectEnums = (namespaceNode: RawNode): GirEnum[] => [
  * libraries such as Xlib do: codegen then binds none of the namespace's functions.
  * @throws If neither the GIR nor a typelib names the library.
  */
-const sharedLibraryOf = (namespace: GirNamespace): string | undefined => {
+const getSharedLibrary = (namespace: GirNamespace): string | undefined => {
     if (namespace.searchedTypelibs !== undefined) {
         throw new Error(
             `Cannot bind ${namespace.name}: its GIR at ${namespace.girFile} has no shared-library attribute, and no ` +
@@ -201,7 +201,7 @@ export {
     parseNamespaceHeader,
     createNamespaceShell,
     populateNamespaceBody,
-    sharedLibraryOf,
+    getSharedLibrary,
     type GirConstant,
     type GirAlias,
     type GirNamespace,

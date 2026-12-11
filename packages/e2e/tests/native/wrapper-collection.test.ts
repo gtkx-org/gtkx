@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "vitest";
 import {
     bump,
     callProbe,
-    countOf,
+    getCount,
     emitDisposing,
     getId,
     heldAt,
@@ -85,7 +85,7 @@ test("a notify handler keeps running while native code holds its object", async 
     (() => {
         const probe = newProbe();
         probe.on("notify::count", () => {
-            counts.push(countOf(probe));
+            counts.push(getCount(probe));
         });
         handOver(probe);
     })();
@@ -109,7 +109,7 @@ test("a property binding keeps its transform once the wrappers of both ends are 
 
     expect(await isCollected(sourceWrapper)).toBe(true);
     bump(heldAt(1));
-    expect(countOf(heldAt(0))).toBe(10);
+    expect(getCount(heldAt(0))).toBe(10);
 });
 
 test("an action keeps its activate handler while a native action group holds it", async () => {

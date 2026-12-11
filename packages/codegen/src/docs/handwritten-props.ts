@@ -135,7 +135,7 @@ const describedAlias = (context: ExportContext, type: ts.Type): ts.TypeAliasDecl
         : undefined;
 };
 
-const fieldOf = (context: ExportContext, field: ts.Symbol): PropTypeField => {
+const toPropTypeField = (context: ExportContext, field: ts.Symbol): PropTypeField => {
     const { checker } = context;
 
     return {
@@ -171,7 +171,10 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
         }
 
         const fields = checker.getPropertiesOfType(candidate).filter((field) => !isSymbolProperty(checker, field));
-        shapes.set(alias.name.text, { name: alias.name.text, fields: fields.map((field) => fieldOf(context, field)) });
+        shapes.set(alias.name.text, {
+            name: alias.name.text,
+            fields: fields.map((field) => toPropTypeField(context, field)),
+        });
 
         for (const field of fields) {
             visit(checker.getTypeOfSymbol(field));
@@ -182,7 +185,7 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
     return [...shapes.values()];
 };
 
-const deprecationOf = (checker: ts.TypeChecker, properties: ts.Symbol[]): JsDocDeprecation | undefined => {
+const findDeprecation = (checker: ts.TypeChecker, properties: ts.Symbol[]): JsDocDeprecation | undefined => {
     const tag = properties
         .flatMap((property) => property.getJsDocTags(checker))
         .find((candidate) => candidate.name === "deprecated");
@@ -214,7 +217,7 @@ const declaredProps = (context: ExportContext): HandwrittenProp[] => {
                 name: property.name,
                 type: propertyTypeText(context, property, propertyType),
                 doc: formatDoc(ts.displayPartsToString(property.getDocumentationComment(checker))),
-                deprecation: deprecationOf(checker, [property]),
+                deprecation: findDeprecation(checker, [property]),
                 shapes: propTypeShapes(context, propertyType),
             };
         });
@@ -268,7 +271,7 @@ const unionProps = (context: ExportContext, variants: readonly ts.Type[]): Union
                     ),
                 ].join(" "),
             ),
-            deprecation: deprecationOf(checker, members),
+            deprecation: findDeprecation(checker, members),
         })),
         ...[...indices].map(([name, members]) => {
             const [first] = members;

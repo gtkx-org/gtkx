@@ -22,7 +22,7 @@ type AnchorLink = Anchor & {
  */
 const SEARCH_LIMIT = 4096;
 
-const positionOf = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
+const positionFor = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
     key === undefined ? -1 : (positions.get(key) ?? -1);
 
 function pushSplice(splices: KeyedSplice[], start: number, previousStart: number, end: number, previousEnd: number) {
@@ -61,7 +61,7 @@ function spanningAnchors(
                 continue;
             }
 
-            if (cursor < end && positionOf(previousPositions, next[cursor]) === -1) {
+            if (cursor < end && positionFor(previousPositions, next[cursor]) === -1) {
                 need += 1;
             } else if (previousCursor < previousEnd) {
                 previousNeed += 1;
@@ -71,12 +71,12 @@ function spanningAnchors(
         }
 
         if (previousCursor < previousNeed) {
-            need = Math.max(need, Math.min(positionOf(positions, previous[previousCursor]) + 1, end));
+            need = Math.max(need, Math.min(positionFor(positions, previous[previousCursor]) + 1, end));
             previousCursor += 1;
         } else {
             previousNeed = Math.max(
                 previousNeed,
-                Math.min(positionOf(previousPositions, next[cursor]) + 1, previousEnd),
+                Math.min(positionFor(previousPositions, next[cursor]) + 1, previousEnd),
             );
             cursor += 1;
         }
@@ -95,7 +95,7 @@ function orderedAnchors(
     const tails: AnchorLink[] = [];
 
     for (let cursor = start; cursor < end; cursor++) {
-        const previousCursor = positionOf(previousPositions, next[cursor]);
+        const previousCursor = positionFor(previousPositions, next[cursor]);
 
         if (previousCursor === -1) {
             continue;

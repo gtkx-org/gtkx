@@ -90,7 +90,7 @@ const describeWidget = (widget: Gtk.Widget): string => {
     return `<${getTypeTag(widget)}${accessibleName}${widgetNameAttribute(widget)}${role}>`;
 };
 
-const visibleDialogOf = (widget: Gtk.Widget): Adw.Dialog | null => {
+const getVisibleDialog = (widget: Gtk.Widget): Adw.Dialog | null => {
     const root = widget.getRoot();
 
     return root instanceof Adw.Window || root instanceof Adw.ApplicationWindow ? root.getVisibleDialog() : null;
@@ -100,7 +100,7 @@ const isBehindDialog = (widget: Gtk.Widget, dialog: Adw.Dialog | null): dialog i
     dialog !== null && widget !== dialog && !widget.isAncestor(dialog) && !dialog.isAncestor(widget);
 
 const findDialogFailure = (widget: Gtk.Widget): string | null => {
-    const dialog = visibleDialogOf(widget);
+    const dialog = getVisibleDialog(widget);
 
     return isBehindDialog(widget, dialog) ? `it is behind the modal dialog ${describeWidget(dialog)}` : null;
 };
@@ -121,7 +121,7 @@ const describePointerTarget = (target: Gtk.Widget | null): string =>
 const blocked = (reason: string | null): Failure | null => (reason === null ? null : { reason, pointerTarget: null });
 
 /** The widget and its ancestors up to its native, such as the popover it is in, from which GTK picks pointer targets. */
-const pickChainOf = (widget: Gtk.Widget): Gtk.Widget[] => {
+const getPickChain = (widget: Gtk.Widget): Gtk.Widget[] => {
     const chain = [widget, ...ancestors(widget)];
 
     return chain.slice(0, chain.findIndex((current) => current instanceof Gtk.Native) + 1);
@@ -130,7 +130,7 @@ const pickChainOf = (widget: Gtk.Widget): Gtk.Widget[] => {
 const isUntargetable = (widget: Gtk.Widget): boolean => !widget.getCanTarget();
 
 const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
-    const chain = pickChainOf(widget);
+    const chain = getPickChain(widget);
     const blocker = chain.find(isUntargetable);
 
     if (blocker === undefined) {

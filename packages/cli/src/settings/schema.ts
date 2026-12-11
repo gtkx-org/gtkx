@@ -239,8 +239,7 @@ const didWriteChanges = (path: string, content: string): boolean => {
 const schemaTypesPath = (schemaFile: string): string =>
     `${schemaFile.slice(0, -SCHEMA_SUFFIX.length)}${SCHEMA_TYPES_SUFFIX}`;
 
-const schemaFileOf = (typesFile: string): string =>
-    `${typesFile.slice(0, -SCHEMA_TYPES_SUFFIX.length)}${SCHEMA_SUFFIX}`;
+const schemaPath = (typesFile: string): string => `${typesFile.slice(0, -SCHEMA_TYPES_SUFFIX.length)}${SCHEMA_SUFFIX}`;
 
 const findProjectFiles = (root: string, suffix: string): string[] =>
     [root, ...sourcePackageRoots(root)].flatMap((dir) =>
@@ -258,7 +257,7 @@ const removeUntypedSchemaTypes = (root: string, schemaFiles: string[]): void => 
     const typed = new Set(schemaFiles);
 
     for (const path of findProjectFiles(root, SCHEMA_TYPES_SUFFIX)) {
-        if (!typed.has(schemaFileOf(path)) && readFileOrNull(path)?.startsWith(GTKX_SCHEMA_TYPES_HEADER)) {
+        if (!typed.has(schemaPath(path)) && readFileOrNull(path)?.startsWith(GTKX_SCHEMA_TYPES_HEADER)) {
             rmSync(path, { force: true });
         }
     }

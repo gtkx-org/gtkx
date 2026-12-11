@@ -176,10 +176,10 @@ const findProjectRoot = (start: string): string | undefined => {
     return parent === current ? undefined : findProjectRoot(parent);
 };
 
-const projectRootOf = (path: string): string => findProjectRoot(path) ?? resolve(path);
+const resolveProjectRoot = (path: string): string => findProjectRoot(path) ?? resolve(path);
 
 const projectAt = (candidate: string, source: ProjectSource): ResolvedProject => ({
-    root: projectRootOf(candidate),
+    root: resolveProjectRoot(candidate),
     source,
 });
 
@@ -595,7 +595,7 @@ export {
     createReferenceProvider,
     buildReferenceTools,
     findProjectRoot,
-    projectRootOf,
+    resolveProjectRoot,
     registerReferenceResources,
     type ReferenceProvider,
 };

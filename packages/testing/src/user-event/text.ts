@@ -282,7 +282,7 @@ const clearEditable = (editable: EditableTarget): void => {
 /** Deletes all text from an editable widget. */
 const clear = (widget: Gtk.Widget): Promise<void> => runEditableEvent(widget, "Cannot clear element", clearEditable);
 
-const textWidgetOf = (editable: EditableTarget): TextWidget | null =>
+const getTextWidget = (editable: EditableTarget): TextWidget | null =>
     editable instanceof Gtk.TextView ? editable : getDelegateText(editable);
 
 const runClipboardEvent = (
@@ -291,7 +291,7 @@ const runClipboardEvent = (
     action: (target: TextWidget) => void | Promise<void>,
 ): Promise<void> =>
     runEditableEvent(widget, `Cannot ${signal}`, (editable) => {
-        const target = textWidgetOf(editable);
+        const target = getTextWidget(editable);
 
         if (target === null) {
             throw usageError(new TypeError("The editable widget has no native clipboard action"));

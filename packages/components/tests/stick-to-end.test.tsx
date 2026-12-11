@@ -98,7 +98,7 @@ const mounted = <T,>(ref: RefObject<T | null>): T => {
     return ref.current;
 };
 
-const positionOf = (adjustment: Gtk.Adjustment): Position => ({
+const getPosition = (adjustment: Gtk.Adjustment): Position => ({
     value: adjustment.getValue(),
     end: adjustment.getUpper() - adjustment.getPageSize(),
 });
@@ -112,7 +112,7 @@ const recordPaints = (window: Gtk.ScrolledWindow, adjustment: Gtk.Adjustment): P
     }
 
     const onPaint = (): void => {
-        paints.push(positionOf(adjustment));
+        paints.push(getPosition(adjustment));
     };
 
     clock.on("paint", onPaint);
@@ -147,7 +147,7 @@ const renderChat = async (View: View, messages: Message[], initialHeight = 200) 
 describe("shouldStickToEnd", () => {
     it.each(views)("keeps a %s at its end in every frame while items arrive", async (_name, View) => {
         const { window, adjustment, rerender } = await renderChat(View, messagesUpTo(10));
-        expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
 
         const paints = recordPaints(window, adjustment);
 
@@ -166,7 +166,7 @@ describe("shouldStickToEnd", () => {
 
         for (const count of [6, 7, 400, 401, 3000, 3001]) {
             await rerender(notesUpTo(count));
-            const { value, end } = positionOf(adjustment);
+            const { value, end } = getPosition(adjustment);
             offsets.push(end - value);
         }
 
@@ -181,11 +181,11 @@ describe("shouldStickToEnd", () => {
         const scrolledTo = adjustment.getValue();
         await rerender(messagesUpTo(12));
         expect(adjustment.getValue()).toBe(scrolledTo);
-        expect(positionOf(adjustment).end).toBeGreaterThan(scrolledTo + 100);
+        expect(getPosition(adjustment).end).toBeGreaterThan(scrolledTo + 100);
 
         await userEvent.scroll(window, { y: 10_000 });
         await rerender(messagesUpTo(14));
-        expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
         expect(adjustment.getUpper()).toBeGreaterThanOrEqual(14 * 40);
     });
 
@@ -200,16 +200,16 @@ describe("shouldStickToEnd", () => {
         const scrolledTo = adjustment.getValue();
         await rerender(notesUpTo(2001));
         expect(adjustment.getValue()).toBe(scrolledTo);
-        expect(positionOf(adjustment).end - scrolledTo).toBeGreaterThan(1000);
+        expect(getPosition(adjustment).end - scrolledTo).toBeGreaterThan(1000);
 
         await act(() => {
             view.scrollTo(2000, Gtk.ListScrollFlags.NONE, null);
         });
         await waitFor(() => {
-            expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
+            expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
         });
         await rerender(notesUpTo(2002));
-        expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
     });
 
     it("follows again once the user scrolls back to the end of rows of varying heights", async () => {
@@ -224,7 +224,7 @@ describe("shouldStickToEnd", () => {
             await userEvent.scroll(window, { y: adjustment.getUpper() });
             await frames(window, 3);
             await rerender(notesUpTo(count));
-            expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
+            expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
         }
     });
 
@@ -233,12 +233,12 @@ describe("shouldStickToEnd", () => {
 
         await rerender([...messagesUpTo(20), ...messagesUpTo(1, "pending")]);
         await rerender([...messagesUpTo(20), ...messagesUpTo(1, "sent")]);
-        expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
 
         await rerender([...messagesUpTo(20), ...messagesUpTo(1, "sent")], 120);
         await rerender([...messagesUpTo(20), ...messagesUpTo(2, "sent")], 120);
         expect(adjustment.getPageSize()).toBe(120);
-        expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
         expect(adjustment.getUpper()).toBeGreaterThanOrEqual(22 * 40);
     });
 });

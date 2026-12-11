@@ -16,14 +16,14 @@ const warnDismissal = (key: string, message: string): void => {
     log.warn(message);
 };
 
-const typeNameOf = (object: GObject.Object): string => typeName(getInstanceType(object)) ?? "GObject";
+const getTypeName = (object: GObject.Object): string => typeName(getInstanceType(object)) ?? "GObject";
 
 const describeElement = (object: GObject.Object, props: Props): string => {
     const title = props.title;
 
     return typeof title === "string" && title !== ""
-        ? `<${typeNameOf(object)} title="${title}">`
-        : `<${typeNameOf(object)}>`;
+        ? `<${getTypeName(object)} title="${title}">`
+        : `<${getTypeName(object)}>`;
 };
 
 /**
@@ -60,4 +60,4 @@ const watchDismissal = (
     };
 };
 
-export { describeElement, typeNameOf, warnDismissal, watchDismissal };
+export { describeElement, getTypeName, warnDismissal, watchDismissal };

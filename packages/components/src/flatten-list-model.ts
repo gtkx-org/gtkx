@@ -13,7 +13,7 @@ import {
     ItemObjectClass,
     type ListModelStore,
     notifyValues,
-    positionsOf,
+    toPositions,
 } from "./list-model.js";
 
 type Section<S, T> = {
@@ -78,7 +78,7 @@ function applySections<S, T>(
         sectionFor(state, options.key(section, index), section, options, changed),
     );
     const keys = next.map(({ object }) => object.key);
-    const positions = positionsOf(keys);
+    const positions = toPositions(keys);
 
     const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
     const addedSections = ({ start, added }: KeyedSplice) => next.slice(start, start + added);

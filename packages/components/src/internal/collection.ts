@@ -10,7 +10,7 @@ import {
     ItemObjectClass,
     type ListModelStore,
     notifyValues,
-    positionsOf,
+    toPositions,
 } from "../list-model.js";
 import { createLevel, createTree, syncChildren, type Tree } from "../tree-list-model.js";
 import { boundedSplices, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
@@ -104,14 +104,14 @@ function pairKeys(entries: readonly Identified[]): ItemKey[] {
 }
 
 /** The key of an item or section: its id, paired with its occurrence when the id repeats among its siblings. */
-function keyOf(_entry: Identified, index: number, entries: readonly Identified[]): ItemKey {
+function keyFor(_entry: Identified, index: number, entries: readonly Identified[]): ItemKey {
     return pairedKeys.getOrInsertComputed(entries, pairKeys)[index] as ItemKey;
 }
 
 const isExpandable = (item: ListItem): boolean =>
     item.isExpandable ?? (item.children !== undefined && item.children.length > 0);
 
-const childrenOf = (item: ListItem): ListItem[] | null => (isExpandable(item) ? (item.children ?? NO_ITEMS) : null);
+const getChildren = (item: ListItem): ListItem[] | null => (isExpandable(item) ? (item.children ?? NO_ITEMS) : null);
 
 /**
  * Whether an item renders the same as the item it replaces under its id: new `{ id, value }` wrappers around the same
@@ -123,9 +123,9 @@ const isSameItem = (previous: ListItem, next: ListItem): boolean =>
     previous.shouldIndentForDepth === next.shouldIndentForDepth &&
     previous.shouldIndentForIcon === next.shouldIndentForIcon;
 
-const TREE_OPTIONS = { current: { key: keyOf, getChildren: childrenOf, isSameValue: isSameItem } };
+const TREE_OPTIONS = { current: { key: keyFor, getChildren, isSameValue: isSameItem } };
 
-function itemOf(object: GObject.Object | null): ListItem | null {
+function getListItem(object: GObject.Object | null): ListItem | null {
     return object instanceof ItemObjectClass ? (object.value as ListItem) : null;
 }
 
@@ -144,7 +144,7 @@ function groupSources({ items, sections }: CollectionSource): GroupSource[] {
         return [{ key: "", section: null, items: items ?? NO_ITEMS }];
     }
 
-    return sections.map((section, index) => ({ key: keyOf(section, index, sections), section, items: section.data }));
+    return sections.map((section, index) => ({ key: keyFor(section, index, sections), section, items: section.data }));
 }
 
 function rowCount({ items, sections }: CollectionSource): number {
@@ -163,7 +163,7 @@ function groupSize(group: Group): number {
 
 function createGroup({ key, section, items }: GroupSource, isTree: boolean): Group {
     const object = section === null ? null : new ItemObjectClass(key, section);
-    const root = isTree ? createLevel(items, keyOf) : createListModel(items, keyOf);
+    const root = isTree ? createLevel(items, keyFor) : createListModel(items, keyFor);
     root.section = object;
     root.isSameValue = isSameItem;
 
@@ -190,7 +190,7 @@ function updateGroup(
         assignValue(group.section, section);
     }
 
-    applyItems(group.root, items, keyOf);
+    applyItems(group.root, items, keyFor);
 
     if (group.tree !== null) {
         syncChildren(group.tree.state, group.root);
@@ -205,7 +205,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
         (source) => (isReplaced ? undefined : updateGroup(state, source, renamed)) ?? createGroup(source, isTree),
     );
     const keys = sources.map(({ key }) => key);
-    const positions = positionsOf(keys);
+    const positions = toPositions(keys);
 
     if (isReplaced) {
         state.store.splice(0, state.groups.length, groups.map(groupModel));
@@ -287,7 +287,7 @@ function createCollectionState(): CollectionState {
 }
 
 /** The collection whose model is `model`, if a component created it. */
-function stateOf(model: GObject.Object | null): CollectionState | undefined {
+function stateFor(model: GObject.Object | null): CollectionState | undefined {
     return model instanceof Gtk.FlattenListModel ? states.get(model) : undefined;
 }
 
@@ -295,7 +295,7 @@ function isIdle(state: CollectionState): boolean {
     return !state.isApplying && !state.isSyncing;
 }
 
-function* indexesOf(store: ListModelStore<ListItem>, id: string): Generator<number> {
+function* indexesFor(store: ListModelStore<ListItem>, id: string): Generator<number> {
     for (let occurrence = 0; ; occurrence++) {
         const index = store.positions.get(occurrenceKey(id, occurrence));
 
@@ -320,7 +320,7 @@ function expandedRows(state: CollectionState): ExpandedRow[] {
 
     for (const group of state.groups) {
         for (const row of group.expanded) {
-            const item = row.getExpanded() ? itemOf(row.getItem()) : null;
+            const item = row.getExpanded() ? getListItem(row.getItem()) : null;
 
             if (item === null) {
                 group.expanded.delete(row);
@@ -346,7 +346,7 @@ function matchChildren(
     matches: Match[],
 ): void {
     for (const id of wanted) {
-        for (const index of indexesOf(store, id)) {
+        for (const index of indexesFor(store, id)) {
             const child = row.getChildRow(index);
 
             if (child !== null) {
@@ -374,7 +374,7 @@ function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
         const { root, tree } = group;
 
         for (const id of wanted) {
-            for (const index of indexesOf(root, id)) {
+            for (const index of indexesFor(root, id)) {
                 const position = tree === null ? index : tree.model.getChildRow(index)?.getPosition();
 
                 if (position !== undefined) {
@@ -413,7 +413,7 @@ function itemAt(state: CollectionState, position: number): ListItem | null {
         if (index < size) {
             return group.tree === null
                 ? (group.root.current.items[index] ?? null)
-                : itemOf(group.tree.model.getRow(index)?.getItem() ?? null);
+                : getListItem(group.tree.model.getRow(index)?.getItem() ?? null);
         }
 
         offset += size;
@@ -459,7 +459,7 @@ function expandWanted(group: Group, tree: Tree<ListItem>, wanted: ReadonlySet<st
 
     for (let level = levels.pop(); level !== undefined; level = levels.pop()) {
         for (const id of wanted) {
-            for (const index of indexesOf(level.store, id)) {
+            for (const index of indexesFor(level.store, id)) {
                 const row = level.rowAt(index);
 
                 if (row === null) {
@@ -555,7 +555,7 @@ export {
     isIdle,
     positionFor,
     rowsFor,
-    stateOf,
+    stateFor,
     syncCollection,
     toggleRow,
     watchToggles,

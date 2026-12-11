@@ -20,7 +20,7 @@ type GeneratedLibraries = {
 const LIBRARIES_FILENAME = "libraries.json";
 const SHARED_LIBRARY_SEPARATOR = ",";
 
-const sharedLibrariesOf = (namespace: GirNamespace | undefined): string[] =>
+const getSharedLibraries = (namespace: GirNamespace | undefined): string[] =>
     (namespace?.sharedLibrary ?? "")
         .split(SHARED_LIBRARY_SEPARATOR)
         .map((soname) => soname.trim())
@@ -35,7 +35,7 @@ const collectGeneratedLibraries = (
     return {
         libraries: sorted,
         sharedLibraries: Object.fromEntries(
-            sorted.map((library) => [library, sharedLibrariesOf(namespaces.get(getNamespace(library)))]),
+            sorted.map((library) => [library, getSharedLibraries(namespaces.get(getNamespace(library)))]),
         ),
     };
 };

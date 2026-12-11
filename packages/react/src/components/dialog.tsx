@@ -5,7 +5,7 @@ import { useParentWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import type { Props } from "../reconciler/registry.js";
 import { applyMutation } from "../reconciler/signals.js";
-import { describeElement, typeNameOf } from "../utils/dismissal.js";
+import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { createPortaledComponent } from "./portaled.js";
 
 type DialogComponentProps = PresentedProps<Adw.Dialog>;
@@ -46,7 +46,7 @@ const useDialogCloseRequests = (_dialog: Adw.Dialog | null, props: Props): Props
 
 const useDialogCloseWarnings = (dialog: Adw.Dialog | null, props: Props): Props => {
     const isAnswered = isClosing(props) || typeof props.onCloseAttempt === "function";
-    const key = dialog === null ? "" : typeNameOf(dialog);
+    const key = dialog === null ? "" : getTypeName(dialog);
 
     useRefusedCloseWarning(dialog, props.canClose !== false && !isAnswered, `${key}:close-attempt`, () =>
         dialog === null ? "" : refusedCloseMessage(dialog, props),

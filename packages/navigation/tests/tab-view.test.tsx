@@ -6,7 +6,7 @@ import { GMenu } from "@gtkx/jsx/gio";
 import { GtkBox } from "@gtkx/jsx/gtk";
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
-import { clickButton, DocumentsApp, focusedTitle, pageTitles, viewOf } from "./helpers/tab-view-fixtures.js";
+import { clickButton, DocumentsApp, focusedTitle, pageTitles, getTabView } from "./helpers/tab-view-fixtures.js";
 import { getAncestor } from "./helpers/widget-ancestors.js";
 
 describe("tab view navigator", () => {
@@ -15,7 +15,7 @@ describe("tab view navigator", () => {
         await render(<DocumentsApp onStateChange={(state) => states.push(state)} />);
 
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         expect(pageTitles(view)).toEqual(["First"]);
         expect(view.getSelectedPage()?.getTitle()).toBe("First");
     });
@@ -24,7 +24,7 @@ describe("tab view navigator", () => {
         const states: (NavigationState | undefined)[] = [];
         await render(<DocumentsApp onStateChange={(state) => states.push(state)} />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
 
         await clickButton("Open child of First");
         await screen.findByText("First child content");
@@ -42,7 +42,7 @@ describe("tab view navigator", () => {
         const states: (NavigationState | undefined)[] = [];
         await render(<DocumentsApp onStateChange={(state) => states.push(state)} />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
 
@@ -62,7 +62,7 @@ describe("tab view navigator", () => {
         const unhandled: NavigationAction[] = [];
         await render(<DocumentsApp onUnhandledAction={(action) => unhandled.push(action)} />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
 
         await clickButton("Close First");
         expect(unhandled.map((action) => action.type)).toEqual(["CLOSE_TAB"]);
@@ -84,7 +84,7 @@ describe("tab view navigator", () => {
             />,
         );
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
 
@@ -115,7 +115,7 @@ describe("tab view navigator", () => {
             />,
         );
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
 
         await clickButton("New Tab");
         await screen.findByText("Created content");
@@ -125,7 +125,7 @@ describe("tab view navigator", () => {
     it("pins a tab ahead of the others", async () => {
         await render(<DocumentsApp />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
 
@@ -145,7 +145,7 @@ describe("tab view navigator", () => {
         );
         const { rerender } = await render(draw(["Close Other Tabs"]));
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
 
         await waitFor(() => {
             expect(view.getMenuModel()?.getNItems()).toBe(1);
@@ -180,8 +180,8 @@ describe("tab view navigator", () => {
         await render(<Twin />);
         await screen.findByText("Left content");
         await screen.findByText("Right content");
-        const left = viewOf("Left content");
-        const right = viewOf("Right content");
+        const left = getTabView("Left content");
+        const right = getTabView("Right content");
         await clickButton("Open sibling of Left");
         await screen.findByText("Left sibling content");
 

@@ -78,7 +78,7 @@ const NO_ROW_PROPS = {};
 const isListHeader = (object: GObject.Object): object is Gtk.ListHeader => object instanceof Gtk.ListHeader;
 const isColumnViewRow = (object: GObject.Object): object is Gtk.ColumnViewRow => object instanceof Gtk.ColumnViewRow;
 
-function itemObjectOf({ object }: BoundItem): ItemObject<ListItem> | null {
+function getItemObject({ object }: BoundItem): ItemObject<ListItem> | null {
     return object instanceof ItemObjectClass ? (object as ItemObject<ListItem>) : null;
 }
 
@@ -194,7 +194,7 @@ function useRowResolver<H extends RowHost>(
 ): RowResolver<H> {
     return useCallback(
         (record: CellRecord<H>, bound: BoundItem) => {
-            const object = itemObjectOf(bound);
+            const object = getItemObject(bound);
             const resolve = rowProps as ListRowPropsResolver<unknown> | null | undefined;
             const props =
                 resolve == null || object === null
@@ -225,7 +225,7 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
 
     const renderCell = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
-            const object = itemObjectOf(bound);
+            const object = getItemObject(bound);
 
             if (object === null) {
                 return null;

@@ -157,7 +157,7 @@ const countedCapacity = (plans: ArgSpec[], values: unknown[], length: number): n
  * The capacity the length argument of a caller-allocated array passes: the count an input array
  * holds, an input, or what an in-out count carries in, which is zero when its cell holds null.
  */
-const capacityOf = (plans: ArgSpec[], values: unknown[], length: number): unknown => {
+const getCapacity = (plans: ArgSpec[], values: unknown[], length: number): unknown => {
     if (plans[length]?.isCount === true) {
         return countedCapacity(plans, values, length);
     }
@@ -183,7 +183,7 @@ const buildNativeValues = (
         if (plan.isRef && type.kind === "array" && type.isCallerAllocated === true && type.arrayKind === "sized") {
             const length = type.sizeParamIndex;
             if (length === undefined) throw new TypeError("A caller-allocated array requires a capacity argument");
-            const capacity = capacityOf(plans, values, length);
+            const capacity = getCapacity(plans, values, length);
             if (typeof capacity !== "number" && typeof capacity !== "bigint")
                 throw new TypeError("Array capacity must be an integer input");
             (values[plan.index] as Ref).value = capacity;

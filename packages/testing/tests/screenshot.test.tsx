@@ -100,7 +100,7 @@ const pixelAt = (pixels: Uint8Array, width: number, x: number, y: number): numbe
 
 const cssColor = ([red, green, blue]: number[]): string => `rgb(${String(red)}, ${String(green)}, ${String(blue)})`;
 
-const centerOf = ({ pixels, width, height }: CapturedImage, color: number[]): Center => {
+const getCenter = ({ pixels, width, height }: CapturedImage, color: number[]): Center => {
     const columns: number[] = [];
     const rows: number[] = [];
 
@@ -307,7 +307,7 @@ describe("screenshot", () => {
 
         await waitFor(async () => {
             const captured = await capture(firstWindow());
-            const offset = centerOf(captured, IN_POPOVER)[axis] - centerOf(captured, swatch)[axis];
+            const offset = getCenter(captured, IN_POPOVER)[axis] - getCenter(captured, swatch)[axis];
             expect(Math.abs(offset)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
         });
     });
@@ -332,9 +332,9 @@ describe("screenshot", () => {
         for (const target of [firstWindow(), widgetFor(frameRef)]) {
             await waitFor(async () => {
                 const captured = await capture(target);
-                const button = centerOf(captured, ABOVE_BUTTON).x;
-                const popover = centerOf(captured, IN_POPOVER).x;
-                const nested = centerOf(captured, IN_NESTED_POPOVER).x;
+                const button = getCenter(captured, ABOVE_BUTTON).x;
+                const popover = getCenter(captured, IN_POPOVER).x;
+                const nested = getCenter(captured, IN_NESTED_POPOVER).x;
                 expect(Math.abs(popover - button)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
                 expect(Math.abs(nested - popover)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
             });

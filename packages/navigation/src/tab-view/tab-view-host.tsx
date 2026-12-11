@@ -17,7 +17,7 @@ import type {
 } from "./types.js";
 import { HeaderBar } from "../shared/header-bar.js";
 import { getFocusedRoute, requireDescriptor } from "../shared/routes.js";
-import { createPageStore, ownerOf, recordOf, registerPage } from "./page-registry.js";
+import { createPageStore, findOwner, recordFor, registerPage } from "./page-registry.js";
 import { createRouteKey, focusedKey, hasRoute, TabViewActions } from "./tab-view-router.js";
 import { useHasLoaded } from "../shared/use-has-loaded.js";
 
@@ -108,7 +108,7 @@ const createPage = (view: Adw.TabView, store: PageStore, route: Route, placement
     const pinnedCount = view.getNPinnedPages();
     const page = placement.pinned
         ? view.insertPinned(host, Math.min(placement.position, pinnedCount))
-        : placement.parent !== undefined && ownerOf(placement.parent.page) === view
+        : placement.parent !== undefined && findOwner(placement.parent.page) === view
           ? view.addPage(host, placement.parent.page)
           : view.insert(host, Math.min(Math.max(placement.position, pinnedCount), view.getNPages()));
     const record: PageRecord = { route, page, host, applied: {} };
@@ -122,12 +122,12 @@ const createPage = (view: Adw.TabView, store: PageStore, route: Route, placement
 const presentRecord = (view: Adw.TabView, store: PageStore, key: string | undefined): PageRecord | undefined => {
     const record = key === undefined ? undefined : store.get(key);
 
-    return record !== undefined && ownerOf(record.page) === view ? record : undefined;
+    return record !== undefined && findOwner(record.page) === view ? record : undefined;
 };
 
 const adoptPages = (view: Adw.TabView, store: PageStore): void => {
     for (let position = 0; position < view.getNPages(); position += 1) {
-        const record = recordOf(view.getNthPage(position));
+        const record = recordFor(view.getNthPage(position));
 
         if (record !== undefined && store.get(record.route.key) === undefined) {
             store.set(record);
@@ -143,7 +143,7 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
             const record = store.get(key);
             store.delete(key);
 
-            if (record !== undefined && ownerOf(record.page) === view) {
+            if (record !== undefined && findOwner(record.page) === view) {
                 view.closePage(record.page);
             }
         }
@@ -223,8 +223,8 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
     const menu = renderMenu === undefined ? (menuModel ?? null) : renderedMenu;
 
-    const routeOf = (page: Adw.TabPage): RouteProp<ParamListBase> | undefined => {
-        const key = recordOf(page)?.route.key;
+    const routeFor = (page: Adw.TabPage): RouteProp<ParamListBase> | undefined => {
+        const key = recordFor(page)?.route.key;
 
         return key === undefined ? undefined : descriptors[key]?.route;
     };
@@ -290,7 +290,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
     useLayoutEffect(() => {
         const selected = view.getSelectedPage();
-        const key = selected === null ? undefined : recordOf(selected)?.route.key;
+        const key = selected === null ? undefined : recordFor(selected)?.route.key;
         const current = navigation.getState();
 
         if (key === undefined || !hasRoute(current, key) || focusedKey(current) === key) {
@@ -313,7 +313,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     }, [selectedPage, navigation, view, store]);
 
     useSignal(view, "close-page", (page) => {
-        const key = recordOf(page)?.route.key;
+        const key = recordFor(page)?.route.key;
 
         if (key === undefined || !hasRoute(navigation.getState(), key)) {
             view.closePageFinish(page, true);
@@ -328,7 +328,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     });
 
     useSignal(view, "page-attached", (page, position) => {
-        const record = recordOf(page);
+        const record = recordFor(page);
 
         if (record === undefined || hasRoute(navigation.getState(), record.route.key)) {
             return;
@@ -342,7 +342,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     });
 
     useSignal(view, "page-detached", (page) => {
-        const key = recordOf(page)?.route.key;
+        const key = recordFor(page)?.route.key;
 
         if (key !== undefined && hasRoute(navigation.getState(), key)) {
             navigation.dispatch(TabViewActions.closeTab(key));
@@ -350,7 +350,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     });
 
     useSignal(view, "page-reordered", (page, position) => {
-        const key = recordOf(page)?.route.key;
+        const key = recordFor(page)?.route.key;
 
         if (key !== undefined && hasRoute(navigation.getState(), key)) {
             navigation.dispatch(TabViewActions.reorderTab(key, position));
@@ -358,7 +358,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     });
 
     useSignal(view, "indicator-activated", (page) => {
-        const key = recordOf(page)?.route.key;
+        const key = recordFor(page)?.route.key;
 
         if (key !== undefined && hasRoute(navigation.getState(), key)) {
             navigation.emit({ type: "indicatorActivated", target: key });
@@ -366,7 +366,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     });
 
     useSignal(view, "setup-menu", (page) => {
-        onSetupMenu?.(page === null ? null : (routeOf(page) ?? null));
+        onSetupMenu?.(page === null ? null : (routeFor(page) ?? null));
     });
 
     useSignal(view, "create-window", () => onCreateWindow?.() ?? undefined);
@@ -394,7 +394,7 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     };
 
     const drop = (page: Adw.TabPage, value: Parameters<Adw.TabBarSignals["extra-drag-drop"]>[1]): boolean => {
-        const route = routeOf(page);
+        const route = routeFor(page);
 
         return route === undefined ? false : (onExtraDragDrop?.(route, value) ?? false);
     };

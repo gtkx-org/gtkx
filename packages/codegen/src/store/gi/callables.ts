@@ -4,7 +4,7 @@ import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
 import { takesOmittedRecord } from "../../analysis/record-admission.js";
-import { sharedLibraryOf } from "../../gir/namespace.js";
+import { getSharedLibrary } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
 import { callableDoc, callableNote, callableSpec } from "./callable-doc.js";
@@ -175,7 +175,7 @@ const dedupeCallables = (callables: GirFunction[]): GirFunction[] =>
 
 /** The C identifier of a callable of the module's own namespace that the module binds, and so declares and calls. */
 const getEmittableCIdentifier = (context: ModuleContext, callable: GirFunction): string | undefined =>
-    isEmittableCallable(context, callable) && sharedLibraryOf(context.namespace) !== undefined
+    isEmittableCallable(context, callable) && getSharedLibrary(context.namespace) !== undefined
         ? callable.cIdentifier
         : undefined;
 

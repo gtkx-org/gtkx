@@ -58,7 +58,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
 };
 
 /** The array a parameter declares, or one of the scalar type GIR gives a pointer parameter it leaves unannotated. */
-const arrayNodeOf = (raw: RawNode): RawNode => {
+const getArrayNode = (raw: RawNode): RawNode => {
     const array = getChild(raw, "array");
 
     if (array !== undefined) {
@@ -89,7 +89,7 @@ const applyArrayLengthOverrides = (
 
         if (length !== undefined && raw !== undefined) {
             const array = {
-                ...arrayNodeOf(raw),
+                ...getArrayNode(raw),
                 "@_length": String(parameters.findIndex(({ name }) => name === length)),
             };
             parameter.type = typeRefFromNode({ ...raw, array }, context);

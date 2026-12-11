@@ -32,7 +32,7 @@ const directHash = t.bind("libglib-2.0.so.0", "g_direct_hash", [t.object()], t.u
 const newRecycled = t.fn(library, "gtkx_recycled_object_new", { args: [], returns: t.object("full") });
 const hasSurvivor = t.bind(library, "gtkx_recycled_object_has_survivor", [], t.boolean);
 const replaceSurvivor = t.fn(library, "gtkx_recycled_object_replace_survivor", { args: [], returns: t.object("full") });
-const addressOf = (object: object): number => directHash(getHandle(object)) as number;
+const getAddress = (object: object): number => directHash(getHandle(object)) as number;
 
 const asObject = (value: unknown): LabeledObject => {
     if (!(value instanceof GObject.Object)) {
@@ -68,7 +68,7 @@ test("an object created where a finalized one lived gets a new wrapper", async (
         const first = asObject(newRecycled());
         first.label = "first";
 
-        return addressOf(first);
+        return getAddress(first);
     })();
 
     while (hasSurvivor() !== true) {
@@ -76,6 +76,6 @@ test("an object created where a finalized one lived gets a new wrapper", async (
     }
     const reused = asObject(replaceSurvivor());
 
-    expect(addressOf(reused)).toBe(address);
+    expect(getAddress(reused)).toBe(address);
     expect(reused.label).toBeUndefined();
 });

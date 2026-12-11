@@ -12,7 +12,7 @@ import {
     DocumentsApp,
     focusedTitle,
     pageTitles,
-    viewOf,
+    getTabView,
 } from "./helpers/tab-view-fixtures.js";
 
 const restoredState: PartialState<TabViewNavigationState<DocumentParams>> = {
@@ -31,7 +31,7 @@ describe("tab view navigator state", () => {
         const states: (NavigationState | undefined)[] = [];
         await render(<DocumentsApp initialState={restoredState} onStateChange={(state) => states.push(state)} />);
         await screen.findByText("Pinned content");
-        const view = viewOf("Pinned content");
+        const view = getTabView("Pinned content");
 
         expect(pageTitles(view)).toEqual(["Pinned", "Parent", "Child"]);
         expect(view.getNthPage(0).getPinned()).toBe(true);
@@ -59,7 +59,7 @@ describe("tab view navigator state", () => {
         };
         await render(<Keyed />);
         await screen.findByText("First content");
-        const view = viewOf("First content");
+        const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
 

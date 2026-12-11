@@ -15,6 +15,6 @@ const openWorkerSources = (): BroadcastChannel => {
     return channel;
 };
 
-const digestOf = (contents: Uint8Array): string => createHash("sha256").update(contents).digest("hex");
+const digestFor = (contents: Uint8Array): string => createHash("sha256").update(contents).digest("hex");
 
-export { digestOf, openWorkerSources, type WorkerSource };
+export { digestFor, openWorkerSources, type WorkerSource };

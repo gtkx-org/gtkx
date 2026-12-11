@@ -13,11 +13,11 @@ import {
     isPointerHandled,
     type NativeGesture,
     type NativeStop,
-    pointerGesturesOf,
+    pointerGesturesFor,
     type PointerOptions,
     type PointerSequence,
     pressPointer,
-    pressTargetOf,
+    pressTargetFor,
     releasePointer,
     restPointer,
 } from "./pointer-sequence.js";
@@ -104,10 +104,10 @@ const pressClaimingGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
     },
 });
 
-type ListBoxRowOf = { row: Gtk.ListBoxRow; listBox: Gtk.ListBox };
+type RowInListBox = { row: Gtk.ListBoxRow; listBox: Gtk.ListBox };
 
 /** Activates a list box row as a click does: its action when it has one, or the list box's `row-activated`. */
-const activateListBoxRow = ({ row, listBox }: ListBoxRowOf): void => {
+const activateListBoxRow = ({ row, listBox }: RowInListBox): void => {
     if (!row.getActivatable()) {
         return;
     }
@@ -125,7 +125,7 @@ const activateListBoxRow = ({ row, listBox }: ListBoxRowOf): void => {
  * Replaces a list box's selection with the row as a click does in GTK, which reports the selection even when the row
  * was already selected.
  */
-const updateListBoxSelection = ({ row, listBox }: ListBoxRowOf): void => {
+const updateListBoxSelection = ({ row, listBox }: RowInListBox): void => {
     const wasSelected = row.isSelected();
     replaceContainerSelection(listBox, row);
 
@@ -141,7 +141,7 @@ const updateListBoxSelection = ({ row, listBox }: ListBoxRowOf): void => {
  * box activates rows on a single click, and replaces the selection with it otherwise; a second press activates it when
  * the list box does not.
  */
-const listBoxClickGesture = (pressed: ListBoxRowOf, gesture: Gtk.GestureClick): NativeGesture => ({
+const listBoxClickGesture = (pressed: RowInListBox, gesture: Gtk.GestureClick): NativeGesture => ({
     gesture,
     pressed: (nPress) => {
         if (nPress === 2 && !pressed.listBox.getActivateOnSingleClick()) {
@@ -159,19 +159,19 @@ const listBoxClickGesture = (pressed: ListBoxRowOf, gesture: Gtk.GestureClick): 
 });
 
 /** A list box row and its list box, whose own click gesture handles a press on the row. */
-const listBoxRowOf = (widget: Gtk.Widget): ListBoxRowOf | null => {
+const listBoxRowFor = (widget: Gtk.Widget): RowInListBox | null => {
     const parent = widget.getParent();
 
     return widget instanceof Gtk.ListBoxRow && parent instanceof Gtk.ListBox ? { row: widget, listBox: parent } : null;
 };
 
-type FlowBoxChildOf = { child: Gtk.FlowBoxChild; flowBox: Gtk.FlowBox };
+type ChildInFlowBox = { child: Gtk.FlowBoxChild; flowBox: Gtk.FlowBox };
 
 /**
  * Replaces a flow box's selection with the child as a click does in GTK, which reports the selection even when the
  * child was already selected.
  */
-const updateFlowBoxSelection = ({ child, flowBox }: FlowBoxChildOf): void => {
+const updateFlowBoxSelection = ({ child, flowBox }: ChildInFlowBox): void => {
     const wasSelected = child.isSelected();
     replaceContainerSelection(flowBox, child);
 
@@ -185,7 +185,7 @@ const updateFlowBoxSelection = ({ child, flowBox }: FlowBoxChildOf): void => {
  * activates the child when the flow box activates children on a single click, and replaces the selection with it
  * otherwise; a second press claims the sequence and activates the child when the flow box does not.
  */
-const flowBoxClickGesture = (pressed: FlowBoxChildOf, gesture: Gtk.GestureClick): NativeGesture => ({
+const flowBoxClickGesture = (pressed: ChildInFlowBox, gesture: Gtk.GestureClick): NativeGesture => ({
     gesture,
     pressed: (nPress) => {
         if (nPress === 2 && !pressed.flowBox.getActivateOnSingleClick()) {
@@ -206,7 +206,7 @@ const flowBoxClickGesture = (pressed: FlowBoxChildOf, gesture: Gtk.GestureClick)
 });
 
 /** A flow box child and its flow box, whose own click gesture handles a press on the child. */
-const flowBoxChildOf = (widget: Gtk.Widget): FlowBoxChildOf | null => {
+const flowBoxChildFor = (widget: Gtk.Widget): ChildInFlowBox | null => {
     const parent = widget.getParent();
 
     return widget instanceof Gtk.FlowBoxChild && parent instanceof Gtk.FlowBox
@@ -247,13 +247,13 @@ const ownClickGestures = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.GestureCl
 
 /** GTK's own click gestures of the list box or flow box the widget is a row or child of, which handle a press on it. */
 const boxClickGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget): NativeGesture[] | null => {
-    const row = listBoxRowOf(widget);
+    const row = listBoxRowFor(widget);
 
     if (row !== null) {
         return ownClickGestures(row.listBox, target).map((gesture) => listBoxClickGesture(row, gesture));
     }
 
-    const child = flowBoxChildOf(widget);
+    const child = flowBoxChildFor(widget);
 
     return child === null
         ? null
@@ -261,7 +261,7 @@ const boxClickGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget): NativeGest
 };
 
 const authoredTargetFor = (widget: Gtk.Widget, target: Gtk.Widget): ClickTarget | null =>
-    pointerGesturesOf(widget, target).some(isPrimaryGesture)
+    pointerGesturesFor(widget, target).some(isPrimaryGesture)
         ? { widget, gestures: [], isClaiming: false, native: null }
         : null;
 
@@ -356,7 +356,7 @@ const collectClickTargets = (target: Gtk.Widget, clicked: Gtk.Widget): ClickTarg
  * from the widget GTK picks there up to the clicked widget itself.
  */
 const reachesClickTarget = (clicked: Gtk.Widget, at: PointerOptions): boolean => {
-    const target = pressTargetOf(clicked, at);
+    const target = pressTargetFor(clicked, at);
     const chain = [target, ...ancestors(target)];
 
     return chain
@@ -388,8 +388,8 @@ const isHandlingTarget = (target: ClickTarget): boolean =>
     isButtonLike(target.widget) ||
     (target.gestures.length > 0 &&
         (knownGestureFor(target.widget) !== null ||
-            listBoxRowOf(target.widget) !== null ||
-            flowBoxChildOf(target.widget) !== null));
+            listBoxRowFor(target.widget) !== null ||
+            flowBoxChildFor(target.widget) !== null));
 
 const toNativeStop = (target: ClickTarget): NativeStop => ({
     widget: target.widget,

@@ -55,7 +55,7 @@ const presentWithCaretAtEnd = (window: Gtk.Window): void => {
     }
 };
 
-const transientsOf = (window: Gtk.Window): Gtk.Window[] =>
+const findTransients = (window: Gtk.Window): Gtk.Window[] =>
     mappedToplevels()
         .filter((toplevel) => toplevel.getTransientFor() === window)
         .toReversed();
@@ -70,7 +70,7 @@ const presentHarnessWindow = (window: Gtk.Window | null): Gtk.Window[] => {
         return [];
     }
 
-    const transients = transientsOf(window);
+    const transients = findTransients(window);
 
     for (const transient of transients) {
         transient.setVisible(false);
