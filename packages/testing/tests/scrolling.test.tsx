@@ -582,8 +582,20 @@ describe("userEvent.scroll on scroll controllers", () => {
             </GtkScrolledWindow>
         );
 
+        const outerScrolls = vi.fn(() => false);
+
         await render(
-            <GtkScrolledWindow ref={outer} minContentHeight={300} hscrollbarPolicy={Gtk.PolicyType.NEVER}>
+            <GtkScrolledWindow
+                ref={outer}
+                minContentHeight={300}
+                hscrollbarPolicy={Gtk.PolicyType.NEVER}
+                controllers={
+                    <GtkEventControllerScroll
+                        flags={Gtk.EventControllerScrollFlags.BOTH_AXES}
+                        onScroll={outerScrolls}
+                    />
+                }
+            >
                 <GtkBox orientation={Gtk.Orientation.VERTICAL} heightRequest={3000}>
                     {nested(inner, "inner", 150)}
                     {nested(fits, "fits", 50)}
@@ -606,6 +618,12 @@ describe("userEvent.scroll on scroll controllers", () => {
         expect([innerAdjustment.getValue(), outerAdjustment.getValue()]).toEqual([50, 30]);
         await userEvent.scroll(await screen.findByText("inner"), { y: 10 });
         expect([innerAdjustment.getValue(), outerAdjustment.getValue()]).toEqual([50, 40]);
+        expect(outerScrolls).toHaveBeenCalledTimes(3);
+        await userEvent.keyboard(await screen.findByText("inner"), "{Shift>}");
+        await userEvent.scroll(await screen.findByText("inner"), { y: -10 });
+        await userEvent.keyboard(await screen.findByText("inner"), "{/Shift}");
+        expect([innerAdjustment.getValue(), outerAdjustment.getValue()]).toEqual([50, 40]);
+        expect(outerScrolls).toHaveBeenCalledTimes(3);
     });
 
     it("resolves when nothing handles the scroll", async () => {

@@ -149,25 +149,29 @@ const mayScroll = (scrollbar: Gtk.Widget, policy: Gtk.PolicyType): boolean =>
 
 /**
  * Scrolls a scrolled window by pixels where its own scroll controller scrolls it by notches. As in GTK, Shift swaps the
- * axes, it moves along each axis that shows a scrollbar, and it leaves the scroll to its ancestors when it can move
- * along no axis of the scroll, or an axis it moves along already shows its end.
+ * axes, it moves along each axis that shows a scrollbar, and it leaves the scroll to its ancestors when the scroll
+ * runs along an axis without a scrollbar before the swap, or an axis it moves along already shows its end.
  */
 const scrollWindow = (window: Gtk.ScrolledWindow, { x, y, modifiers }: Scroll): boolean => {
+    const horizontal = {
+        adjustment: window.getHadjustment(),
+        isScrollable: mayScroll(window.getHscrollbar(), window.hscrollbarPolicy),
+    };
+    const vertical = {
+        adjustment: window.getVadjustment(),
+        isScrollable: mayScroll(window.getVscrollbar(), window.vscrollbarPolicy),
+    };
     const [dx, dy] = (modifiers & Gdk.ModifierType.SHIFT_MASK) === 0 ? [x, y] : [y, x];
     const moved = [
-        {
-            delta: dx,
-            adjustment: window.getHadjustment(),
-            isScrollable: mayScroll(window.getHscrollbar(), window.hscrollbarPolicy),
-        },
-        {
-            delta: dy,
-            adjustment: window.getVadjustment(),
-            isScrollable: mayScroll(window.getVscrollbar(), window.vscrollbarPolicy),
-        },
+        { ...horizontal, delta: dx },
+        { ...vertical, delta: dy },
     ].filter(({ delta, isScrollable }) => delta !== 0 && isScrollable);
 
-    return moved.length > 0 && moved.map(({ adjustment, delta }) => moveBy(adjustment, delta)).every(Boolean);
+    if (moved.length === 0) {
+        return (x !== 0 || y !== 0) && (x === 0 || horizontal.isScrollable) && (y === 0 || vertical.isScrollable);
+    }
+
+    return moved.map(({ adjustment, delta }) => moveBy(adjustment, delta)).every(Boolean);
 };
 
 /**

@@ -290,7 +290,7 @@ type ClickReport = { isHandled: boolean };
 /** Whether a drop target took the drop at the end of a drag, rather than refusing it. */
 type DragAndDropReport = { isDropped: boolean };
 
-/** Whether anything on the widget or its ancestors handled a scroll: a scroll controller, or a scrolled window that moved. */
+/** Whether a scroll controller or a scrolled window on the widget or its ancestors handled a scroll. */
 type ScrollReport = { isHandled: boolean };
 
 /**
