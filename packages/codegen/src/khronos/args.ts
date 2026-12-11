@@ -141,7 +141,9 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
             return inArg(name, plan.isNullable ? `${tsType} | null` : tsType, descriptor);
         }
         case "buffer": {
-            return inArg(name, plan.isNullable ? "ArrayBufferView | null" : "ArrayBufferView", tBuffer);
+            const offset = plan.transfer === undefined ? "" : ` | ${track("GLintptr")}`;
+
+            return inArg(name, `ArrayBufferView${offset}${plan.isNullable ? " | null" : ""}`, tBuffer);
         }
         case "byte-offset": {
             return inArg(name, track("GLintptr"), tUint64);

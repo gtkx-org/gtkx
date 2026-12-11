@@ -185,10 +185,8 @@ const appendTypeImports = (builder: ModuleBuilder, usedTypes: Set<string>): void
 };
 
 const appendCommandBindings = (builder: ModuleBuilder, commands: RenderedCommand[]): void => {
-    for (const command of commands) {
-        if (command.binding !== undefined) {
-            builder.appendBinding(command.binding, command.binding);
-        }
+    for (const binding of commands.flatMap((command) => command.bindings)) {
+        builder.appendBinding(binding, binding);
     }
 };
 

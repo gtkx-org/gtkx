@@ -1953,6 +1953,7 @@ export {
     isSharedView,
     readBufferSubData,
     readInteger,
+    readSize,
     requireArraysDraw,
     requireArraysIndirectDraw,
     requireCurrentContext,
