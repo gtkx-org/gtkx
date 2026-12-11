@@ -301,6 +301,21 @@ const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullabl
         canAcceptTypedArrayViews: false,
     });
 
+/**
+ * The type of a value JavaScript receives, `Readonly` for a read-only view of a record, none of whose fields JavaScript
+ * can assign.
+ */
+const renderReceivedTsType = (
+    context: ModuleContext,
+    ref: TypeId | undefined,
+    options: { isNullable: boolean; isReadonly: boolean },
+): string => {
+    const type = renderTsType(context, ref);
+    const received = options.isReadonly ? `Readonly<${type}>` : type;
+
+    return options.isNullable ? `${received} | null` : received;
+};
+
 const renderAliasTargetTsType = (context: ModuleContext, alias: GirAlias): string => {
     if (declaresPointerType(context.library, alias)) {
         return `${context.addRuntimeTypeImport("OpaquePointer")}<"${context.namespace.name}.${alias.name}">`;
@@ -366,6 +381,7 @@ export {
     renderAliasTargetTsType,
     renderBaseType,
     renderParameterTsType,
+    renderReceivedTsType,
     renderTsType,
     recordTypeTarget,
     type TsTypeTarget,

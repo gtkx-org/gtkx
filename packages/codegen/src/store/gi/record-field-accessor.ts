@@ -9,10 +9,10 @@ import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { hasCallbackType } from "../../analysis/callback-shape.js";
-import { renderDescriptor, storesBareAddress } from "../../analysis/descriptor-render.js";
+import { isReadonlyResult, renderDescriptor, storesBareAddress } from "../../analysis/descriptor-render.js";
 import { hasUnsupportedHashTableSlot } from "../../analysis/hash-table-admission.js";
 import { isHandleBehindPointers } from "../../analysis/scalar-pointer.js";
-import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
+import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 import {
     hasPrimitivePointer,
     hasScalarPointer,
@@ -51,6 +51,8 @@ type AdmittedField = {
 type AccessibleField = AdmittedField & {
     isSettable: boolean;
     isNullable: boolean;
+    /** The field points to a record its library declares `const`, which the getter returns as a read-only view. */
+    isReadonly: boolean;
 };
 
 /** The record or fundamental instance a field belongs to. */
@@ -131,6 +133,7 @@ type AccessorOptions = {
     slot: FieldSlot;
     fieldType: TypeId;
     isNullable: boolean;
+    isReadonly: boolean;
 };
 
 type InlineArrayResolution = {
@@ -355,8 +358,9 @@ const admitAccessibleField = (
         !isBookkeepingField(context, owner, field) &&
         (hasArray ? hasStorableElements(context, target) : isStorableFieldType(context, field.type));
     const isNullable = !hasArray && isNullableField(context, owner, field);
+    const isReadonly = isReadonlyResult(context, { ...field, transferOwnership: "none" });
 
-    return hasAccessor ? { ...admitted, isSettable, isNullable } : undefined;
+    return hasAccessor ? { ...admitted, isSettable, isNullable, isReadonly } : undefined;
 };
 
 const resolveRecordFieldEntry = (
@@ -373,7 +377,7 @@ const resolveRecordFieldEntry = (
 
     return {
         jsName: admitted.jsName,
-        tsType: renderTsType(context, admitted.field.type, admitted.isNullable),
+        tsType: renderReceivedTsType(context, admitted.field.type, admitted),
         isWritable: admitted.isSettable,
         doc: admitted.field.doc,
         annotations: admitted.field.annotations,
@@ -392,7 +396,7 @@ const renderRecordFieldAccessor = (
         return undefined;
     }
 
-    const { field, jsName, isSettable, isNullable } = admitted;
+    const { field, jsName, isSettable, isNullable, isReadonly } = admitted;
     const doc = getDoc(context.docLinks, field);
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const arrayAccessor =
@@ -407,10 +411,11 @@ const renderRecordFieldAccessor = (
         renderDescriptor(context, field.type, "none", {
             isInline: isInlineField(context, field),
             isReceived: true,
+            isReadonly,
         }),
     );
 
-    const readType = renderTsType(context, field.type, isNullable);
+    const readType = renderReceivedTsType(context, field.type, admitted);
     const writeType = renderParameterTsType(context, field.type, { isNullable, isValueWidened: false });
 
     const accessorOptions: AccessorOptions = {
@@ -422,6 +427,7 @@ const renderRecordFieldAccessor = (
         slot: slot.slot,
         fieldType: field.type,
         isNullable,
+        isReadonly,
     };
 
     const blocks: string[] = [getterBlock(accessorOptions)];
@@ -1024,7 +1030,7 @@ const renderStructArrayAccessor = (
 };
 
 const getterBlock = (options: AccessorOptions): string => {
-    const { context, jsName, readType, descriptor, slot, fieldType, isNullable } = options;
+    const { context, jsName, readType, descriptor, slot, fieldType, isNullable, isReadonly } = options;
     const read = fieldReader(context);
     context.addRuntimeInternalImport("getHandle");
 
@@ -1034,6 +1040,7 @@ const getterBlock = (options: AccessorOptions): string => {
         const wrapped = wrapReturnValue(context, {
             ref: fieldType,
             isNullable,
+            isReadonly,
             valueExpression,
         });
 
