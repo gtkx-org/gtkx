@@ -7,6 +7,7 @@ typedef struct {
 
 typedef struct {
     GObject parent_instance;
+    gpointer record;
 } GtkxRecordEmitter;
 
 typedef struct {
@@ -46,9 +47,36 @@ static void gtkx_record_emitter_default(GtkxRecordEmitter *self, GtkxSignalRecor
     record->default_runs++;
 }
 
+enum { PROP_RECORD = 1 };
+
+static void gtkx_record_emitter_set_property(GObject *object, guint id, const GValue *value, GParamSpec *pspec)
+{
+    if (id != PROP_RECORD) {
+        G_OBJECT_WARN_INVALID_PROPERTY_ID(object, id, pspec);
+        return;
+    }
+    ((GtkxRecordEmitter *)object)->record = g_value_get_pointer(value);
+}
+
+static void gtkx_record_emitter_get_property(GObject *object, guint id, GValue *value, GParamSpec *pspec)
+{
+    if (id != PROP_RECORD) {
+        G_OBJECT_WARN_INVALID_PROPERTY_ID(object, id, pspec);
+        return;
+    }
+    g_value_set_pointer(value, ((GtkxRecordEmitter *)object)->record);
+}
+
 static void gtkx_record_emitter_class_init(GtkxRecordEmitterClass *klass)
 {
+    GObjectClass *object_class = G_OBJECT_CLASS(klass);
     GType type = G_TYPE_FROM_CLASS(klass);
+
+    object_class->set_property = gtkx_record_emitter_set_property;
+    object_class->get_property = gtkx_record_emitter_get_property;
+    g_object_class_install_property(object_class, PROP_RECORD,
+                                    g_param_spec_pointer("record", "Record", "A record the emitter points at",
+                                                         G_PARAM_READWRITE));
 
     g_signal_new_class_handler("boxed-record", type, G_SIGNAL_RUN_LAST, G_CALLBACK(gtkx_record_emitter_default),
                                NULL, NULL, NULL, G_TYPE_NONE, 1,

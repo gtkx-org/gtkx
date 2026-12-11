@@ -33,7 +33,15 @@ struct EncodedPointer {
     extent: Option<usize>,
 }
 
-fn encode(env: &Env, codec: &Codec, value: Unknown<'_>) -> Result<EncodedPointer> {
+/// Encodes `value` into storage of its own. An `independent` value keeps what it borrows alive
+/// through references of its own; any other one lives for one call only, so it may also borrow
+/// memory lent to a callback, which stays valid for that long.
+fn encode(
+    env: &Env,
+    codec: &Codec,
+    value: Unknown<'_>,
+    independent: bool,
+) -> Result<EncodedPointer> {
     let is_callback = matches!(codec, Codec::Callback(callback) if callback.scope == CallbackScope::Call && !callback.has_user_data && !callback.has_destroy);
     if !is_callback
         && !matches!(
@@ -61,7 +69,13 @@ fn encode(env: &Env, codec: &Codec, value: Unknown<'_>) -> Result<EncodedPointer
         "pointer owners",
         owners
             .iter()
-            .map(Handle::retain_owned)
+            .map(|owner| {
+                if independent {
+                    owner.retain_owned()
+                } else {
+                    Ok(owner.clone())
+                }
+            })
             .collect::<anyhow::Result<Vec<_>>>(),
     )?;
     let (encoded, extent) = native_result(
@@ -105,7 +119,7 @@ pub(crate) fn create_callback<'e>(
     codec: &Codec,
     callback: Unknown<'e>,
 ) -> Result<Unknown<'e>> {
-    let EncodedPointer { storage, .. } = encode(env, codec, callback)?;
+    let EncodedPointer { storage, .. } = encode(env, codec, callback, true)?;
     let function = Handle::function(storage.as_ptr(), Some(storage), false, false);
     let handle = crate::value::handle_to_unknown(env, function)?;
     roots::set(*env, handle, "callback", callback)?;
@@ -113,13 +127,16 @@ pub(crate) fn create_callback<'e>(
 }
 
 /// Writes a pointer `GValue` together with the backing storage and callback roots it borrows, and
-/// returns the number of elements of an array it encoded.
+/// returns the number of elements of an array it encoded. A `GValue` that is call scoped, used only
+/// for the call it is made for, such as a signal emission, may hold a record lent to a callback;
+/// any other one keeps what it holds alive through references of its own, and refuses a lent one.
 #[napi(catch_unwind)]
 pub fn set_value_pointer<'e>(
     env: &'e Env,
     #[napi(ts_arg_type = "ExternalObject<Handle>")] value_handle: Unknown<'e>,
     descriptor: &External<CompiledDescriptor>,
     value: Unknown<'e>,
+    is_call_scoped: bool,
 ) -> Result<Option<u32>> {
     let _errors = CallbackErrorScope::open(*env);
     let _leases = LeaseScope::open();
@@ -134,7 +151,7 @@ pub fn set_value_pointer<'e>(
         storage,
         is_callback,
         extent,
-    } = encode(env, descriptor, value)?;
+    } = encode(env, descriptor, value, !is_call_scoped)?;
     let extent = extent.map(u32::try_from).transpose().map_err(|_| {
         Error::new(
             Status::InvalidArg,

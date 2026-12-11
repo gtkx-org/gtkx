@@ -848,8 +848,9 @@ function toValue(descriptor: Descriptor, value: unknown): ExternalObject<Handle>
 }
 
 /**
- * Wraps an array in a pointer `GValue` of `type`, as {@link toValueForType} does, and returns it with the number
- * of elements the array was encoded with: the count native code measured, never a length JavaScript states.
+ * Wraps an array in a pointer `GValue` of `type` for one call, such as a signal emission, as {@link toValueForType}
+ * does, and returns it with the number of elements the array was encoded with: the count native code measured, never
+ * a length JavaScript states.
  */
 function toCountedArrayValue(
     descriptor: ArrayDescriptor,
@@ -864,12 +865,22 @@ function toCountedArrayValue(
     }
     const borrowed = borrowDescriptor(descriptor);
     const plan = compileDescriptor(borrowed);
-    const count = setValuePointer(value, plan.compiled, plan.encode(toNative(borrowed, jsValue)));
+    const count = setValuePointer(value, plan.compiled, plan.encode(toNative(borrowed, jsValue)), true);
 
     return { value, count: count ?? 0 };
 }
 
-function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint): ExternalObject<Handle> {
+/**
+ * Converts a JavaScript value to a `GValue` of `type`, marshalling it with `descriptor`. A pointer `GValue` that is
+ * `isCallScoped`, used only for the call it is made for, such as a signal emission, may hold a record lent to a
+ * callback; any other one keeps the records it holds alive on its own, and refuses a lent one.
+ */
+function toValueForType(
+    descriptor: Descriptor,
+    jsValue: unknown,
+    type: bigint,
+    isCallScoped = false,
+): ExternalObject<Handle> {
     const value = newValueForType(type);
     const fundamental = typeFundamental(type);
     if (fundamental === TYPE_POINTER && type !== TYPE_GTYPE) {
@@ -883,7 +894,7 @@ function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint):
             const encoded = plan.encode(
                 borrowed.kind === "callback" ? wrapCallbackValue(borrowed, jsValue) : toNative(borrowed, jsValue),
             );
-            setValuePointer(value, plan.compiled, encoded);
+            setValuePointer(value, plan.compiled, encoded, isCallScoped);
         }
     } else if (fundamental === TYPE_BOXED && (descriptor.kind === "array" || descriptor.kind === "hashtable")) {
         const target =
@@ -900,13 +911,13 @@ function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint):
 }
 
 /**
- * Same as {@link toValueForType}, except that a boxed value of a boxed `type` goes into the GValue by reference,
- * as `g_signal_emit` passes a parameter whose type carries `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the
+ * Same as {@link toValueForType} for a GValue a signal emission uses, except that a boxed value of a boxed `type` goes
+ * into the GValue by reference, as `g_signal_emit` passes a parameter whose type carries `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the
  * GValue sees and changes the caller's record, and the GValue keeps that record alive.
  */
 function toStaticValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint): ExternalObject<Handle> {
     if (descriptor.kind !== "boxed" || typeFundamental(type) !== TYPE_BOXED) {
-        return toValueForType(descriptor, jsValue, type);
+        return toValueForType(descriptor, jsValue, type, true);
     }
 
     const value = newValueForType(type);

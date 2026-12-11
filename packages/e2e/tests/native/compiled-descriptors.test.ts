@@ -56,7 +56,7 @@ test("one compiled descriptor serves fields, function signatures, and pointer va
     writeField(descriptor, field, 0, source);
     const value = new GObject.Value();
     value.init(GObject.typeFromName("gpointer"));
-    setValuePointer(getHandle(value), descriptor, source);
+    setValuePointer(getHandle(value), descriptor, source, false);
 
     const fromField = readField(descriptor, field, 0);
     const fromValue = call(readPointer, pointerTarget, [getHandle(value)]);

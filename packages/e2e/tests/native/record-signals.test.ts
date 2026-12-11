@@ -10,6 +10,7 @@ import {
     readPointerField,
     registerWrapperClass,
     setHandle,
+    setProperty,
     t,
     writePointerField,
 } from "@gtkx/runtime/internal";
@@ -200,6 +201,72 @@ test.each([
         expect(readRecord(record)).toEqual(expected);
     },
 );
+
+describe("a handler of a signal that passes a record as a pointer", () => {
+    const passOn = (emitter: RecordEmitter, emissions: number): (() => void) => {
+        let depth = 0;
+        const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
+            depth += 1;
+
+            if (depth === 1) {
+                for (let emission = 0; emission < emissions; emission++) {
+                    emitRecord(emitter, "plain-record", plainRecord, received);
+                }
+            }
+        });
+
+        return () => disconnectSignal(emitter, handlerId);
+    };
+
+    test.each([
+        { emissions: 1, expected: [201, 2] },
+        { emissions: 2, expected: [301, 3] },
+    ])("passes the record it received on to $emissions emissions it starts", ({ emissions, expected }) => {
+        const emitter = new RecordEmitter();
+        const disconnect = passOn(emitter, emissions);
+        const record = new PlainRecord(1);
+
+        emitRecord(emitter, "plain-record", plainRecord, record);
+        expect(readRecord(record)).toEqual(expected);
+        disconnect();
+    });
+
+    test("cannot pass on a record it kept once it has returned", () => {
+        const emitter = new RecordEmitter();
+        const kept: object[] = [];
+        const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
+            kept.push(received);
+        });
+        const record = new PlainRecord(1);
+
+        emitRecord(emitter, "plain-record", plainRecord, record);
+        disconnectSignal(emitter, handlerId);
+        expect(kept).toHaveLength(1);
+        for (const received of kept) {
+            expect(() => {
+                emitRecord(emitter, "plain-record", plainRecord, received);
+            }).toThrow();
+        }
+        expect(readRecord(record)).toEqual([101, 1]);
+    });
+
+    test("cannot store the record it received in a pointer property", () => {
+        const emitter = new RecordEmitter();
+        const stored: boolean[] = [];
+        const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
+            try {
+                setProperty(emitter, "record", plainRecord, received);
+                stored.push(true);
+            } catch {
+                stored.push(false);
+            }
+        });
+
+        emitRecord(emitter, "plain-record", plainRecord, new PlainRecord(1));
+        disconnectSignal(emitter, handlerId);
+        expect(stored).toEqual([false]);
+    });
+});
 
 describe("a handler connected by a name no class declares", () => {
     const connectUndeclared = (emitter: RecordEmitter, signal: string, handler: (record: object) => void): void => {

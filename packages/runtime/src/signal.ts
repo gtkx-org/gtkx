@@ -525,9 +525,11 @@ const createEmitValue = (
     isStaticScope: boolean,
 ): { value: ExternalObject<Handle>; read?: () => unknown } => {
     if (!isOutputArg(arg)) {
-        const toTypedValue = isStaticScope ? toStaticValueForType : toValueForType;
-
-        return { value: toTypedValue(arg.type, arg.value, type) };
+        return {
+            value: isStaticScope
+                ? toStaticValueForType(arg.type, arg.value, type)
+                : toValueForType(arg.type, arg.value, type, true),
+        };
     }
 
     if (isCallerAllocatedArg(arg)) {
