@@ -53,6 +53,7 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      */
     ["flatpak_installation_update_appstream_full_sync:out_changed", false],
     ["flatpak_installation_update_appstream_sync:out_changed", false],
+    ["g_io_channel_read_line_string:terminator_pos", false],
     ["nm_wireguard_peer_get_allowed_ip:out_is_valid", false],
     ["vte_event_context_get_coordinates:x", false],
     ["vte_event_context_get_coordinates:y", false],
