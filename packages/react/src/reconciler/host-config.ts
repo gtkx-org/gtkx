@@ -57,6 +57,7 @@ import {
     commitParentOwned,
     flushParentOwned,
     flushReattaches,
+    flushSlotClears,
     queueSlotCheck,
     readoptLayoutChildren,
     recordConstructedSlots,
@@ -160,6 +161,7 @@ const hostConfig = {
     prepareForCommit: (): null => null,
     resetAfterCommit: (): void => {
         flushReattaches();
+        flushSlotClears();
         countCommit();
         flushDependentProps();
         flushParentOwned();

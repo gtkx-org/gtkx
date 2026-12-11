@@ -1,12 +1,16 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
+import type * as GLib from "@gtkx/gi/glib";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { AdwActionRow } from "@gtkx/jsx/adw";
 import { GdkCursor } from "@gtkx/jsx/gdk";
-import { GThemedIcon } from "@gtkx/jsx/gio";
+import { GBytesIcon, GEmblem, GEmblemedIcon, GFileIcon, GThemedIcon } from "@gtkx/jsx/gio";
 import {
     GtkBox,
     type GtkBoxProps,
@@ -18,11 +22,12 @@ import {
     GtkListBox,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
-import { createElementComponent } from "@gtkx/react";
+import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { gcUntil } from "../helpers/native-utils.js";
 
 it("updates native props on the same widget and restores omitted defaults", async () => {
     const ref = createRef<Gtk.Label>();
@@ -249,16 +254,35 @@ it("requires a new key when a construct-only property changes", async () => {
     await expect(rerender(<GtkBox ref={ref} cssName="changed-name" />)).rejects.toThrow();
 });
 
-it("keeps an object whose construct-only string list is recreated with equal items", async () => {
+it("builds a new string list when its strings change and moves its ref and handlers to it", async () => {
+    const dropDown = createRef<Gtk.DropDown>();
     const ref = createRef<Gtk.StringList>();
-    const units = ["Meters", "Feet"];
-    const { rerender } = await render(
-        <GtkDropDown model={<GtkStringList ref={ref} strings={units.map((u) => u)} />} />,
+    const changed: Gtk.StringList[] = [];
+    const units = (strings: string[]) => (
+        <GtkDropDown
+            ref={dropDown}
+            model={
+                <GtkStringList
+                    ref={ref}
+                    strings={strings.map((unit) => unit)}
+                    onItemsChanged={(_position, _removed, _added, self) => changed.push(self)}
+                />
+            }
+        />
     );
+    const { rerender } = await render(units(["Meters", "Feet"]));
     const model = ref.current;
-    await rerender(<GtkDropDown model={<GtkStringList ref={ref} strings={units.map((u) => u)} />} />);
+    await rerender(units(["Meters", "Feet"]));
     expect(ref.current).toBe(model);
-    await expect(rerender(<GtkDropDown model={<GtkStringList ref={ref} strings={["Meters"]} />} />)).rejects.toThrow();
+
+    await rerender(units(["Meters"]));
+    const list = ref.current;
+    expect(list).not.toBe(model);
+    expect(dropDown.current?.getModel()).toBe(list);
+    expect(list?.getNItems()).toBe(1);
+    model?.append("Inches");
+    list?.append("Inches");
+    expect(changed).toEqual([list]);
 });
 
 it("remounts with new constructor values when its key changes", async () => {
@@ -298,17 +322,147 @@ it("builds a new cursor when its props change and moves its ref to it", async ()
     expect(refs.at(-1)).toBe(area.current?.getCursor());
 });
 
-it("builds a new themed icon when its names change", async () => {
-    const image = createRef<Gtk.Image>();
-    const status = (name: string) => <GtkImage ref={image} gicon={<GThemedIcon names={[name]} />} />;
-    const { rerender } = await render(status("network-offline"));
-    const offline = image.current?.getGicon();
-    await rerender(status("network-offline"));
-    expect(image.current?.getGicon()).toBe(offline);
+it("builds a new cursor when a fallback without an equal method is a new object", async () => {
+    const area = createRef<Gtk.DrawingArea>();
+    const canvas = (fallback: Gdk.Cursor | null) => (
+        <GtkDrawingArea ref={area} cursor={<GdkCursor name="wait" fallback={fallback} />} />
+    );
+    const fallback = Gdk.Cursor.newFromName("default", null);
+    const { rerender } = await render(canvas(fallback));
+    const cursor = area.current?.getCursor();
+    await rerender(canvas(fallback));
+    expect(area.current?.getCursor()).toBe(cursor);
 
-    await rerender(status("network-wired"));
-    const icon = image.current?.getGicon();
-    expect(icon instanceof Gio.ThemedIcon ? icon.getNames()[0] : null).toBe("network-wired");
+    const other = Gdk.Cursor.newFromName("default", null);
+    await rerender(canvas(other));
+    expect(area.current?.getCursor()).not.toBe(cursor);
+    expect(area.current?.getCursor()?.getFallback()).toBe(other);
+});
+
+describe("icons whose props are all construct-only", () => {
+    let directory = "";
+
+    const pixels = (color: number): Gdk.Texture =>
+        Gdk.MemoryTexture.new(2, 2, Gdk.MemoryFormat.R8G8B8A8, new Uint8Array(16).fill(color), 8);
+
+    const pngBytes = (color: number): GLib.Bytes => pixels(color).saveToPngBytes();
+
+    const pngFile = (name: string, color: number): string => {
+        const path = join(directory, name);
+        pixels(color).saveToPng(path);
+
+        return path;
+    };
+
+    const recordIcons = (image: Gtk.Image | null): (Gio.Icon | null)[] => {
+        const icons: (Gio.Icon | null)[] = [];
+        image?.on("notify::gicon", () => {
+            icons.push(image.getGicon());
+        });
+
+        return icons;
+    };
+
+    const filePath = (icon: Gio.Icon | null | undefined): string | null =>
+        icon instanceof Gio.FileIcon ? icon.getFile().getPath() : null;
+
+    beforeEach(() => {
+        directory = mkdtempSync(join(tmpdir(), "gtkx-icons-"));
+    });
+
+    afterEach(() => {
+        rmSync(directory, { recursive: true, force: true });
+    });
+
+    it("builds a new themed icon when its names change and sets the image's icon once", async () => {
+        const image = createRef<Gtk.Image>();
+        const status = (name: string) => <GtkImage ref={image} gicon={<GThemedIcon names={[name]} />} />;
+        const { rerender } = await render(status("network-offline"));
+        const offline = image.current?.getGicon();
+        const icons = recordIcons(image.current);
+        await rerender(status("network-offline"));
+        expect(image.current?.getGicon()).toBe(offline);
+        expect(icons).toEqual([]);
+
+        await rerender(status("network-wired"));
+        const [icon] = icons;
+        expect(icons).toHaveLength(1);
+        expect(icon instanceof Gio.ThemedIcon ? icon.getNames()[0] : null).toBe("network-wired");
+    });
+
+    it("builds a new file icon when its file's location changes and releases the old one", async () => {
+        const [first, second] = [pngFile("first.png", 0), pngFile("second.png", 255)];
+        const image = createRef<Gtk.Image>();
+        const refs: (string | null)[] = [];
+        const recordRef = (icon: Gio.FileIcon | null) => {
+            refs.push(filePath(icon));
+        };
+        const picture = (path: string) => (
+            <GtkImage ref={image} gicon={<GFileIcon ref={recordRef} file={Gio.File.newForPath(path)} />} />
+        );
+        const { rerender } = await render(picture(first));
+        const replaced = new WeakRef(image.current?.getGicon() ?? {});
+        const icons = recordIcons(image.current);
+        await rerender(picture(first));
+        expect(icons).toEqual([]);
+
+        await rerender(picture(second));
+        expect(icons.map(filePath)).toEqual([second]);
+        expect(image.current?.getGicon()).toBe(icons[0]);
+        expect(refs).toEqual([first, null, second]);
+
+        await gcUntil(() => replaced.deref() === undefined);
+        expect(replaced.deref()).toBeUndefined();
+    });
+
+    it("compares a bytes icon's bytes by content", async () => {
+        const image = createRef<Gtk.Image>();
+        const picture = (color: number) => <GtkImage ref={image} gicon={<GBytesIcon bytes={pngBytes(color)} />} />;
+        const { rerender } = await render(picture(0));
+        const icons = recordIcons(image.current);
+        await rerender(picture(0));
+        expect(icons).toEqual([]);
+
+        await rerender(picture(255));
+        const [icon] = icons;
+        expect(icons).toHaveLength(1);
+        expect(icon instanceof Gio.BytesIcon && icon.getBytes().equal(pngBytes(255))).toBe(true);
+    });
+
+    it("builds a new emblemed icon exactly when the icon element it wraps builds a new one", async () => {
+        const [first, second] = [pngFile("first.png", 0), pngFile("second.png", 255)];
+        const image = createRef<Gtk.Image>();
+        const picture = (path: string) => (
+            <GtkImage ref={image} gicon={<GEmblemedIcon gicon={<GFileIcon file={Gio.File.newForPath(path)} />} />} />
+        );
+        const { rerender } = await render(picture(first));
+        const icons = recordIcons(image.current);
+        await rerender(picture(first));
+        expect(icons).toEqual([]);
+
+        await rerender(picture(second));
+        const [icon] = icons;
+        expect(icons).toHaveLength(1);
+        expect(icon instanceof Gio.EmblemedIcon ? filePath(icon.getIcon()) : null).toBe(second);
+    });
+
+    it("builds a new emblem when its icon or origin changes", async () => {
+        const ref = createRef<Gio.Emblem>();
+        const emblem = (name: string, origin: Gio.EmblemOrigin) =>
+            createPortal(<GEmblem ref={ref} icon={Gio.ThemedIcon.new(name)} origin={origin} />, rootElement);
+        const { rerender } = await render(emblem("starred", Gio.EmblemOrigin.DEVICE));
+        const starred = ref.current;
+        await rerender(emblem("starred", Gio.EmblemOrigin.DEVICE));
+        expect(ref.current).toBe(starred);
+
+        await rerender(emblem("starred", Gio.EmblemOrigin.TAG));
+        expect(ref.current).not.toBe(starred);
+        expect(ref.current?.getOrigin()).toBe(Gio.EmblemOrigin.TAG);
+
+        await rerender(emblem("emblem-shared", Gio.EmblemOrigin.TAG));
+        const icon = ref.current?.getIcon();
+        expect(icon instanceof Gio.ThemedIcon ? icon.getNames()[0] : null).toBe("emblem-shared");
+    });
 });
 
 const ExpandingBox = registerClass(

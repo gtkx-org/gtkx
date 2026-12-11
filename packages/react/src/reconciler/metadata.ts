@@ -34,6 +34,7 @@ type TypeInfo = {
     declaredConstructOnly: Set<string>;
     isLazy: boolean;
     isAccessible: boolean;
+    isRebuilt: boolean;
     constructOnly: Set<string>;
     construct: Set<string>;
     defaults: Record<string, unknown>;
@@ -158,6 +159,16 @@ const resolveProperties = (info: TypeInfo): void => {
     }
 };
 
+const isWritableAfterConstruction = (entry: ElementPropertyEntry): boolean =>
+    (entry[FLAGS] & (WRITABLE | CONSTRUCT_ONLY)) === WRITABLE;
+
+/**
+ * Whether a changed construct-only prop builds a new object of the type: it has a construct-only property and none
+ * that can change once the object is built, so no property holds a value that the new object would lose.
+ */
+const isRebuiltType = (info: TypeInfo): boolean =>
+    info.constructOnly.size > 0 && !Object.values(info.properties).some(isWritableAfterConstruction);
+
 const applyBehaviorFlags = (info: TypeInfo, behavior: ElementBehavior): void => {
     addAll(info.declaredConstructOnly, behavior.constructOnly);
 };
@@ -201,6 +212,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         declaredConstructOnly: new Set(),
         isLazy: false,
         isAccessible: chain.includes(ACCESSIBLE_TYPE),
+        isRebuilt: false,
         constructOnly: new Set(),
         construct: new Set(),
         defaults: {},
@@ -219,6 +231,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
     }
 
     resolveProperties(info);
+    info.isRebuilt = isRebuiltType(info);
 
     return info;
 };

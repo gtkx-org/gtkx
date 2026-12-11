@@ -49,6 +49,7 @@ const uncommittedLazyProps: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const uncommittedAttaches: WeakMap<ElementNode, Map<PlacedChild, ElementBehavior>> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
 const pendingReattaches: Map<ElementNode, Set<string>> = new Map();
+const pendingSlotClears: Map<ElementNode, Set<string>> = new Map();
 const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
 const log: Logger = createLogger("react");
 let attachCount = 0;
@@ -304,12 +305,29 @@ const wireBufferEditable = (node: PlaceableNode, parent: ElementNode): void => {
     }
 };
 
-const writeSlot = (parent: ElementNode, entry: PlacedChild, value: GObject.Object | null): void => {
+const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | null): void => {
     placeDependingProps(parent, () => {
-        applyWrite(entry.slot, () => {
-            Reflect.set(parent.object, entry.slot, value);
+        applyWrite(slot, () => {
+            Reflect.set(parent.object, slot, value);
         });
     });
+};
+
+/**
+ * Sets each object prop that the commit removed an element from, and placed no element in since, to the object of the
+ * last element it still holds, or null. A prop whose element React replaces is thereby written once, with the new
+ * object.
+ */
+const flushSlotClears = (): void => {
+    for (const [parent, slots] of pendingSlotClears) {
+        pendingSlotClears.delete(parent);
+
+        for (const slot of slots) {
+            applyPlacement(parent, () => {
+                writeSlot(parent, slot, parent.placements.get(slot)?.at(-1)?.object ?? null);
+            });
+        }
+    }
 };
 
 /**
@@ -338,7 +356,8 @@ const setObjectSlot = (parent: ElementNode, entry: PlacedChild): void => {
     if (isConstructOnlySlot(parent, entry.slot)) {
         assertConstructedWith(parent, entry);
     } else {
-        writeSlot(parent, entry, entry.object);
+        pendingSlotClears.get(parent)?.delete(entry.slot);
+        writeSlot(parent, entry.slot, entry.object);
     }
 
     entry.behavior = null;
@@ -510,7 +529,7 @@ const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): v
             throw propChangeError(parent.typeName, entry.slot);
         }
 
-        writeSlot(parent, entry, info.remaining.at(-1) ?? null);
+        pendingSlotClears.getOrInsertComputed(parent, () => new Set()).add(entry.slot);
 
         return;
     }
@@ -800,6 +819,7 @@ export {
     commitParentOwned,
     flushParentOwned,
     flushReattaches,
+    flushSlotClears,
     queueSlotCheck,
     placeChild,
     readoptLayoutChildren,

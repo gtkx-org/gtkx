@@ -4,18 +4,21 @@ import { isRecord } from "@gtkx/utils";
 import {
     createElement,
     type ElementType,
+    Fragment,
     isValidElement,
     type ReactElement,
     type ReactNode,
     type Ref,
     use,
     useCallback,
+    useState,
 } from "react";
 import { assignRef } from "react-merge-refs";
 import type { LazyNode } from "../reconciler/node.js";
 import type { Props } from "../reconciler/registry.js";
 import { useAccessibleMap } from "../hooks/use-accessible-map.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
+import { isSameNativeValue } from "../reconciler/apply-props.js";
 import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 
@@ -170,6 +173,59 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
     return buildElement(typeName, { ...record, ref: attach });
 };
 
+type Build = { values: unknown[]; generation: number };
+
+const isSameElementProp = (name: string, prev: unknown, next: unknown): boolean =>
+    name === "children" ||
+    name === "ref" ||
+    (typeof prev === "function" && typeof next === "function") ||
+    isSameBuildValue(prev, next);
+
+const isSameElementProps = (prev: Props, next: Props): boolean =>
+    [...new Set([...Object.keys(prev), ...Object.keys(next)])].every((name) =>
+        isSameElementProp(name, prev[name], next[name]),
+    );
+
+/**
+ * Whether a construct-only value builds the same object as before: a native value counts by content, as the
+ * reconciler compares it, and an element by its type, key and props other than handlers, refs and children.
+ */
+const isSameBuildValue = (prev: unknown, next: unknown): boolean => {
+    if (isValidElement<Props>(prev) && isValidElement<Props>(next)) {
+        return prev.type === next.type && prev.key === next.key && isSameElementProps(prev.props, next.props);
+    }
+
+    if (Array.isArray(prev) && Array.isArray(next)) {
+        return prev.length === next.length && prev.every((item, index) => isSameBuildValue(item, next[index]));
+    }
+
+    return isSameNativeValue(prev, next);
+};
+
+const constructOnlyValues = (typeName: string, record: Props): unknown[] =>
+    [...typeInfoFor(typeName).constructOnly].map((name) => record[name]);
+
+const RebuiltElement = ({ typeName, record }: { typeName: string; record: Props }): ReactElement => {
+    const values = constructOnlyValues(typeName, record);
+    const [build, setBuild] = useState<Build>(() => ({ values, generation: 0 }));
+
+    if (!isSameBuildValue(build.values, values)) {
+        setBuild({ values, generation: build.generation + 1 });
+    }
+
+    return <Fragment key={build.generation}>{buildElement(typeName, record)}</Fragment>;
+};
+
+const renderElement = (typeName: string, record: Props): ReactElement => {
+    const { isLazy, isRebuilt } = typeInfoFor(typeName);
+
+    if (isLazy) {
+        return <LazyElement typeName={typeName} record={record} />;
+    }
+
+    return isRebuilt ? <RebuiltElement typeName={typeName} record={record} /> : buildElement(typeName, record);
+};
+
 /**
  * Creates a JSX component for a GType, including custom types created with `registerClass`.
  * Generated JSX uses this factory to route element-valued props into named child slots,
@@ -197,11 +253,7 @@ const createElementComponent: <P = unknown>(
         const mergedRef = useMergedRef(ref, accessibleRef);
         const next = accessibleRef === undefined ? record : { ...record, ref: mergedRef };
 
-        return typeInfoFor(typeName).isLazy ? (
-            <LazyElement typeName={typeName} record={next} />
-        ) : (
-            buildElement(typeName, next)
-        );
+        return renderElement(typeName, next);
     };
 
     if (process.env.NODE_ENV !== "production") {
