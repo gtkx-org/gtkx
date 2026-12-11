@@ -19,6 +19,7 @@ import {
     releasePointer,
 } from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
+import { textClickGesture, textViewClickGesture } from "./text-click.js";
 
 type ClickScope = { target: Gtk.Widget; clicked: Gtk.Widget; isInternalAllowed: boolean };
 
@@ -98,6 +99,14 @@ const knownGestureFor = (widget: Gtk.Widget): ((gesture: Gtk.GestureClick) => Na
 
     if (widget instanceof Gtk.CheckButton) {
         return (gesture) => checkButtonClickGesture(widget, gesture);
+    }
+
+    if (widget instanceof Gtk.Text) {
+        return (gesture) => textClickGesture(widget, gesture);
+    }
+
+    if (widget instanceof Gtk.TextView) {
+        return (gesture) => textViewClickGesture(widget, gesture);
     }
 
     return null;
@@ -277,12 +286,15 @@ const isButtonLike = (widget: Gtk.Widget): boolean =>
     getWidgetTypeName(widget) === MENU_ITEM_TYPE_NAME;
 
 /**
- * Whether GTK's own handling is known to act on a click: GTKX applies the outcome a real click has, or it is a button,
- * check button or menu item. GTK's other gestures read the real pointer event, so a click that reaches only them may
- * do nothing.
+ * Whether GTK's own handling is known to act on a click: GTKX applies the outcome a real click has or runs a model of
+ * its gesture handlers, or it is a menu item. GTK's other gestures read the real pointer event, so a click that
+ * reaches only them may do nothing.
  */
 const isHandlingTarget = (target: ClickTarget): boolean =>
-    target.native !== null || target.container !== null || isButtonLike(target.widget);
+    target.native !== null ||
+    target.container !== null ||
+    isButtonLike(target.widget) ||
+    (target.gestures.length > 0 && knownGestureFor(target.widget) !== null);
 
 const toNativeStop = (target: ClickTarget): NativeStop => ({
     widget: target.widget,

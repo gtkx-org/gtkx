@@ -1005,6 +1005,28 @@ describe("userEvent.click", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
         expect(screen.queryByText("Menu content")).not.toBeNull();
     });
+
+    it("focuses an entry and a text view it clicks and places the cursor where it pressed", async () => {
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton label="Send" />
+                <GtkEntry accessibleLabel="Message" text="Hello" />
+                <GtkTextView accessibleLabel="Notes" heightRequest={60} buffer={<GtkTextBuffer>Hello</GtkTextBuffer>} />
+            </GtkBox>,
+        );
+        const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message", as: Gtk.Entry });
+        const notes = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+        const buffer = notes.getBuffer();
+        buffer.placeCursor(buffer.getStartIter());
+        screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Send" }).grabFocus();
+
+        await userEvent.click(entry);
+        expect(entry).toHaveFocus();
+        expect(entry.getPosition()).toBe(5);
+        await userEvent.click(notes);
+        expect(notes).toHaveFocus();
+        expect(buffer.getIterAtMark(buffer.getInsert()).getOffset()).toBe(5);
+    });
 });
 
 describe("userEvent.type", () => {
