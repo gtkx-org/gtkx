@@ -143,10 +143,10 @@ const virtualModule = (
 
     if (specifier.startsWith(".") && containingFile.startsWith(VIRTUAL_GI_ROOT)) {
         const target = resolve(dirname(containingFile), specifier).slice(VIRTUAL_GI_ROOT.length + 1);
-        const [directory] = target.split("/", 1);
+        const separator = target.indexOf("/");
 
-        if (directory !== undefined) {
-            modules.load(directory);
+        if (separator !== -1) {
+            modules.load(target.slice(0, separator));
         }
     }
 

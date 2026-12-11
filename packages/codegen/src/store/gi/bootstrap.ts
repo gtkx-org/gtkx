@@ -9,6 +9,7 @@ const CORE_WRAPPERS: Record<string, string[]> = {
 };
 
 const renderDependencyImports = (context: ModuleContext): string[] => [
+    'import "../bootstrap.js";',
     ...sortStrings(context.dependencies).map((dependency) => `import "../${dependency}/bootstrap.js";`),
     ...sortStrings(context.externalDependencies).map((packageName) => `import ${sourceStringLiteral(packageName)};`),
 ];
@@ -92,4 +93,15 @@ const renderBootstrapModule = (context: ModuleContext): string => {
     return `${lines.join("\n")}\n`;
 };
 
-export { renderBootstrapModule };
+/**
+ * The store's own bootstrap, which every namespace bootstrap imports first. It opens the shared libraries of the
+ * libraries a project lists, in their order, before any namespace opens GTK.
+ */
+const renderStoreBootstrapModule = (sharedLibraries: string[]): string =>
+    [
+        'import { openLibraries } from "@gtkx/runtime/internal";',
+        `openLibraries([${sharedLibraries.map(sourceStringLiteral).join(", ")}]);`,
+        "",
+    ].join("\n");
+
+export { renderBootstrapModule, renderStoreBootstrapModule };

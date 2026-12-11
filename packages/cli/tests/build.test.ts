@@ -388,6 +388,66 @@ describe("gtkx build", () => {
         expect(JSON.parse(result.stdout)).toEqual({ calls: ["large"], actions: ["open", "size"] });
     });
 
+    it("opens the libraries a project lists before GTK, so gtk4-layer-shell makes layer surfaces", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gtk4LayerShell-1.0"] });
+        project.write(
+            "src/panel.ts",
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import * as LayerShell from "@gtkx/gi/gtk4layershell";
+            export const presentPanel = () => {
+                const window = new Gtk.Window();
+                LayerShell.initForWindow(window);
+                LayerShell.setAnchor(window, LayerShell.Edge.TOP, true);
+                window.present();
+                const result = { isSupported: LayerShell.isSupported(), isLayerWindow: LayerShell.isLayerWindow(window) };
+                window.destroy();
+                return result;
+            };`,
+        );
+        project.write(
+            "src/index.ts",
+            `import "@gtkx/gi/gtk";
+            const { presentPanel } = await import("./panel.ts");
+            process.stdout.write(JSON.stringify(presentPanel()));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const { stdout } = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                timeout: 30_000,
+            });
+
+            expect(JSON.parse(stdout)).toEqual({ isSupported: true, isLayerWindow: true });
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("fails to start when a library the project lists is missing", async () => {
+        using project = createProject({ codegen: true, libraries: ["Missing-1.0"], girPath: ["gir"] });
+        project.write(
+            "gir/Missing-1.0.gir",
+            `<?xml version="1.0"?>
+            <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
+              xmlns:c="http://www.gtk.org/introspection/c/1.0">
+              <include name="GLib" version="2.0"/>
+              <namespace name="Missing" version="1.0" shared-library="libgtkx-missing.so.0" c:prefix="Missing">
+                <function name="ping" c:identifier="missing_ping">
+                  <return-value transfer-ownership="none"><type name="none"/></return-value>
+                </function>
+              </namespace>
+            </repository>`,
+        );
+        project.write("src/index.ts", 'import "@gtkx/gi/glib";');
+
+        await invoke(["build", "--cwd", project.root]);
+
+        await expect(
+            promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 }),
+        ).rejects.toThrow();
+    });
+
     it("keeps a production bundle's settings schemas readable by id, summaries included", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
         project.write(
