@@ -1992,6 +1992,61 @@ describe("userEvent.drop", () => {
         });
     });
 
+    it("drops boxed instances as their type and GObjects as their classes and interfaces", async () => {
+        const received: unknown[] = [];
+        const zone = (
+            label: string,
+            type: NonNullable<ComponentProps<typeof GtkDropTarget>["types"]>[number],
+        ): ReactNode => (
+            <GtkLabel
+                controllers={
+                    <GtkDropTarget
+                        types={[type]}
+                        actions={Gdk.DragAction.COPY}
+                        onDrop={(value) => {
+                            received.push(
+                                GObject.typeCheckValueHolds(value, Gdk.FileList)
+                                    ? value
+                                          .getBoxed<Gdk.FileList>()
+                                          .getFiles()
+                                          .map((file) => file.getPath())
+                                    : GObject.typeCheckValueHolds(value, GObject.TYPE_STRING)
+                                      ? value.getString()
+                                      : value.getObject(),
+                            );
+
+                            return true;
+                        }}
+                    />
+                }
+            >
+                {label}
+            </GtkLabel>
+        );
+        const { findByText } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                {zone("Files", Gdk.FileList)}
+                {zone("Image", Gdk.Paintable)}
+                {zone("File", Gio.File)}
+                {zone("Name", GObject.TYPE_STRING)}
+            </GtkBox>,
+        );
+        const texture = Gdk.MemoryTexture.new(1, 1, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new([255, 0, 0, 255]), 4);
+        const file = Gio.File.newForPath("/tmp/notes.txt");
+        await userEvent.drop(
+            await findByText("Files"),
+            Gdk.FileList.newFromArray([Gio.File.newForPath("/tmp/agenda.txt")]),
+        );
+        await userEvent.drop(await findByText("Image"), texture);
+        await userEvent.drop(await findByText("File"), file);
+        await userEvent.drop(await findByText("Name"), file);
+        expect(received).toHaveLength(4);
+        expect(received[0]).toEqual(["/tmp/agenda.txt"]);
+        expect(received[1]).toBe(texture);
+        expect(received[2]).toBe(file);
+        expect(received[3]).toBe("/tmp/notes.txt");
+    });
+
     it("delivers a drop to a capture-phase target of an ancestor before the widget's own", async () => {
         const received: string[] = [];
         const { findByRole } = await renderComposer(received, Gtk.PropagationPhase.CAPTURE);

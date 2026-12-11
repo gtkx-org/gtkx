@@ -2,6 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
+import { getInstanceType, type JsValue } from "@gtkx/runtime";
 import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
@@ -21,8 +22,13 @@ import {
 } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
 
-/** The value delivered to a drop target: a primitive (converted to a GObject.Value) or an explicit GObject.Value. */
-type DropContent = string | number | boolean | GObject.Value;
+/**
+ * The content a drag offers: a `GObject.Value`, or a value GTKX converts to one, such as a string, a boxed instance
+ * like a `Gdk.FileList`, or a GObject like a `Gdk.Texture` or a `Gio.File`. A number is offered as a double. A GObject
+ * is offered as its class, each of its parent classes below `GObject.Object` and each interface it implements, so a
+ * drop target that asks for any of these types accepts it.
+ */
+type DropContent = GObject.Value | Exclude<JsValue, null>;
 
 /** Options for a drop: the point in the target widget the content is dropped at. */
 type DropOptions = {
@@ -224,10 +230,37 @@ const drag = async (widget: Gtk.Widget, dx: number, dy: number, options: DragOpt
     );
 };
 
-const dropProviderOf = (content: DropContent): Gdk.ContentProvider =>
-    Gdk.ContentProvider.newForValue(
+const objectTypesOf = (object: GObject.Object): GObject.Type[] => {
+    const type = getInstanceType(object);
+    const classes: GObject.Type[] = [];
+
+    for (let current = type; current !== GObject.TYPE_OBJECT; current = GObject.typeParent(current)) {
+        classes.push(current);
+    }
+
+    return [...classes, ...GObject.typeInterfaces(type)];
+};
+
+const objectProviderOf = (object: GObject.Object): Gdk.ContentProvider =>
+    Gdk.ContentProvider.newUnion(
+        objectTypesOf(object).map((type) => {
+            const value = new GObject.Value();
+            value.init(type);
+            value.setObject(object);
+
+            return Gdk.ContentProvider.newForValue(value);
+        }),
+    );
+
+const dropProviderOf = (content: DropContent): Gdk.ContentProvider => {
+    if (content instanceof GObject.Object) {
+        return objectProviderOf(content);
+    }
+
+    return Gdk.ContentProvider.newForValue(
         typeof content === "number" ? wrapHandle(toValue(t.float64, content), GObject.Value) : content,
     );
+};
 
 const dropPoint = (widget: Gtk.Widget, options: DropOptions): DragOffset => ({
     x: options.x ?? widget.getWidth() / 2,
