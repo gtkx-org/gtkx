@@ -228,10 +228,13 @@ type UserEvent = {
      * move focus. Each key carries the modifiers held before it: the press of `{Control>}` carries none and its
      * release carries Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
      * when the modifiers change. While a key or shortcut controller handles a key, its `getCurrentEventState()`
-     * reports the key's modifiers. Legacy controllers the app adds receive the press and release of each key in the
-     * keyboard layout as the `Gdk.KeyEvent` GDK builds for it, which their `getCurrentEvent()` returns meanwhile; the
-     * event carries no time, so its `getTime()` is 0. As in Testing Library, input that nothing handles is not an
-     * error.
+     * reports the key's modifiers. A key controller receives the keycode of the key that types the keyval with those
+     * modifiers in the keyboard layout, and its `getCurrentEvent()` and `getGroup()` read the `Gdk.KeyEvent` GDK
+     * builds for that key. GTK itself does not see that event, so the controller's `forward()` fails. A keyval the
+     * layout types only at another Shift level, such as `A` without `{Shift>}`, or not at all, arrives with keycode 0
+     * and no event. Legacy controllers the app adds receive the press and release of each key in the keyboard layout
+     * as the `Gdk.KeyEvent` GDK builds for it, which their `getCurrentEvent()` returns meanwhile. These events carry
+     * no time, so their `getTime()` is 0. As in Testing Library, input that nothing handles is not an error.
      *
      * Some key handlers in GTK and its libraries read the event GTK is delivering to their controller, which
      * `keyboard` cannot set, so they do not receive the keys:

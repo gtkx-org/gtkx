@@ -3717,7 +3717,7 @@ describe("userEvent.keyboard: key controller propagation", () => {
     it("delivers presses and releases, with the held modifiers, to an ancestor's key controller", async () => {
         const pressed = await pressKeyOnProbe("{Escape}");
 
-        expect(pressed.ancestorPresses).toContainEqual([Gdk.KEY_Escape, 0, 0, expect.any(Gtk.EventControllerKey)]);
+        expect(pressed.ancestorPresses).toContainEqual([Gdk.KEY_Escape, 9, 0, expect.any(Gtk.EventControllerKey)]);
 
         const releases: [number, number, Gdk.ModifierType][] = [];
         const field = await renderKeyControllerTree(
@@ -3728,12 +3728,12 @@ describe("userEvent.keyboard: key controller propagation", () => {
             />,
         );
         await userEvent.keyboard(field, "{Escape}");
-        expect(releases).toEqual([[Gdk.KEY_Escape, 0, 0]]);
+        expect(releases).toEqual([[Gdk.KEY_Escape, 9, 0]]);
         const modified = await pressKeyOnProbe("{Control>}s{/Control}");
 
         expect(modified.ancestorPresses).toContainEqual([
             Gdk.KEY_s,
-            0,
+            39,
             Gdk.ModifierType.CONTROL_MASK,
             expect.any(Gtk.EventControllerKey),
         ]);

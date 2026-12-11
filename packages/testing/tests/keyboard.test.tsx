@@ -156,6 +156,25 @@ const editableFields = [
 
 const editableField = (): Gtk.Accessible => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "To" });
 
+const describeKeyEvent = (controller: Gtk.EventControllerKey): string => {
+    const event = controller.getCurrentEvent();
+
+    if (!(event instanceof Gdk.KeyEvent)) {
+        return "no event";
+    }
+
+    return [
+        event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release",
+        Gdk.keyvalName(event.getKeyval()),
+        event.getKeycode(),
+        event.getModifierState(),
+        event.isModifier() ? "modifier" : "key",
+        controller.getCurrentEventDevice()?.getSource() === Gdk.InputSource.KEYBOARD ? "keyboard" : "no keyboard",
+        `state ${controller.getCurrentEventState()}`,
+        `group ${controller.getGroup()}`,
+    ].join(" ");
+};
+
 describe("Unicode keyboard input", () => {
     it.each(["a", "é", "λ", "🚀", "Aλ🚀Z"])("delivers each character of %s once", async (input) => {
         const pressed: number[] = [];
@@ -507,6 +526,296 @@ describe("keyboard event delivery", () => {
             "box pressed b",
             "area released b",
             "box released b",
+        ]);
+    });
+
+    it("gives key controllers the key's keycode and the key event", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkDrawingArea
+                name="area"
+                focusable
+                controllers={
+                    <GtkEventControllerKey
+                        onKeyPressed={(keyval, keycode, _state, self) => {
+                            const event = self.getCurrentEvent();
+                            events.push(
+                                `${Gdk.keyvalName(keyval) ?? ""} ${String(keycode)} ${event instanceof Gdk.KeyEvent ? String(event.getKeycode()) : "no event"}`,
+                            );
+
+                            return false;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}");
+        expect(events).toEqual(["Control_L 37 37", "a 38 38"]);
+    });
+
+    it("gives capture-phase and ancestor key controllers the key event GDK builds for each key", async () => {
+        const events: string[] = [];
+        const recorder = (name: string, propagationPhase = Gtk.PropagationPhase.BUBBLE) => (
+            <GtkEventControllerKey
+                key={name}
+                propagationPhase={propagationPhase}
+                onKeyPressed={(keyval, keycode, state, self) => {
+                    events.push(
+                        `${name} ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${state} ${describeKeyEvent(self)}`,
+                    );
+
+                    return false;
+                }}
+            />
+        );
+
+        await render(
+            <GtkBox controllers={[recorder("box capture", Gtk.PropagationPhase.CAPTURE), recorder("box")]}>
+                <GtkDrawingArea name="area" focusable />
+            </GtkBox>,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}");
+        expect(events).toEqual([
+            "box capture Control_L 37 0 press Control_L 37 0 modifier keyboard state 0 group 0",
+            "box Control_L 37 0 press Control_L 37 0 modifier keyboard state 0 group 0",
+            "box capture a 38 4 press a 38 4 key keyboard state 4 group 0",
+            "box a 38 4 press a 38 4 key keyboard state 4 group 0",
+        ]);
+    });
+
+    it("gives key controllers the key event while they emit modifiers and key-released", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkDrawingArea
+                name="area"
+                focusable
+                controllers={
+                    <GtkEventControllerKey
+                        onModifiers={(state, self) => {
+                            events.push(`modifiers ${state} ${describeKeyEvent(self)}`);
+
+                            return false;
+                        }}
+                        onKeyReleased={(keyval, keycode, state, self) => {
+                            events.push(
+                                `released ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${state} ${describeKeyEvent(self)}`,
+                            );
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}b");
+        expect(events).toEqual([
+            "modifiers 4 press a 38 4 key keyboard state 4 group 0",
+            "released a 38 4 release a 38 4 key keyboard state 4 group 0",
+            "released Control_L 37 4 release Control_L 37 4 modifier keyboard state 4 group 0",
+            "modifiers 0 press b 56 0 key keyboard state 0 group 0",
+            "released b 56 0 release b 56 0 key keyboard state 0 group 0",
+        ]);
+    });
+
+    it("gives key controllers the key event of a modifier held across keyboard calls", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkDrawingArea
+                name="area"
+                focusable
+                controllers={
+                    <GtkEventControllerKey
+                        onKeyPressed={(keyval, keycode, state, self) => {
+                            events.push(
+                                `pressed ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${state} ${describeKeyEvent(self)}`,
+                            );
+
+                            return false;
+                        }}
+                        onKeyReleased={(keyval, keycode, state, self) => {
+                            events.push(
+                                `released ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${state} ${describeKeyEvent(self)}`,
+                            );
+                        }}
+                    />
+                }
+            />,
+        );
+
+        const area = screen.getByName("area");
+        await userEvent.keyboard(area, "{Control>}");
+        await userEvent.keyboard(area, "a{/Control}");
+        expect(events).toEqual([
+            "pressed Control_L 37 0 press Control_L 37 0 modifier keyboard state 0 group 0",
+            "pressed a 38 4 press a 38 4 key keyboard state 4 group 0",
+            "released a 38 4 release a 38 4 key keyboard state 4 group 0",
+            "released Control_L 37 4 release Control_L 37 4 modifier keyboard state 4 group 0",
+        ]);
+    });
+
+    it("gives key controllers no current event once their handlers return", async () => {
+        const controller = createRef<Gtk.EventControllerKey>();
+        const during: (Gdk.Event | null)[] = [];
+
+        await render(
+            <GtkDrawingArea
+                name="area"
+                focusable
+                controllers={
+                    <GtkEventControllerKey
+                        ref={controller}
+                        onKeyPressed={(_keyval, _keycode, _state, self) => {
+                            during.push(self.getCurrentEvent());
+
+                            return false;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "a");
+        expect(during).toEqual([expect.any(Gdk.KeyEvent)]);
+        expect(controller.current?.getCurrentEvent()).toBeNull();
+        expect(controller.current?.getCurrentEventDevice()).toBeNull();
+    });
+
+    it("gives key controllers keycode 0 and no event for a key the layout does not type with the held modifiers", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkDrawingArea
+                name="area"
+                focusable
+                controllers={
+                    <GtkEventControllerKey
+                        onKeyPressed={(keyval, keycode, state, self) => {
+                            events.push(
+                                `${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${state} ${describeKeyEvent(self)}`,
+                            );
+
+                            return false;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "{Shift>}A{/Shift}A{Shift>}a{/Shift}λ");
+        expect(events).toEqual([
+            "Shift_L 50 0 press Shift_L 50 0 modifier keyboard state 0 group 0",
+            "A 38 1 press A 38 1 key keyboard state 1 group 0",
+            "A 0 0 no event",
+            "Shift_L 50 0 press Shift_L 50 0 modifier keyboard state 0 group 0",
+            "a 0 1 no event",
+            "Greek_lambda 0 0 no event",
+        ]);
+    });
+
+    it("gives controllers no key event for a release after the press closed their dialog", async () => {
+        const events: string[] = [];
+        const key = new Gtk.EventControllerKey();
+        key.on("key-pressed", (keyval, keycode) => {
+            events.push(`pressed ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
+
+            return false;
+        });
+        key.on("key-released", (keyval, keycode) => {
+            events.push(`released ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
+        });
+        const legacy = new Gtk.EventControllerLegacy();
+        legacy.on("event", (event) => {
+            const type = event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release";
+            events.push(`legacy ${type} ${event instanceof Gdk.KeyEvent ? event.getKeycode() : 0}`);
+
+            return false;
+        });
+        const ClosingDialog = () => {
+            const [isOpen, setIsOpen] = useState(true);
+
+            return isOpen ? (
+                <AdwDialog title="Edit" onClosed={() => setIsOpen(false)}>
+                    <GtkButton
+                        name="inside"
+                        label="Inside"
+                        ref={(button) => {
+                            button?.addController(key);
+                            button?.addController(legacy);
+                        }}
+                    />
+                </AdwDialog>
+            ) : null;
+        };
+
+        await render(<ClosingDialog />);
+        const inside = await screen.findByName("inside");
+        await userEvent.keyboard(inside, "{Escape}");
+        expect(inside).not.toBeRooted();
+        expect(events).toEqual([
+            "legacy press 9",
+            "pressed Escape 9 press Escape 9 0 key keyboard state 0 group 0",
+            "released Escape 0 no event",
+        ]);
+    });
+
+    it("stops a key at a shortcut controller before key controllers it precedes", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkBox
+                controllers={
+                    <GtkShortcutController
+                        propagationPhase={Gtk.PropagationPhase.CAPTURE}
+                        shortcuts={
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="<Control>a" />}
+                                action={
+                                    <GtkCallbackAction
+                                        callback={() => {
+                                            events.push("shortcut");
+
+                                            return true;
+                                        }}
+                                    />
+                                }
+                            />
+                        }
+                    />
+                }
+            >
+                <GtkDrawingArea
+                    name="area"
+                    focusable
+                    controllers={
+                        <GtkEventControllerKey
+                            onKeyPressed={(keyval, keycode, _state, self) => {
+                                events.push(
+                                    `pressed ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(self)}`,
+                                );
+
+                                return false;
+                            }}
+                            onKeyReleased={(keyval, keycode, _state, self) => {
+                                events.push(
+                                    `released ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(self)}`,
+                                );
+                            }}
+                        />
+                    }
+                />
+            </GtkBox>,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}");
+        expect(events).toEqual([
+            "pressed Control_L 37 press Control_L 37 0 modifier keyboard state 0 group 0",
+            "shortcut",
+            "released a 38 release a 38 4 key keyboard state 4 group 0",
+            "released Control_L 37 release Control_L 37 4 modifier keyboard state 4 group 0",
         ]);
     });
 
