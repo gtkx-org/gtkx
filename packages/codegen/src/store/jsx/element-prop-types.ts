@@ -1,5 +1,5 @@
 import type { GirAnnotations } from "../../gir/annotations.js";
-import type { GirIndex, GirTypeEntry } from "./gir-index.js";
+import { getChain, type GirIndex, type GirTypeEntry } from "./gir-index.js";
 import { girConstructOnlyPropNames } from "./element-construct-only.js";
 import { configuredConstructOnlyPropsFor } from "./element-prop-imports.js";
 import { getGlibName } from "./intrinsic-elements.js";
@@ -48,16 +48,25 @@ const createLazyElementSpec = (context: GirIndex, element: string, entry: GirTyp
     };
 };
 
+/**
+ * The concrete classes that the lazy elements name or that descend from one, since subtypes inherit the setting, keyed
+ * by GLib type name. Abstract ones export no component.
+ */
+const lazyEntries = (context: GirIndex, lazyElements: string[]): [string, GirTypeEntry][] => {
+    const lazy = new Set(lazyElements);
+
+    return [...context.index].filter(
+        ([, entry]) =>
+            !entry.isInterface &&
+            !entry.klass.isAbstract &&
+            getChain(context, entry).some((klass) => lazy.has(getGlibName(klass) ?? "")),
+    );
+};
+
 const lazyElementSpecs = (context: GirIndex, lazyElements: string[]): Map<string, LazyElementSpec[]> => {
     const specs: Map<string, LazyElementSpec[]> = new Map();
 
-    for (const element of lazyElements) {
-        const entry = context.index.get(element);
-
-        if (entry === undefined) {
-            continue;
-        }
-
+    for (const [element, entry] of lazyEntries(context, lazyElements)) {
         const list = specs.get(entry.namespace.name) ?? [];
         list.push(createLazyElementSpec(context, element, entry));
         specs.set(entry.namespace.name, list);
@@ -66,18 +75,12 @@ const lazyElementSpecs = (context: GirIndex, lazyElements: string[]): Map<string
     return specs;
 };
 
-const lazyOmittedProps = (context: GirIndex, lazyElements: string[]): Map<string, string[]> => {
-    const omitted: Map<string, string[]> = new Map();
-
-    for (const element of lazyElements) {
-        const entry = context.index.get(element);
-
-        if (entry !== undefined) {
-            omitted.set(element, lazyOmittedPropNames(context, element, entry));
-        }
-    }
-
-    return omitted;
-};
+const lazyOmittedProps = (context: GirIndex, lazyElements: string[]): Map<string, string[]> =>
+    new Map(
+        lazyEntries(context, lazyElements).map(([element, entry]) => [
+            element,
+            lazyOmittedPropNames(context, element, entry),
+        ]),
+    );
 
 export { LAZY_CHILDREN_PROP, lazyElementSpecs, lazyOmittedProps, type LazyElementSpec };

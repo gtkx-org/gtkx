@@ -1,9 +1,23 @@
 import type * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { AdwActionRow } from "@gtkx/jsx/adw";
-import { GtkBox, type GtkBoxProps, GtkButton, GtkDropDown, GtkLabel, GtkListBox, GtkStringList } from "@gtkx/jsx/gtk";
+import { GdkCursor } from "@gtkx/jsx/gdk";
+import { GThemedIcon } from "@gtkx/jsx/gio";
+import {
+    GtkBox,
+    type GtkBoxProps,
+    GtkButton,
+    GtkDrawingArea,
+    GtkDropDown,
+    GtkImage,
+    GtkLabel,
+    GtkListBox,
+    GtkStringList,
+} from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
@@ -254,6 +268,47 @@ it("remounts with new constructor values when its key changes", async () => {
     await rerender(<GtkBox key="second" ref={ref} cssName="changed-name" />);
     expect(ref.current).not.toBe(first);
     expect(ref.current).toHaveObjectProperty("cssName", "changed-name");
+});
+
+it("builds a new cursor when its props change and moves its ref to it", async () => {
+    const area = createRef<Gtk.DrawingArea>();
+    const refs: (Gdk.Cursor | null)[] = [];
+    const recordRef = (cursor: Gdk.Cursor | null) => {
+        refs.push(cursor);
+    };
+    const pixels = () => Gdk.MemoryTexture.new(1, 1, Gdk.MemoryFormat.R8G8B8A8, new Uint8Array(4), 4);
+    const [first, second] = [pixels(), pixels()];
+    const canvas = (cursor: { name?: string; texture?: Gdk.Texture }) => (
+        <GtkDrawingArea ref={area} cursor={<GdkCursor ref={recordRef} {...cursor} />} />
+    );
+    const { rerender } = await render(canvas({ name: "crosshair" }));
+    const crosshair = area.current?.getCursor();
+    await rerender(canvas({ name: "crosshair" }));
+    expect(area.current?.getCursor()).toBe(crosshair);
+
+    await rerender(canvas({ name: "wait" }));
+    const wait = area.current?.getCursor();
+    expect(wait?.getName()).toBe("wait");
+    expect(refs).toEqual([crosshair, null, wait]);
+
+    await rerender(canvas({ texture: first }));
+    expect(area.current?.getCursor()?.getTexture()).toBe(first);
+    await rerender(canvas({ texture: second }));
+    expect(area.current?.getCursor()?.getTexture()).toBe(second);
+    expect(refs.at(-1)).toBe(area.current?.getCursor());
+});
+
+it("builds a new themed icon when its names change", async () => {
+    const image = createRef<Gtk.Image>();
+    const status = (name: string) => <GtkImage ref={image} gicon={<GThemedIcon names={[name]} />} />;
+    const { rerender } = await render(status("network-offline"));
+    const offline = image.current?.getGicon();
+    await rerender(status("network-offline"));
+    expect(image.current?.getGicon()).toBe(offline);
+
+    await rerender(status("network-wired"));
+    const icon = image.current?.getGicon();
+    expect(icon instanceof Gio.ThemedIcon ? icon.getNames()[0] : null).toBe("network-wired");
 });
 
 const ExpandingBox = registerClass(

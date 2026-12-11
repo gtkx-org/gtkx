@@ -17,7 +17,6 @@ import type { Props } from "../reconciler/registry.js";
 import { useAccessibleMap } from "../hooks/use-accessible-map.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
-import { ELEMENTS } from "../reconciler/registry.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 
 const Prop = "gtkx:prop";
@@ -195,7 +194,7 @@ const createElementComponent: <P = unknown>(
         const mergedRef = useMergedRef(ref, accessibleRef);
         const next = accessibleRef === undefined ? record : { ...record, ref: mergedRef };
 
-        return ELEMENTS[typeName]?.isLazy === true ? (
+        return typeInfoFor(typeName).isLazy ? (
             <LazyElement typeName={typeName} record={next} />
         ) : (
             buildElement(typeName, next)

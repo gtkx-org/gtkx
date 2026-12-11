@@ -94,7 +94,23 @@ const placeInfo = (
     };
 };
 
+const isLayoutChildNode = (node: PlaceableNode): boolean =>
+    node.kind === LAZY_KIND && typeIsA(typeFromName(node.typeName), getClassType(Gtk.LayoutChild));
+
+/**
+ * The layout child that the layout manager of the widget's parent keeps for it, whichever container placed it, as
+ * GtkBuilder's `<layout>` element finds it.
+ */
+const layoutChildOf = (child: GObject.Object): Gtk.LayoutChild | null =>
+    child instanceof Gtk.Widget ? (child.getParent()?.getLayoutManager()?.getLayoutChild(child) ?? null) : null;
+
 const adoptedFrom = (parent: ElementNode, entry: PlacedChild, behavior: ElementBehavior, claim: unknown): void => {
+    if (isLayoutChildNode(entry.node)) {
+        entry.adopted = layoutChildOf(entry.object);
+
+        return;
+    }
+
     if (behavior.resolve !== undefined) {
         entry.adopted = behavior.resolve(parent.object, entry.object);
 

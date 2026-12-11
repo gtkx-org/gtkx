@@ -116,13 +116,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     GtkTextChildAnchor: {
         props: { ...internal("GtkTextChildAnchorProps"), constructOnly: ["replacement"] },
     },
-    GtkGridLayoutChild: {
-        isLazy: true,
-    },
-    GtkFixedLayoutChild: {
-        isLazy: true,
-    },
-    GtkOverlayLayoutChild: {
+    GtkLayoutChild: {
         isLazy: true,
     },
     GtkStackPage: {
@@ -182,6 +176,12 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
             composition: "factory",
             constructOnly: ["accelerator"],
         },
+    },
+    GdkCursor: {
+        component: internal("createCursorComponent"),
+    },
+    GThemedIcon: {
+        component: internal("createThemedIconComponent"),
     },
     GtkTextView: {
         acceptedChildTypes: ["GtkTextBuffer", "GtkWidget"],
