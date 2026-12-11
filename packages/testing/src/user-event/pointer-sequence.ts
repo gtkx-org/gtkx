@@ -13,10 +13,22 @@ type GestureSignal = "begin" | "update" | "end" | "cancel" | "sequence-state-cha
 /** A gesture class a single pointer drives. */
 type PointerGesture = Gtk.GestureClick | Gtk.GestureDrag | Gtk.GestureLongPress | Gtk.GestureSwipe;
 
+/**
+ * The `pressed` and `released` handlers of a click gesture GTK added to one of its own widgets, run in place of the
+ * gesture's signals. They call `setState` where GTK's handlers call `gtk_gesture_set_state`, which GTK applies only
+ * to a gesture that holds a real event.
+ */
+type NativeGesture = {
+    gesture: Gtk.GestureClick;
+    pressed: (nPress: number, x: number, y: number) => void;
+    released: (nPress: number, x: number, y: number) => void;
+};
+
 /** What GTK keeps for a gesture during a press: its point, the state of the sequence and whether it is recognized. */
 type TrackedGesture = {
     gesture: PointerGesture;
     owner: Gtk.Widget;
+    native: NativeGesture | null;
     state: Gtk.EventSequenceState;
     hasPoint: boolean;
     isRecognized: boolean;
@@ -27,13 +39,13 @@ type TrackedGesture = {
 };
 
 /**
- * GTK's own response to a primary click at a widget of the propagation path, as `@gtkx/testing` models it: the GTK
- * click gestures that receive the press and the release, the widget where the press stops, and the outcome GTK gives
- * the completed click.
+ * GTK's own response to a primary click at a widget of the propagation path, as `@gtkx/testing` models it: the click
+ * gestures GTK added to the widget, which the press and the release reach in their phase as they reach an app's, the
+ * widget where the press stops, and the outcome GTK gives the completed click.
  */
 type NativeStop = {
     widget: Gtk.Widget;
-    gestures: Gtk.GestureClick[];
+    gestures: NativeGesture[];
     claimsAt: Gtk.Widget | null;
     isHandling: boolean;
     applyOutcome: (nPress: number, modifiers: Gdk.ModifierType) => void;
@@ -139,14 +151,31 @@ const isPointerGesture = (controller: Gtk.EventController): controller is Pointe
     controller instanceof Gtk.GestureLongPress ||
     controller instanceof Gtk.GestureSwipe;
 
+const isAppPointerGesture = (
+    gesture: Gtk.GestureSingle,
+    widget: Gtk.Widget,
+    target: Gtk.Widget,
+): gesture is PointerGesture =>
+    isPointerGesture(gesture) &&
+    hasSignalListener(gesture) &&
+    !gesture.getTouchOnly() &&
+    runsFor(gesture, widget, target);
+
 /** The click, drag, long-press and swipe gestures an app added to `widget` that GTK runs for a mouse on `target`. */
 const pointerGesturesOf = (widget: Gtk.Widget, target: Gtk.Widget): PointerGesture[] =>
+    queryAllControllers(widget, Gtk.GestureSingle).filter((gesture) => isAppPointerGesture(gesture, widget, target));
+
+const nativeGestureOf = (sequence: PointerSequence, gesture: Gtk.GestureSingle): NativeGesture | null =>
+    sequence.stops.flatMap((stop) => stop.gestures).find((native) => native.gesture === gesture) ?? null;
+
+/**
+ * The gestures a pointer drives on a widget, in the order GTK runs them: the ones an app added, and GTK's own that a
+ * native stop on the path models.
+ */
+const drivenGesturesOf = (sequence: PointerSequence, widget: Gtk.Widget): PointerGesture[] =>
     queryAllControllers(widget, Gtk.GestureSingle).filter(
         (gesture): gesture is PointerGesture =>
-            isPointerGesture(gesture) &&
-            hasSignalListener(gesture) &&
-            !gesture.getTouchOnly() &&
-            runsFor(gesture, widget, target),
+            isAppPointerGesture(gesture, widget, sequence.target) || nativeGestureOf(sequence, gesture) !== null,
     );
 
 const trackedOn = (sequence: PointerSequence, widget: Gtk.Widget): TrackedGesture[] =>
@@ -177,13 +206,39 @@ const cancelTimer = (tracked: TrackedGesture): void => {
     }
 };
 
+/**
+ * Emits a click gesture's `pressed` or `released`, or runs the handler of GTK's own gesture for it, which counts as the
+ * press or the release reaching the native stop of that gesture.
+ */
+const emitClick = (
+    sequence: PointerSequence,
+    tracked: TrackedGesture,
+    gesture: Gtk.GestureClick,
+    signal: "pressed" | "released",
+): void => {
+    const { native, last } = tracked;
+
+    if (native === null) {
+        gesture.emit(signal, sequence.nPress, last.x, last.y);
+
+        return;
+    }
+
+    native[signal](sequence.nPress, last.x, last.y);
+    const reached = signal === "pressed" ? sequence.pressed : sequence.released;
+
+    for (const stop of sequence.stops.filter((candidate) => candidate.gestures.includes(native))) {
+        reached.add(stop);
+    }
+};
+
 const beginGesture = (sequence: PointerSequence, tracked: TrackedGesture): void => {
     const { gesture, last } = tracked;
     tracked.isRecognized = true;
     emitToHandlers(gesture, "begin");
 
     if (gesture instanceof Gtk.GestureClick && handlesSequence(tracked)) {
-        gesture.emit("pressed", sequence.nPress, last.x, last.y);
+        emitClick(sequence, tracked, gesture, "pressed");
         tracked.isCounting = true;
     } else if (gesture instanceof Gtk.GestureDrag) {
         gesture.emit("drag-begin", last.x, last.y);
@@ -211,7 +266,7 @@ const endGesture = (sequence: PointerSequence, tracked: TrackedGesture): void =>
     emitToHandlers(gesture, "end");
 
     if (gesture instanceof Gtk.GestureClick && handlesSequence(tracked)) {
-        gesture.emit("released", sequence.nPress, last.x, last.y);
+        emitClick(sequence, tracked, gesture, "released");
     } else if (gesture instanceof Gtk.GestureDrag) {
         gesture.emit("drag-end", last.x - start.x, last.y - start.y);
     } else if (gesture instanceof Gtk.GestureSwipe && tracked.state !== Gtk.EventSequenceState.DENIED) {
@@ -349,6 +404,7 @@ const pressGesture = (sequence: PointerSequence, gesture: PointerGesture, owner:
     const tracked: TrackedGesture = {
         gesture,
         owner,
+        native: nativeGestureOf(sequence, gesture),
         state: Gtk.EventSequenceState.NONE,
         hasPoint: true,
         isRecognized: false,
@@ -407,7 +463,7 @@ const handleEvent = (
     return isClaimed && wasRecognized;
 };
 
-const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: SequenceEvent, point: Point): boolean => {
+const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: SequenceEvent): boolean => {
     const isPress = event === "press";
     const reached = isPress ? sequence.pressed : sequence.released;
     const visited = sequence.stops.filter(
@@ -416,10 +472,6 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
 
     for (const stop of visited) {
         reached.add(stop);
-
-        for (const gesture of stop.gestures) {
-            gesture.emit(isPress ? "pressed" : "released", sequence.nPress, point.x, point.y);
-        }
     }
 
     return sequence.stops.some((stop) => stop.claimsAt === widget);
@@ -448,7 +500,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
 
-        for (const gesture of pointerGesturesOf(widget, sequence.target)) {
+        for (const gesture of drivenGesturesOf(sequence, widget)) {
             if (gesture.getPropagationPhase() === phase) {
                 isConsumed = handleEvent(sequence, gesture, widget, event, pointIn(widget)) || isConsumed;
             }
@@ -465,7 +517,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
         (widget) =>
             (widget === sequence.target && visit(widget, Gtk.PropagationPhase.TARGET)) ||
             visit(widget, Gtk.PropagationPhase.BUBBLE) ||
-            visitStops(sequence, widget, event, pointIn(widget)),
+            visitStops(sequence, widget, event),
     );
 };
 
@@ -544,7 +596,8 @@ const releasePointer = (sequence: PointerSequence): void => {
 
 /** Whether a gesture the app added, or GTK's own handling of a widget, received the last press. */
 const isPointerHandled = (sequence: PointerSequence): boolean =>
-    sequence.tracked.size > 0 || [...sequence.released].some((stop) => stop.isHandling);
+    [...sequence.tracked.values()].some((tracked) => tracked.native === null) ||
+    [...sequence.released].some((stop) => stop.isHandling);
 
 export {
     createPointerSequence,
@@ -556,6 +609,7 @@ export {
     pointerGesturesOf,
     pressPointer,
     releasePointer,
+    type NativeGesture,
     type NativeStop,
     type PointerSequence,
 };

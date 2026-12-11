@@ -9,6 +9,7 @@ import { isClickTransparent, type NativeClick, nativeClickFor } from "./native-c
 import {
     createPointerSequence,
     isPointerHandled,
+    type NativeGesture,
     type NativeStop,
     pointerGesturesOf,
     type PointerSequence,
@@ -26,7 +27,7 @@ type ClickScope = { clicked: Gtk.Widget; isInternalAllowed: boolean };
 type ClickTarget = {
     widget: Gtk.Widget;
     container: Gtk.Widget | null;
-    gestures: Gtk.GestureClick[];
+    gestures: NativeGesture[];
     isClaiming: boolean;
     native: NativeClick | null;
 };
@@ -42,6 +43,64 @@ const containerFor = (widget: Gtk.Widget): Gtk.Widget | null => {
 
 const isPrimaryGesture = (gesture: Gtk.GestureSingle): boolean => PRIMARY_BUTTONS.has(gesture.getButton());
 
+/**
+ * GTK's own click gesture of a button, whose handlers need no real event: the release handler claims the sequence,
+ * then emits `clicked`.
+ */
+const buttonClickGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
+    gesture,
+    pressed: (nPress, x, y) => {
+        gesture.emit("pressed", nPress, x, y);
+    },
+    released: (nPress, x, y) => {
+        gesture.setState(Gtk.EventSequenceState.CLAIMED);
+        gesture.emit("released", nPress, x, y);
+    },
+});
+
+/**
+ * GTK's own click gesture of a check button, whose handlers need no real event: the release handler claims the
+ * sequence and toggles the button, unless it is the active button of a radio group.
+ */
+const checkButtonClickGesture = (checkButton: Gtk.CheckButton, gesture: Gtk.GestureClick): NativeGesture => ({
+    gesture,
+    pressed: (nPress, x, y) => {
+        gesture.emit("pressed", nPress, x, y);
+    },
+    released: (nPress, x, y) => {
+        if (!checkButton.getActive() || checkButton.getAccessibleRole() !== Gtk.AccessibleRole.RADIO) {
+            gesture.setState(Gtk.EventSequenceState.CLAIMED);
+        }
+
+        gesture.emit("released", nPress, x, y);
+    },
+});
+
+/** GTK's own click gesture of another widget, whose handlers are run as they are, taken to claim the press. */
+const pressClaimingGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
+    gesture,
+    pressed: (nPress, x, y) => {
+        gesture.emit("pressed", nPress, x, y);
+        gesture.setState(Gtk.EventSequenceState.CLAIMED);
+    },
+    released: (nPress, x, y) => {
+        gesture.emit("released", nPress, x, y);
+    },
+});
+
+/** How GTKX runs the handlers of GTK's own click gestures on a widget whose response to a click it knows. */
+const knownGestureFor = (widget: Gtk.Widget): ((gesture: Gtk.GestureClick) => NativeGesture) | null => {
+    if (widget instanceof Gtk.Button) {
+        return buttonClickGesture;
+    }
+
+    if (widget instanceof Gtk.CheckButton) {
+        return (gesture) => checkButtonClickGesture(widget, gesture);
+    }
+
+    return null;
+};
+
 /** GTK's own click gestures on the widget that run for a primary press on `clicked`. */
 const ownClickGestures = (widget: Gtk.Widget, clicked: Gtk.Widget): Gtk.GestureClick[] =>
     queryAllControllers(widget, Gtk.GestureClick).filter(
@@ -54,10 +113,6 @@ const authoredTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget): ClickTarget
         : null;
 
 const gestureTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget, isInternalAllowed: boolean): ClickTarget | null => {
-    if (widget instanceof Gtk.Button) {
-        return { widget, container: null, gestures: ownClickGestures(widget, clicked), isClaiming: true, native: null };
-    }
-
     if (widget instanceof Gtk.WindowHandle) {
         return { widget, container: null, gestures: [], isClaiming: true, native: null };
     }
@@ -68,16 +123,27 @@ const gestureTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget, isInternalAll
         return { widget, container, gestures: [], isClaiming: true, native: null };
     }
 
+    const gestures = ownClickGestures(widget, clicked);
+    const known = knownGestureFor(widget);
+
+    if (known !== null && gestures.length > 0) {
+        return { widget, container: null, gestures: gestures.map(known), isClaiming: false, native: null };
+    }
+
     const authored = authoredTargetFor(widget, clicked);
 
     if (authored !== null) {
         return authored;
     }
 
-    const gestures = ownClickGestures(widget, clicked);
-
     if (isInternalAllowed && gestures.length > 0) {
-        return { widget, container: null, gestures, isClaiming: true, native: null };
+        return {
+            widget,
+            container: null,
+            gestures: gestures.map(pressClaimingGesture),
+            isClaiming: false,
+            native: null,
+        };
     }
 
     return null;

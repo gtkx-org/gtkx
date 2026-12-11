@@ -968,6 +968,26 @@ describe("userEvent.click", () => {
         await user.click(screen.getByText("Beta"));
         expect(selected()).toEqual([1]);
     });
+
+    it("cancels the click gestures of a button and its ancestors when the button claims the release", async () => {
+        const events: string[] = [];
+        const recorder = (name: string) => (
+            <GtkGestureClick
+                onPressed={(nPress) => events.push(`${name} pressed ${nPress}`)}
+                onReleased={(nPress) => events.push(`${name} released ${nPress}`)}
+                onCancel={() => events.push(`${name} cancel`)}
+            />
+        );
+
+        await render(
+            <GtkBox controllers={recorder("box")}>
+                <GtkButton label="Send" controllers={recorder("button")} onClicked={() => events.push("clicked")} />
+            </GtkBox>,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Send" }));
+        expect(events).toEqual(["button pressed 1", "box pressed 1", "button cancel", "box cancel", "clicked"]);
+    });
 });
 
 describe("userEvent.type", () => {
@@ -1661,7 +1681,7 @@ describe("userEvent.drag", () => {
 });
 
 describe("controller fan-out", () => {
-    it("delivers a click to every gesture controller alongside the widget's own, at its center", async () => {
+    it("delivers a click's press to every gesture controller alongside the widget's own, at its center", async () => {
         const clicks = callCounter();
         const presses: [number, number, number][] = [];
         const releases = callCounter();
@@ -1685,7 +1705,7 @@ describe("controller fan-out", () => {
         await userEvent.click(button);
         expect(clicks.count).toBe(1);
         expect(presses).toHaveLength(1);
-        expect(releases.count).toBe(1);
+        expect(releases.count).toBe(0);
         const [, x, y] = presses[0] ?? [];
         expect(x).toBeCloseTo(button.getWidth() / 2);
         expect(y).toBeCloseTo(button.getHeight() / 2);
