@@ -1,6 +1,6 @@
 ---
 title: "Native State"
-description: "Follow GObject properties, signals and list models from components, bind properties together, run code every frame, and reach the application."
+description: "Follow GObject properties, signals and list models from components, bind properties together, run code every frame or after layout, and reach the application."
 ---
 
 # Native State
@@ -197,6 +197,39 @@ export const Orbit = ({ isRunning }: { isRunning: boolean }) => {
                 cr.fill();
             }}
         />
+    );
+};
+```
+
+## Acting after layout
+
+Effects run before GTK lays out the widgets a commit adds, so a call that needs a new widget's size or position, such as scrolling it into view or focusing it, has nothing to work with there. `useAfterLayout(widget, action)` runs the action once GTK has laid the widget out, before it draws the frame:
+
+```tsx [src/components/results.tsx]
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkButton, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { useAfterLayout } from "@gtkx/react";
+import { useState } from "react";
+
+type ResultsProps = { results: string[]; selected: string };
+
+export const Results = ({ results, selected }: ResultsProps) => {
+    const [row, setRow] = useState<Gtk.Button | null>(null);
+
+    useAfterLayout(row, (widget) => widget.grabFocus());
+
+    return (
+        <GtkScrolledWindow vexpand>
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                {results.map((result) => (
+                    <GtkButton
+                        key={result}
+                        label={result}
+                        ref={result === selected ? setRow : undefined}
+                    />
+                ))}
+            </GtkBox>
+        </GtkScrolledWindow>
     );
 };
 ```
