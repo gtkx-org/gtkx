@@ -2,16 +2,30 @@ import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwCarousel, AdwPreferencesGroup, AdwSwitchRow, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
+import {
+    AdwCarousel,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwSwitchRow,
+    AdwTabPage,
+    AdwTabView,
+    AdwWrapBox,
+} from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkApplication,
     GtkApplicationWindow,
     GtkBox,
     GtkButton,
+    GtkColumnView,
+    GtkColumnViewColumn,
+    GtkFlowBox,
     GtkFrame,
     GtkLabel,
+    GtkListBox,
+    GtkNotebook,
     GtkPaned,
+    GtkPopover,
     GtkScrolledWindow,
     GtkStack,
     GtkStackPage,
@@ -215,6 +229,154 @@ const expectRebuiltTitles = async (initial: string[], rebuilt: string[]): Promis
     await rerender(rebuilt);
     expect(getRowTitles(ref)).toEqual(rebuilt);
 };
+
+type OrderCheck = (initial: string[], next: string[]) => Promise<string[][]>;
+
+const isPopover = (item: string): boolean => item.startsWith("p");
+
+const withPopovers = (items: string[], child: (item: string) => ReactNode): ReactNode =>
+    items.map((item) => (isPopover(item) ? <GtkPopover key={item} /> : child(item)));
+
+const labelChild = (item: string): ReactNode => <GtkLabel key={item}>{item}</GtkLabel>;
+
+const collectAt = <Item,>(at: (index: number) => Item | null): Item[] => {
+    const items: Item[] = [];
+
+    for (let item = at(0); item !== null; item = at(items.length)) {
+        items.push(item);
+    }
+
+    return items;
+};
+
+const labelsAt = (at: (index: number) => Gtk.Widget | null): string[] =>
+    collectAt(at).map((widget) => getWidgetText(widget) ?? "");
+
+const directLabels = (widget: Gtk.Widget): string[] => {
+    const labels: string[] = [];
+
+    for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
+        if (child instanceof Gtk.Label) {
+            labels.push(child.getLabel());
+        }
+    }
+
+    return labels;
+};
+
+const checkOrder =
+    <Container,>({ build, read }: ReorderCase<Container>): OrderCheck =>
+    async (initial, next) => {
+        const ref = createRef<Container>();
+        const { rerender } = await renderChildren(initial, build(ref));
+        const mounted = read(ref.current as Container);
+        await rerender(next);
+
+        return [mounted, read(ref.current as Container)];
+    };
+
+const POPOVER_CASES: [string, OrderCheck][] = [
+    [
+        "GtkBox",
+        checkOrder<Gtk.Box>({
+            build: (ref) => (items) => <GtkBox ref={ref}>{withPopovers(items, labelChild)}</GtkBox>,
+            read: directLabels,
+        }),
+    ],
+    [
+        "AdwWrapBox",
+        checkOrder<Adw.WrapBox>({
+            build: (ref) => (items) => <AdwWrapBox ref={ref}>{withPopovers(items, labelChild)}</AdwWrapBox>,
+            read: directLabels,
+        }),
+    ],
+    [
+        "GtkListBox",
+        checkOrder<Gtk.ListBox>({
+            build: (ref) => (items) => <GtkListBox ref={ref}>{withPopovers(items, labelChild)}</GtkListBox>,
+            read: (list) => labelsAt((index) => list.getRowAtIndex(index)?.getChild() ?? null),
+        }),
+    ],
+    [
+        "GtkFlowBox",
+        checkOrder<Gtk.FlowBox>({
+            build: (ref) => (items) => <GtkFlowBox ref={ref}>{withPopovers(items, labelChild)}</GtkFlowBox>,
+            read: (flow) => labelsAt((index) => flow.getChildAtIndex(index)?.getChild() ?? null),
+        }),
+    ],
+    [
+        "AdwCarousel",
+        checkOrder<Adw.Carousel>({
+            build: (ref) => (items) => <AdwCarousel ref={ref}>{withPopovers(items, labelChild)}</AdwCarousel>,
+            read: carouselLabels,
+        }),
+    ],
+    [
+        "GtkNotebook",
+        checkOrder<Gtk.Notebook>({
+            build: (ref) => (items) => <GtkNotebook ref={ref}>{withPopovers(items, labelChild)}</GtkNotebook>,
+            read: (notebook) => labelsAt((index) => (index < notebook.getNPages() ? notebook.getNthPage(index) : null)),
+        }),
+    ],
+    [
+        "AdwTabView",
+        checkOrder<Adw.TabView>({
+            build: (ref) => (items) => (
+                <AdwTabView ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <AdwTabPage key={item} title={item}>
+                            <GtkLabel>{item}</GtkLabel>
+                        </AdwTabPage>
+                    ))}
+                </AdwTabView>
+            ),
+            read: tabViewTitles,
+        }),
+    ],
+    [
+        "AdwPreferencesPage",
+        checkOrder<Adw.PreferencesPage>({
+            build: (ref) => (items) => (
+                <AdwPreferencesPage ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <AdwPreferencesGroup key={item} title={item} />
+                    ))}
+                </AdwPreferencesPage>
+            ),
+            read: (page) => collectAt((index) => page.getGroup(index)).map((group) => group.getTitle()),
+        }),
+    ],
+    [
+        "AdwPreferencesGroup",
+        checkOrder<Adw.PreferencesGroup>({
+            build: (ref) => (items) => (
+                <AdwPreferencesGroup ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <AdwSwitchRow key={item} title={item} />
+                    ))}
+                </AdwPreferencesGroup>
+            ),
+            read: (group) =>
+                [...walk(group)].filter((widget) => widget instanceof Adw.PreferencesRow).map((row) => row.getTitle()),
+        }),
+    ],
+    [
+        "GtkColumnView",
+        checkOrder<Gtk.ColumnView>({
+            build: (ref) => (items) => (
+                <GtkColumnView ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <GtkColumnViewColumn key={item} title={item} />
+                    ))}
+                </GtkColumnView>
+            ),
+            read: (view) =>
+                [...view.getColumns()]
+                    .filter((column) => column instanceof Gtk.ColumnViewColumn)
+                    .map((column) => column.getTitle() ?? ""),
+        }),
+    ],
+];
 
 describe("host-config - children", () => {
     describe("adding children", () => {
@@ -623,6 +785,55 @@ describe("reinsert fallback - add/remove container without insert", () => {
 
         expect(getRowTitles(ref)).toEqual(["A", "X", "B", "C", "Y", "D", "E", "Z", "F"]);
         expect(parentNotifications.map((count) => count())).toEqual([0, 2, 2, 2, 2, 2]);
+    });
+});
+
+describe("placement in a slot that several behaviors share", () => {
+    it("keeps a widget anchored before a text view's buffer", async () => {
+        const viewRef = createRef<Gtk.TextView>();
+        const buttonRef = createRef<Gtk.Button>();
+        const view = (anchor: Gtk.TextChildAnchor | null) => (
+            <GtkTextView ref={viewRef}>
+                {anchor && <GtkButton ref={buttonRef} label="Anchored" textChildAnchor={anchor} />}
+                <GtkTextBuffer />
+            </GtkTextView>
+        );
+        const { rerender } = await render(view(null));
+        const buffer = getTextBuffer(viewRef);
+        const anchor = buffer.createChildAnchor(buffer.getEndIter());
+        await rerender(view(anchor));
+
+        expect(anchor.getWidgets()).toEqual([buttonRef.current]);
+    });
+
+    describe.each(POPOVER_CASES)("%s with popovers", (_name, check) => {
+        it.each([
+            [
+                ["A", "p1", "B", "C"],
+                ["p0", "A", "R", "p1", "C", "B", "S"],
+            ],
+            [
+                ["A", "B", "p1", "C"],
+                ["C", "p2", "B", "X", "A", "p1"],
+            ],
+            [
+                ["p1", "A", "p2", "B", "C"],
+                ["B", "p3", "A", "p2", "Y", "p1", "C"],
+            ],
+            [
+                ["A", "p1", "B"],
+                ["A", "p1", "X", "B"],
+            ],
+            [
+                ["p1", "A", "B"],
+                ["p1", "A", "X", "B"],
+            ],
+        ])("keeps the other children in order around popovers: %j then %j", async (initial, next) => {
+            expect(await check(initial, next)).toEqual([
+                initial.filter((item) => !isPopover(item)),
+                next.filter((item) => !isPopover(item)),
+            ]);
+        });
     });
 });
 

@@ -38,7 +38,7 @@ import {
 import { applyPlacement, applyWrite, disconnectAllHandlers } from "./signals.js";
 import { markTextDirty } from "./text.js";
 
-type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number; sibling: GObject.Object | null };
+type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number };
 
 const pendingAdoptions: Set<LazyNode> = new Set();
 const pendingParentOwned: WeakMap<LazyNode, PlacedChild> = new WeakMap();
@@ -72,25 +72,61 @@ const createEntry = (slot: string, node: PlaceableNode): PlacedChild | null => {
     };
 };
 
-const siblingAt = (entries: PlacedChild[], index: number): GObject.Object | null =>
-    index > 0 ? (entries[index - 1]?.object ?? null) : null;
+const isHeldBy =
+    (behavior: ElementBehavior | null) =>
+    (entry: PlacedChild): boolean =>
+        entry.behavior === behavior;
 
-const placeInfo = (
-    parent: ElementNode,
-    entry: PlacedChild,
+/** How many of the entries before position `index` `behavior` holds. */
+const countHeldBefore = (entries: readonly PlacedChild[], index: number, behavior: ElementBehavior | null): number => {
+    let count = 0;
+
+    for (let position = 0; position < index; position += 1) {
+        if (entries[position]?.behavior === behavior) {
+            count += 1;
+        }
+    }
+
+    return count;
+};
+
+/** The object of the nearest entry before position `index` that `behavior` holds. */
+const findPrecedingHeld = (
+    entries: readonly PlacedChild[],
     index: number,
-    sibling: GObject.Object | null,
-): PlaceInfo => {
+    behavior: ElementBehavior,
+): GObject.Object | null => {
+    for (let position = index - 1; position >= 0; position -= 1) {
+        const entry = entries[position];
+
+        if (entry?.behavior === behavior) {
+            return entry.object;
+        }
+    }
+
+    return null;
+};
+
+/**
+ * What `behavior` sees placing `entry`, at position `index` of its slot: the positions, sibling and children count only
+ * the children it holds there, because a slot such as a box's `children` also holds children another behavior places,
+ * such as popovers.
+ */
+const placeInfo = (parent: ElementNode, entry: PlacedChild, index: number, behavior: ElementBehavior): PlaceInfo => {
     const entries = parent.placements.get(entry.slot) ?? [];
 
     return {
         slot: entry.slot,
-        index,
-        sibling,
+        get index() {
+            return countHeldBefore(entries, index, behavior);
+        },
+        sibling: findPrecedingHeld(entries, index, behavior),
         adopted: entry.adopted,
         props: entry.node.props,
         get children() {
-            return entries.map((child) => child.object);
+            return entries
+                .filter((child) => child === entry || child.behavior === behavior)
+                .map((child) => child.object);
         },
     };
 };
@@ -370,7 +406,7 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
         return false;
     }
 
-    const claim = attach(ctx.parent.object, ctx.entry.object, placeInfo(ctx.parent, ctx.entry, ctx.index, ctx.sibling));
+    const claim = attach(ctx.parent.object, ctx.entry.object, placeInfo(ctx.parent, ctx.entry, ctx.index, behavior));
 
     if (claim === undefined) {
         return false;
@@ -434,8 +470,8 @@ const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => 
     );
 };
 
-const runAttach = (parent: ElementNode, entry: PlacedChild, index: number, sibling: GObject.Object | null): void => {
-    const ctx: AttachContext = { parent, entry, index, sibling };
+const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void => {
+    const ctx: AttachContext = { parent, entry, index };
     const behaviors = typeInfoFor(parent.typeName).behaviors;
 
     for (const behavior of behaviors) {
@@ -463,11 +499,11 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number, sibli
     setObjectSlot(parent, entry);
 };
 
-const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sibling: GObject.Object | null): void => {
+const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): void => {
     attachCount += 1;
     entry.attachOrder = attachCount;
     applyPlacement(parent, () => {
-        runAttach(parent, entry, index, sibling);
+        runAttach(parent, entry, index);
     });
 
     if (entry.object instanceof Gtk.LayoutManager) {
@@ -488,10 +524,9 @@ const commitAttaches = (parent: ElementNode): void => {
     uncommittedAttaches.delete(parent);
 
     for (const [entry, behavior] of pending ?? []) {
-        const entries = parent.placements.get(entry.slot) ?? [];
-        const index = entries.indexOf(entry);
+        const index = (parent.placements.get(entry.slot) ?? []).indexOf(entry);
 
-        applyPlacement(parent, () => didAttach({ parent, entry, index, sibling: siblingAt(entries, index) }, behavior));
+        applyPlacement(parent, () => didAttach({ parent, entry, index }, behavior));
     }
 };
 
@@ -501,13 +536,15 @@ const detachInfo = (
     remaining: () => readonly PlacedChild[],
     isParentRemoved: boolean,
 ): DetachInfo => ({
-    index,
+    get index() {
+        return countHeldBefore(remaining(), index, entry.behavior);
+    },
     slot: entry.slot,
     adopted: entry.adopted,
     props: entry.node.props,
     get remaining() {
         return remaining()
-            .filter((other) => other.behavior === entry.behavior)
+            .filter(isHeldBy(entry.behavior))
             .map((other) => other.object);
     },
     isParentRemoved,
@@ -563,17 +600,25 @@ const detachEntry = (
 const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
     [entry.adopted, entry.object].filter((object) => object instanceof Gtk.Widget);
 
-const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], start: number): void => {
-    const rebuilt = entries.slice(start);
+/**
+ * Detaches and re-attaches in order the children of `entries` that `first`'s behavior holds, from `first` on. The
+ * children other behaviors hold in the slot stay where they are.
+ */
+const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], first: PlacedChild): void => {
+    const positions = [...entries.entries()].filter(([, entry]) => entry.behavior === first.behavior);
+    const held = positions.map(([, entry]) => entry);
+    const start = held.indexOf(first);
+    const kept = held.slice(0, start);
+    const rebuilt = held.slice(start);
 
     keepingFocus(rebuilt.flatMap(placedWidgets), () => {
         for (const [offset, entry] of rebuilt.entries()) {
-            detachEntry(parent, entry, start, () => [...entries.slice(0, start), ...rebuilt.slice(offset + 1)], false);
+            detachEntry(parent, entry, start, () => [...kept, ...rebuilt.slice(offset + 1)], false);
         }
 
-        for (const [offset, entry] of rebuilt.entries()) {
+        for (const [index, entry] of positions.slice(start)) {
             entry.behavior = null;
-            attachEntry(parent, entry, start + offset, siblingAt(entries, start + offset));
+            attachEntry(parent, entry, index);
         }
     });
 };
@@ -581,9 +626,12 @@ const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], start: number)
 const isAttachedBeforePrevious = (entry: PlacedChild, index: number, entries: readonly PlacedChild[]): boolean =>
     entry.attachOrder < (entries[index - 1]?.attachOrder ?? 0);
 
+const behaviorsWithoutReorder = (entries: readonly PlacedChild[]): Set<ElementBehavior> =>
+    new Set(entries.flatMap(({ behavior }) => (behavior !== null && behavior.reorder === undefined ? [behavior] : [])));
+
 /**
- * Detaches and re-attaches in order, once per commit, the children of each slot that cannot reorder in place from the
- * first child the commit left out of order, so the container holds them in React's order.
+ * Re-attaches, once per commit, the children of each slot that their behavior cannot reorder in place, from the first
+ * one the commit left out of order among those that behavior holds, so the container holds them in React's order.
  */
 const flushReattaches = (): void => {
     for (const [parent, slots] of pendingReattaches) {
@@ -591,10 +639,13 @@ const flushReattaches = (): void => {
 
         for (const slot of slots) {
             const entries = parent.placements.get(slot) ?? [];
-            const start = entries.findIndex(isAttachedBeforePrevious);
 
-            if (start !== -1) {
-                rebuildFrom(parent, entries, start);
+            for (const behavior of behaviorsWithoutReorder(entries)) {
+                const first = entries.filter(isHeldBy(behavior)).find(isAttachedBeforePrevious);
+
+                if (first !== undefined) {
+                    rebuildFrom(parent, entries, first);
+                }
             }
         }
     }
@@ -617,7 +668,7 @@ const getPosition = (entries: PlacedChild[], before: PlaceableNode | null): numb
 };
 
 const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[], index: number): void => {
-    attachEntry(parent, entry, index, siblingAt(entries, index));
+    attachEntry(parent, entry, index);
     const isInsertedBeforeEnd = index < entries.length - 1;
     const isCannotReorderInPlace = entry.behavior !== null && entry.behavior.reorder === undefined;
 
@@ -631,7 +682,7 @@ const moveEntry = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild
     const reorder = behavior?.reorder;
 
     if (behavior === null) {
-        rebuildFrom(parent, entries, index);
+        rebuildFrom(parent, entries, entry);
 
         return;
     }
@@ -643,7 +694,7 @@ const moveEntry = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild
     }
 
     const claim = applyPlacement(parent, () =>
-        reorder(parent.object, entry.object, placeInfo(parent, entry, index, siblingAt(entries, index))),
+        reorder(parent.object, entry.object, placeInfo(parent, entry, index, behavior)),
     );
     adoptedFrom(parent, entry, behavior, claim);
     applyLazyProps(entry);

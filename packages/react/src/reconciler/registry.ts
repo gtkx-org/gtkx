@@ -4,15 +4,19 @@ import type * as GObject from "@gtkx/gi/gobject";
 /** The props of a host element or node, as React passes them through the reconciler. */
 type Props = Record<string, unknown>;
 
-/** Per-child values a slot hook receives while placing or moving one child. */
+/**
+ * Per-child values a slot hook receives while placing or moving one child. Positions count only the children the same
+ * behavior holds in the slot, so the children another behavior places there, such as a widget's popovers, are left
+ * out.
+ */
 type PlaceInfo = {
     /** Name of the slot being filled: `children`, or the prop the child was nested under. */
     slot: string;
-    /** Position of the child among the slot's children. */
+    /** Position of the child among the slot's children the same behavior holds. */
     index: number;
-    /** Object of the preceding child in the slot, or null when the child comes first. */
+    /** Object of the preceding child the same behavior holds in the slot, or null when the child comes first. */
     sibling: GObject.Object | null;
-    /** Objects in this slot, in their current JSX order. */
+    /** Objects of the slot's children the same behavior holds, with this child, in their current JSX order. */
     children: readonly GObject.Object[];
     /** Object adopted for this child by an earlier attach, or null before it has one. */
     adopted: GObject.Object | null;
@@ -22,6 +26,7 @@ type PlaceInfo = {
 
 /** Per-child values a slot hook receives while removing one child. */
 type DetachInfo = {
+    /** Position the child held among the slot's children the same behavior holds. */
     index: number;
     /** Name of the slot the child is leaving. */
     slot: string;
