@@ -15,6 +15,7 @@ import {
     GtkDrawingArea,
     GtkEntry,
     GtkEventControllerKey,
+    GtkEventControllerLegacy,
     GtkFileChooserWidget,
     GtkLabel,
     GtkListBox,
@@ -507,6 +508,132 @@ describe("keyboard event delivery", () => {
             "area released b",
             "box released b",
         ]);
+    });
+
+    it("delivers each key's press and release to legacy controllers as GDK's key event, in GTK's order", async () => {
+        const events: string[] = [];
+        const areaLegacy = createRef<Gtk.EventControllerLegacy>();
+        const legacy = (name: string, propagationPhase = Gtk.PropagationPhase.BUBBLE) => (
+            <GtkEventControllerLegacy
+                key={name}
+                ref={name === "area" ? areaLegacy : undefined}
+                propagationPhase={propagationPhase}
+                onEvent={(event, self) => {
+                    if (event instanceof Gdk.KeyEvent) {
+                        events.push(
+                            [
+                                name,
+                                event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release",
+                                Gdk.keyvalName(event.getKeyval()),
+                                event.getKeycode(),
+                                event.getModifierState(),
+                                event.isModifier() ? "modifier" : "key",
+                                self.getCurrentEvent() === event ? "current" : "not current",
+                                self.getCurrentEventState(),
+                            ].join(" "),
+                        );
+                    }
+
+                    return false;
+                }}
+            />
+        );
+
+        await render(
+            <GtkBox controllers={[legacy("box capture", Gtk.PropagationPhase.CAPTURE), legacy("box")]}>
+                <GtkDrawingArea
+                    name="area"
+                    focusable
+                    controllers={[
+                        legacy("area"),
+                        <GtkEventControllerKey
+                            key="key"
+                            onKeyPressed={(keyval) => {
+                                events.push(`area key ${Gdk.keyvalName(keyval) ?? ""}`);
+
+                                return false;
+                            }}
+                        />,
+                    ]}
+                />
+            </GtkBox>,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}");
+        expect(events).toEqual([
+            "box capture press Control_L 37 0 modifier current 0",
+            "area key Control_L",
+            "area press Control_L 37 0 modifier current 0",
+            "box press Control_L 37 0 modifier current 0",
+            "box capture press a 38 4 key current 4",
+            "area key a",
+            "area press a 38 4 key current 4",
+            "box press a 38 4 key current 4",
+            "box capture release a 38 4 key current 4",
+            "area release a 38 4 key current 4",
+            "box release a 38 4 key current 4",
+            "box capture release Control_L 37 4 modifier current 4",
+            "area release Control_L 37 4 modifier current 4",
+            "box release Control_L 37 4 modifier current 4",
+        ]);
+        expect(areaLegacy.current?.getCurrentEvent()).toBeNull();
+    });
+
+    it("stops a key's press or release at the legacy controller that handles it", async () => {
+        const events: string[] = [];
+        const legacy = (name: string, handledType: Gdk.EventType | null) => (
+            <GtkEventControllerLegacy
+                onEvent={(event) => {
+                    if (!(event instanceof Gdk.KeyEvent)) {
+                        return false;
+                    }
+
+                    const type = event.getEventType();
+                    events.push(`${name} ${type === Gdk.EventType.KEY_PRESS ? "press" : "release"}`);
+
+                    return type === handledType;
+                }}
+            />
+        );
+
+        await render(
+            <GtkBox controllers={legacy("box", null)}>
+                <GtkDrawingArea name="area" focusable controllers={legacy("area", Gdk.EventType.KEY_PRESS)} />
+            </GtkBox>,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "a");
+        expect(events).toEqual(["area press", "area release", "box release"]);
+    });
+
+    it("delivers keys to legacy controllers through a second copy of the keyboard module in one process", async () => {
+        const keys: string[] = [];
+        const copy = await vi.importActual<typeof import("../src/user-event/keyboard.js")>(
+            "../src/user-event/keyboard.ts?copy",
+        );
+        const { createInitialState } = await import("../src/user-event/state.js");
+
+        await render(
+            <GtkDrawingArea
+                name="area"
+                focusable
+                controllers={
+                    <GtkEventControllerLegacy
+                        onEvent={(event) => {
+                            if (event instanceof Gdk.KeyEvent && event.getEventType() === Gdk.EventType.KEY_PRESS) {
+                                keys.push(Gdk.keyvalName(event.getKeyval()) ?? "");
+                            }
+
+                            return false;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "a");
+        await copy.keyboard(createInitialState(), screen.getByName("area"), "b");
+        expect(keys).toEqual(["a", "b"]);
     });
 });
 

@@ -107,7 +107,9 @@ type UserEvent = {
      * order. A stylus gesture on the path that is not for styluses only emits `proximity`, as GTK's does for a mouse,
      * and stops the motion there, so the widgets it would reach next receive none. Each gets the point in its widget's
      * coordinates, and those on the widget get it exactly as given. While the pointer is over a widget, the
-     * `containsPointer` and `isPointer` of its motion controllers report it as GTK's do.
+     * `containsPointer` and `isPointer` of its motion controllers report it as GTK's do. `motion` and `proximity`
+     * handlers read the modifiers held with `keyboard` from `getCurrentEventState()`, and `enter` and `leave` handlers
+     * read none, as GTK's crossings carry no event.
      */
     hover: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
@@ -140,7 +142,10 @@ type UserEvent = {
     /**
      * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so
      * drag gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
-     * pressed button run. Rejects when neither the widget nor an ancestor has a drag gesture.
+     * pressed button run. As the press grabs the pointer, the motion controllers of the widget it lands on and of its
+     * ancestors receive `motion` at each offset, even past the widget's edge, and those of other widgets receive
+     * nothing. No widget receives `enter` or `leave`, so hover the start point first when a handler needs the pointer
+     * inside the widget. Rejects when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /**
@@ -223,9 +228,13 @@ type UserEvent = {
      * move focus. Each key carries the modifiers held before it: the press of `{Control>}` carries none and its
      * release carries Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
      * when the modifiers change. While a key or shortcut controller handles a key, its `getCurrentEventState()`
-     * reports the key's modifiers. As in Testing Library, input that nothing handles is not an error.
+     * reports the key's modifiers. Legacy controllers the app adds receive the press and release of each key in the
+     * keyboard layout as the `Gdk.KeyEvent` GDK builds for it, which their `getCurrentEvent()` returns meanwhile; the
+     * event carries no time, so its `getTime()` is 0. As in Testing Library, input that nothing handles is not an
+     * error.
      *
-     * Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
+     * Some key handlers in GTK and its libraries read the event GTK is delivering to their controller, which
+     * `keyboard` cannot set, so they do not receive the keys:
      *
      * - GtkSourceView's own key handling, such as auto-indent and bracket completion. Keys in a `GtkSourceView`
      *   behave as in a plain `GtkTextView`, except that its completion list takes them while it shows: arrow keys
@@ -248,9 +257,10 @@ type UserEvent = {
      * button, as in `[MouseRight>]`, and a leading `/` releases it. The button is pressed at a point in the widget,
      * or at its center.
      *
-     * A gesture's handlers read the pressed button with `getCurrentButton()` and the held modifiers with
-     * `getCurrentEventState()`. No real pointer event exists, so `getCurrentEvent()` returns `null`: port upstream
-     * code that reads the button from the event, such as `event.get_button()`, to `getCurrentButton()`.
+     * A gesture's handlers read the pressed button with `getCurrentButton()` and the event's state with
+     * `getCurrentEventState()`, as described for {@link userEvent}. No real pointer event exists, so
+     * `getCurrentEvent()` returns `null`: port upstream code that reads the button from the event, such as
+     * `event.get_button()`, to `getCurrentButton()`.
      */
     pointer: (widget: Gtk.Accessible, input: PointerInput, options?: PointerOptions) => Promise<void>;
 };
@@ -306,10 +316,13 @@ type ScrollReport = { isHandled: boolean };
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press, stylus and swipe gestures an app added to the widget the pointer lands on and
  * its ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase
- * gestures up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does, and
- * click gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once a gesture
- * claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied
- * as GTK does.
+ * gestures up to the window. Each motion reaches the motion controllers there in the same order. Each gesture emits
+ * `begin` when the press reaches it and `end` when the release does, and click gestures emit `stopped` after the last
+ * release, as GTK does once the double-click time runs out. Once a gesture claims the sequence with `setState`, later
+ * steps stop at its widget, and the other gestures are cancelled or denied as GTK does. Handlers read each event's
+ * state from `getCurrentEventState()` as GDK reports it: the modifiers held with `keyboard`, and from the first motion
+ * to the release the pressed button's mask, such as `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs from a timer,
+ * such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
@@ -395,10 +408,24 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         unhover: after(onWidget((widget: Gtk.Widget): Promise<void> => unhover(state, widget))),
         rotate: after(onWidget(rotate)),
         zoom: after(onWidget(zoom)),
-        swipe: after(onWidget(swipe)),
-        longPress: after(onWidget(longPress)),
-        drag: after(onWidget(drag)),
-        stylus: after(onWidget(stylus)),
+        swipe: after(
+            onWidget((widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> =>
+                swipe(state, widget, velocityX, velocityY),
+            ),
+        ),
+        longPress: after(
+            onWidget((widget: Gtk.Widget, x?: number, y?: number): Promise<void> => longPress(state, widget, x, y)),
+        ),
+        drag: after(
+            onWidget((widget: Gtk.Widget, dx: number, dy: number, options?: DragOptions): Promise<void> =>
+                drag(state, widget, dx, dy, options),
+            ),
+        ),
+        stylus: after(
+            onWidget((widget: Gtk.Widget, samples: StylusSample[], options?: StylusOptions): Promise<void> =>
+                stylus(state, widget, samples, options),
+            ),
+        ),
         drop: after(onWidget(drop)),
         dragAndDrop: after(onWidgetPair(silently(dragAndDrop))),
         slide: after(onWidget(slide)),
