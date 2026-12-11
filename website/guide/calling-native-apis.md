@@ -187,6 +187,12 @@ GTKX keeps signed and unsigned 64-bit values as `bigint` to preserve their full 
 
 Returned byte arrays are copies typed `Uint8Array<ArrayBuffer>`, which web APIs such as `Blob` and `crypto.subtle` accept. Byte inputs accept `Uint8Array`, `Uint8ClampedArray` or `number[]`, and a `GLib.Bytes` parameter also accepts a `Uint8Array`, which the call copies into new bytes. A synchronous call reads and writes a typed array's memory while it runs, and an asynchronous call copies it first. A synchronous call that can run JavaScript before it returns, such as one that takes a callback, an object or a record, instead works on a copy of a view of an `ArrayBuffer` and writes what the callee changed back into the view; it throws if the view it changed was detached or shrunk meanwhile. A view of a `SharedArrayBuffer`, which cannot be detached or shrunk, is always read and written directly. A returned `GObject.Value` is unpacked to its payload, typed as `unknown`. Inout records and boxed values are updated in place rather than repeated in the return value. [Async operations](#async-operations) covers what promisified operations resolve to.
 
+## Creating records
+
+`new` calls a record's own `new` constructor when it has one: `new GLib.VariantType("s")` calls `GLib.VariantType.new("s")`. Any other struct, apart from [`GObject.Value`](#passing-a-gvalue), can be created with `new` only when it holds no pointer field, such as `Gdk.RGBA` or `HarfBuzz.font_extents_t`. Its memory starts zero-filled, a props object sets its public fields, as in `new Gdk.RGBA({ red: 1, alpha: 1 })`, and the wrapper frees it when it is collected.
+
+A struct that holds a pointer, such as `GLib.Queue`, `Json.ObjectIter` or `Gtk.RecentData`, cannot be created with `new`, because a zero-filled pointer is `NULL`. Get one from a function of its library that returns it, or use the JavaScript equivalent: an array instead of a `GLib.Queue`, and `Json.Object.getMembers()` instead of a `Json.ObjectIter`. Functions that need the caller to allocate such a struct, such as `GObject.signalQuery`, are not available.
+
 ## Records passed to callbacks
 
 A record that a signal handler or callback receives stays valid until the handler returns. Reference-counted records, such as `WebKit.ScriptMessageReply`, and `GLib.Error` are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes.
