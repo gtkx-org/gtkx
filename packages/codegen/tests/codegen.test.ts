@@ -999,6 +999,48 @@ describe("generated bindings", () => {
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });
 
+    it("constructs a zero-filled struct with new when the struct holds no pointer", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["HarfBuzz-0.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const fontFile = execFileSync(resolveExecutable("fc-match"), ["--format=%{file}", "sans"], {
+            encoding: "utf8",
+        });
+        const consumer = `import { HashTableIter, Queue } from "@gtkx/gi/glib";
+            import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            import { getHandle, read, t } from "@gtkx/runtime/internal";
+            const empty = new HarfBuzz.font_extents_t();
+            const face = HarfBuzz.faceCreate(HarfBuzz.blobCreateFromFile(${JSON.stringify(fontFile)}), 0);
+            const [found, extents] = HarfBuzz.fontGetHExtents(HarfBuzz.fontCreate(face));
+            const throws = (attempt: () => unknown) => {
+                try {
+                    attempt();
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            const refused = [
+                // @ts-expect-error a struct that holds pointers is not allocated zero-filled
+                throws(() => new Queue()),
+                // @ts-expect-error a struct that holds pointers is not allocated zero-filled
+                throws(() => new HashTableIter()),
+            ];
+            console.log(JSON.stringify({
+                empty: [empty.ascender, empty.descender, read(getHandle(empty), t.int32, 0)],
+                found: [found, extents.ascender > 0],
+                refused,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ empty: [0, 0, 0], found: [1, true], refused: [true, true] });
+    });
+
     it("reads the range of numeric param specs and the values of enum and flags param specs", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
