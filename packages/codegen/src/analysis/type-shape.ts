@@ -126,12 +126,17 @@ const hasPrimitivePointer = (library: Library, ref: TypeId | undefined): boolean
 const hasUnknownLengthArray = (library: Library, ref: TypeId | undefined): boolean =>
     hasTypeMatching(library, ref, (type) => type.kind === "carray" && hasUnknownArrayLength(type));
 
+/** Whether a type refers to a class without instances, which no generated value can stand for. */
+const hasInstancelessClass = (library: Library, ref: TypeId | undefined): boolean =>
+    hasTypeMatching(library, ref, (type) => type.kind === "class" && type.value.isInstanceless);
+
 export {
     carrayFor,
     cTypePointerDepth,
     hasScalarPointer,
     isScalarRef,
     hasUnknownLengthArray,
+    hasInstancelessClass,
     hasTypeMatching,
     hasPrimitivePointer,
     isByteSequence,

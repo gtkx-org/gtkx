@@ -36,6 +36,7 @@ import {
 import {
     carrayFor,
     cTypePointerDepth,
+    hasInstancelessClass,
     hasScalarPointer,
     hasUnknownLengthArray,
     isScalarRef,
@@ -373,6 +374,8 @@ const hasUnboundPointer = (context: ModuleContext, callable: GirFunction): boole
             hasScalarPointer(context.library, callable.returnValue.type, callable.returnValue.cType)) ||
         hasUnknownLengthArray(context.library, callable.returnValue.type) ||
         hasUnknownLengthArray(context.library, callable.instance?.type) ||
+        hasInstancelessClass(context.library, callable.returnValue.type) ||
+        hasInstancelessClass(context.library, callable.instance?.type) ||
         hasUnsupportedFunctionPointer(
             context.library,
             callable.returnValue.type,
@@ -398,6 +401,7 @@ const hasUnboundPointer = (context: ModuleContext, callable: GirFunction): boole
                 hasUnsupportedScalarParameter(context.library, parameter) ||
                 hasUnsupportedInputIndirection(context.library, parameter) ||
                 hasUnknownLengthArray(context.library, parameter.type) ||
+                hasInstancelessClass(context.library, parameter.type) ||
                 hasUnsupportedFunctionPointer(context.library, parameter.type, parameter.transferOwnership) ||
                 hasUnsupportedInlineRecordArrayParameter(context, callable, parameter) ||
                 hasUnsupportedCallbackParam(context, callable, parameter)),

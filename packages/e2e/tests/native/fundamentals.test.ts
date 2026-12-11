@@ -314,3 +314,10 @@ test("fundamental instances still come from their own constructors", () => {
     expect(spec instanceof GObject.ParamSpecInt).toBeTruthy();
     expect(spec.getName()).toBe("count");
 });
+
+test("a fundamental type without instances keeps its GType but cannot be constructed", () => {
+    // @ts-expect-error Bitmask is abstract
+    const Bitmask: new () => object = Regress.Bitmask;
+    expect(typeName(getClassType(Regress.Bitmask))).toBe("RegressBitmask");
+    expect(() => new Bitmask()).toThrow();
+});
