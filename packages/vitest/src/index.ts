@@ -7,6 +7,7 @@ import {
 } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type HeadlessOptions, resolveHeadlessExecutables, STATIC_HEADLESS_ENV } from "./headless-display.ts";
@@ -42,6 +43,8 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
         url.searchParams.set(key, value);
     }
 
+    url.searchParams.set("runtimeRoot", tmpdir());
+
     return url.href;
 };
 
@@ -55,8 +58,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
  * runtime, such as GTK's sandboxed image loaders. Creating the plugin reaps orphaned
- * display helpers and stale `gtkx-xdg-*` runtime directories left behind
- * by earlier runs, which `gtkx cleanup` also does on demand.
+ * display helpers and stale `gtkx-xdg-*` runtime directories that earlier runs left
+ * in its temporary directory, which `gtkx cleanup` also does on demand. Workers create
+ * their runtime directories there too, even when `test.env` gives them another `TMPDIR`.
  *
  * Test files always run in isolated workers: Vitest fails to start when a project
  * sets `isolate: false`, because GTKX shuts each worker's runtime down after its file.

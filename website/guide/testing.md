@@ -49,7 +49,7 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 ### Test environment
 
-Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish.
+Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. GStreamer's default audio and video sinks discard what they receive, so a test that plays media makes no sound and opens no video window.
 
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 

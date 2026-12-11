@@ -318,6 +318,96 @@ describe("gtkx dev", () => {
         await expectLegendWidths(project.root, readyPath, [30]);
     });
 
+    it("gives playbin silent, windowless default sinks in headless development and tests", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gst-1.0"] });
+        const reportPath = (name: string) => join(project.root, `${name}.json`);
+        vi.stubEnv("DISPLAY", ":147");
+        project.write(
+            "src/sinks.ts",
+            `import * as Gst from "@gtkx/gi/gst";
+            import { readFileSync, renameSync, writeFileSync } from "node:fs";
+            import { pathToFileURL } from "node:url";
+            const ELEMENTS = ["videotestsrc", "audiotestsrc", "theoraenc", "vorbisenc", "oggmux", "playbin"];
+            const TIMEOUT = 10n * Gst.SECOND;
+            const leafSinks = (bin: Gst.Bin) => {
+                const names: string[] = [];
+                const iterator = bin.iterateRecurse();
+                for (let [result, element] = iterator.next(); result === Gst.IteratorResult.OK; [result, element] = iterator.next()) {
+                    const factory = element instanceof Gst.Element && !(element instanceof Gst.Bin) ? element.getFactory() : null;
+                    if (factory?.getMetadata("klass")?.includes("Sink")) names.push(factory.getName());
+                }
+                return names;
+            };
+            const playbinSinks = (clip: string) => {
+                if (!ELEMENTS.every((name) => Gst.ElementFactory.find(name) !== null)) return [];
+                const encoder = Gst.parseLaunch(
+                    "videotestsrc num-buffers=1 ! theoraenc ! oggmux name=mux ! filesink location=" + JSON.stringify(clip) +
+                        " audiotestsrc num-buffers=1 ! vorbisenc ! mux.",
+                );
+                encoder.setState(Gst.State.PLAYING);
+                encoder.getBus()?.timedPopFiltered(TIMEOUT, Gst.MessageType.EOS | Gst.MessageType.ERROR);
+                encoder.setState(Gst.State.NULL);
+                const playbin = Gst.parseLaunch("playbin uri=" + pathToFileURL(clip).href);
+                playbin.setState(Gst.State.PAUSED);
+                playbin.getState(TIMEOUT);
+                const sinks = playbin instanceof Gst.Bin ? leafSinks(playbin) : [];
+                playbin.setState(Gst.State.NULL);
+                return sinks;
+            };
+            export const reportSinks = (name: string) => {
+                const path = new URL("../" + name + ".json", import.meta.url).pathname;
+                const report = {
+                    sinks: playbinSinks(path.replace(/json$/, "ogg")),
+                    gtk3: readFileSync("/proc/self/maps", "utf8").includes("libgtk-3.so"),
+                    display: process.env.DISPLAY ?? null,
+                };
+                writeFileSync(path + ".tmp", JSON.stringify(report));
+                renameSync(path + ".tmp", path);
+            };`,
+        );
+        project.write(
+            "src/index.ts",
+            `import { reportSinks } from "./sinks.ts";
+            reportSinks("dev");
+            setInterval(() => {}, 1000);`,
+        );
+        project.write(
+            "tests/sinks.test.ts",
+            `import { test } from "vitest";
+            import { reportSinks } from "../src/sinks.ts";
+            test("reports the default sinks", () => {
+                reportSinks("vitest");
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const expectSilentSinks = (name: string) => {
+            const report = JSON.parse(readFileSync(reportPath(name), "utf8")) as { sinks: string[] };
+            expect(report.sinks.filter((sink) => !sink.startsWith("fake"))).toEqual([]);
+            expect(report).toMatchObject({ gtk3: false, display: null });
+        };
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        expectSilentSinks("vitest");
+        await withSession("dev", project.root, reportPath("dev"), () => {
+            expectSilentSinks("dev");
+            return Promise.resolve();
+        });
+    });
+
     it("runs workers with asset imports in development, tests and production, restarts for their edits and rejects web worker imports", async () => {
         using project = createProject();
         using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));

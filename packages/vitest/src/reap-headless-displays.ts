@@ -179,9 +179,7 @@ const runtimeFromArgument = (argument: string): string | undefined => {
 
     const runtimeDir = dirname(path);
 
-    return RUNTIME_DIRECTORY_PATTERN.test(basename(runtimeDir)) && dirname(runtimeDir) === RUNTIME_ROOT
-        ? runtimeDir
-        : undefined;
+    return RUNTIME_DIRECTORY_PATTERN.test(basename(runtimeDir)) ? runtimeDir : undefined;
 };
 
 const runtimeFromEnvironment = (pid: number): { runtimeDir: string; helper: boolean } | undefined => {
@@ -191,9 +189,7 @@ const runtimeFromEnvironment = (pid: number): { runtimeDir: string; helper: bool
         const entry = environment.find((value) => value.startsWith(prefix));
         const runtimeDir = entry?.slice(prefix.length);
 
-        return runtimeDir !== undefined &&
-            RUNTIME_DIRECTORY_PATTERN.test(basename(runtimeDir)) &&
-            dirname(runtimeDir) === RUNTIME_ROOT
+        return runtimeDir !== undefined && RUNTIME_DIRECTORY_PATTERN.test(basename(runtimeDir))
             ? { runtimeDir, helper: environment.includes(`${HEADLESS_HELPER_ENV}=${runtimeDir}`) }
             : undefined;
     } catch {

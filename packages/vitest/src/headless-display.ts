@@ -80,6 +80,7 @@ type SocketsWatch = {
 const DEFAULT_HEADLESS_SIZE = "1024x768";
 const HEADLESS_SIZE_PATTERN = /^[1-9]\d*x[1-9]\d*$/;
 const COMPOSITOR_SOCKET = "wayland-1";
+const COMPOSITOR_IPC_SOCKET = "sway-ipc.sock";
 
 const COMPOSITOR_ENV = {
     WLR_BACKENDS: "headless",
@@ -97,6 +98,7 @@ const STATIC_HEADLESS_ENV = {
     GTK_A11Y: "test",
     LIBGL_ALWAYS_SOFTWARE: "1",
     GST_GL_WINDOW: "none",
+    GST_PLUGIN_FEATURE_RANK: "fakeaudiosink:MAX,fakevideosink:MAX,gtkwaylandsink:NONE,waylandsink:NONE",
     GSETTINGS_BACKEND: "memory",
     ALSOFT_DRIVERS: "null",
     ALSOFT_LOGLEVEL: "0",
@@ -112,13 +114,17 @@ const resolveHeadlessOptions = (provided: Partial<HeadlessOptions>): HeadlessOpt
     return { size };
 };
 
-const applyEnv = (snapshot: EnvSnapshot, values: Record<string, string>): void => {
+const applyEnv = (snapshot: EnvSnapshot, values: Record<string, string | undefined>): void => {
     for (const [name, value] of Object.entries(values)) {
         if (!Object.hasOwn(snapshot, name)) {
             snapshot[name] = process.env[name];
         }
 
-        process.env[name] = value;
+        if (value === undefined) {
+            Reflect.deleteProperty(process.env, name);
+        } else {
+            process.env[name] = value;
+        }
     }
 };
 
@@ -461,8 +467,8 @@ const startBus = (executable: string, runtimeDir: string, busSocketPath: string)
     });
 };
 
-const createHeadlessRuntime = (): HeadlessRuntime => {
-    const runtimeDir = mkdtempSync(join(tmpdir(), "gtkx-xdg-"));
+const createHeadlessRuntime = (runtimeRoot: string): HeadlessRuntime => {
+    const runtimeDir = mkdtempSync(join(runtimeRoot, "gtkx-xdg-"));
 
     try {
         chmodSync(runtimeDir, 0o700);
@@ -481,10 +487,10 @@ const createHeadlessRuntime = (): HeadlessRuntime => {
     }
 };
 
-const startHeadlessDisplay = async (options: HeadlessOptions): Promise<() => void> => {
+const startHeadlessDisplay = async (options: HeadlessOptions, runtimeRoot: string = tmpdir()): Promise<() => void> => {
     const executables = resolveHeadlessExecutables();
     const env: EnvSnapshot = {};
-    const runtime = createHeadlessRuntime();
+    const runtime = createHeadlessRuntime(runtimeRoot);
     const runtimeDir = runtime.cleanupDirectory.path;
     const spawned: ChildProcess[] = [];
     const monitorStops: (() => void)[] = [];
@@ -504,7 +510,7 @@ const startHeadlessDisplay = async (options: HeadlessOptions): Promise<() => voi
 
     try {
         applyEnv(env, STATIC_HEADLESS_ENV);
-        applyEnv(env, { XDG_RUNTIME_DIR: runtimeDir });
+        applyEnv(env, { XDG_RUNTIME_DIR: runtimeDir, DISPLAY: undefined });
         const busSocketPath = join(runtimeDir, "bus");
         const busChild = startBus(executables.bus, runtimeDir, busSocketPath);
         recordChild(busChild);
@@ -512,6 +518,8 @@ const startHeadlessDisplay = async (options: HeadlessOptions): Promise<() => voi
         monitorStops.push(busMonitor.stop);
         applyEnv(env, { DBUS_SESSION_BUS_ADDRESS: `unix:path=${busSocketPath}` });
         applyEnv(env, COMPOSITOR_ENV);
+        const ipcSocketPath = join(runtimeDir, COMPOSITOR_IPC_SOCKET);
+        applyEnv(env, { SWAYSOCK: ipcSocketPath, I3SOCK: ipcSocketPath });
         const compositor = startCompositor(executables.compositor, runtimeDir, options);
         recordChild(compositor);
         const compositorSocketPath = join(runtimeDir, COMPOSITOR_SOCKET);
