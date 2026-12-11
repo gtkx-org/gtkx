@@ -50,7 +50,10 @@ const toError = (cause: ReplyError): Error => {
     return new Error(cause.message === undefined || cause.message === "" ? name : `${name}: ${cause.message}`);
 };
 
-const startNotificationService = async (busAddress: string): Promise<() => void> => {
+const startNotificationService = async (
+    busAddress: string,
+    closedReason: () => Promise<Error>,
+): Promise<() => void> => {
     const bus = sessionBus({ busAddress });
     const service = new NotificationService();
     bus.exportInterface(service, NOTIFICATIONS_PATH, DESCRIPTOR);
@@ -77,21 +80,41 @@ const startNotificationService = async (busAddress: string): Promise<() => void>
             }
         }, NAME_TIMEOUT_MS);
 
+        const rejectStartup = (error: Error): boolean => {
+            if (!wasPending()) {
+                return false;
+            }
+
+            clearTimeout(timer);
+            reject(error);
+
+            return true;
+        };
+
         const fail = (cause: ReplyError): void => {
             const error = toError(cause);
 
-            if (wasPending()) {
-                clearTimeout(timer);
-                reject(error);
-            } else if (isReporting) {
+            if (!rejectStartup(error) && isReporting) {
                 process.stderr.write(`[gtkx] the D-Bus session bus connection failed: ${error.message}\n`);
             }
         };
 
-        bus.connection.on("error", fail);
+        bus.connection.on("error", (cause: ReplyError) => {
+            if (!isPending || !bus.connection.stream.destroyed) {
+                fail(cause);
+            }
+        });
 
         bus.connection.on("end", () => {
-            fail(new Error(`the D-Bus session bus closed the connection to ${busAddress}`));
+            if (!isPending) {
+                fail(new Error(`the D-Bus session bus closed the connection to ${busAddress}`));
+            }
+        });
+
+        bus.connection.stream.once("close", () => {
+            if (isPending) {
+                void closedReason().then(rejectStartup);
+            }
         });
 
         bus.requestName(NOTIFICATIONS_NAME, DBUS_NAME_FLAG_ALLOW_REPLACEMENT, (error) => {

@@ -423,7 +423,7 @@ const unreachableMessage = (monitor: ChildMonitor, cause: Error): string =>
     `${monitor.label} did not accept a connection on ${monitor.path}: ${cause.message}\n${monitor.read()}`;
 
 const closedMessage = (monitor: ChildMonitor): string =>
-    `${monitor.label} closed the virtual seat connection and was still running ${String(SOCKET_TIMEOUT_MS)}ms later\n` +
+    `${monitor.label} closed a connection on ${monitor.path} and was still running ${String(SOCKET_TIMEOUT_MS)}ms later\n` +
     monitor.read();
 
 const exitFailure = (monitor: ChildMonitor): Promise<Error> =>
@@ -574,7 +574,9 @@ const startHeadlessDisplay = async (
         await waitUntilConnectable(busMonitor);
         await waitUntilConnectable(compositorMonitor);
         const stopVirtualSeat = await startVirtualSeat(compositorSocketPath, () => exitFailure(compositorMonitor));
-        const stopNotifications = await startNotificationService(`unix:path=${busSocketPath}`);
+        const stopNotifications = await startNotificationService(`unix:path=${busSocketPath}`, () =>
+            exitFailure(busMonitor),
+        );
         runCleanups(monitorStops);
         const capturedStderr = captureCompositorStderr(compositor, join(runtimeDir, "compositor.stderr.log"));
         const stopExitWatch = watchCompositorExit(compositor, capturedStderr);

@@ -79,6 +79,30 @@ sys.exit(3)
     );
 };
 
+const BUS_FAILURE = "dbus-daemon: out of memory";
+
+const writeExitingBus = (directory: string): void => {
+    writeFileSync(
+        join(directory, "dbus-daemon"),
+        `#!/usr/bin/env python3
+import re
+import socket
+import sys
+
+with open(sys.argv[1].split("=", 1)[1]) as config:
+    path = re.search(r"unix:path=([^<]+)", config.read()).group(1)
+listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+listener.bind(path)
+listener.listen()
+while not listener.accept()[0].recv(1):
+    pass
+sys.stderr.write(${JSON.stringify(`${BUS_FAILURE}\n`)})
+sys.exit(4)
+`,
+        { mode: 0o755 },
+    );
+};
+
 const probe = (name: string) => `import { test, expect } from "vitest";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -432,6 +456,13 @@ describe("headless Vitest integration", () => {
         writeExitingCompositor(directory.path);
         vi.stubEnv("PATH", `${directory.path}:${process.env.PATH ?? ""}`);
         await expect(startHeadlessDisplay(resolveHeadlessOptions({}))).rejects.toThrow(COMPOSITOR_FAILURE);
+    });
+
+    it("rejects with the session bus's output when it exits after creating its socket", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-exiting-"));
+        writeExitingBus(directory.path);
+        vi.stubEnv("PATH", `${directory.path}:${process.env.PATH ?? ""}`);
+        await expect(startHeadlessDisplay(resolveHeadlessOptions({}))).rejects.toThrow(BUS_FAILURE);
     });
 
     it("stops processes that inherited its runtime and removes it on teardown", async () => {
