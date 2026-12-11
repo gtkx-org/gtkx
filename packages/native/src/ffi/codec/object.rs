@@ -3,7 +3,8 @@ use glib::{self};
 
 use super::prelude::*;
 use crate::ffi::lifecycle::TypeResolver;
-use crate::handle::{Handle, HandleClass};
+use crate::handle::{Handle, HandleClass, surface};
+use crate::value::wrapper;
 
 unsafe fn keeps_own_construction_ref(gobject_ptr: *mut glib::gobject_ffi::GObject) -> bool {
     unsafe { glib::types::instance_of::<glib::InitiallyUnowned>(gobject_ptr.cast()) }
@@ -26,6 +27,26 @@ unsafe fn acquire_decoded_ref(
     if ownership.is_borrowed() || is_floating {
         unsafe { glib::gobject_ffi::g_object_ref_sink(gobject_ptr) };
     }
+}
+
+/// Settles the reference a decode receives for an object it answers with the handle the object's
+/// wrapper is bound to, as that handle's own release would once the runtime found the wrapper: a
+/// transferred or floating reference is taken over and released, and any other one is left alone,
+/// since taking and releasing it cancels out.
+unsafe fn settle_decoded_ref(
+    gobject_ptr: *mut glib::gobject_ffi::GObject,
+    ownership: Ownership,
+    lent: bool,
+) {
+    // SAFETY: the caller decodes a live object it holds a reference to for the whole decode.
+    let is_floating = unsafe { glib::gobject_ffi::g_object_is_floating(gobject_ptr) != 0 };
+    if ownership.is_borrowed() && (lent || !is_floating) {
+        return;
+    }
+    // SAFETY: as above; the reference `acquire_decoded_ref` leaves the decode owning is the one
+    // `from_glib_full` takes over and `surface::release` gives up.
+    unsafe { acquire_decoded_ref(gobject_ptr, ownership, lent) };
+    surface::release(unsafe { from_glib_full(gobject_ptr) });
 }
 
 pub(crate) unsafe fn acquire_construction_ref(gobject_ptr: *mut glib::gobject_ffi::GObject) {
@@ -117,6 +138,13 @@ impl ObjectCodec {
     ) -> anyhow::Result<Unknown<'e>> {
         if self.is_call_scoped {
             return unsafe { call_scoped_gobject_value(env, gobject_ptr) };
+        }
+        // SAFETY: a decode runs on the Node thread, the one `install` runs on, with `gobject_ptr`
+        // live for its whole length.
+        if let Some(bound) = unsafe { wrapper::bound_handle(env, gobject_ptr) } {
+            // SAFETY: as above, with the reference `ownership` and `lent` describe.
+            unsafe { settle_decoded_ref(gobject_ptr, ownership, lent) };
+            return Ok(bound);
         }
 
         unsafe { tracked_gobject_value(env, gobject_ptr, ownership, lent) }

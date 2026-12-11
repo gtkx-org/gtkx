@@ -22,6 +22,7 @@ pub(crate) const BORROW_ROOT: &str = "wrapper-borrow";
 
 pub struct WrapperHandle {
     napi_ref: Cell<sys::napi_ref>,
+    bound_ref: Cell<sys::napi_ref>,
     generation: Cell<u64>,
     wrapper_strong: Cell<bool>,
     is_retained: Cell<bool>,
@@ -72,19 +73,21 @@ impl WrapperBorrow {
 
 impl WrapperHandle {
     pub(crate) fn is_reachable(&self) -> bool {
-        if self.napi_ref.get().is_null() {
-            return false;
-        }
-        let mut value = std::ptr::null_mut();
-        unsafe {
-            sys::napi_get_reference_value(
-                node_env::env().raw(),
-                self.napi_ref.get(),
-                &raw mut value,
-            );
-        }
-        !value.is_null()
+        reference_value(node_env::env().raw(), self.napi_ref.get()).is_some()
     }
+}
+
+/// The value `napi_ref` refers to, or `None` for a null reference or one whose value was collected.
+fn reference_value(env: sys::napi_env, napi_ref: sys::napi_ref) -> Option<sys::napi_value> {
+    if napi_ref.is_null() {
+        return None;
+    }
+    let mut value = std::ptr::null_mut();
+    // SAFETY: every non-null reference this module holds was created in `env` and is nulled
+    // before `schedule_cleanup` deletes it, and a collected value reads back as null.
+    unsafe { sys::napi_get_reference_value(env, napi_ref, &raw mut value) };
+
+    (!value.is_null()).then_some(value)
 }
 
 pub(crate) unsafe fn track_handle(gobject: *mut glib::gobject_ffi::GObject, handle: &Handle) {
@@ -328,20 +331,32 @@ pub unsafe fn wrapper_value(
     env: &Env,
     gobject: *mut glib::gobject_ffi::GObject,
 ) -> Option<Object<'_>> {
-    let napi_ref = unsafe { wrapper_ref(gobject) };
-
-    if napi_ref.is_null() {
-        return None;
-    }
-
-    let mut raw_value: sys::napi_value = std::ptr::null_mut();
-    unsafe { sys::napi_get_reference_value(env.raw(), napi_ref, &raw mut raw_value) };
-
-    if raw_value.is_null() {
-        return None;
-    }
+    let raw_value = reference_value(env.raw(), unsafe { wrapper_ref(gobject) })?;
 
     unsafe { Object::from_napi_value(env.raw(), raw_value) }.ok()
+}
+
+/// The handle the object's wrapper was bound to when it was installed, while that wrapper is still
+/// installed and both it and the handle are reachable, so a decoded object can name its wrapper
+/// without a new handle.
+///
+/// # Safety
+///
+/// As for [`wrapper_value`].
+pub unsafe fn bound_handle(
+    env: &Env,
+    gobject: *mut glib::gobject_ffi::GObject,
+) -> Option<Unknown<'_>> {
+    // SAFETY: the caller passes a live object on the thread `install` ran on, so its qdata holds
+    // the `Rc` this thread installed, and nothing replaces or steals it before this returns. The
+    // qdata lives on the object itself, so an object that reuses a freed one's address starts
+    // without it.
+    let handle = unsafe { handle_qdata(gobject)?.as_ref() };
+    reference_value(env.raw(), handle.napi_ref.get())?;
+    let raw_value = reference_value(env.raw(), handle.bound_ref.get())?;
+
+    // SAFETY: `raw_value` is a live value of `env` that `reference_value` just read.
+    unsafe { Unknown::from_napi_value(env.raw(), raw_value) }.ok()
 }
 
 fn release_outgoing_ref(napi_ref: sys::napi_ref, was_strong: bool) {
@@ -352,22 +367,24 @@ fn release_outgoing_ref(napi_ref: sys::napi_ref, was_strong: bool) {
     unsafe { sys::napi_reference_unref(node_env::env().raw(), napi_ref, &raw mut count) };
 }
 
-/// Installs `napi_ref`'s wrapper on `gobject`. A retained wrapper stays alive for as long as native
-/// code references the object; any other wrapper is collected once JavaScript no longer references
-/// it, until [`retain`] retains it.
+/// Installs `napi_ref`'s wrapper on `gobject`, bound to the handle `bound_ref` refers to. A
+/// retained wrapper stays alive for as long as native code references the object; any other
+/// wrapper is collected once JavaScript no longer references it, until [`retain`] retains it.
 ///
 /// # Safety
 ///
 /// `gobject` must be a non-null pointer to a live `GObject`, and the caller must hold a strong
 /// reference to it across the call, as `g_object_add_toggle_ref` requires. `napi_ref` must be a
 /// live reference created in the Node environment installed on the current thread, with one
-/// reference count handed over to the wrapper when `is_retained` and none otherwise: the caller
-/// must not delete it, `schedule_cleanup` does. The call must happen on the thread the Node
-/// environment is installed on, since it stores a non-`Send` `Rc` in the object's qdata and
-/// registers a toggle reference whose notify callback resyncs against this thread.
+/// reference count handed over to the wrapper when `is_retained` and none otherwise, and
+/// `bound_ref` a live reference with no count in the same environment: the caller must not delete
+/// either, `schedule_cleanup` does. The call must happen on the thread the Node environment is
+/// installed on, since it stores a non-`Send` `Rc` in the object's qdata and registers a toggle
+/// reference whose notify callback resyncs against this thread.
 pub unsafe fn install(
     gobject: *mut glib::gobject_ffi::GObject,
     napi_ref: sys::napi_ref,
+    bound_ref: sys::napi_ref,
     is_retained: bool,
 ) -> (Rc<WrapperHandle>, u64) {
     if let Some(nn) = unsafe { handle_qdata(gobject) } {
@@ -375,6 +392,7 @@ pub unsafe fn install(
         if handle.holds_toggle.get() {
             let generation = handle.generation.get() + 1;
             let outgoing = handle.napi_ref.replace(napi_ref);
+            handle.bound_ref.set(bound_ref);
             let outgoing_was_strong = handle.wrapper_strong.replace(is_retained);
             handle.is_retained.set(is_retained);
             handle.generation.set(generation);
@@ -388,6 +406,7 @@ pub unsafe fn install(
     }
     let handle = Rc::new(WrapperHandle {
         napi_ref: Cell::new(napi_ref),
+        bound_ref: Cell::new(bound_ref),
         generation: Cell::new(1),
         wrapper_strong: Cell::new(is_retained),
         is_retained: Cell::new(is_retained),
@@ -416,21 +435,29 @@ pub unsafe fn install(
 /// `gobject` must be null, or a pointer to a `GObject` that stays live until the idle callback
 /// this queues has run: the wrapper's own toggle reference keeps it alive until this removes it.
 /// It must be called on the thread `install` ran on, whose main context dispatches the callback,
-/// because the qdata it steals holds a non-`Send` `Rc`.
+/// because the qdata it steals holds a non-`Send` `Rc`. `napi_ref` and `bound_ref` must be the
+/// references `install` received for `generation`, which this deletes.
 pub unsafe fn schedule_cleanup(
     env: sys::napi_env,
     handle: Option<Rc<WrapperHandle>>,
     generation: u64,
     gobject: *mut glib::gobject_ffi::GObject,
     napi_ref: sys::napi_ref,
+    bound_ref: sys::napi_ref,
 ) {
     if let Some(handle) = &handle
         && handle.generation.get() == generation
     {
         handle.napi_ref.set(std::ptr::null_mut());
+        handle.bound_ref.set(std::ptr::null_mut());
         handle.wrapper_strong.set(false);
     }
-    unsafe { sys::napi_delete_reference(env, napi_ref) };
+    // SAFETY: the caller hands over the two references `install` received for `generation`,
+    // which nothing else deletes, and the handle no longer names them once its generation matched.
+    unsafe {
+        sys::napi_delete_reference(env, napi_ref);
+        sys::napi_delete_reference(env, bound_ref);
+    }
     release_queue::defer(move || {
         let Some(handle) = handle else {
             return;
@@ -648,6 +675,7 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
         }
     }
     let napi_ref = handle.napi_ref.replace(std::ptr::null_mut());
+    handle.bound_ref.set(std::ptr::null_mut());
     release_outgoing_ref(napi_ref, handle.wrapper_strong.replace(false));
     handle.generation.set(0);
 }

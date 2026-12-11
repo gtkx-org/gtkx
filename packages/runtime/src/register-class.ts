@@ -23,6 +23,7 @@ import {
     makeSetProperty,
     type PropertyDispatch,
     type PropertySpec,
+    type PropertyVfunc,
     SET_PROPERTY_VFUNC,
 } from "./properties.js";
 import {
@@ -419,7 +420,7 @@ type PropertyVfuncSource = {
 type PropertyVfuncSpec = {
     methodName: string;
     isValueOut: boolean;
-    makeDispatch: (dispatch: PropertyDispatch) => VfuncFn;
+    makeDispatch: (dispatch: PropertyDispatch) => PropertyVfunc;
 };
 
 type ArgPatch = { isCallerAllocated: true } | { isCallScoped: true };
@@ -859,12 +860,19 @@ const hasDispatchedProperties = (dispatch: PropertyDispatch, adoptedTypes: bigin
 
 function propertyVfuncFor(source: PropertyVfuncSource, spec: PropertyVfuncSpec): DiscoveredVfunc | undefined {
     const { klass, methods, dispatch, adoptedTypes } = source;
+    const method = methods.get(spec.methodName);
 
-    const dispatched = hasDispatchedProperties(dispatch, adoptedTypes) ? spec.makeDispatch(dispatch) : undefined;
+    if (method !== undefined) {
+        return buildPropertyVfunc(klass, spec, (descriptor, argDescriptors) =>
+            wrapVfunc(method, argDescriptors, descriptor),
+        );
+    }
 
-    const fn = methods.get(spec.methodName) ?? dispatched;
+    if (!hasDispatchedProperties(dispatch, adoptedTypes)) {
+        return undefined;
+    }
 
-    return fn === undefined ? undefined : buildPropertyVfunc(klass, spec.methodName, fn, spec.isValueOut);
+    return buildPropertyVfunc(klass, spec, () => spec.makeDispatch(dispatch));
 }
 
 function propertyVfuncs(source: PropertyVfuncSource): DiscoveredVfunc[] {
@@ -890,14 +898,19 @@ function slotArgDescriptors(descriptor: VfuncDescriptor): Descriptor[] {
     return markArg(descriptor.argDescriptors, INSTANCE_ARG_INDEX, { isCallScoped: true });
 }
 
-function buildPropertyVfunc(klass: AnyClass, methodName: string, fn: VfuncFn, isValueOut: boolean): DiscoveredVfunc {
+function buildPropertyVfunc(
+    klass: AnyClass,
+    spec: PropertyVfuncSpec,
+    makeFn: (descriptor: VfuncDescriptor, argDescriptors: Descriptor[]) => VfuncFn,
+): DiscoveredVfunc {
+    const { methodName } = spec;
     const descriptor = findClassVfuncDescriptor(klass, methodName);
 
     if (!descriptor) {
         throw new Error(`registerClass: the parent class exposes no '${methodName}' vtable slot`);
     }
 
-    const argDescriptors = isValueOut
+    const argDescriptors = spec.isValueOut
         ? markArg(descriptor.argDescriptors, VALUE_ARG_INDEX, { isCallerAllocated: true })
         : descriptor.argDescriptors;
 
@@ -905,7 +918,7 @@ function buildPropertyVfunc(klass: AnyClass, methodName: string, fn: VfuncFn, is
         ...descriptor,
         methodName,
         argDescriptors,
-        fn: wrapVfunc(fn, argDescriptors, descriptor),
+        fn: makeFn(descriptor, argDescriptors),
     };
 }
 
