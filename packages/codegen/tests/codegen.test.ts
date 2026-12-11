@@ -2401,6 +2401,55 @@ describe("generated bindings", () => {
         expect(page).not.toContain("vfuncGetVtable");
     });
 
+    it("omits the D-Bus interface info cache methods and the dynamic type registration functions", async () => {
+        using directory = createProject();
+        const libraries = ["Gio-2.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import { DBusInterfaceInfo } from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            // @ts-expect-error listed as not generated
+            void DBusInterfaceInfo.prototype.cacheBuild;
+            // @ts-expect-error listed as not generated
+            void DBusInterfaceInfo.prototype.cacheRelease;
+            // @ts-expect-error listed as not generated
+            void GObject.typeRegisterDynamic;
+            // @ts-expect-error listed as not generated
+            void GObject.typeAddInterfaceDynamic;
+            console.log(JSON.stringify({
+                lookupMethod: "lookupMethod" in DBusInterfaceInfo.prototype,
+                cacheBuild: "cacheBuild" in DBusInterfaceInfo.prototype,
+                cacheRelease: "cacheRelease" in DBusInterfaceInfo.prototype,
+                typeRegisterDynamic: "typeRegisterDynamic" in GObject,
+                typeAddInterfaceDynamic: "typeAddInterfaceDynamic" in GObject,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            lookupMethod: true,
+            cacheBuild: false,
+            cacheRelease: false,
+            typeRegisterDynamic: false,
+            typeAddInterfaceDynamic: false,
+        });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (symbol: string) => {
+            const result = reference.lookup(symbol);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        expect(page("Gio.DBusInterfaceInfo")).toContain("### `lookupMethod`");
+        expect(page("Gio.DBusInterfaceInfo")).not.toContain("### `cacheBuild`");
+        expect(page("Gio.DBusInterfaceInfo")).not.toContain("### `cacheRelease`");
+        expect(reference.lookup("GObject.typeRegisterDynamic").outcome).toBe("notFound");
+        expect(reference.lookup("GObject.typeAddInterfaceDynamic").outcome).toBe("notFound");
+    });
+
     it("omits members that take, return or hand a callback a native address", async () => {
         using directory = createProject();
         const libraries = ["Adw-1", "JavaScriptCore-6.0", "OSTree-1.0"];
