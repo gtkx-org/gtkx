@@ -14,6 +14,9 @@ import {
     hover,
     longPress,
     rotate,
+    type StylusOptions,
+    type StylusSample,
+    stylus,
     swipe,
     unhover,
     zoom,
@@ -137,6 +140,17 @@ type UserEvent = {
      * pressed button run. Rejects when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
+    /**
+     * Draws a stroke with a pen, or the given tool, on a widget: the tool touches it at the first sample, moves through
+     * the others and lifts at the last, so a single sample taps. The press, each motion and the release reach the
+     * gestures of the widget and its ancestors as a mouse's do, and stylus gestures emit `down`, `motion` and `up` at
+     * each sample's point. In their handlers, `getAxis` reads the sample's axes: an axis the sample omits keeps its
+     * earlier value, and one no sample gives reads 0. `getDeviceTool()` returns the tool, whose `getAxes()` names the
+     * axes the samples give. Each sample is an event of its own, so `getBacklog()` reports no backlog, and the tool
+     * never hovers, so no gesture emits `proximity`. Rejects when neither the widget nor an ancestor has a stylus
+     * gesture.
+     */
+    stylus: (widget: Gtk.Accessible, samples: StylusSample[], options?: StylusOptions) => Promise<void>;
     /**
      * Drags the content onto a point of the widget, or its center, and drops it there, as a drag that allows every
      * action would. The drop targets of the widget GTK picks at that point and of its ancestors whose actions and types
@@ -265,10 +279,10 @@ const defaultState = createInitialState();
  * window or popover has `canTarget` off, they reject naming the nearest ancestor a pointer would land on.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
- * reaches the click, drag, long-press and swipe gestures an app added to the widget the pointer lands on and its
- * ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
- * up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does, and click
- * gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once a gesture
+ * reaches the click, drag, long-press, stylus and swipe gestures an app added to the widget the pointer lands on and
+ * its ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase
+ * gestures up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does, and
+ * click gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once a gesture
  * claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied
  * as GTK does.
  */
@@ -348,6 +362,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         swipe: after(onWidget(swipe)),
         longPress: after(onWidget(longPress)),
         drag: after(onWidget(drag)),
+        stylus: after(onWidget(stylus)),
         drop: after(onWidget(drop)),
         dragAndDrop: after(onWidgetPair(dragAndDrop)),
         slide: after(onWidget(slide)),
@@ -362,7 +377,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
 }
 
 export type { ScrollDelta } from "./adjustment.js";
-export type { DragOffset, DragOptions, DropContent, DropOptions } from "./gesture.js";
+export type { DragOffset, DragOptions, DropContent, DropOptions, StylusOptions, StylusSample } from "./gesture.js";
 export type { TabOptions } from "./keyboard.js";
 export type { PointerInput } from "./pointer.js";
 export type { PointerOptions } from "./pointer-sequence.js";

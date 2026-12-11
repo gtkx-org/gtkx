@@ -27,7 +27,7 @@ type SequenceEvent = "press" | "motion" | "release";
 type GestureSignal = "begin" | "update" | "end" | "cancel" | "sequence-state-changed";
 
 /** A gesture class a single pointer drives. */
-type PointerGesture = Gtk.GestureClick | Gtk.GestureDrag | Gtk.GestureLongPress | Gtk.GestureSwipe;
+type PointerGesture = Gtk.GestureClick | Gtk.GestureDrag | Gtk.GestureLongPress | Gtk.GestureStylus | Gtk.GestureSwipe;
 
 /**
  * The `pressed` and `released` handlers of a click gesture GTK added to one of its own widgets, run in place of the
@@ -83,6 +83,8 @@ type PointerSequenceOptions = {
     velocity?: Point | undefined;
     /** GTK's own responses to a press on the picked target, found when it happens. */
     stopsFor?: ((target: Gtk.Widget) => NativeStop[]) | undefined;
+    /** The tablet tool that presses, as a stylus does; defaults to none, a mouse. */
+    tool?: Gdk.DeviceTool | undefined;
 };
 
 /**
@@ -90,7 +92,7 @@ type PointerSequenceOptions = {
  * can be targeted, when it is inside the widget. Each press, motion and release reaches the gestures GTK runs on the
  * target and its ancestors: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
  * up to the window, stopping after a widget whose gesture claimed the sequence. Pressing again presses the same point
- * once more, as in a double click.
+ * once more, as in a double click. A tablet tool's events carry the values of its axes, indexed by `Gdk.AxisUse`.
  */
 type PointerSequence = {
     widget: Gtk.Widget;
@@ -100,6 +102,8 @@ type PointerSequence = {
     point: PointerOptions | undefined;
     velocity: Point;
     stopsFor: (target: Gtk.Widget) => NativeStop[];
+    tool: Gdk.DeviceTool | null;
+    axes: Map<Gdk.AxisUse, number>;
     nPress: number;
     counted: Map<Gtk.Gesture, number>;
     at: Point;
@@ -125,6 +129,8 @@ const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptio
     point: options.point,
     velocity: options.velocity ?? { x: 0, y: 0 },
     stopsFor: options.stopsFor ?? (() => []),
+    tool: options.tool ?? null,
+    axes: new Map(),
     nPress: 0,
     counted: new Map(),
     at: { x: 0, y: 0 },
@@ -168,7 +174,7 @@ const emitToHandlers = (gesture: Gtk.Gesture, signal: GestureSignal, ...args: un
     }
 };
 
-const nativeOf = (widget: Gtk.Widget): Gtk.Widget | null => {
+const nativeOf = (widget: Gtk.Widget): (Gtk.Native & Gtk.Widget) | null => {
     const native = widget.getNative();
 
     return native instanceof Gtk.Widget ? native : null;
@@ -178,6 +184,7 @@ const isPointerGesture = (controller: Gtk.EventController): controller is Pointe
     controller instanceof Gtk.GestureClick ||
     controller instanceof Gtk.GestureDrag ||
     controller instanceof Gtk.GestureLongPress ||
+    controller instanceof Gtk.GestureStylus ||
     controller instanceof Gtk.GestureSwipe;
 
 const isAppPointerGesture = (
@@ -190,7 +197,10 @@ const isAppPointerGesture = (
     !gesture.getTouchOnly() &&
     runsFor(gesture, widget, target);
 
-/** The click, drag, long-press and swipe gestures an app added to `widget` that GTK runs for a mouse on `target`. */
+/**
+ * The click, drag, long-press, stylus and swipe gestures an app added to `widget` that GTK runs for a mouse on
+ * `target`.
+ */
 const pointerGesturesOf = (widget: Gtk.Widget, target: Gtk.Widget): PointerGesture[] =>
     queryAllControllers(widget, Gtk.GestureSingle).filter((gesture) => isAppPointerGesture(gesture, widget, target));
 
@@ -493,6 +503,67 @@ const handleEvent = (
     return isClaimed && wasRecognized;
 };
 
+/** The signal a stylus gesture emits for an event: a motion is `motion` while the primary button is held. */
+const stylusSignalOf = (sequence: PointerSequence, event: SequenceEvent): "down" | "motion" | "proximity" | "up" => {
+    if (event === "press") {
+        return "down";
+    }
+
+    if (event === "release") {
+        return "up";
+    }
+
+    return sequence.button === Gdk.BUTTON_PRIMARY ? "motion" : "proximity";
+};
+
+/**
+ * Reads an axis of the current event as `gdk_event_get_axis` does: X and Y are the pointer's position in its window's
+ * surface, and a tablet tool reports every other axis, while a mouse reports none of them.
+ */
+const axisOf = (sequence: PointerSequence, surfacePoint: () => Point, axis: Gdk.AxisUse): [boolean, number] => {
+    if (axis === Gdk.AxisUse.X || axis === Gdk.AxisUse.Y) {
+        const { x, y } = surfacePoint();
+
+        return [true, axis === Gdk.AxisUse.X ? x : y];
+    }
+
+    return sequence.tool === null ? [false, 0] : [true, sequence.axes.get(axis) ?? 0];
+};
+
+/**
+ * Runs a stylus gesture's handling of an event as GTK does: its gesture handling, then its signal for the event, which
+ * consumes the event, unless the gesture is for styluses only and a mouse presses. Each motion event is a sample of its
+ * own, so the gesture reports no backlog.
+ */
+const handleStylusEvent = (
+    sequence: PointerSequence,
+    gesture: Gtk.GestureStylus,
+    owner: Gtk.Widget,
+    event: SequenceEvent,
+    point: Point,
+    surfacePoint: () => Point,
+): boolean => {
+    const restore = patchMethods<Gtk.GestureStylus>(gesture, {
+        getAxis: (axis) => axisOf(sequence, surfacePoint, axis),
+        getBacklog: () => [false, []],
+        getDeviceTool: () => sequence.tool,
+    });
+
+    try {
+        handleEvent(sequence, gesture, owner, event, point);
+
+        if (gesture.getStylusOnly() && sequence.tool === null) {
+            return false;
+        }
+
+        gesture.emit(stylusSignalOf(sequence, event), point.x, point.y);
+
+        return true;
+    } finally {
+        restore();
+    }
+};
+
 const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: SequenceEvent): boolean => {
     const isPress = event === "press";
     const reached = isPress ? sequence.pressed : sequence.released;
@@ -509,7 +580,9 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
 
 /** Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. */
 const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
-    if (nativeOf(sequence.target) === null) {
+    const native = nativeOf(sequence.target);
+
+    if (native === null) {
         return;
     }
 
@@ -520,13 +593,23 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
             { x: sequence.at.x + sequence.offset.x, y: sequence.at.y + sequence.offset.y },
             widget,
         );
+    const surfacePoint = (): Point => {
+        const { x, y } = pointIn(native);
+        const [offsetX, offsetY] = native.getSurfaceTransform();
+
+        return { x: x + offsetX, y: y + offsetY };
+    };
+    const handle = (gesture: PointerGesture, widget: Gtk.Widget): boolean =>
+        gesture instanceof Gtk.GestureStylus
+            ? handleStylusEvent(sequence, gesture, widget, event, pointIn(widget), surfacePoint)
+            : handleEvent(sequence, gesture, widget, event, pointIn(widget));
 
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
 
         for (const gesture of drivenGesturesOf(sequence, widget)) {
             if (gesture.getPropagationPhase() === phase) {
-                isConsumed = handleEvent(sequence, gesture, widget, event, pointIn(widget)) || isConsumed;
+                isConsumed = handle(gesture, widget) || isConsumed;
             }
         }
 

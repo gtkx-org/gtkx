@@ -45,6 +45,7 @@ import {
     GtkGestureDrag,
     GtkGestureLongPress,
     GtkGestureRotate,
+    GtkGestureStylus,
     GtkGestureSwipe,
     GtkGestureZoom,
     GtkLabel,
@@ -2160,6 +2161,181 @@ describe("userEvent.drag", () => {
         await userEvent.drag(offset.label, 40, -20);
 
         expect(offset.values).toEqual([approximately(true, 20, -10), approximately(true, 40, -20)]);
+    });
+});
+
+describe("userEvent.stylus", () => {
+    const axisText = (self: Gtk.GestureStylus, axis: Gdk.AxisUse): string => {
+        const [hasValue, value] = self.getAxis(axis);
+
+        return hasValue ? String(value) : "none";
+    };
+
+    const renderCanvas = async (name: string, gestures: ReactNode): Promise<Gtk.Widget> => {
+        await render(
+            <GtkDrawingArea
+                accessibleRole={Gtk.AccessibleRole.IMG}
+                accessibleLabel={name}
+                contentWidth={200}
+                contentHeight={200}
+                controllers={gestures}
+            />,
+        );
+
+        return screen.findByRole(Gtk.AccessibleRole.IMG, { name });
+    };
+
+    it("draws through each sample's point with the axes the tool reports there, and taps with one sample", async () => {
+        const samples: string[] = [];
+        const record =
+            (kind: string) =>
+            (x: number, y: number, self: Gtk.GestureStylus): void => {
+                const axes = [Gdk.AxisUse.PRESSURE, Gdk.AxisUse.XTILT, Gdk.AxisUse.YTILT].map((axis) =>
+                    axisText(self, axis),
+                );
+                samples.push(`${kind} ${String(x)},${String(y)} ${axes.join(" ")}`);
+            };
+        const canvas = await renderCanvas(
+            "Canvas",
+            <GtkGestureStylus onDown={record("down")} onMotion={record("motion")} onUp={record("up")} />,
+        );
+
+        await userEvent.stylus(canvas, [
+            { x: 10, y: 10, pressure: 0.2, xtilt: 0.1 },
+            { x: 35, y: 12, pressure: 0.5 },
+            { x: 60, y: 10, pressure: 0.9, xtilt: -0.3 },
+        ]);
+        await userEvent.stylus(canvas, [{ x: 20, y: 30, pressure: 0.4 }]);
+
+        expect(samples).toEqual([
+            "down 10,10 0.2 0.1 0",
+            "motion 35,12 0.5 0.1 0",
+            "motion 60,10 0.9 -0.3 0",
+            "up 60,10 0.9 -0.3 0",
+            "down 20,30 0.4 0 0",
+            "up 20,30 0.4 0 0",
+        ]);
+    });
+
+    it("draws with a pen, or the given tool, which has the axes the samples give and no backlog", async () => {
+        const tools: [Gdk.DeviceToolType | undefined, Gdk.AxisFlags | undefined][] = [];
+        const backlogs: boolean[] = [];
+        const canvas = await renderCanvas(
+            "Canvas",
+            <GtkGestureStylus
+                onDown={(_x, _y, self) => {
+                    const tool = self.getDeviceTool();
+                    tools.push([tool?.getToolType(), tool?.getAxes()]);
+                }}
+                onMotion={(_x, _y, self) => {
+                    backlogs.push(self.getBacklog()[0]);
+                }}
+            />,
+        );
+
+        await userEvent.stylus(canvas, [
+            { x: 10, y: 10, pressure: 0.5 },
+            { x: 20, y: 10, xtilt: 0.2 },
+        ]);
+        await userEvent.stylus(canvas, [{ x: 10, y: 10 }], { toolType: Gdk.DeviceToolType.ERASER });
+
+        expect(tools).toEqual([
+            [Gdk.DeviceToolType.PEN, Gdk.AxisFlags.PRESSURE | Gdk.AxisFlags.XTILT],
+            [Gdk.DeviceToolType.ERASER, 0],
+        ]);
+        expect(backlogs).toEqual([false]);
+    });
+
+    it("presses the widget's other gestures, and the stylus gesture keeps the stroke from its ancestors", async () => {
+        const log: string[] = [];
+        await render(
+            <GtkBox controllers={<GtkGestureClick onPressed={() => log.push("board pressed")} />}>
+                <GtkDrawingArea
+                    accessibleRole={Gtk.AccessibleRole.IMG}
+                    accessibleLabel="Canvas"
+                    contentWidth={200}
+                    contentHeight={200}
+                    controllers={[
+                        <GtkGestureStylus
+                            key="stylus"
+                            onDown={() => log.push("down")}
+                            onMotion={() => log.push("motion")}
+                            onUp={() => log.push("up")}
+                        />,
+                        <GtkGestureDrag
+                            key="drag"
+                            onDragBegin={() => log.push("drag-begin")}
+                            onDragUpdate={(dx) => log.push(`drag-update ${String(dx)}`)}
+                            onDragEnd={() => log.push("drag-end")}
+                        />,
+                    ]}
+                />
+            </GtkBox>,
+        );
+
+        await userEvent.stylus(await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" }), [
+            { x: 10, y: 10, pressure: 0.5 },
+            { x: 40, y: 10, pressure: 0.5 },
+        ]);
+
+        expect(log).toEqual(["drag-begin", "down", "drag-update 30", "motion", "drag-end", "up"]);
+    });
+
+    it("lets a mouse press the stylus gestures that are not for styluses only, with no tool and no axes", async () => {
+        const log: string[] = [];
+        const record =
+            (kind: string) =>
+            (x: number, y: number, self: Gtk.GestureStylus): void => {
+                const pressure = axisText(self, Gdk.AxisUse.PRESSURE);
+                const tool = self.getDeviceTool() === null ? "no tool" : "a tool";
+                const surface = [Gdk.AxisUse.X, Gdk.AxisUse.Y].map((axis) => axisText(self, axis)).join(",");
+                log.push(`${kind} ${String(x)},${String(y)} ${pressure} ${tool} at ${surface}`);
+            };
+        await render(
+            <GtkBox controllers={<GtkGestureClick onPressed={() => log.push("board pressed")} />}>
+                <GtkDrawingArea
+                    accessibleRole={Gtk.AccessibleRole.IMG}
+                    accessibleLabel="Any pointer"
+                    contentWidth={100}
+                    contentHeight={100}
+                    controllers={<GtkGestureStylus stylusOnly={false} onDown={record("down")} onUp={record("up")} />}
+                />
+                <GtkDrawingArea
+                    accessibleRole={Gtk.AccessibleRole.IMG}
+                    accessibleLabel="Pen only"
+                    contentWidth={100}
+                    contentHeight={100}
+                    controllers={<GtkGestureStylus onDown={record("pen down")} onUp={record("pen up")} />}
+                />
+            </GtkBox>,
+        );
+        const anyPointer = await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Any pointer" });
+        const native = anyPointer.getNative();
+
+        if (!(native instanceof Gtk.Widget)) {
+            throw new Error("The canvas is not in a window");
+        }
+
+        const [, origin] = anyPointer.computePoint(native, new Graphene.Point({ x: 50, y: 50 }));
+        const [offsetX, offsetY] = native.getSurfaceTransform();
+        const surface = `${String(origin.x + offsetX)},${String(origin.y + offsetY)}`;
+
+        await userEvent.pointer(anyPointer, "[MouseLeft>]");
+        await userEvent.pointer(anyPointer, "[/MouseLeft]");
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Pen only" }));
+
+        expect(log).toEqual([
+            `down 50,50 none no tool at ${surface}`,
+            `up 50,50 none no tool at ${surface}`,
+            "board pressed",
+        ]);
+    });
+
+    it("rejects a stroke with no sample, or on a widget with no stylus gesture", async () => {
+        const canvas = await renderCanvas("Canvas", <GtkGestureStylus onDown={() => undefined} />);
+        await expect(userEvent.stylus(canvas, [])).rejects.toThrow();
+        const plain = await renderCanvas("Plain", null);
+        await expect(userEvent.stylus(plain, [{ x: 10, y: 10 }])).rejects.toThrow();
     });
 });
 

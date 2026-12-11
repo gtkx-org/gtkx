@@ -179,7 +179,7 @@ await user.click(saveButton);
 
 ### Sliders and drag and drop
 
-Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
+Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider, and `stylus` draws a pen stroke whose samples carry pressure and tilt to a `GtkGestureStylus`. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
 
 Use `dragAndDrop(source, target)` to transfer a drag source's typed content to a `GtkDropTarget`. Use `drop(target, content)` when testing how a target handles a supplied value.
 
