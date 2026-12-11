@@ -805,6 +805,24 @@ const isUnownableStruct = (context: ModuleContext, resolved: Extract<EntityType,
     return !(isValueMarshalable(context, resolved.namespace.name, record) && size > 0);
 };
 
+/**
+ * Whether a record field that points to the type would store the address alone, with no reference or copy that keeps
+ * its target alive: a GObject or interface instance, or a plain struct whose layout holds pointers. GIR does not say
+ * whether a record owns what such a field points to, so no write can keep that target alive and release it correctly.
+ */
+const storesBareAddress = (context: ModuleContext, ref: TypeId): boolean => {
+    const type = underlyingType(context.library, ref);
+
+    if (isClassOrInterface(type)) {
+        return fundamentalAncestor(context, type) === undefined;
+    }
+
+    return (
+        type === undefined ||
+        (type.kind === "record" && isPlainStruct(type) && !isValueMarshalable(context, type.namespace.name, type.value))
+    );
+};
+
 const fundamentalRecordPath = (
     context: ModuleContext,
     resolved: Extract<EntityType, { kind: "record" }>,
@@ -1019,5 +1037,6 @@ export {
     renderCallbackType,
     recordExpression,
     renderSelfDescriptor,
+    storesBareAddress,
     withStringLengths,
 };

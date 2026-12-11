@@ -1,0 +1,51 @@
+import * as Pango from "@gtkx/gi/pango";
+import * as PangoCairo from "@gtkx/gi/pangocairo";
+import { expect, test } from "vitest";
+
+const context = PangoCairo.FontMap.getDefault().createContext();
+
+const firstItem = (): Pango.Item => {
+    const [item] = Pango.itemize(context, "Hello", 0, 5, Pango.AttrList.new(), null);
+    if (item === undefined) {
+        throw new Error("Pango itemized no text");
+    }
+
+    return item;
+};
+
+const firstLine = (layout: Pango.Layout): Pango.LayoutLine => {
+    const line = layout.getLine(0);
+    if (line === null) {
+        throw new Error("The layout has no lines");
+    }
+
+    return line;
+};
+
+test("a field that points to an object its record owns reads the object and cannot be assigned", () => {
+    const item = firstItem();
+    const font = item.analysis.font;
+
+    expect(font).toBeInstanceOf(Pango.Font);
+    expect(Reflect.set(item.analysis, "font", font)).toBe(false);
+    expect(item.analysis.font).toBe(font);
+});
+
+test("a field that points to an object its record borrows reads the object, then null once cleared", () => {
+    const layout = Pango.Layout.new(context);
+    layout.setText("Hello", -1);
+    const line = firstLine(layout);
+
+    expect(line.layout).toBe(layout);
+    expect(Reflect.set(line, "layout", layout)).toBe(false);
+    layout.setText("World", -1);
+    expect(line.layout).toBeNull();
+});
+
+test("a field that points to a struct holding pointers reads the struct and cannot be assigned", () => {
+    const attribute = Pango.attrWeightNew(Pango.Weight.BOLD);
+    const klass = attribute.klass;
+
+    expect(klass.type).toBe(Pango.AttrType.WEIGHT);
+    expect(Reflect.set(attribute, "klass", klass)).toBe(false);
+});

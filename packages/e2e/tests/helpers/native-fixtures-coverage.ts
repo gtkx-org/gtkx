@@ -37,10 +37,6 @@ const unavailable = {
     ],
     Regress: [
         {
-            reason: "Private owned pointer; overwriting it would corrupt the boxed destructor's ownership.",
-            members: ["TestBoxed.set:priv"],
-        },
-        {
             reason: "Native reference-count bookkeeping; arbitrary mutation invalidates object lifetime.",
             members: ["TestBoxedC.set:refcount"],
         },
