@@ -257,6 +257,8 @@ const TARGET_BINDINGS: Map<number, number> = new Map([
 const QUERY_BUFFER_REQUIREMENT: Requirement = { gl: 44 };
 
 const TARGET_REQUIREMENTS: Map<number, Requirement> = new Map([
+    [PIXEL_PACK_BUFFER, { gl: 21, gles: 30 }],
+    [PIXEL_UNPACK_BUFFER, { gl: 21, gles: 30 }],
     [TEXTURE_BUFFER, { gl: 31, gles: 32 }],
     [DRAW_INDIRECT_BUFFER, { gl: 40, gles: 31 }],
     [ATOMIC_COUNTER_BUFFER, { gl: 42, gles: 31 }],
