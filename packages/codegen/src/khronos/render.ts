@@ -2,7 +2,7 @@ import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GlDocContext } from "./doc-context.js";
 import type { CommandPlan, GlScalar, ReturnPlan } from "./plan.js";
 import type { GlSymbolProvenance } from "./select.js";
-import { tBind, tRef, tString, tUint8, tVoid } from "../analysis/descriptor.js";
+import { tBind, tFn, tRef, tString, tUint8, tVoid } from "../analysis/descriptor.js";
 import {
     type InArg,
     type OutArg,
@@ -41,6 +41,7 @@ type GenSingularShape = {
 };
 
 const GL_LIB_EXPRESSION = "LIB";
+const GL_LIBRARY = "libGL.so.1";
 const GEN_FAMILY = /^gl(Gen|Create)[A-Z][A-Za-z]*s$/;
 const DELETE_FAMILY = /^glDelete[A-Z][A-Za-z]*s$/;
 
@@ -57,6 +58,16 @@ const singularize = (plural: string): string =>
 
 const renderDescriptorList = (descriptors: string[]): string =>
     descriptors.length === 0 ? "[]" : `[${descriptors.join(", ")}]`;
+
+const glFn = (name: string, descriptors: string[], returnType: string): string =>
+    tFn(GL_LIBRARY, name, {
+        args: renderDescriptorList(descriptors.map((descriptor) => `{ type: ${descriptor} }`)),
+        returns: returnType,
+        isReturnSkipped: false,
+        isReturnUnpacked: false,
+        canThrow: false,
+        returnsCallbackOwner: false,
+    });
 
 const buildEmittedReturn = (
     plan: ReturnPlan,
@@ -161,24 +172,29 @@ const renderCommand = (
     const returned = buildEmittedReturn(plan.returnPlan, command.returnGroup, usedTypes);
     const signature = ins.map((arg) => `${arg.name}: ${arg.tsType}`).join(", ");
     const argNames = args.map((arg) => (arg.isOut ? arg.cellName : arg.name)).join(", ");
-    const descriptors = renderDescriptorList(args.map((arg) => arg.descriptor));
+    const descriptors = args.map((arg) => arg.descriptor);
     const tsReturn = returnTsType(returned, outs);
     const jsDoc = commandJsDoc({ plan, provenance, ins, outs, docs, throws: plan.checks.throws });
     const seeds = outs.map((out) => out.seed);
-    const bindExpression = glBind(command.name, descriptors, returned.descriptor);
     const isInline = plan.params.some((paramPlan) => paramPlan.kind === "string-out");
     const bindingName = isInline ? "__binding" : toCamelIdentifier(command.name);
 
     const body = indentBody([
         ...plan.checks.before,
         ...seeds,
-        ...(isInline ? [`const ${bindingName} = ${bindExpression};`] : []),
+        ...(isInline
+            ? [
+                  `const ${bindingName} = ${glBind(command.name, renderDescriptorList(descriptors), returned.descriptor)};`,
+              ]
+            : []),
         ...renderCall(`${bindingName}(${argNames})`, returned, outs, plan.checks.after),
     ]);
 
     return {
         exportName,
-        ...(!isInline && { binding: `const ${bindingName} = ${bindExpression};` }),
+        ...(!isInline && {
+            binding: `const ${bindingName} = ${glFn(command.name, descriptors, returned.descriptor)};`,
+        }),
         declaration: `${jsDoc}\nexport function ${exportName}(${signature}): ${tsReturn} {\n${body}\n}`,
         helpers: plan.checks.helpers,
     };
@@ -295,11 +311,9 @@ const deriveGenSingular = (
         "return __out.value;",
     ]);
 
-    const binding = glBind(plan.command.name, renderDescriptorList(descriptors), tVoid);
-
     return {
         exportName,
-        binding: `const ${bindingName} = ${binding};`,
+        binding: `const ${bindingName} = ${glFn(plan.command.name, descriptors, tVoid)};`,
         declaration: `${jsDoc}\nexport function ${exportName}(${signature}): ${outScalar.tsAlias} {\n${body}\n}`,
         helpers: plan.checks.helpers,
     };
@@ -377,4 +391,4 @@ const deriveDeleteSingular = (
     };
 };
 
-export { renderCommand, deriveGenSingular, deriveDeleteSingular, type RenderedCommand };
+export { GL_LIBRARY, renderCommand, deriveGenSingular, deriveDeleteSingular, type RenderedCommand };

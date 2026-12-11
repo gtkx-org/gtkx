@@ -9,7 +9,7 @@ OpenGL 4.6 core bindings generated from the Khronos registry. Each command and c
 - Numeric GL types are `number`, except `GLint64` and `GLuint64`, which are `bigint`. `GLboolean` is `boolean`.
 - Array parameters take typed-array views directly, with their byte length where the command takes a size, as in `gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, vertices, gl.STATIC_DRAW)`.
 - `shaderSource` takes `null` as its lengths to read each source to its end, as `NULL` does in C: `gl.shaderSource(shader, 1, [source], null)`. Explicit lengths count UTF-8 bytes, so `[source.length]`, which counts UTF-16 code units, truncates any source with a non-ASCII character, even one in a comment.
-- Generic state queries such as `getIntegerv` are not exported. Use the typed query for the object you are inspecting, such as `getShaderiv` or `getProgramiv`.
+- Context state and implementation limits are read with `getParameter` and `getIndexedParameter`, as in WebGL 2, instead of `getIntegerv` and the other generic queries, which are not exported. Object state is read with the query for its object, such as `getShaderiv` or `getProgramiv`.
 
 Your editor's completions list every exported binding. Object creation and deletion also have singular helpers: `gl.genBuffer()` returns one name, while `gl.genBuffers(count)` returns an array.
 
@@ -25,6 +25,6 @@ A command throws a `RangeError`, without calling OpenGL, when its arguments woul
 
 To check draws, the bindings keep track of the size of each buffer, the indices held by element array buffers and the state of each vertex array. Commands that draw or change that state need a current `GdkGLContext`, take only buffer and vertex array names created through these bindings, and throw when GTK or other code changed the bound vertex array or buffer behind them. As in WebGL 2, a buffer that has held indices cannot be bound as other data, or the reverse, and it takes no data from a view of a `SharedArrayBuffer`. Indirect draws are checked by reading their commands back from the buffer, which needs desktop OpenGL 4.2 or later. The transform feedback draws are not available: draw the captured vertices with `drawArrays`, taking the count from a `TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN` query.
 
-Buffers cannot be mapped: write and read their contents with `bufferSubData` and `getBufferSubData`. Read a texture image back with `getnTexImage`, `getTextureImage`, `getnCompressedTexImage` or `getCompressedTextureImage`, which take the destination's size. A query such as `getProgramiv` returns the first value of a property that has several.
+Buffers cannot be mapped: write and read their contents with `bufferSubData` and `getBufferSubData`, which also reads buffers in OpenGL ES 3.0 and later contexts. Read a texture image back with `getnTexImage`, `getTextureImage`, `getnCompressedTexImage` or `getCompressedTextureImage`, which take the destination's size. A query such as `getProgramiv` returns the first value of a property that has several.
 
-Apart from these checks, only the info-log readers below differ from C: they read the whole log and return it as a string.
+Apart from these checks, only the readers below differ from C: the info-log readers read the whole log and return it as a string, `getDebugMessageLog` empties the debug message log and returns its messages as objects, and `getParameter` and `getIndexedParameter` return a value whose type follows the name they read.

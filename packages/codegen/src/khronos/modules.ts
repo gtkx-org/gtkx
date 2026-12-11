@@ -1,11 +1,11 @@
-import { sortStrings, sortStringsBy } from "@gtkx/utils";
+import { sortStrings, sortStringsBy, sourceStringLiteral } from "@gtkx/utils";
 import type { GlDocContext } from "./doc-context.js";
 import type { GlEnum, GlType } from "./model.js";
-import type { RenderedCommand } from "./render.js";
 import type { GlSymbolProvenance } from "./select.js";
 import { ModuleBuilder } from "../writer/module.js";
 import { asSentence, backtick, backtickList, provenanceLines } from "./notes.js";
 import { GL_SCALARS } from "./plan.js";
+import { GL_LIBRARY, type RenderedCommand } from "./render.js";
 
 type EnumRow = {
     token: GlEnum;
@@ -15,7 +15,8 @@ type EnumRow = {
 };
 
 const LIB_CONSTANT =
-    "/** The shared library the generated OpenGL bindings are loaded from. */\n" + 'export const LIB = "libGL.so.1";';
+    "/** The shared library the generated OpenGL bindings are loaded from. */\n" +
+    `export const LIB = ${sourceStringLiteral(GL_LIBRARY)};`;
 
 const CHECKS_MODULE = "../checks.js";
 

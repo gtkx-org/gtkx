@@ -9,6 +9,7 @@
             "inputs": [
                 "{projectRoot}/scripts/**/*",
                 "{projectRoot}/src/overrides.ts",
+                "{projectRoot}/src/parameters.ts",
                 "{projectRoot}/src/checks.ts",
                 "{projectRoot}/src/state.ts",
                 "^production",

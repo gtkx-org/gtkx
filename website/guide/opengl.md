@@ -107,6 +107,36 @@ export const PulsingArea = () => {
 };
 ```
 
+## Read state and results back
+
+`gl.getParameter` reads context state and implementation limits, as WebGL 2 does, and its result's type follows the name: a number, a boolean, a `bigint` for a 64-bit limit, a string or a typed array. Object bindings are object names, 0 when nothing is bound. Use it to clamp an offscreen render to the device's limit and to return to the area's framebuffer afterwards:
+
+```ts
+const renderOffscreen = (width: number, height: number) => {
+    const size = Math.min(width, height, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const framebuffer = gl.genFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    // … attach a size × size target, draw and read the pixels …
+    gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+    gl.deleteFramebuffer(framebuffer);
+};
+```
+
+`gl.getIndexedParameter` reads one element of indexed state, such as the buffer bound to a uniform buffer binding point. Both throw a `RangeError` for a name they do not read; `ParameterValues` and `IndexedParameterValues` in the [GTKX GL reference](/reference/@gtkx/gl/) list the names they read.
+
+`gl.getBufferSubData` copies a buffer's contents into a typed array on desktop OpenGL and on OpenGL ES, the API a `GtkGLArea` uses by default, so results a shader writes to a buffer, such as a compute shader's storage buffer, can come back to JavaScript.
+
+To find out why a call failed, enable `DEBUG_OUTPUT` and read the messages the driver logged with `gl.getDebugMessageLog()`, which empties the log and returns each message with its source, type, identifier and severity:
+
+```ts
+gl.enable(gl.DEBUG_OUTPUT);
+gl.uniform3f(0, 1, 2, 3);
+for (const { message } of gl.getDebugMessageLog()) {
+    console.warn(message);
+}
+```
+
 ## Show an error
 
 Pass a `GLib.Error` to `area.setError()` to display an error inside the widget, and pass `null` to clear it after recovery. Context initialization failures are available through `area.getError()`. See [Error Handling](/guide/error-handling) for errors raised by binding calls.
