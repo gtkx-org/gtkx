@@ -23,6 +23,7 @@ import {
     getHandle,
     getInstanceType,
     getInterfaceProperties,
+    getOrCreateWrapper,
     instanceClassName,
     type InterfaceProperty,
 } from "./registry.js";
@@ -93,6 +94,14 @@ type PropertyDispatch = {
     memberAccessors: Set<string>;
     elementProperties: Record<string, ElementPropertyEntry>;
 };
+
+/** A registered class's `get_property` or `set_property`, given the arguments GObject passes it. */
+type PropertyVfunc = (
+    instance: ExternalObject<Handle>,
+    propertyId: number,
+    value: ExternalObject<Handle>,
+    pspec: ExternalObject<Handle>,
+) => void;
 
 type PropertyDispatchSource = {
     klass: AnyClass;
@@ -778,8 +787,7 @@ function storageFor(propertyName: string): symbol {
     return created;
 }
 
-function interfaceAccessorFor(dispatch: PropertyDispatch, pspec: PropertySpec): InterfaceAccessor {
-    const handle = getHandle(pspec);
+function interfaceAccessorFor(dispatch: PropertyDispatch, handle: ExternalObject<Handle>): InterfaceAccessor {
     const propertyName = paramSpecName(handle) as string;
     const delegate = dispatch.delegates.get(propertyName);
 
@@ -806,7 +814,11 @@ function interfaceAccessorFor(dispatch: PropertyDispatch, pspec: PropertySpec): 
     return accessor;
 }
 
-function resolveAccessor(dispatch: PropertyDispatch, propertyId: number, pspec: PropertySpec): PropertyAccessor {
+function resolveAccessor(
+    dispatch: PropertyDispatch,
+    propertyId: number,
+    pspec: ExternalObject<Handle>,
+): PropertyAccessor {
     const accessor = dispatch.accessors[propertyId - FIRST_PROPERTY_ID];
 
     if (accessor !== undefined) {
@@ -950,19 +962,19 @@ function writeCurrent(instance: object, accessor: PropertyAccessor, value: unkno
     (instance as Record<string, unknown>)[member] = value;
 }
 
-function makeGetProperty(dispatch: PropertyDispatch) {
-    return function getProperty(this: object, propertyId: number, value: object, pspec: PropertySpec): void {
+function makeGetProperty(dispatch: PropertyDispatch): PropertyVfunc {
+    return (instance, propertyId, value, pspec) => {
+        const wrapper = getOrCreateWrapper(instance);
         const accessor = resolveAccessor(dispatch, propertyId, pspec);
-        const current = readCurrent(this, accessor);
-        assertValueServes(this, accessor, current);
-        writeHeld(accessor, getHandle(value), current);
+        const current = readCurrent(wrapper, accessor);
+        assertValueServes(wrapper, accessor, current);
+        writeHeld(accessor, value, current);
     };
 }
 
-function makeSetProperty(dispatch: PropertyDispatch) {
-    return function setProperty(this: object, propertyId: number, value: object, pspec: PropertySpec): void {
-        const accessor = resolveAccessor(dispatch, propertyId, pspec);
-        writeCurrent(this, accessor, fromValue(getHandle(value)));
+function makeSetProperty(dispatch: PropertyDispatch): PropertyVfunc {
+    return (instance, propertyId, value, pspec) => {
+        writeCurrent(getOrCreateWrapper(instance), resolveAccessor(dispatch, propertyId, pspec), fromValue(value));
     };
 }
 
@@ -1192,4 +1204,5 @@ export {
     type ConstructProperty,
     type PropertyDispatch,
     type PropertySpec,
+    type PropertyVfunc,
 };

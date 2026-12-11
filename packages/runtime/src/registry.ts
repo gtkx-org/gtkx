@@ -921,6 +921,7 @@ export {
     getVfuncRegistry,
     getInterfaceMixin,
     getInterfaceProperties,
+    getOrCreateWrapper,
     getInterfaceVfuncRegistry,
     instanceClassName,
     isCallScopedWrapper,
