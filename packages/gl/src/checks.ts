@@ -284,7 +284,25 @@ const packStore = (api: ContextApi): PixelStore => {
     };
 };
 
-const isPixelBufferBound = (api: ContextApi, binding: number): boolean => api !== "gles2" && readInteger(binding) !== 0;
+const PACK_REFUSAL = "Reads into a typed array need no buffer bound to PIXEL_PACK_BUFFER";
+const UNPACK_REFUSAL = "Uploads from a typed array need no buffer bound to PIXEL_UNPACK_BUFFER";
+
+const isPixelBufferBound = (
+    api: ContextApi,
+    binding: number,
+    view: ArrayBufferView | null,
+    refusal: string,
+): boolean => {
+    if (api === "gles2" || readInteger(binding) === 0) {
+        return false;
+    }
+
+    if (view !== null) {
+        throw new RangeError(refusal);
+    }
+
+    return true;
+};
 
 const ownElements = <E, V extends ArrayLike<E>>(values: E[] | V): E[] | V =>
     isTypedArray(values) && !isSharedView(values) ? values : Array.from<E>(values);
@@ -329,6 +347,7 @@ const requireStringLengths = (
 };
 
 const unpackedImageBytes = (
+    view: ArrayBufferView | null,
     dimensions: number,
     format: number,
     type: number,
@@ -339,31 +358,37 @@ const unpackedImageBytes = (
     const api = contextApi();
     const size = { width, height, depth };
 
-    if (isEmpty(size) || isPixelBufferBound(api, PIXEL_UNPACK_BUFFER_BINDING)) {
+    if (isPixelBufferBound(api, PIXEL_UNPACK_BUFFER_BINDING, view, UNPACK_REFUSAL) || isEmpty(size)) {
         return 0;
     }
 
     return imageBytes(unpackStore(api, dimensions), pixelBytes(format, type), size);
 };
 
-const packedImageBytes = (format: number, type: number, width: number, height: number): number => {
+const packedImageBytes = (
+    view: ArrayBufferView | null,
+    format: number,
+    type: number,
+    width: number,
+    height: number,
+): number => {
     const api = contextApi();
     const size = { width, height, depth: 1 };
 
-    if (isEmpty(size) || isPixelBufferBound(api, PIXEL_PACK_BUFFER_BINDING)) {
+    if (isPixelBufferBound(api, PIXEL_PACK_BUFFER_BINDING, view, PACK_REFUSAL) || isEmpty(size)) {
         return 0;
     }
 
     return imageBytes(packStore(api), pixelBytes(format, type), size);
 };
 
-const packedBytes = (count: number): number =>
-    isPixelBufferBound(contextApi(), PIXEL_PACK_BUFFER_BINDING) ? 0 : count;
+const packedBytes = (view: ArrayBufferView | null, count: number): number =>
+    isPixelBufferBound(contextApi(), PIXEL_PACK_BUFFER_BINDING, view, PACK_REFUSAL) ? 0 : count;
 
-const compressedBytes = (imageSize: number): number => {
+const compressedBytes = (view: ArrayBufferView | null, imageSize: number): number => {
     const api = contextApi();
 
-    if (isPixelBufferBound(api, PIXEL_UNPACK_BUFFER_BINDING)) {
+    if (isPixelBufferBound(api, PIXEL_UNPACK_BUFFER_BINDING, view, UNPACK_REFUSAL)) {
         return 0;
     }
 

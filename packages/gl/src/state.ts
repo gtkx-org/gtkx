@@ -254,13 +254,15 @@ const TARGET_BINDINGS: Map<number, number> = new Map([
     [PARAMETER_BUFFER, PARAMETER_BUFFER_BINDING],
 ]);
 
+const QUERY_BUFFER_REQUIREMENT: Requirement = { gl: 44 };
+
 const TARGET_REQUIREMENTS: Map<number, Requirement> = new Map([
     [TEXTURE_BUFFER, { gl: 31, gles: 32 }],
     [DRAW_INDIRECT_BUFFER, { gl: 40, gles: 31 }],
     [ATOMIC_COUNTER_BUFFER, { gl: 42, gles: 31 }],
     [DISPATCH_INDIRECT_BUFFER, { gl: 43, gles: 31 }],
     [SHADER_STORAGE_BUFFER, { gl: 43, gles: 31 }],
-    [QUERY_BUFFER, { gl: 44 }],
+    [QUERY_BUFFER, QUERY_BUFFER_REQUIREMENT],
     [PARAMETER_BUFFER, { gl: 46 }],
 ]);
 
@@ -474,6 +476,14 @@ const currentState = (): ContextState => {
     const id = objectId(context, contexts);
 
     return contexts.get(id) ?? createState(context, id);
+};
+
+const requireNoQueryBuffer = (): void => {
+    requireCurrentContext("Reading query results");
+
+    if (supports(currentState(), QUERY_BUFFER_REQUIREMENT) && readBinding(QUERY_BUFFER_BINDING) !== 0) {
+        refuse("Query results read into JavaScript need no buffer bound to QUERY_BUFFER");
+    }
 };
 
 const requireSupport = (state: ContextState, requirement: Requirement, command: string): void => {
@@ -1948,6 +1958,7 @@ export {
     requireIndexedIndirectDraw,
     requireMultiArraysDraw,
     requireMultiIndexedDraw,
+    requireNoQueryBuffer,
     requireRangeIndexedDraw,
     trackBindBuffer,
     trackBindBufferIndexed,

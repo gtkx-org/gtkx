@@ -151,6 +151,8 @@ const NAMED_ARRAY_THROWS = [
     "When an index, size, type, stride, offset or binding is outside what the context accepts.",
 ];
 
+const QUERY_RESULT_THROWS = [NEEDS_CONTEXT, "When a buffer is bound to `QUERY_BUFFER`."];
+
 const tracked = (
     helper: string,
     args: string,
@@ -257,6 +259,10 @@ const TRACKED_COMMANDS: Map<string, GlTrackedCommand> = new Map([
             ],
         ),
     ],
+    ["glGetQueryObjectiv", tracked("requireNoQueryBuffer", "", "none", QUERY_RESULT_THROWS)],
+    ["glGetQueryObjectuiv", tracked("requireNoQueryBuffer", "", "none", QUERY_RESULT_THROWS)],
+    ["glGetQueryObjecti64v", tracked("requireNoQueryBuffer", "", "none", QUERY_RESULT_THROWS)],
+    ["glGetQueryObjectui64v", tracked("requireNoQueryBuffer", "", "none", QUERY_RESULT_THROWS)],
     ["glGenBuffers", tracked("trackGenBuffers", "", "result", [NEEDS_CONTEXT])],
     ["glCreateBuffers", tracked("trackCreateBuffers", "", "result", [NEEDS_CONTEXT])],
     ["glDeleteBuffers", tracked("trackDeleteBuffers", "n, buffers", "call", [NEEDS_CONTEXT])],

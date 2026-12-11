@@ -48,6 +48,11 @@ const IMAGE_DIMENSIONS = ["width", "height", "depth"];
 const UNSIZED_PIXELS = ", or when the bindings cannot size its format and type";
 const COMPRESSED_BLOCK_STORE = ", or while the `UNPACK_COMPRESSED_BLOCK_*` state is not 0";
 const NO_CHECKS: ParamChecks = { statements: [], throws: [] };
+const TRANSFER_BINDINGS: Record<GlPixelTransfer, string> = {
+    pack: "PIXEL_PACK_BUFFER",
+    unpack: "PIXEL_UNPACK_BUFFER",
+    "compressed-unpack": "PIXEL_UNPACK_BUFFER",
+};
 const ARRAY_KINDS: Set<ParamPlan["kind"]> = new Set(["array-in", "byte-offset-array", "string-array-in"]);
 
 const paramKey = (command: GlCommand, param: GlParam): string => `${command.name}:${param.name}`;
@@ -83,7 +88,7 @@ const plainLength = (command: GlCommand, len: string): string | undefined => {
     return paramNamed(command, len) === undefined ? undefined : toCamelIdentifier(len);
 };
 
-const imageExpression = (args: string[], transfer: GlPixelTransfer | undefined): string | undefined => {
+const imageExpression = (view: string, args: string[], transfer: GlPixelTransfer | undefined): string | undefined => {
     const [format, type, ...dimensions] = args;
 
     if (format !== "format" || type !== "type" || dimensions.some((name, index) => name !== IMAGE_DIMENSIONS[index])) {
@@ -97,25 +102,27 @@ const imageExpression = (args: string[], transfer: GlPixelTransfer | undefined):
     if (transfer === "unpack") {
         const [width, height = "1", depth = "1"] = dimensions;
 
-        return `unpackedImageBytes(${String(dimensions.length)}, format, type, ${width}, ${height}, ${depth})`;
+        return `unpackedImageBytes(${view}, ${String(dimensions.length)}, format, type, ${width}, ${height}, ${depth})`;
     }
 
-    return transfer === "pack" && dimensions.length === 2 ? "packedImageBytes(format, type, width, height)" : undefined;
+    return transfer === "pack" && dimensions.length === 2
+        ? `packedImageBytes(${view}, format, type, width, height)`
+        : undefined;
 };
 
-const imageLength = (args: string[], transfer: GlPixelTransfer | undefined): BufferLength | undefined => {
-    const expression = imageExpression(args, transfer);
+const imageLength = (view: string, args: string[], transfer: GlPixelTransfer | undefined): BufferLength | undefined => {
+    const expression = imageExpression(view, args, transfer);
 
     return expression === undefined ? undefined : { expression, limit: UNSIZED_PIXELS };
 };
 
-const transferLength = (length: string, transfer: GlPixelTransfer | undefined): BufferLength => {
+const transferLength = (view: string, length: string, transfer: GlPixelTransfer | undefined): BufferLength => {
     switch (transfer) {
         case "pack": {
-            return { expression: `packedBytes(${length})`, limit: "" };
+            return { expression: `packedBytes(${view}, ${length})`, limit: "" };
         }
         case "compressed-unpack": {
-            return { expression: `compressedBytes(${length})`, limit: COMPRESSED_BLOCK_STORE };
+            return { expression: `compressedBytes(${view}, ${length})`, limit: COMPRESSED_BLOCK_STORE };
         }
         case "unpack":
         case undefined: {
@@ -124,8 +131,12 @@ const transferLength = (length: string, transfer: GlPixelTransfer | undefined): 
     }
 };
 
-const bufferLength = (context: CheckContext, param: GlParam): BufferLength | undefined => {
-    const transfer = context.policy.pixelTransferParams.get(paramKey(context.command, param));
+const bufferLength = (
+    context: CheckContext,
+    param: GlParam,
+    transfer: GlPixelTransfer | undefined,
+): BufferLength | undefined => {
+    const view = toCamelIdentifier(param.name);
     const len = param.len;
 
     if (len === undefined) {
@@ -135,16 +146,17 @@ const bufferLength = (context: CheckContext, param: GlParam): BufferLength | und
     const args = compsizeArgs(len);
 
     if (args !== undefined) {
-        return imageLength(args, transfer);
+        return imageLength(view, args, transfer);
     }
 
     const length = plainLength(context.command, len);
 
-    return length === undefined ? undefined : transferLength(length, transfer);
+    return length === undefined ? undefined : transferLength(view, length, transfer);
 };
 
 const bufferChecks = (context: CheckContext, param: GlParam): ParamChecks | undefined => {
-    const length = bufferLength(context, param);
+    const transfer = context.policy.pixelTransferParams.get(paramKey(context.command, param));
+    const length = bufferLength(context, param, transfer);
 
     if (length === undefined) {
         return undefined;
@@ -157,7 +169,12 @@ const bufferChecks = (context: CheckContext, param: GlParam): ParamChecks | unde
 
     return {
         statements: [statement],
-        throws: [`When \`${name}\` is shorter than the data the call transfers${length.limit}.`],
+        throws: [
+            `When \`${name}\` is shorter than the data the call transfers${length.limit}.`,
+            ...(transfer === undefined
+                ? []
+                : [`When \`${name}\` is a typed array while a buffer is bound to \`${TRANSFER_BINDINGS[transfer]}\`.`]),
+        ],
     };
 };
 
