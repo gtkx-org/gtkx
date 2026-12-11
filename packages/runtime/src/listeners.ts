@@ -1,21 +1,35 @@
+import { isError } from "./callback-error.js";
 import {
     connectSignalByName,
     disconnectSignal,
     findSignalListener,
     type SignalHandler,
     type SignalHandlerFor,
+    type SignalHandlerId,
     type SignalName,
     trackSignalListener,
 } from "./signal.js";
 
 /** The arguments a handler of signal `K` on `T` receives, as a tuple. */
 type SignalArguments<T, K extends string> =
-    SignalHandlerFor<T, K> extends (...args: infer TArgs) => unknown ? TArgs : never;
+    SignalHandlerFor<T, K> extends (...args: infer TArgs extends unknown[]) => unknown ? TArgs : never;
 
-/** Options for {@link once}. */
-type OnceOptions = {
-    /** Stops waiting when it aborts: the promise rejects with its `reason` and the handler is disconnected. */
+/** Options for {@link once} waiting for signal `K` on `T`. */
+type OnceOptions<T, K extends string> = {
+    /** Stops waiting when it aborts: the promise rejects with its `reason` and the handlers are disconnected. */
     signal?: AbortSignal | undefined;
+    /**
+     * Called with each emission's arguments: the promise resolves with the first emission it returns `true` for, and
+     * rejects with what it throws. It runs inside the handler, so it sees every emission, including several in one turn
+     * that a loop awaiting `once` again would miss.
+     */
+    filter?: ((...args: SignalArguments<T, K>) => boolean) | undefined;
+    /**
+     * Another signal of the object, such as `load-failed` beside `load-changed`. When it is emitted first, the promise
+     * rejects with the first `GLib.Error` among its arguments, or with an `Error` whose `cause` holds its arguments when
+     * none is one.
+     */
+    rejectOn?: SignalName<T> | undefined;
 };
 
 /**
@@ -55,12 +69,39 @@ function onceSignal(instance: object, signal: string, handler: SignalHandler, is
 }
 
 /**
+ * The handler {@link once} connects to the awaited signal: it accepts the first emission `filter` passes and fails with
+ * what `filter` throws. Made outside `once`, it keeps a filter that holds the instance out of the abort listener's reach.
+ */
+const acceptingHandler =
+    <TArgs extends unknown[]>(
+        filter: ((...args: TArgs) => boolean) | undefined,
+        accept: (args: TArgs) => void,
+        fail: (error: unknown) => void,
+    ) =>
+    (...args: unknown[]): void => {
+        const emission = args as TArgs;
+
+        try {
+            if (filter === undefined || filter(...emission)) {
+                accept(emission);
+            }
+        } catch (error) {
+            fail(error);
+        }
+    };
+
+/**
  * Waits for the next emission of a signal, as Node's `events.once` waits for the next event. The promise resolves with
- * the arguments a handler of the signal receives, as a tuple, and its handler disconnects itself before it resolves. A
- * detailed name such as `notify::title` waits for that detail only.
+ * the arguments a handler of the signal receives, as a tuple, and the handlers `once` connected disconnect before it
+ * settles. A detailed name such as `notify::title` waits for that detail only, and a `filter` for the first emission it
+ * accepts.
  *
- * The handler returns nothing, so for a signal whose handlers return a value it answers as any handler returning
- * `undefined` does, such as `false` for a boolean. Answer such a signal with a handler connected through `connect`.
+ * Node's `events.once` also rejects when the emitter emits `error`. GObject has no such convention, so name the signal
+ * that reports failure in `rejectOn`.
+ *
+ * The handlers return nothing, so for a signal whose handlers return a value they answer as any handler returning
+ * `undefined` does, such as `false` for a boolean. Answer such a signal with a handler connected through `connect` after
+ * calling `once`, because a handler that ends the emission keeps the handlers connected after it from running.
  *
  * A pending promise keeps neither the object nor the process alive: when the object is finalized first, the promise
  * never settles and is collected with it, and a helper process must hold itself open with {@link keepAlive} while it
@@ -68,41 +109,58 @@ function onceSignal(instance: object, signal: string, handler: SignalHandler, is
  *
  * @param instance The object emitting the signal.
  * @param name The signal name, optionally with a `::detail` suffix.
- * @param options The `AbortSignal` that stops waiting.
- * @returns A promise of the emission's arguments. It rejects with the `AbortSignal`'s `reason` when that aborts, at once
- * when it already has, and with a `TypeError` when the object has no such signal.
+ * @param options The `AbortSignal` that stops waiting, the filter, and the signal that rejects.
+ * @returns A promise of the accepted emission's arguments. It rejects as `rejectOn` describes, with what `filter`
+ * throws, with the `AbortSignal`'s `reason` when that aborts or already has, and with a `TypeError` when the object has
+ * no such signal.
  */
 function once<T extends object, K extends SignalName<NoInfer<T>>>(
     instance: T,
     name: K,
-    options: OnceOptions = {},
+    options: OnceOptions<NoInfer<T>, K> = {},
 ): Promise<SignalArguments<NoInfer<T>, K>> {
-    const { signal } = options;
+    const { signal, filter, rejectOn } = options;
     const { promise, resolve, reject } = Promise.withResolvers<SignalArguments<NoInfer<T>, K>>();
     const receiver = new WeakRef(instance);
-    let handlerId = 0n;
-    const disconnect = (): void => {
+    const handlerIds: SignalHandlerId[] = [];
+    const settle = (): void => {
         const emitter = receiver.deref();
 
         if (emitter !== undefined) {
-            disconnectSignal(emitter, handlerId);
+            for (const handlerId of handlerIds) {
+                disconnectSignal(emitter, handlerId);
+            }
         }
+
+        signal?.removeEventListener("abort", abort);
+    };
+    const fail = (error: unknown): void => {
+        settle();
+        reject(error);
     };
     const abort = (): void => {
-        disconnect();
-        reject(signal?.reason);
+        fail(signal?.reason);
+    };
+    const accept = (emission: SignalArguments<NoInfer<T>, K>): void => {
+        settle();
+        resolve(emission);
     };
 
     try {
         signal?.throwIfAborted();
-        handlerId = connectSignalByName(instance, name, (...args: unknown[]) => {
-            disconnect();
-            signal?.removeEventListener("abort", abort);
-            resolve(args as SignalArguments<NoInfer<T>, K>);
-        });
+        handlerIds.push(connectSignalByName(instance, name, acceptingHandler(filter, accept, fail)));
+
+        if (rejectOn !== undefined) {
+            handlerIds.push(
+                connectSignalByName(instance, rejectOn, (...args: unknown[]) => {
+                    fail(args.find(isError) ?? new Error(`${rejectOn} was emitted first`, { cause: args }));
+                }),
+            );
+        }
+
         signal?.addEventListener("abort", abort, { once: true });
     } catch (error) {
-        reject(error);
+        fail(error);
     }
 
     return promise;

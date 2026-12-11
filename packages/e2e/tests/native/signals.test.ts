@@ -1,14 +1,23 @@
-import type * as GLib from "@gtkx/gi/glib";
+import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 
 import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { disconnectSignal, getInstanceType, offSignal, once, registerClass, withSignals } from "@gtkx/runtime";
+import {
+    disconnectSignal,
+    getInstanceType,
+    offSignal,
+    once,
+    type OnceOptions,
+    registerClass,
+    withSignals,
+} from "@gtkx/runtime";
 import { connectSignal, findNativeSignalHandler, getHandle, t } from "@gtkx/runtime/internal";
 
 import { getEventListeners } from "node:events";
-import { expect, expectTypeOf, test } from "vitest";
+import { assert, expect, expectTypeOf, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
 const suffix = String(process.pid);
@@ -773,4 +782,124 @@ test("a pending once keeps neither its object nor itself alive", async () => {
     ).toBe(true);
     controller.abort();
     await expect(references.signalled).rejects.toBe(controller.signal.reason);
+});
+
+test("once with a filter resolves with the first emission it accepts, even one in the same turn", async () => {
+    const menu = new Gio.Menu();
+    const appended = once(menu, "items-changed", { filter: (position) => position === 1 });
+    expectTypeOf<Parameters<NonNullable<OnceOptions<Gio.Menu, "items-changed">["filter"]>>>().toEqualTypeOf<
+        [number, number, number]
+    >();
+
+    menu.append("a", null);
+    menu.append("b", null);
+
+    await expect(appended).resolves.toEqual([1, 0, 1]);
+    expect(connectedHandler(menu, "items-changed", Gio.MenuModel)).toBe(0n);
+});
+
+test("once rejects with what its filter throws and disconnects", async () => {
+    const obj = new Regress.TestObj({});
+    const failure = new Error("filter");
+    const waiting = once(obj, "test", {
+        filter: () => {
+            throw failure;
+        },
+    });
+
+    obj.emit("test");
+
+    await expect(waiting).rejects.toBe(failure);
+    expect(connectedHandler(obj, "test", Regress.TestObj)).toBe(0n);
+});
+
+test("once rejects with the GLib.Error its rejectOn signal carries and disconnects both handlers", async () => {
+    const obj = new Regress.TestObj({});
+    const waiting = once(obj, "test", { rejectOn: "sig-with-gerror" });
+    expect(connectedHandler(obj, "sig-with-gerror", Regress.TestObj)).not.toBe(0n);
+
+    obj.emitSigWithError();
+
+    await expect(waiting).rejects.toBeInstanceOf(GLib.Error);
+    expect(connectedHandler(obj, "test", Regress.TestObj)).toBe(0n);
+    expect(connectedHandler(obj, "sig-with-gerror", Regress.TestObj)).toBe(0n);
+});
+
+test("once rejects with an Error holding the arguments when its rejectOn signal carries no GLib.Error", async () => {
+    const obj = new Regress.TestObj({});
+    const waiting = once(obj, "test", { rejectOn: "sig-with-gerror" });
+
+    obj.emitSigWithNullError();
+
+    const error: unknown = await waiting.catch((reason: unknown) => reason);
+    assert(error instanceof Error);
+    expect(error).not.toBeInstanceOf(GLib.Error);
+    expect(error.cause).toEqual([null]);
+});
+
+test("once disconnects its rejectOn handler when the awaited signal comes first", async () => {
+    const obj = new Regress.TestObj({});
+    const waiting = once(obj, "test", { rejectOn: "first" });
+    expect(connectedHandler(obj, "first", Regress.TestObj)).not.toBe(0n);
+
+    obj.emit("test");
+    obj.emit("first");
+
+    await expect(waiting).resolves.toEqual([]);
+    expect(connectedHandler(obj, "first", Regress.TestObj)).toBe(0n);
+});
+
+test("once takes a detailed rejectOn name and only the signal names the object declares", async () => {
+    const obj = new Regress.TestObj({});
+    const waiting = once(obj, "test", { rejectOn: "notify::int" });
+    expectTypeOf<"notify::int">().toExtend<NonNullable<OnceOptions<Regress.TestObj, "test">["rejectOn"]>>();
+    expectTypeOf<"no-such-signal">().not.toExtend<NonNullable<OnceOptions<Regress.TestObj, "test">["rejectOn"]>>();
+
+    obj.string = "abc";
+    obj.int = 3;
+
+    const error: unknown = await waiting.catch((reason: unknown) => reason);
+    assert(error instanceof Error);
+    expect(error.cause).toEqual([expect.any(GObject.ParamSpec)]);
+});
+
+test("aborting a once disconnects both its handlers", async () => {
+    const obj = new Regress.TestObj({});
+    const controller = new AbortController();
+    const waiting = once(obj, "test", { signal: controller.signal, rejectOn: "first" });
+    expect(connectedHandler(obj, "first", Regress.TestObj)).not.toBe(0n);
+
+    controller.abort();
+
+    await expect(waiting).rejects.toBe(controller.signal.reason);
+    expect(connectedHandler(obj, "test", Regress.TestObj)).toBe(0n);
+    expect(connectedHandler(obj, "first", Regress.TestObj)).toBe(0n);
+});
+
+test("once rejects for a rejectOn signal the object does not have without staying connected", async () => {
+    const obj = new Regress.TestObj({});
+    const waiting = once(obj, "test", { rejectOn: GObject.undeclared("no-such-signal") });
+    expect(connectedHandler(obj, "test", Regress.TestObj)).toBe(0n);
+
+    await expect(waiting).rejects.toThrow(TypeError);
+});
+
+test("a pending once with a filter and rejectOn keeps neither its object nor itself alive", async () => {
+    const controller = new AbortController();
+    const references = (() => {
+        const obj = new Regress.TestObj({});
+
+        return {
+            object: new WeakRef(obj),
+            waiting: once(obj, "test", {
+                signal: controller.signal,
+                filter: () => obj.int === 3,
+                rejectOn: "sig-with-gerror",
+            }),
+        };
+    })();
+
+    expect(await didSettle(() => references.object.deref() === undefined)).toBe(true);
+    controller.abort();
+    await expect(references.waiting).rejects.toBe(controller.signal.reason);
 });
