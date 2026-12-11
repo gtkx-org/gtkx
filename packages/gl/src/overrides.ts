@@ -161,6 +161,15 @@ function getDebugMessageLog(): DebugMessage[] {
 }
 
 export {
+    getIndexedParameter,
+    getParameter,
+    type IndexedParameterValue,
+    type IndexedParameterValues,
+    type ParameterValue,
+    type ParameterValues,
+} from "./parameters.js";
+
+export {
     getShaderInfoLog,
     getProgramInfoLog,
     getProgramPipelineInfoLog,

@@ -9,7 +9,7 @@ OpenGL 4.6 core bindings generated from the Khronos registry. Each command and c
 - Numeric GL types are `number`, except `GLint64` and `GLuint64`, which are `bigint`. `GLboolean` is `boolean`.
 - Array parameters take typed-array views directly, with their byte length where the command takes a size, as in `gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, vertices, gl.STATIC_DRAW)`.
 - `shaderSource` takes `null` as its lengths to read each source to its end, as `NULL` does in C: `gl.shaderSource(shader, 1, [source], null)`. Explicit lengths count UTF-8 bytes, so `[source.length]`, which counts UTF-16 code units, truncates any source with a non-ASCII character, even one in a comment.
-- Generic state queries such as `getIntegerv` are not exported. Use the typed query for the object you are inspecting, such as `getShaderiv` or `getProgramiv`.
+- Context state and implementation limits are read with `getParameter` and `getIndexedParameter`, as in WebGL 2, instead of `getIntegerv` and the other generic queries, which are not exported. Object state is read with the query for its object, such as `getShaderiv` or `getProgramiv`.
 
 Your editor's completions list every exported binding. Object creation and deletion also have singular helpers: `gl.genBuffer()` returns one name, while `gl.genBuffers(count)` returns an array.
 
@@ -27,4 +27,4 @@ To check draws, the bindings keep track of the size of each buffer, the indices 
 
 Buffers cannot be mapped: write and read their contents with `bufferSubData` and `getBufferSubData`, which also reads buffers in OpenGL ES 3.0 and later contexts. Read a texture image back with `getnTexImage`, `getTextureImage`, `getnCompressedTexImage` or `getCompressedTextureImage`, which take the destination's size. A query such as `getProgramiv` returns the first value of a property that has several.
 
-Apart from these checks, only the log readers below differ from C: the info-log readers read the whole log and return it as a string, and `getDebugMessageLog` empties the debug message log and returns its messages as objects.
+Apart from these checks, only the readers below differ from C: the info-log readers read the whole log and return it as a string, `getDebugMessageLog` empties the debug message log and returns its messages as objects, and `getParameter` and `getIndexedParameter` return a value whose type follows the name they read.
