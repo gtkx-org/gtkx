@@ -6,9 +6,11 @@ import type { Collection, MatchedRows } from "./collection.js";
 import { idsAt, isIdle, rowsFor } from "./collection.js";
 import { hasSameIds, useControlledSync, useHeldIds } from "./controlled-sync.js";
 import { joinParts } from "./keys.js";
+import { PlaceKeeper, type PlacedView } from "./place-keeper.js";
 
 type SelectionOptions = {
     collection: Collection;
+    view: PlacedView | null;
     selectedIds?: string[] | null | undefined;
     defaultSelectedIds?: string[] | undefined;
     onSelectionChanged?: ((ids: string[]) => void) | null | undefined;
@@ -251,7 +253,7 @@ function newApplyState(): ApplyState {
 }
 
 function useSelection(options: SelectionOptions): ReactElement {
-    const { collection, selectionMode } = options;
+    const { collection, view, selectionMode } = options;
     const { value: selectedIds, onChange: onSelectionChanged } = useHeldIds({
         value: options.selectedIds,
         defaultValue: options.defaultSelectedIds,
@@ -272,13 +274,15 @@ function useSelection(options: SelectionOptions): ReactElement {
         },
     });
 
-    return selectionElement(selectionMode, {
+    const element = selectionElement(selectionMode, {
         ref: setSelection,
         model: collection.state.model,
         onSelectionChanged: () => {
             observeSelection(context, selectedIds, markDrift);
         },
     });
+
+    return <PlaceKeeper view={view} selection={element} />;
 }
 
 export { useSelection };
