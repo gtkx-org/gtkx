@@ -55,7 +55,7 @@ To run tests with other GTK or GStreamer settings, set variables such as `GSK_RE
 
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
-The private session bus contains GTKX's minimal notifications service. Other desktop services, such as portals and keyrings, are absent; provide any D-Bus services the component under test needs on that bus.
+The private session bus has a notifications service, which shows the notifications the app sends so that a test can [act on them](#notifications). A notification daemon under test takes its place by requesting `org.freedesktop.Notifications` with the replace flag, and the service takes the name back when the daemon leaves. Other desktop services, such as portals and keyrings, are absent; provide any D-Bus services the component under test needs on that bus.
 
 ### Test data and settings
 
@@ -188,6 +188,18 @@ Use `dragAndDrop(source, target)` to transfer a drag source's typed content to a
 `fireEvent(object, signalName, ...args)` emits a GObject signal directly. Await its promise so the resulting React updates finish before asserting. Use it when testing a signal handler or a tree without a visible window. Wrap state changes made outside these helpers in `act`.
 
 For asynchronous assertions, use `waitFor`; for a widget leaving the tree, use `waitForElementToBeRemoved`.
+
+### Notifications
+
+[`findNotification`](/reference/@gtkx/testing/functions/findNotification) waits for a notification the app sent with `Gio.Application.sendNotification`. A test can then click it or one of its buttons, which runs the app's action as a click in a notification daemon would, or dismiss it:
+
+```ts
+const notification = await findNotification({ title: "Mention in #random" });
+expect(notification.buttons).toEqual(["Mark as read"]);
+await notification.activate("Mark as read");
+```
+
+The cleanup after each test dismisses the notifications the test leaves open.
 
 ### Fake timers
 

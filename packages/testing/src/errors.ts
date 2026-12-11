@@ -191,6 +191,7 @@ const timeoutError = (timeout: number): Error => getConfig().getElementError(`Ti
 
 export {
     runWithExpensiveErrorDiagnosticsDisabled,
+    formatTextMatcher,
     getElementError,
     notFoundError,
     multipleFoundError,

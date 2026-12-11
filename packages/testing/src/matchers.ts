@@ -1109,6 +1109,7 @@ declare module "vitest" {
 }
 
 export {
+    isTextMatch,
     matchers,
     registerMatchers,
     type ClassExpectation,

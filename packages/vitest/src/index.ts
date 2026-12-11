@@ -70,6 +70,10 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * `test.env`: `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`,
  * `SWAYSOCK`, `I3SOCK`, `DISPLAY` and the `WLR_*` variables it gives Sway.
  *
+ * Each worker's session bus has a notifications service. It shows the notifications the app sends, which
+ * `findNotification` from `@gtkx/testing` reads, and gives way to a notification daemon that requests
+ * `org.freedesktop.Notifications` with the replace flag, taking the name back when that daemon leaves.
+ *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
  * runtime, such as GTK's sandboxed image loaders. Creating the plugin reaps orphaned

@@ -197,7 +197,7 @@ const writeBusConfig = (busConfigPath: string, busSocketPath: string): void => {
 };
 
 const exitedMessage = (label: string, path: string, code: number | null, signal: NodeJS.Signals | null): string =>
-    `${label} exited (code ${String(code)}, signal ${signal ?? "null"}) before ${path} appeared`;
+    `${label} exited (code ${String(code)}, signal ${signal ?? "null"}) before ${path} was ready`;
 
 const monitorChild = (child: ChildProcess, label: string, path: string): ChildMonitor => {
     const stderr = child.stderr;
@@ -422,6 +422,37 @@ const connectFailure = (path: string): Promise<Error | undefined> =>
 const unreachableMessage = (monitor: ChildMonitor, cause: Error): string =>
     `${monitor.label} did not accept a connection on ${monitor.path}: ${cause.message}\n${monitor.read()}`;
 
+const closedMessage = (monitor: ChildMonitor): string =>
+    `${monitor.label} closed the virtual seat connection and was still running ${String(SOCKET_TIMEOUT_MS)}ms later\n` +
+    monitor.read();
+
+const exitFailure = (monitor: ChildMonitor): Promise<Error> =>
+    new Promise((resolve) => {
+        const cleanups: (() => void)[] = [];
+
+        const settle = (message: string): void => {
+            runCleanups(cleanups);
+            resolve(new Error(message));
+        };
+
+        const failure = monitor.failure();
+
+        if (failure !== undefined) {
+            settle(failure);
+
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            settle(closedMessage(monitor));
+        }, SOCKET_TIMEOUT_MS);
+
+        timer.unref();
+        cleanups.push(() => {
+            clearTimeout(timer);
+        }, monitor.subscribe(settle));
+    });
+
 const waitUntilConnectable = async (monitor: ChildMonitor): Promise<void> => {
     const deadline = Date.now() + SOCKET_TIMEOUT_MS;
 
@@ -542,7 +573,7 @@ const startHeadlessDisplay = async (
         await waitForDisplaySockets({ compositorMonitor, busMonitor });
         await waitUntilConnectable(busMonitor);
         await waitUntilConnectable(compositorMonitor);
-        const stopVirtualSeat = await startVirtualSeat(compositorSocketPath);
+        const stopVirtualSeat = await startVirtualSeat(compositorSocketPath, () => exitFailure(compositorMonitor));
         const stopNotifications = await startNotificationService(`unix:path=${busSocketPath}`);
         runCleanups(monitorStops);
         const capturedStderr = captureCompositorStderr(compositor, join(runtimeDir, "compositor.stderr.log"));

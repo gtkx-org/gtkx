@@ -57,6 +57,28 @@ os.execv(${JSON.stringify(sway)}, ["sway", *sys.argv[1:]])
     );
 };
 
+const COMPOSITOR_FAILURE = "sway: unable to create the IPC socket";
+
+const writeExitingCompositor = (directory: string): void => {
+    writeFileSync(
+        join(directory, "sway"),
+        `#!/usr/bin/env python3
+import os
+import socket
+import sys
+
+listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+listener.bind(os.path.join(os.environ["XDG_RUNTIME_DIR"], "wayland-1"))
+listener.listen()
+while not listener.accept()[0].recv(1):
+    pass
+sys.stderr.write(${JSON.stringify(`${COMPOSITOR_FAILURE}\n`)})
+sys.exit(3)
+`,
+        { mode: 0o755 },
+    );
+};
+
 const probe = (name: string) => `import { test, expect } from "vitest";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -403,6 +425,13 @@ describe("headless Vitest integration", () => {
             display: process.env.WAYLAND_DISPLAY,
             bus: process.env.DBUS_SESSION_BUS_ADDRESS,
         }).toEqual(before);
+    });
+
+    it("rejects with the compositor's output when it exits after creating its socket", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-exiting-"));
+        writeExitingCompositor(directory.path);
+        vi.stubEnv("PATH", `${directory.path}:${process.env.PATH ?? ""}`);
+        await expect(startHeadlessDisplay(resolveHeadlessOptions({}))).rejects.toThrow(COMPOSITOR_FAILURE);
     });
 
     it("stops processes that inherited its runtime and removes it on teardown", async () => {
