@@ -21,6 +21,7 @@ import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal } from "../utils/dismissal.js";
 import { slotNameFor } from "./behaviors.js";
+import { runCommitWork } from "./commit-errors.js";
 import {
     getPropertyName,
     hasProperty,
@@ -408,9 +409,11 @@ const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): vo
  */
 const flushPlacedPositions = (): void => {
     for (const [node, names] of placedPositions) {
-        for (const name of names) {
-            writeReferencedChild(node, name);
-        }
+        runCommitWork(node, () => {
+            for (const name of names) {
+                writeReferencedChild(node, name);
+            }
+        });
     }
 
     placedPositions.clear();
@@ -683,7 +686,9 @@ const markAccessible = (node: ElementNode, prev: Props | null): void => {
 
 const flushAccessible = (): void => {
     for (const [node, prev] of accessibleDirty) {
-        applyAccessible(node.object, typeInfoFor(node.typeName), prev, node.props);
+        runCommitWork(node, () => {
+            applyAccessible(node.object, typeInfoFor(node.typeName), prev, node.props);
+        });
     }
 
     accessibleDirty.clear();
@@ -947,10 +952,12 @@ const commitElement = (node: ElementNode): void => {
  */
 const flushDependentProps = (): void => {
     for (const node of insertedElements) {
-        restoreDependentProps(node);
+        runCommitWork(node, restoreDependentProps);
     }
 
-    drain(dependentPropsDirty, restoreDependentProps);
+    drain(dependentPropsDirty, (node) => {
+        runCommitWork(node, restoreDependentProps);
+    });
 };
 
 /**
@@ -958,7 +965,9 @@ const flushDependentProps = (): void => {
  * accessibility are in place.
  */
 const flushDefaultProps = (): void => {
-    drain(insertedElements, writeDefaultProps);
+    drain(insertedElements, (node) => {
+        runCommitWork(node, writeDefaultProps);
+    });
 };
 
 const reachableValue = (object: GObject.Object, value: unknown, { range }: ControlledProp): unknown => {
@@ -1127,10 +1136,12 @@ const settleControlledNodes = (nodes: Set<ElementNode>): void => {
     nodes.clear();
 
     for (const node of pending) {
-        settleControlledProps(node);
+        runCommitWork(node, settleControlledProps);
     }
 
-    drain(committedControlled, settleControlledProps);
+    drain(committedControlled, (node) => {
+        runCommitWork(node, settleControlledProps);
+    });
 };
 
 /**

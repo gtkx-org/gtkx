@@ -19,8 +19,11 @@ import {
     GtkButton,
     GtkColumnView,
     GtkColumnViewColumn,
+    GtkEntry,
     GtkFlowBox,
     GtkFrame,
+    GtkGridLayout,
+    GtkGridLayoutChild,
     GtkLabel,
     GtkListBox,
     GtkNotebook,
@@ -32,11 +35,12 @@ import {
     GtkTextBuffer,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
+import { GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { rootElement } from "@gtkx/react";
 import { getWidgetText, render, screen, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { Component, createRef, useLayoutEffect } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { buildPlainNotebook } from "../helpers/notebook-render.js";
@@ -231,6 +235,26 @@ const expectRebuiltTitles = async (initial: string[], rebuilt: string[]): Promis
 };
 
 type OrderCheck = (initial: string[], next: string[]) => Promise<string[][]>;
+
+class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
+    }
+}
+
+const LayoutEffect = ({ onLayout }: { onLayout: () => void }): ReactNode => {
+    useLayoutEffect(onLayout);
+
+    return null;
+};
+
+const notText: unknown = 42;
 
 const isPopover = (item: string): boolean => item.startsWith("p");
 
@@ -834,6 +858,97 @@ describe("placement in a slot that several behaviors share", () => {
                 next.filter((item) => !isPopover(item)),
             ]);
         });
+    });
+});
+
+describe("a write that throws while React commits", () => {
+    it.each<[string, ReactNode, ReactNode]>([
+        ["a prop of an element React updates", <GtkLabel label="Before" />, <GtkLabel label={notText as string} />],
+        [
+            "a handler of an element React updates",
+            <GtkButton label="Before" />,
+            <GtkButton {...{ onNotASignal: vi.fn() }} label="Before" />,
+        ],
+        ["a default prop of an element React inserts", <GtkBox />, <GtkEntry defaultText={notText as string} />],
+        [
+            "a handler of a parent-owned element React inserts",
+            <GtkBox />,
+            <GtkSourceView completion={<GtkSourceCompletion {...{ onNotASignal: vi.fn() }} pageSize={3} />} />,
+        ],
+    ])("reaches the nearest error boundary once for %s", async (_name, before, failing) => {
+        const onCaughtError = vi.fn();
+        const onLayout = vi.fn();
+        const { rerender } = await render(<Boundary>{before}</Boundary>, { onCaughtError });
+        await rerender(
+            <Boundary>
+                {failing}
+                <LayoutEffect onLayout={onLayout} />
+            </Boundary>,
+        );
+
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(onLayout).toHaveBeenCalledOnce();
+
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(screen.getByText("Again")).toBeVisible();
+        expect(onCaughtError).toHaveBeenCalledOnce();
+    });
+
+    it("renders again after a default prop write throws outside an error boundary", async () => {
+        const { rerender } = await render(<GtkBox />);
+
+        await expect(rerender(<GtkEntry defaultText={notText as string} />)).rejects.toThrow(TypeError);
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(screen.getByText("Again")).toBeVisible();
+    });
+
+    it("finishes the commit when a write for an element already on screen throws", async () => {
+        const onLayout = vi.fn();
+        const { rerender } = await render(<GtkLabel label="Label" accessibleLabel="Before" />);
+
+        await expect(
+            rerender(
+                <>
+                    <GtkLabel label="Label" accessibleLabel={notText as string} />
+                    <LayoutEffect onLayout={onLayout} />
+                </>,
+            ),
+        ).rejects.toThrow(TypeError);
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(onLayout).toHaveBeenCalledOnce();
+        expect(screen.getByText("Again")).toBeVisible();
+    });
+});
+
+describe("a ref callback that throws while React commits", () => {
+    it("finishes the commit when the callback for an element already on screen throws", async () => {
+        const onLayout = vi.fn();
+        const seenCells = new Set<Gtk.GridLayoutChild>();
+        const refuseSecondCell = (cell: Gtk.GridLayoutChild | null): void => {
+            if (cell !== null && seenCells.add(cell).size > 1) {
+                throw new Error("The ref refuses a second layout child");
+            }
+        };
+        const build = (layout: string, extra?: ReactNode) => (
+            <>
+                <GtkBox layoutManager={<GtkGridLayout key={layout} />}>
+                    <GtkGridLayoutChild ref={refuseSecondCell} column={1}>
+                        <GtkLabel label="Cell" />
+                    </GtkGridLayoutChild>
+                </GtkBox>
+                {extra}
+            </>
+        );
+        const { rerender } = await render(build("first"));
+
+        await expect(rerender(build("second", <LayoutEffect onLayout={onLayout} />))).rejects.toThrow();
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(onLayout).toHaveBeenCalledOnce();
+        expect(screen.getByText("Again")).toBeVisible();
     });
 });
 

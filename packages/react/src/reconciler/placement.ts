@@ -19,6 +19,7 @@ import {
     slotAcceptsType,
     slotChildTypeNames,
 } from "./behaviors.js";
+import { runCommitWork } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
 import { isKnownProp, typeInfoFor } from "./metadata.js";
 import {
@@ -48,7 +49,7 @@ const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const uncommittedLazyProps: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const uncommittedAttaches: WeakMap<ElementNode, Map<PlacedChild, ElementBehavior>> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode> = new Set();
-const pendingReattaches: Map<ElementNode, Set<string>> = new Map();
+const pendingReattaches: Map<ElementNode, Map<string, PlaceableNode>> = new Map();
 const pendingSlotClears: Map<ElementNode, Set<string>> = new Map();
 const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
 const log: Logger = createLogger("react");
@@ -240,9 +241,11 @@ const readoptLayoutChildren = (parent: ElementNode): void => {
 
 const flushAdoptions = (): void => {
     drain(pendingAdoptions, (node) => {
-        for (const notify of node.adoptionListeners) {
-            notify();
-        }
+        runCommitWork(node, () => {
+            for (const notify of node.adoptionListeners) {
+                notify();
+            }
+        });
     });
 };
 
@@ -359,8 +362,10 @@ const flushSlotClears = (): void => {
         pendingSlotClears.delete(parent);
 
         for (const slot of slots) {
-            applyPlacement(parent, () => {
-                writeSlot(parent, slot, parent.placements.get(slot)?.at(-1)?.object ?? null);
+            runCommitWork(parent, () => {
+                applyPlacement(parent, () => {
+                    writeSlot(parent, slot, parent.placements.get(slot)?.at(-1)?.object ?? null);
+                });
             });
         }
     }
@@ -602,9 +607,10 @@ const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
 
 /**
  * Detaches and re-attaches in order the children of `entries` that `first`'s behavior holds, from `first` on. The
- * children other behaviors hold in the slot stay where they are.
+ * children other behaviors hold in the slot stay where they are. An error detaching or attaching one of them is an
+ * error placing `cause`, the child whose placement needs the re-attach.
  */
-const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], first: PlacedChild): void => {
+const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], first: PlacedChild, cause: PlaceableNode): void => {
     const positions = [...entries.entries()].filter(([, entry]) => entry.behavior === first.behavior);
     const held = positions.map(([, entry]) => entry);
     const start = held.indexOf(first);
@@ -613,12 +619,16 @@ const rebuildFrom = (parent: ElementNode, entries: PlacedChild[], first: PlacedC
 
     keepingFocus(rebuilt.flatMap(placedWidgets), () => {
         for (const [offset, entry] of rebuilt.entries()) {
-            detachEntry(parent, entry, start, () => [...kept, ...rebuilt.slice(offset + 1)], false);
+            runCommitWork(cause, () => {
+                detachEntry(parent, entry, start, () => [...kept, ...rebuilt.slice(offset + 1)], false);
+            });
         }
 
         for (const [index, entry] of positions.slice(start)) {
-            entry.behavior = null;
-            attachEntry(parent, entry, index);
+            runCommitWork(cause, () => {
+                entry.behavior = null;
+                attachEntry(parent, entry, index);
+            });
         }
     });
 };
@@ -637,22 +647,23 @@ const flushReattaches = (): void => {
     for (const [parent, slots] of pendingReattaches) {
         pendingReattaches.delete(parent);
 
-        for (const slot of slots) {
+        for (const [slot, cause] of slots) {
             const entries = parent.placements.get(slot) ?? [];
 
             for (const behavior of behaviorsWithoutReorder(entries)) {
                 const first = entries.filter(isHeldBy(behavior)).find(isAttachedBeforePrevious);
 
                 if (first !== undefined) {
-                    rebuildFrom(parent, entries, first);
+                    rebuildFrom(parent, entries, first, cause);
                 }
             }
         }
     }
 };
 
-const queueReattach = (parent: ElementNode, slot: string): void => {
-    pendingReattaches.getOrInsertComputed(parent, () => new Set()).add(slot);
+/** Queues the slot of `entry` for {@link flushReattaches}, which then places `entry` among its siblings. */
+const queueReattach = (parent: ElementNode, entry: PlacedChild): void => {
+    pendingReattaches.getOrInsertComputed(parent, () => new Map()).getOrInsert(entry.slot, entry.node);
 };
 
 const indexOfNode = (entries: readonly PlacedChild[], node: PlaceableNode): number => {
@@ -673,7 +684,7 @@ const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[
     const isCannotReorderInPlace = entry.behavior !== null && entry.behavior.reorder === undefined;
 
     if (isInsertedBeforeEnd && isCannotReorderInPlace) {
-        queueReattach(parent, entry.slot);
+        queueReattach(parent, entry);
     }
 };
 
@@ -682,13 +693,13 @@ const moveEntry = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild
     const reorder = behavior?.reorder;
 
     if (behavior === null) {
-        rebuildFrom(parent, entries, entry);
+        rebuildFrom(parent, entries, entry, entry.node);
 
         return;
     }
 
     if (reorder === undefined) {
-        queueReattach(parent, entry.slot);
+        queueReattach(parent, entry);
 
         return;
     }
@@ -781,7 +792,9 @@ const commitParentOwned = (node: LazyNode): void => {
  * untouched.
  */
 const flushParentOwned = (): void => {
-    drain(committedParentOwned, mountParentOwned);
+    drain(committedParentOwned, (node) => {
+        runCommitWork(node, mountParentOwned);
+    });
 };
 
 const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, before: PlaceableNode | null): void => {

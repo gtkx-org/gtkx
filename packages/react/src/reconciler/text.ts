@@ -6,6 +6,7 @@ import { getObjectProperty } from "@gtkx/runtime/internal";
 import { drain, indexBeforeOrEnd } from "@gtkx/utils";
 import type { ContentChild, ContentKind, ElementNode, ParentNode, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
+import { runCommitWork } from "./commit-errors.js";
 import { ELEMENT_KIND, isUncommitted, TEXT_KIND } from "./node.js";
 import { applyMutation, applyWrite } from "./signals.js";
 
@@ -959,13 +960,17 @@ const rebuildLabel = (node: ElementNode): void => {
     label.setLabel(node.content.map((child) => (child.kind === TEXT_KIND ? child.text : "")).join(""));
 };
 
+const syncTextHost = (host: ElementNode): void => {
+    if (host.contentKind === "label") {
+        rebuildLabel(host);
+    } else if (host.contentKind === "buffer") {
+        syncBuffer(host);
+    }
+};
+
 const flushTextHosts = (): void => {
     drain(dirtyHosts, (host) => {
-        if (host.contentKind === "label") {
-            rebuildLabel(host);
-        } else if (host.contentKind === "buffer") {
-            syncBuffer(host);
-        }
+        runCommitWork(host, syncTextHost);
     });
 };
 

@@ -24,6 +24,7 @@ import {
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
+import { settleCommit, throwKeptError } from "./commit-errors.js";
 import { releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
 import { typeInfoFor } from "./metadata.js";
@@ -150,35 +151,39 @@ const hostConfig = {
             validateContentMix(instance, props);
         }
 
-        return false;
+        return true;
     },
-    commitMount: (): void => undefined,
+    commitMount: (instance: Instance): void => {
+        throwKeptError(instance);
+    },
     shouldSetTextContent: (): boolean => false,
     getRootHostContext: (): HostContext => HOST_CONTEXT,
     getChildHostContext: (_parent: HostContext, type: string): HostContext =>
         type === ParentOwnedProp ? PARENT_OWNED_CONTEXT : HOST_CONTEXT,
     getPublicInstance,
     prepareForCommit: (): null => null,
-    resetAfterCommit: (): void => {
-        flushReattaches();
-        flushSlotClears();
-        countCommit();
-        flushDependentProps();
-        flushParentOwned();
-        flushPlacedPositions();
-        flushControlledProps();
-        flushTextHosts();
-        flushAccessible();
-        flushStyles();
-        flushAdoptions();
+    resetAfterCommit: (containerInfo: Container): void => {
+        settleCommit(containerInfo, () => {
+            flushReattaches();
+            flushSlotClears();
+            countCommit();
+            flushDependentProps();
+            flushParentOwned();
+            flushPlacedPositions();
+            flushControlledProps();
+            flushTextHosts();
+            flushAccessible();
+            flushStyles();
+            flushAdoptions();
 
-        if (process.env.NODE_ENV !== "production") {
-            flushSlotChecks();
-        }
+            if (process.env.NODE_ENV !== "production") {
+                flushSlotChecks();
+            }
 
-        flushDefaultProps();
-        flushControlledProps();
-        scheduleQueuedNotifies();
+            flushDefaultProps();
+            flushControlledProps();
+            scheduleQueuedNotifies();
+        });
     },
     preparePortalMount: (): void => undefined,
     clearContainer: (): void => undefined,
@@ -215,7 +220,9 @@ const hostConfig = {
         }
     },
     commitUpdate: (instance: Instance, _type: string, prevProps: Props, nextProps: Props): void => {
-        updateInstance(instance, prevProps, nextProps);
+        if (prevProps !== nextProps) {
+            updateInstance(instance, prevProps, nextProps);
+        }
     },
     hideInstance: (instance: Instance): void => {
         setActivityVisibility(instance, true);

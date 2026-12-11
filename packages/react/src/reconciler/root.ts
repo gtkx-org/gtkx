@@ -3,8 +3,9 @@ import * as Gdk from "@gtkx/gi/gdk";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { ConcurrentRoot } from "react-reconciler/constants.js";
 import { injectIntoDevTools } from "./devtools.js";
+import { rethrowUncaughtError, setUncaughtErrorHandler } from "./commit-errors.js";
 import { type Container, reconciler } from "./host-config.js";
-import { rootElement } from "./root-element.js";
+import { isRootElement, rootElement } from "./root-element.js";
 import { flushQueuedNotifies } from "./signals.js";
 
 type OpaqueRoot = { [opaqueRoot]: true };
@@ -17,7 +18,11 @@ type CaughtErrorInfo = ErrorInfo & {
 
 /** Options for {@link createRoot}, mirroring the options React DOM's own `createRoot` takes. */
 type RootOptions = {
-    /** Called for a render error no error boundary caught; the error is rethrown when this is omitted. */
+    /**
+     * Called for an error no error boundary caught while React rendered or committed the tree, including one from a
+     * write to an element already on screen that GTKX makes once the commit is in place; the error is rethrown when
+     * this is omitted.
+     */
     onUncaughtError?: ((error: unknown, errorInfo: ErrorInfo) => void) | undefined;
     /** Called for a render error an error boundary caught; the error is logged when this is omitted. */
     onCaughtError?: ((error: unknown, errorInfo: CaughtErrorInfo) => void) | undefined;
@@ -43,12 +48,6 @@ const log: Logger = createLogger("react");
 const activeRoots: Set<OpaqueRoot> = new Set();
 const quitListeners: Set<() => void> = new Set();
 
-const rethrowUncaughtRenderError = (error: unknown): void => {
-    queueMicrotask(() => {
-        throw error;
-    });
-};
-
 const logCaughtRenderError = (error: unknown): void => {
     log.error("caught render error", error);
 };
@@ -57,8 +56,11 @@ const logRecoverableRenderError = (error: unknown): void => {
     log.error("recoverable render error", error);
 };
 
-const openContainer = (containerInfo: Container, options: RootOptions): OpaqueRoot => {
+const openContainer = (container: Container, options: RootOptions): OpaqueRoot => {
     injectIntoDevTools(reconciler);
+    const containerInfo = isRootElement(container) ? { ...container } : container;
+    const onUncaughtError = options.onUncaughtError ?? rethrowUncaughtError;
+    setUncaughtErrorHandler(containerInfo, onUncaughtError);
 
     return reconciler.createContainer(
         containerInfo,
@@ -67,7 +69,7 @@ const openContainer = (containerInfo: Container, options: RootOptions): OpaqueRo
         false,
         null,
         options.identifierPrefix ?? "",
-        options.onUncaughtError ?? rethrowUncaughtRenderError,
+        onUncaughtError,
         options.onCaughtError ?? logCaughtRenderError,
         options.onRecoverableError ?? logRecoverableRenderError,
         (): void => undefined,
