@@ -37,6 +37,11 @@ impl ArrayContainer for GByteArrayCodec {
             "A {} cannot supply GByteArray bytes",
             view.kind()
         );
+        anyhow::ensure!(
+            u32::try_from(view.byte_length()).is_ok(),
+            "GByteArray length {} does not fit in a guint",
+            view.byte_length()
+        );
 
         Ok(Self::stash_bytes(codec, &view.to_vec::<u8>()))
     }

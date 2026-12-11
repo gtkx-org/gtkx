@@ -25,6 +25,10 @@ test("fixed and strided fields share the same bounded native storage", () => {
     expect(strided.read(storage, 8)).toBe(-7);
 });
 
+test("an allocation larger than the address space throws", () => {
+    expect(() => alloc(2 ** 53)).toThrow();
+});
+
 test("repeated field reads and writes leave no native memory behind", () => {
     const storage = alloc(4);
     const accessAll = (count: number): void => {
