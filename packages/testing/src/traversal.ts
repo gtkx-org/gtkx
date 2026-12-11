@@ -99,13 +99,86 @@ const mappedWidgets = function* (widget: Gtk.Widget, isParentMapped: boolean): G
     }
 };
 
-const relationCandidates = function* (widget: Gtk.Widget): Generator<Iterable<Gtk.Accessible>> {
-    yield widget.listMnemonicLabels();
-    yield descendants(widget);
-    const root = widget.getRoot();
-    if (root instanceof Gtk.Widget) {
-        yield traverseWidgetTree(root, isAnyWidget);
+const nearestSiblings = function* (widget: Gtk.Widget): Generator<Gtk.Widget> {
+    let previous = widget.getPrevSibling();
+    let next = widget.getNextSibling();
+
+    while (previous || next) {
+        if (previous) {
+            yield previous;
+            previous = previous.getPrevSibling();
+        }
+
+        if (next) {
+            yield next;
+            next = next.getNextSibling();
+        }
     }
+};
+
+const surroundings = function* (widget: Gtk.Widget): Generator<Gtk.Widget> {
+    yield widget;
+    let branch = widget;
+
+    for (const ancestor of ancestors(widget)) {
+        yield ancestor;
+
+        for (const sibling of nearestSiblings(branch)) {
+            yield* traverseWidgetTree(sibling, isAnyWidget);
+        }
+
+        branch = ancestor;
+    }
+};
+
+const relationCandidates = function* (widget: Gtk.Widget): Generator<Gtk.Widget> {
+    yield* widget.listMnemonicLabels();
+    yield* descendants(widget);
+
+    if (widget.getRoot() instanceof Gtk.Widget) {
+        yield* surroundings(widget);
+    }
+};
+
+const lineage = (widget: Gtk.Widget): Gtk.Widget[] => [...ancestors(widget)].reverse().concat(widget);
+
+const isLaterSibling = (widget: Gtk.Widget, sibling: Gtk.Widget): boolean => {
+    for (let next = sibling.getNextSibling(); next; next = next.getNextSibling()) {
+        if (next === widget) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+const compareTreeOrder = (first: Gtk.Widget, second: Gtk.Widget): number => {
+    const firstLineage = lineage(first);
+    const secondLineage = lineage(second);
+    const depth = firstLineage.findIndex((ancestor, index) => ancestor !== secondLineage[index]);
+    const firstBranch = firstLineage[depth];
+    const secondBranch = secondLineage[depth];
+
+    if (firstBranch === undefined || secondBranch === undefined) {
+        return firstBranch === undefined ? -1 : 1;
+    }
+
+    return isLaterSibling(secondBranch, firstBranch) ? -1 : 1;
+};
+
+/**
+ * Orders relation targets found among {@link relationCandidates}: the widget's mnemonic labels and descendants keep
+ * the order they were found in, and the other targets, found nearest first, follow in tree order.
+ */
+const sortRelationTargets = (widget: Gtk.Widget, targets: Gtk.Widget[]): Gtk.Widget[] => {
+    if (targets.length < 2) {
+        return targets;
+    }
+
+    const mnemonicLabels = new Set(widget.listMnemonicLabels());
+    const isNear = (target: Gtk.Widget): boolean => mnemonicLabels.has(target) || target.isAncestor(widget);
+
+    return [...targets.filter(isNear), ...targets.filter((target) => !isNear(target)).sort(compareTreeOrder)];
 };
 
 const resolveRoot = (container: QueryContainer): Gtk.Widget | null => {
@@ -176,6 +249,7 @@ export {
     isOnScreen,
     relationCandidates,
     roots,
+    sortRelationTargets,
     traverse,
     type ChildContainer,
     type Container,

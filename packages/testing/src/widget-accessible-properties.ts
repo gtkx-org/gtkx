@@ -14,7 +14,7 @@ import {
 } from "./accessible-native.js";
 import { EDITABLE_ROLES, isEditable, readEditableText } from "./editable.js";
 import { isNameFromAuthor, isNameFromContent, isNameProhibited } from "./role-naming.js";
-import { type ChildContainer, children, descendants, relationCandidates } from "./traversal.js";
+import { type ChildContainer, children, descendants, relationCandidates, sortRelationTargets } from "./traversal.js";
 import { callBooleanGetter, callStringGetter, getCallableMethod } from "./widget-getters.js";
 import { requireWidget } from "./widget-target.js";
 
@@ -53,7 +53,7 @@ const readAccessibleWidgets = (widget: Gtk.Widget, relation: Gtk.AccessibleRelat
     const targets = readAccessibleRelation(widget, relation, relationCandidates(widget));
     const widgets = targets.filter((target): target is Gtk.Widget => target instanceof Gtk.Widget);
 
-    return widgets.length > 0 ? widgets : null;
+    return widgets.length > 0 ? sortRelationTargets(widget, widgets) : null;
 };
 
 const stripMnemonic = (text: string): string => text.replaceAll(/_(.)/g, "$1");

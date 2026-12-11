@@ -61,7 +61,7 @@ import {
 } from "@gtkx/testing";
 import { rootElement } from "@gtkx/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { VBox } from "./widget-fixtures.js";
 
 type LabelledRefs = {
@@ -222,6 +222,36 @@ describe("ByRole", () => {
         expect(await findByRole(container, Gtk.AccessibleRole.SPIN_BUTTON, { name: "Amount" })).toHaveAccessibleName(
             "Amount",
         );
+    });
+
+    it("names widgets labelled from outside their subtree with one walk of the window", async () => {
+        const SpinRows = ({ count }: { count: number }): ReactNode => (
+            <VBox>
+                {Array.from({ length: count }, (_, index) => (
+                    <AdwSpinRow
+                        key={index}
+                        title={`Row ${String(index)}`}
+                        adjustment={<GtkAdjustment upper={100} stepIncrement={1} />}
+                    />
+                ))}
+            </VBox>
+        );
+        const countVisitsToFindLast = (count: number): number => {
+            const visits = vi.spyOn(Gtk.Widget.prototype, "getFirstChild");
+            expect(
+                screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: `Row ${String(count - 1)}` }),
+            ).toBeDefined();
+            const total = visits.mock.calls.length;
+            visits.mockRestore();
+
+            return total;
+        };
+
+        const { rerender } = await render(<SpinRows count={10} />);
+        const fewRowsVisits = countVisitsToFindLast(10);
+        await rerender(<SpinRows count={40} />);
+
+        expect(countVisitsToFindLast(40) / fewRowsVisits).toBeLessThan(8);
     });
 
     it("names check and radio menu items from their presentation labels, as GTK names model buttons", async () => {
