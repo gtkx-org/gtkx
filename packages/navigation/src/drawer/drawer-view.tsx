@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwHeaderBar, AdwOverlaySplitView, AdwToolbarView, AdwViewStack, AdwWindowTitle } from "@gtkx/jsx/adw";
 import { GtkButton, GtkScrolledWindow } from "@gtkx/jsx/gtk";
-import { DrawerActions } from "@react-navigation/core";
+import { DrawerActions, NavigationProvider } from "@react-navigation/core";
 import { useCallback, useEffect, useRef } from "react";
 import type {
     DrawerContentProps,
@@ -96,16 +96,18 @@ const DrawerHeader = ({ descriptor, navigation }: DrawerHeaderProps): ReactNode 
         return null;
     }
 
-    if (options.header !== undefined) {
-        return <>{options.header({ route, navigation: descriptor.navigation, options })}</>;
-    }
-
     return (
-        <HeaderBar
-            options={options}
-            start={<DrawerToggle navigation={navigation} />}
-            titleWidget={<AdwWindowTitle title={options.title ?? route.name} />}
-        />
+        <NavigationProvider route={route} navigation={descriptor.navigation}>
+            {options.header === undefined ? (
+                <HeaderBar
+                    options={options}
+                    start={<DrawerToggle navigation={navigation} />}
+                    titleWidget={<AdwWindowTitle title={options.title ?? route.name} />}
+                />
+            ) : (
+                options.header({ route, navigation: descriptor.navigation, options })
+            )}
+        </NavigationProvider>
     );
 };
 

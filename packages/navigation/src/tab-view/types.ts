@@ -103,7 +103,7 @@ type TabViewIcon = string | Gio.Icon;
  * window, or of the dialog or navigation page, such as a stack screen, that contains the navigator.
  */
 type TabViewNavigationOptions = HeaderOptions & {
-    /** Renders a custom top bar instead of the default `AdwHeaderBar`. */
+    /** Renders a custom top bar instead of the default `AdwHeaderBar`, in the screen's navigation and route context. */
     header?: (props: TabViewHeaderProps) => ReactNode;
     /** Icon shown in the tab; `null` shows the view's default icon. */
     icon?: TabViewIcon | null;

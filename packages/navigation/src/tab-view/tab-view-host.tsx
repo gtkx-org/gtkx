@@ -4,6 +4,7 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import { AdwBin, AdwTabBar, AdwTabOverview, AdwToolbarView } from "@gtkx/jsx/adw";
 import { createPortal, rootElement, useProperty, useSignal } from "@gtkx/react";
+import { NavigationProvider } from "@react-navigation/core";
 import { createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import type { AppliedOptions, PageRecord, PageStore } from "./page-registry.js";
 import type {
@@ -400,16 +401,18 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     };
 
     const header =
-        descriptor.options.headerShown === false ? null : descriptor.options.header === undefined ? (
-            <HeaderBar options={descriptor.options} />
-        ) : (
-            <>
-                {descriptor.options.header({
-                    route: descriptor.route,
-                    navigation: descriptor.navigation,
-                    options: descriptor.options,
-                })}
-            </>
+        descriptor.options.headerShown === false ? null : (
+            <NavigationProvider route={descriptor.route} navigation={descriptor.navigation}>
+                {descriptor.options.header === undefined ? (
+                    <HeaderBar options={descriptor.options} />
+                ) : (
+                    descriptor.options.header({
+                        route: descriptor.route,
+                        navigation: descriptor.navigation,
+                        options: descriptor.options,
+                    })
+                )}
+            </NavigationProvider>
         );
 
     const content = (

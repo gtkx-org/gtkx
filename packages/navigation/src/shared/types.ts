@@ -1,6 +1,9 @@
 import type { ReactElement, ReactNode } from "react";
 
-/** Header options shared by every navigator. */
+/**
+ * Header options shared by every navigator. Header content renders in its screen's navigation and route context, so
+ * `useNavigation`, `useRoute` and `useIsFocused` inside it read that screen, as they do in the screen's own content.
+ */
 type HeaderOptions = {
     /** Title of the screen, shown in the header bar; defaults to the route name. */
     title?: string;

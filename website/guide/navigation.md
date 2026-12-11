@@ -239,6 +239,8 @@ import { GtkButton } from "@gtkx/jsx/gtk";
 />;
 ```
 
+Header content renders in its screen's navigation and route context, as in React Navigation, so a header button can call `useNavigation` and `useRoute` instead of taking them as props.
+
 Set shared defaults through the navigator's `screenOptions`; a screen's `options` take precedence. See the [header options reference](/reference/@gtkx/navigation/type-aliases/HeaderOptions).
 
 ### Native back controls

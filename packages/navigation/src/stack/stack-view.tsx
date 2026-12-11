@@ -3,6 +3,7 @@ import type { ParamListBase, StackNavigationState } from "@react-navigation/core
 import type { ReactNode, RefObject } from "react";
 import { AdwNavigationPage, AdwNavigationView, AdwToolbarView } from "@gtkx/jsx/adw";
 import { useLatestRef } from "@gtkx/react/internal";
+import { NavigationProvider } from "@react-navigation/core";
 import { useCallback, useEffect, useRef } from "react";
 import type { Describe } from "./stack-pages.js";
 import type { OptionsByKey } from "./sync-navigation-stack.js";
@@ -105,12 +106,15 @@ const StackPageContent = ({ descriptor, previous }: Omit<StackPageProps, "naviga
 
     const back = previous === undefined ? undefined : { title: previous.options.title ?? previous.route.name };
 
-    const topBar =
-        options.header === undefined ? (
-            <HeaderBar options={options} showBackButton={options.headerBackVisible ?? true} />
-        ) : (
-            <>{options.header({ route, navigation, options, back })}</>
-        );
+    const topBar = (
+        <NavigationProvider route={route} navigation={navigation}>
+            {options.header === undefined ? (
+                <HeaderBar options={options} showBackButton={options.headerBackVisible ?? true} />
+            ) : (
+                options.header({ route, navigation, options, back })
+            )}
+        </NavigationProvider>
+    );
 
     return <AdwToolbarView top={topBar}>{descriptor.render()}</AdwToolbarView>;
 };

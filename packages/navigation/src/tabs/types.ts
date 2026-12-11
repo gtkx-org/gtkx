@@ -25,7 +25,7 @@ type TabNavigationEventMap = {
 
 /** Per-screen options of the tab navigator. */
 type TabNavigationOptions = HeaderOptions & {
-    /** Renders a custom top bar instead of the default `AdwHeaderBar`. */
+    /** Renders a custom top bar instead of the default `AdwHeaderBar`, in the screen's navigation and route context. */
     header?: (props: TabHeaderProps) => ReactNode;
     /** Label shown in the view switcher; defaults to `title`, then to the route name. */
     tabBarLabel?: string;

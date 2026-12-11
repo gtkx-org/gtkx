@@ -43,7 +43,7 @@ type StackHeaderBack = {
 
 /** Per-screen options of the stack navigator. */
 type StackNavigationOptions = HeaderOptions & {
-    /** Renders a custom top bar instead of the default `AdwHeaderBar`. */
+    /** Renders a custom top bar instead of the default `AdwHeaderBar`, in the screen's navigation and route context. */
     header?: (props: StackHeaderProps) => ReactNode;
     /** Whether the default header bar shows Adwaita's back button; defaults to `true`. */
     headerBackVisible?: boolean;
