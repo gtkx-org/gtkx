@@ -4,6 +4,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
+import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwActionRow,
@@ -1863,6 +1864,54 @@ describe("userEvent.drop", () => {
         await userEvent.drop(target, value);
         expect(handleDrop.calls[0]?.[0]).toBe("preserved");
     });
+
+    it("drops at the center of the widget when no point is given", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const { findByName } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel
+                    name="centered-source"
+                    controllers={
+                        <GtkDragSource
+                            actions={Gdk.DragAction.COPY}
+                            onPrepare={() => Gdk.ContentProvider.newForValue("dragged")}
+                        />
+                    }
+                >
+                    Source
+                </GtkLabel>
+                <GtkBox
+                    name="centered-row"
+                    heightRequest={48}
+                    controllers={
+                        <GtkDropTarget
+                            types={[GObject.TYPE_STRING]}
+                            actions={Gdk.DragAction.COPY}
+                            onDrop={handleDrop.onDrop}
+                        />
+                    }
+                >
+                    <GtkLabel name="centered-label" hexpand valign={Gtk.Align.CENTER}>
+                        Home
+                    </GtkLabel>
+                </GtkBox>
+            </GtkBox>,
+        );
+        const row = await findByName("centered-row");
+        const label = await findByName("centered-label");
+        await userEvent.drop(row, "row");
+        await userEvent.drop(label, "label");
+        await userEvent.dragAndDrop(await findByName("centered-source"), label);
+        const [, labelCenter] = label.computePoint(
+            row,
+            new Graphene.Point({ x: label.getWidth() / 2, y: label.getHeight() / 2 }),
+        );
+        expect(handleDrop.calls).toEqual([
+            approximately("row", row.getWidth() / 2, row.getHeight() / 2),
+            approximately("label", labelCenter.x, labelCenter.y),
+            approximately("dragged", labelCenter.x, labelCenter.y),
+        ]);
+    });
 });
 
 describe("userEvent.dragAndDrop", () => {
@@ -2017,7 +2066,7 @@ describe("userEvent.dragAndDrop", () => {
         await userEvent.dragAndDrop(source, target, undefined, { x: 1, y: 2 });
         expect(handleDrop.calls).toEqual([["cell", 5, 2]]);
         await userEvent.drop(target, "direct");
-        expect(handleDrop.calls[1]).toEqual(["direct", 4, 0]);
+        expect(handleDrop.calls[1]).toEqual(approximately("direct", 4 + target.getWidth() / 2, target.getHeight() / 2));
     });
 
     it("drops on tab bar tabs and overview thumbnails through their extra drop target", async () => {

@@ -24,11 +24,11 @@ import { emitTabViewExtraDrop, isTabViewTab } from "./tab-view-click.js";
 /** The value delivered to a drop target: a primitive (converted to a GObject.Value) or an explicit GObject.Value. */
 type DropContent = string | number | boolean | GObject.Value;
 
-/** Options for a drop: the drop coordinates within the target. */
+/** Options for a drop: the point in the target widget the content is dropped at. */
 type DropOptions = {
-    /** Horizontal drop coordinate within the target, in pixels. */
+    /** Horizontal coordinate in the target widget, in pixels; defaults to the middle of its width. */
     x?: number;
-    /** Vertical drop coordinate within the target, in pixels. */
+    /** Vertical coordinate in the target widget, in pixels; defaults to the middle of its height. */
     y?: number;
 };
 
@@ -248,7 +248,12 @@ const resolveDropSite = (target: Gtk.Widget, options: DropOptions): DropSite => 
     return {
         owner: owner.widget,
         targets: owner.controllers,
-        point: toOwnerPoint(target, owner.widget, options.x ?? 0, options.y ?? 0),
+        point: toOwnerPoint(
+            target,
+            owner.widget,
+            options.x ?? target.getWidth() / 2,
+            options.y ?? target.getHeight() / 2,
+        ),
     };
 };
 

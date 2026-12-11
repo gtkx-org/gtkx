@@ -111,11 +111,15 @@ type UserEvent = {
      * pressed button run. Rejects when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
-    /** Emits `drop` with the given content on the drop targets of the widget or its nearest ancestor that has one. */
+    /**
+     * Emits `drop` with the given content on the drop targets of the widget or its nearest ancestor that has one, at
+     * the widget's center unless the options give a point.
+     */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
      * Begins a drag from the drag sources of the source widget or its nearest ancestor that has one, then emits `drop`
-     * with the content on the drop targets of the target widget or its nearest ancestor that has one.
+     * with the content on the drop targets of the target widget or its nearest ancestor that has one, at the target
+     * widget's center unless the options give a point.
      */
     dragAndDrop: (
         source: Gtk.Accessible,
