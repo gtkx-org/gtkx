@@ -321,6 +321,12 @@ test("abstract structs and unions cannot be constructed", () => {
     }
 });
 
+test("a struct that holds no pointer and has no constructor is allocated zero-filled", () => {
+    const empty = new Regress.TestPrivateStruct();
+    const filled = new Regress.TestPrivateStruct({ thisIsPublicBefore: 5 });
+    expect([empty.thisIsPublicBefore, empty.thisIsPublicAfter, filled.thisIsPublicBefore]).toEqual([0, 0, 5]);
+});
+
 test("a struct method whose C symbol is missing throws", () => {
     const union = Regress.FooBUnion.new();
     expect(() => union.getContainedType()).toThrow("regress_foo_bunion_get_contained_type");
