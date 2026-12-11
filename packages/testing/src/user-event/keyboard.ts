@@ -8,6 +8,7 @@ import { fireEvent } from "../fire-event.js";
 import { ancestors, children, descendants, findAll } from "../traversal.js";
 import { receivesEventsFor } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
+import { patchMethods } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { activeToplevel, mappedToplevels } from "../window-state.js";
@@ -377,6 +378,17 @@ const matchingShortcuts = (
     return matches;
 };
 
+/** Runs a controller's handling of a key while its `getCurrentEventState()` reports the key's modifiers, as in GTK. */
+const handleKey = (controller: Gtk.EventController, modifiers: Gdk.ModifierType, handle: () => boolean): boolean => {
+    const restore = patchMethods<Gtk.EventController>(controller, { getCurrentEventState: () => modifiers });
+
+    try {
+        return handle();
+    } finally {
+        restore();
+    }
+};
+
 const didActivateMatchingShortcut = (
     controller: Gtk.ShortcutController,
     widget: Gtk.Widget,
@@ -686,28 +698,29 @@ const didKeyControllerHandle = (
     widget: Gtk.Widget,
     action: KeyAction,
     modifiers: Gdk.ModifierType,
-): boolean => {
-    if (didInputMethodTake(controller, widget, action, modifiers)) {
-        return true;
-    }
+): boolean =>
+    handleKey(controller, modifiers, () => {
+        if (didInputMethodTake(controller, widget, action, modifiers)) {
+            return true;
+        }
 
-    emitModifiersChange(controller, modifiers);
+        emitModifiersChange(controller, modifiers);
 
-    if (!action.isPress) {
-        controller.emit("key-released", action.keyval, 0, modifiers);
+        if (!action.isPress) {
+            controller.emit("key-released", action.keyval, 0, modifiers);
 
-        return handledPresses.get(controller)?.delete(action.keyval) === true;
-    }
+            return handledPresses.get(controller)?.delete(action.keyval) === true;
+        }
 
-    const isHandled = controller.emit("key-pressed", action.keyval, 0, modifiers);
+        const isHandled = controller.emit("key-pressed", action.keyval, 0, modifiers);
 
-    if (isHandled) {
-        handledPresses.set(controller, (handledPresses.get(controller) ?? new Set()).add(action.keyval));
-        keepWrapper(controller);
-    }
+        if (isHandled) {
+            handledPresses.set(controller, (handledPresses.get(controller) ?? new Set()).add(action.keyval));
+            keepWrapper(controller);
+        }
 
-    return isHandled;
-};
+        return isHandled;
+    });
 
 const didCompletionHandlePress = (completionList: Gtk.Widget, keyval: number, modifiers: Gdk.ModifierType): boolean => {
     if (!completionList.getVisible()) {
@@ -735,7 +748,9 @@ function didStopHandlePress(stop: KeyStop, keyval: number, modifiers: Gdk.Modifi
     const { controller, widget } = stop;
 
     if (controller instanceof Gtk.ShortcutController) {
-        return didActivateMatchingShortcut(controller, widget, keyval, modifiers);
+        return handleKey(controller, modifiers, () =>
+            didActivateMatchingShortcut(controller, widget, keyval, modifiers),
+        );
     }
 
     return didKeyControllerHandle(controller, widget, { keyval, isPress: true }, modifiers);
