@@ -1861,6 +1861,39 @@ describe("userEvent.hover", () => {
             "row motion",
         ]);
     });
+
+    it("lets motion and proximity handlers read the held modifiers, which crossings do not carry", async () => {
+        const log: string[] = [];
+        await render(
+            <GtkDrawingArea
+                accessibleRole={Gtk.AccessibleRole.IMG}
+                accessibleLabel="Canvas"
+                contentWidth={150}
+                contentHeight={100}
+                controllers={[
+                    <GtkGestureStylus
+                        key="stylus"
+                        stylusOnly={false}
+                        onProximity={(_x, _y, self) => log.push(`proximity ${String(self.getCurrentEventState())}`)}
+                    />,
+                    <GtkEventControllerMotion
+                        key="motion"
+                        onEnter={(_x, _y, self) => log.push(`enter ${String(self.getCurrentEventState())}`)}
+                        onMotion={(_x, _y, self) => log.push(`motion ${String(self.getCurrentEventState())}`)}
+                        onLeave={(self) => log.push(`leave ${String(self.getCurrentEventState())}`)}
+                    />,
+                ]}
+            />,
+        );
+        const canvas = await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" });
+
+        await userEvent.keyboard(canvas, "{Control>}");
+        await userEvent.hover(canvas, { x: 12, y: 8 });
+        await userEvent.unhover(canvas);
+
+        const control = String(Gdk.ModifierType.CONTROL_MASK);
+        expect(log).toEqual(["enter 0", `motion ${control}`, `proximity ${control}`, "leave 0"]);
+    });
 });
 
 describe("userEvent gestures", () => {
@@ -1968,6 +2001,36 @@ describe("userEvent gestures", () => {
         ]);
         expect(await record(() => userEvent.zoom(zoomed, 2))).toEqual(["zoom begin", "scale 2", "zoom end"]);
         expect(await record(() => userEvent.rotate(rotated, 1))).toEqual(["rotate begin", "angle 1", "rotate end"]);
+    });
+
+    it("report the held modifiers to the handlers of each event, and none to a long press's timer", async () => {
+        const log: string[] = [];
+        const logState = (name: string, self: Gtk.EventController) =>
+            log.push(`${name} ${String(self.getCurrentEventState())}`);
+        const pressed = await renderGesturedLabel(
+            "pressed",
+            "Press me",
+            <GtkGestureLongPress
+                onBegin={(_sequence, self) => logState("long press begin", self)}
+                onPressed={(_x, _y, self) => logState("pressed", self)}
+            />,
+        );
+        const swiped = await renderGesturedLabel(
+            "swiped",
+            "Swipe me",
+            <GtkGestureSwipe
+                onUpdate={(_sequence, self) => logState("swipe update", self)}
+                onSwipe={(_x, _y, self) => logState("swipe", self)}
+            />,
+        );
+
+        await userEvent.keyboard(pressed, "{Control>}");
+        await userEvent.longPress(pressed);
+        await userEvent.swipe(swiped, 200, 0);
+
+        const held = String(Gdk.ModifierType.CONTROL_MASK);
+        const moving = String(Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.BUTTON1_MASK);
+        expect(log).toEqual([`long press begin ${held}`, "pressed 0", `swipe update ${moving}`, `swipe ${moving}`]);
     });
 
     it("emit a long press at the given coordinates, defaulting to the origin", async () => {
@@ -2330,6 +2393,28 @@ describe("userEvent.stylus", () => {
         ]);
 
         expect(log).toEqual(["drag-begin", "down", "drag-update 30", "motion", "drag-end", "up"]);
+    });
+
+    it("reports the held modifiers to the handlers, and the tip once it touches", async () => {
+        const log: string[] = [];
+        const logState =
+            (name: string) =>
+            (_x: number, _y: number, self: Gtk.GestureStylus): void => {
+                log.push(`${name} ${String(self.getCurrentEventState())}`);
+            };
+        const canvas = await renderCanvas(
+            "Canvas",
+            <GtkGestureStylus onDown={logState("down")} onMotion={logState("motion")} onUp={logState("up")} />,
+        );
+
+        await userEvent.keyboard(canvas, "{Control>}");
+        await userEvent.stylus(canvas, [
+            { x: 10, y: 10 },
+            { x: 20, y: 10 },
+        ]);
+
+        const touching = String(Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.BUTTON1_MASK);
+        expect(log).toEqual([`down ${String(Gdk.ModifierType.CONTROL_MASK)}`, `motion ${touching}`, `up ${touching}`]);
     });
 
     it("lets a mouse press the stylus gestures that are not for styluses only, with no tool and no axes", async () => {

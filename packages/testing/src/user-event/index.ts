@@ -107,7 +107,9 @@ type UserEvent = {
      * order. A stylus gesture on the path that is not for styluses only emits `proximity`, as GTK's does for a mouse,
      * and stops the motion there, so the widgets it would reach next receive none. Each gets the point in its widget's
      * coordinates, and those on the widget get it exactly as given. While the pointer is over a widget, the
-     * `containsPointer` and `isPointer` of its motion controllers report it as GTK's do.
+     * `containsPointer` and `isPointer` of its motion controllers report it as GTK's do. `motion` and `proximity`
+     * handlers read the modifiers held with `keyboard` from `getCurrentEventState()`, and `enter` and `leave` handlers
+     * read none, as GTK's crossings carry no event.
      */
     hover: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
@@ -248,9 +250,10 @@ type UserEvent = {
      * button, as in `[MouseRight>]`, and a leading `/` releases it. The button is pressed at a point in the widget,
      * or at its center.
      *
-     * A gesture's handlers read the pressed button with `getCurrentButton()` and the held modifiers with
-     * `getCurrentEventState()`. No real pointer event exists, so `getCurrentEvent()` returns `null`: port upstream
-     * code that reads the button from the event, such as `event.get_button()`, to `getCurrentButton()`.
+     * A gesture's handlers read the pressed button with `getCurrentButton()` and the event's state with
+     * `getCurrentEventState()`, as described for {@link userEvent}. No real pointer event exists, so
+     * `getCurrentEvent()` returns `null`: port upstream code that reads the button from the event, such as
+     * `event.get_button()`, to `getCurrentButton()`.
      */
     pointer: (widget: Gtk.Accessible, input: PointerInput, options?: PointerOptions) => Promise<void>;
 };
@@ -309,7 +312,10 @@ type ScrollReport = { isHandled: boolean };
  * gestures up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does, and
  * click gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once a gesture
  * claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied
- * as GTK does.
+ * as GTK does. Handlers read each event's state from `getCurrentEventState()` as GDK reports it: the modifiers held
+ * with `keyboard`, and from the first motion to the release the pressed button's mask, such as
+ * `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs from a timer, such as a long press's `pressed` and a click
+ * gesture's `stopped` after the last release, read none.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
@@ -395,10 +401,24 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         unhover: after(onWidget((widget: Gtk.Widget): Promise<void> => unhover(state, widget))),
         rotate: after(onWidget(rotate)),
         zoom: after(onWidget(zoom)),
-        swipe: after(onWidget(swipe)),
-        longPress: after(onWidget(longPress)),
-        drag: after(onWidget(drag)),
-        stylus: after(onWidget(stylus)),
+        swipe: after(
+            onWidget((widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> =>
+                swipe(state, widget, velocityX, velocityY),
+            ),
+        ),
+        longPress: after(
+            onWidget((widget: Gtk.Widget, x?: number, y?: number): Promise<void> => longPress(state, widget, x, y)),
+        ),
+        drag: after(
+            onWidget((widget: Gtk.Widget, dx: number, dy: number, options?: DragOptions): Promise<void> =>
+                drag(state, widget, dx, dy, options),
+            ),
+        ),
+        stylus: after(
+            onWidget((widget: Gtk.Widget, samples: StylusSample[], options?: StylusOptions): Promise<void> =>
+                stylus(state, widget, samples, options),
+            ),
+        ),
         drop: after(onWidget(drop)),
         dragAndDrop: after(onWidgetPair(silently(dragAndDrop))),
         slide: after(onWidget(slide)),

@@ -8,7 +8,7 @@ import { fireEvent } from "../fire-event.js";
 import { ancestors, children, descendants, findAll } from "../traversal.js";
 import { controllersOn, receivesEventsFor } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
-import { patchMethods } from "./pointer-sequence.js";
+import { runWithEventState } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { activeToplevel, mappedToplevels } from "../window-state.js";
@@ -365,17 +365,6 @@ const matchingShortcuts = (
     return matches;
 };
 
-/** Runs a controller's handling of a key while its `getCurrentEventState()` reports the key's modifiers, as in GTK. */
-const handleKey = (controller: Gtk.EventController, modifiers: Gdk.ModifierType, handle: () => boolean): boolean => {
-    const restore = patchMethods<Gtk.EventController>(controller, { getCurrentEventState: () => modifiers });
-
-    try {
-        return handle();
-    } finally {
-        restore();
-    }
-};
-
 const didActivateMatchingShortcut = (
     controller: Gtk.ShortcutController,
     widget: Gtk.Widget,
@@ -686,7 +675,7 @@ const didKeyControllerHandle = (
     action: KeyAction,
     modifiers: Gdk.ModifierType,
 ): boolean =>
-    handleKey(controller, modifiers, () => {
+    runWithEventState(controller, modifiers, () => {
         if (didInputMethodTake(controller, widget, action, modifiers)) {
             return true;
         }
@@ -735,7 +724,7 @@ function didStopHandlePress(stop: KeyStop, keyval: number, modifiers: Gdk.Modifi
     const { controller, widget } = stop;
 
     if (controller instanceof Gtk.ShortcutController) {
-        return handleKey(controller, modifiers, () =>
+        return runWithEventState(controller, modifiers, () =>
             didActivateMatchingShortcut(controller, widget, keyval, modifiers),
         );
     }
