@@ -336,12 +336,13 @@ function runAccessibleNameQuery(testing: TestingModule, params: QueryParams): Wi
     const options = { ...params.options, name: String(params.value) };
 
     return (root) => {
-        const widgets = [...testing.getRoles(root).values()].flat();
-        const roles = new Set(widgets.map((widget) => widget.getAccessibleRole()));
-        const hasLabels = roles.delete(Gtk.AccessibleRole.LABEL);
-        const ordered = hasLabels ? [...roles, Gtk.AccessibleRole.LABEL] : [...roles];
+        const isMatch = testing.buildRoleMatcher(options);
+        const roles = testing.getRoles(root);
+        const labelRole = testing.formatRole(Gtk.AccessibleRole.LABEL);
+        const labels = roles.get(labelRole) ?? [];
+        roles.delete(labelRole);
 
-        return ordered.flatMap((role) => testing.queryAllByRole(root, role, options));
+        return [...roles.values(), labels].flat().filter(isMatch);
     };
 }
 

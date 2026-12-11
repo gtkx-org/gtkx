@@ -402,14 +402,23 @@ function queryAllByRole<T extends Gtk.Accessible = Gtk.Widget>(
     role: Gtk.AccessibleRole,
     options?: ByRoleOptions<T>,
 ): T[] {
+    const isMatch = buildRoleMatcher(options);
+    const matches = findAll(container, (widget) => widget.getAccessibleRole() === role && isMatch(widget));
+
+    return matches.filter((widget): widget is Gtk.Widget & T => isMatchingWidgetType(widget, options));
+}
+
+/**
+ * Builds the test {@link queryAllByRole} applies to each widget that has the role it looks for, so a single walk can
+ * match widgets of every role. Build one per walk: it remembers which widgets are excluded from the accessibility tree.
+ * @param options The role query's options.
+ * @returns Whether a widget matches the options.
+ */
+function buildRoleMatcher(options?: ByRoleOptions<Gtk.Accessible>): (widget: Gtk.Widget) => boolean {
     const isInaccessible = buildInaccessibilityCheck();
 
-    const matches = findAll(container, (widget) => {
-        if (widget.getAccessibleRole() !== role || !isDialogContentShown(widget)) {
-            return false;
-        }
-
-        if (!isMatchingWidgetType(widget, options)) {
+    return (widget) => {
+        if (!isDialogContentShown(widget) || !isMatchingWidgetType(widget, options)) {
             return false;
         }
 
@@ -418,9 +427,7 @@ function queryAllByRole<T extends Gtk.Accessible = Gtk.Widget>(
         }
 
         return hasMatchingAccessibleOptions(widget, options);
-    });
-
-    return matches.filter((widget): widget is Gtk.Widget & T => isMatchingWidgetType(widget, options));
+    };
 }
 
 const collectMnemonicMatch = (
@@ -577,6 +584,7 @@ function queryAllByDisplayValue<T extends Gtk.Accessible = Gtk.Widget>(
 }
 
 export {
+    buildRoleMatcher,
     builtinQueries,
     isMatchingWidgetType,
     isTextMatch,

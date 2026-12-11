@@ -55,6 +55,74 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("compares accessible names in a walk of the window that does not repeat for each role in it", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import {
+                GtkAdjustment, GtkBox, GtkButton, GtkCheckButton, GtkEntry, GtkLabel, GtkLevelBar, GtkLinkButton,
+                GtkProgressBar, GtkScale, GtkSearchEntry, GtkSeparator, GtkSpinButton, GtkSwitch, GtkToggleButton,
+            } from "@gtkx/jsx/gtk";
+            const visits = { count: 0, label: null as Gtk.Label | null };
+            const getFirstChild = Gtk.Widget.prototype.getFirstChild;
+            Gtk.Widget.prototype.getFirstChild = function (this: Gtk.Widget) {
+                visits.count += 1;
+                visits.label?.setLabel(String(visits.count));
+                return getFirstChild.call(this);
+            };
+            export const Content = () => (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkLabel name="visits" ref={(label) => { visits.label = label; }} />
+                    {Array.from({ length: 5 }, (_, index) => (
+                        <GtkBox key={index}>
+                            <GtkButton label={\`Delete \${index}\`} />
+                            <GtkCheckButton label="Locked" />
+                            <GtkSwitch />
+                            <GtkToggleButton label="Bold" />
+                            <GtkEntry />
+                            <GtkSearchEntry />
+                            <GtkSpinButton adjustment={<GtkAdjustment upper={10} stepIncrement={1} />} />
+                            <GtkScale adjustment={<GtkAdjustment upper={10} stepIncrement={1} />} />
+                            <GtkProgressBar fraction={0.5} />
+                            <GtkLevelBar value={0.5} />
+                            <GtkLinkButton uri="https://gtkx.dev" label="Site" />
+                            <GtkSeparator />
+                        </GtkBox>
+                    ))}
+                </GtkBox>
+            );`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [counter] = await queryWidgets(client, { by: "name", value: "visits" });
+                const readVisits = async (): Promise<number> => {
+                    const { text } = await callTool(client, "gtkx_get_widget_props", {
+                        widgetId: counter?.id,
+                        properties: ["label"],
+                        maxDepth: 0,
+                    });
+                    return Number(
+                        (JSON.parse(text) as { properties: { label: { value: string } } }).properties.label.value,
+                    );
+                };
+                const query = { by: "role", value: "button", options: { name: "Delete 3" } };
+
+                const beforeRoleQuery = await readVisits();
+                expect(await queryWidgets(client, query)).toHaveLength(1);
+                const beforeNameQuery = await readVisits();
+                expect(await queryWidgets(client, { by: "name", value: "Delete 3" })).toContainEqual(
+                    expect.objectContaining({ type: "Button" }),
+                );
+                const afterNameQuery = await readVisits();
+
+                expect((afterNameQuery - beforeNameQuery) / (beforeNameQuery - beforeRoleQuery)).toBeLessThan(4);
+            });
+        });
+    });
+
     it("keeps the dev session up when an MCP click makes the application throw", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
