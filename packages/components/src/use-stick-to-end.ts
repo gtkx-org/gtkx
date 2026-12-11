@@ -13,10 +13,17 @@ type Follower = {
     /** Whether a frame of the view's clock is running, during which only GTK's layout and animations scroll. */
     isInFrame: boolean;
     /**
-     * Whether GTK settles the view at its end in this frame: items arrived, the viewport resized or the view reached
-     * its end since the last frame ended, so that GTK measures rows and moves the view.
+     * Whether GTK settles the view at its end in this frame: items arrived, the viewport resized, the view reached its
+     * end or the focus moved to its last row since the last frame ended, so that GTK measures rows and moves the view.
      */
     isMoving: boolean;
+    /**
+     * Whether GTK scrolls to a row other than the last in this frame, because the user moved the focus to it since the
+     * last frame ended, so that the frame's scrolls show where the user went.
+     */
+    isGoingToFocus: boolean;
+    /** The row that last held the focus in the view, which GTK focuses again without scrolling when it returns. */
+    focusedRow: Gtk.Widget | null;
     onBeforePaint: () => void;
     onLayout: () => void;
     onAfterPaint: () => void;
@@ -46,6 +53,22 @@ function scrollToEnd(view: StickyView): void {
     }
 }
 
+/**
+ * Finds the row that holds the focus in the view: the child of the list widget, the view itself or the list inside a
+ * column view, that the focus is in.
+ */
+function findFocusedRow(view: StickyView): Gtk.Widget | null {
+    let list: Gtk.Widget = view;
+    let row = view.getFocusChild();
+
+    while (row !== null && !(list instanceof Gtk.ListBase)) {
+        list = row;
+        row = row.getFocusChild();
+    }
+
+    return row;
+}
+
 function createFollower(): Follower {
     const follower: Follower = {
         view: null,
@@ -53,6 +76,8 @@ function createFollower(): Follower {
         isFollowing: true,
         isInFrame: false,
         isMoving: false,
+        isGoingToFocus: false,
+        focusedRow: null,
         onBeforePaint: () => {
             follower.isInFrame = true;
         },
@@ -67,6 +92,7 @@ function createFollower(): Follower {
         onAfterPaint: () => {
             follower.isInFrame = false;
             follower.isMoving = false;
+            follower.isGoingToFocus = false;
         },
     };
 
@@ -74,7 +100,39 @@ function createFollower(): Follower {
 }
 
 function expectMove(follower: Follower): void {
-    follower.isMoving ||= follower.isFollowing;
+    follower.isMoving ||= follower.isFollowing && !follower.isGoingToFocus;
+}
+
+/**
+ * Follows the end once the focus moves to the last row, as the End key moves it, and leaves the decision to the next
+ * frame once it moves to another row. GTK scrolls to the focused row in that frame and can stop short of the end:
+ * items that arrive first lie past the row, and it places a row it has not shown by an estimated height. GTK keeps
+ * widgets only for the focused row and the rows around the item it is anchored at, so a focused row that no row
+ * follows is checked again once the view is anchored at its last item. `scrollTo` with the focus flag moves the focus
+ * before it scrolls, so its own scroll replaces that anchor. Focus that returns to the row that last held it leaves the
+ * view where it is, as GTK does.
+ */
+function observeFocus(follower: Follower, view: StickyView): void {
+    const row = findFocusedRow(view);
+
+    if (row === null || row === follower.focusedRow) {
+        return;
+    }
+
+    follower.focusedRow = row;
+
+    if (row.getNextSibling() === null) {
+        scrollToEnd(view);
+    }
+
+    follower.isGoingToFocus = row.getNextSibling() !== null;
+
+    if (follower.isGoingToFocus) {
+        follower.isMoving = false;
+    } else {
+        follower.isFollowing = true;
+        expectMove(follower);
+    }
 }
 
 function observeScroll(follower: Follower, adjustment: Gtk.Adjustment): void {
@@ -108,15 +166,16 @@ function follow(follower: Follower, view: StickyView | null): void {
 /**
  * Keeps a list view at the end of its items while they arrive, as a chat or a log does. The view starts at its end,
  * stops following once the user scrolls away from it, by pointer, keyboard or `scrollTo`, and follows again when the
- * user scrolls back to it. It also stays at its end when its viewport resizes and when rows change height. The view
- * moves within the frame that lays out the new items, once GTK has set the bounds of its vertical adjustment, so it
- * never shows them short of the end.
+ * user scrolls back to it or moves the focus to its last item, as the End key does. It also stays at its end when its
+ * viewport resizes and when rows change height. The view moves within the frame that lays out the new items, once GTK
+ * has set the bounds of its vertical adjustment, so it never shows them short of the end.
  *
  * @param view The view to keep at its end, or `null` to keep none.
  */
 function useStickToEnd(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView | null): void {
     const adjustment = useProperty(view, "vadjustment") ?? null;
     const model = useProperty(view, "model") ?? null;
+    const root = useProperty(view, "root") ?? null;
     const [follower] = useState(createFollower);
 
     useSignal(view, "realize", () => follow(follower, view), { isImmediate: true });
@@ -124,6 +183,11 @@ function useStickToEnd(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView | null
     useLayoutEffect(() => () => follow(follower, null), [follower, view]);
     useSignal(model, "items-changed", () => expectMove(follower));
     useSignal(adjustment, "notify::page-size", () => expectMove(follower));
+    useSignal(root instanceof Gtk.Window ? root : null, "notify::focus-widget", () => {
+        if (view !== null) {
+            observeFocus(follower, view);
+        }
+    });
     useSignal(adjustment, "value-changed", () => {
         if (adjustment !== null) {
             observeScroll(follower, adjustment);

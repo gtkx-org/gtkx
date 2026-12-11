@@ -10,7 +10,7 @@ import {
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { act, render, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, type ReactNode, type RefObject, useState } from "react";
+import { createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { frames } from "./helpers/frames.js";
 
@@ -18,6 +18,7 @@ type Message = ListItem<string>;
 type ViewProps = { messages: Message[]; viewRef: RefObject<Gtk.ListView | null> };
 type View = (props: ViewProps) => ReactNode;
 type Position = { value: number; end: number };
+type Grow = (messages: Message[]) => void;
 
 const messagesUpTo = (count: number, prefix = "message"): Message[] =>
     Array.from({ length: count }, (_, index) => ({
@@ -35,6 +36,16 @@ const notesUpTo = (count: number): Message[] =>
 
 const renderNote = ({ item }: { item: string }): ReactNode => (
     <GtkLabel label={item} wrap maxWidthChars={20} heightRequest={10 + (item.length % 60)} />
+);
+
+const rowsOfVaryingHeights = (count: number): Message[] =>
+    Array.from({ length: count }, (_, index) => ({
+        id: `row ${String(index)}`,
+        value: String(20 + ((index * 37) % 90)),
+    }));
+
+const renderSizedRow = ({ item }: { item: string }): ReactNode => (
+    <GtkLabel label={item} heightRequest={Number(item)} />
 );
 
 const NativeList: View = ({ messages }) => {
@@ -57,6 +68,10 @@ const ChatList: View = ({ messages, viewRef }) => (
 
 const NoteList: View = ({ messages, viewRef }) => (
     <ListView ref={viewRef} items={messages} renderItem={renderNote} shouldStickToEnd />
+);
+
+const SizedList: View = ({ messages, viewRef }) => (
+    <ListView ref={viewRef} items={messages} renderItem={renderSizedRow} shouldStickToEnd />
 );
 
 const views: [string, View][] = [
@@ -89,6 +104,17 @@ const Chat = ({
         <View messages={messages} viewRef={viewRef} />
     </GtkScrolledWindow>
 );
+
+const GrowingChat = ({
+    messages: initial,
+    grow,
+    ...props
+}: ViewProps & { View: View; scrolled: RefObject<Gtk.ScrolledWindow | null>; grow: RefObject<Grow | null> }) => {
+    const [messages, setMessages] = useState(initial);
+    useImperativeHandle(grow, () => setMessages, []);
+
+    return <Chat {...props} messages={messages} height={200} />;
+};
 
 const mounted = <T,>(ref: RefObject<T | null>): T => {
     if (ref.current === null) {
@@ -142,6 +168,50 @@ const renderChat = async (View: View, messages: Message[], initialHeight = 200) 
             await frames(window, 3);
         },
     };
+};
+
+/** Renders a chat whose `grow` sets its messages without waiting for a frame, so they arrive before the next one. */
+const renderGrowingChat = async (View: View, messages: Message[]) => {
+    const scrolled = createRef<Gtk.ScrolledWindow>();
+    const viewRef = createRef<Gtk.ListView>();
+    const grow = createRef<Grow>();
+    await render(<GrowingChat View={View} messages={messages} viewRef={viewRef} scrolled={scrolled} grow={grow} />);
+    const window = mounted(scrolled);
+    const view = window.getChild();
+
+    if (view === null) {
+        throw new Error("Expected the scrolled window to hold the view");
+    }
+
+    await frames(window, 3);
+
+    return { window, view, adjustment: window.getVadjustment(), grow: mounted(grow) };
+};
+
+/** Scrolls the view to the row at the position with `scrollTo`, moving the focus to it. */
+const moveFocus = (view: Gtk.Widget, position: number): void => {
+    if (view instanceof Gtk.ColumnView) {
+        view.scrollTo(position, null, Gtk.ListScrollFlags.FOCUS, null);
+    } else if (view instanceof Gtk.ListView || view instanceof Gtk.GridView) {
+        view.scrollTo(position, Gtk.ListScrollFlags.FOCUS, null);
+    }
+};
+
+/** Moves the focus to the row at the position and waits for the view to scroll to it. */
+const focusRow = async (window: Gtk.ScrolledWindow, view: Gtk.Widget, position: number): Promise<void> => {
+    await act(() => {
+        moveFocus(view, position);
+    });
+    await frames(window, 3);
+};
+
+/** Presses the keys as messages arrive, which React commits after GTK handles the keys and before the next layout. */
+const pressAsMessagesArrive = async (keys: string, grow: Grow, messages: Message[]): Promise<void> => {
+    await act(async () => {
+        const pressed = userEvent.keyboard(keys);
+        grow(messages);
+        await pressed;
+    });
 };
 
 describe("shouldStickToEnd", () => {
@@ -241,4 +311,100 @@ describe("shouldStickToEnd", () => {
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
         expect(adjustment.getUpper()).toBeGreaterThanOrEqual(22 * 40);
     });
+
+    it.each(views)("follows a %s to its end when End is pressed as an item arrives", async (_name, View) => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(2000));
+        await focusRow(window, view, 0);
+        expect(adjustment.getValue()).toBe(0);
+
+        const paints = recordPaints(window, adjustment);
+        await pressAsMessagesArrive("{End}", grow, messagesUpTo(2001));
+        await frames(window, 3);
+        await act(() => {
+            grow(messagesUpTo(2002));
+        });
+        await frames(window, 3);
+
+        expect(adjustment.getUpper()).toBeGreaterThanOrEqual(2002 * 40);
+        expect(paints.length).toBeGreaterThan(0);
+        expect(paints.filter(({ value, end }) => value !== end)).toEqual([]);
+    });
+
+    it("follows a list to its end when End is pressed and GTK underestimates its last row's height", async () => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(SizedList, rowsOfVaryingHeights(2000));
+        await focusRow(window, view, 0);
+
+        await userEvent.keyboard("{End}");
+        await frames(window, 3);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+
+        await act(() => {
+            grow(rowsOfVaryingHeights(2001));
+        });
+        await frames(window, 3);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+    });
+
+    it("keeps a reader who moves to the top with the keyboard as an item arrives where they are", async () => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(ChatList, messagesUpTo(2000));
+        await focusRow(window, view, 1999);
+
+        await pressAsMessagesArrive("{Home}", grow, messagesUpTo(2001));
+        await frames(window, 3);
+        expect(adjustment.getValue()).toBe(0);
+
+        for (const count of [2002, 2003]) {
+            await act(() => {
+                grow(messagesUpTo(count));
+            });
+            await frames(window, 3);
+        }
+
+        expect(adjustment.getValue()).toBe(0);
+    });
+
+    it.each(views)("keeps a %s at the later row the app moves the focus to as an item arrives", async (_name, View) => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(2000));
+        await focusRow(window, view, 0);
+
+        await act(() => {
+            moveFocus(view, 1000);
+            grow(messagesUpTo(2001));
+        });
+        await frames(window, 3);
+        const movedTo = adjustment.getValue();
+        expect(getPosition(adjustment).end - movedTo).toBeGreaterThan(1000);
+
+        await act(() => {
+            grow(messagesUpTo(2002));
+        });
+        await frames(window, 3);
+        expect(adjustment.getValue()).toBe(movedTo);
+    });
+
+    it.each(views)(
+        "keeps a reader of a %s where they are when the focus returns to a row below them",
+        async (_name, View) => {
+            const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(2000));
+            const root = window.getRoot();
+
+            if (!(root instanceof Gtk.Window)) {
+                throw new Error("Expected the chat to sit in a window");
+            }
+
+            await focusRow(window, view, 1500);
+            await act(() => {
+                adjustment.setValue(0);
+                root.setFocus(null);
+            });
+            await frames(window, 3);
+
+            await act(() => {
+                view.grabFocus();
+                grow(messagesUpTo(2001));
+            });
+            await frames(window, 3);
+            expect(adjustment.getValue()).toBe(0);
+        },
+    );
 });

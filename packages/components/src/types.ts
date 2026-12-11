@@ -254,7 +254,7 @@ type StickToEndProps = {
     /**
      * Keeps the view at its end while items arrive, as a chat or a log does, through {@link useStickToEnd}: the view
      * starts at its end, stops following once the user scrolls away from it, and follows again when the user scrolls
-     * back to it. The view must sit in a `GtkScrolledWindow`.
+     * back to it or presses End. The view must sit in a `GtkScrolledWindow`.
      */
     shouldStickToEnd?: boolean | undefined;
 };
