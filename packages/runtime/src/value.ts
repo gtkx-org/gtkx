@@ -1,4 +1,4 @@
-import { alloc, type ExternalObject, getType, type Handle, setValuePointer } from "./native.js";
+import { alloc, type ExternalObject, getType, type Handle, readField, setValuePointer } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { bind, createBindCache } from "./bind.js";
 import {
@@ -374,6 +374,30 @@ const newBoxedValue = (
 
     return value;
 };
+
+const VALUE_DATA_OFFSET = 8;
+const lentBoxedPlans: Map<bigint, ReturnType<typeof compileDescriptor>> = new Map();
+
+const lentBoxedPlan = (type: bigint): ReturnType<typeof compileDescriptor> =>
+    lentBoxedPlans.getOrInsertComputed(type, () =>
+        compileDescriptor({
+            ...(getRecordDescriptor(type) ?? boxedT(getBoxedTypeName(type), { sharedLibrary: LIB })),
+            ownership: "borrowed",
+            isCallerAllocated: true,
+        }),
+    );
+
+/**
+ * Reads the boxed value held by a GValue its caller lends, in place rather than as a copy, wrapped in the class its
+ * GType resolves to. The value ends with the GValue: once the callback that received the GValue returns, every use
+ * of it throws.
+ */
+function getLentBoxedValue(value: ExternalObject<Handle>): object | null {
+    const type = getValueType(value);
+    const boxed = readField(lentBoxedPlan(type).compiled, value, VALUE_DATA_OFFSET) as ExternalObject<Handle> | null;
+
+    return boxed === null ? null : wrapHandle(boxed, getWrapperClass(type));
+}
 
 /**
  * Duplicates the boxed value held by a GValue and returns the copy wrapped in the
@@ -1082,6 +1106,7 @@ export {
     intoValue,
     copyValue,
     getBoxedValue,
+    getLentBoxedValue,
     setBoxedValue,
     type JsValue,
     toCountedArrayValue,

@@ -201,6 +201,72 @@ test.each([
     },
 );
 
+describe("a handler connected by a name no class declares", () => {
+    const connectUndeclared = (emitter: RecordEmitter, signal: string, handler: (record: object) => void): void => {
+        emitter.connect(GObject.undeclared(signal), (received: unknown) => {
+            if (!(received instanceof SignalRecord)) throw new TypeError("The handler received no record");
+            handler(received);
+        });
+    };
+
+    test("reads and changes the caller's record when its signal passes the record by reference", () => {
+        const emitter = new RecordEmitter();
+        const seen: number[] = [];
+        connectUndeclared(emitter, "boxed-record", (received) => {
+            seen.push(readRecord(received)[0]);
+            writeValue(received, 5);
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("boxed-record"), record);
+        expect(seen).toEqual([1]);
+        expect(readRecord(record)).toEqual([105, 1]);
+    });
+
+    test("gets a copy of the record when its signal passes the record as a copy", () => {
+        const emitter = new RecordEmitter();
+        connectUndeclared(emitter, "copied-record", (received) => {
+            writeValue(received, 5);
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("copied-record"), record);
+        expect(readRecord(record)).toEqual([1, 0]);
+    });
+
+    test("changes the caller's record through an emission it starts with the record it received", () => {
+        const emitter = new RecordEmitter();
+        let depth = 0;
+        connectUndeclared(emitter, "boxed-record", (received) => {
+            depth += 1;
+
+            if (depth === 1) {
+                emitter.emit(GObject.undeclared("boxed-record"), received);
+            }
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("boxed-record"), record);
+        expect(readRecord(record)).toEqual([201, 2]);
+    });
+
+    test("cannot use a record its signal passed by reference once it returns", () => {
+        const emitter = new RecordEmitter();
+        const kept: object[] = [];
+        connectUndeclared(emitter, "boxed-record", (received) => {
+            kept.push(received);
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("boxed-record"), record);
+        expect(kept).toHaveLength(1);
+        for (const received of kept) {
+            expect(() => readRecord(received)).toThrow();
+        }
+        expect(readRecord(record)).toEqual([101, 1]);
+    });
+});
+
 test("records emitted to a signal with static scope are freed once JavaScript drops them", async () => {
     const emissions = 200;
     const before = recordsFreed();

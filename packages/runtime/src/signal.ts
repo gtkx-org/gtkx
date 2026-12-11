@@ -450,7 +450,10 @@ function overrideSignalClassClosure(type: bigint, signalId: number, handler: Sig
     const callback = dispatch?.callback?.(signal);
     const closure =
         callback === undefined
-            ? newSignalClosure((...args: unknown[]) => handler.apply(args[0], args.slice(1)))
+            ? newSignalClosure(
+                  (...args: unknown[]) => handler.apply(args[0], args.slice(1)),
+                  signalTypes(signalId).staticScopes,
+              )
             : newCCallbackClosure(
                   `${String(type)}\0${signal}`,
                   callback,
@@ -473,6 +476,7 @@ function connectClosureSignal(
     const reference: SignalHandlerReference = { id: 0n };
     const closure = newSignalClosure(
         createClosureDispatcher(receiver, reference),
+        signalTypes(getSignalId(instance, signal)).staticScopes,
         releaseConnection(receiver, reference),
     );
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;

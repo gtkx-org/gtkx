@@ -730,3 +730,33 @@ test("bindPropertyFull still runs a GObject.Closure with the native transform ar
     expect(target.someString).toBe("closure 7");
     binding.unbind();
 });
+
+test("the GObject.Value arguments a GObject.Closure receives are valid only while it runs", () => {
+    const source = new GIMarshallingTests.PropertiesObject({ someInt: 7 });
+    const target = new GIMarshallingTests.PropertiesObject({});
+    const kept: GObject.Value[] = [];
+    const closure = wrapHandle(
+        toClosure((_binding: GObject.Binding, from: GObject.Value, to: GObject.Value) => {
+            kept.push(from, to);
+            to.setString(`closure ${from.getInt()}`);
+
+            return true;
+        }),
+        GObject.Closure,
+    );
+    const binding = source.bindPropertyFull(
+        "some-int",
+        target,
+        "some-string",
+        GObject.BindingFlags.SYNC_CREATE,
+        closure,
+        null,
+    );
+    binding.unbind();
+
+    expect(target.someString).toBe("closure 7");
+    expect(kept).toHaveLength(2);
+    for (const value of kept) {
+        expect(() => value.getInt()).toThrow();
+    }
+});

@@ -224,7 +224,7 @@ const end = buffer.getIterAtOffset(8);
 view.emit("extend-selection", Gtk.TextExtendSelection.WORD, buffer.getIterAtOffset(8), start, end);
 ```
 
-GObject copies a record that any other signal parameter receives, so changes to it stay with the copy. A handler connected through a name marked with `GObject.undeclared` also receives a copy.
+GObject copies a record that any other signal parameter receives, so changes to it stay with the copy. A handler connected through a name marked with `GObject.undeclared` receives the same records as any other handler, except that it may keep a copied record and use it later.
 
 ## Passing integers
 
