@@ -458,6 +458,12 @@ const createState = (context: unknown, id: bigint): ContextState => {
     return state;
 };
 
+const requireCurrentContext = (command: string): void => {
+    if (objects().currentContext() === null) {
+        refuse(`${command} needs a current GdkGLContext`);
+    }
+};
+
 const currentState = (): ContextState => {
     const context = objects().currentContext();
 
@@ -1937,6 +1943,7 @@ export {
     readInteger,
     requireArraysDraw,
     requireArraysIndirectDraw,
+    requireCurrentContext,
     requireIndexedDraw,
     requireIndexedIndirectDraw,
     requireMultiArraysDraw,

@@ -68,6 +68,9 @@ export default {
         entryPoints: ["./src/index.ts"],
         tsconfig: "./tsconfig.lib.json",
         readme: "none",
+        externalSymbolLinkMappings: {
+            "@gtkx/gl": { "*": `${referenceLink}/@gtkx/gl/` },
+        },
     },
     treatWarningsAsErrors: true,
     validation: {

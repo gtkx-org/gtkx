@@ -220,7 +220,7 @@ Remove calls to `GObject.Closure.sink()` and `GObject.ParamSpec.sink()`. These g
 
 _This change only affects apps that use `@gtkx/gl`._
 
-`@gtkx/gl` no longer exposes `getDebugMessageLog` or `debugMessageCallback`, whose native contracts require caller-owned memory or callback lifetime management. Remove those calls; the shader, program, and pipeline info-log helpers remain available. Replace `clientWaitSyncLoop` with the generated `clientWaitSync`, which accepts the full timeout as a `bigint`.
+`@gtkx/gl` no longer exposes `debugMessageCallback`, whose native contract requires callback lifetime management; remove those calls. `getDebugMessageLog` takes no arguments and returns the logged messages as `{ source, type, id, severity, message }` objects. Replace `clientWaitSyncLoop` with the generated `clientWaitSync`, which accepts the full timeout as a `bigint`.
 
 ### Test compositor
 

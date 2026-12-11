@@ -541,6 +541,7 @@ const QUERY_CAPACITIES: Map<string, number> = new Map([
 
 const OVERRIDE_OWNED: Set<string> = new Set([
     "glGetBufferSubData",
+    "glGetDebugMessageLog",
     "glGetShaderInfoLog",
     "glGetProgramInfoLog",
     "glGetProgramPipelineInfoLog",
@@ -716,10 +717,6 @@ const planSelectedCommand = (registry: ReturnType<typeof loadGlRegistry>, name: 
 
     if (UNVALIDATED_DRAWS.has(name)) {
         return { command: name, reason: "unvalidated-draw" };
-    }
-
-    if (name === "glGetDebugMessageLog") {
-        return { command: name, reason: "unsupported-shape" };
     }
 
     const plan = planCommand(command, PLAN_POLICY);

@@ -199,8 +199,7 @@ describe("a GL area rendered from React", () => {
         expect(outcomes.error).toBe(gl.NO_ERROR);
     });
 
-    it("omits unsupported driver debug entrypoints", () => {
+    it("omits the driver debug callback", () => {
         expect(gl).not.toHaveProperty("debugMessageCallback");
-        expect(gl).not.toHaveProperty("getDebugMessageLog");
     });
 });

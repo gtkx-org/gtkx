@@ -111,6 +111,16 @@ export const PulsingArea = () => {
 
 `gl.getBufferSubData` copies a buffer's contents into a typed array on desktop OpenGL and on OpenGL ES, the API a `GtkGLArea` uses by default, so results a shader writes to a buffer, such as a compute shader's storage buffer, can come back to JavaScript.
 
+To find out why a call failed, enable `DEBUG_OUTPUT` and read the messages the driver logged with `gl.getDebugMessageLog()`, which empties the log and returns each message with its source, type, identifier and severity:
+
+```ts
+gl.enable(gl.DEBUG_OUTPUT);
+gl.uniform3f(0, 1, 2, 3);
+for (const { message } of gl.getDebugMessageLog()) {
+    console.warn(message);
+}
+```
+
 ## Show an error
 
 Pass a `GLib.Error` to `area.setError()` to display an error inside the widget, and pass `null` to clear it after recovery. Context initialization failures are available through `area.getError()`. See [Error Handling](/guide/error-handling) for errors raised by binding calls.

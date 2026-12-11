@@ -27,4 +27,4 @@ To check draws, the bindings keep track of the size of each buffer, the indices 
 
 Buffers cannot be mapped: write and read their contents with `bufferSubData` and `getBufferSubData`, which also reads buffers in OpenGL ES 3.0 and later contexts. Read a texture image back with `getnTexImage`, `getTextureImage`, `getnCompressedTexImage` or `getCompressedTextureImage`, which take the destination's size. A query such as `getProgramiv` returns the first value of a property that has several.
 
-Apart from these checks, only the info-log readers below differ from C: they read the whole log and return it as a string.
+Apart from these checks, only the log readers below differ from C: the info-log readers read the whole log and return it as a string, and `getDebugMessageLog` empties the debug message log and returns its messages as objects.
