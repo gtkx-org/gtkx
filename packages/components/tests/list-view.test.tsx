@@ -90,7 +90,7 @@ const words: ListItem<string>[] = Array.from({ length: 400 }, (_, index) => ({
 
 const renderWord: ListItemRenderer<string> = ({ item }) => <GtkLabel label={item} />;
 
-function FilteredList(): ReactNode {
+function FilteredList({ renderItem = renderWord }: { renderItem?: ListItemRenderer<string> }): ReactNode {
     const [query, setQuery] = useState("");
 
     return (
@@ -98,7 +98,7 @@ function FilteredList(): ReactNode {
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <GtkButton label="Only ones" onClicked={() => setQuery("1")} />
                 <GtkScrolledWindow vexpand>
-                    <ListView items={words.filter(({ id }) => id.includes(query))} renderItem={renderWord} />
+                    <ListView items={words.filter(({ id }) => id.includes(query))} renderItem={renderItem} />
                 </GtkScrolledWindow>
             </GtkBox>
         </GtkWindow>
@@ -756,6 +756,27 @@ describe("ListView cell renders", () => {
         errors.mockRestore();
 
         expect(warnings).toEqual([]);
+    });
+
+    it("unmounts the cells of the rows a click filters out while the test still holds those rows", async () => {
+        const mounted = new Set<string>();
+        const MountedWord = ({ word }: { word: string }): ReactNode => {
+            useEffect(() => {
+                mounted.add(word);
+
+                return () => {
+                    mounted.delete(word);
+                };
+            }, [word]);
+
+            return <GtkLabel label={word} />;
+        };
+        await render(<FilteredList renderItem={({ item }) => <MountedWord word={item} />} />);
+        const rows = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Only ones" }));
+
+        expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
+        expect([...mounted].filter((word) => !word.includes("1"))).toEqual([]);
     });
 });
 
