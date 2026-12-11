@@ -15,14 +15,14 @@ import {
 import { EDITABLE_ROLES, isEditable, readEditableText } from "./editable.js";
 import { isNameFromAuthor, isNameFromContent, isNameProhibited } from "./role-naming.js";
 import { type ChildContainer, children, descendants, relationCandidates, sortRelationTargets } from "./traversal.js";
-import { callBooleanGetter, callStringGetter, getCallableMethod } from "./widget-getters.js";
+import { callBooleanGetter, callStringGetter, getCallableMethod, readStringProperty } from "./widget-getters.js";
 import { requireWidget } from "./widget-target.js";
 
 type WidgetValueField = "now" | "min" | "max";
 type CheckedState = "checked" | "unchecked" | "mixed";
 
-const EDITABLE_TEXT_GETTER = "getText";
-const DEFAULT_TEXT_GETTERS = ["getLabel", EDITABLE_TEXT_GETTER, "getTitle"];
+const EDITABLE_TEXT_PROPERTY = "text";
+const TEXT_PROPERTIES = ["label", EDITABLE_TEXT_PROPERTY, "title"];
 
 const SELECTABLE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
     Gtk.AccessibleRole.ROW,
@@ -59,8 +59,8 @@ const readAccessibleWidgets = (widget: Gtk.Widget, relation: Gtk.AccessibleRelat
 const stripMnemonic = (text: string): string => text.replaceAll(/_(.)/g, "$1");
 const isUnderlineUsed = (widget: object): boolean => callBooleanGetter(widget, "getUseUnderline") ?? false;
 
-const readNamingText = (widget: object, getter: string, value: string): string => {
-    if (getter === EDITABLE_TEXT_GETTER) {
+const readNamingText = (widget: object, property: string, value: string): string => {
+    if (property === EDITABLE_TEXT_PROPERTY) {
         return value;
     }
 
@@ -71,12 +71,12 @@ const readNamingText = (widget: object, getter: string, value: string): string =
     return isUnderlineUsed(widget) ? stripMnemonic(value) : value;
 };
 
-const readFirstText = (widget: object, getters: string[]): string | null => {
-    for (const getter of getters) {
-        const value = callStringGetter(widget, getter);
+const readFirstText = (widget: object, properties: string[]): string | null => {
+    for (const property of properties) {
+        const value = readStringProperty(widget, property);
 
         if (value) {
-            return readNamingText(widget, getter, value);
+            return readNamingText(widget, property, value);
         }
     }
 
@@ -86,8 +86,8 @@ const readFirstText = (widget: object, getters: string[]): string | null => {
 const textDecoder = new TextDecoder();
 const TRAILING_NULS = /\0+$/;
 
-const readGetterText = (widget: Gtk.Accessible): string | null =>
-    widget instanceof Gtk.Label ? widget.getText() || null : readFirstText(widget, DEFAULT_TEXT_GETTERS);
+const readPropertyText = (widget: Gtk.Accessible): string | null =>
+    widget instanceof Gtk.Label ? widget.getText() || null : readFirstText(widget, TEXT_PROPERTIES);
 
 const readAccessibleTextContents = (widget: Gtk.Accessible): string | null => {
     if (!(widget instanceof Gtk.AccessibleText)) {
@@ -101,14 +101,14 @@ const readAccessibleTextContents = (widget: Gtk.Accessible): string | null => {
 };
 
 /**
- * Returns a widget's own text by trying its label, text, and title getters in
+ * Returns a widget's own text by trying its label, text, and title properties in
  * order, then the contents it exposes through `Gtk.AccessibleText`, or null
  * when none produce a value.
  *
  * @param widget The widget to read text from.
  */
 const getWidgetText = (widget: Gtk.Accessible): string | null =>
-    readGetterText(widget) ?? readAccessibleTextContents(widget);
+    readPropertyText(widget) ?? readAccessibleTextContents(widget);
 
 const namingLabelText = (widget: Gtk.Widget): string | null => {
     if (widget instanceof Gtk.Label) {
@@ -237,10 +237,10 @@ const tabPanelTitle = (widget: Gtk.Widget): string | null => {
 const nameFromAuthor = (widget: Gtk.Widget): string | null =>
     getWidgetLabelledByName(widget) ??
     readAccessibleString(widget, Gtk.AccessibleProperty.LABEL) ??
-    readFirstText(widget, ["getTitle"]);
+    readFirstText(widget, ["title"]);
 
 const nameFromContent = (widget: Gtk.Widget): string | null => {
-    const ownText = readGetterText(widget);
+    const ownText = readPropertyText(widget);
 
     if (ownText) {
         return ownText;
@@ -285,11 +285,8 @@ const getWidgetName = (widget: Gtk.Widget): string | null => widget.getName();
 
 const nonEmptyText = (text: string | null): string | null => (text === null || text === "" ? null : text);
 
-const readPlaceholderProperty = (widget: Gtk.Widget): string | null => {
-    const value: unknown = Reflect.get(widget, "placeholderText");
-
-    return typeof value === "string" ? nonEmptyText(value) : null;
-};
+const readPlaceholderProperty = (widget: Gtk.Widget): string | null =>
+    nonEmptyText(readStringProperty(widget, "placeholderText"));
 
 const getWidgetPlaceholderText = (widget: Gtk.Widget): string | null => {
     if (!EDITABLE_ROLES.has(widget.getAccessibleRole())) {
@@ -520,7 +517,7 @@ const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
 
 const isTooltipUsedAsName = (widget: Gtk.Widget): boolean =>
     readAccessibleString(widget, Gtk.AccessibleProperty.LABEL) === null &&
-    readGetterText(widget) === null &&
+    readPropertyText(widget) === null &&
     collectLabels(widget).length === 0;
 
 const getWidgetDescribedByText = (widget: Gtk.Widget): string | null => {

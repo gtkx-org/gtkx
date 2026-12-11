@@ -48,6 +48,20 @@ const DrawnText = registerClass(DrawnTextBase, {
 
 const DrawnTextElement = createElementComponent<GtkWidgetProps>("TestingDrawnText", DrawnText);
 
+class TerminalBase extends Gtk.Widget implements Gtk.AccessibleTextImpl {
+    getText(isSelected: (column: number, row: number) => boolean): string {
+        return isSelected(0, 0) ? "Selected output" : "Terminal output";
+    }
+
+    vfuncGetContents(start: number, end: number): GLib.Bytes {
+        return GLib.Bytes.new(new TextEncoder().encode("Terminal output".slice(start, end)));
+    }
+}
+
+const Terminal = registerClass(TerminalBase, { typeName: "TestingTerminal", implements: [Gtk.AccessibleText] });
+
+const TerminalElement = createElementComponent<GtkWidgetProps>("TestingTerminal", Terminal);
+
 describe("rendered label text", () => {
     it("reads text that a widget exposes only through its accessible text", async () => {
         await render(
@@ -64,6 +78,15 @@ describe("rendered label text", () => {
         expect(screen.getByName("notes")).toHaveTextContent("Buffered notes");
         expect(getWidgetText(screen.getByName("notes"))).toBe("Buffered notes");
         expect(getWidgetText(screen.getByName("empty"))).toBeNull();
+    });
+
+    it("reads text properties and leaves alone a getText method that needs arguments, as a VTE terminal has", async () => {
+        await render(<TerminalElement name="terminal" />);
+        const terminal = screen.getByName("terminal");
+
+        expect(getWidgetText(terminal)).toBe("Terminal output");
+        expect(terminal).toHaveTextContent("Terminal output");
+        expect(() => screen.getByText("missing")).toThrow();
     });
 
     it.each([
