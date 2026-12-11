@@ -20,6 +20,8 @@ type CellHost = Gtk.ListItem | Gtk.ListHeader | Gtk.ColumnViewRow;
 
 type PositionedHost = Gtk.ListItem | Gtk.ColumnViewRow;
 
+type ContentHost = Gtk.ListItem | Gtk.ListHeader;
+
 type BoundItem = {
     object: GObject.Object;
     row: Gtk.TreeListRow | null;
@@ -35,6 +37,14 @@ type CellRecord<H extends CellHost> = {
     version: number;
     positionHandler: SignalHandlerId | null;
     expandedHandler: SignalHandlerId | null;
+    childHandler: SignalHandlerId | null;
+    content: CellContent | null;
+};
+
+/** The widget a cell renders into its host, and the handler that follows its root. */
+type CellContent = {
+    widget: Gtk.Widget;
+    rootHandler: SignalHandlerId;
 };
 
 type CellHandlers = {
@@ -88,6 +98,11 @@ const log: Logger = createLogger("components");
 const nextVersion = (version: number): number => version + 1;
 const isListItem = (object: GObject.Object): object is Gtk.ListItem => object instanceof Gtk.ListItem;
 const isListHeader = (object: GObject.Object): object is Gtk.ListHeader => object instanceof Gtk.ListHeader;
+/**
+ * Whether a host holds a cell's content. A column view row holds none: its store only applies props to bound rows, so
+ * unbinding or tearing a row down needs no render.
+ */
+const hasContent = (host: CellHost): host is ContentHost => !(host instanceof Gtk.ColumnViewRow);
 const unwrap = (object: GObject.Object): unknown => (object instanceof ItemObjectClass ? object.value : object);
 
 function changed<H extends CellHost>(store: CellStore<H>): void {
@@ -124,7 +139,7 @@ function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
     store.setup?.(host);
     store.prepare?.(host);
     store.serial += 1;
-    store.records.set(host, {
+    const record: CellRecord<H> = {
         key: `gtkx-cell-${String(store.serial)}`,
         host,
         bound: null,
@@ -133,9 +148,52 @@ function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
         version: 0,
         positionHandler: null,
         expandedHandler: null,
-    });
+        childHandler: null,
+        content: null,
+    };
+    store.records.set(host, record);
+    watchContent(store, record);
     checkOutlet(store);
     changed(store);
+}
+
+function unwatchChild(record: CellRecord<CellHost>): void {
+    record.content?.widget.disconnect(record.content.rootHandler);
+    record.content = null;
+}
+
+/** Follows the root of the widget a cell renders into its host, until the host gets another child. */
+function watchChild<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>, host: ContentHost): void {
+    unwatchChild(record);
+    const widget = host.getChild();
+
+    if (widget === null) {
+        return;
+    }
+
+    const rootHandler = widget.connect("notify::root", () => {
+        if (widget.getRoot() === null && host.getChild() === widget) {
+            teardownCell(store, record);
+        }
+    });
+    record.content = { widget, rootHandler };
+}
+
+/**
+ * Tears a cell down when the widget it renders leaves the window while still its host's child. GTK releases a row by
+ * taking it out of its view, but tears the row's list item down only once nothing holds the row's widget, and
+ * JavaScript can hold it until the garbage collector runs, as after a test query. A row that GTK binds to another item
+ * stays in its view, and a view that leaves its window or hides tears its list items down first.
+ */
+function watchContent<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    const { host } = record;
+
+    if (hasContent(host)) {
+        record.childHandler = host.connect("notify::child", () => {
+            watchChild(store, record, host);
+        });
+        watchChild(store, record, host);
+    }
 }
 
 function releaseRow(record: CellRecord<CellHost>): void {
@@ -173,21 +231,26 @@ function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>
 function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     releaseRow(record);
     record.bound = null;
-    touch(store, record);
-}
 
-function releaseCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
-    store.records.delete(record.host);
-    releaseRow(record);
-
-    if (record.positionHandler !== null) {
-        record.host.disconnect(record.positionHandler);
+    if (hasContent(record.host)) {
+        touch(store, record);
     }
 }
 
 function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
-    releaseCell(store, record);
-    changed(store);
+    store.records.delete(record.host);
+    releaseRow(record);
+    unwatchChild(record);
+
+    for (const handler of [record.positionHandler, record.childHandler]) {
+        if (handler !== null) {
+            record.host.disconnect(handler);
+        }
+    }
+
+    if (hasContent(record.host)) {
+        changed(store);
+    }
 }
 
 function withRecord<H extends CellHost>(
@@ -206,28 +269,11 @@ function isBoundTo({ bound }: CellRecord<CellHost>, objects: ReadonlySet<GObject
     return bound !== null && (objects.has(bound.object) || (bound.section !== null && objects.has(bound.section)));
 }
 
-/**
- * Whether a model removed the item of a row's cell. GTK releases the row in the same change, but tears its list item
- * down only once nothing else holds the row's widget, and a widget JavaScript holds, as a test query does, lives until
- * the garbage collector frees it. A header can stay bound to the first item of its section after that item is removed,
- * so header cells are left to GTK's teardown.
- */
-function isRemoved({ host, bound }: CellRecord<CellHost>, removed: ReadonlySet<GObject.Object>): boolean {
-    return bound !== null && !isListHeader(host) && removed.has(bound.object);
-}
-
-function refreshValues<H extends CellHost>(
-    store: CellStore<H>,
-    objects: ReadonlySet<GObject.Object>,
-    removed: ReadonlySet<GObject.Object>,
-): void {
+function refreshValues<H extends CellHost>(store: CellStore<H>, objects: ReadonlySet<GObject.Object>): void {
     let isChanged = false;
 
     for (const record of store.records.values()) {
-        if (isRemoved(record, removed)) {
-            releaseCell(store, record);
-            isChanged = true;
-        } else if (isBoundTo(record, objects)) {
+        if (isBoundTo(record, objects)) {
             record.version += 1;
             isChanged = true;
         }
@@ -240,8 +286,8 @@ function refreshValues<H extends CellHost>(
 
 function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
     store.outlets += 1;
-    store.closeValues ??= subscribeItemValues((objects, removed) => {
-        refreshValues(store, objects, removed);
+    store.closeValues ??= subscribeItemValues((objects) => {
+        refreshValues(store, objects);
     });
 
     return () => {
@@ -425,8 +471,9 @@ function itemArgs<T>(
  * new content. With `shouldRecycle`, the content and its state stay with the list item, and a rebind renders it again
  * in place; state that belongs to the item must then live outside the cell. A cell renders again when its list item
  * is bound to another item, when its `ItemObject` gets a new value, and, if its render read `position`, when its row
- * moves. A cell unmounts when GTK tears its list item down, or, when a model from {@link useListModel} removes its
- * item, in the commit that removes it, even while JavaScript still holds the row.
+ * moves. A cell unmounts when its row leaves the list, even while JavaScript still holds the row, as after a test
+ * query. A cell whose content renders no widget unmounts only when GTK tears its list item down, which for a held row
+ * waits for the garbage collector.
  *
  * `render` is called inside a cell component GTKX owns, so it must not call hooks: put them in a component that
  * `render` returns. Each cell has its own `Suspense` boundary, and an error in a cell reaches the error boundary

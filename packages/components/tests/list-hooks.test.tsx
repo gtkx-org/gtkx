@@ -8,6 +8,7 @@ import {
 import type * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
+    GtkBox,
     GtkColumnView,
     GtkColumnViewColumn,
     GtkLabel,
@@ -17,9 +18,10 @@ import {
     GtkSingleSelection,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
-import { act, render, waitFor } from "@gtkx/testing";
+import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { MountedText } from "./helpers/mounted-text.js";
 import { labelTexts } from "./helpers/row-texts.js";
 
 type Word = { id: string; text: string };
@@ -124,6 +126,25 @@ function WordList({
                     factory={factory}
                 />
             </GtkScrolledWindow>
+            {cells}
+        </>
+    );
+}
+
+function StringWords({ model, mounted }: { model: Gtk.StringList; mounted: Set<string> }): ReactNode {
+    const render = useCallback(
+        ({ item }: ItemFactoryRenderArgs<Gtk.StringObject>) => (
+            <MountedText text={item.getString()} mounted={mounted} />
+        ),
+        [mounted],
+    );
+    const [factory, cells] = useItemFactory(render);
+
+    return (
+        <>
+            <GtkBox name="parent">
+                <GtkListView name="words" model={<GtkNoSelection model={model} />} factory={factory} />
+            </GtkBox>
             {cells}
         </>
     );
@@ -327,6 +348,39 @@ describe("useItemFactory", () => {
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["Word", "a", "b"]);
         });
+    });
+
+    it("unmounts the cells of the rows a model not from useListModel removes while the test still holds those rows", async () => {
+        const mounted = new Set<string>();
+        const model = Gtk.StringList.new(["one", "two", "three"]);
+        await render(<StringWords model={model} mounted={mounted} />);
+        const rows = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+
+        await act(() => {
+            model.splice(1, 2, []);
+        });
+
+        expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
+        expect(mounted).toEqual(new Set(["one"]));
+    });
+
+    it("renders the cells again when their rows come back with their view", async () => {
+        const mounted = new Set<string>();
+        await render(<StringWords model={Gtk.StringList.new(["one", "two"])} mounted={mounted} />);
+        const rows = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+        const parent = screen.getByName("parent", { as: Gtk.Box });
+        const view = screen.getByName("words", { as: Gtk.ListView });
+
+        await act(() => {
+            parent.remove(view);
+        });
+        expect(mounted).toEqual(new Set());
+
+        await act(() => {
+            parent.append(view);
+        });
+        expect(rows.filter((row) => row.getParent() !== view)).toEqual([]);
+        expect(mounted).toEqual(new Set(["one", "two"]));
     });
 });
 
