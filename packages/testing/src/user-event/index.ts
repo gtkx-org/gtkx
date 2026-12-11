@@ -20,6 +20,7 @@ import {
 } from "./gesture.js";
 import { focusedKeyWidget, heldModifiers, keyboard, tab, type TabOptions } from "./keyboard.js";
 import { pointer, type PointerInput } from "./pointer.js";
+import { forgetPointer, type PointerOptions } from "./pointer-sequence.js";
 import { deselectOptions, selectOptions } from "./selection.js";
 import { createInitialState, type UserEventState } from "./state.js";
 import { clear, copy, cut, paste, type, type TypeOptions } from "./text.js";
@@ -40,18 +41,24 @@ type UserEvent = {
      */
     setup: (options?: UserEventOptions) => UserEvent;
     /**
-     * Presses and releases a widget at its center, landing on the deepest widget there that can be targeted, as GTK
-     * picks it. The click reaches GTK's own pointer handling only where `@gtkx/testing` knows its outcome, as for
-     * buttons, text fields, label links, rows and tabs, and activates the widget instead when the press would reach
-     * none of it. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or `{Enter}` on a
-     * swatch with `keyboard`, and choose a proposal with the arrow keys and `{Enter}`. As in Testing Library, a click
-     * that nothing handles is not an error.
+     * Presses and releases a widget at a point in it, or at its center, landing on the deepest widget there that can
+     * be targeted, as GTK picks it. Gestures on the widget get the point exactly as given. The click reaches GTK's own
+     * pointer handling only where `@gtkx/testing` knows its outcome, as for buttons, text fields, label links, rows
+     * and tabs, and activates the widget instead when the press would reach none of it. A click on a color swatch or a
+     * completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a
+     * proposal with the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is not an error.
      */
-    click: (widget: Gtk.Accessible) => Promise<void>;
-    /** Delivers a double-click gesture. */
-    dblClick: (widget: Gtk.Accessible) => Promise<void>;
-    /** Delivers a triple-click gesture. */
-    tripleClick: (widget: Gtk.Accessible) => Promise<void>;
+    click: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
+    /**
+     * Presses and releases a widget twice at a point in it, or at its center, as `click` presses it, so click gestures
+     * count two presses and a text field or a selectable label selects the word under the pointer.
+     */
+    dblClick: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
+    /**
+     * Presses and releases a widget three times at a point in it, or at its center, as `click` presses it, so a text
+     * view selects the line under the pointer, and an entry or a selectable label selects all of its text.
+     */
+    tripleClick: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /** Moves focus forward or backward within the root. */
     tab: (widget: Gtk.Accessible, options?: TabOptions) => Promise<void>;
     /**
@@ -80,9 +87,20 @@ type UserEvent = {
      * the last item or an option label rejects without changing the selection.
      */
     deselectOptions: (widget: Gtk.Accessible, values: number | number[]) => Promise<void>;
-    /** Emits a motion `enter` on the widget, adding a motion controller when it has none. */
-    hover: (widget: Gtk.Accessible) => Promise<void>;
-    /** Emits a motion `leave` on the widget, adding a motion controller when it has none. */
+    /**
+     * Moves the pointer onto a point in the widget, or its center, with no button pressed, from where the last `hover`
+     * left it or from outside the window. As in GTK, the motion controllers of the widgets the pointer leaves receive
+     * `leave`, innermost first, and those of the widgets it enters, the widget GTK picks there and its ancestors,
+     * receive `enter`, outermost first; then those on the picked widget's path receive `motion`. Each gets the point in
+     * its widget's coordinates, and those on the widget get it exactly as given. While the pointer is over a widget,
+     * the `containsPointer` and `isPointer` of its motion controllers report it as GTK's do.
+     */
+    hover: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
+    /**
+     * Moves the pointer out of the window. When `hover` put it over the widget, the motion controllers of the widgets
+     * it is over receive `leave`, innermost first; otherwise those of the widget GTK picks at the widget's center and
+     * of its ancestors do.
+     */
     unhover: (widget: Gtk.Accessible) => Promise<void>;
     /**
      * Emits `begin`, then `update` and `angle-changed`, then `end` on the rotate gestures of the widget or its nearest
@@ -184,13 +202,14 @@ type UserEvent = {
      * widget as `click` does, and `[MouseRight]` and `[MouseMiddle]` press and release the other buttons for the
      * gestures on the widget and its ancestors that listen for them, so `pointer(cell, "[MouseRight]")` opens a
      * context menu that a `GtkGestureClick` with `button={Gdk.BUTTON_SECONDARY}` shows. A trailing `>` only presses a
-     * button, as in `[MouseRight>]`, and a leading `/` releases it.
+     * button, as in `[MouseRight>]`, and a leading `/` releases it. The button is pressed at a point in the widget,
+     * or at its center.
      *
      * A gesture's handlers read the pressed button with `getCurrentButton()` and the held modifiers with
      * `getCurrentEventState()`. No real pointer event exists, so `getCurrentEvent()` returns `null`: port upstream
      * code that reads the button from the event, such as `event.get_button()`, to `getCurrentButton()`.
      */
-    pointer: (widget: Gtk.Accessible, input: PointerInput) => Promise<void>;
+    pointer: (widget: Gtk.Accessible, input: PointerInput, options?: PointerOptions) => Promise<void>;
 };
 
 type KeyboardArgs = [input: string] | [widget: Gtk.Accessible, input: string];
@@ -234,17 +253,18 @@ const defaultState = createInitialState();
 
 /**
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
- * held across calls until released; the cleanup after a test that rendered clears those this default instance still
- * holds, without sending release events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
- * the target; when the target or an ancestor inside its window or popover has `canTarget` off, they reject naming the
- * nearest ancestor a pointer would land on.
+ * held across calls until released, and the pointer stays where `hover` moved it; the cleanup after a test that
+ * rendered clears what this default instance still holds, without sending release or leave events. Pointer helpers
+ * wait up to `actionabilityTimeout` until a pointer can reach the target; when the target or an ancestor inside its
+ * window or popover has `canTarget` off, they reject naming the nearest ancestor a pointer would land on.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press and swipe gestures an app added to the widget the pointer lands on and its
  * ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
- * up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does. Once a
- * gesture claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled
- * or denied as GTK does.
+ * up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does, and click
+ * gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once a gesture
+ * claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied
+ * as GTK does.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
@@ -257,8 +277,8 @@ const userEvent: UserEvent = {
  * when its input had no effect or will be modified.
  */
 const userEventReports = {
-    click: async (target: Gtk.Accessible): Promise<ClickReport> => ({
-        isHandled: await click(defaultState, requireWidget(target)),
+    click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
+        isHandled: await click(defaultState, requireWidget(target), options),
     }),
     keyboard: async (...args: KeyboardArgs): Promise<KeyboardReport> => ({
         unhandledKeys: await keyboard(defaultState, ...resolveKeyboardArgs(args)),
@@ -266,10 +286,14 @@ const userEventReports = {
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
 
-/** Releases the modifiers and buttons the default instance still holds, so they do not carry into the next test. */
+/**
+ * Releases the modifiers and buttons the default instance still holds and forgets where its pointer is, so they do not
+ * carry into the next test.
+ */
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
     defaultState.heldButtons.clear();
+    forgetPointer(defaultState);
 };
 
 const settle = (ms: number | null | undefined): Promise<void> => {
@@ -290,9 +314,15 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
 
     return {
         setup: (overrides?: UserEventOptions): UserEvent => createInstance(state, { ...options, ...overrides }),
-        click: after(onWidget(silently((widget: Gtk.Widget) => click(state, widget)))),
-        dblClick: after(onWidget(silently((widget: Gtk.Widget) => dblClick(state, widget)))),
-        tripleClick: after(onWidget(silently((widget: Gtk.Widget) => tripleClick(state, widget)))),
+        click: after(
+            onWidget(silently((widget: Gtk.Widget, options?: PointerOptions) => click(state, widget, options))),
+        ),
+        dblClick: after(
+            onWidget(silently((widget: Gtk.Widget, options?: PointerOptions) => dblClick(state, widget, options))),
+        ),
+        tripleClick: after(
+            onWidget(silently((widget: Gtk.Widget, options?: PointerOptions) => tripleClick(state, widget, options))),
+        ),
         tab: after(onWidget(tab)),
         type: after(
             onWidget((widget: Gtk.Widget, text: string, options?: TypeOptions): Promise<void> =>
@@ -305,8 +335,10 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         paste: after(onWidget(paste)),
         selectOptions: after(onWidget(selectOptions)),
         deselectOptions: after(onWidget(deselectOptions)),
-        hover: after(onWidget(hover)),
-        unhover: after(onWidget(unhover)),
+        hover: after(
+            onWidget((widget: Gtk.Widget, options?: PointerOptions): Promise<void> => hover(state, widget, options)),
+        ),
+        unhover: after(onWidget((widget: Gtk.Widget): Promise<void> => unhover(state, widget))),
         rotate: after(onWidget(rotate)),
         zoom: after(onWidget(zoom)),
         swipe: after(onWidget(swipe)),
@@ -318,7 +350,9 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         scroll: after(onWidget(scroll)),
         keyboard: after(silently((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args)))),
         pointer: after(
-            onWidget((widget: Gtk.Widget, input: PointerInput): Promise<void> => pointer(state, widget, input)),
+            onWidget((widget: Gtk.Widget, input: PointerInput, options?: PointerOptions): Promise<void> =>
+                pointer(state, widget, input, options),
+            ),
         ),
     };
 }
@@ -327,6 +361,7 @@ export type { ScrollDelta } from "./adjustment.js";
 export type { DragOffset, DragOptions, DropContent, DropOptions } from "./gesture.js";
 export type { TabOptions } from "./keyboard.js";
 export type { PointerInput } from "./pointer.js";
+export type { PointerOptions } from "./pointer-sequence.js";
 export type { TypeOptions } from "./text.js";
 export { resetClipboard } from "./text.js";
 export {

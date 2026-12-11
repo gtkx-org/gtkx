@@ -2,12 +2,11 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
-import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getHandle, intoValue } from "@gtkx/runtime/internal";
 import { ancestors } from "../traversal.js";
 import { queryAllControllers, receivesEventsFor } from "./controller.js";
-import { locatePress, type Point, type PressLocation } from "./pointer-sequence.js";
+import { locatePress, pointInWidget, type Point, type PressLocation } from "./pointer-sequence.js";
 import { emitTabViewExtraDrop, isTabViewTab } from "./tab-view-click.js";
 
 /** A drop target that receives a drag event, and the widget it belongs to. */
@@ -68,21 +67,6 @@ const accepts = (sequence: DropSequence, dropTarget: Gtk.DropTarget): boolean =>
 };
 
 /**
- * The location's point in a widget: the point as it was given for the widget it was given for, and converted from that
- * widget's coordinates for any other, so the single-precision conversion through the native's coordinates never rounds
- * it.
- */
-const pointIn = ({ widget, point }: PressLocation, receiver: Gtk.Widget): Point => {
-    if (receiver === widget) {
-        return point;
-    }
-
-    const [, converted] = widget.computePoint(receiver, new Graphene.Point(point));
-
-    return { x: converted.x, y: converted.y };
-};
-
-/**
  * Emits `enter` or `motion` on a drop target and returns the status it sets. The signals' default handlers read the
  * `Gdk.Drop`, which only GDK creates, so a target without a handler of its own prefers what they would: the first of
  * its actions the drop reports.
@@ -93,7 +77,7 @@ const statusOf = (
     signal: "enter" | "motion",
     location: PressLocation,
 ): DropStatus => {
-    const { x, y } = pointIn(location, widget);
+    const { x, y } = pointInWidget(location.widget, location.point, widget);
     const preferred = GObject.signalHasHandlerPending(
         dropTarget,
         GObject.signalLookup(signal, Gtk.DropTarget),
@@ -296,7 +280,7 @@ const dropAt = async (sequence: DropSequence): Promise<boolean> => {
         return emitTabViewExtraDrop(widget, value, sequence.actions);
     }
 
-    const { x, y } = pointIn(location, widget);
+    const { x, y } = pointInWidget(location.widget, location.point, widget);
 
     return dropTarget.emit("drop", value, x, y);
 };

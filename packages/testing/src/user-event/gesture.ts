@@ -7,19 +7,23 @@ import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
 import { type ControllerConstructor, findControllerOwner } from "./controller.js";
-import { dispatchOnOrCreateControllers } from "./dispatch.js";
 import { createDropSequence, type DropSequence, dropAt, enterDrop, leaveDrop, moveDrop } from "./drop-sequence.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
     createPointerSequence,
     emitToHandlers,
     holdPointer,
+    hoverPointer,
     movePointer,
     patchMethods,
+    type PointerOptions,
     type PointerSequence,
     pressPointer,
     releasePointer,
+    restPointer,
+    unhoverPointer,
 } from "./pointer-sequence.js";
+import type { UserEventState } from "./state.js";
 import { usageError } from "../usage-error.js";
 
 /**
@@ -78,16 +82,16 @@ const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: numbe
     return isComputed ? { x: translated.x, y: translated.y } : { x, y };
 };
 
-/** Enters a widget. */
-const hover = (widget: Gtk.Widget): Promise<void> =>
-    dispatchOnOrCreateControllers(widget, Gtk.EventControllerMotion, (controller) => {
-        controller.emit("enter", 0, 0);
+/** Moves the pointer onto a point of the widget, or its center. */
+const hover = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<void> =>
+    wrapPointerEvent(widget, () => {
+        hoverPointer(state, widget, options);
     });
 
-/** Leaves a widget. */
-const unhover = (widget: Gtk.Widget): Promise<void> =>
-    dispatchOnOrCreateControllers(widget, Gtk.EventControllerMotion, (controller) => {
-        controller.emit("leave");
+/** Moves the pointer off the widget. */
+const unhover = (state: UserEventState, widget: Gtk.Widget): Promise<void> =>
+    wrapPointerEvent(widget, () => {
+        unhoverPointer(state, widget);
     });
 
 /**
@@ -145,8 +149,8 @@ const zoom = (widget: Gtk.Widget, scale: number): Promise<void> =>
     });
 
 /**
- * Presses the pointer on the widget, then runs `steps` and releases it, each in its own act scope, once a gesture of
- * the given type on the widget or an ancestor can receive it.
+ * Presses the pointer on the widget, then runs `steps`, releases it and leaves it until the double-click time runs
+ * out, each in its own act scope, once a gesture of the given type on the widget or an ancestor can receive it.
  */
 const runPointerSequence = (
     widget: Gtk.Widget,
@@ -163,6 +167,9 @@ const runPointerSequence = (
         ...steps,
         () => {
             releasePointer(sequence);
+        },
+        () => {
+            restPointer(sequence);
         },
     );
 

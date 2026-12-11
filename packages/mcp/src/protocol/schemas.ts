@@ -41,9 +41,11 @@ const RegisterParamsSchema: z.ZodObject<{
 
 const emptyParams: z.ZodObject<Record<string, never>> = z.object({});
 
-const widgetIdParams: z.ZodObject<{ widgetId: z.ZodString }> = z.object({
-    widgetId: z.string(),
-});
+const widgetPointParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+}> = z.object({ widgetId: z.string(), x: z.number().optional(), y: z.number().optional() });
 
 const DEFAULT_SUBTREE_DEPTH = 8;
 /** How long an app's MCP client waits after losing or failing to reach the server before connecting again. */
@@ -102,10 +104,12 @@ const pressKeysParams: z.ZodObject<{ widgetId: z.ZodOptional<z.ZodString>; keys:
     keys: z.string(),
 });
 
-const pointerParams: z.ZodObject<{ widgetId: z.ZodString; input: z.ZodString }> = z.object({
-    widgetId: z.string(),
-    input: z.string(),
-});
+const pointerParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    input: z.ZodString;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+}> = z.object({ widgetId: z.string(), input: z.string(), x: z.number().optional(), y: z.number().optional() });
 
 const fireEventParams: z.ZodObject<{
     widgetId: z.ZodString;
@@ -124,7 +128,8 @@ const ServerRequestParamsSchemas: {
     "widget.getTree": typeof treeParams;
     "widget.query": typeof queryParams;
     "widget.getProps": typeof widgetPropsParams;
-    "widget.click": typeof widgetIdParams;
+    "widget.click": typeof widgetPointParams;
+    "widget.hover": typeof widgetPointParams;
     "widget.type": typeof typeParams;
     "widget.pressKeys": typeof pressKeysParams;
     "widget.pointer": typeof pointerParams;
@@ -135,7 +140,8 @@ const ServerRequestParamsSchemas: {
     "widget.getTree": treeParams,
     "widget.query": queryParams,
     "widget.getProps": widgetPropsParams,
-    "widget.click": widgetIdParams,
+    "widget.click": widgetPointParams,
+    "widget.hover": widgetPointParams,
     "widget.type": typeParams,
     "widget.pressKeys": pressKeysParams,
     "widget.pointer": pointerParams,
@@ -148,7 +154,7 @@ export {
     RECONNECT_DELAY_MS,
     MAX_SUBTREE_WIDGETS,
     RegisterParamsSchema,
-    widgetIdParams,
+    widgetPointParams,
     widgetPropsParams,
     treeParams,
     queryParams,

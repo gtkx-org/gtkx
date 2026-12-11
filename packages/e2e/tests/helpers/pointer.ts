@@ -19,18 +19,24 @@ const compositorSocket = (): string => {
 const swaymsg = (args: string[]): string =>
     execFileSync(resolveExecutable("swaymsg"), ["-s", compositorSocket(), ...args], { encoding: "utf8" });
 
-/**
- * Moves the headless compositor's pointer to an offset from the centre of its output, where test windows float, so
- * the window under it receives real pointer events.
- */
-const movePointer = (dx: number, dy: number): void => {
+/** The size of the headless compositor's output, at whose centre test windows float. */
+const outputSize = (): Output["rect"] => {
     const [output] = JSON.parse(swaymsg(["-t", "get_outputs"])) as Output[];
 
     if (output === undefined) {
         throw new Error("The headless compositor has no output");
     }
 
-    swaymsg(["seat", "-", "cursor", "set", String(output.rect.width / 2 + dx), String(output.rect.height / 2 + dy)]);
+    return output.rect;
 };
 
-export { movePointer };
+/**
+ * Moves the headless compositor's pointer to an offset from the centre of its output, where test windows float, so
+ * the window under it receives real pointer events.
+ */
+const movePointer = (dx: number, dy: number): void => {
+    const { width, height } = outputSize();
+    swaymsg(["seat", "-", "cursor", "set", String(width / 2 + dx), String(height / 2 + dy)]);
+};
+
+export { movePointer, outputSize };

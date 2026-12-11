@@ -88,6 +88,7 @@ export type {
     DropContent,
     DropOptions,
     PointerInput,
+    PointerOptions,
     ScrollDelta,
     TabOptions,
     TypeOptions,

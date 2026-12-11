@@ -39,6 +39,8 @@ import {
     GtkEventControllerMotion,
     GtkFixed,
     GtkFixedLayoutChild,
+    GtkFlowBox,
+    GtkFlowBoxChild,
     GtkGestureClick,
     GtkGestureDrag,
     GtkGestureLongPress,
@@ -1125,6 +1127,251 @@ describe("userEvent.click", () => {
 
         expect(opened).toEqual(["https://example.org/plain", "https://example.org/selectable"]);
     });
+
+    it("emits a click gesture's stopped after the last release, as GTK does once the double-click time runs out", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkTextView
+                accessibleLabel="Notes"
+                controllers={
+                    <GtkGestureClick
+                        onPressed={(nPress) => events.push(`pressed ${nPress}`)}
+                        onReleased={(nPress) => events.push(`released ${nPress}`)}
+                        onStopped={() => events.push("stopped")}
+                    />
+                }
+            />,
+        );
+        const notes = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes" });
+
+        await userEvent.click(notes);
+        expect(events).toEqual(["pressed 1", "released 1", "stopped"]);
+        events.length = 0;
+        await userEvent.dblClick(notes);
+        expect(events).toEqual(["pressed 1", "released 1", "pressed 2", "released 2", "stopped"]);
+    });
+
+    it("delivers a click on a list box row to the gestures above the list box, which GTK's list box never claims", async () => {
+        const events: string[] = [];
+        const ListOfOne = ({ claims }: { claims: boolean }) => (
+            <GtkBox
+                controllers={
+                    <GtkGestureClick
+                        onPressed={(nPress, _x, _y, self) => {
+                            events.push(`box pressed ${nPress}`);
+
+                            if (claims) {
+                                self.setState(Gtk.EventSequenceState.CLAIMED);
+                            }
+                        }}
+                        onReleased={(nPress) => events.push(`box released ${nPress}`)}
+                    />
+                }
+            >
+                <GtkListBox
+                    onRowSelected={(row) => events.push(`selected ${row?.getName() ?? "none"}`)}
+                    onRowActivated={(row) => events.push(`activated ${row.getName()}`)}
+                >
+                    <GtkListBoxRow name="row">
+                        <GtkLabel label="Row" />
+                    </GtkListBoxRow>
+                </GtkListBox>
+            </GtkBox>
+        );
+
+        const renderUnselected = async (claims: boolean): Promise<BoundQueries> => {
+            const queries = await renderScoped(<ListOfOne claims={claims} />);
+            queries.getByRole(Gtk.AccessibleRole.LIST, { as: Gtk.ListBox }).unselectAll();
+            events.length = 0;
+
+            return queries;
+        };
+
+        await userEvent.click((await renderUnselected(false)).getByText("Row"));
+        expect(events).toEqual(["box pressed 1", "selected row", "activated row", "box released 1"]);
+        await userEvent.click((await renderUnselected(true)).getByRole(Gtk.AccessibleRole.LIST_ITEM));
+        expect(events).toEqual(["box pressed 1", "box released 1"]);
+    });
+
+    it("delivers a click on a flow box child to the gestures above the flow box, which GTK's flow box claims at the release", async () => {
+        const events: string[] = [];
+        const FlowOfOne = ({ claims }: { claims: boolean }) => (
+            <GtkBox
+                controllers={
+                    <GtkGestureClick
+                        onPressed={(nPress, _x, _y, self) => {
+                            events.push(`box pressed ${nPress}`);
+
+                            if (claims) {
+                                self.setState(Gtk.EventSequenceState.CLAIMED);
+                            }
+                        }}
+                        onReleased={(nPress) => events.push(`box released ${nPress}`)}
+                        onCancel={() => events.push("box cancel")}
+                    />
+                }
+            >
+                <GtkFlowBox
+                    onSelectedChildrenChanged={() => events.push("selection changed")}
+                    onChildActivated={(child) => events.push(`activated ${child.getName()}`)}
+                >
+                    <GtkFlowBoxChild name="child">
+                        <GtkLabel label="Child" />
+                    </GtkFlowBoxChild>
+                </GtkFlowBox>
+            </GtkBox>
+        );
+
+        const renderUnselected = async (claims: boolean): Promise<BoundQueries> => {
+            const queries = await renderScoped(<FlowOfOne claims={claims} />);
+            queries.getByRole(Gtk.AccessibleRole.GRID, { as: Gtk.FlowBox }).unselectAll();
+            events.length = 0;
+
+            return queries;
+        };
+
+        await userEvent.click((await renderUnselected(false)).getByText("Child"));
+        expect(events).toEqual(["box pressed 1", "box cancel", "selection changed", "activated child"]);
+        await userEvent.click((await renderUnselected(true)).getByText("Child"));
+        expect(events).toEqual(["box pressed 1", "box released 1"]);
+    });
+
+    it("reports the selection again on a click of the selected list box row or flow box child, as GTK does", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkBox>
+                <GtkListBox
+                    activateOnSingleClick={false}
+                    onRowSelected={(row) => events.push(`row selected ${row?.getName() ?? "none"}`)}
+                    onSelectedRowsChanged={() => events.push("rows changed")}
+                >
+                    <GtkListBoxRow name="row">
+                        <GtkLabel label="Row" />
+                    </GtkListBoxRow>
+                </GtkListBox>
+                <GtkFlowBox
+                    activateOnSingleClick={false}
+                    onSelectedChildrenChanged={() => events.push("children changed")}
+                >
+                    <GtkFlowBoxChild name="child">
+                        <GtkLabel label="Child" />
+                    </GtkFlowBoxChild>
+                </GtkFlowBox>
+            </GtkBox>,
+        );
+        screen
+            .getByRole(Gtk.AccessibleRole.LIST, { as: Gtk.ListBox })
+            .selectRow(screen.getByName("row", { as: Gtk.ListBoxRow }));
+        screen
+            .getByRole(Gtk.AccessibleRole.GRID, { as: Gtk.FlowBox })
+            .selectChild(screen.getByName("child", { as: Gtk.FlowBoxChild }));
+        events.length = 0;
+
+        await userEvent.click(screen.getByText("Row"));
+        await userEvent.click(screen.getByText("Child"));
+
+        expect(events).toEqual(["row selected row", "rows changed", "children changed"]);
+    });
+
+    it("counts presses again from one on a click gesture that a claim below it cancelled, as GTK does", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkBox controllers={<GtkGestureClick onPressed={(nPress) => events.push(`box pressed ${nPress}`)} />}>
+                <GtkButton label="Twice" onClicked={() => events.push("clicked")} />
+            </GtkBox>,
+        );
+
+        await userEvent.dblClick(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Twice" }));
+
+        expect(events).toEqual(["box pressed 1", "clicked", "box pressed 1", "clicked"]);
+    });
+
+    it("selects the word under the pointer with a double click and the line with a triple click", async () => {
+        const words = "alpha bravo charlie";
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkEntry accessibleLabel="Entry" text={words} xalign={0.5} />
+                <GtkTextView
+                    accessibleLabel="Notes"
+                    justification={Gtk.Justification.CENTER}
+                    buffer={<GtkTextBuffer>{`first line\n${words}\nthird line`}</GtkTextBuffer>}
+                />
+                <GtkLabel label={words} selectable />
+            </GtkBox>,
+        );
+        const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Entry", as: Gtk.Entry });
+        const notes = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+        const label = screen.getByText(words, { as: Gtk.Label });
+        const buffer = notes.getBuffer();
+        const notesSelection = (): [boolean, number, number] => {
+            const [hasSelection, start, end] = buffer.getSelectionBounds();
+
+            return [hasSelection, start.getOffset(), end.getOffset()];
+        };
+
+        await userEvent.dblClick(entry);
+        expect(entry.getSelectionBounds()).toEqual([true, 6, 11]);
+        await userEvent.tripleClick(entry);
+        expect(entry.getSelectionBounds()).toEqual([true, 0, 19]);
+        await userEvent.dblClick(notes);
+        expect(notesSelection()).toEqual([true, 17, 22]);
+        await userEvent.tripleClick(notes);
+        expect(notesSelection()).toEqual([true, 11, 30]);
+        await userEvent.dblClick(label);
+        expect(label.getSelectionBounds()).toEqual([true, 6, 11]);
+        await userEvent.tripleClick(label);
+        expect(label.getSelectionBounds()).toEqual([true, 0, 19]);
+    });
+
+    it("hovers, clicks and presses at a point given in the widget's coordinates, as given at a fractional offset", async () => {
+        const events: string[] = [];
+        const { findByName } = await renderScoped(
+            <GtkFixed
+                controllers={
+                    <GtkEventControllerMotion
+                        onEnter={() => events.push("fixed enter")}
+                        onMotion={() => events.push("fixed motion")}
+                    />
+                }
+            >
+                <GtkFixedLayoutChild transform={Gsk.Transform.new().translate(new Graphene.Point({ x: 12.3, y: 7.1 }))}>
+                    <GtkDrawingArea
+                        name="chart"
+                        contentWidth={200}
+                        contentHeight={100}
+                        controllers={
+                            <>
+                                <GtkEventControllerMotion
+                                    onEnter={(x, y) => events.push(`enter ${x},${y}`)}
+                                    onMotion={(x, y) => events.push(`motion ${x},${y}`)}
+                                />
+                                <GtkGestureClick
+                                    button={0}
+                                    onPressed={(_nPress, x, y, self) =>
+                                        events.push(`pressed ${self.getCurrentButton()} ${x},${y}`)
+                                    }
+                                />
+                            </>
+                        }
+                    />
+                </GtkFixedLayoutChild>
+            </GtkFixed>,
+        );
+        const chart = await findByName("chart");
+
+        await userEvent.hover(chart, { x: 40.7, y: 50 });
+        await userEvent.click(chart, { x: 160.5, y: 20.3 });
+        await userEvent.pointer(chart, "[MouseRight]", { y: 10 });
+
+        expect(events).toEqual([
+            "fixed enter",
+            "enter 40.7,50",
+            "motion 40.7,50",
+            "fixed motion",
+            "pressed 1 160.5,20.3",
+            "pressed 3 100,10",
+        ]);
+    });
 });
 
 describe("userEvent.type", () => {
@@ -1462,6 +1709,82 @@ describe("userEvent.selectOptions", () => {
         await expect(userEvent.selectOptions(list, [0, 2])).rejects.toThrow("positions 0 to 1");
         await expect(userEvent.deselectOptions(list, -1)).rejects.toThrow("positions 0 to 1");
         expect((list as Gtk.ListBox).getSelectedRows()).toEqual(selectedRows);
+    });
+});
+
+describe("userEvent.hover", () => {
+    const renderRow = async () => {
+        const events: string[] = [];
+        const tracked = (name: string): ReactNode => (
+            <GtkEventControllerMotion
+                onEnter={(_x, _y, self) => events.push(`${name} enter ${self.containsPointer()} ${self.isPointer()}`)}
+                onLeave={(self) => events.push(`${name} leave ${self.containsPointer()} ${self.isPointer()}`)}
+                onMotion={() => events.push(`${name} motion`)}
+            />
+        );
+        const { findByName } = await renderScoped(
+            <GtkBox name="row" controllers={tracked("row")}>
+                <GtkLabel name="left" label="Left" hexpand controllers={tracked("left")} />
+                <GtkLabel name="middle" label="Middle" hexpand controllers={tracked("middle")} />
+                <GtkLabel name="right" label="Right" hexpand controllers={tracked("right")} />
+            </GtkBox>,
+        );
+        return {
+            events,
+            row: await findByName("row"),
+            left: await findByName("left"),
+            right: await findByName("right"),
+        };
+    };
+
+    it("leaves from the point it hovered, not the widget's center", async () => {
+        const { events, row } = await renderRow();
+
+        await userEvent.hover(row, { x: 2, y: 2 });
+        await userEvent.unhover(row);
+
+        expect(events).toEqual([
+            "row enter true false",
+            "left enter true true",
+            "left motion",
+            "row motion",
+            "left leave true true",
+            "row leave true false",
+        ]);
+    });
+
+    it("leaves the widget it hovered before when it hovers another", async () => {
+        const { events, left, right } = await renderRow();
+
+        await userEvent.hover(left);
+        await userEvent.hover(right);
+
+        expect(events).toEqual([
+            "row enter true false",
+            "left enter true true",
+            "left motion",
+            "row motion",
+            "left leave true true",
+            "right enter true true",
+            "right motion",
+            "row motion",
+        ]);
+    });
+
+    it("moves within the widget it hovers without entering it again", async () => {
+        const { events, left } = await renderRow();
+
+        await userEvent.hover(left);
+        await userEvent.hover(left, { x: 1, y: 1 });
+
+        expect(events).toEqual([
+            "row enter true false",
+            "left enter true true",
+            "left motion",
+            "row motion",
+            "left motion",
+            "row motion",
+        ]);
     });
 });
 

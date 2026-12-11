@@ -541,10 +541,6 @@ describe("gtkx mcp", () => {
                 const unknown = await callTool(client, "gtkx_pointer", { widgetId: habit?.id, input: "[MouseBack]" });
                 expect(unknown.isError).toBe(true);
                 expect(unknown.text).toContain('Unknown pointer input "[MouseBack]"');
-                expect(
-                    (await callTool(client, "gtkx_pointer", { widgetId: habit?.id, input: "[MouseRight]", x: 4 }))
-                        .isError,
-                ).toBe(true);
             });
         });
     });
@@ -581,6 +577,53 @@ describe("gtkx mcp", () => {
                 });
                 await callTool(client, "gtkx_pointer", { widgetId: canvas?.id, input: "[MouseLeft]" });
                 expect(await queryWidgets(client, { by: "text", value: "Strokes 2" })).toHaveLength(1);
+            });
+        });
+    });
+
+    it("hovers, clicks and presses a canvas at a point with MCP", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkBox, GtkDrawingArea, GtkEventControllerMotion, GtkGestureClick, GtkLabel } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [seen, setSeen] = useState("none");
+                return (
+                    <GtkBox>
+                        <GtkDrawingArea
+                            name="canvas"
+                            contentWidth={120}
+                            contentHeight={80}
+                            controllers={
+                                <>
+                                    <GtkEventControllerMotion onMotion={(x, y) => setSeen(\`motion \${x},\${y}\`)} />
+                                    <GtkGestureClick
+                                        button={0}
+                                        onPressed={(_n, x, y, self) => setSeen(\`pressed \${self.getCurrentButton()} \${x},\${y}\`)}
+                                    />
+                                </>
+                            }
+                        />
+                        <GtkLabel name="seen" label={seen} />
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [canvas] = await queryWidgets(client, { by: "name", value: "canvas" });
+                expect(await callTool(client, "gtkx_hover", { widgetId: canvas?.id, x: 10.5, y: 5 })).toEqual({
+                    isError: false,
+                    text: "Hovered",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "motion 10.5,5" })).toHaveLength(1);
+                await callTool(client, "gtkx_click", { widgetId: canvas?.id, x: 30, y: 20 });
+                expect(await queryWidgets(client, { by: "text", value: "pressed 1 30,20" })).toHaveLength(1);
+                await callTool(client, "gtkx_pointer", { widgetId: canvas?.id, input: "[MouseRight]", y: 6 });
+                expect(await queryWidgets(client, { by: "text", value: "pressed 3 60,6" })).toHaveLength(1);
             });
         });
     });

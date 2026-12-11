@@ -125,29 +125,11 @@ const findControllerOwner = <T extends Gtk.EventController>(
     throw usageError(new Error(`No ${controllerType.name} controller is attached to the widget or its ancestors`));
 };
 
-const getOrCreateControllers = <T extends Gtk.EventController>(
-    target: Gtk.Accessible,
-    controllerType: ControllerConstructor<T>,
-): T[] => {
-    const widget = requireWidget(target);
-    const existing = queryAllControllers(widget, controllerType);
-
-    if (existing.length > 0) {
-        return existing;
-    }
-
-    const controller = new controllerType();
-    widget.addController(controller);
-
-    return [controller];
-};
-
 export {
     queryAllControllers,
     queryController,
     getAllControllers,
     getController,
-    getOrCreateControllers,
     findControllerOwner,
     receivesEventsFor,
     runsFor,

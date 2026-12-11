@@ -1,10 +1,20 @@
+import type * as Gtk from "@gtkx/gi/gtk";
 import type { PointerSequence } from "./pointer-sequence.js";
 
 type UserEventState = {
     modifierState: number;
     heldButtons: Map<number, PointerSequence>;
+    /** The widgets the pointer is over after a `hover`, innermost first: the widget GTK picked there, then its ancestors. */
+    hovered: Gtk.Widget[];
+    /** The motion controllers that hold the pointer, each with what restores its `containsPointer` and `isPointer`. */
+    pointerFocus: Map<Gtk.EventControllerMotion, () => void>;
 };
 
-const createInitialState = (): UserEventState => ({ modifierState: 0, heldButtons: new Map() });
+const createInitialState = (): UserEventState => ({
+    modifierState: 0,
+    heldButtons: new Map(),
+    hovered: [],
+    pointerFocus: new Map(),
+});
 
 export { createInitialState, type UserEventState };

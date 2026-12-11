@@ -4,9 +4,25 @@ import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
 import { ancestors } from "../traversal.js";
-import { queryAllControllers, runsFor } from "./controller.js";
+import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
+import type { UserEventState } from "./state.js";
 
 type Point = { x: number; y: number };
+
+/** Options for a pointer helper: the point in the widget the pointer goes to. */
+type PointerOptions = {
+    /** Horizontal coordinate in the widget, in pixels; defaults to the middle of its width. */
+    x?: number | undefined;
+    /** Vertical coordinate in the widget, in pixels; defaults to the middle of its height. */
+    y?: number | undefined;
+};
+
+/** The point in the widget that pointer options give, each coordinate defaulting to the widget's middle. */
+const pointerPoint = (widget: Gtk.Widget, options: PointerOptions): Point => ({
+    x: options.x ?? widget.getWidth() / 2,
+    y: options.y ?? widget.getHeight() / 2,
+});
+
 type SequenceEvent = "press" | "motion" | "release";
 type GestureSignal = "begin" | "update" | "end" | "cancel" | "sequence-state-changed";
 
@@ -24,11 +40,15 @@ type NativeGesture = {
     released: (nPress: number, x: number, y: number) => void;
 };
 
-/** What GTK keeps for a gesture during a press: its point, the state of the sequence and whether it is recognized. */
+/**
+ * What GTK keeps for a gesture during a press: its point, the state of the sequence, whether it is recognized and, for
+ * a click gesture, the presses it counted since it last stopped.
+ */
 type TrackedGesture = {
     gesture: PointerGesture;
     owner: Gtk.Widget;
     native: NativeGesture | null;
+    nPress: number;
     state: Gtk.EventSequenceState;
     hasPoint: boolean;
     isRecognized: boolean;
@@ -57,8 +77,8 @@ type PointerSequenceOptions = {
     button?: number | undefined;
     /** The held modifiers; defaults to none. */
     modifiers?: Gdk.ModifierType | undefined;
-    /** The press point in the widget's coordinates; defaults to its center. */
-    point?: Point | undefined;
+    /** The press point in the widget's coordinates; each coordinate defaults to the widget's middle. */
+    point?: PointerOptions | undefined;
     /** The velocity swipe gestures report at the release; defaults to none. */
     velocity?: Point | undefined;
     /** GTK's own responses to a press on the picked target, found when it happens. */
@@ -77,11 +97,12 @@ type PointerSequence = {
     target: Gtk.Widget;
     button: number;
     modifiers: Gdk.ModifierType;
-    point: Point | undefined;
+    point: PointerOptions | undefined;
     velocity: Point;
     stopsFor: (target: Gtk.Widget) => NativeStop[];
     nPress: number;
-    origin: Point;
+    counted: Map<Gtk.Gesture, number>;
+    at: Point;
     offset: Point;
     stops: NativeStop[];
     pressed: Set<NativeStop>;
@@ -92,6 +113,10 @@ type PointerSequence = {
 
 const PHASE_ORDER = [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE];
 
+/** The mapped widgets an event on the target travels through: the target, then its ancestors. */
+const mappedPath = (target: Gtk.Widget): Gtk.Widget[] =>
+    [target, ...ancestors(target)].filter((widget) => widget.getMapped());
+
 const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptions = {}): PointerSequence => ({
     widget,
     target: widget,
@@ -101,7 +126,8 @@ const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptio
     velocity: options.velocity ?? { x: 0, y: 0 },
     stopsFor: options.stopsFor ?? (() => []),
     nPress: 0,
-    origin: { x: 0, y: 0 },
+    counted: new Map(),
+    at: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
     stops: [],
     pressed: new Set(),
@@ -219,15 +245,15 @@ const emitClick = (
     gesture: Gtk.GestureClick,
     signal: "pressed" | "released",
 ): void => {
-    const { native, last } = tracked;
+    const { native, nPress, last } = tracked;
 
     if (native === null) {
-        gesture.emit(signal, sequence.nPress, last.x, last.y);
+        gesture.emit(signal, nPress, last.x, last.y);
 
         return;
     }
 
-    native[signal](sequence.nPress, last.x, last.y);
+    native[signal](nPress, last.x, last.y);
     const reached = signal === "pressed" ? sequence.pressed : sequence.released;
 
     for (const stop of sequence.stops.filter((candidate) => candidate.gestures.includes(native))) {
@@ -408,6 +434,7 @@ const pressGesture = (sequence: PointerSequence, gesture: PointerGesture, owner:
         gesture,
         owner,
         native: nativeGestureOf(sequence, gesture),
+        nPress: (sequence.counted.get(gesture) ?? 0) + 1,
         state: Gtk.EventSequenceState.NONE,
         hasPoint: true,
         isRecognized: false,
@@ -482,23 +509,17 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
 
 /** Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. */
 const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
-    const native = nativeOf(sequence.target);
-
-    if (native === null) {
+    if (nativeOf(sequence.target) === null) {
         return;
     }
 
-    const position = new Graphene.Point({
-        x: sequence.origin.x + sequence.offset.x,
-        y: sequence.origin.y + sequence.offset.y,
-    });
-    const path = [sequence.target, ...ancestors(sequence.target)].filter((widget) => widget.getMapped());
-
-    const pointIn = (widget: Gtk.Widget): Point => {
-        const [, point] = native.computePoint(widget, position);
-
-        return { x: point.x, y: point.y };
-    };
+    const path = mappedPath(sequence.target);
+    const pointIn = (widget: Gtk.Widget): Point =>
+        pointInWidget(
+            sequence.widget,
+            { x: sequence.at.x + sequence.offset.x, y: sequence.at.y + sequence.offset.y },
+            widget,
+        );
 
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
@@ -538,30 +559,217 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
     }
 };
 
-type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Widget; origin: Point; target: Gtk.Widget };
+type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Widget; target: Gtk.Widget };
 
 /**
- * Where a press at a point of the widget, or at its center, lands: the widget and the point in it, the widget's native
- * and the point in that, and the target GTK picks there, the deepest widget that can be targeted, when it is inside the
- * widget.
+ * Where a press at a point of the widget, or at its center, lands: the widget and the point in it, the widget's native,
+ * and the target GTK picks there, the deepest widget that can be targeted, when it is inside the widget.
  */
-const locatePress = (widget: Gtk.Widget, at?: Point): PressLocation | null => {
+const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation | null => {
     const native = nativeOf(widget);
 
     if (native === null) {
         return null;
     }
 
-    const point = at ?? { x: widget.getWidth() / 2, y: widget.getHeight() / 2 };
+    const point = pointerPoint(widget, at);
     const [, origin] = widget.computePoint(native, new Graphene.Point(point));
     const picked = native.pick(origin.x, origin.y, Gtk.PickFlags.DEFAULT);
     const isInside = picked !== null && (picked === widget || picked.isAncestor(widget));
 
-    return { widget, point, native, origin: { x: origin.x, y: origin.y }, target: isInside ? picked : widget };
+    return { widget, point, native, target: isInside ? picked : widget };
 };
 
-/** The widget a press at the widget's center lands on. */
-const pressTargetOf = (widget: Gtk.Widget): Gtk.Widget => locatePress(widget)?.target ?? widget;
+/** The widget a press at a point of the widget, or at its center, lands on. */
+const pressTargetOf = (widget: Gtk.Widget, at?: PointerOptions): Gtk.Widget =>
+    locatePress(widget, at)?.target ?? widget;
+
+/**
+ * A point given in a widget's coordinates, in the receiver's: as given when the receiver is that widget, so the
+ * single-precision conversion through the native's coordinates never rounds it, and converted otherwise.
+ */
+const pointInWidget = (widget: Gtk.Widget, point: Point, receiver: Gtk.Widget): Point => {
+    if (receiver === widget) {
+        return point;
+    }
+
+    const [, converted] = widget.computePoint(receiver, new Graphene.Point(point));
+
+    return { x: converted.x, y: converted.y };
+};
+
+/** The motion controllers GTK runs on the widget for pointer events on `target`. */
+const motionControllersOf = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
+    queryAllControllers(widget, Gtk.EventControllerMotion).filter((controller) => runsFor(controller, widget, target));
+
+type PointerFocus = { isPointer: boolean; point: Point };
+
+/** The motion controllers of the widget that GTK lets a crossing between the targets reach. */
+const crossedControllersOf = (owner: Gtk.Widget, targets: (Gtk.Widget | undefined)[]): Gtk.EventControllerMotion[] =>
+    owner.isSensitive()
+        ? queryAllControllers(owner, Gtk.EventControllerMotion).filter((controller) =>
+              targets.some(
+                  (target) =>
+                      target !== undefined && receivesEventsFor(owner, controller.getPropagationLimit(), target),
+              ),
+          )
+        : [];
+
+/**
+ * Sets a motion controller's pointer focus as GTK's `update_pointer_focus` does: it receives `leave` before it stops
+ * holding the pointer and `enter` after it starts to. While it holds the pointer, its `containsPointer` and `isPointer`
+ * report it.
+ */
+const updatePointerFocus = (
+    state: UserEventState,
+    controller: Gtk.EventControllerMotion,
+    focus: PointerFocus | null,
+): void => {
+    const wasContaining = state.pointerFocus.has(controller);
+
+    if (focus === null && wasContaining) {
+        controller.emit("leave");
+    }
+
+    state.pointerFocus.get(controller)?.();
+    state.pointerFocus.delete(controller);
+
+    if (focus === null) {
+        return;
+    }
+
+    state.pointerFocus.set(
+        controller,
+        patchMethods<Gtk.EventControllerMotion>(controller, {
+            containsPointer: () => true,
+            isPointer: () => focus.isPointer,
+        }),
+    );
+
+    if (!wasContaining) {
+        controller.emit("enter", focus.point.x, focus.point.y);
+    }
+};
+
+/** Keeps the pointer over the hovered widgets `isKept` accepts, and drops the pointer focus of the others. */
+const keepHovered = (state: UserEventState, isKept: (owner: Gtk.Widget) => boolean): void => {
+    state.hovered = state.hovered.filter(isKept);
+
+    for (const [controller, restore] of state.pointerFocus) {
+        const owner = controller.getWidget();
+
+        if (owner === null || !state.hovered.includes(owner)) {
+            restore();
+            state.pointerFocus.delete(controller);
+        }
+    }
+};
+
+/** Forgets the hovered widgets that are no longer in a window, and the pointer focus of their motion controllers. */
+const dropUnrooted = (state: UserEventState): void => {
+    keepHovered(state, (owner) => owner.getRoot() !== null);
+};
+
+/** Forgets where the pointer is: no motion controller holds it. */
+const forgetPointer = (state: UserEventState): void => {
+    keepHovered(state, () => false);
+};
+
+/**
+ * Moves the pointer from the widgets it is over onto the path of the target GTK picks at a location, or out of the
+ * window, as GTK's `gtk_synthesize_crossing_events` does. The motion controllers of the widgets it leaves receive
+ * `leave`, innermost first, then those of the widgets it enters receive `enter`, outermost first.
+ */
+const crossPointer = (state: UserEventState, location: PressLocation | null): void => {
+    const previous = state.hovered;
+    const next = location === null ? [] : mappedPath(location.target);
+    const targets = [previous[0], next[0]];
+
+    if (targets[0] === targets[1]) {
+        return;
+    }
+
+    for (const owner of previous.filter((widget) => !next.includes(widget))) {
+        for (const controller of crossedControllersOf(owner, targets)) {
+            updatePointerFocus(state, controller, null);
+        }
+    }
+
+    state.hovered = next;
+
+    if (location === null) {
+        return;
+    }
+
+    for (const owner of next.toReversed()) {
+        const point = pointInWidget(location.widget, location.point, owner);
+
+        for (const controller of crossedControllersOf(owner, targets)) {
+            updatePointerFocus(state, controller, { isPointer: owner === location.target, point });
+        }
+    }
+};
+
+/**
+ * Moves the pointer, with no button pressed, onto a point of the widget, or its center, crossing from the widgets it
+ * was over. Then the motion controllers on the path of the widget GTK picks there receive `motion` in GTK's propagation
+ * order. Each gets the point in its widget's coordinates, exactly as given on the widget the point is in.
+ */
+const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOptions): void => {
+    const location = locatePress(widget, at);
+
+    if (location === null) {
+        return;
+    }
+
+    dropUnrooted(state);
+    crossPointer(state, location);
+    const path = mappedPath(location.target);
+    const emitMotion = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): void => {
+        const { x, y } = pointInWidget(widget, location.point, owner);
+
+        for (const controller of motionControllersOf(owner, location.target)) {
+            if (controller.getPropagationPhase() === phase) {
+                controller.emit("motion", x, y);
+            }
+        }
+    };
+
+    for (const owner of path.toReversed()) {
+        emitMotion(owner, Gtk.PropagationPhase.CAPTURE);
+    }
+
+    for (const owner of path) {
+        if (owner === location.target) {
+            emitMotion(owner, Gtk.PropagationPhase.TARGET);
+        }
+
+        emitMotion(owner, Gtk.PropagationPhase.BUBBLE);
+    }
+};
+
+/**
+ * Moves the pointer off the window. When `hover` put it over the widget, it leaves the widgets it is over; otherwise
+ * the motion controllers of the widget GTK picks at the widget's center and of its ancestors receive `leave`,
+ * innermost first.
+ */
+const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
+    dropUnrooted(state);
+
+    if (state.hovered.includes(widget)) {
+        crossPointer(state, null);
+
+        return;
+    }
+
+    const target = pressTargetOf(widget);
+
+    for (const owner of mappedPath(target)) {
+        for (const controller of motionControllersOf(owner, target)) {
+            controller.emit("leave");
+        }
+    }
+};
 
 /** Presses the pointer's button at its point on the widget, or at the widget's center. */
 const pressPointer = (sequence: PointerSequence): void => {
@@ -572,12 +780,17 @@ const pressPointer = (sequence: PointerSequence): void => {
     }
 
     sequence.nPress += 1;
-    sequence.origin = location.origin;
+    sequence.at = location.point;
     sequence.offset = { x: 0, y: 0 };
     sequence.target = location.target;
     sequence.stops = sequence.stopsFor(location.target);
     sequence.pressed.clear();
     sequence.released.clear();
+    sequence.counted = new Map(
+        [...sequence.tracked.values()]
+            .filter((tracked) => tracked.isCounting)
+            .map((tracked) => [tracked.gesture, tracked.nPress]),
+    );
     sequence.tracked.clear();
     runStep(sequence, () => {
         deliver(sequence, "press");
@@ -620,6 +833,18 @@ const releasePointer = (sequence: PointerSequence): void => {
     });
 };
 
+/**
+ * Leaves the released pointer still until GTK's double-click timers run out: click gestures stop counting presses and
+ * emit `stopped`.
+ */
+const restPointer = (sequence: PointerSequence): void => {
+    runStep(sequence, () => {
+        for (const tracked of sequence.tracked.values()) {
+            stopCounting(tracked);
+        }
+    });
+};
+
 /** Whether a gesture the app added, or GTK's own handling of a widget, received the last press. */
 const isPointerHandled = (sequence: PointerSequence): boolean =>
     [...sequence.tracked.values()].some((tracked) => tracked.native === null) ||
@@ -628,18 +853,24 @@ const isPointerHandled = (sequence: PointerSequence): boolean =>
 export {
     createPointerSequence,
     emitToHandlers,
+    forgetPointer,
     holdPointer,
+    hoverPointer,
     isPointerHandled,
     locatePress,
     movePointer,
     patchMethods,
     pointerGesturesOf,
     pressPointer,
+    pointInWidget,
     pressTargetOf,
     releasePointer,
+    restPointer,
+    unhoverPointer,
     type NativeGesture,
     type NativeStop,
     type Point,
+    type PointerOptions,
     type PointerSequence,
     type PressLocation,
 };
