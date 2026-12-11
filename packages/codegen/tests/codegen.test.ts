@@ -2422,15 +2422,17 @@ describe("generated bindings", () => {
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
-        const consumer = `import { Node, Queue } from "@gtkx/gi/glib";
+        const consumer = `import { Node, Queue, Tuples } from "@gtkx/gi/glib";
             import * as GstCodecParsers from "@gtkx/gi/gstcodecparsers";
             import { AudioPreselectionDescriptor, Descriptor } from "@gtkx/gi/gstmpegts";
             import * as ICal from "@gtkx/gi/ical";
-            export type Freed = [Node, Queue, GstCodecParsers.VC1BitPlanes, AudioPreselectionDescriptor, ICal.array];
+            export type Freed = [Node, Queue, Tuples, GstCodecParsers.VC1BitPlanes, AudioPreselectionDescriptor, ICal.array];
             // @ts-expect-error the wrapper frees the node tree
             void Node.prototype.destroy;
             // @ts-expect-error the wrapper frees the queue
             void Queue.prototype.freeFull;
+            // @ts-expect-error the wrapper frees the tuples
+            void Tuples.prototype.destroy;
             // @ts-expect-error the wrapper frees the bit planes
             void GstCodecParsers.vc1BitplanesFree;
             // @ts-expect-error the wrapper frees the bit planes

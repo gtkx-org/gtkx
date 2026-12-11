@@ -65,6 +65,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "g_thread_new",
     "g_thread_try_new",
     "g_tree_destroy",
+    "g_tuples_destroy",
     "g_type_free_instance",
     "g_type_module_register_enum",
     "g_type_module_register_flags",
