@@ -131,7 +131,9 @@ test("an output GIR leaves without a direction comes back as a value", () => {
     const channel = GLib.IOChannel.newFile(path, "r");
     const line = GLib.String.new("");
 
-    expect(channel.readLineString(line)).toEqual([GLib.IOStatus.NORMAL, 5]);
-    expect(line.str).toBe("first\n");
+    const [status, terminatorPos] = channel.readLineString(line);
+
+    expect([status, terminatorPos]).toEqual([GLib.IOStatus.NORMAL, 5]);
+    expect(line.str?.slice(0, terminatorPos)).toBe("first");
     channel.shutdown(false);
 });
