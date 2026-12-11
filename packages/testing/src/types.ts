@@ -1,23 +1,27 @@
 import type * as Gtk from "@gtkx/gi/gtk";
 import type { CaughtErrorInfo, RootElement } from "@gtkx/react";
+import type { InterfaceClass } from "@gtkx/runtime";
 import type { ComponentType, ErrorInfo, PropsWithChildren } from "react";
 import type { PrettyWidgetOptions } from "./pretty-widget.js";
 import type { Container } from "./traversal.js";
 
 /**
- * A custom matcher predicate: given a candidate widget's normalized text content and the widget
- * itself, returns whether it matches.
+ * A custom matcher predicate: given a candidate's normalized text content and the candidate itself,
+ * returns whether it matches. The candidate is a widget unless a role query's `as` option admits
+ * accessible objects that are not widgets.
  */
-type MatcherFunction = (content: string, widget: Gtk.Widget) => boolean;
+type MatcherFunction<T extends Gtk.Accessible = Gtk.Widget> = (content: string, widget: T) => boolean;
 /** A value used to match widget text: a string or number, a regular expression, or a custom {@link MatcherFunction}. */
-type Matcher = string | number | RegExp | MatcherFunction;
+type Matcher<T extends Gtk.Accessible = Gtk.Widget> = string | number | RegExp | MatcherFunction<T>;
 /** Normalizes a widget's text before it is compared against a matcher. */
 type NormalizerFn = (text: string) => string;
 /**
  * A widget class usable as a query's `as` constraint, such as `Gtk.Button`. Abstract classes and
- * generated GInterface pseudo-classes that extend `Gtk.Accessible` are accepted.
+ * generated GInterface pseudo-classes such as `Gtk.Accessible` are accepted.
  */
-type WidgetType<T extends Gtk.Accessible = Gtk.Accessible> = abstract new (...args: never[]) => T;
+type WidgetType<T extends Gtk.Accessible = Gtk.Accessible> =
+    | (abstract new (...args: never[]) => T)
+    | InterfaceClass<abstract new (...args: never[]) => object, T>;
 
 /** Options controlling the default text normalizer. */
 type NormalizerOptions = {
@@ -51,7 +55,12 @@ type MatcherOptions<T extends Gtk.Accessible = Gtk.Accessible> = {
     collapseWhitespace?: boolean | undefined;
     /** Whether to include a suggested better query in error messages. */
     suggest?: boolean | undefined;
-    /** Restricts matches to instances of this widget class, and narrows the query's return type to it. */
+    /**
+     * Restricts matches to instances of this widget class, and narrows the query's return type to it. In role
+     * queries, a class whose instances need not be widgets, such as `Gtk.Accessible`, `Gtk.StackPage` or a
+     * registered class implementing `Gtk.Accessible`, also matches the accessible objects that are not widgets:
+     * those a mapped widget exposes through `getFirstAccessibleChild()`, which come right after it.
+     */
     as?: WidgetType<T> | undefined;
 } & WaitForOptions;
 
@@ -59,7 +68,7 @@ type MatcherOptions<T extends Gtk.Accessible = Gtk.Accessible> = {
  * Constraints on a widget's numeric range value used by role queries. The numbers come from the
  * accessibility tree and match within 0.001, the resolution GTK keeps them to.
  */
-type ByRoleValue = {
+type ByRoleValue<T extends Gtk.Accessible = Gtk.Accessible> = {
     /** The current value. */
     now?: number | undefined;
     /** The lower bound of the value's range. */
@@ -70,13 +79,13 @@ type ByRoleValue = {
      */
     max?: number | undefined;
     /** Matcher for the value's textual representation. */
-    text?: Matcher | undefined;
+    text?: Matcher<T> | undefined;
 };
 
 /** Options for role queries: an accessible name matcher plus accessible state and value constraints. */
 type ByRoleOptions<T extends Gtk.Accessible = Gtk.Accessible> = MatcherOptions<T> & {
     /** Matcher for the widget's accessible name. */
-    name?: Matcher | undefined;
+    name?: Matcher<T> | undefined;
     /** Required checked state; a mixed check button reads as neither, so it matches neither value. */
     checked?: boolean | undefined;
     /** Required active state of a toggle button; any other widget matches neither value. */
@@ -90,9 +99,9 @@ type ByRoleOptions<T extends Gtk.Accessible = Gtk.Accessible> = MatcherOptions<T
     /** Required busy state, which an unset state satisfies as false. */
     busy?: boolean | undefined;
     /** Matcher for the widget's own accessible description, ignoring its `described-by` targets. */
-    description?: Matcher | undefined;
+    description?: Matcher<T> | undefined;
     /** Constraints on the widget's range value, each checked only when given. */
-    value?: ByRoleValue | undefined;
+    value?: ByRoleValue<T> | undefined;
     /** When true, include widgets excluded from the accessibility tree. Widgets that are not mapped stay excluded. */
     hidden?: boolean | undefined;
 };

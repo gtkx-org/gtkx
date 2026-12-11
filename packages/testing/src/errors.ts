@@ -1,9 +1,9 @@
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import type { Container } from "./traversal.js";
 import type { ByRoleOptions, ByRoleValue, Matcher } from "./types.js";
 import { getConfig } from "./config.js";
 import { prettyWidget } from "./pretty-widget.js";
-import { formatRole, prettyRoles } from "./role-helpers.js";
+import { formatAccessiblePreview, formatRole, prettyRoles } from "./role-helpers.js";
 
 type QueryDescriptor =
     | { queryType: "role"; role: Gtk.AccessibleRole; options?: ByRoleOptions | undefined }
@@ -161,7 +161,10 @@ const allByVariantHint = (descriptor: QueryDescriptor): string => {
     );
 };
 
-const multipleFoundError = (container: Container, descriptor: QueryDescriptor, matches: Gtk.Widget[]): Error => {
+const prettyMatch = (match: Gtk.Accessible): string =>
+    match instanceof Gtk.Widget ? prettyWidget(match, { shouldHighlight: false }) : formatAccessiblePreview(match);
+
+const multipleFoundError = (container: Container, descriptor: QueryDescriptor, matches: Gtk.Accessible[]): Error => {
     const description = formatQueryDescription(descriptor);
 
     const headLines = [
@@ -171,8 +174,7 @@ const multipleFoundError = (container: Container, descriptor: QueryDescriptor, m
     ];
 
     if (!expensiveErrorDiagnostics.isDisabled) {
-        const renderedMatches = matches.map((widget) => prettyWidget(widget, { shouldHighlight: false }));
-        headLines.push("", "Here are the matching elements:", "", ...renderedMatches);
+        headLines.push("", "Here are the matching elements:", "", ...matches.map(prettyMatch));
     }
 
     return buildElementError(container, headLines);

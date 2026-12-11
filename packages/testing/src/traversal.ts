@@ -68,6 +68,35 @@ const descendants = function* (widget: Gtk.Widget): Generator<Gtk.Widget> {
     yield* tree;
 };
 
+const accessibleChildren = function* (accessible: Gtk.Accessible): Generator<Gtk.Accessible> {
+    let child = accessible.getFirstAccessibleChild();
+
+    while (child) {
+        yield child;
+        child = child.getNextAccessibleSibling();
+    }
+};
+
+const exposedAccessibles = function* (accessible: Gtk.Accessible): Generator<Gtk.Accessible> {
+    for (const child of accessibleChildren(accessible)) {
+        if (!(child instanceof Gtk.Widget)) {
+            yield child;
+            yield* exposedAccessibles(child);
+        }
+    }
+};
+
+/** The widget that exposes an accessible object: the object itself when it is a widget, or its nearest widget parent. */
+const owningWidget = (accessible: Gtk.Accessible): Gtk.Widget | null => {
+    let current: Gtk.Accessible | null = accessible;
+
+    while (current !== null && !(current instanceof Gtk.Widget)) {
+        current = current.getAccessibleParent();
+    }
+
+    return current;
+};
+
 const ancestors = function* (widget: Gtk.Widget): Generator<Gtk.Widget> {
     let parent = widget.getParent();
 
@@ -227,6 +256,14 @@ const traverse = function* (container: Container): Generator<Gtk.Widget> {
     }
 };
 
+/** Every mapped widget in a container, each followed by the accessible objects that are not widgets it exposes. */
+const traverseAccessibles = function* (container: Container): Generator<Gtk.Accessible> {
+    for (const widget of traverse(container)) {
+        yield widget;
+        yield* exposedAccessibles(widget);
+    }
+};
+
 const findAll = (container: Container, isMatch: (node: Gtk.Widget) => boolean): Gtk.Widget[] => {
     const results: Gtk.Widget[] = [];
 
@@ -241,16 +278,19 @@ const findAll = (container: Container, isMatch: (node: Gtk.Widget) => boolean): 
 
 export {
     TOPLEVELS,
+    accessibleChildren,
     ancestorFor,
     ancestors,
     children,
     descendants,
     findAll,
     isOnScreen,
+    owningWidget,
     relationCandidates,
     roots,
     sortRelationTargets,
     traverse,
+    traverseAccessibles,
     type ChildContainer,
     type Container,
 };

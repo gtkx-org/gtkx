@@ -152,6 +152,16 @@ expect(row).toBeChecked();
 
 GTK ignores `accessibleLabel` on widgets whose accessible role takes no name, such as the `generic` role of a plain `GtkBox` or a `GtkDrawingArea`, so neither assistive technologies nor queries see it. Give such a widget a role that is named, as in `<GtkDrawingArea accessibleRole={Gtk.AccessibleRole.IMG} accessibleLabel="Usage chart" />` for a chart or `Gtk.AccessibleRole.GROUP` for a box of related controls.
 
+A widget can expose accessible objects that are not widgets through `vfuncGetFirstAccessibleChild()`, such as the points of a chart it draws, and GTK does so for the pages of a stack. Role queries find them when the `as` option admits them, as `Gtk.Accessible`, `Gtk.StackPage` or the object's own class does, and the matchers that read the accessibility tree accept them:
+
+```ts
+const point = screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, {
+    name: "Mon: 120",
+    as: Gtk.Accessible,
+});
+expect(point).toHaveAccessibleName("Mon: 120");
+```
+
 ## Interacting and waiting
 
 Await every `userEvent` call. Helpers wait for the target to become actionable and flush React updates before resolving, and fail naming what blocks it, such as an open dialog over the target.

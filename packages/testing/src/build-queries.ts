@@ -1,11 +1,10 @@
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import type { Container } from "./traversal.js";
 import type { MatcherOptions, WaitForOptions } from "./types.js";
 import { getConfig } from "./config.js";
 import { runWithExpensiveErrorDiagnosticsDisabled, suggestionError } from "./errors.js";
 import { getSuggestedQuery, type Variant } from "./suggestions.js";
 import { waitFor } from "./wait-for.js";
-import { requireWidget } from "./widget-target.js";
 
 /**
  * The `queryAllBy` function a query family is built from, taking the scope to search followed by the
@@ -68,7 +67,9 @@ const maybeThrowSuggestion = (options: {
         return;
     }
 
-    const suggestions = matches.map((match) => getSuggestedQuery(requireWidget(match), variant));
+    const suggestions = matches.map((match) =>
+        match instanceof Gtk.Widget ? getSuggestedQuery(match, variant) : undefined,
+    );
     const [suggestion] = suggestions;
 
     if (!suggestion || suggestion.queryName === queryName) {
