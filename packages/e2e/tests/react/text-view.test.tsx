@@ -1350,6 +1350,32 @@ describe("render - TextBuffer content writes", () => {
         expect(edits).toEqual(['insert ", world" at 5']);
         expect(getBufferText(buffer)).toBe("Hello, world");
     });
+
+    it.each([
+        ["children", (lines: string[]) => <GtkTextBuffer>{lines}</GtkTextBuffer>],
+        ["the text prop", (lines: string[]) => <GtkTextBuffer text={lines.join("")} />],
+    ])("writes only what changes in places far apart through %s", async (_, buildBuffer) => {
+        const ref = createRef<Gtk.TextView>();
+        const log = (first: number) =>
+            Array.from({ length: 100 }, (_line, index) => `${String(first + index).padStart(4, "0")} served 🙂\n`);
+        const { rerender } = await render(<GtkTextView ref={ref} buffer={buildBuffer(log(0))} />);
+        const buffer = getTextBuffer(ref);
+        const search = new Gtk.TextTag({ name: "search" });
+        buffer.getTagTable().add(search);
+        buffer.applyTag(search, buffer.getIterAtOffset(420), buffer.getIterAtOffset(433));
+        await act(() => {
+            buffer.selectRange(buffer.getIterAtOffset(700), buffer.getIterAtOffset(713));
+        });
+        const edits = recordEdits(buffer);
+        await rerender(<GtkTextView ref={ref} buffer={buildBuffer(log(1))} />);
+        expect(edits).toEqual(['insert " served 🙂\\n0100" at 1390', "delete 3-17"]);
+        expect(getBufferText(buffer)).toBe(log(1).join(""));
+        const [, start, end] = buffer.getSelectionBounds();
+        expect(buffer.getText(start, end, false)).toBe("0050 served 🙂");
+        expect(hasTagAtOffset(buffer, "search", 406)).toBe(true);
+        expect(hasTagAtOffset(buffer, "search", 418)).toBe(true);
+        expect(hasTagAtOffset(buffer, "search", 419)).toBe(false);
+    });
 });
 
 describe("text lengths", () => {

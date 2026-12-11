@@ -13,6 +13,9 @@ import {
     GtkLabel,
     GtkPaned,
     GtkScrolledWindow,
+    GtkStack,
+    GtkStackPage,
+    GtkTextBuffer,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
@@ -21,6 +24,7 @@ import { renderChildren } from "@gtkx/testing/internal";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
+import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { buildPlainNotebook } from "../helpers/notebook-render.js";
 
 type ReorderCase<Container> = {
@@ -90,6 +94,14 @@ function TextBox({ text }: { text: string }) {
 
 function OptionalTextBox({ shouldShowText }: { shouldShowText: boolean }) {
     return verticalBox(<GtkLabel>{shouldShowText && "Removable Text"}</GtkLabel>);
+}
+
+function StackPageText({ text }: { text: string | null }) {
+    return (
+        <GtkStack>
+            <GtkStackPage name="page">{text}</GtkStackPage>
+        </GtkStack>
+    );
 }
 
 function carouselLabels(carousel: Adw.Carousel): string[] {
@@ -476,6 +488,31 @@ describe("host-config - child restrictions", () => {
 describe("host-config - text restrictions", () => {
     it("throws for text outside a label or text buffer", async () => {
         await expectRenderToThrow(verticalBox("nope"));
+    });
+
+    it("throws for text in a stack page", async () => {
+        await expectRenderToThrow(<StackPageText text="nope" />);
+    });
+
+    it("throws for text a later commit adds to a stack page", async () => {
+        const { rerender } = await render(<StackPageText text={null} />);
+        await expect(rerender(<StackPageText text="nope" />)).rejects.toThrow();
+    });
+
+    it("throws for text passed as an element-valued prop", async () => {
+        await expectRenderToThrow(<GtkPaned startChild={<>nope</>} />);
+    });
+
+    it("renders text in a label or text buffer passed as an element-valued prop", async () => {
+        const view = createRef<Gtk.TextView>();
+        await render(
+            <GtkPaned
+                startChild={<GtkLabel>Start</GtkLabel>}
+                endChild={<GtkTextView ref={view} buffer={<GtkTextBuffer>End</GtkTextBuffer>} />}
+            />,
+        );
+        expect(await screen.findByText("Start")).toBeRooted();
+        expect(getBufferText(getTextBuffer(view))).toBe("End");
     });
 });
 
