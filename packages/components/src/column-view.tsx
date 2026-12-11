@@ -46,7 +46,7 @@ const COLUMN_VIEW_PROPS = [
     "onExpandedChange",
     "expanderDescriptions",
     "shouldRecycle",
-    "stickToEnd",
+    "shouldStickToEnd",
     "sortColumn",
     "sortOrder",
     "onSortChanged",
@@ -224,7 +224,7 @@ function ColumnViewImpl(props: ColumnViewProps): ReactNode {
         hasExpander: expanderIndex !== -1,
     });
     useColumnSorting(view, { sortColumn, sortOrder, onSortChanged }, columnList);
-    useStickToEnd(props.stickToEnd === true ? view : null);
+    useStickToEnd(props.shouldStickToEnd === true ? view : null);
 
     return (
         <>

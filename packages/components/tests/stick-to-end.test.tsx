@@ -52,23 +52,26 @@ const NativeList: View = ({ messages }) => {
 };
 
 const ChatList: View = ({ messages, viewRef }) => (
-    <ListView ref={viewRef} items={messages} renderItem={renderMessage} stickToEnd />
+    <ListView ref={viewRef} items={messages} renderItem={renderMessage} shouldStickToEnd />
 );
 
 const NoteList: View = ({ messages, viewRef }) => (
-    <ListView ref={viewRef} items={messages} renderItem={renderNote} stickToEnd />
+    <ListView ref={viewRef} items={messages} renderItem={renderNote} shouldStickToEnd />
 );
 
 const views: [string, View][] = [
     ["ListView", ChatList],
-    ["GridView", ({ messages }) => <GridView items={messages} renderItem={renderMessage} maxColumns={1} stickToEnd />],
+    [
+        "GridView",
+        ({ messages }) => <GridView items={messages} renderItem={renderMessage} maxColumns={1} shouldStickToEnd />,
+    ],
     [
         "ColumnView",
         ({ messages }) => (
             <ColumnView
                 items={messages}
                 columns={[{ id: "text", title: "Text", renderCell: renderMessage }]}
-                stickToEnd
+                shouldStickToEnd
             />
         ),
     ],
@@ -141,7 +144,7 @@ const renderChat = async (View: View, messages: Message[], initialHeight = 200) 
     };
 };
 
-describe("stickToEnd", () => {
+describe("shouldStickToEnd", () => {
     it.each(views)("keeps a %s at its end in every frame while items arrive", async (_name, View) => {
         const { window, adjustment, rerender } = await renderChat(View, messagesUpTo(10));
         expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);

@@ -17,7 +17,7 @@ const GRID_VIEW_PROPS = [
     "onSelectionChanged",
     "selectionMode",
     "shouldRecycle",
-    "stickToEnd",
+    "shouldStickToEnd",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -47,7 +47,7 @@ function GridViewImpl(props: GridViewProps): ReactNode {
         isRow: true,
         rowProps,
     });
-    useStickToEnd(props.stickToEnd === true ? view : null);
+    useStickToEnd(props.shouldStickToEnd === true ? view : null);
 
     return (
         <>
