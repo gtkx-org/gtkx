@@ -11,6 +11,8 @@ type ReferencePlan = {
     write: (value: unknown, replacement: unknown) => void;
 };
 
+const MAX_JS_ARRAY_LENGTH = 134_217_728;
+
 const fixedBuffer = (value: unknown, length: number): Uint8Array => {
     if (length === 0) {
         throw new RangeError("A string reference needs room for its terminator");
@@ -45,7 +47,7 @@ const allocateArray = (descriptor: Extract<NativeDescriptor, { kind: "array" }>,
     const stride = isHandle ? (descriptor.elementSize ?? 8) : (scalarStorageSize(item) ?? 8);
     const length = arrayCapacity(descriptor.arrayKind === "fixed" ? descriptor.fixedSize : capacity);
     const bytes = (length + Number(descriptor.isZeroTerminated)) * stride;
-    if (!Number.isSafeInteger(bytes) || bytes > 134_217_728) {
+    if (!Number.isSafeInteger(bytes) || (!descriptor.isBytes && length > MAX_JS_ARRAY_LENGTH)) {
         throw new RangeError("Caller-allocated array size exceeds the supported range");
     }
     return { value: alloc(bytes) };

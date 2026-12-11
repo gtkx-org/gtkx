@@ -126,38 +126,68 @@ pub fn checked_array_length(length: usize) -> Result<u32> {
 ///
 /// `data` must point at `len` readable bytes, or be null when `len` is zero.
 pub unsafe fn js_byte_array(env: &Env, data: *const u8, len: usize) -> Result<Unknown<'_>> {
-    checked_array_length(len)?;
-
     let bytes = if len == 0 || data.is_null() {
         &[]
     } else {
         unsafe { std::slice::from_raw_parts(data, len) }
     };
-    Uint8ArraySlice::copy_from(env, bytes)?.into_unknown(env)
+    js_typed_array(env, TypedArrayType::Uint8, bytes.len(), bytes)
 }
 
-/// Copies `bytes`, which hold `len` elements of `kind`, into a fresh typed array of that kind, the
-/// representation an array of numbers reaches the runtime as, which turns it into numbers.
-pub fn js_number_array<'e>(
+/// Copies `bytes`, which hold `len` elements of `kind`, into a fresh typed array of that kind.
+/// Node allocates the copy as it allocates a `Buffer`, which fails with an error when the bytes
+/// exceed the maximum typed array length or the memory cannot be allocated, where
+/// `napi_create_arraybuffer` would end the process.
+pub fn js_typed_array<'e>(
     env: &'e Env,
     kind: TypedArrayType,
     len: usize,
     bytes: &[u8],
 ) -> Result<Unknown<'e>> {
-    checked_array_length(len)?;
-
-    let buffer = ArrayBuffer::copy_from(env, bytes)?;
+    let mut buffer = std::ptr::null_mut();
+    check_status!(
+        // SAFETY: `bytes` is a slice, so its pointer reaches `bytes.len()` readable bytes.
+        unsafe {
+            sys::napi_create_buffer_copy(
+                env.raw(),
+                bytes.len(),
+                bytes.as_ptr().cast(),
+                std::ptr::null_mut(),
+                &raw mut buffer,
+            )
+        },
+        "Failed to copy {} bytes into a buffer",
+        bytes.len()
+    )
+    .map_err(|error| take_pending_exception(env, error))?;
+    let mut array_buffer = std::ptr::null_mut();
+    let mut byte_offset = 0;
+    check_status!(
+        // SAFETY: `buffer` is the `Buffer` N-API just created in this environment.
+        unsafe {
+            sys::napi_get_typedarray_info(
+                env.raw(),
+                buffer,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &raw mut array_buffer,
+                &raw mut byte_offset,
+            )
+        },
+        "Failed to read a buffer's array buffer"
+    )?;
     let mut array = std::ptr::null_mut();
     check_status!(
-        // SAFETY: `buffer` is an array buffer of this environment, and N-API checks that it holds
-        // `len` elements of `kind`.
+        // SAFETY: `array_buffer` is an array buffer of this environment, and N-API checks that it
+        // holds `len` elements of `kind` from `byte_offset`.
         unsafe {
             sys::napi_create_typedarray(
                 env.raw(),
                 kind.into(),
                 len,
-                buffer.raw(),
-                0,
+                array_buffer,
+                byte_offset,
                 &raw mut array,
             )
         },
@@ -165,6 +195,29 @@ pub fn js_number_array<'e>(
     )?;
     // SAFETY: `array` is the typed array N-API just created in this environment.
     unsafe { Unknown::from_napi_value(env.raw(), array) }
+}
+
+/// Turns an error that left an exception pending into one that carries the exception's message,
+/// clearing the exception so that the failure reaches JavaScript like any other error of the call.
+fn take_pending_exception(env: &Env, error: Error) -> Error {
+    let mut pending = false;
+    // SAFETY: `pending` is a valid slot for the flag N-API reports.
+    let status = unsafe { sys::napi_is_exception_pending(env.raw(), &raw mut pending) };
+    if status != sys::Status::napi_ok || !pending {
+        return error;
+    }
+    let mut exception = std::ptr::null_mut();
+    // SAFETY: `exception` is a valid slot for the value N-API hands over.
+    let status = unsafe { sys::napi_get_and_clear_last_exception(env.raw(), &raw mut exception) };
+    if status != sys::Status::napi_ok {
+        return error;
+    }
+    // SAFETY: `exception` is the value N-API just handed over in this environment.
+    let exception = unsafe { Unknown::from_raw_unchecked(env.raw(), exception) };
+    exception
+        .coerce_to_string()
+        .and_then(|message| message.into_utf8()?.into_owned())
+        .map_or(error, Error::from_reason)
 }
 
 pub fn js_array<'e>(env: &'e Env, items: Vec<Unknown<'e>>) -> Result<Unknown<'e>> {

@@ -104,7 +104,6 @@ impl RefCodec {
             let byte_len = handle.allocated_bytes().ok_or_else(|| {
                 anyhow::anyhow!("Caller-allocated arrays require a bounded allocation")
             })?;
-            value::checked_array_length(byte_len)?;
             let minimum = array.caller_allocation_len(Some(0))?.unwrap_or(0);
             let stride = array.element_stride()?;
             anyhow::ensure!(

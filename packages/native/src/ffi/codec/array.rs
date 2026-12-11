@@ -119,12 +119,10 @@ impl ArrayCodec {
         let Some(extent) = self.container.fixed_extent().or(capacity) else {
             bail!("A caller-allocated array requires a capacity");
         };
-        value::checked_array_length(extent)?;
         let byte_len = extent
             .checked_add(usize::from(self.zero_terminated))
             .and_then(|slots| self.element_stride().ok()?.checked_mul(slots))
             .ok_or_else(|| anyhow::anyhow!("Caller-allocated array size overflow"))?;
-        value::checked_array_length(byte_len)?;
         Ok(Some(byte_len))
     }
 
@@ -924,7 +922,7 @@ impl ArrayCodec {
         {
             // SAFETY: the array holds `len` elements of this item codec at `data`.
             let bytes = unsafe { std::slice::from_raw_parts(data, len * codec.element_size()) };
-            return Ok(value::js_number_array(env, kind, len, bytes)?);
+            return Ok(value::js_typed_array(env, kind, len, bytes)?);
         }
 
         let numbers_to_unknowns = |numbers: Vec<f64>| -> anyhow::Result<Vec<Unknown<'e>>> {
