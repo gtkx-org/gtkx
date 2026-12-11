@@ -132,21 +132,19 @@ const receive = (state: WireState, chunk: Buffer): void => {
     consumeMessages(state);
 };
 
-const attachHandlers = (state: WireState, onOpen: () => void, onFailure: (error: Error) => void): void => {
+const noop = (): void => undefined;
+
+const attachHandlers = (state: WireState, onOpen: () => void, onClose: () => void): void => {
     state.socket.on("data", (chunk: Buffer) => {
         receive(state, chunk);
     });
 
-    state.socket.on("error", onFailure);
-
-    state.socket.on("close", () => {
-        onFailure(new Error("the compositor closed the virtual seat connection"));
-    });
-
+    state.socket.on("error", noop);
+    state.socket.on("close", onClose);
     state.socket.once("connect", onOpen);
 };
 
-const openConnection = (socketPath: string): Promise<WireState> =>
+const openConnection = (socketPath: string, closedReason: () => Promise<Error>): Promise<WireState> =>
     new Promise((resolve, reject) => {
         const socket = connect(socketPath);
 
@@ -163,9 +161,11 @@ const openConnection = (socketPath: string): Promise<WireState> =>
             () => {
                 resolve(state);
             },
-            (error) => {
-                reject(error);
-                rejectPending(state, error);
+            () => {
+                void closedReason().then((error) => {
+                    reject(error);
+                    rejectPending(state, error);
+                });
             },
         );
     });
@@ -198,8 +198,8 @@ const createDevices = (state: WireState): void => {
     sendRequest(state, pointerManager, CREATE_DEVICE, [seat, allocateId(state)]);
 };
 
-const startVirtualSeat = async (socketPath: string): Promise<() => void> => {
-    const state = await openConnection(socketPath);
+const startVirtualSeat = async (socketPath: string, closedReason: () => Promise<Error>): Promise<() => void> => {
+    const state = await openConnection(socketPath, closedReason);
     sendRequest(state, DISPLAY_ID, DISPLAY_GET_REGISTRY, [REGISTRY_ID]);
     await roundtrip(state);
     createDevices(state);

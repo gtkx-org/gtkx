@@ -39,5 +39,6 @@ export {
     unsanitizeIdentifier,
 } from "./source/index.ts";
 export { camelCase, kebabCase, lowerFirst, pascalCase, upperFirst } from "./string/index.ts";
+export { TEST_NOTIFICATIONS_SERVICE } from "./test-notifications.ts";
 export { once } from "es-toolkit/function";
 export type { Primitive } from "type-fest";

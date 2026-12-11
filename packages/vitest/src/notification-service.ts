@@ -1,9 +1,15 @@
+import { TEST_NOTIFICATIONS_SERVICE } from "@gtkx/utils";
 import { type InterfaceDescriptor, type ReplyError, sessionBus } from "@homebridge/dbus-native";
 import packageManifest from "../package.json" with { type: "json" };
+
+type ShownNotification = { summary: string; body: string; actions: string[] };
 
 const NOTIFICATIONS_NAME = "org.freedesktop.Notifications";
 const NOTIFICATIONS_PATH = "/org/freedesktop/Notifications";
 const NAME_TIMEOUT_MS = 15_000;
+const DBUS_NAME_FLAG_ALLOW_REPLACEMENT = 0x1;
+const CLOSED_BY_USER = 2;
+const CLOSED_BY_CALL = 3;
 
 const DESCRIPTOR: InterfaceDescriptor = {
     name: NOTIFICATIONS_NAME,
@@ -24,6 +30,16 @@ const DESCRIPTOR: InterfaceDescriptor = {
     },
 };
 
+const TEST_DESCRIPTOR: InterfaceDescriptor = {
+    name: TEST_NOTIFICATIONS_SERVICE.interface,
+    methods: {
+        GetNotifications: ["", "a(ussas)", [], ["notifications"]],
+        InvokeAction: ["us", "", ["id", "action_key"], []],
+        Dismiss: ["u", "", ["id"], []],
+        DismissAll: ["", "", [], []],
+    },
+};
+
 const toError = (cause: ReplyError): Error => {
     if (cause instanceof Error) {
         return cause;
@@ -34,9 +50,14 @@ const toError = (cause: ReplyError): Error => {
     return new Error(cause.message === undefined || cause.message === "" ? name : `${name}: ${cause.message}`);
 };
 
-const startNotificationService = async (busAddress: string): Promise<() => void> => {
+const startNotificationService = async (
+    busAddress: string,
+    closedReason: () => Promise<Error>,
+): Promise<() => void> => {
     const bus = sessionBus({ busAddress });
-    bus.exportInterface(new NotificationService(), NOTIFICATIONS_PATH, DESCRIPTOR);
+    const service = new NotificationService();
+    bus.exportInterface(service, NOTIFICATIONS_PATH, DESCRIPTOR);
+    bus.exportInterface(service, TEST_NOTIFICATIONS_SERVICE.path, TEST_DESCRIPTOR);
     let isReporting = true;
 
     await new Promise<void>((resolve, reject) => {
@@ -51,28 +72,58 @@ const startNotificationService = async (busAddress: string): Promise<() => void>
 
         const timer = setTimeout(() => {
             if (wasPending()) {
-                reject(new Error(`${NOTIFICATIONS_NAME} was not acquired within ${String(NAME_TIMEOUT_MS)}ms`));
+                reject(
+                    new Error(
+                        `The notifications service did not acquire ${NOTIFICATIONS_NAME} and ${TEST_NOTIFICATIONS_SERVICE.name} within ${String(NAME_TIMEOUT_MS)}ms`,
+                    ),
+                );
             }
         }, NAME_TIMEOUT_MS);
+
+        const rejectStartup = (error: Error): boolean => {
+            if (!wasPending()) {
+                return false;
+            }
+
+            clearTimeout(timer);
+            reject(error);
+
+            return true;
+        };
 
         const fail = (cause: ReplyError): void => {
             const error = toError(cause);
 
-            if (wasPending()) {
-                clearTimeout(timer);
-                reject(error);
-            } else if (isReporting) {
+            if (!rejectStartup(error) && isReporting) {
                 process.stderr.write(`[gtkx] the D-Bus session bus connection failed: ${error.message}\n`);
             }
         };
 
-        bus.connection.on("error", fail);
-
-        bus.connection.on("end", () => {
-            fail(new Error(`the D-Bus session bus closed the connection to ${busAddress}`));
+        bus.connection.on("error", (cause: ReplyError) => {
+            if (!isPending || !bus.connection.stream.destroyed) {
+                fail(cause);
+            }
         });
 
-        bus.requestName(NOTIFICATIONS_NAME, 0, (error) => {
+        bus.connection.on("end", () => {
+            if (!isPending) {
+                fail(new Error(`the D-Bus session bus closed the connection to ${busAddress}`));
+            }
+        });
+
+        bus.connection.stream.once("close", () => {
+            if (isPending) {
+                void closedReason().then(rejectStartup);
+            }
+        });
+
+        bus.requestName(NOTIFICATIONS_NAME, DBUS_NAME_FLAG_ALLOW_REPLACEMENT, (error) => {
+            if (error) {
+                fail(error);
+            }
+        });
+
+        bus.requestName(TEST_NOTIFICATIONS_SERVICE.name, 0, (error) => {
             if (error) {
                 fail(error);
             } else if (wasPending()) {
@@ -91,36 +142,71 @@ const startNotificationService = async (busAddress: string): Promise<() => void>
 
 class NotificationService extends EventTarget {
     private lastId = 0;
-    private readonly activeIds: Set<number> = new Set();
+    private readonly shown: Map<number, ShownNotification> = new Map();
 
     CloseNotification(id: number): Error | undefined {
-        if (!this.activeIds.delete(id)) {
-            return new Error("Unknown notification");
+        return this.close(id, CLOSED_BY_CALL);
+    }
+
+    Dismiss(id: number): Error | undefined {
+        return this.close(id, CLOSED_BY_USER);
+    }
+
+    DismissAll(): void {
+        for (const id of this.shown.keys()) {
+            this.close(id, CLOSED_BY_USER);
         }
-
-        this.emit("NotificationClosed", id, 3);
-
-        return undefined;
     }
 
     emit(name: string, ...args: unknown[]): boolean {
         return this.dispatchEvent(new CustomEvent(name, { detail: args }));
     }
 
-    Notify(_appName: string, replacesId: number): number {
-        const id = replacesId === 0 ? this.lastId + 1 : replacesId;
-        this.lastId = Math.max(this.lastId, id);
-        this.activeIds.add(id);
-
-        return id;
+    GetCapabilities(): string[] {
+        return ["actions", "body"];
     }
 
-    GetCapabilities(): string[] {
-        return [];
+    GetNotifications(): [number, string, string, string[]][] {
+        return [...this.shown].map(([id, { summary, body, actions }]) => [id, summary, body, actions]);
     }
 
     GetServerInformation(): string[] {
         return ["GTKX Test Notifications", "GTKX", packageManifest.version, "1.3"];
+    }
+
+    InvokeAction(id: number, actionKey: string): Error | undefined {
+        if (!this.shown.has(id)) {
+            return new Error("Unknown notification");
+        }
+
+        this.emit("ActionInvoked", id, actionKey);
+
+        return this.close(id, CLOSED_BY_USER);
+    }
+
+    Notify(
+        _appName: string,
+        replacesId: number,
+        _appIcon: string,
+        summary: string,
+        body: string,
+        actions: string[],
+    ): number {
+        const id = replacesId === 0 ? this.lastId + 1 : replacesId;
+        this.lastId = Math.max(this.lastId, id);
+        this.shown.set(id, { summary, body, actions });
+
+        return id;
+    }
+
+    private close(id: number, reason: number): Error | undefined {
+        if (!this.shown.delete(id)) {
+            return new Error("Unknown notification");
+        }
+
+        this.emit("NotificationClosed", id, reason);
+
+        return undefined;
     }
 }
 

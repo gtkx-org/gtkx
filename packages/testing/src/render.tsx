@@ -11,6 +11,7 @@ import { addToCleanupQueue, runCleanup, runCleanupCallbacks } from "./cleanup-re
 import { getConfig } from "./config.js";
 import { scheduleWhenWindowReady } from "./frame-sync.js";
 import { createHarnessWindow, presentHarnessTransients, presentHarnessWindow } from "./harness-window.js";
+import { dismissNotifications } from "./notifications.js";
 import { logWidget, type PrettyWidgetOptions } from "./pretty-widget.js";
 import { logRoles } from "./role-helpers.js";
 import { clearScreen, setScreen } from "./screen.js";
@@ -247,6 +248,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
     addToCleanupQueue(clearScreen);
     addToCleanupQueue(resetClipboard);
     addToCleanupQueue(resetUserEventState);
+    addToCleanupQueue(dismissNotifications);
 
     const wrap = (node: ReactNode): ReactNode => {
         const wrapped = Wrapper ? <Wrapper>{node}</Wrapper> : node;
@@ -305,8 +307,8 @@ const render = async <Q extends QueryMap = Record<never, never>>(
 
 /**
  * Unmounts every active render, quits the applications those renders started, and runs all
- * registered cleanup callbacks, resetting the screen, the clipboard and the input the default `userEvent` still holds.
- * Called automatically after each test.
+ * registered cleanup callbacks, resetting the screen, the clipboard and the input the default `userEvent` still holds,
+ * and dismissing the notifications the test service shows. Called automatically after each test.
  */
 const cleanup = async (): Promise<void> => {
     await runCleanup();

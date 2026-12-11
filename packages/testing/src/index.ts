@@ -12,6 +12,8 @@ export { createEvent, fireEvent } from "./fire-event.js";
 export type { ClassExpectation, MatcherImplementations, TextContentOptions, TextExpectation } from "./matchers.js";
 export { matchers, registerMatchers } from "./matchers.js";
 export { getDefaultNormalizer } from "./normalize.js";
+export type { DesktopNotification, FindNotificationOptions } from "./notifications.js";
+export { findNotification } from "./notifications.js";
 export { prettyFormat } from "./pretty-format.js";
 export type { PrettyWidgetOptions } from "./pretty-widget.js";
 export { logWidget, prettyWidget } from "./pretty-widget.js";
