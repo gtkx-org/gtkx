@@ -1,4 +1,5 @@
 import * as Gio from "@gtkx/gi/gio";
+import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GLib from "@gtkx/gi/glib";
 
 import * as GObject from "@gtkx/gi/gobject";
@@ -482,6 +483,66 @@ test("the static scope boxed signal argument decodes to its wrapper", () => {
 
     obj.emit("test-with-static-scope-arg", new Regress.TestSimpleBoxedA({ someInt: 9, someInt8: 3, someDouble: 4 }));
     expect(boxes).toEqual([[true, 9, 3, 4]]);
+});
+
+test("emit hands the handler the caller's own static scope boxed argument", () => {
+    const obj = new Regress.TestObj({});
+    obj.connect("test-with-static-scope-arg", (boxed) => {
+        boxed.someInt = 44;
+    });
+    const boxed = new Regress.TestSimpleBoxedA({ someInt: 42 });
+
+    obj.emit("test-with-static-scope-arg", boxed);
+    expect(boxed.someInt).toBe(44);
+});
+
+test("a static scope boxed argument kept past its emission throws while the caller's value keeps the change", () => {
+    const obj = new Regress.TestObj({});
+    const kept: Regress.TestSimpleBoxedA[] = [];
+    obj.connect("test-with-static-scope-arg", (boxed) => {
+        boxed.someInt = 7;
+        kept.push(boxed);
+    });
+    const boxed = new Regress.TestSimpleBoxedA({ someInt: 1 });
+
+    obj.emit("test-with-static-scope-arg", boxed);
+    const [lent] = kept;
+    assert(lent !== undefined);
+    expect(() => lent.someInt).toThrow();
+    expect(() => {
+        lent.someInt = 8;
+    }).toThrow();
+    expect(boxed.someInt).toBe(7);
+});
+
+test("a handler that writes a static scope boxed argument after awaiting is rejected", async () => {
+    const obj = new Regress.TestObj({});
+    const writes: Promise<void>[] = [];
+    obj.connect("test-with-static-scope-arg", (boxed) => {
+        writes.push(
+            (async () => {
+                await Promise.resolve();
+                boxed.someInt = 9;
+            })(),
+        );
+    });
+    const boxed = new Regress.TestSimpleBoxedA({ someInt: 1 });
+
+    obj.emit("test-with-static-scope-arg", boxed);
+    await expect(Promise.all(writes)).rejects.toThrow();
+    expect(boxed.someInt).toBe(1);
+});
+
+test("emit copies a boxed argument the signal does not pass by reference", () => {
+    const object = GIMarshallingTests.SignalsObject.new();
+    object.connect("some-boxed-struct", (value) => {
+        value.long = 7;
+    });
+    const struct = GIMarshallingTests.BoxedStruct.new();
+    struct.long = 1;
+
+    object.emit("some-boxed-struct", struct);
+    expect(struct.long).toBe(1n);
 });
 
 test("a detailed signal only reaches the handlers of its own detail", () => {

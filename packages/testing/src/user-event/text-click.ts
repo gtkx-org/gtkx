@@ -84,64 +84,27 @@ const textViewIterAt = (textView: Gtk.TextView, x: number, y: number): Gtk.TextI
     return textView.getIterAtLocation(bufferX, bufferY)[1];
 };
 
-/** The display line around an iter, as `GtkTextView` extends a selection to lines. */
-const lineAround = (textView: Gtk.TextView, location: Gtk.TextIter): [Gtk.TextIter, Gtk.TextIter] => {
-    const start = location.copy();
-    const end = location.copy();
-    textView.backwardDisplayLineStart(start);
-
-    if (!textView.startsDisplayLine(location)) {
-        textView.forwardDisplayLineEnd(end);
-    }
-
-    return [start, end];
-};
-
 /**
- * The word around an iter, as `GtkTextView` extends a selection to words: the word the iter is inside, or else the
- * space between the words before and after it on its line.
+ * The range a `GtkTextView` selects for a press of `nPress` at `location`: the bounds its `extend-selection` signal
+ * sets for the word or the line, or `location` when no handler handles the signal.
  */
-const wordAround = (location: Gtk.TextIter): [Gtk.TextIter, Gtk.TextIter] => {
+const extendedSelection = (
+    textView: Gtk.TextView,
+    nPress: number,
+    location: Gtk.TextIter,
+): [Gtk.TextIter, Gtk.TextIter] => {
+    const granularity = nPress === 2 ? Gtk.TextExtendSelection.WORD : Gtk.TextExtendSelection.LINE;
     const start = location.copy();
     const end = location.copy();
 
-    if (location.insideWord()) {
-        if (!start.startsWord()) {
-            start.backwardVisibleWordStart();
-        }
-
-        if (!end.endsWord() && !end.forwardVisibleWordEnd()) {
-            end.forwardToEnd();
-        }
-
-        return [start, end];
-    }
-
-    if (start.backwardVisibleWordStart()) {
-        start.forwardVisibleWordEnd();
-    }
-
-    if (start.getLine() !== location.getLine()) {
-        start.assign(location);
-        start.setLineOffset(0);
-    }
-
-    if (!end.forwardVisibleWordEnd()) {
-        end.forwardToEnd();
-    }
-
-    if (end.endsWord()) {
-        end.backwardVisibleWordStart();
-    }
-
-    return [start, end.getLine() === location.getLine() ? end : location.copy()];
+    return textView.emit("extend-selection", granularity, location, start, end) ? [start, end] : [location, location];
 };
 
 /**
  * GTK's own click gesture of a `GtkTextView`. A press focuses the text view and places the cursor at the pressed
  * point; a press inside the selection, which GTK hands to its drag gesture, claims the sequence and keeps the
- * selection until the release. A second press selects the word at the pressed point, and a third its display line, as
- * the text view's default `extend-selection` handler finds them.
+ * selection until the release. A second press selects the word at the pressed point, and a third its line, as the
+ * text view's `extend-selection` signal sets them.
  */
 const textViewClickGesture = (textView: Gtk.TextView, gesture: Gtk.GestureClick): NativeGesture => {
     let isPressedInSelection = false;
@@ -153,8 +116,7 @@ const textViewClickGesture = (textView: Gtk.TextView, gesture: Gtk.GestureClick)
             textView.grabFocus();
 
             if (nPress === 2 || nPress === 3) {
-                const location = textViewIterAt(textView, x, y);
-                const [start, end] = nPress === 2 ? wordAround(location) : lineAround(textView, location);
+                const [start, end] = extendedSelection(textView, nPress, textViewIterAt(textView, x, y));
                 textView.getBuffer().selectRange(start, end);
             }
 

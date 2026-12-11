@@ -1353,6 +1353,29 @@ describe("userEvent.click", () => {
         expect(label.getSelectionBounds()).toEqual([true, 0, 19]);
     });
 
+    it("selects the line an extend-selection handler sets on a double click", async () => {
+        await render(
+            <GtkTextView
+                accessibleLabel="Notes"
+                buffer={<GtkTextBuffer>alpha bravo charlie</GtkTextBuffer>}
+                onExtendSelection={(_granularity, location, start, end) => {
+                    start.assign(location);
+                    start.setLineOffset(0);
+                    end.assign(location);
+                    end.forwardToLineEnd();
+
+                    return true;
+                }}
+            />,
+        );
+        const notes = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+
+        await userEvent.dblClick(notes);
+
+        const [hasSelection, start, end] = notes.getBuffer().getSelectionBounds();
+        expect([hasSelection, start.getOffset(), end.getOffset()]).toEqual([true, 0, 19]);
+    });
+
     it("hovers, clicks and presses at a point given in the widget's coordinates, as given at a fractional offset", async () => {
         const events: string[] = [];
         const { findByName } = await renderScoped(

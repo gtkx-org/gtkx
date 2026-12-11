@@ -15,8 +15,8 @@ import {
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { registerClass } from "@gtkx/runtime";
-import { act, render, screen, userEvent } from "@gtkx/testing";
-import { renderChildren } from "@gtkx/testing/internal";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { leaveWindows, openDisplayPointer, reach, renderChildren, setButton } from "@gtkx/testing/internal";
 import { Component, createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
@@ -1445,5 +1445,51 @@ describe("text lengths", () => {
 
         expect(inserted).toEqual(["hé"]);
         expect(buffer.getText()).toBe("hé");
+    });
+});
+
+describe("render - TextView - pointer selection", () => {
+    it("selects the line an extend-selection handler sets on a double click of a real pointer", async () => {
+        await render(
+            <GtkTextView
+                accessibleLabel="Notes"
+                vexpand
+                buffer={<GtkTextBuffer>{"first line\nalpha bravo charlie\nthird line"}</GtkTextBuffer>}
+                onExtendSelection={(_granularity, location, start, end) => {
+                    start.assign(location);
+                    start.setLineOffset(0);
+                    end.assign(location);
+                    end.forwardToLineEnd();
+
+                    return true;
+                }}
+            />,
+        );
+        const view = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+        const buffer = view.getBuffer();
+        const display = view.getDisplay();
+        const word = view.getIterLocation(buffer.getIterAtOffset(17));
+        const [x, y] = view.bufferToWindowCoords(
+            Gtk.TextWindowType.WIDGET,
+            word.x + 4,
+            word.y + Math.trunc(word.height / 2),
+        );
+        const pointer = await openDisplayPointer();
+
+        try {
+            await reach(pointer, view, { x, y });
+
+            for (let press = 0; press < 2; press++) {
+                await setButton(pointer, display, true);
+                await setButton(pointer, display, false);
+            }
+
+            await waitFor(() => {
+                const [hasSelection, start, end] = buffer.getSelectionBounds();
+                expect([hasSelection, start.getOffset(), end.getOffset()]).toEqual([true, 11, 30]);
+            });
+        } finally {
+            await leaveWindows(pointer, display);
+        }
     });
 });

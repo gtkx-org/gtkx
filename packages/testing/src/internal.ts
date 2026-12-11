@@ -14,5 +14,6 @@ export { renderChildren, type ChildrenBuilder } from "./render-children.js";
 export { getWidgetAccessibleName } from "./widget-accessible-properties.js";
 export { isUsageError } from "./usage-error.js";
 export { getTypeTag } from "./widget-getters.js";
+export { leaveWindows, openDisplayPointer, reach, setButton } from "./user-event/display-pointer.js";
 export { getPointerTarget } from "./user-event/event-wrapper.js";
 export { type ClickReport, type DragAndDropReport, type KeyboardReport, userEventReports } from "./user-event/index.js";

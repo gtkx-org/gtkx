@@ -251,8 +251,16 @@ function bindValueType(symbol: string, descriptor: Descriptor): ValueType {
 const setBoxedBind = (name: string) =>
     setBoxedCache(name, LIB, "g_value_set_boxed", [VALUE_T, boxedT(name, { sharedLibrary: LIB })], voidT);
 
+const REFERENCING_VALUE_T = { ...VALUE_T, isCallerAllocated: true };
+
 const setStaticBoxedBind = (name: string) =>
-    setStaticBoxedCache(name, LIB, "g_value_set_static_boxed", [VALUE_T, boxedT(name, { sharedLibrary: LIB })], voidT);
+    setStaticBoxedCache(
+        name,
+        LIB,
+        "g_value_set_static_boxed",
+        [REFERENCING_VALUE_T, boxedT(name, { sharedLibrary: LIB })],
+        voidT,
+    );
 
 const dupBoxedBind = (type: bigint) => {
     const name = getBoxedTypeName(type);
@@ -868,6 +876,38 @@ function toValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint):
 }
 
 /**
+ * Same as {@link toValueForType}, except that a boxed value of a boxed `type` goes into the GValue by reference,
+ * as `g_signal_emit` passes a parameter whose type carries `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the
+ * GValue sees and changes the caller's record, and the GValue keeps that record alive.
+ */
+function toStaticValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint): ExternalObject<Handle> {
+    if (descriptor.kind !== "boxed" || typeFundamental(type) !== TYPE_BOXED) {
+        return toValueForType(descriptor, jsValue, type);
+    }
+
+    const value = newValueForType(type);
+    setStaticBoxedBind(getBoxedTypeName(type))(value, resolveNativeValue(descriptor, jsValue));
+
+    return value;
+}
+
+/**
+ * Same as {@link intoValue}, except that a record of the boxed type `value` holds goes in by reference, as
+ * `g_signal_emit` passes a parameter whose type carries `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the GValue
+ * sees and changes the caller's record, and the GValue keeps that record alive.
+ */
+function intoStaticValue(value: ExternalObject<Handle>, jsValue: unknown): void {
+    const type = getValueType(value);
+    const isRecord = typeof jsValue === "object" && jsValue !== null && resolveGtype(jsValue) === type;
+
+    if (isRecord && typeFundamental(type) === TYPE_BOXED) {
+        setStaticBoxedBind(getBoxedTypeName(type))(value, getHandle(jsValue));
+    } else {
+        intoValue(value, jsValue);
+    }
+}
+
+/**
  * Reads what a `GObject.Value` holds as its JavaScript form, wrapping an object, boxed, param, variant,
  * or fundamental payload in the class registered for its GType, and handing back a string, number,
  * `bigint`, boolean, or array of strings for the rest.
@@ -1038,12 +1078,14 @@ class ValueMarshalError extends TypeError {
 
 export {
     getValueType,
+    intoStaticValue,
     intoValue,
     copyValue,
     getBoxedValue,
     setBoxedValue,
     type JsValue,
     toCountedArrayValue,
+    toStaticValueForType,
     toValue,
     toValueForType,
     toValueHandle,

@@ -38,11 +38,13 @@ import {
     fromValueForDescriptor,
     getBoxedValue,
     inoutValueForBoxedDescriptor,
+    intoStaticValue,
     intoValue,
     newValueForType,
     outValueForBoxedDescriptor,
     outValueForDescriptor,
     toCountedArrayValue,
+    toStaticValueForType,
     toValue,
     toValueForType,
 } from "./value.js";
@@ -116,7 +118,14 @@ type PendingSignalDispatch = {
 
 type DeclaredSignalTypes = {
     paramTypes: bigint[];
+    staticScopes?: boolean[];
     returnType?: bigint;
+};
+
+type SignalTypes = {
+    paramTypes: bigint[];
+    staticScopes: boolean[];
+    returnType: bigint;
 };
 
 /** The marshalling and handler that make up a single signal connection. */
@@ -159,11 +168,12 @@ const gQuarkFromString = bind(LIB, "g_quark_from_string", [stringT("borrowed")],
 const gSignalLookup = bind(LIB, "g_signal_lookup", [stringT("borrowed"), gtypeT], uint32T);
 const gSignalName = bind(LIB, "g_signal_name", [uint32T], stringT("borrowed"));
 const gSignalQuery = bind(LIB, "g_signal_query", [uint32T, bufferT], voidT);
-const signalTypesCache: Map<number, { paramTypes: bigint[]; returnType: bigint }> = new Map();
+const SIGNAL_TYPE_STATIC_SCOPE = 1n;
+const signalTypesCache: Map<number, SignalTypes> = new Map();
 const signalNameCache: Map<bigint, string[]> = new Map();
 const gSignalListIds = bind(LIB, "g_signal_list_ids", [gtypeT, refT(uint32T)], sizedArrayT(uint32T, 1, "full"));
 
-const signalTypes = (signalId: number): { paramTypes: bigint[]; returnType: bigint } =>
+const signalTypes = (signalId: number): SignalTypes =>
     signalTypesCache.getOrInsertComputed(signalId, () => {
         const query = alloc(56);
         gSignalQuery(signalId, query);
@@ -173,7 +183,11 @@ const signalTypes = (signalId: number): { paramTypes: bigint[]; returnType: bigi
             (_, index) => readPointerField(data, biguint64T, index * 8) as bigint,
         );
         const returnType = readPointerField(query, biguint64T, 32) as bigint;
-        return { paramTypes: paramTypes.map((type) => type & ~1n), returnType: returnType & ~1n };
+        return {
+            paramTypes: paramTypes.map((type) => type & ~SIGNAL_TYPE_STATIC_SCOPE),
+            staticScopes: paramTypes.map((type) => (type & SIGNAL_TYPE_STATIC_SCOPE) !== 0n),
+            returnType: returnType & ~SIGNAL_TYPE_STATIC_SCOPE,
+        };
     });
 
 const gSignalHandlerIsConnected = bind(
@@ -470,7 +484,7 @@ function connectClosureSignal(
 }
 
 function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSignalTypes, args: unknown[]): unknown {
-    const { paramTypes, returnType } = types;
+    const { paramTypes, staticScopes, returnType } = types;
 
     if (args.length !== paramTypes.length) {
         throw new TypeError(
@@ -484,7 +498,8 @@ function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSig
 
     for (const [index, paramType] of paramTypes.entries()) {
         const value = newValueForType(paramType);
-        intoValue(value, args[index]);
+        const into = staticScopes?.[index] === true ? intoStaticValue : intoValue;
+        into(value, args[index]);
         values.push(value);
     }
 
@@ -500,9 +515,15 @@ function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSig
     return fromValue(returnValue);
 }
 
-const createEmitValue = (arg: EmitArg, type: bigint): { value: ExternalObject<Handle>; read?: () => unknown } => {
+const createEmitValue = (
+    arg: EmitArg,
+    type: bigint,
+    isStaticScope: boolean,
+): { value: ExternalObject<Handle>; read?: () => unknown } => {
     if (!isOutputArg(arg)) {
-        return { value: toValueForType(arg.type, arg.value, type) };
+        const toTypedValue = isStaticScope ? toStaticValueForType : toValueForType;
+
+        return { value: toTypedValue(arg.type, arg.value, type) };
     }
 
     if (isCallerAllocatedArg(arg)) {
@@ -576,7 +597,12 @@ const createEmitArrayValue = (
     return value;
 };
 
-const collectEmitValues = (instance: object, args: EmitArg[], paramTypes: bigint[]): EmitValues => {
+const collectEmitValues = (
+    instance: object,
+    args: EmitArg[],
+    paramTypes: bigint[],
+    staticScopes: boolean[],
+): EmitValues => {
     const collected: EmitValues = { values: [toValue(objectT("full"), instance)], reads: [] };
 
     if (args.length !== paramTypes.length) {
@@ -603,7 +629,7 @@ const collectEmitValues = (instance: object, args: EmitArg[], paramTypes: bigint
         } else if (lengthIndices.has(index)) {
             collected.values.push(toValueForType(arg.type, counts.get(index) ?? 0, type));
         } else {
-            const { value, read } = createEmitValue(arg, type);
+            const { value, read } = createEmitValue(arg, type, staticScopes[index] === true);
             collected.values.push(value);
 
             if (read) {
@@ -619,7 +645,9 @@ const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read
 
 /**
  * Emits a signal on an instance with the given arguments and returns its result
- * combined with any output-argument values.
+ * combined with any output-argument values. A boxed argument whose parameter type carries
+ * `G_SIGNAL_TYPE_STATIC_SCOPE` goes to the handlers by reference, so their changes reach the caller's
+ * record; other boxed arguments go as copies, as `g_signal_emit` passes them.
  * @param instance Emitter to emit the signal on.
  * @param signal Signal name, optionally including a `::detail` suffix.
  * @param args Arguments to pass, including output and inout arguments.
@@ -628,8 +656,8 @@ const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read
 function emitSignal(instance: object, signal: string, args: EmitArg[], returns?: Descriptor): unknown {
     const signalId = getSignalId(instance, signal);
     const detail = getSignalDetailQuark(signal);
-    const { paramTypes, returnType } = signalTypes(signalId);
-    const { values, reads } = collectEmitValues(instance, args, paramTypes);
+    const { paramTypes, staticScopes, returnType } = signalTypes(signalId);
+    const { values, reads } = collectEmitValues(instance, args, paramTypes, staticScopes);
 
     if (returns === undefined) {
         gSignalEmitv(values, signalId, detail, undefined);
@@ -700,9 +728,9 @@ const signalReturnsValue = (instance: object, signal: string): boolean =>
     signalTypes(getSignalId(instance, signal)).returnType !== TYPE_NONE;
 
 const queriedSignalTypes = (instance: object, signal: string): DeclaredSignalTypes => {
-    const { paramTypes, returnType } = signalTypes(getSignalId(instance, signal));
+    const { paramTypes, staticScopes, returnType } = signalTypes(getSignalId(instance, signal));
 
-    return returnType === TYPE_NONE ? { paramTypes } : { paramTypes, returnType };
+    return returnType === TYPE_NONE ? { paramTypes, staticScopes } : { paramTypes, staticScopes, returnType };
 };
 
 /**
