@@ -139,11 +139,14 @@ type InterfaceLayout = {
 };
 
 const classRegistry: Map<bigint, AnyClass> = new Map();
+const walkedClasses: Map<bigint, AnyClass | null> = new Map();
 const classStructRegistry: Map<bigint, AnyClass> = new Map();
 const composedClassStructRegistry: Map<bigint, AnyClass> = new Map();
 const interfaceMixinRegistry: Map<bigint, Mixin> = new Map();
 const composedClassRegistry: Map<bigint, AnyClass> = new Map();
 const handleMap: WeakMap<object, ExternalObject<Handle>> = new WeakMap();
+const boundWrappers: WeakMap<ExternalObject<Handle>, WeakRef<object>> = new WeakMap();
+const ownedFundamentalKeys: WeakMap<ExternalObject<Handle>, number> = new WeakMap();
 const vfuncRegistry: WeakMap<object, VfuncRegistry> = new WeakMap();
 const interfaceLayoutRegistry: Map<bigint, InterfaceLayout> = new Map();
 const wrapperClasses: WeakSet<AnyClass> = new WeakSet();
@@ -205,6 +208,7 @@ function registerClassType(cls: AnyClass, type: bigint): void {
     }
 
     classRegistry.set(type, cls);
+    walkedClasses.clear();
     setClassType(cls, type);
 }
 
@@ -483,7 +487,26 @@ function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: Any
     return instance;
 }
 
-function wrapFundamentalHandle(handle: ExternalObject<Handle> | null | undefined, cls: AnyClass): object | null {
+function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined {
+    const known = ownedFundamentalKeys.get(handle);
+
+    if (known !== undefined) {
+        return known;
+    }
+
+    const identity = getFundamentalIdentity(handle);
+
+    if (identity?.owned === true) {
+        ownedFundamentalKeys.set(handle, identity.key);
+    }
+
+    return identity?.owned === true ? identity.key : undefined;
+}
+
+function wrapFundamentalHandle(
+    handle: ExternalObject<Handle> | null | undefined,
+    resolveClass: () => AnyClass,
+): object | null {
     if (handle === null || handle === undefined) {
         return null;
     }
@@ -495,9 +518,8 @@ function wrapFundamentalHandle(handle: ExternalObject<Handle> | null | undefined
 
         if (existing !== undefined) {
             const existingHandle = handleMap.get(existing);
-            const current = existingHandle === undefined ? null : getFundamentalIdentity(existingHandle);
 
-            if (current?.owned === true && current.key === identity.key) {
+            if (existingHandle !== undefined && ownedFundamentalKey(existingHandle) === identity.key) {
                 return existing;
             }
 
@@ -505,7 +527,7 @@ function wrapFundamentalHandle(handle: ExternalObject<Handle> | null | undefined
         }
     }
 
-    const instance: object = Object.create(cls.prototype) as object;
+    const instance: object = Object.create(resolveClass().prototype) as object;
     setHandle(instance, handle);
     if (identity?.owned === true) {
         setFundamentalWrapper(identity.key, instance);
@@ -560,6 +582,19 @@ function isDerivedType(type: bigint): boolean {
 }
 
 function resolveWrapperClass(type: bigint): AnyClass | null {
+    const cached = walkedClasses.get(type);
+
+    if (cached !== undefined) {
+        return cached;
+    }
+
+    const walked = walkWrapperClass(type);
+    walkedClasses.set(type, walked);
+
+    return walked;
+}
+
+function walkWrapperClass(type: bigint): AnyClass | null {
     let currentType = type;
 
     while (currentType !== TYPE_INVALID) {
@@ -677,7 +712,23 @@ function wrapCallScopedObject(value: unknown, fallbackClass?: () => AnyClass): o
 }
 
 function existingWrapperFor(handle: ExternalObject<Handle>): object | null {
-    return handleMap.has(handle) ? handle : getWrapper(handle);
+    if (handleMap.has(handle)) {
+        return handle;
+    }
+
+    const bound = boundWrappers.get(handle)?.deref();
+
+    if (bound !== undefined) {
+        return bound;
+    }
+
+    const wrapper = getWrapper(handle);
+
+    if (wrapper !== null && handleMap.get(wrapper) === handle) {
+        boundWrappers.set(handle, new WeakRef(wrapper));
+    }
+
+    return wrapper;
 }
 
 function createWrapper(handle: ExternalObject<Handle>, fallbackClass?: () => AnyClass): object {

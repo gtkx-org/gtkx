@@ -121,7 +121,7 @@ function fundamentalFromNative(descriptor: FundamentalDescriptor, value: unknown
 
     const handle = value as ExternalObject<Handle>;
 
-    return wrapFundamentalHandle(handle, fundamentalWrapperClass(descriptor, handle));
+    return wrapFundamentalHandle(handle, () => fundamentalWrapperClass(descriptor, handle));
 }
 
 const errorRefDescriptor = (): Descriptor => refT(ERROR_T);

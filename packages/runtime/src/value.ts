@@ -572,15 +572,13 @@ const wrappedValueGetter = (fundamental: bigint): ValueGetter | undefined => {
         }
         case TYPE_PARAM: {
             return (value) =>
-                wrapFundamentalHandle(
-                    paramValueType.get(value) as ExternalObject<Handle> | null,
+                wrapFundamentalHandle(paramValueType.get(value) as ExternalObject<Handle> | null, () =>
                     getWrapperClass(TYPE_PARAM),
                 );
         }
         case TYPE_VARIANT: {
             return (value) =>
-                wrapFundamentalHandle(
-                    variantValueType.get(value) as ExternalObject<Handle> | null,
+                wrapFundamentalHandle(variantValueType.get(value) as ExternalObject<Handle> | null, () =>
                     getWrapperClass(TYPE_VARIANT),
                 );
         }
@@ -640,7 +638,7 @@ const customFundamentalGetter = (type: bigint): ValueGetter | undefined => {
     }
 
     return (value) =>
-        wrapFundamentalHandle(valueType.get(value) as ExternalObject<Handle> | null, getWrapperClass(type));
+        wrapFundamentalHandle(valueType.get(value) as ExternalObject<Handle> | null, () => getWrapperClass(type));
 };
 
 const customFundamentalSetter = (type: bigint): ValueType["set"] | undefined => {
