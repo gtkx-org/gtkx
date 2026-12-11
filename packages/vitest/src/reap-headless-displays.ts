@@ -20,13 +20,13 @@ import {
     renameSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
     createBusConfig,
     createHeadlessRuntimeMarker,
     HEADLESS_HELPER_ENV,
     HEADLESS_RUNTIME_MARKER,
+    headlessRuntimeRoot,
     isSwayConfig,
     readHeadlessRuntimeState,
 } from "./headless-config.ts";
@@ -56,7 +56,7 @@ const RUNTIME_DIRECTORY_PATTERN = /^gtkx-xdg-[A-Za-z0-9]{6}$/;
 const STOPPED_PROCESS_STATES: Set<string> = new Set(["Z", "X", "x"]);
 const CONFIG_SIZE_LIMIT = 2048;
 const MINIMUM_STALE_AGE_MS = 5000;
-const RUNTIME_ROOT = tmpdir();
+const RUNTIME_ROOT = headlessRuntimeRoot();
 
 const currentUserId = (): number | undefined => {
     const getuid = process.getuid;

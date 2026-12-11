@@ -1,4 +1,6 @@
 import type { ProcessIdentity } from "@gtkx/utils";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const BUS_CONFIG_DOCTYPE =
     '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN" ' +
@@ -6,6 +8,17 @@ const BUS_CONFIG_DOCTYPE =
 
 const HEADLESS_RUNTIME_MARKER = ".gtkx-headless-runtime";
 const HEADLESS_HELPER_ENV = "GTKX_HEADLESS_RUNTIME";
+const SOCKET_PATH_LIMIT = 107;
+const SHORT_RUNTIME_ROOT = "/tmp";
+// Sway checks the path of its default IPC socket, `sway-ipc.<uid>.<pid>.sock`, against `sun_path` even when SWAYSOCK
+// names another, which makes it the longest socket path in a runtime directory.
+const LONGEST_RUNTIME_SOCKET = join("gtkx-xdg-XXXXXX", "sway-ipc.4294967295.4194304.sock");
+
+const headlessRuntimeRoot = (): string => {
+    const root = tmpdir();
+
+    return Buffer.byteLength(join(root, LONGEST_RUNTIME_SOCKET)) <= SOCKET_PATH_LIMIT ? root : SHORT_RUNTIME_ROOT;
+};
 
 const swayConfigLines = (resolution: string): string[] => [
     "xwayland disable",
@@ -85,6 +98,7 @@ export {
     createSwayConfig,
     HEADLESS_HELPER_ENV,
     HEADLESS_RUNTIME_MARKER,
+    headlessRuntimeRoot,
     isSwayConfig,
     readHeadlessRuntimeState,
 };

@@ -7,10 +7,15 @@ import {
 } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type HeadlessOptions, resolveHeadlessExecutables, STATIC_HEADLESS_ENV } from "./headless-display.ts";
+import { headlessRuntimeRoot } from "./headless-config.ts";
+import {
+    type HeadlessOptions,
+    PRIVATE_DISPLAY_ENV,
+    resolveHeadlessExecutables,
+    STATIC_HEADLESS_ENV,
+} from "./headless-display.ts";
 import { reapStaleHeadlessDisplaysAtStartup } from "./reap-headless-displays.ts";
 
 /**
@@ -30,6 +35,10 @@ const SHARED_WORKER_MESSAGE = [
     "Each test file runs in its own worker process with its own GTK runtime and headless display, which GTKX shuts down when the file finishes.",
     "Remove `isolate: false` from the Vitest configuration and `--no-isolate` from the command line.",
 ].join("\n");
+const SHARED_SERVER_MESSAGE = [
+    "GTKX's test settings cannot reach a Vitest project that shares the Vite server of the configuration declaring it.",
+    "Vitest reads `sharedViteServer` only from the root configuration, so set `sharedViteServer: false` there.",
+].join("\n");
 
 const ELEMENTS_SETUP_PATH = fileURLToPath(new URL("elements-setup.js", import.meta.url));
 
@@ -43,7 +52,7 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
         url.searchParams.set(key, value);
     }
 
-    url.searchParams.set("runtimeRoot", tmpdir());
+    url.searchParams.set("runtimeRoot", headlessRuntimeRoot());
 
     return url.href;
 };
@@ -55,15 +64,28 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * project with a configuration file, its setup file registers the element behaviors
  * that `elements.behaviors` names before each test file loads.
  *
+ * A value in `test.env` replaces the default this environment gives a GTK or
+ * GStreamer variable, such as `GSK_RENDERER` or `GDK_DEBUG`. The plugin drops the
+ * variables the private display sets for the worker and its compositor from
+ * `test.env`: `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`,
+ * `SWAYSOCK`, `I3SOCK`, `DISPLAY` and the `WLR_*` variables it gives Sway.
+ *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
  * runtime, such as GTK's sandboxed image loaders. Creating the plugin reaps orphaned
  * display helpers and stale `gtkx-xdg-*` runtime directories that earlier runs left
  * in its temporary directory, which `gtkx cleanup` also does on demand. Workers create
  * their runtime directories there too, even when `test.env` gives them another `TMPDIR`.
+ * When that directory's path leaves too little room for the display's sockets, `/tmp`
+ * takes its place.
  *
  * Test files always run in isolated workers: Vitest fails to start when a project
  * sets `isolate: false`, because GTKX shuts each worker's runtime down after its file.
+ *
+ * The plugin turns `sharedViteServer` off, so each inline Vitest project resolves its
+ * own Vite configuration and gets these settings. Vitest reads that option only from
+ * the root configuration: when a nested configuration uses the plugin and declares
+ * inline projects, Vitest fails to start until the root configuration turns it off.
  *
  * When Sway or `dbus-daemon` is missing from `PATH`, Vitest fails to start,
  * before any worker launches, with an error naming each missing tool and, on a
@@ -84,6 +106,12 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
         loadConfig,
         localeDir,
         config(config) {
+            const env = config.test?.env ?? {};
+
+            for (const name of PRIVATE_DISPLAY_ENV) {
+                Reflect.deleteProperty(env, name);
+            }
+
             return {
                 test: {
                     globals: true,
@@ -93,7 +121,8 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
                     hookTimeout: config.test?.hookTimeout ?? DEFAULT_TIMEOUT,
                     pool: "forks",
                     isolate: config.test?.isolate ?? true,
-                    env: STATIC_HEADLESS_ENV,
+                    sharedViteServer: false,
+                    env: { ...STATIC_HEADLESS_ENV, ...env },
                     server: {
                         deps: {
                             inline: GTKX_INLINE_DEPS,
@@ -109,6 +138,10 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
         configureVitest({ project }) {
             if (!project.config.isolate) {
                 throw new Error(SHARED_WORKER_MESSAGE);
+            }
+
+            if (project.sharedViteServer) {
+                throw new Error(SHARED_SERVER_MESSAGE);
             }
 
             resolveHeadlessExecutables();

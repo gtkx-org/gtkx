@@ -20,7 +20,6 @@ import {
     writeSync,
 } from "node:fs";
 import { connect, Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
     createBusConfig,
@@ -28,6 +27,7 @@ import {
     createSwayConfig,
     HEADLESS_HELPER_ENV,
     HEADLESS_RUNTIME_MARKER,
+    headlessRuntimeRoot,
 } from "./headless-config.ts";
 import { startNotificationService } from "./notification-service.ts";
 import { type HeadlessRuntime, stopHeadlessRuntime } from "./reap-headless-displays.ts";
@@ -90,6 +90,16 @@ const COMPOSITOR_ENV = {
     WLR_HEADLESS_OUTPUTS: "1",
 };
 
+const PRIVATE_DISPLAY_ENV: string[] = [
+    "XDG_RUNTIME_DIR",
+    "DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "SWAYSOCK",
+    "I3SOCK",
+    "WAYLAND_DISPLAY",
+    ...Object.keys(COMPOSITOR_ENV),
+];
+
 const STATIC_HEADLESS_ENV = {
     GDK_BACKEND: "wayland",
     GDK_DISABLE: "vulkan",
@@ -98,7 +108,7 @@ const STATIC_HEADLESS_ENV = {
     GTK_A11Y: "test",
     LIBGL_ALWAYS_SOFTWARE: "1",
     GST_GL_WINDOW: "none",
-    GST_PLUGIN_FEATURE_RANK: "fakeaudiosink:MAX,fakevideosink:MAX,gtkwaylandsink:NONE,waylandsink:NONE",
+    GST_PLUGIN_FEATURE_RANK: "fakeaudiosink:MAX,fakevideosink:MAX,gtkwaylandsink:NONE,waylandsink:NONE,kmssink:NONE",
     GSETTINGS_BACKEND: "memory",
     ALSOFT_DRIVERS: "null",
     ALSOFT_LOGLEVEL: "0",
@@ -487,7 +497,10 @@ const createHeadlessRuntime = (runtimeRoot: string): HeadlessRuntime => {
     }
 };
 
-const startHeadlessDisplay = async (options: HeadlessOptions, runtimeRoot: string = tmpdir()): Promise<() => void> => {
+const startHeadlessDisplay = async (
+    options: HeadlessOptions,
+    runtimeRoot: string = headlessRuntimeRoot(),
+): Promise<() => void> => {
     const executables = resolveHeadlessExecutables();
     const env: EnvSnapshot = {};
     const runtime = createHeadlessRuntime(runtimeRoot);
@@ -552,6 +565,7 @@ const startHeadlessDisplay = async (options: HeadlessOptions, runtimeRoot: strin
 };
 
 export {
+    PRIVATE_DISPLAY_ENV,
     STATIC_HEADLESS_ENV,
     resolveHeadlessExecutables,
     resolveHeadlessOptions,
