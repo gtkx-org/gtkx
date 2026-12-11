@@ -112,7 +112,7 @@ type TypedSettingsSchema<T extends object> = SettingsSchema<
 };
 
 /**
- * @deprecated Since 2.5.0: use {@link TypedSettingsSchema}. It will be removed in 3.0.
+ * @deprecated Since 2.5. Use {@link TypedSettingsSchema}. It will be removed in 3.0.
  */
 type SettingsSchemaOf<T extends object> = TypedSettingsSchema<T>;
 

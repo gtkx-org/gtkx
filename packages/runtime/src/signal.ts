@@ -80,10 +80,6 @@ type SignalBaseName<K extends string> = K extends `${infer TBase}::${string}` ? 
 type TypedSignalHandler<T, K extends string> = K extends UndeclaredName
     ? SignalHandler
     : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
-/**
- * @deprecated Since 2.5.0: use {@link TypedSignalHandler}. It will be removed in 3.0.
- */
-type SignalHandlerFor<T, K extends string> = TypedSignalHandler<T, K>;
 /** Canonical names of the signals that registering `T`'s class or one of its registered ancestors declared. */
 type RegisteredSignalName<T> = keyof NonNullable<
     (T & { [declaredSignalMember]?: unknown })[typeof declaredSignalMember]
@@ -843,7 +839,6 @@ export {
     type SignalEmitName,
     type SignalEmitResult,
     type SignalHandler,
-    type SignalHandlerFor,
     type SignalHandlerId,
     type TypedSignalHandler,
     type SignalMap,
