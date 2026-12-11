@@ -108,6 +108,28 @@ pub fn to_js<'e>(env: &'e Env, bytes: &[u8]) -> Result<Unknown<'e>> {
     }
 }
 
+/// Hands `texts` to the runtime as one text that holds them separated by NULs: the offset of its
+/// length, a little-endian `u32` that the text follows, written at the end of the space in use in
+/// the text buffer, or a new `Uint8Array` that holds the text when the buffer has no room.
+pub fn array_to_js<'e>(env: &'e Env, texts: &[&[u8]]) -> Result<Unknown<'e>> {
+    let joined = texts.join(&0);
+    let offset = TEXT.with_borrow(|text| {
+        let text = text.as_ref()?;
+        let start = text.end().filter(|&start| start >= TEXT_START)?;
+        let length = u32::try_from(joined.len()).ok()?.to_le_bytes();
+        let end = start.checked_add(length.len())?.checked_add(joined.len())?;
+        text.write(start, &length)?;
+        text.write(start + length.len(), &joined)?;
+        text.set_end(end)?;
+        u32::try_from(start).ok()
+    });
+    match offset {
+        Some(offset) => offset.into_unknown(env),
+        // SAFETY: `joined` is a vector, so its pointer reaches `joined.len()` readable bytes.
+        None => unsafe { super::js_byte_array(env, joined.as_ptr(), joined.len()) },
+    }
+}
+
 /// Gives back, when dropped, the space in the text buffer taken since it was opened: the
 /// arguments of a callback, and whatever the callback wrote past them.
 pub struct TextFrame(Option<usize>);

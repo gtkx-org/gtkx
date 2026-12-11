@@ -1,15 +1,16 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ffi::{CString, c_char, c_void};
 use std::ops::Deref;
 use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ::libffi::{low as libffi_low, middle as libffi};
 use glib::gobject_ffi;
 use glib::prelude::StaticType as _;
+use glib::translate::IntoGlib as _;
 use napi::bindgen_prelude::{
     Either, External, Function, JsObjectValue, JsValue, JsValuesTupleIntoVec, Null, Object,
     ToNapiValue as _, Unknown,
@@ -116,6 +117,8 @@ pub struct ClosureData {
     pending_destroy: Cell<bool>,
     retained_bytes: RefCell<HashMap<CString, *mut c_char>>,
     retained_containers: RefCell<Vec<Stash>>,
+    returned_container: RefCell<Option<Stash>>,
+    instance_return_quark: OnceCell<glib::Quark>,
     retained_transfers: RefCell<Vec<crate::ffi::PendingTransfer>>,
 }
 
@@ -148,6 +151,8 @@ impl ClosureData {
             pending_destroy: Cell::new(false),
             retained_bytes: RefCell::new(HashMap::new()),
             retained_containers: RefCell::new(Vec::new()),
+            returned_container: RefCell::new(None),
+            instance_return_quark: OnceCell::new(),
             retained_transfers: RefCell::new(Vec::new()),
         }
     }
@@ -168,6 +173,7 @@ impl ClosureData {
             unsafe { glib::ffi::g_free(ptr.cast()) };
         }
         self.retained_containers.borrow_mut().clear();
+        self.returned_container.borrow_mut().take();
         self.retained_transfers.borrow_mut().clear();
     }
 }
@@ -614,7 +620,8 @@ impl ClosureData {
         let _lent = LentMemory(scope.close());
 
         if CallbackErrorScope::has_error() {
-            self.write_return(&env, result, &Err(()));
+            // SAFETY: `args` is the argument array of the invocation being dispatched.
+            unsafe { self.write_return(&env, args, result, &Err(())) };
             return state_ptr;
         }
 
@@ -632,7 +639,8 @@ impl ClosureData {
                 Ok(value::js_undefined(&env)
                     .map_err(|e| CallbackError::Infrastructure(e.into()))?)
             };
-            if let Some(extent) = self.write_return(&env, result, &ret) {
+            // SAFETY: `args` is the argument array of the invocation being dispatched.
+            if let Some(extent) = unsafe { self.write_return(&env, args, result, &ret) } {
                 written.push((CountedArray::Return, extent));
             }
             // SAFETY: `args` is the argument array of the invocation being dispatched.
@@ -643,11 +651,13 @@ impl ClosureData {
         match outcome {
             Ok(()) => {}
             Err(CallbackError::Thrown(error)) => {
-                self.write_return(&env, result, &Err(()));
+                // SAFETY: `args` is the argument array of the invocation being dispatched.
+                unsafe { self.write_return(&env, args, result, &Err(())) };
                 unsafe { self.deliver_thrown(&env, error, args) };
             }
             Err(CallbackError::Infrastructure(e)) => {
-                self.write_return(&env, result, &Err(()));
+                // SAFETY: `args` is the argument array of the invocation being dispatched.
+                unsafe { self.write_return(&env, args, result, &Err(())) };
                 let error = napi::Error::new(
                     Status::GenericFailure,
                     format!("callback: {e:#} (return type: {})", self.return_codec),
@@ -706,9 +716,14 @@ impl ClosureData {
 
     /// Writes the callback's result into `result`, and returns the number of elements of an
     /// array it wrote there.
-    fn write_return(
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of the invocation this closure is handling.
+    unsafe fn write_return(
         &self,
         env: &Env,
+        args: *const *const c_void,
         result: *mut c_void,
         value: &Result<Unknown<'_>, ()>,
     ) -> Option<usize> {
@@ -719,7 +734,8 @@ impl ClosureData {
             return None;
         }
         if self.return_type_is_borrowed_container() {
-            return self.write_retained_container_return(env, result, value);
+            // SAFETY: the caller passes the argument array of the invocation being handled.
+            return unsafe { self.write_retained_container_return(env, args, result, value) };
         }
         let slot = unsafe { crate::ffi::Slot::new(result) };
         if let Codec::Array(array) = &self.return_codec {
@@ -825,9 +841,14 @@ impl ClosureData {
 
     /// Writes a returned container the callback keeps alive, and returns the number of elements
     /// of an array it wrote.
-    fn write_retained_container_return(
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of the invocation this closure is handling.
+    unsafe fn write_retained_container_return(
         &self,
         env: &Env,
+        args: *const *const c_void,
         result: *mut c_void,
         value: &Result<Unknown<'_>, ()>,
     ) -> Option<usize> {
@@ -842,13 +863,10 @@ impl ClosureData {
                 .map(|stash| (stash, None)),
             (Err(()), _) => None,
         };
-        let ptr = built
-            .as_ref()
-            .and_then(|(stash, _)| stash.as_ptr("container return").ok())
-            .unwrap_or(std::ptr::null_mut());
-        let extent = built.and_then(|(stash, extent)| {
-            self.retain_container(stash);
-            extent
+        let (ptr, extent) = built.map_or((std::ptr::null_mut(), None), |(stash, extent)| {
+            // SAFETY: the caller passes the argument array of the invocation being handled.
+            let ptr = unsafe { self.keep_returned_container(args, stash) };
+            (ptr.unwrap_or(std::ptr::null_mut()), extent)
         });
         unsafe { crate::ffi::Slot::new(result).store(ptr) };
         if ptr.is_null() {
@@ -856,6 +874,53 @@ impl ClosureData {
         } else {
             extent
         }
+    }
+
+    /// Keeps the storage of a returned container for as long as its C caller can read it, and
+    /// returns the pointer to hand the caller. A vfunc implements a getter whose result belongs to
+    /// the instance it was called on, so its storage stays on that instance until the vfunc
+    /// returns other values there or the instance is finalized; another callback's storage stays
+    /// until it returns other values or is freed. A result that holds the values kept already is
+    /// handed over as the kept storage, which an earlier caller may still be reading.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of the invocation this closure is handling.
+    unsafe fn keep_returned_container(
+        &self,
+        args: *const *const c_void,
+        stash: Stash,
+    ) -> anyhow::Result<*mut c_void> {
+        if !matches!(self.role.get(), CallbackRole::Vfunc) {
+            return keep_changed_container(&self.returned_container, stash);
+        }
+        // SAFETY: the first argument of a vfunc is its instance, an object of the class it was
+        // installed in, which derives from GObject.
+        let instance = unsafe { (*args).cast::<*mut gobject_ffi::GObject>().read_unaligned() };
+        let quark = self
+            .instance_return_quark
+            .get_or_init(InstanceReturn::next_quark)
+            .into_glib();
+        // SAFETY: `instance` is a live object for the length of the call, and the data under this
+        // closure's quark is only ever an `InstanceReturn` this function stored.
+        let kept = unsafe {
+            let mut kept =
+                gobject_ffi::g_object_get_qdata(instance, quark).cast::<InstanceReturn>();
+            if kept.is_null() {
+                kept = Box::into_raw(Box::new(InstanceReturn {
+                    container: RefCell::new(None),
+                    owner: Arc::clone(&self.owner),
+                }));
+                gobject_ffi::g_object_set_qdata_full(
+                    instance,
+                    quark,
+                    kept.cast(),
+                    Some(InstanceReturn::release),
+                );
+            }
+            &*kept
+        };
+        keep_changed_container(&kept.container, stash)
     }
 
     fn intern_bytes_return(&self, value: &Result<Unknown<'_>, ()>) -> *mut c_char {
@@ -883,6 +948,60 @@ impl ClosureData {
     fn write_retained_bytes_return(&self, result: *mut c_void, value: &Result<Unknown<'_>, ()>) {
         let ptr = self.intern_bytes_return(value);
         unsafe { crate::ffi::Slot::new(result).store(ptr.cast()) };
+    }
+}
+
+/// Keeps `stash` in `kept` in place of what `kept` held, unless that reads the same values, and
+/// returns the pointer of the storage `kept` holds then.
+fn keep_changed_container(
+    kept: &RefCell<Option<Stash>>,
+    stash: Stash,
+) -> anyhow::Result<*mut c_void> {
+    let mut kept = kept.borrow_mut();
+    if let Some(previous) = kept.as_ref()
+        && matches!((previous, &stash), (Stash::Storage(a), Stash::Storage(b)) if a.reads_same_as(b))
+    {
+        return previous.as_ptr("container return");
+    }
+    let ptr = stash.as_ptr("container return")?;
+    *kept = Some(stash);
+    Ok(ptr)
+}
+
+/// The container a vfunc last returned on one instance, which the instance holds in its qdata.
+struct InstanceReturn {
+    container: RefCell<Option<Stash>>,
+    owner: Arc<Owner>,
+}
+
+impl InstanceReturn {
+    fn next_quark() -> glib::Quark {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        glib::Quark::from_str(format!("gtkx-returned-container-{id}"))
+    }
+
+    /// Frees the container once its instance is finalized, on the thread that owns it, since its
+    /// storage can hold handles that only that thread may release.
+    ///
+    /// # Safety
+    ///
+    /// `data` must be a pointer `keep_returned_container` obtained from `Box::into_raw`, passed
+    /// once.
+    unsafe extern "C" fn release(data: *mut c_void) {
+        guard_ffi_boundary("returned container release", || {
+            // SAFETY: the caller passes the box `keep_returned_container` stored, once.
+            let kept = unsafe { Box::from_raw(data.cast::<Self>()) };
+            if kept.owner.is_current_thread() {
+                return;
+            }
+            let owner = Arc::clone(&kept.owner);
+            let address = Box::into_raw(kept) as usize;
+            owner.invoke("returned container release", move || {
+                // SAFETY: `address` came from `Box::into_raw` above, and only this work frees it.
+                drop(unsafe { Box::from_raw(address as *mut Self) });
+            });
+        });
     }
 }
 

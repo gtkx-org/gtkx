@@ -1,0 +1,82 @@
+import * as Gio from "@gtkx/gi/gio";
+import * as GObject from "@gtkx/gi/gobject";
+import { registerClass } from "@gtkx/runtime";
+import { getHandle, t } from "@gtkx/runtime/internal";
+import { resolveExecutable } from "@gtkx/utils";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, expect, test } from "vitest";
+import { didSettle } from "./helpers/memory.js";
+
+const directory = mkdtempSync(join(tmpdir(), "gtkx-returned-containers-"));
+const library = join(directory, "libgtkx-returned-containers.so");
+const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gio-2.0"], {
+    encoding: "utf8",
+})
+    .trim()
+    .split(/\s+/);
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-fsanitize=address",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "fixtures/returned-containers.c"),
+    "-o",
+    library,
+    ...compileFlags,
+]);
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const record = t.bind(library, "gtkx_returned_record", [t.object()], t.void);
+const isCurrent = t.bind(library, "gtkx_returned_is_current", [t.object()], t.boolean);
+const read = t.bind(library, "gtkx_returned_read", [], t.string("full"));
+const isFreed = t.bind(library, "gtkx_returned_is_freed", [], t.boolean);
+
+let nextType = 0;
+const appInfoType = () =>
+    registerClass(
+        class extends GObject.Object implements Gio.AppInfoImpl {
+            declare getSupportedTypes: Gio.AppInfo["getSupportedTypes"];
+            types: string[] = [];
+
+            vfuncGetSupportedTypes(): string[] {
+                return this.types;
+            }
+        },
+        { typeName: `GtkxReturnedTypes${String(process.pid)}_${String(nextType++)}`, implements: [Gio.AppInfo] },
+    );
+
+test("a vfunc's borrowed array stays where its caller reads it until the vfunc returns other values", () => {
+    const Info = appInfoType();
+    const info = new Info();
+    info.types = ["text/plain", "text/html"];
+
+    record(getHandle(info));
+    expect(isCurrent(getHandle(info))).toBe(true);
+    expect(read()).toBe("text/plain,text/html");
+
+    info.types = ["image/png"];
+    expect(info.getSupportedTypes()).toEqual(["image/png"]);
+    expect(isFreed()).toBe(true);
+});
+
+test("a vfunc's borrowed array belongs to the instance it was called on until that instance is finalized", async () => {
+    const Info = appInfoType();
+    const other = new Info();
+    other.types = ["image/png"];
+
+    (() => {
+        const info = new Info();
+        info.types = ["text/plain"];
+        record(getHandle(info));
+    })();
+    expect(other.getSupportedTypes()).toEqual(["image/png"]);
+    expect(isFreed()).toBe(false);
+    expect(read()).toBe("text/plain");
+
+    expect(await didSettle(() => isFreed() === true)).toBe(true);
+});

@@ -22,7 +22,7 @@ import { callbackFailure } from "./callback-error.js";
 import { isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
 import { toHashTableEntries } from "./hash-table.js";
 import { LIB } from "./library.js";
-import { decodeText, encodeText } from "./text.js";
+import { decodeText, decodeTextArray, encodeText } from "./text.js";
 import {
     compileOutputStorage,
     isScalarStorageDescriptor,
@@ -269,15 +269,46 @@ const arrayEncoder = (descriptor: Extract<Descriptor, { kind: "array" }>, encode
     };
 };
 
+/** The typed arrays native code returns an array of numbers as. */
+type NumberView =
+    | Int8Array
+    | Uint8Array
+    | Int16Array
+    | Uint16Array
+    | Int32Array
+    | Uint32Array
+    | Float32Array
+    | Float64Array;
+
+/**
+ * Decodes an array native code returned: one text of its strings or a typed array of its numbers,
+ * or else an array of its items.
+ */
+const arrayDecoder = (descriptor: Extract<Descriptor, { kind: "array" }>, decodeItem: Conversion): Conversion => {
+    const items = mapCollection(decodeItem);
+    if (descriptor.itemDescriptor.kind === "string") {
+        return (value) => (Array.isArray(value) ? items(value) : decodeTextArray(value as number | Uint8Array));
+    }
+
+    return (value) => {
+        if (!ArrayBuffer.isView(value)) {
+            return items(value);
+        }
+        const numbers = value as NumberView;
+        const decoded: unknown[] = new Array(numbers.length);
+        for (let index = 0; index < numbers.length; index++) {
+            decoded[index] = decodeItem(numbers[index]);
+        }
+
+        return decoded;
+    };
+};
+
 const arrayPlan = (descriptor: Extract<Descriptor, { kind: "array" }>): PlanDefinition => {
     const item = compileDescriptor(descriptor.itemDescriptor);
     const { preserveNull = false, ...layout } = descriptor;
     const shouldUseByteTransport = hasByteTransport(descriptor, item.abi);
-    const decode: Conversion = shouldUseByteTransport
-        ? descriptor.isBytes === true
-            ? identity
-            : (value) => [...(value as Uint8Array)]
-        : mapCollection(item.decode);
+    const decode = descriptor.isBytes === true ? identity : arrayDecoder(descriptor, item.decode);
 
     return {
         abi: {

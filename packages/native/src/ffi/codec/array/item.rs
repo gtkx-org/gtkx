@@ -1,5 +1,7 @@
 use std::ffi::c_void;
 
+use napi::bindgen_prelude::TypedArrayType;
+
 use crate::ffi::codec::{BigIntCodec, Codec, FloatCodec, IntegerCodec};
 use crate::value::ViewKind;
 
@@ -59,6 +61,22 @@ impl ItemCodec {
                     | (BigIntCodec::U64 | BigIntCodec::U64Word, ViewKind::BigUint64)
             ),
             Self::Pointer | Self::Bytes => false,
+        }
+    }
+
+    /// The kind of typed array an array of these elements reaches the runtime as, when they are
+    /// numbers that every JavaScript number holds exactly.
+    pub(super) fn number_view(self) -> Option<TypedArrayType> {
+        match self {
+            Self::Integer(IntegerCodec::I8) => Some(TypedArrayType::Int8),
+            Self::Integer(IntegerCodec::U8) => Some(TypedArrayType::Uint8),
+            Self::Integer(IntegerCodec::I16) => Some(TypedArrayType::Int16),
+            Self::Integer(IntegerCodec::U16) => Some(TypedArrayType::Uint16),
+            Self::Integer(IntegerCodec::I32) => Some(TypedArrayType::Int32),
+            Self::Integer(IntegerCodec::U32) => Some(TypedArrayType::Uint32),
+            Self::Float(FloatCodec::F32) => Some(TypedArrayType::Float32),
+            Self::Float(FloatCodec::F64) => Some(TypedArrayType::Float64),
+            Self::BigInt(_) | Self::Pointer | Self::Bytes => None,
         }
     }
 

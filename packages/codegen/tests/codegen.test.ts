@@ -1806,6 +1806,41 @@ describe("generated bindings", () => {
         });
     });
 
+    it("takes the capacity of a caller-allocated array whose in-out count GIR declares as an output", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["HarfBuzz-0.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const fontFile = execFileSync(resolveExecutable("fc-match"), ["--format=%{file}", "sans"], {
+            encoding: "utf8",
+        });
+        const consumer = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            const face = HarfBuzz.faceCreate(HarfBuzz.blobCreateFromFile(${JSON.stringify(fontFile)}), 0);
+            const english = HarfBuzz.languageFromString([...new TextEncoder().encode("en")]);
+            const family = HarfBuzz.ot_name_id_predefined_t.FONT_FAMILY;
+            const [length, unsized, empty] = HarfBuzz.otNameGetUtf8(face, family, english);
+            const [, written, text] = HarfBuzz.otNameGetUtf8(face, family, english, length + 1);
+            const [, prefixWritten, prefix] = HarfBuzz.otNameGetUtf16(face, family, english, 3);
+            console.log(JSON.stringify({
+                named: length > 0,
+                unsized: [unsized, empty.length],
+                whole: [written === length, text.length === length],
+                prefix: [prefixWritten, String.fromCharCode(...prefix) === new TextDecoder().decode(text).slice(0, 2)],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            named: true,
+            unsized: [0, 0],
+            whole: [true, true],
+            prefix: [2, true],
+        });
+    });
+
     it("omits functions that take an array of undeclared extent or one value behind two pointers", async () => {
         using directory = createProject();
         const parameter = (name: string, type: string) =>

@@ -9,19 +9,6 @@ use super::{
 use crate::ffi::codec::Codec;
 use crate::ffi::{StashData, StashStorage};
 
-fn byte_ptrs_to_unknowns<'e>(
-    env: &'e Env,
-    item_codec: &Codec,
-    items: &[*mut c_void],
-) -> anyhow::Result<Unknown<'e>> {
-    let unknowns = items
-        .iter()
-        // SAFETY: each item is a string the array holds before its terminator.
-        .map(|&item| unsafe { item_codec.read(env, ReadCtx::value(item, "array element")) })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    build_js_array(env, unknowns)
-}
-
 fn leak_container_to_callee(ptrs: &[*mut c_void]) -> *mut c_void {
     unsafe { glib::ffi::g_memdup2(ptrs.as_ptr().cast::<c_void>(), size_of_val(ptrs)) }
 }
@@ -167,7 +154,9 @@ impl ArrayCodec {
                 stride,
                 *ptr,
                 read.transfer(),
-                |env, base, len| self.decode_inline(env, stride, base, len, read),
+                |env, base, len| {
+                    build_js_array(env, self.decode_inline(env, stride, base, len, read)?)
+                },
             );
         }
 
@@ -200,16 +189,16 @@ impl ArrayCodec {
         decode: F,
     ) -> anyhow::Result<Unknown<'e>>
     where
-        F: FnOnce(&'e Env, *const u8, usize) -> anyhow::Result<Vec<Unknown<'e>>>,
+        F: FnOnce(&'e Env, *const u8, usize) -> anyhow::Result<Unknown<'e>>,
     {
         let base = ptr as *const u8;
-        let values = decode(env, base, zero_terminated_len(base, stride));
+        let decoded = decode(env, base, zero_terminated_len(base, stride));
 
         if transfer.is_full() {
             unsafe { glib::ffi::g_free(ptr) };
         }
 
-        build_js_array(env, values?)
+        decoded
     }
 
     fn decode_null_terminated_ptr_array<'e>(
@@ -263,6 +252,6 @@ impl ArrayCodec {
         });
         let length = unsafe { glib::ffi::g_strv_length(ptr.cast::<*mut c_char>()) } as usize;
         let items = unsafe { std::slice::from_raw_parts(ptr.cast::<*mut c_void>(), length) };
-        byte_ptrs_to_unknowns(env, &self.item_codec, items)
+        self.decode_ptr_items(env, items, ArrayRead::Borrowed)
     }
 }

@@ -161,19 +161,19 @@ const applyClosureSignatures = (fn: GirFunction, context: ParseContext): void =>
 const isHiddenSymbol = (cIdentifier: string | undefined): boolean =>
     cIdentifier !== undefined && HIDDEN_SYMBOLS.has(cIdentifier);
 
-/** Scanner-inferred output lengths can still be scalar C inputs for caller-allocated arrays. */
+/**
+ * The length of a caller-allocated array gives the callee the array's capacity, which the scanner
+ * can declare as an output: a scalar length is an input, and a length passed through a pointer is
+ * in-out, a capacity going in and the number of items written coming out.
+ */
 const normalizeCallerArrayLengths = (fn: GirFunction, node: RawNode): void => {
     const parameters = getChildren(getChild(node, "parameters"), "parameter");
     for (const [index, raw] of parameters.entries()) {
         if (fn.parameters[index]?.callerAllocates !== true) continue;
         const length = intAttr(getChild(raw, "array") ?? {}, "length");
         const capacity = length === undefined ? undefined : fn.parameters[length];
-        if (
-            capacity?.direction === "out" &&
-            capacity.cType !== undefined &&
-            !/\*|g(?:const)?pointer/.test(capacity.cType)
-        ) {
-            capacity.direction = "in";
+        if (capacity?.direction === "out" && capacity.cType !== undefined) {
+            capacity.direction = /\*|g(?:const)?pointer/.test(capacity.cType) ? "inout" : "in";
         }
     }
 };

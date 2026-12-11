@@ -1,3 +1,5 @@
+use std::ffi::{CStr, c_char};
+
 use anyhow::bail;
 pub use container::{ArrayBounds, ArrayKind, ElementOwnership};
 use container::{ArrayContainer, ArrayContainerCodec, ArrayRead, ViewEncoding};
@@ -22,6 +24,10 @@ mod null_terminated;
 mod ptr_array;
 mod sized;
 mod strings;
+
+/// The fewest numbers or strings an array needs for handing them to the runtime in one buffer to
+/// cost less than handing it each of them.
+const PACKED_ARRAY_MIN_LEN: usize = 8;
 
 #[derive(Debug, Clone)]
 pub struct ArrayCodec {
@@ -712,9 +718,7 @@ impl ArrayCodec {
             return Ok(unsafe { value::js_byte_array(env, data, len) }?);
         }
 
-        let values = self.decode_contiguous(env, self.item_codec(context)?, data, len, read)?;
-
-        build_js_array(env, values)
+        self.decode_contiguous(env, self.item_codec(context)?, data, len, read)
     }
 
     fn item_codec(&self, context: &str) -> anyhow::Result<ItemCodec> {
@@ -897,6 +901,8 @@ impl ArrayCodec {
         Ok(ffi::Stash::Storage(storage))
     }
 
+    /// Decodes the `len` elements at `data` into the value the runtime reads the array from: a
+    /// typed array of numbers, one text of strings, or an array of the elements.
     #[allow(clippy::cast_ptr_alignment)]
     fn decode_contiguous<'e>(
         &self,
@@ -905,14 +911,21 @@ impl ArrayCodec {
         data: *const u8,
         len: usize,
         read: ArrayRead,
-    ) -> anyhow::Result<Vec<Unknown<'e>>> {
+    ) -> anyhow::Result<Unknown<'e>> {
         if len == 0 || data.is_null() {
-            return Ok(Vec::new());
+            return build_js_array(env, Vec::new());
         }
         if let Some(stride) = self.inline_element_size() {
-            return self.decode_inline(env, stride, data, len, read);
+            return build_js_array(env, self.decode_inline(env, stride, data, len, read)?);
         }
         value::checked_array_length(len)?;
+        if len >= PACKED_ARRAY_MIN_LEN
+            && let Some(kind) = codec.number_view()
+        {
+            // SAFETY: the array holds `len` elements of this item codec at `data`.
+            let bytes = unsafe { std::slice::from_raw_parts(data, len * codec.element_size()) };
+            return Ok(value::js_number_array(env, kind, len, bytes)?);
+        }
 
         let numbers_to_unknowns = |numbers: Vec<f64>| -> anyhow::Result<Vec<Unknown<'e>>> {
             numbers
@@ -920,7 +933,7 @@ impl ArrayCodec {
                 .map(|n| Ok(n.into_unknown(env)?))
                 .collect()
         };
-        match codec {
+        let values = match codec {
             ItemCodec::Integer(kind) => {
                 numbers_to_unknowns(unsafe { kind.checked_read_slice(data, len, "array element") }?)
             }
@@ -948,17 +961,53 @@ impl ArrayCodec {
                     Ok(value.into_unknown(env)?)
                 })
                 .collect(),
-            ItemCodec::Pointer | ItemCodec::Bytes => (0..len)
-                .map(|index| {
-                    let item_ptr = unsafe {
+            ItemCodec::Pointer | ItemCodec::Bytes => {
+                let items: Vec<*mut c_void> = (0..len)
+                    .map(|index| unsafe {
                         data.add(index * size_of::<*mut c_void>())
                             .cast::<*mut c_void>()
                             .read_unaligned()
-                    };
-                    self.decode_array_item(env, item_ptr, read)
-                })
-                .collect(),
+                    })
+                    .collect();
+                return self.decode_ptr_items(env, &items, read);
+            }
+        };
+        build_js_array(env, values?)
+    }
+
+    /// Decodes the elements `items` point to, handing strings of text to the runtime as one text
+    /// that holds them separated by NULs when there are enough of them and none is null.
+    fn decode_ptr_items<'e>(
+        &self,
+        env: &'e Env,
+        items: &[*mut c_void],
+        read: ArrayRead,
+    ) -> anyhow::Result<Unknown<'e>> {
+        if let Codec::Bytes(bytes) = &*self.item_codec
+            && bytes.is_text
+            && items.len() >= PACKED_ARRAY_MIN_LEN
+            && items.iter().all(|item| !item.is_null())
+        {
+            let texts: Vec<&[u8]> = items
+                .iter()
+                // SAFETY: a string array's elements that are not null point at NUL-terminated
+                // strings, which stay valid until they are released below.
+                .map(|&item| unsafe { CStr::from_ptr(item.cast::<c_char>()) }.to_bytes())
+                .collect();
+            let text = value::text::array_to_js(env, &texts);
+            if !read.borrows_items() && bytes.ownership.is_full() {
+                for &item in items {
+                    // SAFETY: the array owns each of its strings, and nothing reads them anymore.
+                    unsafe { glib::ffi::g_free(item) };
+                }
+            }
+            return Ok(text?);
         }
+        let values = items
+            .iter()
+            .map(|&item| self.decode_array_item(env, item, read))
+            .collect::<anyhow::Result<_>>()?;
+        build_js_array(env, values)
     }
 
     fn buffer_view_stash(
@@ -1066,13 +1115,9 @@ impl ArrayCodec {
         read: ArrayRead,
         release: impl FnOnce(),
     ) -> anyhow::Result<Unknown<'e>> {
-        let mut values = Vec::with_capacity(ptrs.size_hint().0);
-        let result = ptrs.into_iter().try_for_each(|item_ptr| {
-            values.push(self.decode_array_item(env, item_ptr, read)?);
-            anyhow::Ok(())
-        });
+        let items: Vec<*mut c_void> = ptrs.collect();
+        let decoded = self.decode_ptr_items(env, &items, read);
         release();
-        result?;
-        build_js_array(env, values)
+        decoded
     }
 }
