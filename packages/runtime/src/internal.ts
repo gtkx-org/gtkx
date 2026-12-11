@@ -115,7 +115,6 @@ export {
     type SignalEmitArguments,
     type SignalEmitName,
     type SignalEmitResult,
-    type SignalHandlerFor,
     type SignalHandlerId,
     type SignalMap,
     type SignalName,
