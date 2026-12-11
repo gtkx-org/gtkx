@@ -35,6 +35,7 @@ import {
     wrapHandle,
     wrapObject,
 } from "./registry.js";
+import { markReadonly } from "./readonly-view.js";
 import { resolveDescriptorType } from "./type.js";
 
 type MarshalledKind = "object" | "struct" | "boxed" | "matchInfo" | "fundamental" | "array" | "hashtable";
@@ -77,6 +78,11 @@ function boxedFromNative(descriptor: Descriptor, value: unknown): unknown {
     }
 
     const handle = value as ExternalObject<Handle>;
+
+    if ((descriptor as BoxedDescriptor).isReadonly === true) {
+        markReadonly(handle);
+    }
+
     const type = resolveDescriptorType(descriptor);
     const registered = resolveWrapperClass(type);
 
@@ -91,6 +97,16 @@ function boxedFromNative(descriptor: Descriptor, value: unknown): unknown {
     }
 
     return wrapHandle(handle, getWrapperClass(type));
+}
+
+function structFromNative(descriptor: StructDescriptor, value: unknown): unknown {
+    const handle = value as ExternalObject<Handle> | null | undefined;
+
+    if (handle != null && descriptor.isReadonly === true) {
+        markReadonly(handle);
+    }
+
+    return wrapHandle(handle, descriptor.wrapperClass);
 }
 
 function fundamentalWrapperClass(descriptor: FundamentalDescriptor, handle: ExternalObject<Handle>): AnyClass {
@@ -227,7 +243,7 @@ function fromNative(descriptor: Descriptor, value: unknown): unknown {
                 : wrapObject(value, fallbackClass);
         }
         case "struct": {
-            return wrapHandle(value as ExternalObject<Handle> | null, (descriptor as StructDescriptor).wrapperClass);
+            return structFromNative(descriptor, value);
         }
         case "boxed":
         case "matchInfo": {

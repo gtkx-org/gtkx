@@ -3,11 +3,12 @@ import type { TypeId } from "../../gir/type-id.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { isOpaquePointerAlias } from "../../analysis/scalar-pointer.js";
-import { renderTsType } from "../../analysis/ts-type.js";
+import { renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 
 type WrapReturnOptions = {
     ref: TypeId | undefined;
     isNullable: boolean;
+    isReadonly?: boolean;
     valueExpression: string;
 };
 
@@ -23,7 +24,7 @@ const wrapReturnValue = (context: ModuleContext, options: WrapReturnOptions): st
     const type = context.library.typeFor(ref);
 
     if (type === undefined) {
-        return wrapValue(context, ref, valueExpression);
+        return wrapValue(context, { ...options, ref });
     }
 
     switch (type.kind) {
@@ -42,7 +43,7 @@ const wrapReturnValue = (context: ModuleContext, options: WrapReturnOptions): st
         case "alias": {
             return isOpaquePointerAlias(context.library, ref)
                 ? `(${valueExpression} as ${renderTsType(context, ref, isNullable)})`
-                : wrapAlias(context, type.value.target, isNullable, valueExpression);
+                : wrapReturnValue(context, { ...options, ref: type.value.target });
         }
         case "carray":
         case "class":
@@ -50,7 +51,7 @@ const wrapReturnValue = (context: ModuleContext, options: WrapReturnOptions): st
         case "interface":
         case "list":
         case "record": {
-            return wrapValue(context, ref, valueExpression);
+            return wrapValue(context, { ...options, ref });
         }
     }
 };
@@ -60,19 +61,15 @@ const wrapCallback = (context: ModuleContext, ref: TypeId, valueExpression: stri
         ? `(${valueExpression} as unknown[])`
         : `(${valueExpression} as ${renderTsType(context, ref, false)})`;
 
-const wrapAlias = (
-    context: ModuleContext,
-    target: TypeId | undefined,
-    isNullable: boolean,
-    valueExpression: string,
-): string =>
-    target === undefined ? valueExpression : wrapReturnValue(context, { ref: target, isNullable, valueExpression });
-
-const wrapValue = (context: ModuleContext, ref: TypeId, valueExpression: string): string => {
+const wrapValue = (context: ModuleContext, options: WrapReturnOptions & { ref: TypeId }): string => {
+    const { ref, isReadonly = false, valueExpression } = options;
     context.addRuntimeInternalImport("fromNative");
-    const descriptor = context.hoistDescriptor(renderDescriptor(context, ref, "none", { isReceived: true }));
+    const descriptor = context.hoistDescriptor(
+        renderDescriptor(context, ref, "none", { isReceived: true, isReadonly }),
+    );
+    const type = renderReceivedTsType(context, ref, { isNullable: false, isReadonly });
 
-    return `(fromNative(${descriptor}, ${valueExpression}) as ${renderTsType(context, ref, false)})`;
+    return `(fromNative(${descriptor}, ${valueExpression}) as ${type})`;
 };
 
 const wrapStringPrimitive = (isNullable: boolean, valueExpression: string): string =>

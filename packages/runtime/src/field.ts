@@ -1,5 +1,6 @@
 import { type ExternalObject, type Handle, readField, readValueField, writeField, writeValueField } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
+import { isReadonly, markReadonly } from "./readonly-view.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { withTextScope } from "./text.js";
 
@@ -181,12 +182,23 @@ const write = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: n
     valueField(descriptor).write(handle, offset, value);
 };
 
+const isInlineRecord = (descriptor: Descriptor): boolean =>
+    (descriptor.kind === "struct" || descriptor.kind === "boxed") && descriptor.isInline === true;
+
 /**
  * Reads a field of any descriptor kind, including pointers, for an accessor whose offset and
- * descriptor come from the GIR or from GTKX's own layouts.
+ * descriptor come from the GIR or from GTKX's own layouts. A record embedded in read-only memory
+ * reads as a read-only view.
  */
-const readPointerField = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: number): unknown =>
-    pointerFieldAt(descriptor).read(handle, offset);
+const readPointerField = (handle: ExternalObject<Handle>, descriptor: Descriptor, offset: number): unknown => {
+    const value = pointerFieldAt(descriptor).read(handle, offset);
+
+    if (isReadonly(handle) && isInlineRecord(descriptor)) {
+        markReadonly(value as ExternalObject<Handle>);
+    }
+
+    return value;
+};
 
 /** Writes a field of any descriptor kind, the counterpart of {@link readPointerField}. */
 const writePointerField = (
