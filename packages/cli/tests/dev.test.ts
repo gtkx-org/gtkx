@@ -981,38 +981,38 @@ describe("gtkx dev", () => {
     it("restarts the application when a saved edit changes a construct-only prop", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "probe.json");
-        const app = (strings: string[]) => `
+        const app = (cssName: string) => `
             import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
-            import { GtkDropDown, GtkStringList } from "@gtkx/jsx/gtk";
+            import { GtkBox } from "@gtkx/jsx/gtk";
             import { writeFileSync } from "node:fs";
             export function App() {
                 return (
                     <AdwApplication applicationId="org.gtkx.example">
                         <AdwApplicationWindow>
-                            <GtkDropDown
-                                model={<GtkStringList strings={${JSON.stringify(strings)}} />}
-                                onMap={(dropDown) => writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({
+                            <GtkBox
+                                cssName=${JSON.stringify(cssName)}
+                                onMap={(box) => writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({
                                     pid: process.pid,
-                                    first: dropDown.getModel()?.getString(0),
+                                    cssName: box.getCssName(),
                                 }))}
                             />
                         </AdwApplicationWindow>
                     </AdwApplication>
                 );
             }`;
-        project.write("src/app.tsx", app(["first"]));
+        project.write("src/app.tsx", app("first"));
         project.write(
             "src/index.tsx",
             `import { createRoot } from "@gtkx/react";
             import { App } from "./app.tsx";
             createRoot().render(<App />);`,
         );
-        const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: number; first: string };
+        const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: number; cssName: string };
         await withSession("dev", project.root, readyPath, async () => {
             const initial = observation();
-            expect(initial.first).toBe("first");
-            project.write("src/app.tsx", app(["edited"]));
-            await expect.poll(() => observation().first).toBe("edited");
+            expect(initial.cssName).toBe("first");
+            project.write("src/app.tsx", app("edited"));
+            await expect.poll(() => observation().cssName).toBe("edited");
             expect(observation().pid).not.toBe(initial.pid);
         });
     });

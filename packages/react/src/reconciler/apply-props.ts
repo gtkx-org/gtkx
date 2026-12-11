@@ -1318,5 +1318,6 @@ export {
     applyElementProps,
     applyAdoptedProps,
     assertPropsCanChange,
+    isSameNativeValue,
     propChangeError,
 };
