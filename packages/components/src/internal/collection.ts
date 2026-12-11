@@ -15,6 +15,7 @@ import {
 import { createLevel, createTree, syncChildren, type Tree } from "../tree-list-model.js";
 import { boundedSplices, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
 import { joinParts } from "./keys.js";
+import { keepingListFocus } from "./list-focus.js";
 
 type CollectionSource = {
     items: ListItem[] | undefined;
@@ -207,18 +208,20 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     const keys = sources.map(({ key }) => key);
     const positions = toPositions(keys);
 
-    if (isReplaced) {
-        state.store.splice(0, state.groups.length, groups.map(groupModel));
-    } else {
-        const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
-        const addedGroups = ({ start, added }: KeyedSplice) => groups.slice(start, start + added);
-        const addedRows = (splice: KeyedSplice) =>
-            addedGroups(splice).reduce((rows, group) => rows + groupSize(group), 0);
+    keepingListFocus(() => {
+        if (isReplaced) {
+            state.store.splice(0, state.groups.length, groups.map(groupModel));
+        } else {
+            const splices = keyedSplices(state.keys, keys, state.positions, positions, false);
+            const addedGroups = ({ start, added }: KeyedSplice) => groups.slice(start, start + added);
+            const addedRows = (splice: KeyedSplice) =>
+                addedGroups(splice).reduce((rows, group) => rows + groupSize(group), 0);
 
-        for (const splice of boundedSplices(splices, addedRows, 1)) {
-            state.store.splice(splice.start, splice.removed, addedGroups(splice).map(groupModel));
+            for (const splice of boundedSplices(splices, addedRows, 1)) {
+                state.store.splice(splice.start, splice.removed, addedGroups(splice).map(groupModel));
+            }
         }
-    }
+    });
 
     state.groups = groups;
     state.keys = keys;
@@ -487,12 +490,14 @@ function applyExpansion(state: CollectionState, ids: readonly string[]): void {
     state.isApplying = true;
 
     try {
-        for (const { row, group, id } of expandedRows(state).toReversed()) {
-            if (!wanted.has(id)) {
-                row.setExpanded(false);
-                group.expanded.delete(row);
+        keepingListFocus(() => {
+            for (const { row, group, id } of expandedRows(state).toReversed()) {
+                if (!wanted.has(id)) {
+                    row.setExpanded(false);
+                    group.expanded.delete(row);
+                }
             }
-        }
+        });
 
         for (const group of state.groups) {
             if (group.tree !== null) {

@@ -3,6 +3,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { TreeListModelOptions } from "./types.js";
+import { keepingListFocus } from "./internal/list-focus.js";
 import { applyItems, createListModel, ItemObjectClass, type KeyGetter, type ListModelStore } from "./list-model.js";
 
 type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
@@ -82,9 +83,11 @@ function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>): void {
         }
     }
 
-    for (const position of changed) {
-        model.itemsChanged(position, 1, 1);
-    }
+    keepingListFocus(() => {
+        for (const position of changed) {
+            model.itemsChanged(position, 1, 1);
+        }
+    });
 }
 
 /**
@@ -120,8 +123,8 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
  * `useProperty(row, "expanded")`. A change splices each level by key and keeps in place the longest run of rows that
  * kept their order: a row that moves is removed at its old place and added at its new one, and the rows it crosses
  * keep their `Gtk.TreeListRow` and their expanded state. GTK creates a new row for every item a change adds, so a
- * moved row, and a row whose children turn on or off, lose their selection and focus and start collapsed again
- * unless `autoexpand` is set.
+ * moved row, and a row whose children turn on or off, lose their selection and start collapsed again unless
+ * `autoexpand` is set. The focus stays at the position of a row that leaves, on the row that takes its place.
  *
  * @param items The top-level items, one row each.
  * @param options `key` returns the key of an item, `getChildren` its children, and `autoexpand` expands every new row.
