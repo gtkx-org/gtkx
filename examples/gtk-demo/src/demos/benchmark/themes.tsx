@@ -1,13 +1,12 @@
 import type * as Gdk from "@gtkx/gi/gdk";
 import * as Adw from "@gtkx/gi/adw";
-import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { AdwAlertDialog } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkHeaderBar, GtkLabel, GtkToggleButton } from "@gtkx/jsx/gtk";
+import { useTickCallback } from "@gtkx/react";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Demo, DemoProviderProps } from "../types.js";
-import { useTickCallback } from "../../use-tick-callback.js";
 import sourceCode from "./themes.tsx?raw";
 
 type Theme = {
@@ -233,8 +232,6 @@ function useThemesCycling(window: Gtk.Window | null) {
 
     useTickCallback(isRunning ? window : null, (_widget, frameClock) => {
         applyNextTheme(window, themeIndexRef, frameClock, fpsRef);
-
-        return GLib.SOURCE_CONTINUE;
     });
 
     const handleToggle = (isActive: boolean) => {

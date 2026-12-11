@@ -72,31 +72,24 @@ Configure the context through JSX before realization. Use `area.getApi()` to cho
 
 Changing `onRender` requests a new frame, including when a render supplies a new handler. Do not update React state from `onRender`: the update supplies a new handler, which requests another frame. If the scene changes without replacing the handler, for example through a ref, call `queueRender()` on the area obtained through its `ref`.
 
-For continuous animation, advance the scene and call `queueRender()` from a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html), registered while the area is mounted:
+For continuous animation, advance the scene and call `queueRender()` from a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html). [`useTickCallback`](/guide/native-state#running-code-every-frame) runs one while the area is mounted:
 
 ```tsx
 import * as Gdk from "@gtkx/gi/gdk";
-import * as GLib from "@gtkx/gi/glib";
 import type * as Gtk from "@gtkx/gi/gtk";
 import * as gl from "@gtkx/gl";
 import { GtkGLArea } from "@gtkx/jsx/gtk";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useTickCallback } from "@gtkx/react";
+import { useRef, useState } from "react";
 
 export const PulsingArea = () => {
     const [area, setArea] = useState<Gtk.GLArea | null>(null);
     const seconds = useRef(0);
 
-    useLayoutEffect(() => {
-        if (area === null) {
-            return;
-        }
-        const id = area.addTickCallback((_widget, clock) => {
-            seconds.current = Number(clock.getFrameTime()) / 1_000_000;
-            area.queueRender();
-            return GLib.SOURCE_CONTINUE;
-        });
-        return () => area.removeTickCallback(id);
-    }, [area]);
+    useTickCallback(area, (widget, clock) => {
+        seconds.current = Number(clock.getFrameTime()) / 1_000_000;
+        widget.queueRender();
+    });
 
     return (
         <GtkGLArea

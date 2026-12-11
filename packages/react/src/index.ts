@@ -1,6 +1,6 @@
 /**
  * Renders React elements as GTK widgets: render roots, portals, and hooks for the application, windows,
- * GObject properties, signals, list models and GSettings.
+ * GObject properties, signals, list models, frames and GSettings.
  *
  * @packageDocumentation
  */
@@ -15,6 +15,7 @@ export { useParentWindow } from "./hooks/use-parent-window.js";
 export { useProperty } from "./hooks/use-property.js";
 export { useSetting } from "./hooks/use-setting.js";
 export { useSignal } from "./hooks/use-signal.js";
+export { useTickCallback } from "./hooks/use-tick-callback.js";
 export { type RootElement, rootElement } from "./reconciler/root-element.js";
 export {
     type CaughtErrorInfo,
