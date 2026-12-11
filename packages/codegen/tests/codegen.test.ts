@@ -2384,6 +2384,13 @@ describe("generated bindings", () => {
             <record name="${name}" c:type="${cType}">
               <field name="size" writable="1"><type name="guint" c:type="guint"/></field>${members}
             </record>`;
+        const method = (name: string, identifier: string, type: string, cType: string) => `
+            <method name="${name}" c:identifier="${identifier}">
+              <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              <parameters>
+                <instance-parameter name="self" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></instance-parameter>
+              </parameters>
+            </method>`;
         repository(
             "GstCodecParsers-1.0",
             `name="GstCodecParsers" version="1.0" shared-library="libgstcodecparsers-1.0.so.0"
@@ -2398,6 +2405,16 @@ describe("generated bindings", () => {
                c:symbol-prefixes="gst_mpegts"`,
             `${record("AudioPreselectionDescriptor", "GstMpegtsAudioPreselectionDescriptor")}
              ${record(
+                 "ISO639LanguageDescriptor",
+                 "GstMpegtsISO639LanguageDescriptor",
+                 method(
+                     "descriptor_free",
+                     "gst_mpegts_iso_639_language_descriptor_free",
+                     "ISO639LanguageDescriptor",
+                     "GstMpegtsISO639LanguageDescriptor*",
+                 ),
+             )}
+             ${record(
                  "Descriptor",
                  "GstMpegtsDescriptor",
                  free(
@@ -2410,6 +2427,57 @@ describe("generated bindings", () => {
              )}`,
         );
         repository(
+            "GstGL-1.0",
+            `name="GstGL" version="1.0" shared-library="libgstgl-1.0.so.0" c:identifier-prefixes="GstGL"
+               c:symbol-prefixes="gst_gl"`,
+            `${record(
+                "GLAllocationParams",
+                "GstGLAllocationParams",
+                method(
+                    "free_data",
+                    "gst_gl_allocation_params_free_data",
+                    "GLAllocationParams",
+                    "GstGLAllocationParams*",
+                ),
+            )}
+             ${record(
+                 "GLVideoAllocationParams",
+                 "GstGLVideoAllocationParams",
+                 method(
+                     "free_data",
+                     "gst_gl_video_allocation_params_free_data",
+                     "GLVideoAllocationParams",
+                     "GstGLVideoAllocationParams*",
+                 ),
+             )}`,
+        );
+        repository(
+            "Pango-1.0",
+            `name="Pango" version="1.0" shared-library="libpango-1.0.so.0" c:identifier-prefixes="Pango"
+               c:symbol-prefixes="pango"`,
+            record(
+                "AttrIterator",
+                "PangoAttrIterator",
+                method("destroy", "pango_attr_iterator_destroy", "AttrIterator", "PangoAttrIterator*"),
+            ),
+        );
+        repository(
+            "PangoOT-1.0",
+            `name="PangoOT" version="1.0" shared-library="libpangoft2-1.0.so.0" c:identifier-prefixes="PangoOT"
+               c:symbol-prefixes="pango_ot"`,
+            record("Buffer", "PangoOTBuffer", method("destroy", "pango_ot_buffer_destroy", "Buffer", "PangoOTBuffer*")),
+        );
+        repository(
+            "Secret-1",
+            `name="Secret" version="1" shared-library="libsecret-1.so.0" c:identifier-prefixes="Secret"
+               c:symbol-prefixes="secret"`,
+            record(
+                "Value",
+                "SecretValue",
+                method("unref_to_password", "secret_value_unref_to_password", "Value", "SecretValue*"),
+            ),
+        );
+        repository(
             "ICal-3.0",
             `name="ICal" version="3.0" shared-library="libical.so.3" c:identifier-prefixes="ical" c:symbol-prefixes="ical"`,
             `${record("array", "icalarray")}
@@ -2418,15 +2486,41 @@ describe("generated bindings", () => {
         );
         const { gi } = resolveStore(directory.path);
         await runCodegen({
-            libraries: ["GLib-2.0", "GstCodecParsers-1.0", "GstMpegts-1.0", "ICal-3.0"],
+            libraries: [
+                "GLib-2.0",
+                "GstCodecParsers-1.0",
+                "GstGL-1.0",
+                "GstMpegts-1.0",
+                "ICal-3.0",
+                "Pango-1.0",
+                "PangoOT-1.0",
+                "Secret-1",
+            ],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
         const consumer = `import { Node, Queue, Tuples } from "@gtkx/gi/glib";
             import * as GstCodecParsers from "@gtkx/gi/gstcodecparsers";
-            import { AudioPreselectionDescriptor, Descriptor } from "@gtkx/gi/gstmpegts";
+            import { GLAllocationParams, GLVideoAllocationParams } from "@gtkx/gi/gstgl";
+            import { AudioPreselectionDescriptor, Descriptor, ISO639LanguageDescriptor } from "@gtkx/gi/gstmpegts";
             import * as ICal from "@gtkx/gi/ical";
-            export type Freed = [Node, Queue, Tuples, GstCodecParsers.VC1BitPlanes, AudioPreselectionDescriptor, ICal.array];
+            import { AttrIterator } from "@gtkx/gi/pango";
+            import * as PangoOT from "@gtkx/gi/pangoot";
+            import * as Secret from "@gtkx/gi/secret";
+            export type Freed = [
+                Node,
+                Queue,
+                Tuples,
+                GstCodecParsers.VC1BitPlanes,
+                AudioPreselectionDescriptor,
+                ICal.array,
+                GLAllocationParams,
+                GLVideoAllocationParams,
+                ISO639LanguageDescriptor,
+                AttrIterator,
+                PangoOT.Buffer,
+                Secret.Value,
+            ];
             // @ts-expect-error the wrapper frees the node tree
             void Node.prototype.destroy;
             // @ts-expect-error the wrapper frees the queue
@@ -2442,7 +2536,19 @@ describe("generated bindings", () => {
             // @ts-expect-error the wrapper frees the array
             void ICal.icalarrayFree;
             // @ts-expect-error the wrapper frees the array
-            void ICal.icaltimezoneArrayFree;`;
+            void ICal.icaltimezoneArrayFree;
+            // @ts-expect-error the wrapper frees the parameters
+            void GLAllocationParams.prototype.freeData;
+            // @ts-expect-error the wrapper frees the parameters
+            void GLVideoAllocationParams.prototype.freeData;
+            // @ts-expect-error the wrapper frees the descriptor
+            void ISO639LanguageDescriptor.prototype.descriptorFree;
+            // @ts-expect-error the wrapper frees the iterator
+            void AttrIterator.prototype.destroy;
+            // @ts-expect-error the wrapper frees the buffer
+            void PangoOT.Buffer.prototype.destroy;
+            // @ts-expect-error the wrapper releases the value
+            void Secret.Value.prototype.unrefToPassword;`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
