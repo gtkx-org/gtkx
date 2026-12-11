@@ -2,7 +2,7 @@ import type { Library } from "./gir/library.js";
 import type { PreparedStore, StoreOptions } from "./store/store-fs.js";
 import { computeGiFingerprint } from "./fingerprint.js";
 import { externalPackageFor } from "./gir/external-namespaces.js";
-import { resolveBoundLibraries } from "./gir/libraries.js";
+import { getNamespace, listedLibraries, resolveBoundLibraries } from "./gir/libraries.js";
 import { type GirNamespace, namespaceDirectory } from "./gir/namespace.js";
 import { type GiNamespaceInput, writeGiStore } from "./store/gi-store.js";
 import { collectGeneratedLibraries } from "./store/gi/generated-libraries.js";
@@ -64,11 +64,21 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
         future: library.future,
     });
 
-    const store = writeGiStore(gi, namespaces, externalPackages, {
-        fingerprint,
-        libraries: collectGeneratedLibraries(resolveBoundLibraries(libraries), library.namespaces),
-        includes: collectNamespaceIncludes(library.namespaces.values()),
-    });
+    const listedSharedLibraries = listedLibraries(libraries).flatMap(
+        (listed) => library.namespaces.get(getNamespace(listed))?.sharedLibrary ?? [],
+    );
+
+    const store = writeGiStore(
+        gi,
+        namespaces,
+        externalPackages,
+        {
+            fingerprint,
+            libraries: collectGeneratedLibraries(resolveBoundLibraries(libraries), library.namespaces),
+            includes: collectNamespaceIncludes(library.namespaces.values()),
+        },
+        listedSharedLibraries,
+    );
 
     return { namespaces: library.namespaces.size, store };
 };

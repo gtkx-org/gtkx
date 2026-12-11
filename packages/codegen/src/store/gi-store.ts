@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SourceModule } from "../compile.js";
 import { FINGERPRINT_FILENAME, type GiFingerprint } from "../fingerprint.js";
+import { renderStoreBootstrapModule } from "./gi/bootstrap.js";
 import { type GeneratedLibraries, LIBRARIES_FILENAME, renderGeneratedLibraries } from "./gi/generated-libraries.js";
 import { NAMESPACES_FILENAME, type NamespaceIncludes, renderNamespaceIncludes } from "./gi/namespace-includes.js";
 import { namespaceOverrides, renderOverrideExports } from "./gi/overrides.js";
@@ -94,6 +95,7 @@ const writeGiStore = (
     namespaces: GiNamespaceInput[],
     externalPackages: string[],
     records: GiStoreRecords,
+    listedSharedLibraries: string[],
 ): PreparedStore => {
     const { collected, exportsMap } = collectStoreSources(namespaces);
 
@@ -101,7 +103,7 @@ const writeGiStore = (
         storeDir: options.storeDir,
         linkDir: options.linkDir,
         shouldKeepSources: options.shouldKeepSources,
-        files: collected,
+        files: [...collected, { fileName: "bootstrap.ts", source: renderStoreBootstrapModule(listedSharedLibraries) }],
         manifest: buildManifest({
             name: "@gtkx/gi",
             version: options.version,

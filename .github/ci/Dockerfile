@@ -26,7 +26,7 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates curl git openssh-client procps tar unzip util-linux xz-utils \
         build-essential meson ninja-build gettext locales-all pkg-config shellcheck file \
-        libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libwebkitgtk-6.0-dev \
+        libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libwebkitgtk-6.0-dev libgtk4-layer-shell-dev \
         libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgirepository1.0-dev gir1.2-girepository-3.0-dev \
         libjson-glib-dev libostree-dev gobject-introspection \
         gvfs libgles2 libgl1-mesa-dri mesa-vulkan-drivers sway grim dbus \

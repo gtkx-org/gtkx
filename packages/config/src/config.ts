@@ -44,6 +44,11 @@ type Config = {
      * Adwaita and GTK are included implicitly and must not be listed. Codegen fails for a library that needs another
      * version of a namespace than the bindings hold, such as `Vte-2.91`, which needs GTK 3.
      *
+     * The bindings open the shared libraries of these libraries in the listed order when the first namespace is
+     * imported, before GTK. A library that must be loaded before GTK, such as `Gtk4LayerShell-1.0`, therefore works
+     * without `LD_PRELOAD`; list it before any other library that depends on GTK. An app fails to start when one of
+     * these libraries is missing.
+     *
      * @defaultValue None: GTKX binds `Adw-1`, `Gtk-4.0` and the libraries they depend on
      */
     libraries?: string[] | undefined;

@@ -54,6 +54,20 @@ const libraryFor = (candidates: string): ExternalObject<LibraryHandle> => {
     throw new Error(`Failed to load library '${candidates}': ${reason}`, { cause: failure });
 };
 
+/**
+ * Opens shared libraries in the given order, ahead of the first call into them, so each is loaded before every library
+ * opened after it, as gtk4-layer-shell must be before GTK.
+ *
+ * @param sharedLibraries Each entry names a library as a GIR `shared-library` attribute does: comma-separated
+ * candidates, of which the first that opens is used.
+ * @throws If none of an entry's candidates can be opened.
+ */
+const openLibraries = (sharedLibraries: readonly string[]): void => {
+    for (const sharedLibrary of sharedLibraries) {
+        libraryFor(sharedLibrary);
+    }
+};
+
 const resolveFunctionOptional = (sharedLibrary: string, symbol: string): ExternalObject<Handle> | null =>
     resolveSymbol(libraryFor(sharedLibrary), symbol, true) ?? null;
 
@@ -128,5 +142,5 @@ const call = (
     outputs?: unknown[],
 ): unknown => nativeCall(descriptor.signature, descriptor.resolve(), values, completionIndex, outputs);
 
-export { bind, bindFunctionPointer, bindVfunc, call, resolveFunction, resolveFunctionOptional };
+export { bind, bindFunctionPointer, bindVfunc, call, openLibraries, resolveFunction, resolveFunctionOptional };
 export type { BoundCall, BindVfuncOptions };

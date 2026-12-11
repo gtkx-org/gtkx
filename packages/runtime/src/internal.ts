@@ -157,4 +157,4 @@ export {
     reportExternalMemory,
     setWrapperBorrow,
 } from "./native.js";
-export { resolveFunction } from "./native-bindings.js";
+export { openLibraries, resolveFunction } from "./native-bindings.js";

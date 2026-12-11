@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CI_IMAGE: ghcr.io/gtkx-org/gtkx-ci:ubuntu26-v9
+  CI_IMAGE: ghcr.io/gtkx-org/gtkx-ci:ubuntu26-v10
   NODE_OPTIONS: --max-old-space-size=8192
 
 defaults:
