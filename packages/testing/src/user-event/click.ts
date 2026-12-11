@@ -2,10 +2,10 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
 import { ancestors } from "../traversal.js";
-import { callBooleanGetter, getCallableMethod, getWidgetTypeName, hasWidgetMethod } from "../widget-getters.js";
+import { callBooleanGetter, getCallableMethod, getWidgetTypeName } from "../widget-getters.js";
 import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { hasIndexedChildren, selectContainerChild, SELECTED_PROBE, unselectOtherChildren } from "./indexed-children.js";
+import { selectContainerChild, unselectOtherChildren } from "./indexed-children.js";
 import { labelClickGesture } from "./label-click.js";
 import { isClickTransparent, type NativeClick, nativeClickFor } from "./native-click.js";
 import {
@@ -28,11 +28,10 @@ type ClickScope = { target: Gtk.Widget; clicked: Gtk.Widget; isInternalAllowed: 
 
 /**
  * GTK's own handling of a primary click at a widget: GTK's own click gestures that receive the press for it, whether
- * the press stops there, or at the container it selects a child of, and the outcome GTK gives the click.
+ * the press stops there, and the outcome GTK gives the click.
  */
 type ClickTarget = {
     widget: Gtk.Widget;
-    container: Gtk.Widget | null;
     gestures: NativeGesture[];
     isClaiming: boolean;
     native: NativeClick | null;
@@ -41,16 +40,7 @@ type ClickTarget = {
 const PRIMARY_BUTTONS: Set<number> = new Set([0, Gdk.BUTTON_PRIMARY]);
 const MENU_ITEM_TYPE_NAME = "GtkModelButton";
 
-const containerFor = (widget: Gtk.Widget): Gtk.Widget | null => {
-    const parent = widget.getParent();
-
-    return parent !== null && hasWidgetMethod(widget, SELECTED_PROBE) && hasIndexedChildren(parent) ? parent : null;
-};
-
 const isPrimaryGesture = (gesture: Gtk.GestureSingle): boolean => PRIMARY_BUTTONS.has(gesture.getButton());
-
-const isSingleClickActivating = (container: Gtk.Widget): boolean =>
-    callBooleanGetter(container, "getActivateOnSingleClick") ?? true;
 
 const isMultipleSelection = (container: Gtk.Widget): boolean =>
     getCallableMethod<[], Gtk.SelectionMode>(container, "getSelectionMode")?.() === Gtk.SelectionMode.MULTIPLE;
@@ -161,6 +151,42 @@ const listBoxRowOf = (widget: Gtk.Widget): ListBoxRowOf | null => {
     return widget instanceof Gtk.ListBoxRow && parent instanceof Gtk.ListBox ? { row: widget, listBox: parent } : null;
 };
 
+type FlowBoxChildOf = { child: Gtk.FlowBoxChild; flowBox: Gtk.FlowBox };
+
+/**
+ * GTK's own click gesture of a flow box. The release on the pressed child claims the sequence, then selects and
+ * activates the child when the flow box activates children on a single click, and replaces the selection with it
+ * otherwise; a second press claims the sequence and activates the child when the flow box does not.
+ */
+const flowBoxClickGesture = ({ child, flowBox }: FlowBoxChildOf, gesture: Gtk.GestureClick): NativeGesture => ({
+    gesture,
+    pressed: (nPress) => {
+        if (nPress === 2 && !flowBox.getActivateOnSingleClick()) {
+            gesture.setState(Gtk.EventSequenceState.CLAIMED);
+            flowBox.emit("child-activated", child);
+        }
+    },
+    released: () => {
+        gesture.setState(Gtk.EventSequenceState.CLAIMED);
+
+        if (flowBox.getActivateOnSingleClick()) {
+            flowBox.selectChild(child);
+            flowBox.emit("child-activated", child);
+        } else {
+            replaceContainerSelection(flowBox, child);
+        }
+    },
+});
+
+/** A flow box child and its flow box, whose own click gesture handles a press on the child. */
+const flowBoxChildOf = (widget: Gtk.Widget): FlowBoxChildOf | null => {
+    const parent = widget.getParent();
+
+    return widget instanceof Gtk.FlowBoxChild && parent instanceof Gtk.FlowBox
+        ? { child: widget, flowBox: parent }
+        : null;
+};
+
 /** How GTKX runs the handlers of GTK's own click gestures on a widget whose response to a click it knows. */
 const knownGestureFor = (widget: Gtk.Widget): ((gesture: Gtk.GestureClick) => NativeGesture) | null => {
     if (widget instanceof Gtk.Button) {
@@ -192,37 +218,42 @@ const ownClickGestures = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.GestureCl
         (gesture) => isPrimaryGesture(gesture) && !hasSignalListener(gesture) && runsFor(gesture, widget, target),
     );
 
+/** GTK's own click gestures of the list box or flow box the widget is a row or child of, which handle a press on it. */
+const boxClickGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget): NativeGesture[] | null => {
+    const row = listBoxRowOf(widget);
+
+    if (row !== null) {
+        return ownClickGestures(row.listBox, target).map((gesture) => listBoxClickGesture(row, gesture));
+    }
+
+    const child = flowBoxChildOf(widget);
+
+    return child === null
+        ? null
+        : ownClickGestures(child.flowBox, target).map((gesture) => flowBoxClickGesture(child, gesture));
+};
+
 const authoredTargetFor = (widget: Gtk.Widget, target: Gtk.Widget): ClickTarget | null =>
     pointerGesturesOf(widget, target).some(isPrimaryGesture)
-        ? { widget, container: null, gestures: [], isClaiming: false, native: null }
+        ? { widget, gestures: [], isClaiming: false, native: null }
         : null;
 
 const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | null => {
     if (widget instanceof Gtk.WindowHandle) {
-        return { widget, container: null, gestures: [], isClaiming: true, native: null };
+        return { widget, gestures: [], isClaiming: true, native: null };
     }
 
-    const pressed = listBoxRowOf(widget);
+    const boxGestures = boxClickGesturesFor(widget, scope.target);
 
-    if (pressed !== null) {
-        const gestures = ownClickGestures(pressed.listBox, scope.target).map((gesture) =>
-            listBoxClickGesture(pressed, gesture),
-        );
-
-        return { widget, container: null, gestures, isClaiming: false, native: null };
-    }
-
-    const container = containerFor(widget);
-
-    if (container !== null) {
-        return { widget, container, gestures: [], isClaiming: true, native: null };
+    if (boxGestures !== null) {
+        return { widget, gestures: boxGestures, isClaiming: false, native: null };
     }
 
     const gestures = ownClickGestures(widget, scope.target);
     const known = knownGestureFor(widget);
 
     if (known !== null && gestures.length > 0) {
-        return { widget, container: null, gestures: gestures.map(known), isClaiming: false, native: null };
+        return { widget, gestures: gestures.map(known), isClaiming: false, native: null };
     }
 
     const authored = authoredTargetFor(widget, scope.target);
@@ -234,7 +265,6 @@ const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | 
     if (scope.isInternalAllowed && gestures.length > 0) {
         return {
             widget,
-            container: null,
             gestures: gestures.map(pressClaimingGesture),
             isClaiming: false,
             native: null,
@@ -261,7 +291,7 @@ const clickTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | nu
     const native = nativeClickFor(widget, widget === scope.clicked);
 
     if (native !== null) {
-        return { widget, container: null, gestures: [], isClaiming: true, native };
+        return { widget, gestures: [], isClaiming: true, native };
     }
 
     return gestureTargetFor(widget, scope);
@@ -311,36 +341,8 @@ const reachesClickTarget = (clicked: Gtk.Widget, at: PointerOptions): boolean =>
         );
 };
 
-const isActivatedByClick = (container: Gtk.Widget, nPress: number): boolean =>
-    isSingleClickActivating(container) || nPress > 1;
-
-const isSelectionReplacedByClick = (container: Gtk.Widget, nPress: number): boolean =>
-    nPress > 1 || !isSingleClickActivating(container);
-
-const applyContainerOutcome = (target: ClickTarget, nPress: number): void => {
-    const { container, widget } = target;
-
-    if (container === null || widget.getParent() !== container) {
-        return;
-    }
-
-    if (isActivatedByClick(container, nPress)) {
-        Gtk.Widget.prototype.activate.call(widget);
-    }
-
-    if (isSelectionReplacedByClick(container, nPress)) {
-        replaceContainerSelection(container, widget);
-    }
-};
-
 const applyClickOutcome = (target: ClickTarget, nPress: number, modifiers: Gdk.ModifierType): void => {
-    if (target.native === null) {
-        applyContainerOutcome(target, nPress);
-
-        return;
-    }
-
-    target.native(target.widget, nPress, modifiers);
+    target.native?.(target.widget, nPress, modifiers);
 };
 
 /** Whether GTK's own click gesture on the widget acts without the real pointer event, as on buttons and menu items. */
@@ -356,14 +358,16 @@ const isButtonLike = (widget: Gtk.Widget): boolean =>
  */
 const isHandlingTarget = (target: ClickTarget): boolean =>
     target.native !== null ||
-    target.container !== null ||
     isButtonLike(target.widget) ||
-    (target.gestures.length > 0 && (knownGestureFor(target.widget) !== null || listBoxRowOf(target.widget) !== null));
+    (target.gestures.length > 0 &&
+        (knownGestureFor(target.widget) !== null ||
+            listBoxRowOf(target.widget) !== null ||
+            flowBoxChildOf(target.widget) !== null));
 
 const toNativeStop = (target: ClickTarget): NativeStop => ({
     widget: target.widget,
     gestures: target.gestures,
-    claimsAt: target.isClaiming ? (target.container ?? target.widget) : null,
+    claimsAt: target.isClaiming ? target.widget : null,
     isHandling: isHandlingTarget(target),
     applyOutcome: (nPress, modifiers) => {
         applyClickOutcome(target, nPress, modifiers);

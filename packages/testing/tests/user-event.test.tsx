@@ -39,6 +39,8 @@ import {
     GtkEventControllerMotion,
     GtkFixed,
     GtkFixedLayoutChild,
+    GtkFlowBox,
+    GtkFlowBoxChild,
     GtkGestureClick,
     GtkGestureDrag,
     GtkGestureLongPress,
@@ -1188,6 +1190,49 @@ describe("userEvent.click", () => {
         await userEvent.click((await renderUnselected(false)).getByText("Row"));
         expect(events).toEqual(["box pressed 1", "selected row", "activated row", "box released 1"]);
         await userEvent.click((await renderUnselected(true)).getByRole(Gtk.AccessibleRole.LIST_ITEM));
+        expect(events).toEqual(["box pressed 1", "box released 1"]);
+    });
+
+    it("delivers a click on a flow box child to the gestures above the flow box, which GTK's flow box claims at the release", async () => {
+        const events: string[] = [];
+        const FlowOfOne = ({ claims }: { claims: boolean }) => (
+            <GtkBox
+                controllers={
+                    <GtkGestureClick
+                        onPressed={(nPress, _x, _y, self) => {
+                            events.push(`box pressed ${nPress}`);
+
+                            if (claims) {
+                                self.setState(Gtk.EventSequenceState.CLAIMED);
+                            }
+                        }}
+                        onReleased={(nPress) => events.push(`box released ${nPress}`)}
+                        onCancel={() => events.push("box cancel")}
+                    />
+                }
+            >
+                <GtkFlowBox
+                    onSelectedChildrenChanged={() => events.push("selection changed")}
+                    onChildActivated={(child) => events.push(`activated ${child.getName()}`)}
+                >
+                    <GtkFlowBoxChild name="child">
+                        <GtkLabel label="Child" />
+                    </GtkFlowBoxChild>
+                </GtkFlowBox>
+            </GtkBox>
+        );
+
+        const renderUnselected = async (claims: boolean): Promise<BoundQueries> => {
+            const queries = await renderScoped(<FlowOfOne claims={claims} />);
+            queries.getByRole(Gtk.AccessibleRole.GRID, { as: Gtk.FlowBox }).unselectAll();
+            events.length = 0;
+
+            return queries;
+        };
+
+        await userEvent.click((await renderUnselected(false)).getByText("Child"));
+        expect(events).toEqual(["box pressed 1", "box cancel", "selection changed", "activated child"]);
+        await userEvent.click((await renderUnselected(true)).getByText("Child"));
         expect(events).toEqual(["box pressed 1", "box released 1"]);
     });
 

@@ -68,7 +68,6 @@ export {
     getChildAtIndex,
     hasIndexedChildren,
     isChildSelected,
-    SELECTED_PROBE,
     selectContainerChild,
     unselectContainerChild,
     unselectOtherChildren,
