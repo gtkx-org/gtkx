@@ -228,9 +228,13 @@ type UserEvent = {
      * move focus. Each key carries the modifiers held before it: the press of `{Control>}` carries none and its
      * release carries Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
      * when the modifiers change. While a key or shortcut controller handles a key, its `getCurrentEventState()`
-     * reports the key's modifiers. As in Testing Library, input that nothing handles is not an error.
+     * reports the key's modifiers. Legacy controllers the app adds receive the press and release of each key in the
+     * keyboard layout as the `Gdk.KeyEvent` GDK builds for it, which their `getCurrentEvent()` returns meanwhile; the
+     * event carries no time, so its `getTime()` is 0. As in Testing Library, input that nothing handles is not an
+     * error.
      *
-     * Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
+     * Some key handlers in GTK and its libraries read the event GTK is delivering to their controller, which
+     * `keyboard` cannot set, so they do not receive the keys:
      *
      * - GtkSourceView's own key handling, such as auto-indent and bracket completion. Keys in a `GtkSourceView`
      *   behave as in a plain `GtkTextView`, except that its completion list takes them while it shows: arrow keys
