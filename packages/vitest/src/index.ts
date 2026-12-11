@@ -7,9 +7,9 @@ import {
 } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { headlessRuntimeRoot } from "./headless-config.ts";
 import {
     type HeadlessOptions,
     PRIVATE_DISPLAY_ENV,
@@ -52,7 +52,7 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
         url.searchParams.set(key, value);
     }
 
-    url.searchParams.set("runtimeRoot", tmpdir());
+    url.searchParams.set("runtimeRoot", headlessRuntimeRoot());
 
     return url.href;
 };
@@ -76,6 +76,8 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * display helpers and stale `gtkx-xdg-*` runtime directories that earlier runs left
  * in its temporary directory, which `gtkx cleanup` also does on demand. Workers create
  * their runtime directories there too, even when `test.env` gives them another `TMPDIR`.
+ * When that directory's path leaves too little room for the display's sockets, `/tmp`
+ * takes its place.
  *
  * Test files always run in isolated workers: Vitest fails to start when a project
  * sets `isolate: false`, because GTKX shuts each worker's runtime down after its file.

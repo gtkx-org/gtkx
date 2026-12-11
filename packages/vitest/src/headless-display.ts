@@ -20,7 +20,6 @@ import {
     writeSync,
 } from "node:fs";
 import { connect, Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
     createBusConfig,
@@ -28,6 +27,7 @@ import {
     createSwayConfig,
     HEADLESS_HELPER_ENV,
     HEADLESS_RUNTIME_MARKER,
+    headlessRuntimeRoot,
 } from "./headless-config.ts";
 import { startNotificationService } from "./notification-service.ts";
 import { type HeadlessRuntime, stopHeadlessRuntime } from "./reap-headless-displays.ts";
@@ -497,7 +497,10 @@ const createHeadlessRuntime = (runtimeRoot: string): HeadlessRuntime => {
     }
 };
 
-const startHeadlessDisplay = async (options: HeadlessOptions, runtimeRoot: string = tmpdir()): Promise<() => void> => {
+const startHeadlessDisplay = async (
+    options: HeadlessOptions,
+    runtimeRoot: string = headlessRuntimeRoot(),
+): Promise<() => void> => {
     const executables = resolveHeadlessExecutables();
     const env: EnvSnapshot = {};
     const runtime = createHeadlessRuntime(runtimeRoot);

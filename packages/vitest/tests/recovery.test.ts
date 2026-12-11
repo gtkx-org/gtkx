@@ -209,6 +209,37 @@ it("preserves an unreadable descendant's recovery metadata when its compositor l
     });
 });
 
+it("starts a display and recovers it after its owner is killed when the temporary directory's path is long", async () => {
+    using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-recovery-long-"));
+    const longTemp = join(directory.path, "t".repeat(95 - directory.path.length - 1));
+    mkdirSync(longTemp);
+    const display = await startOwner({ TMPDIR: longTemp });
+    try {
+        await killOwner(display);
+        const entry = new URL("../dist/headless.js", import.meta.url).href;
+        const script = `
+            import { utimesSync } from "node:fs";
+            import { findStaleHeadlessDisplays, reapStaleHeadlessDisplays } from ${JSON.stringify(entry)};
+            const runtimeDir = ${JSON.stringify(display.runtimeDir)};
+            const earlier = new Date(Date.now() - 10_000);
+            utimesSync(runtimeDir, earlier, earlier);
+            const candidates = findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === runtimeDir);
+            process.stdout.write(JSON.stringify(reapStaleHeadlessDisplays(candidates)));
+        `;
+        const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
+            env: { ...process.env, TMPDIR: longTemp },
+            encoding: "utf8",
+            timeout: 5000,
+            killSignal: "SIGKILL",
+        });
+        expect(result.status).toBe(0);
+        expect(result.stdout).toBe(JSON.stringify([display.runtimeDir]));
+        await expect.poll(() => display.helpers.some((helper) => isProcessAlive(helper.pid))).toBe(false);
+    } finally {
+        await removeDisplay(display);
+    }
+});
+
 it.each([
     { mode: 0o755, operation: "scan" },
     { mode: 0o700, operation: "scan" },
