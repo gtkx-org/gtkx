@@ -113,7 +113,7 @@ The element's ref receives the parent's instance, and its children are placed in
 
 The object already exists, so passing a construct-only prop throws, and so does an element of a class the property does not hold. The [element reference](#element-reference) describes which props take a parent-owned object.
 
-A read-only property that a constructor fills, such as the `play` of a `GstPlaySignalAdapter`, holds an object the caller passes rather than one the parent creates, so the element has no prop for it. Declare the prop and construct the object with it in a `create` [element behavior](#custom-props).
+A read-only property that a constructor fills, such as the `play` of a `GstPlaySignalAdapter`, holds an object the caller passes rather than one the parent creates, so the element has no prop for it. Declare the prop and construct the object with it in a `create` [element behavior](#custom-props), which receives the instance or the object of the element passed to the prop.
 
 ## Child objects
 

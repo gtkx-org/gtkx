@@ -46,7 +46,11 @@ type ProjectElementConfig = NonNullable<NonNullable<Config["elements"]>["config"
  * `unknown`.
  */
 type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object = Props> = {
-    /** Builds the GObject from its construct props, for types whose constructor does more than set properties. */
+    /**
+     * Builds the GObject from its construct props, for types whose constructor does more than set properties. A prop
+     * that `constructOnly` lists reaches it as the object of the element passed to it, even when that prop is a
+     * read-only property.
+     */
     create?: (props: P & Props) => GObject.Object;
     /** Places a child, claiming it by returning anything other than `undefined`. */
     attach?: (object: T, child: GObject.Object, info: PlaceInfo) => unknown;

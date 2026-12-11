@@ -45,8 +45,11 @@ const hasElement = (value: unknown): boolean =>
 
 const isRoutedProp = (key: string, value: unknown): boolean => key !== "children" && key !== "ref" && hasElement(value);
 
-const routedPropType = (typeName: string, key: string): string =>
-    isReadOnlyProperty(typeInfoFor(typeName), key) ? ParentOwnedProp : Prop;
+const routedPropType = (typeName: string, key: string): string => {
+    const info = typeInfoFor(typeName);
+
+    return isReadOnlyProperty(info, key) && !info.createProps.has(key) ? ParentOwnedProp : Prop;
+};
 
 const collectPropChildren = (typeName: string, record: Props): ReactNode[] | null => {
     let propChildren: ReactNode[] | null = null;

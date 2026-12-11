@@ -322,8 +322,11 @@ const recordConstructedSlots = (parent: ElementNode, objects: Props): void => {
     }
 };
 
-const isConstructOnlySlot = (parent: ElementNode, slot: string): boolean =>
-    typeInfoFor(parent.typeName).constructOnly.has(slot);
+const isConstructOnlySlot = (parent: ElementNode, slot: string): boolean => {
+    const { constructOnly, createProps } = typeInfoFor(parent.typeName);
+
+    return constructOnly.has(slot) || createProps.has(slot);
+};
 
 const assertConstructedWith = (parent: ElementNode, entry: PlacedChild): void => {
     if (constructedSlots.get(parent)?.[entry.slot] !== entry.object) {
