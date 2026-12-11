@@ -40,11 +40,15 @@ type NativeGesture = {
     released: (nPress: number, x: number, y: number) => void;
 };
 
-/** What GTK keeps for a gesture during a press: its point, the state of the sequence and whether it is recognized. */
+/**
+ * What GTK keeps for a gesture during a press: its point, the state of the sequence, whether it is recognized and, for
+ * a click gesture, the presses it counted since it last stopped.
+ */
 type TrackedGesture = {
     gesture: PointerGesture;
     owner: Gtk.Widget;
     native: NativeGesture | null;
+    nPress: number;
     state: Gtk.EventSequenceState;
     hasPoint: boolean;
     isRecognized: boolean;
@@ -97,6 +101,7 @@ type PointerSequence = {
     velocity: Point;
     stopsFor: (target: Gtk.Widget) => NativeStop[];
     nPress: number;
+    counted: Map<Gtk.Gesture, number>;
     at: Point;
     offset: Point;
     stops: NativeStop[];
@@ -121,6 +126,7 @@ const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptio
     velocity: options.velocity ?? { x: 0, y: 0 },
     stopsFor: options.stopsFor ?? (() => []),
     nPress: 0,
+    counted: new Map(),
     at: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
     stops: [],
@@ -239,15 +245,15 @@ const emitClick = (
     gesture: Gtk.GestureClick,
     signal: "pressed" | "released",
 ): void => {
-    const { native, last } = tracked;
+    const { native, nPress, last } = tracked;
 
     if (native === null) {
-        gesture.emit(signal, sequence.nPress, last.x, last.y);
+        gesture.emit(signal, nPress, last.x, last.y);
 
         return;
     }
 
-    native[signal](sequence.nPress, last.x, last.y);
+    native[signal](nPress, last.x, last.y);
     const reached = signal === "pressed" ? sequence.pressed : sequence.released;
 
     for (const stop of sequence.stops.filter((candidate) => candidate.gestures.includes(native))) {
@@ -428,6 +434,7 @@ const pressGesture = (sequence: PointerSequence, gesture: PointerGesture, owner:
         gesture,
         owner,
         native: nativeGestureOf(sequence, gesture),
+        nPress: (sequence.counted.get(gesture) ?? 0) + 1,
         state: Gtk.EventSequenceState.NONE,
         hasPoint: true,
         isRecognized: false,
@@ -779,6 +786,11 @@ const pressPointer = (sequence: PointerSequence): void => {
     sequence.stops = sequence.stopsFor(location.target);
     sequence.pressed.clear();
     sequence.released.clear();
+    sequence.counted = new Map(
+        [...sequence.tracked.values()]
+            .filter((tracked) => tracked.isCounting)
+            .map((tracked) => [tracked.gesture, tracked.nPress]),
+    );
     sequence.tracked.clear();
     runStep(sequence, () => {
         deliver(sequence, "press");

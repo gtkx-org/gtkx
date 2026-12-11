@@ -1273,6 +1273,19 @@ describe("userEvent.click", () => {
         expect(events).toEqual(["row selected row", "rows changed", "children changed"]);
     });
 
+    it("counts presses again from one on a click gesture that a claim below it cancelled, as GTK does", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkBox controllers={<GtkGestureClick onPressed={(nPress) => events.push(`box pressed ${nPress}`)} />}>
+                <GtkButton label="Twice" onClicked={() => events.push("clicked")} />
+            </GtkBox>,
+        );
+
+        await userEvent.dblClick(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Twice" }));
+
+        expect(events).toEqual(["box pressed 1", "clicked", "box pressed 1", "clicked"]);
+    });
+
     it("selects the word under the pointer with a double click and the line with a triple click", async () => {
         const words = "alpha bravo charlie";
         await render(
