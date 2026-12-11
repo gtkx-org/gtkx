@@ -1,4 +1,6 @@
 use anyhow::bail;
+use glib::gobject_ffi;
+use glib::translate::FromGlib as _;
 
 use super::prelude::*;
 use crate::api::vtable::query_type;
@@ -40,27 +42,47 @@ impl FundamentalCodec {
     /// The instance size of the declared type, which bounds every instance of it or of a subtype.
     /// A fundamental whose type is not instantiatable, such as `GVariant`, has none.
     fn instance_size(&self) -> anyhow::Result<Option<usize>> {
-        let type_ = self
+        Ok(self
             .type_resolver
             .as_ref()
             .map(TypeResolver::get)
             .transpose()?
-            .flatten();
-        Ok(type_
-            .and_then(query_type)
-            .map(|query| query.instance_size as usize)
-            .filter(|&size| size > 0))
+            .flatten()
+            .and_then(instantiatable_size))
+    }
+
+    /// The instance size of the type `ptr` is an instance of, which reaches the fields a subtype
+    /// adds, such as the range of a `GParamSpecDouble` received as a `GParamSpec`. Only an
+    /// instance of an instantiatable declared type begins with the type tag this reads.
+    fn received_instance_size(&self, ptr: *mut c_void) -> anyhow::Result<Option<usize>> {
+        if self.instance_size()?.is_none() {
+            return Ok(None);
+        }
+        // SAFETY: `ptr` is a live instance of the instantiatable declared type or a subtype, so it
+        // begins with a `GTypeInstance` whose class GLib set before handing the instance out.
+        let actual = unsafe {
+            glib::Type::from_glib((*(*ptr.cast::<gobject_ffi::GTypeInstance>()).g_class).g_type)
+        };
+
+        Ok(instantiatable_size(actual))
     }
 
     fn wrap(&self, ptr: *mut c_void, transfer: Ownership) -> anyhow::Result<Handle> {
         let (ref_fn, unref_fn) = self.lookup_fns()?;
+        let size = self.received_instance_size(ptr)?;
         let fundamental = if transfer.is_full() {
             unsafe { Fundamental::from_glib_full(ptr, unref_fn) }
         } else {
             unsafe { Fundamental::from_glib_none(ptr, ref_fn, unref_fn) }
         };
-        Ok(Handle::from(fundamental).with_declared_layout(self.instance_size()?, self.value_safe))
+        Ok(Handle::from(fundamental).with_declared_layout(size, self.value_safe))
     }
+}
+
+fn instantiatable_size(type_: glib::Type) -> Option<usize> {
+    query_type(type_)
+        .map(|query| query.instance_size as usize)
+        .filter(|&size| size > 0)
 }
 
 impl Encoder for FundamentalCodec {

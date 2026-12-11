@@ -999,6 +999,52 @@ describe("generated bindings", () => {
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });
 
+    it("reads the range of numeric param specs and the values of enum and flags param specs", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            const { READWRITE } = GObject.ParamFlags;
+            const ratio = GObject.paramSpecDouble("ratio", null, null, -1, 2, 0.5, READWRITE);
+            const offset = GObject.paramSpecInt64("offset", null, null, -5n, 9n, 3n, READWRITE);
+            const kind = GObject.paramSpecEnum("kind", null, null, Gio.FileType, Gio.FileType.DIRECTORY, READWRITE);
+            const mode = GObject.paramSpecFlags("mode", null, null, Gio.ApplicationFlags, 0, READWRITE);
+            if (
+                !(ratio instanceof GObject.ParamSpecDouble) ||
+                !(offset instanceof GObject.ParamSpecInt64) ||
+                !(kind instanceof GObject.ParamSpecEnum) ||
+                !(mode instanceof GObject.ParamSpecFlags)
+            ) {
+                throw new Error("unexpected spec class");
+            }
+            export const assign = () => {
+                // @ts-expect-error the fields of a spec are read-only
+                ratio.minimum = 0;
+            };
+            console.log(JSON.stringify({
+                ratio: [ratio.minimum, ratio.maximum, ratio.defaultValue],
+                offset: [offset.minimum, offset.maximum, offset.defaultValue].map(String),
+                kind: [kind.defaultValue, kind.enumClass.values.map((value) => value.valueNick)],
+                mode: mode.flagsClass.values.slice(0, 3).map((value) => value.valueNick),
+                base: [ratio.name, ratio.valueType === GObject.TYPE_DOUBLE, String(ratio.ownerType)],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            ratio: [-1, 2, 0.5],
+            offset: ["-5", "9", "3"],
+            kind: [2, ["unknown", "regular", "directory", "symbolic-link", "special", "shortcut", "mountable"]],
+            mode: ["flags-none", "default-flags", "is-service"],
+            base: ["ratio", true, "0"],
+        });
+    });
+
     it("returns null from nullable zero-terminated arrays like GJS", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -1083,6 +1129,36 @@ describe("generated bindings", () => {
         expect(page).toContain("### `readBytesAsync`");
         expect(page).not.toContain("### `readAsync`");
         expect(page).not.toContain("### `readAllAsync`");
+    });
+
+    it("types the result of a call from the class it is given, as a tag name types querySelector", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as Gtk from "@gtkx/gi/gtk";
+            type Row = typeof Gtk.ListBoxRow | typeof Gtk.FlowBoxChild;
+            export const read = async (clipboard: Gdk.Clipboard, label: Gtk.Label, stream: Gio.InputStream, row: Row) => {
+                const files = await clipboard.readValueAsync(Gdk.FileList, 0, null);
+                const uris = await Gdk.contentDeserializeAsync(stream, "text/uri-list", Gdk.FileList, 0, null);
+                const box = label.getAncestor(Gtk.Box);
+                const container = label.getAncestor(row);
+                const widget: Gtk.Widget | null = label.getAncestor(Gtk.Box.prototype.__type__);
+                const value: unknown = await clipboard.readValueAsync(Gdk.FileList.prototype.__type__, 0, null);
+                const created = GObject.Object.newv(Gtk.Label, []);
+                const mistyped = () => {
+                    // @ts-expect-error the ancestor of a widget is a widget
+                    label.getAncestor(Gdk.Display);
+                    // @ts-expect-error a bare GType gives the type GIR declares
+                    label.getAncestor(Gtk.Box.prototype.__type__) satisfies Gtk.Box | null;
+                    // @ts-expect-error a union of classes gives a union of their instances
+                    label.getAncestor(row) satisfies Gtk.ListBoxRow | null;
+                };
+                return [files.getFiles(), uris.getFiles(), box?.getSpacing(), container?.getIndex(), widget, value, created.getText(), mistyped];
+            };`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("types the handlers of Gio.File.copyAsync and moveAsync as the callbacks GIO invokes them as", async () => {
@@ -2218,6 +2294,154 @@ describe("generated bindings", () => {
         const page = result.outcome === "page" ? result.markdown : "";
         expect(page).toContain("### `setContext`");
         expect(page).not.toContain("### `setSync`");
+    });
+
+    it("omits the VTE text getters that return null whenever they are given an attributes array", async () => {
+        using directory = createProject();
+        const getter = (name: string, extra = "") => `
+            <method name="${name}" c:identifier="vte_terminal_${name}">
+              <return-value transfer-ownership="full" nullable="1"><type name="utf8" c:type="char*"/></return-value>
+              <parameters>
+                <instance-parameter name="terminal" transfer-ownership="none">
+                  <type name="Terminal" c:type="VteTerminal*"/>
+                </instance-parameter>
+                ${extra}
+                <parameter name="attributes" direction="out" caller-allocates="1" transfer-ownership="full"
+                  nullable="1" optional="1" allow-none="1">
+                  <array zero-terminated="0" name="GLib.Array" c:type="GArray*">
+                    <type name="CharAttributes"/>
+                  </array>
+                </parameter>
+              </parameters>
+            </method>`;
+        writeFileSync(
+            join(directory.path, "Vte-3.91.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Vte" version="3.91" shared-library="libvte-2.91-gtk4.so.0" c:identifier-prefixes="Vte"
+                 c:symbol-prefixes="vte">
+                 <record name="CharAttributes" c:type="VteCharAttributes">
+                   <field name="row" writable="1"><type name="glong" c:type="long"/></field>
+                   <field name="column" writable="1"><type name="glong" c:type="long"/></field>
+                 </record>
+                 <class name="Terminal" c:symbol-prefix="terminal" c:type="VteTerminal" parent="GObject.Object"
+                   glib:type-name="VteTerminal" glib:get-type="vte_terminal_get_type">
+                   ${getter("get_text")}
+                   ${getter("get_text_include_trailing_spaces")}
+                   ${getter(
+                       "get_text_range",
+                       `<parameter name="start_row" transfer-ownership="none"><type name="glong" c:type="long"/></parameter>
+                        <parameter name="end_row" transfer-ownership="none"><type name="glong" c:type="long"/></parameter>`,
+                   )}
+                   <method name="get_text_format" c:identifier="vte_terminal_get_text_format">
+                     <return-value transfer-ownership="full" nullable="1"><type name="utf8" c:type="char*"/></return-value>
+                     <parameters>
+                       <instance-parameter name="terminal" transfer-ownership="none">
+                         <type name="Terminal" c:type="VteTerminal*"/>
+                       </instance-parameter>
+                       <parameter name="format" transfer-ownership="none"><type name="gint" c:type="int"/></parameter>
+                     </parameters>
+                   </method>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Vte-3.91"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import { Terminal } from "@gtkx/gi/vte";
+            export const read = (terminal: Terminal): string | null => terminal.getTextFormat(1);
+            // @ts-expect-error VTE returns null when it is given an attributes array
+            void Terminal.prototype.getText;
+            // @ts-expect-error VTE returns null when it is given an attributes array
+            void Terminal.prototype.getTextIncludeTrailingSpaces;
+            // @ts-expect-error VTE returns null when it is given an attributes array
+            void Terminal.prototype.getTextRange;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("omits the free functions of values their wrapper frees", async () => {
+        using directory = createProject();
+        const repository = (namespace: string, attributes: string, body: string) =>
+            writeFileSync(
+                join(directory.path, `${namespace}.gir`),
+                `<?xml version="1.0"?>
+                 <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+                   xmlns:c="http://www.gtk.org/introspection/c/1.0">
+                   <include name="GObject" version="2.0"/>
+                   <namespace ${attributes}>${body}</namespace>
+                 </repository>`,
+            );
+        const free = (name: string, identifier: string, parameter: string, type: string, cType: string) => `
+            <function name="${name}" c:identifier="${identifier}">
+              <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              <parameters>
+                <parameter name="${parameter}" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></parameter>
+              </parameters>
+            </function>`;
+        const record = (name: string, cType: string, members = "") => `
+            <record name="${name}" c:type="${cType}">
+              <field name="size" writable="1"><type name="guint" c:type="guint"/></field>${members}
+            </record>`;
+        repository(
+            "GstCodecParsers-1.0",
+            `name="GstCodecParsers" version="1.0" shared-library="libgstcodecparsers-1.0.so.0"
+               c:identifier-prefixes="Gst" c:symbol-prefixes="gst"`,
+            `${record("VC1BitPlanes", "GstVC1BitPlanes")}
+             ${free("vc1_bitplanes_free", "gst_vc1_bitplanes_free", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}
+             ${free("vc1_bitplanes_free_1", "gst_vc1_bitplanes_free_1", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}`,
+        );
+        repository(
+            "GstMpegts-1.0",
+            `name="GstMpegts" version="1.0" shared-library="libgstmpegts-1.0.so.0" c:identifier-prefixes="GstMpegts"
+               c:symbol-prefixes="gst_mpegts"`,
+            `${record("AudioPreselectionDescriptor", "GstMpegtsAudioPreselectionDescriptor")}
+             ${record(
+                 "Descriptor",
+                 "GstMpegtsDescriptor",
+                 free(
+                     "parse_audio_preselection_free",
+                     "gst_mpegts_descriptor_parse_audio_preselection_free",
+                     "source",
+                     "AudioPreselectionDescriptor",
+                     "GstMpegtsAudioPreselectionDescriptor*",
+                 ),
+             )}`,
+        );
+        repository(
+            "ICal-3.0",
+            `name="ICal" version="3.0" shared-library="libical.so.3" c:identifier-prefixes="ical" c:symbol-prefixes="ical"`,
+            `${record("array", "icalarray")}
+             ${free("icalarray_free", "icalarray_free", "array", "array", "icalarray*")}
+             ${free("icaltimezone_array_free", "icaltimezone_array_free", "timezones", "array", "icalarray*")}`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GLib-2.0", "GstCodecParsers-1.0", "GstMpegts-1.0", "ICal-3.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+        });
+        const consumer = `import { Node, Queue } from "@gtkx/gi/glib";
+            import * as GstCodecParsers from "@gtkx/gi/gstcodecparsers";
+            import { AudioPreselectionDescriptor, Descriptor } from "@gtkx/gi/gstmpegts";
+            import * as ICal from "@gtkx/gi/ical";
+            export type Freed = [Node, Queue, GstCodecParsers.VC1BitPlanes, AudioPreselectionDescriptor, ICal.array];
+            // @ts-expect-error the wrapper frees the node tree
+            void Node.prototype.destroy;
+            // @ts-expect-error the wrapper frees the queue
+            void Queue.prototype.freeFull;
+            // @ts-expect-error the wrapper frees the bit planes
+            void GstCodecParsers.vc1BitplanesFree;
+            // @ts-expect-error the wrapper frees the bit planes
+            void GstCodecParsers.vc1BitplanesFree1;
+            // @ts-expect-error the wrapper frees the descriptor
+            void Descriptor.parseAudioPreselectionFree;
+            // @ts-expect-error the wrapper frees the array
+            void ICal.icalarrayFree;
+            // @ts-expect-error the wrapper frees the array
+            void ICal.icaltimezoneArrayFree;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("omits fieldless records and interface type structs no application can obtain, and calls taking them", async () => {

@@ -13,12 +13,15 @@ type GtypeSource = { typeName: string } | { library: string; typeFnName: string 
 const gtypeTsType = (context: ModuleContext): string =>
     context.namespace.name === "GObject" ? "Type" : PRIMITIVE_TS_TYPE.gtype;
 
-const gtypeParamTsType = (context: ModuleContext): string => {
+/** The type of a GType parameter: a GType, a typed enumeration, or a class whose instances are `instanceType`. */
+const gtypeParamTsType = (
+    context: ModuleContext,
+    instanceType = context.addRuntimeTypeImport("TypedClass"),
+): string => {
     context.addRuntimeTypeImport("AnyClass");
-    context.addRuntimeTypeImport("TypedClass");
     const typedEnum = context.addRuntimeTypeImport("TypedEnum");
 
-    return `${gtypeTsType(context)} | AnyClass<TypedClass> | ${typedEnum}`;
+    return `${gtypeTsType(context)} | AnyClass<${instanceType}> | ${typedEnum}`;
 };
 
 const gtypeMemberDeclaration = (context: ModuleContext): string => `declare __type__: ${gtypeTsType(context)};`;

@@ -20,6 +20,7 @@ import {
     READY_CALLBACK_DEPRECATION,
     renderPromisifiedDefinition,
     renderPromisifiedSignature,
+    resultClassTypeParameters,
 } from "./method.js";
 import {
     importRuntimeOverride,
@@ -277,7 +278,7 @@ const renderCallableMember = (
     const body = cIdentifier === "g_object_newv" ? `${NEWV_GUARD}\n${methodBody}` : methodBody;
 
     const prefix = options.isStatic ? "static " : "";
-    const header = `${prefix}${name}(${signature}): ${returnType}`;
+    const header = `${prefix}${name}${resultClassTypeParameters(context, callable)}(${signature}): ${returnType}`;
 
     return `${doc}${renderBlock(header, body)}`;
 };
@@ -397,7 +398,12 @@ const memberSignature = (
     const returnType =
         promisified?.returnType ?? options.returnTypeOverride ?? renderMethodReturnType(context, callable);
 
-    return { signature, returnType, callbackSignature: promisified?.callbackSignature };
+    return {
+        signature,
+        returnType,
+        generics: resultClassTypeParameters(context, callable, options.finishFn),
+        callbackSignature: promisified?.callbackSignature,
+    };
 };
 
 const memberSignatureText = (
@@ -411,7 +417,7 @@ const memberSignatureText = (
 
     return callbackSignature === undefined
         ? text
-        : `${text};\n${READY_CALLBACK_DEPRECATION}${name}(${callbackSignature}): void`;
+        : `${text};\n${READY_CALLBACK_DEPRECATION}${name}${generics}(${callbackSignature}): void`;
 };
 
 const renderInstanceMethodReturnType = (context: ModuleContext, callable: GirFunction, scope: InstanceScope): string =>
@@ -454,13 +460,13 @@ const renderPromisifiedCallable = (
         return undefined;
     }
 
-    const prefix = member.isStatic ? "static " : "";
+    const prefix = `${member.isStatic ? "static " : ""}${member.name}${resultClassTypeParameters(context, callable, finishFn)}`;
     const definition = renderPromisifiedDefinition(
         context,
         callable,
         { fn: finishFn, expression: finishCallExpression(callable, finishFn, member.ownerName) },
         nativeBindingName(cIdentifier),
-        (signature, returnType) => `${prefix}${member.name}(${signature}): ${returnType}`,
+        (signature, returnType) => `${prefix}(${signature}): ${returnType}`,
     );
 
     return `${memberDoc(context, callable, finishFn)}${definition}`;

@@ -29,9 +29,11 @@ import {
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
 import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
+import { resultClassParameter } from "../../gir/result-class-parameters.js";
 import type { TypeId } from "../../gir/type-id.js";
 import { callbackTypeOf, keptReadyCallback } from "./async.js";
 import { areClosuresInvoked } from "./closure-invocation.js";
+import { gtypeParamTsType } from "./gtype-binding.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
 import {
     isBytesType,
@@ -209,6 +211,10 @@ const parameterAnnotation = (
         return comparator;
     }
 
+    if (parameter === resultClassParameter(fn)) {
+        return RESULT_CLASS;
+    }
+
     const isNullable = parameter.nullable || isForcedNullable;
     const base =
         direction === "to-native"
@@ -334,6 +340,53 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
     return renderTsType(context, parameter.type, isNullableResult(context, parameter));
 };
 
+/** The type parameter that stands for the class or GType a result-class parameter is given. */
+const RESULT_CLASS = "C";
+
+const resultClassBound = (context: ModuleContext, fn: GirFunction): string => {
+    const outs = returnedOutParameters(context, fn);
+    const [out] = outs;
+
+    if (shouldTrimFinishBoolean(context, fn) && out !== undefined && outs.length === 1) {
+        return renderOutTsType(context, out.parameter, "from-native");
+    }
+
+    return renderReturnedTsType(context, fn.returnValue.type, {
+        isNullable: false,
+        transferOwnership: fn.returnValue.transferOwnership,
+        direction: "from-native",
+    });
+};
+
+/**
+ * The type parameters of a call whose result is an instance of the class its GType parameter names: the class or GType
+ * the call is given, whose instances extend the type GIR gives the result, which `finishFn` returns for an
+ * asynchronous call. Empty for any other call.
+ */
+const resultClassTypeParameters = (context: ModuleContext, fn: GirFunction, finishFn?: GirFunction): string => {
+    if (resultClassParameter(fn) === undefined) {
+        return "";
+    }
+
+    const bound = resultClassBound(context, finishFn ?? fn);
+    const instanceType = context.addRuntimeTypeImport("TypedClass");
+    const constraint = gtypeParamTsType(context, bound === "unknown" ? instanceType : `${bound} & ${instanceType}`);
+
+    return `<${RESULT_CLASS} extends ${constraint}>`;
+};
+
+/**
+ * The result of a result-class call: an instance of each class the call is given, so a union of classes gives a union
+ * of instances, and the type GIR gives the result for a bare GType.
+ */
+const resultClassType = (context: ModuleContext, boundFn: GirFunction): string => {
+    const bound = resultClassBound(context, boundFn);
+    const anyClass = context.addRuntimeTypeImport("AnyClass");
+    const instance = bound === "unknown" ? "infer I" : `infer I extends ${bound}`;
+
+    return `(${RESULT_CLASS} extends ${anyClass}<${instance}> ? I : ${bound})`;
+};
+
 const isNullableResult = (context: ModuleContext, value: { type?: TypeId | undefined; nullable: boolean }): boolean =>
     value.nullable && !isEmptyWhenNull(underlyingType(context.library, value.type));
 
@@ -367,7 +420,8 @@ const renderMethodReturnType = (
 ): string => {
     const { primaryTypeOverride, excludedParameters = new Set<GirParameter>(), direction = "from-native" } = options;
     const outs = returnedOutParameters(context, fn, excludedParameters);
-    const primary = primaryReturnType(context, fn, primaryTypeOverride, direction);
+    const override = resultClassParameter(fn) === undefined ? primaryTypeOverride : resultClassType(context, fn);
+    const primary = primaryReturnType(context, fn, override, direction);
 
     if (outs.length === 0) {
         return primary ?? "void";
@@ -427,11 +481,23 @@ const renderPromisifiedBody = (
     asyncFn: GirFunction,
     finishTarget: { fn: GirFunction; expression: string },
     bindingExpression: string,
+    returnType: string,
+): string => {
+    const call = promisifiedCall(context, asyncFn, finishTarget, bindingExpression);
+
+    return resultClassParameter(asyncFn) === undefined ? `return ${call};` : `return ${call} as ${returnType};`;
+};
+
+const promisifiedCall = (
+    context: ModuleContext,
+    asyncFn: GirFunction,
+    finishTarget: { fn: GirFunction; expression: string },
+    bindingExpression: string,
 ): string => {
     const cancellableIndex = findCancellableIndex(context, asyncFn.parameters);
 
     if (cancellableIndex < 0 || hasAdaptedCallback(context, asyncFn)) {
-        return renderAdaptedPromisifiedBody(context, asyncFn, finishTarget, bindingExpression);
+        return adaptedPromisifiedCall(context, asyncFn, finishTarget, bindingExpression);
     }
 
     context.addRuntimeImport("promisify");
@@ -455,7 +521,7 @@ const renderPromisifiedBody = (
     const cancellableExpression = renderCancellableExpression(asyncFn.parameters, cancellableIndex);
     const leadingArguments = leadingExpressions.length > 0 ? `, ${leadingExpressions.join(", ")}` : "";
 
-    return `return promisify(${bindingExpression}, ${finish}, ${cancellableExpression}${leadingArguments});`;
+    return `promisify(${bindingExpression}, ${finish}, ${cancellableExpression}${leadingArguments})`;
 };
 
 const hasAdaptedCallback = (context: ModuleContext, fn: GirFunction): boolean =>
@@ -515,7 +581,7 @@ const adaptedArguments = (context: ModuleContext, asyncFn: GirFunction, cancella
     return expressions;
 };
 
-const renderAdaptedPromisifiedBody = (
+const adaptedPromisifiedCall = (
     context: ModuleContext,
     asyncFn: GirFunction,
     finishTarget: { fn: GirFunction; expression: string },
@@ -528,7 +594,7 @@ const renderAdaptedPromisifiedBody = (
     const callArguments = adaptedArguments(context, asyncFn, cancellableIndex).join(", ");
     const adapter = `(__cancellable, __callback) => ${bindingExpression}(${callArguments})`;
 
-    return `return promisify(${adapter}, ${finish}, ${cancellableExpression});`;
+    return `promisify(${adapter}, ${finish}, ${cancellableExpression})`;
 };
 
 const finishCallExpression = (asyncFn: GirFunction, finishFn: GirFunction, ownerName: string): string => {
@@ -579,14 +645,16 @@ const renderPromisifiedSignature = (
         direction: "to-native",
     });
 
+    const result = resultClassParameter(asyncFn) === undefined ? undefined : resultClassType(context, finishFn);
+    const finishOuts = returnedOutParameters(context, finishFn);
     const finishReturn = shouldTrimFinishBoolean(context, finishFn)
         ? foldOutParamShape(
               undefined,
-              returnedOutParameters(context, finishFn).map(({ parameter }) =>
-                  renderOutTsType(context, parameter, "from-native"),
-              ),
+              result !== undefined && finishOuts.length === 1
+                  ? [result]
+                  : finishOuts.map(({ parameter }) => renderOutTsType(context, parameter, "from-native")),
           )
-        : renderMethodReturnType(context, finishFn);
+        : renderMethodReturnType(context, finishFn, result === undefined ? {} : { primaryTypeOverride: result });
 
     return {
         signature: withNullableReceiver(context, asyncFn, signature),
@@ -615,7 +683,7 @@ const renderPromisifiedDefinition = (
     header: (signature: string, returnType: string) => string,
 ): string => {
     const { signature, returnType } = renderPromisifiedSignature(context, asyncFn, finishTarget.fn);
-    const body = renderPromisifiedBody(context, asyncFn, finishTarget, bindingExpression);
+    const body = renderPromisifiedBody(context, asyncFn, finishTarget, bindingExpression, returnType);
     const ready = keptReadyCallback(context.library, asyncFn);
 
     if (ready === undefined) {
@@ -1134,6 +1202,7 @@ export {
     finishCallExpression,
     renderPromisifiedDefinition,
     renderPromisifiedSignature,
+    resultClassTypeParameters,
     shouldTrimFinishBoolean,
     renderMethodBody,
     renderReturnDescriptor,

@@ -63,7 +63,6 @@ export {
     setProperty,
     setPropertyByName,
 } from "./object.js";
-export { getParamSpecFlags, getParamSpecOwnerType, getParamSpecValueType } from "./param-spec.js";
 export {
     getObjectPropertyDefault,
     newParamSpecOverride,

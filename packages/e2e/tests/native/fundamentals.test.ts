@@ -25,6 +25,13 @@ test("fundamental sub objects construct through their static constructor", () =>
     expect(Regress.testFundamentalArgumentIn(other)).toBe(true);
 });
 
+test("a fundamental instance exposes the public fields of its struct read-only", () => {
+    const sub = Regress.TestFundamentalSubObject.new("payload");
+    const plain = Regress.TestFundamentalObjectNoGetSetFunc.new("hello");
+    expect([sub.data, sub.flags, plain.data]).toEqual(["payload", 0, "hello"]);
+    expect(sub.refcount).toBeGreaterThanOrEqual(1);
+});
+
 test("named fundamental copy slots return independently owned native instances", async () => {
     class CopyAccess extends Regress.TestFundamentalSubObject {
         static copy(value: Regress.TestFundamentalSubObject) {

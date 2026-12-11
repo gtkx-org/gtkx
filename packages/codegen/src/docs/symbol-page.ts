@@ -6,6 +6,7 @@ import type { GirClass } from "../gir/class.js";
 import { type EnumMember, enumMemberKey, type GirEnum } from "../gir/enum.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
+import type { GirField } from "../gir/field.js";
 import type { GirRecord } from "../gir/record.js";
 import type { ModuleContext } from "../writer/context.js";
 import type { JsDocSpec } from "../writer/doc.js";
@@ -34,6 +35,7 @@ import {
     renderMethodReturnType,
     renderMethodSignature,
     renderPromisifiedSignature,
+    resultClassTypeParameters,
 } from "../store/gi/method.js";
 import {
     isDescriptorFreeRead,
@@ -41,9 +43,10 @@ import {
     type ResolvedAccessor,
     resolvePropertyMetadata,
 } from "../store/gi/property-accessor.js";
+import { instanceFieldSlots } from "../store/gi/class.js";
 import { delegatedRecordConstructor } from "../store/gi/record-constructor.js";
 import { resolveRecordFieldEntry } from "../store/gi/record-field-accessor.js";
-import { computeRecordFieldSlots } from "../store/gi/record-layout.js";
+import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/record-layout.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
 import {
@@ -512,18 +515,30 @@ const staticSections = (options: StaticSectionsOptions): MemberSection[] => {
     ];
 };
 
-const classMemberSections = (entry: ClassPageSymbol, library: Library): MemberSection[] => [
-    ...staticSections({
-        entry,
-        context: docsSignatureContext(entry.namespace, library),
-        constructors: entry.klass.constructors,
-        functions: entry.klass.functions,
-        constructorsIntro: `Constructors are called on the class: \`${qualifiedName(entry)}.new(...)\`.`,
-    }),
-    propertiesSection(entry, library),
-    signalsSection(entry, library),
-    classMethodsSection(entry, library),
-];
+const classMemberSections = (entry: ClassPageSymbol, library: Library): MemberSection[] => {
+    const context = docsSignatureContext(entry.namespace, library);
+    const properties = propertiesSection(entry, library);
+    const methods = classMethodsSection(entry, library);
+    const claimedNames = new Set([...properties.members, ...methods.members].map((member) => member.name));
+
+    return [
+        ...staticSections({
+            entry,
+            context,
+            constructors: entry.klass.constructors,
+            functions: entry.klass.functions,
+            constructorsIntro: `Constructors are called on the class: \`${qualifiedName(entry)}.new(...)\`.`,
+        }),
+        properties,
+        fieldsSection(
+            context,
+            { slots: instanceFieldSlots(context, entry.klass), fields: entry.klass.fields },
+            claimedNames,
+        ),
+        signalsSection(entry, library),
+        methods,
+    ];
+};
 
 const classPage = (entry: ClassPageSymbol, options: SymbolPageOptions): string => {
     const { library } = options;
@@ -655,7 +670,14 @@ const recordMemberSections = (entry: RecordPageSymbol, library: Library): Member
             functions: entry.record.functions,
             constructorsIntro,
         }),
-        fieldsSection(entry.record, docsContext, claimedNames),
+        fieldsSection(
+            docsContext,
+            {
+                slots: computeRecordFieldSlots(docsContext, entry.record.fields, entry.record.isUnion).slots,
+                fields: entry.record.fields,
+            },
+            claimedNames,
+        ),
         {
             kind: "method",
             title: "## Methods",
@@ -678,12 +700,15 @@ const fieldMeta = (field: ResolvedRecordField): string =>
         " · ",
     );
 
-const fieldsSection = (record: GirRecord, context: ModuleContext, claimedNames: Set<string>): MemberSection => {
-    const { slots } = computeRecordFieldSlots(context, record.fields, record.isUnion);
+const fieldsSection = (
+    context: ModuleContext,
+    { slots, fields }: { slots: RecordFieldSlot[]; fields: GirField[] },
+    claimedNames: Set<string>,
+): MemberSection => {
     const entries: MetaDocEntry[] = [];
 
     for (const slot of slots) {
-        const field = resolveRecordFieldEntry(context, slot, claimedNames, record.fields);
+        const field = resolveRecordFieldEntry(context, slot, claimedNames, fields);
 
         if (field === undefined) {
             continue;
@@ -789,14 +814,17 @@ const functionSignature = (context: ModuleContext, name: string, fn: GirFunction
 
     if (finishFn !== undefined) {
         const promisified = renderPromisifiedSignature(context, fn, finishFn);
-        const promised = `function ${name}(${promisified.signature}): ${promisified.returnType}`;
+        const generic = `${name}${resultClassTypeParameters(context, fn, finishFn)}`;
+        const promised = `function ${generic}(${promisified.signature}): ${promisified.returnType}`;
 
         return promisified.callbackSignature === undefined
             ? promised
-            : `${promised}\n${READY_CALLBACK_DEPRECATION}function ${name}(${promisified.callbackSignature}): void`;
+            : `${promised}\n${READY_CALLBACK_DEPRECATION}function ${generic}(${promisified.callbackSignature}): void`;
     }
 
-    return `function ${name}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;
+    const generic = `${name}${resultClassTypeParameters(context, fn)}`;
+
+    return `function ${generic}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;
 };
 
 const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction }, library: Library): string => {

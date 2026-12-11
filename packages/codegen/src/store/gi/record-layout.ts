@@ -11,6 +11,7 @@ import {
 } from "../../gir/size.js";
 
 type ResolvedRecordValue = Extract<EntityType, { kind: "record" }>["value"];
+type ResolvedStructValue = Extract<EntityType, { kind: "record" | "class" }>["value"];
 
 type RecordFieldSlot = {
     field: GirField;
@@ -18,7 +19,7 @@ type RecordFieldSlot = {
 };
 
 const POINTER_LAYOUT: FieldLayout = { size: 8, align: 8 };
-const recordLayoutCache: WeakMap<ResolvedRecordValue, FieldLayout> = new WeakMap();
+const structLayoutCache: WeakMap<ResolvedStructValue, FieldLayout> = new WeakMap();
 
 const ALIGNMENT_OVERRIDES: Map<string, FieldLayout> = new Map([
     ["graphene_simd4f_t", { size: 16, align: 16 }],
@@ -134,15 +135,15 @@ const layoutOfType = (
         case "hashtable":
         case "callback":
         case "varargs":
-        case "class":
         case "interface": {
             return POINTER_LAYOUT;
         }
         case "enum": {
             return pointerOr(occurrenceCType, () => layoutOfPrimitive("int32"));
         }
+        case "class":
         case "record": {
-            return pointerOr(occurrenceCType, () => layoutOfRecord(context, type, visited));
+            return pointerOr(occurrenceCType, () => layoutOfStruct(context, type, visited));
         }
         case "alias": {
             return pointerOr(occurrenceCType, () => resolveAliasLayout(context, type, visited));
@@ -164,17 +165,17 @@ const arrayLayout = (
     return { size: elementLayout.size * ref.fixedSize, align: elementLayout.align };
 };
 
-const declaredLayout = (record: ResolvedRecordValue): FieldLayout | undefined => {
-    if (record.cType?.endsWith("*") === true) {
+const declaredLayout = (struct: ResolvedStructValue): FieldLayout | undefined => {
+    if (struct.cType?.endsWith("*") === true) {
         return POINTER_LAYOUT;
     }
 
-    return record.cType === undefined ? undefined : ALIGNMENT_OVERRIDES.get(record.cType);
+    return struct.cType === undefined ? undefined : ALIGNMENT_OVERRIDES.get(struct.cType);
 };
 
-const layoutOfRecord = (
+const layoutOfStruct = (
     context: ModuleContext,
-    resolved: Extract<EntityType, { kind: "record" }>,
+    resolved: Extract<EntityType, { kind: "record" | "class" }>,
     visited: Set<string>,
 ): FieldLayout => {
     const declared = declaredLayout(resolved.value);
@@ -189,7 +190,7 @@ const layoutOfRecord = (
         return POINTER_LAYOUT;
     }
 
-    const cached = recordLayoutCache.get(resolved.value);
+    const cached = structLayoutCache.get(resolved.value);
 
     if (cached !== undefined) {
         return cached;
@@ -206,10 +207,10 @@ const layoutOfRecord = (
         return POINTER_LAYOUT;
     }
 
-    const { size } = computeFieldSlots(inputs, resolved.value.isUnion);
+    const { size } = computeFieldSlots(inputs, resolved.kind === "record" && resolved.value.isUnion);
     const align = Math.max(1, ...inputs.map((input) => input.layout.align));
     const layout: FieldLayout = { size, align };
-    recordLayoutCache.set(resolved.value, layout);
+    structLayoutCache.set(resolved.value, layout);
 
     return layout;
 };

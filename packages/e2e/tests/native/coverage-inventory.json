@@ -253,8 +253,8 @@
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 602,
-            "executed": 600,
+            "generated": 606,
+            "executed": 604,
             "unavailable": [
                 {
                     "reason": "Private owned pointer; overwriting it would corrupt the boxed destructor's ownership.",
