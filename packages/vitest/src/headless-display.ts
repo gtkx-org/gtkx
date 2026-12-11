@@ -97,6 +97,7 @@ const STATIC_HEADLESS_ENV = {
     GTK_A11Y: "test",
     LIBGL_ALWAYS_SOFTWARE: "1",
     GST_GL_WINDOW: "none",
+    GST_PLUGIN_FEATURE_RANK: "fakeaudiosink:MAX,fakevideosink:MAX,gtkwaylandsink:NONE,waylandsink:NONE",
     GSETTINGS_BACKEND: "memory",
     ALSOFT_DRIVERS: "null",
     ALSOFT_LOGLEVEL: "0",
@@ -112,13 +113,17 @@ const resolveHeadlessOptions = (provided: Partial<HeadlessOptions>): HeadlessOpt
     return { size };
 };
 
-const applyEnv = (snapshot: EnvSnapshot, values: Record<string, string>): void => {
+const applyEnv = (snapshot: EnvSnapshot, values: Record<string, string | undefined>): void => {
     for (const [name, value] of Object.entries(values)) {
         if (!Object.hasOwn(snapshot, name)) {
             snapshot[name] = process.env[name];
         }
 
-        process.env[name] = value;
+        if (value === undefined) {
+            Reflect.deleteProperty(process.env, name);
+        } else {
+            process.env[name] = value;
+        }
     }
 };
 
@@ -504,7 +509,7 @@ const startHeadlessDisplay = async (options: HeadlessOptions): Promise<() => voi
 
     try {
         applyEnv(env, STATIC_HEADLESS_ENV);
-        applyEnv(env, { XDG_RUNTIME_DIR: runtimeDir });
+        applyEnv(env, { XDG_RUNTIME_DIR: runtimeDir, DISPLAY: undefined });
         const busSocketPath = join(runtimeDir, "bus");
         const busChild = startBus(executables.bus, runtimeDir, busSocketPath);
         recordChild(busChild);
