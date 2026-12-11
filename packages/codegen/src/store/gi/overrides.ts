@@ -83,6 +83,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "editable", exports: [], needsBootstrap: true },
         { module: "list-anchor", exports: [], needsBootstrap: true },
         { module: "notebook", exports: [], needsBootstrap: true },
+        { module: "recent-manager", exports: ["type RecentDataObj"], needsBootstrap: true },
         { module: "widget-class", exports: ["WidgetClass"], needsBootstrap: true },
         { module: "text-view", exports: "*", needsBootstrap: true },
         { module: "window", exports: [], needsBootstrap: true },
