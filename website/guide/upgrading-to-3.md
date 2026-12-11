@@ -1,19 +1,50 @@
 ---
 title: "Upgrading to 3.0"
-description: "Prepare a GTKX 2.x application for GTKX 3.0 by moving off the APIs it will remove."
+description: "Prepare a GTKX 2.x application for GTKX 3.0 by adopting its future flags and moving off the APIs it will remove."
 ---
 
 # Upgrading to 3.0
 
-GTKX 3.0 will remove the APIs that 2.x releases deprecate. Each has a replacement that works on 2.x, so you can move to it before you upgrade. [Releases](/releases) gives the schedule.
+GTKX 3.0 will make the behavior behind each `future` flag the default and remove the APIs that 2.x releases deprecate. You can adopt every change on 2.x, one at a time, before you upgrade. [Releases](/releases) gives the schedule.
 
 ## Prepare on 2.x
 
+### Turn on the future flags
+
+Set one flag in `gtkx.config.ts`, run `tsc --noEmit` and your tests, and fix what changes before you enable the next.
+
+```ts
+export default defineConfig({
+    applicationId: "com.example.Tasks",
+    future: { v3ControlledRestore: true },
+});
+```
+
+[`FutureOptions`](/reference/@gtkx/config/index/type-aliases/FutureOptions) describes each flag in full:
+
+| Flag                          | With the flag on                                                                                                                                                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v3ControlledRestore`         | A prop that holds state the user edits returns to its rendered value after each change unless a handler renders the new one, and leaving it out leaves the value to the widget. [Controlled Props](/guide/controlled-props) covers it. |
+| `v3SettingWriteErrors`        | The setter `useSetting` returns throws when GSettings refuses the write.                                                                                                                                                               |
+| `v3ToastShowErrors`           | `show` from `useToast` throws while no `ToastOverlay` is mounted.                                                                                                                                                                      |
+| `v3StyleManagerElementErrors` | An `AdwStyleManager` element that GTKX would construct throws. Pass the element to the `styleManager` prop of `AdwApplication`.                                                                                                        |
+| `v3CollectWrappers`           | The garbage collector frees the JavaScript object of a GObject that native code still holds, once JavaScript no longer references it and it carries no state. A `WeakMap` or `WeakRef` that held it no longer finds it.                |
+| `v3UntouchedEnvironment`      | A production build no longer prepends its directory to `GSETTINGS_SCHEMA_DIR` and `XDG_DATA_DIRS`. Code that creates `Gio.Settings` itself passes `settingsSchema: lookupSettingsSchema(schema)`.                                      |
+| `v3SignalHandlerArguments`    | A signal handler receives an array without the separate argument that holds its length, and what a `GObject.Value` argument holds instead of the value object.                                                                         |
+| `v3InterfaceMethodPrecedence` | A method of an interface that a class implements replaces the inherited method of the same name.                                                                                                                                       |
+| `v3NullArrayReturns`          | A nullable `GPtrArray`, `GArray` or `GByteArray` result is `null` when C gives NULL, instead of an empty array.                                                                                                                        |
+
+The last three flags change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
+
+### Replace deprecated APIs
+
 Your editor strikes through a deprecated name and shows its replacement, and `tsc` accepts the name until 3.0.
 
-### Renamed symbols
-
-| Deprecated name    | Use instead                                                                            | Package       | Deprecated in |
-| ------------------ | -------------------------------------------------------------------------------------- | ------------- | ------------- |
-| `SettingsSchemaOf` | [`TypedSettingsSchema`](/reference/@gtkx/react/index/type-aliases/TypedSettingsSchema) | `@gtkx/react` | 2.5.0         |
-| `indentOf`         | `getIndent`                                                                            | `@gtkx/utils` | 2.5.0         |
+| Deprecated                                                                 | Use instead                                                                                           | Package            | Since |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------ | ----- |
+| `overlayRef` on `ToastProvider`                                            | Render `ToastOverlay` in place of `AdwToastOverlay` and pass no ref                                   | `@gtkx/components` | 2.1   |
+| The size estimate props `estimatedItemHeight` and `estimatedItemWidth`     | Remove them; a cell that needs a minimum size renders a widget with `heightRequest` or `widthRequest` | `@gtkx/components` | 2.2   |
+| `ELEMENTS` from `@gtkx/react/config`                                       | Export element behaviors from the module that `elements.behaviors` names in `gtkx.config.ts`          | `@gtkx/react`      | 2.2   |
+| The ready callback of a promisified function, such as `Gio.File.copyAsync` | Leave out the callback and await the returned promise                                                 | `@gtkx/gi`         | 2.3   |
+| `SettingsSchemaOf`                                                         | [`TypedSettingsSchema`](/reference/@gtkx/react/index/type-aliases/TypedSettingsSchema)                | `@gtkx/react`      | 2.5   |
+| `indentOf`                                                                 | `getIndent`                                                                                           | `@gtkx/utils`      | 2.5   |

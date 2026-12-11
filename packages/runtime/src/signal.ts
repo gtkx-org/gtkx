@@ -81,7 +81,7 @@ type TypedSignalHandler<T, K extends string> = K extends UndeclaredName
     ? SignalHandler
     : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
 /**
- * @deprecated Since 2.5.0: use {@link TypedSignalHandler}. It will be removed in 3.0.
+ * @deprecated Since 2.5. Use {@link TypedSignalHandler}. It will be removed in 3.0.
  */
 type SignalHandlerFor<T, K extends string> = TypedSignalHandler<T, K>;
 /** Canonical names of the signals that registering `T`'s class or one of its registered ancestors declared. */

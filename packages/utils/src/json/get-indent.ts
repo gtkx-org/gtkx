@@ -6,7 +6,7 @@ const getIndent = (text: string, fallback: string): string =>
     /^(?<indent>[ \t]+)"/m.exec(text)?.groups?.indent ?? fallback;
 
 /**
- * @deprecated Since 2.5.0: use {@link getIndent}. It will be removed in 3.0.
+ * @deprecated Since 2.5. Use {@link getIndent}. It will be removed in 3.0.
  */
 const indentOf: typeof getIndent = getIndent;
 
