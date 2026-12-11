@@ -127,7 +127,14 @@ const renderOffscreen = (width: number, height: number) => {
 
 `gl.getBufferSubData` copies a buffer's contents into a typed array on desktop OpenGL and on OpenGL ES, the API a `GtkGLArea` uses by default, so results a shader writes to a buffer, such as a compute shader's storage buffer, can come back to JavaScript.
 
-Calls that read pixels into a typed array or upload them from one, such as `gl.readPixels` and `gl.texSubImage2D`, throw a `RangeError` while a buffer is bound to `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER` respectively, and `gl.getQueryObjectuiv` and the other query result readers throw one while a buffer is bound to `QUERY_BUFFER`.
+While a buffer is bound to `PIXEL_PACK_BUFFER` or `PIXEL_UNPACK_BUFFER`, pixel reads and uploads such as `gl.readPixels` and `gl.texSubImage2D` take a byte offset into that buffer in place of a typed array, as in WebGL 2, and `null` stands for offset 0. They throw a `RangeError` for a typed array while such a buffer is bound, and for an offset while none is bound or when the transfer runs past the buffer's end. Several frames can then be read into one staging buffer without a copy after each read:
+
+```ts
+gl.bindBuffer(gl.PIXEL_PACK_BUFFER, staging);
+gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, frame * frameBytes);
+```
+
+`gl.getQueryObjectuiv` and the other query result readers throw a `RangeError` while a buffer is bound to `QUERY_BUFFER`.
 
 To find out why a call failed, enable `DEBUG_OUTPUT` and read the messages the driver logged with `gl.getDebugMessageLog()`, which empties the log and returns each message with its source, type, identifier and severity:
 

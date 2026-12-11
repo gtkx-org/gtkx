@@ -1,6 +1,6 @@
 import type { GlCommand, GlParam } from "./model.js";
 import { tScalar } from "../analysis/descriptor.js";
-import { type CommandChecks, type GlCheckPolicy, planChecks } from "./checks.js";
+import { type CommandChecks, type GlCheckPolicy, type GlPixelTransfer, planChecks } from "./checks.js";
 
 type GlScalar = {
     descriptor: string;
@@ -27,7 +27,7 @@ type ParamPlan =
     | { kind: "ref-array-out"; scalar: GlScalar; lenParamName: string }
     | { kind: "ref-fixed-out"; scalar: GlScalar; length: number }
     | { kind: "string-out"; lenParamName: string }
-    | { kind: "buffer"; isNullable: boolean }
+    | { kind: "buffer"; isNullable: boolean; transfer: GlPixelTransfer | undefined }
     | { kind: "byte-offset" }
     | { kind: "byte-offset-array" };
 
@@ -240,9 +240,10 @@ const planVoidParam = (command: GlCommand, param: GlParam, parsed: ParsedCType, 
         return { plan: { kind: "sync" } };
     }
 
-    const isNullable = policy.nullableDataCommands.has(command.name) || policy.pixelTransferParams.has(key);
+    const transfer = policy.pixelTransferParams.get(key);
+    const isNullable = policy.nullableDataCommands.has(command.name) || transfer !== undefined;
 
-    return { plan: { kind: "buffer", isNullable } };
+    return { plan: { kind: "buffer", isNullable, transfer } };
 };
 
 const planBooleanParam = (parsed: ParsedCType): ParamOutcome => {

@@ -25,7 +25,9 @@ import {
     PACK_SKIP_ROWS,
     PATCH_DEFAULT_INNER_LEVEL,
     PATCH_DEFAULT_OUTER_LEVEL,
+    PIXEL_PACK_BUFFER,
     PIXEL_PACK_BUFFER_BINDING,
+    PIXEL_UNPACK_BUFFER,
     PIXEL_UNPACK_BUFFER_BINDING,
     POINT_FADE_THRESHOLD_SIZE,
     POINT_SPRITE_COORD_ORIGIN,
@@ -88,7 +90,7 @@ import {
     UNSIGNED_SHORT_5_6_5,
     UNSIGNED_SHORT_5_6_5_REV,
 } from "./generated/enums.js";
-import { elementCount, isSharedView, readInteger, versionString, viewMemory } from "./state.js";
+import { elementCount, isSharedView, readInteger, readSize, versionString, viewMemory } from "./state.js";
 
 type PixelStore = {
     alignment: number;
@@ -106,6 +108,16 @@ type ImageSize = {
 };
 
 type ContextApi = "gl" | "gles2" | "gles3";
+
+type PixelData = ArrayBufferView | number | null;
+
+type PixelBuffer = {
+    target: number;
+    binding: number;
+    name: string;
+    viewRefusal: string;
+    offsetRefusal: string;
+};
 
 const LUMINANCE = 0x19_09;
 const LUMINANCE_ALPHA = 0x19_0a;
@@ -284,31 +296,58 @@ const packStore = (api: ContextApi): PixelStore => {
     };
 };
 
-const PACK_REFUSAL = "Reads into a typed array need no buffer bound to PIXEL_PACK_BUFFER";
-const UNPACK_REFUSAL = "Uploads from a typed array need no buffer bound to PIXEL_UNPACK_BUFFER";
+const PACK_BUFFER: PixelBuffer = {
+    target: PIXEL_PACK_BUFFER,
+    binding: PIXEL_PACK_BUFFER_BINDING,
+    name: "PIXEL_PACK_BUFFER",
+    viewRefusal: "Reads into a typed array need no buffer bound to PIXEL_PACK_BUFFER",
+    offsetRefusal: "Reads at an offset need a buffer bound to PIXEL_PACK_BUFFER",
+};
 
-const isPixelBufferBound = (
-    api: ContextApi,
-    binding: number,
-    view: ArrayBufferView | null,
-    refusal: string,
-): boolean => {
-    if (api === "gles2" || readInteger(binding) === 0) {
-        return false;
+const UNPACK_BUFFER: PixelBuffer = {
+    target: PIXEL_UNPACK_BUFFER,
+    binding: PIXEL_UNPACK_BUFFER_BINDING,
+    name: "PIXEL_UNPACK_BUFFER",
+    viewRefusal: "Uploads from a typed array need no buffer bound to PIXEL_UNPACK_BUFFER",
+    offsetRefusal: "Uploads from an offset need a buffer bound to PIXEL_UNPACK_BUFFER",
+};
+
+const transferBytes = (api: ContextApi, buffer: PixelBuffer, pixels: PixelData, bytes: () => number): number => {
+    if (typeof pixels === "number" && !(Number.isSafeInteger(pixels) && pixels >= 0)) {
+        throw new RangeError(`Offsets into ${buffer.name} must be non-negative safe integers`);
     }
 
-    if (view !== null) {
-        throw new RangeError(refusal);
+    const bound = api === "gles2" ? 0 : readInteger(buffer.binding);
+
+    if (typeof pixels !== "number") {
+        if (bound !== 0 && pixels !== null) {
+            throw new RangeError(buffer.viewRefusal);
+        }
+
+        return bound === 0 ? bytes() : 0;
     }
 
-    return true;
+    if (bound === 0) {
+        throw new RangeError(buffer.offsetRefusal);
+    }
+
+    const size = readSize(buffer.target, bound);
+    const end = pixels + bytes();
+
+    if (!(size >= end)) {
+        throw new RangeError(
+            `The buffer bound to ${buffer.name} holds ${String(size)} bytes, but the call accesses ${String(end)}`,
+        );
+    }
+
+    return 0;
 };
 
 const ownElements = <E, V extends ArrayLike<E>>(values: E[] | V): E[] | V =>
     isTypedArray(values) && !isSharedView(values) ? values : Array.from<E>(values);
 
-const requireBytes = (name: string, view: ArrayBufferView | null, required: number): void => {
-    const available = view === null ? 0 : viewMemory(view).byteLength;
+const requireBytes = (name: string, view: ArrayBufferView | number | null, required: number): void => {
+    const available = view === null || typeof view === "number" ? 0 : viewMemory(view).byteLength;
 
     if (!(available >= required)) {
         throw new RangeError(`\`${name}\` holds ${String(available)} bytes, but the call accesses ${String(required)}`);
@@ -347,7 +386,7 @@ const requireStringLengths = (
 };
 
 const unpackedImageBytes = (
-    view: ArrayBufferView | null,
+    pixels: PixelData,
     dimensions: number,
     format: number,
     type: number,
@@ -358,45 +397,35 @@ const unpackedImageBytes = (
     const api = contextApi();
     const size = { width, height, depth };
 
-    if (isPixelBufferBound(api, PIXEL_UNPACK_BUFFER_BINDING, view, UNPACK_REFUSAL) || isEmpty(size)) {
-        return 0;
-    }
-
-    return imageBytes(unpackStore(api, dimensions), pixelBytes(format, type), size);
+    return transferBytes(api, UNPACK_BUFFER, pixels, () =>
+        isEmpty(size) ? 0 : imageBytes(unpackStore(api, dimensions), pixelBytes(format, type), size),
+    );
 };
 
-const packedImageBytes = (
-    view: ArrayBufferView | null,
-    format: number,
-    type: number,
-    width: number,
-    height: number,
-): number => {
+const packedImageBytes = (pixels: PixelData, format: number, type: number, width: number, height: number): number => {
     const api = contextApi();
     const size = { width, height, depth: 1 };
 
-    if (isPixelBufferBound(api, PIXEL_PACK_BUFFER_BINDING, view, PACK_REFUSAL) || isEmpty(size)) {
-        return 0;
-    }
-
-    return imageBytes(packStore(api), pixelBytes(format, type), size);
+    return transferBytes(api, PACK_BUFFER, pixels, () =>
+        isEmpty(size) ? 0 : imageBytes(packStore(api), pixelBytes(format, type), size),
+    );
 };
 
-const packedBytes = (view: ArrayBufferView | null, count: number): number =>
-    isPixelBufferBound(contextApi(), PIXEL_PACK_BUFFER_BINDING, view, PACK_REFUSAL) ? 0 : count;
+const packedBytes = (data: PixelData, count: number): number =>
+    transferBytes(contextApi(), PACK_BUFFER, data, () => count);
 
-const compressedBytes = (view: ArrayBufferView | null, imageSize: number): number => {
+const compressedBytes = (data: PixelData, imageSize: number): number => {
     const api = contextApi();
 
-    if (isPixelBufferBound(api, PIXEL_UNPACK_BUFFER_BINDING, view, UNPACK_REFUSAL)) {
-        return 0;
-    }
+    return transferBytes(api, UNPACK_BUFFER, data, () => {
+        if (api === "gl" && COMPRESSED_BLOCK_STORE.some((pname) => readInteger(pname) !== 0)) {
+            throw new RangeError(
+                "Compressed uploads from client memory or an offset need the UNPACK_COMPRESSED_BLOCK_* state at 0",
+            );
+        }
 
-    if (api === "gl" && COMPRESSED_BLOCK_STORE.some((pname) => readInteger(pname) !== 0)) {
-        throw new RangeError("Compressed uploads from client memory need the UNPACK_COMPRESSED_BLOCK_* state at 0");
-    }
-
-    return imageSize;
+        return imageSize;
+    });
 };
 
 const textureParameterValues = (pname: number): number => TEXTURE_PARAMETER_VALUES.get(pname) ?? 4;

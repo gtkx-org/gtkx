@@ -1,8 +1,8 @@
 import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GlDocContext } from "./doc-context.js";
-import type { CommandPlan, GlScalar, ReturnPlan } from "./plan.js";
+import type { CommandPlan, GlScalar, ParamPlan, ReturnPlan } from "./plan.js";
 import type { GlSymbolProvenance } from "./select.js";
-import { tBind, tFn, tRef, tString, tUint8, tVoid } from "../analysis/descriptor.js";
+import { tBind, tFn, tRef, tString, tUint8, tUint64, tVoid } from "../analysis/descriptor.js";
 import {
     type InArg,
     type OutArg,
@@ -17,7 +17,7 @@ import { commandExportName } from "./notes.js";
 
 type RenderedCommand = {
     exportName: string;
-    binding?: string;
+    bindings: string[];
     declaration: string;
     helpers: string[];
 };
@@ -160,6 +160,9 @@ const renderCall = (call: string, returned: EmittedReturn, outs: OutArg[], after
     ];
 };
 
+const isTransferPlan = (paramPlan: ParamPlan | undefined): boolean =>
+    paramPlan?.kind === "buffer" && paramPlan.transfer !== undefined;
+
 const renderCommand = (
     plan: CommandPlan & { isOk: true },
     provenance: GlSymbolProvenance,
@@ -178,6 +181,13 @@ const renderCommand = (
     const seeds = outs.map((out) => out.seed);
     const isInline = plan.params.some((paramPlan) => paramPlan.kind === "string-out");
     const bindingName = isInline ? "__binding" : toCamelIdentifier(command.name);
+    const transferArg = args.find((arg, index): arg is InArg => !arg.isOut && isTransferPlan(plan.params[index]));
+    const offsetName = `${bindingName}AtOffset`;
+    const offsetDescriptors = args.map((arg) => (arg === transferArg ? tUint64 : arg.descriptor));
+    const callee =
+        transferArg === undefined
+            ? bindingName
+            : `(typeof ${transferArg.name} === "number" ? ${offsetName} : ${bindingName})`;
 
     const body = indentBody([
         ...plan.checks.before,
@@ -187,14 +197,17 @@ const renderCommand = (
                   `const ${bindingName} = ${glBind(command.name, renderDescriptorList(descriptors), returned.descriptor)};`,
               ]
             : []),
-        ...renderCall(`${bindingName}(${argNames})`, returned, outs, plan.checks.after),
+        ...renderCall(`${callee}(${argNames})`, returned, outs, plan.checks.after),
     ]);
 
     return {
         exportName,
-        ...(!isInline && {
-            binding: `const ${bindingName} = ${glFn(command.name, descriptors, returned.descriptor)};`,
-        }),
+        bindings: [
+            ...(isInline ? [] : [`const ${bindingName} = ${glFn(command.name, descriptors, returned.descriptor)};`]),
+            ...(transferArg === undefined
+                ? []
+                : [`const ${offsetName} = ${glFn(command.name, offsetDescriptors, returned.descriptor)};`]),
+        ],
         declaration: `${jsDoc}\nexport function ${exportName}(${signature}): ${tsReturn} {\n${body}\n}`,
         helpers: plan.checks.helpers,
     };
@@ -313,7 +326,7 @@ const deriveGenSingular = (
 
     return {
         exportName,
-        binding: `const ${bindingName} = ${glFn(plan.command.name, descriptors, tVoid)};`,
+        bindings: [`const ${bindingName} = ${glFn(plan.command.name, descriptors, tVoid)};`],
         declaration: `${jsDoc}\nexport function ${exportName}(${signature}): ${outScalar.tsAlias} {\n${body}\n}`,
         helpers: plan.checks.helpers,
     };
@@ -384,6 +397,7 @@ const deriveDeleteSingular = (
 
     return {
         exportName,
+        bindings: [],
         declaration:
             `${jsDoc}\nexport function ${exportName}(name: ${scalarAlias}): void {\n` +
             `    ${commandExportName(plan.command.name)}(1, [name]);\n}`,

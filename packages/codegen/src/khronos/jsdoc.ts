@@ -3,6 +3,7 @@ import type { InArg, OutArg } from "./args.js";
 import type { GlDocContext } from "./doc-context.js";
 import type { GlCommand, GlGlx, GlParam } from "./model.js";
 import type { CommandPlan, ParamPlan, ReturnPlan } from "./plan.js";
+import { TRANSFER_BINDINGS } from "./checks.js";
 import type { GlSymbolProvenance } from "./select.js";
 import { returnPlanTsType, scalarAliasOrGroup } from "./args.js";
 import {
@@ -138,6 +139,13 @@ const paramPairFor = (plan: OkPlan, argName: string): ParamPair | undefined => {
     return { param, paramPlan };
 };
 
+const transferDescription = (paramPlan: ParamPlan): string[] =>
+    paramPlan.kind === "buffer" && paramPlan.transfer !== undefined
+        ? [
+              `While a buffer is bound to ${backtick(TRANSFER_BINDINGS[paramPlan.transfer])}, takes a byte offset into it, or \`null\` for offset 0.`,
+          ]
+        : [];
+
 const inParamDocLine = (plan: OkPlan, arg: InArg, docs: GlDocContext): string => {
     const pair = paramPairFor(plan, arg.name);
 
@@ -145,7 +153,9 @@ const inParamDocLine = (plan: OkPlan, arg: InArg, docs: GlDocContext): string =>
         return ` * @param ${arg.name}`;
     }
 
-    const descriptions = kindDescriptions(pair.param.kinds, docs.kinds);
+    const descriptions = [kindDescriptions(pair.param.kinds, docs.kinds), ...transferDescription(pair.paramPlan)]
+        .filter((description) => description.length > 0)
+        .join(" ");
     const sentence = descriptions.length === 0 ? "" : `. ${descriptions}`;
     const notes = metadataNotes(paramShape(pair.param, pair.paramPlan, arg.tsType));
 

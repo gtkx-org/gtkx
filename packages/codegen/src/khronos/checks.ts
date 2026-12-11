@@ -173,7 +173,10 @@ const bufferChecks = (context: CheckContext, param: GlParam): ParamChecks | unde
             `When \`${name}\` is shorter than the data the call transfers${length.limit}.`,
             ...(transfer === undefined
                 ? []
-                : [`When \`${name}\` is a typed array while a buffer is bound to \`${TRANSFER_BINDINGS[transfer]}\`.`]),
+                : [
+                      `When \`${name}\` is a typed array while a buffer is bound to \`${TRANSFER_BINDINGS[transfer]}\`.`,
+                      `When \`${name}\` is an offset and it is negative or not a safe integer, no buffer is bound to \`${TRANSFER_BINDINGS[transfer]}\`, or the transfer runs past the end of that buffer.`,
+                  ]),
         ],
     };
 };
@@ -359,4 +362,11 @@ const planChecks = (command: GlCommand, params: ParamPlan[], policy: GlCheckPoli
     };
 };
 
-export { planChecks, type CommandChecks, type GlCheckPolicy, type GlPixelTransfer, type GlTrackedCommand };
+export {
+    planChecks,
+    TRANSFER_BINDINGS,
+    type CommandChecks,
+    type GlCheckPolicy,
+    type GlPixelTransfer,
+    type GlTrackedCommand,
+};
