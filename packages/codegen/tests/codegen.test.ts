@@ -4121,6 +4121,104 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("leaves the fields of reference-counted records, and the counts of arrays a record points to, out of setters and constructor props", async () => {
+        using directory = createProject();
+        const field = (name: string, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+        const selfParameter = (record: string) =>
+            `<parameters><instance-parameter name="self" transfer-ownership="none"><type name="${record}" c:type="Shares${record}*"/></instance-parameter></parameters>`;
+        writeFileSync(
+            join(directory.path, "Shares-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Shares" version="1.0" shared-library="libshares.so.1" c:identifier-prefixes="Shares"
+                 c:symbol-prefixes="shares">
+                 <record name="Node" c:type="SharesNode" glib:type-name="SharesNode"
+                   glib:get-type="shares_node_get_type" c:symbol-prefix="node">
+                   ${field("ref_count", "gint", "gint")}
+                   ${field("size", "gint", "gint")}
+                   <constructor name="new" c:identifier="shares_node_new">
+                     <return-value transfer-ownership="full"><type name="Node" c:type="SharesNode*"/></return-value>
+                   </constructor>
+                   <method name="ref" c:identifier="shares_node_ref">
+                     <return-value transfer-ownership="full"><type name="Node" c:type="SharesNode*"/></return-value>
+                     ${selfParameter("Node")}
+                   </method>
+                   <method name="unref" c:identifier="shares_node_unref">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     ${selfParameter("Node")}
+                   </method>
+                 </record>
+                 <record name="Run" c:type="SharesRun" glib:type-name="SharesRun"
+                   glib:get-type="shares_run_get_type" c:symbol-prefix="run">
+                   ${field("width", "gint", "gint")}
+                   ${field("n_items", "guint", "guint")}
+                   <field name="items" writable="1"><array length="1" zero-terminated="0" c:type="gint*"><type name="gint" c:type="gint"/></array></field>
+                   <constructor name="new" c:identifier="shares_run_new">
+                     <return-value transfer-ownership="full"><type name="Run" c:type="SharesRun*"/></return-value>
+                   </constructor>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Shares-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import { Node, type NodeConstructorProps, Run } from "@gtkx/gi/shares";
+                export const noNodeProps: Required<NodeConstructorProps> = {};
+                export const build = (node: Node, run: Run): unknown[] => {
+                    run.width = 1;
+                    // @ts-expect-error the count of a reference-counted record is read-only
+                    node.refCount = 1;
+                    // @ts-expect-error every field of a reference-counted record is read-only
+                    node.size = 1;
+                    // @ts-expect-error the count of an array the record points to is read-only
+                    run.nItems = 1;
+                    return [
+                        new Run({ width: 1 }),
+                        // @ts-expect-error the count of an array the record points to takes no value at construction
+                        new Run({ nItems: 1 }),
+                        node.refCount,
+                        node.size,
+                        run.nItems,
+                    ];
+                };`,
+            ),
+        ).toEqual([]);
+    });
+
+    it("keeps the fields of reference-counted records that their library leaves to the caller writable", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstVideo-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import type { Buffer, BufferConstructorProps, Event } from "@gtkx/gi/gst";
+                import type { VideoCodecFrame } from "@gtkx/gi/gstvideo";
+                export const props: (keyof BufferConstructorProps)[] = ["pts", "dts", "duration", "offset", "offsetEnd"];
+                export const write = (buffer: Buffer, frame: VideoCodecFrame, event: Event): void => {
+                    buffer.pts = 1n;
+                    buffer.dts = 2n;
+                    buffer.duration = 3n;
+                    buffer.offset = 4n;
+                    buffer.offsetEnd = 5n;
+                    frame.pts = 1n;
+                    frame.dts = 2n;
+                    frame.duration = 3n;
+                    // @ts-expect-error the number the base class finds a frame by is read-only
+                    frame.systemFrameNumber = 1;
+                    // @ts-expect-error a field the library does not leave to the caller is read-only
+                    event.timestamp = 1n;
+                };`,
+            ),
+        ).toEqual([]);
+    });
+
     it("generates JSX bindings that accept documented props and reject incompatible consumers", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);

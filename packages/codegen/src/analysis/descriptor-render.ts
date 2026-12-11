@@ -16,7 +16,7 @@ import {
     isOutParameter,
     type ParameterTransfer,
 } from "../gir/parameter.js";
-import { isBoxedRecord, isInternRecord } from "../gir/record.js";
+import { isBoxedRecord, isInternRecord, isRefCountedRecord } from "../gir/record.js";
 import type { CArrayType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
 import { isRecordInout } from "../store/gi/param-marshal.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
@@ -753,7 +753,7 @@ const boxedRecordExpression = (options: {
         isCallerAllocated,
         isInline,
         isValueSafe,
-        isRefCounted: record.methods.some((method) => method.name === "ref"),
+        isRefCounted: isRefCountedRecord(record),
         size: size > 0 ? size : undefined,
         fallbackClass: fallbackClassThunk(context, resolved.namespace.name, record.name, options.isReceived),
     });

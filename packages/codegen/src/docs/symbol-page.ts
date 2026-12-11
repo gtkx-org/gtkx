@@ -6,7 +6,6 @@ import type { GirClass } from "../gir/class.js";
 import { type EnumMember, enumMemberKey, type GirEnum } from "../gir/enum.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
-import type { GirField } from "../gir/field.js";
 import type { GirRecord } from "../gir/record.js";
 import type { ModuleContext } from "../writer/context.js";
 import type { JsDocSpec } from "../writer/doc.js";
@@ -43,9 +42,9 @@ import {
     type ResolvedAccessor,
     resolvePropertyMetadata,
 } from "../store/gi/property-accessor.js";
-import { instanceFieldSlots } from "../store/gi/class.js";
+import { instanceFieldOwner, instanceFieldSlots } from "../store/gi/class.js";
 import { delegatedRecordConstructor } from "../store/gi/record-constructor.js";
-import { resolveRecordFieldEntry } from "../store/gi/record-field-accessor.js";
+import { type FieldOwner, recordFieldOwner, resolveRecordFieldEntry } from "../store/gi/record-field-accessor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/record-layout.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
@@ -532,7 +531,7 @@ const classMemberSections = (entry: ClassPageSymbol, library: Library): MemberSe
         properties,
         fieldsSection(
             context,
-            { slots: instanceFieldSlots(context, entry.klass), fields: entry.klass.fields },
+            { slots: instanceFieldSlots(context, entry.klass), owner: instanceFieldOwner(entry.klass) },
             claimedNames,
         ),
         signalsSection(entry, library),
@@ -674,7 +673,7 @@ const recordMemberSections = (entry: RecordPageSymbol, library: Library): Member
             docsContext,
             {
                 slots: computeRecordFieldSlots(docsContext, entry.record.fields, entry.record.isUnion).slots,
-                fields: entry.record.fields,
+                owner: recordFieldOwner(docsContext, entry.record),
             },
             claimedNames,
         ),
@@ -702,13 +701,13 @@ const fieldMeta = (field: ResolvedRecordField): string =>
 
 const fieldsSection = (
     context: ModuleContext,
-    { slots, fields }: { slots: RecordFieldSlot[]; fields: GirField[] },
+    { slots, owner }: { slots: RecordFieldSlot[]; owner: FieldOwner },
     claimedNames: Set<string>,
 ): MemberSection => {
     const entries: MetaDocEntry[] = [];
 
     for (const slot of slots) {
-        const field = resolveRecordFieldEntry(context, slot, claimedNames, fields);
+        const field = resolveRecordFieldEntry(context, slot, claimedNames, owner);
 
         if (field === undefined) {
             continue;

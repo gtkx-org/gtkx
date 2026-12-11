@@ -1,7 +1,9 @@
 import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
+import * as Gio from "@gtkx/gi/gio";
 import * as Pango from "@gtkx/gi/pango";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
-import { expect, test } from "vitest";
+import { getHandle, t, write } from "@gtkx/runtime/internal";
+import { assert, expect, test } from "vitest";
 
 const context = PangoCairo.FontMap.getDefault().createContext();
 
@@ -68,4 +70,27 @@ test("a string field of a record a library returns reads its value and cannot be
     expect(Reflect.set(format, "name", "renamed")).toBe(false);
     expect(format.name).toBe(name);
     expect(format.getName()).toBe(name);
+});
+
+test("a field of a reference-counted record a library shares reads its value and cannot be assigned", () => {
+    const node = Gio.DBusNodeInfo.newForXml(
+        '<node><interface name="org.gtkx.Example"><method name="Run"/></interface></node>',
+    );
+    const info = node.lookupInterface("org.gtkx.Example");
+    assert(info !== null);
+    const count = info.refCount;
+
+    expect(Object.getOwnPropertyDescriptor(Gio.DBusInterfaceInfo.prototype, "refCount")?.set).toBeUndefined();
+    expect(Reflect.set(info, "refCount", 1)).toBe(false);
+    expect(() => {
+        write(getHandle(info), t.int32, 0, 1);
+    }).toThrow();
+    expect(info.refCount).toBe(count);
+});
+
+test("a constructor takes no value for the count of an array its record points to", () => {
+    const glyphs: unknown = Reflect.construct(Pango.GlyphString, [{ numGlyphs: 1_000_000 }]);
+
+    assert(glyphs instanceof Pango.GlyphString);
+    expect(glyphs.numGlyphs).toBe(0);
 });

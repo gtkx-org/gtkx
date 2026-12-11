@@ -1,8 +1,9 @@
 import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirAnnotations } from "../../gir/annotations.js";
 import type { GirField } from "../../gir/field.js";
+import { namespaceDirectory } from "../../gir/namespace.js";
 import type { PrimitiveCategory } from "../../gir/primitives.js";
-import type { GirRecord } from "../../gir/record.js";
+import { type GirRecord, isRefCountedRecord } from "../../gir/record.js";
 import type { FieldSlot } from "../../gir/size.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
@@ -23,6 +24,7 @@ import {
 } from "../../analysis/type-shape.js";
 import { indent, renderBlock } from "../../writer/emit.js";
 import { getDoc } from "./doc-spec.js";
+import { writableSharedFields } from "./overrides.js";
 import {
     bitMask,
     computeRecordFieldSlots,
@@ -47,6 +49,15 @@ type AdmittedField = {
 
 type AccessibleField = AdmittedField & {
     isSettable: boolean;
+};
+
+/** The record or fundamental instance a field belongs to. */
+type FieldOwner = {
+    fields: GirField[];
+    /** Whether every holder of an instance, and the library, shares it through a reference count. */
+    isRefCounted: boolean;
+    /** The fields of a reference-counted owner that its library documents as the caller's to set. */
+    writableFields: readonly string[];
 };
 
 type RecordFieldEntry = {
@@ -301,11 +312,26 @@ const hasStorableElements = (context: ModuleContext, target: StructArrayTarget):
     return elementFields === undefined || hasStorableLeaves(context, elementFields);
 };
 
+const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner => ({
+    fields: record.fields,
+    isRefCounted: isRefCountedRecord(record),
+    writableFields: writableSharedFields(namespaceDirectory(context.namespace), record.name),
+});
+
+/**
+ * Whether a field holds bookkeeping that the library relies on and a write could break: every field of a
+ * reference-counted instance, which all its holders share and whose count GIR does not locate among its fields, save
+ * those its library documents as the caller's to set, and the count of an array the owner points to.
+ */
+const isBookkeepingField = (context: ModuleContext, owner: FieldOwner, field: GirField): boolean =>
+    (owner.isRefCounted && !owner.writableFields.includes(field.name)) ||
+    sizesPointerArray(context, field, owner.fields);
+
 const admitAccessibleField = (
     context: ModuleContext,
     slot: RecordFieldSlot,
     claimedNames: Set<string>,
-    siblingFields: GirField[],
+    owner: FieldOwner,
 ): AccessibleField | undefined => {
     const admitted = admitField(context, slot, claimedNames);
 
@@ -314,13 +340,13 @@ const admitAccessibleField = (
     }
 
     const { field, jsName } = admitted;
-    const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields };
+    const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const hasArray = hasArrayAccessor(context, target);
     const hasAccessor = hasArray || isAccessibleFieldType(context, field.type);
     const isSettable =
         field.writable &&
         !isEmbeddedPointerRecordField(context, field) &&
-        !sizesPointerArray(context, field, siblingFields) &&
+        !isBookkeepingField(context, owner, field) &&
         (hasArray ? hasStorableElements(context, target) : isStorableFieldType(context, field.type));
 
     return hasAccessor ? { ...admitted, isSettable } : undefined;
@@ -330,9 +356,9 @@ const resolveRecordFieldEntry = (
     context: ModuleContext,
     slot: RecordFieldSlot,
     claimedNames: Set<string>,
-    siblingFields: GirField[],
+    owner: FieldOwner,
 ): RecordFieldEntry | undefined => {
-    const admitted = admitAccessibleField(context, slot, claimedNames, siblingFields);
+    const admitted = admitAccessibleField(context, slot, claimedNames, owner);
 
     if (admitted === undefined) {
         return undefined;
@@ -351,9 +377,9 @@ const renderRecordFieldAccessor = (
     context: ModuleContext,
     slot: RecordFieldSlot,
     claimedNames: Set<string>,
-    siblingFields: GirField[],
+    owner: FieldOwner,
 ): string | undefined => {
-    const admitted = admitAccessibleField(context, slot, claimedNames, siblingFields);
+    const admitted = admitAccessibleField(context, slot, claimedNames, owner);
 
     if (admitted === undefined) {
         return undefined;
@@ -361,7 +387,7 @@ const renderRecordFieldAccessor = (
 
     const { field, jsName, isSettable } = admitted;
     const doc = getDoc(context.docLinks, field);
-    const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields };
+    const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const arrayAccessor =
         renderInlineArrayAccessor(context, target, isSettable) ??
         renderStructArrayAccessor(context, target, isSettable);
@@ -1018,6 +1044,8 @@ const setterBlock = (options: AccessorOptions): string => {
 };
 
 export {
+    type FieldOwner,
+    isBookkeepingField,
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,
@@ -1025,6 +1053,7 @@ export {
     isStorableFieldType,
     isVisibleField,
     emitFieldWrite,
+    recordFieldOwner,
     resolveRecordFieldEntry,
     renderRecordFieldAccessor,
 };

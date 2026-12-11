@@ -69,4 +69,6 @@ const isInternRecord = (record: GirRecord): boolean => record.glibGetType === IN
 const isBoxedRecord = (record: GirRecord): record is GirRecord & { glibGetType: string } =>
     record.glibGetType !== undefined && !isInternRecord(record);
 
-export { recordFromNode, isVtableRecord, isBoxedRecord, isInternRecord, type GirRecord };
+const isRefCountedRecord = (record: GirRecord): boolean => record.methods.some((method) => method.name === "ref");
+
+export { recordFromNode, isVtableRecord, isBoxedRecord, isInternRecord, isRefCountedRecord, type GirRecord };

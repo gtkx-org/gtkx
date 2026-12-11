@@ -708,6 +708,34 @@ describe("gtkx build", () => {
         expect(result.stdout).toMatch(/^Usage:\n {2}example \[/);
     });
 
+    it("sets and reads back the timestamps and offsets of a GStreamer buffer, at construction and after", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gst-1.0"] });
+        project.write(
+            "src/index.ts",
+            `import * as Gst from "@gtkx/gi/gst";
+            const read = (buffer: Gst.Buffer) =>
+                [buffer.pts, buffer.dts, buffer.duration, buffer.offset, buffer.offsetEnd].map(String);
+            const built = new Gst.Buffer({ pts: 1n, dts: 2n, duration: 3n, offset: 4n, offsetEnd: 5n });
+            const assigned = Gst.Buffer.new();
+            assigned.pts = 10n;
+            assigned.dts = 20n;
+            assigned.duration = 30n;
+            assigned.offset = 40n;
+            assigned.offsetEnd = 50n;
+            process.stdout.write(JSON.stringify({ built: read(built), assigned: read(assigned) }));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const result = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+            timeout: 30_000,
+        });
+
+        expect(JSON.parse(result.stdout)).toEqual({
+            built: ["1", "2", "3", "4", "5"],
+            assigned: ["10", "20", "30", "40", "50"],
+        });
+    });
+
     it("sets the program name and locale before an app's modules run, but leaves a helper's main thread to its GTKX worker", async () => {
         using project = createProject({ codegen: true, libraries: ["GLib-2.0"] });
         project.write("po/LINGUAS", "fr\n");
