@@ -124,28 +124,28 @@ const renderHiddenMainWindow = async () => {
 };
 
 const renderBackgroundedMainWindow = async () => {
-    const rendered = await renderMainWindow((onClick) => (
+    const clicks = callCounter();
+    const tree = (isExtraOpen: boolean): ReactNode => (
         <>
-            <MainWindow onClick={onClick} />
-            <GtkWindow title="Extra" defaultWidth={200} defaultHeight={140}>
-                <GtkLabel>Second window</GtkLabel>
-            </GtkWindow>
+            <MainWindow onClick={clicks.callback} />
+            {isExtraOpen && (
+                <GtkWindow title="Extra" defaultWidth={200} defaultHeight={140}>
+                    <GtkLabel>Second window</GtkLabel>
+                </GtkWindow>
+            )}
         </>
-    ));
-
+    );
+    const { rerender } = await render(tree(false), { container: rootElement });
     const main = await findMappedWindow("Main");
+    await rerender(tree(true));
     const extra = await findMappedWindow("Extra");
-
-    await act(() => {
-        extra.present();
-    });
 
     await waitFor(() => {
         expect(extra.isActive()).toBe(true);
         expect(main.isActive()).toBe(false);
     });
 
-    return { ...rendered, main };
+    return { clicks, main, mainButton: await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Bump main" }) };
 };
 
 const beginDrag = (window: Gtk.Window): Gdk.Drag => {
