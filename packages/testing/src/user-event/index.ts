@@ -40,10 +40,12 @@ type UserEvent = {
      */
     setup: (options?: UserEventOptions) => UserEvent;
     /**
-     * Activates or presses and releases a widget. The click reaches GTK's own pointer handling of a widget only where
-     * `@gtkx/testing` knows its outcome, as for buttons, rows and tabs. A click on a color swatch or a completion
-     * proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a proposal with
-     * the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is not an error.
+     * Presses and releases a widget at its center, landing on the deepest widget there that can be targeted, as GTK
+     * picks it. The click reaches GTK's own pointer handling only where `@gtkx/testing` knows its outcome, as for
+     * buttons, rows and tabs, and activates the widget instead when the press would reach none of it. A click on a
+     * color swatch or a completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`,
+     * and choose a proposal with the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is
+     * not an error.
      */
     click: (widget: Gtk.Accessible) => Promise<void>;
     /** Delivers a double-click gesture. */
@@ -225,10 +227,11 @@ const defaultState = createInitialState();
  * nearest ancestor a pointer would land on.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
- * reaches the click, drag, long-press and swipe gestures an app added to the target and its ancestors in GTK's order:
- * capture-phase gestures from the window down, then target-phase and bubble-phase gestures up to the window. Each
- * gesture emits `begin` when the press reaches it and `end` when the release does. Once a gesture claims the sequence
- * with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied as GTK does.
+ * reaches the click, drag, long-press and swipe gestures an app added to the widget the pointer lands on and its
+ * ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
+ * up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does. Once a
+ * gesture claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled
+ * or denied as GTK does.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),

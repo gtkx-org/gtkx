@@ -57,21 +57,23 @@ type PointerSequenceOptions = {
     button?: number | undefined;
     /** The held modifiers; defaults to none. */
     modifiers?: Gdk.ModifierType | undefined;
-    /** The press point in the target's coordinates; defaults to its center. */
+    /** The press point in the widget's coordinates; defaults to its center. */
     point?: Point | undefined;
     /** The velocity swipe gestures report at the release; defaults to none. */
     velocity?: Point | undefined;
-    /** GTK's own responses to a press on the target, found when it happens. */
+    /** GTK's own responses to a press on the picked target, found when it happens. */
     stopsFor?: ((target: Gtk.Widget) => NativeStop[]) | undefined;
 };
 
 /**
- * A pointer pressed on a target widget. Each press, motion and release reaches the gestures GTK runs on the target
- * and its ancestors: capture-phase gestures from the window down, then target-phase and bubble-phase gestures up to
- * the window, stopping after a widget whose gesture claimed the sequence. Pressing again presses the same point once
- * more, as in a double click.
+ * A pointer pressed on a widget. The press lands on the target GTK picks at its point: the deepest widget there that
+ * can be targeted, when it is inside the widget. Each press, motion and release reaches the gestures GTK runs on the
+ * target and its ancestors: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
+ * up to the window, stopping after a widget whose gesture claimed the sequence. Pressing again presses the same point
+ * once more, as in a double click.
  */
 type PointerSequence = {
+    widget: Gtk.Widget;
     target: Gtk.Widget;
     button: number;
     modifiers: Gdk.ModifierType;
@@ -90,8 +92,9 @@ type PointerSequence = {
 
 const PHASE_ORDER = [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE];
 
-const createPointerSequence = (target: Gtk.Widget, options: PointerSequenceOptions = {}): PointerSequence => ({
-    target,
+const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptions = {}): PointerSequence => ({
+    widget,
+    target: widget,
     button: options.button ?? Gdk.BUTTON_PRIMARY,
     modifiers: options.modifiers ?? 0,
     point: options.point,
@@ -535,21 +538,45 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
     }
 };
 
-/** Presses the pointer's button at its point on the target, or at the target's center. */
-const pressPointer = (sequence: PointerSequence): void => {
-    const { target } = sequence;
-    const native = nativeOf(target);
+type PressLocation = { origin: Point; target: Gtk.Widget };
+
+/**
+ * Where a press at a point of the widget, or at its center, lands: the point in the widget's native, and the target
+ * GTK picks there, the deepest widget that can be targeted, when it is inside the widget.
+ */
+const locatePress = (widget: Gtk.Widget, point?: Point): PressLocation | null => {
+    const native = nativeOf(widget);
 
     if (native === null) {
+        return null;
+    }
+
+    const [, origin] = widget.computePoint(
+        native,
+        new Graphene.Point(point ?? { x: widget.getWidth() / 2, y: widget.getHeight() / 2 }),
+    );
+    const picked = native.pick(origin.x, origin.y, Gtk.PickFlags.DEFAULT);
+    const isInside = picked !== null && (picked === widget || picked.isAncestor(widget));
+
+    return { origin: { x: origin.x, y: origin.y }, target: isInside ? picked : widget };
+};
+
+/** The widget a press at the widget's center lands on. */
+const pressTargetOf = (widget: Gtk.Widget): Gtk.Widget => locatePress(widget)?.target ?? widget;
+
+/** Presses the pointer's button at its point on the widget, or at the widget's center. */
+const pressPointer = (sequence: PointerSequence): void => {
+    const location = locatePress(sequence.widget, sequence.point);
+
+    if (location === null) {
         return;
     }
 
-    const point = sequence.point ?? { x: target.getWidth() / 2, y: target.getHeight() / 2 };
-    const [, origin] = target.computePoint(native, new Graphene.Point(point));
     sequence.nPress += 1;
-    sequence.origin = { x: origin.x, y: origin.y };
+    sequence.origin = location.origin;
     sequence.offset = { x: 0, y: 0 };
-    sequence.stops = sequence.stopsFor(target);
+    sequence.target = location.target;
+    sequence.stops = sequence.stopsFor(location.target);
     sequence.pressed.clear();
     sequence.released.clear();
     sequence.tracked.clear();
@@ -608,6 +635,7 @@ export {
     patchMethods,
     pointerGesturesOf,
     pressPointer,
+    pressTargetOf,
     releasePointer,
     type NativeGesture,
     type NativeStop,

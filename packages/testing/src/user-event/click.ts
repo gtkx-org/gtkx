@@ -1,6 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
+import { ancestors } from "../traversal.js";
 import { callBooleanGetter, getCallableMethod, getWidgetTypeName, hasWidgetMethod } from "../widget-getters.js";
 import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
@@ -14,11 +15,12 @@ import {
     pointerGesturesOf,
     type PointerSequence,
     pressPointer,
+    pressTargetOf,
     releasePointer,
 } from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
 
-type ClickScope = { clicked: Gtk.Widget; isInternalAllowed: boolean };
+type ClickScope = { target: Gtk.Widget; clicked: Gtk.Widget; isInternalAllowed: boolean };
 
 /**
  * GTK's own handling of a primary click at a widget: its own click gestures that receive the press, whether the press
@@ -101,18 +103,18 @@ const knownGestureFor = (widget: Gtk.Widget): ((gesture: Gtk.GestureClick) => Na
     return null;
 };
 
-/** GTK's own click gestures on the widget that run for a primary press on `clicked`. */
-const ownClickGestures = (widget: Gtk.Widget, clicked: Gtk.Widget): Gtk.GestureClick[] =>
+/** GTK's own click gestures on the widget that run for a primary press on `target`. */
+const ownClickGestures = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.GestureClick[] =>
     queryAllControllers(widget, Gtk.GestureClick).filter(
-        (gesture) => isPrimaryGesture(gesture) && !hasSignalListener(gesture) && runsFor(gesture, widget, clicked),
+        (gesture) => isPrimaryGesture(gesture) && !hasSignalListener(gesture) && runsFor(gesture, widget, target),
     );
 
-const authoredTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget): ClickTarget | null =>
-    pointerGesturesOf(widget, clicked).some(isPrimaryGesture)
+const authoredTargetFor = (widget: Gtk.Widget, target: Gtk.Widget): ClickTarget | null =>
+    pointerGesturesOf(widget, target).some(isPrimaryGesture)
         ? { widget, container: null, gestures: [], isClaiming: false, native: null }
         : null;
 
-const gestureTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget, isInternalAllowed: boolean): ClickTarget | null => {
+const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | null => {
     if (widget instanceof Gtk.WindowHandle) {
         return { widget, container: null, gestures: [], isClaiming: true, native: null };
     }
@@ -123,20 +125,20 @@ const gestureTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget, isInternalAll
         return { widget, container, gestures: [], isClaiming: true, native: null };
     }
 
-    const gestures = ownClickGestures(widget, clicked);
+    const gestures = ownClickGestures(widget, scope.target);
     const known = knownGestureFor(widget);
 
     if (known !== null && gestures.length > 0) {
         return { widget, container: null, gestures: gestures.map(known), isClaiming: false, native: null };
     }
 
-    const authored = authoredTargetFor(widget, clicked);
+    const authored = authoredTargetFor(widget, scope.target);
 
     if (authored !== null) {
         return authored;
     }
 
-    if (isInternalAllowed && gestures.length > 0) {
+    if (scope.isInternalAllowed && gestures.length > 0) {
         return {
             widget,
             container: null,
@@ -150,53 +152,70 @@ const gestureTargetFor = (widget: Gtk.Widget, clicked: Gtk.Widget, isInternalAll
 };
 
 /**
- * The click target a widget forms for a press on `scope.clicked`. Past the clicked widget's event limit, such as the
- * popover it sits in, only gestures an app added without a propagation limit receive the press: GTK's own click
- * gestures keep the default same-native limit.
+ * The click target a widget forms for a press on `scope.target`. Past the target's event limit, such as the popover
+ * it sits in, only gestures an app added without a propagation limit receive the press: GTK's own click gestures keep
+ * the default same-native limit.
  */
 const clickTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | null => {
-    const { clicked } = scope;
-
     if (isClickTransparent(widget)) {
         return null;
     }
 
-    if (!receivesEventsFor(widget, Gtk.PropagationLimit.SAME_NATIVE, clicked)) {
-        return authoredTargetFor(widget, clicked);
+    if (!receivesEventsFor(widget, Gtk.PropagationLimit.SAME_NATIVE, scope.target)) {
+        return authoredTargetFor(widget, scope.target);
     }
 
-    const native = nativeClickFor(widget, widget === clicked);
+    const native = nativeClickFor(widget, widget === scope.clicked);
 
     if (native !== null) {
         return { widget, container: null, gestures: [], isClaiming: true, native };
     }
 
-    return gestureTargetFor(widget, clicked, scope.isInternalAllowed);
+    return gestureTargetFor(widget, scope);
 };
-
-const isSelfClickTarget = (widget: Gtk.Widget): boolean =>
-    isClickTransparent(widget) || clickTargetFor(widget, { clicked: widget, isInternalAllowed: false }) !== null;
 
 const nextClickWidget = (current: Gtk.Widget, target: ClickTarget | null): Gtk.Widget | null =>
     target?.isClaiming === true ? null : current.getParent();
 
-const collectClickTargets = (widget: Gtk.Widget): ClickTarget[] => {
+/**
+ * GTK's own handling of a press on `target`, a widget inside the clicked one or that one itself, from the target up.
+ * GTK's own click gestures of a widget whose handling GTKX does not know take the press only above the clicked widget,
+ * when nothing below took it.
+ */
+const collectClickTargets = (target: Gtk.Widget, clicked: Gtk.Widget): ClickTarget[] => {
     const targets: ClickTarget[] = [];
-    let current: Gtk.Widget | null = widget;
+    let current: Gtk.Widget | null = target;
 
     while (current !== null) {
-        const scope = { clicked: widget, isInternalAllowed: current !== widget && targets.length === 0 };
-        const target = clickTargetFor(current, scope);
-        const next = nextClickWidget(current, target);
+        const scope = { target, clicked, isInternalAllowed: clicked.isAncestor(current) && targets.length === 0 };
+        const clickTarget = clickTargetFor(current, scope);
+        const next = nextClickWidget(current, clickTarget);
 
-        if (target !== null) {
-            targets.push(target);
+        if (clickTarget !== null) {
+            targets.push(clickTarget);
         }
 
         current = next;
     }
 
     return targets;
+};
+
+/**
+ * Whether a press on the clicked widget reaches GTK handling that GTKX knows before it leaves the widget, from the
+ * widget GTK picks at its center up to the clicked widget itself.
+ */
+const reachesClickTarget = (clicked: Gtk.Widget): boolean => {
+    const target = pressTargetOf(clicked);
+    const chain = [target, ...ancestors(target)];
+
+    return chain
+        .slice(0, chain.indexOf(clicked) + 1)
+        .some(
+            (widget) =>
+                isClickTransparent(widget) ||
+                clickTargetFor(widget, { target, clicked, isInternalAllowed: false }) !== null,
+        );
 };
 
 const isSingleClickActivating = (container: Gtk.Widget): boolean =>
@@ -275,17 +294,18 @@ const toNativeStop = (target: ClickTarget): NativeStop => ({
     },
 });
 
-const clickStopsFor = (widget: Gtk.Widget): NativeStop[] => collectClickTargets(widget).map(toNativeStop);
-
 /**
- * A pointer pressing `button` on the widget. A primary press also reaches GTK's own click handling of the widget and
- * its ancestors where `@gtkx/testing` knows it, as for buttons, rows and tabs.
+ * A pointer pressing `button` on the widget. A primary press also reaches GTK's own click handling of the widget it
+ * lands on and its ancestors where `@gtkx/testing` knows it, as for buttons, rows and tabs.
  */
 const createClickSequence = (state: UserEventState, widget: Gtk.Widget, button: number): PointerSequence =>
     createPointerSequence(widget, {
         button,
         modifiers: state.modifierState,
-        stopsFor: button === Gdk.BUTTON_PRIMARY ? clickStopsFor : undefined,
+        stopsFor:
+            button === Gdk.BUTTON_PRIMARY
+                ? (target) => collectClickTargets(target, widget).map(toNativeStop)
+                : undefined,
     });
 
 /** Applies the outcome GTK's own widgets give the clicks the sequence completed, such as selecting a row. */
@@ -295,11 +315,21 @@ const finishClick = (sequence: PointerSequence): void => {
     }
 };
 
-const deliverClick = async (state: UserEventState, widget: Gtk.Widget, nPress: number): Promise<boolean> => {
+const deliverClick = async (
+    state: UserEventState,
+    widget: Gtk.Widget,
+    nPress: number,
+    activates: (widget: Gtk.Widget) => boolean = () => false,
+): Promise<boolean> => {
     const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY);
+    let isActivated = false;
     const presses = Array.from({ length: nPress }, () => [
         () => {
-            pressPointer(sequence);
+            isActivated ||= activates(widget);
+
+            if (!isActivated) {
+                pressPointer(sequence);
+            }
         },
         () => {
             releasePointer(sequence);
@@ -310,31 +340,24 @@ const deliverClick = async (state: UserEventState, widget: Gtk.Widget, nPress: n
         finishClick(sequence);
     });
 
-    return isPointerHandled(sequence);
+    return isActivated || isPointerHandled(sequence);
 };
 
-const tryActivate = async (widget: Gtk.Widget): Promise<boolean> => {
-    if (widget.getAccessibleRole() === Gtk.AccessibleRole.LABEL) {
-        return false;
-    }
+/**
+ * Activates a widget, as keyboard activation does, when a press on it would reach no GTK handling that GTKX knows
+ * before it leaves the widget, and returns whether it did.
+ */
+const isActivatedInsteadOfPressed = (widget: Gtk.Widget): boolean =>
+    widget.getAccessibleRole() !== Gtk.AccessibleRole.LABEL &&
+    !reachesClickTarget(widget) &&
+    Gtk.Widget.prototype.activate.call(widget);
 
-    let isActivated = false;
-
-    await wrapPointerEvent(widget, () => {
-        isActivated = Gtk.Widget.prototype.activate.call(widget);
-    });
-
-    return isActivated;
-};
-
-/** Activates or presses and releases a widget, and returns whether anything is known to have handled the click. */
-const click = async (state: UserEventState, widget: Gtk.Widget): Promise<boolean> => {
-    if (!isSelfClickTarget(widget) && (await tryActivate(widget))) {
-        return true;
-    }
-
-    return deliverClick(state, widget, 1);
-};
+/**
+ * Presses and releases a widget, or activates it when the press would reach no GTK handling that GTKX knows, and
+ * returns whether anything is known to have handled the click.
+ */
+const click = (state: UserEventState, widget: Gtk.Widget): Promise<boolean> =>
+    deliverClick(state, widget, 1, isActivatedInsteadOfPressed);
 
 /** Delivers a double-click gesture. */
 const dblClick = (state: UserEventState, widget: Gtk.Widget): Promise<boolean> => deliverClick(state, widget, 2);

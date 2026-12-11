@@ -670,10 +670,11 @@ describe("userEvent.click", () => {
         await userEvent.pointer(idle, "[MouseRight]");
         expect(presses).toEqual(["outer primary", "outer secondary"]);
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        expect(presses).toEqual(["outer primary", "outer secondary", "outer primary"]);
         const inside = await screen.findByText("Inside");
         await userEvent.click(inside);
         await userEvent.pointer(inside, "[MouseRight]");
-        expect(presses).toEqual(["outer primary", "outer secondary"]);
+        expect(presses).toEqual(["outer primary", "outer secondary", "outer primary"]);
     });
 
     it("runs an outside gesture whose propagation limit is none for a press inside a popover, at GTK's point", async () => {
@@ -987,6 +988,22 @@ describe("userEvent.click", () => {
 
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Send" }));
         expect(events).toEqual(["button pressed 1", "box pressed 1", "button cancel", "box cancel", "clicked"]);
+    });
+
+    it("presses the widget a pointer lands on inside the clicked one, so a menu button opens its popover", async () => {
+        await render(
+            <GtkMenuButton
+                label="Menu"
+                popover={
+                    <GtkPopover>
+                        <GtkLabel label="Menu content" />
+                    </GtkPopover>
+                }
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        expect(screen.queryByText("Menu content")).not.toBeNull();
     });
 });
 
