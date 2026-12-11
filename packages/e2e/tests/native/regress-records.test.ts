@@ -135,17 +135,11 @@ test("reference count typedefs preserve scalar field access", () => {
     expect([counters.refcount, counters.atomicrefcount]).toEqual([3, 4]);
 });
 
-test("pointer record fields retain their native wrappers", () => {
+test("records that hold pointers keep their value fields writable", () => {
     const c = wrapHandle(alloc(16), Regress.TestStructC);
-    const object = new GObject.Object({});
     c.anotherInt = 42;
-    c.obj = object;
     expect(c.anotherInt).toBe(42);
-    expect(c.obj).toBe(object);
     const d = wrapHandle(alloc(40), Regress.TestStructD);
-    const testObject = new Regress.TestObj({});
-    d.field = testObject;
-    expect(d.field).toBe(testObject);
     expect(d.array1).toEqual([]);
     const e = wrapHandle(alloc(24), Regress.TestStructE);
     e.someType = GObject.Object;
@@ -155,11 +149,21 @@ test("pointer record fields retain their native wrappers", () => {
     f.data7 = 255;
     expect([f.refCount, f.data7]).toEqual([3, 255]);
     const foo = wrapHandle(alloc(16), Regress.FooStruct);
-    const privateRecord = wrapHandle(alloc(1), Regress.FooStructPrivate);
-    foo.priv = privateRecord;
     foo.member = 42;
     expect(foo.member).toBe(42);
-    expect(foo.priv).toBeInstanceOf(Regress.FooStructPrivate);
+});
+
+test("fields that point to an object or an opaque struct read null and cannot be assigned", () => {
+    const c = wrapHandle(alloc(16), Regress.TestStructC);
+    const d = wrapHandle(alloc(40), Regress.TestStructD);
+    const foo = wrapHandle(alloc(16), Regress.FooStruct);
+
+    expect([c.obj, d.field, foo.priv]).toEqual([null, null, null]);
+    expect([
+        Reflect.set(c, "obj", new GObject.Object({})),
+        Reflect.set(d, "field", new Regress.TestObj({})),
+        Reflect.set(foo, "priv", wrapHandle(alloc(1), Regress.FooStructPrivate)),
+    ]).toEqual([false, false, false]);
 });
 
 test("anonymous union numeric variants share their native representation", () => {

@@ -8,7 +8,7 @@ import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { hasCallbackType } from "../../analysis/callback-shape.js";
-import { renderDescriptor } from "../../analysis/descriptor-render.js";
+import { renderDescriptor, storesBareAddress } from "../../analysis/descriptor-render.js";
 import { hasUnsupportedHashTableSlot } from "../../analysis/hash-table-admission.js";
 import { isHandleBehindPointers } from "../../analysis/scalar-pointer.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
@@ -266,7 +266,7 @@ const isAccessibleFieldType = (context: ModuleContext, ref: TypeId): boolean =>
 const isStorableFieldType = (context: ModuleContext, ref: TypeId): boolean => {
     const kind = context.library.typeFor(ref)?.kind;
 
-    return kind !== "carray" && kind !== "list" && kind !== "hashtable";
+    return kind !== "carray" && kind !== "list" && kind !== "hashtable" && !storesBareAddress(context, ref);
 };
 
 const hasArrayAccessor = (context: ModuleContext, target: StructArrayTarget): boolean =>

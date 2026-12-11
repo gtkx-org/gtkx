@@ -205,4 +205,6 @@ const isRightToLeft = (item: Pango.Item) => item.analysis.level % 2 === 1;
 
 A view reflects later changes to the parent and keeps the parent alive while it is reachable. A view of a value lent to a callback expires with that value when the callback returns. When the embedded record holds pointers, the field is read-only, because copying a whole record would alias pointers the parent already owns.
 
+A field that points to an object, an interface or a struct that holds pointers, such as `Pango.Analysis.font`, is read-only as well, because the introspection data does not say whether the record owns what the field points to. Set such a value through the functions of its library.
+
 [D-Bus](/guide/dbus) covers calling services and exporting objects, [Application Lifecycle](/guide/application-lifecycle) covers ending work on unmount, termination signals and command-line apps, and [Workers and Helper Processes](/guide/workers) covers moving CPU-bound work off the main thread.

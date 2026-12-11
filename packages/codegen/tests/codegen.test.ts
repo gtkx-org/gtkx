@@ -3522,6 +3522,106 @@ describe("generated bindings", () => {
         );
     });
 
+    it("keeps fields that point to an object or to a struct holding pointers read-only", async () => {
+        using directory = createProject();
+        const libraries = ["PangoCairo-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import { OutputMessage, SocketAddress } from "@gtkx/gi/gio";
+            import { Node } from "@gtkx/gi/glib";
+            import { Analysis, AttrList, Font, GlyphItem, Layout, LayoutLine, itemize } from "@gtkx/gi/pango";
+            import { FontMap } from "@gtkx/gi/pangocairo";
+            const context = FontMap.getDefault().createContext();
+            const [item] = itemize(context, "Hello", 0, 5, AttrList.new(), null);
+            const layout = Layout.new(context);
+            layout.setText("Hello", -1);
+            const assign = (message: OutputMessage, address: SocketAddress, node: Node, glyphs: GlyphItem) => {
+                // @ts-expect-error a field that points to an object is read-only
+                item.analysis.font = item.analysis.font;
+                // @ts-expect-error a field that points to an object is read-only
+                message.address = address;
+                // @ts-expect-error a field that points to a struct holding pointers is read-only
+                node.next = node;
+                glyphs.item = item;
+            };
+            const setter = (prototype: object, name: string) => Object.getOwnPropertyDescriptor(prototype, name)?.set;
+            console.log(JSON.stringify({
+                font: item.analysis.font instanceof Font,
+                layout: layout.getLine(0)?.layout === layout,
+                readOnly: [
+                    setter(Analysis.prototype, "font"),
+                    setter(LayoutLine.prototype, "layout"),
+                    setter(OutputMessage.prototype, "address"),
+                    setter(Node.prototype, "next"),
+                ].map((set) => set === undefined),
+                copied: typeof setter(GlyphItem.prototype, "item"),
+                assign: typeof assign,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            font: true,
+            layout: true,
+            readOnly: [true, true, true, true],
+            copied: "function",
+            assign: "function",
+        });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const analysis = reference.lookup("Pango.Analysis");
+        expect(analysis.outcome === "page" ? analysis.markdown : "").toContain(
+            "### `font`\n\n`Pango.Font` · read-only",
+        );
+    });
+
+    it("leaves fields that point to an object or to a struct holding pointers out of record constructor props", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Holder-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Holder" version="1.0" shared-library="libholder.so.1" c:identifier-prefixes="Holder"
+                 c:symbol-prefixes="holder">
+                 <record name="Data" c:type="HolderData">
+                   <field name="name" writable="1"><type name="utf8" c:type="gchar*"/></field>
+                 </record>
+                 <record name="Slot" c:type="HolderSlot" glib:type-name="HolderSlot"
+                   glib:get-type="holder_slot_get_type" c:symbol-prefix="slot">
+                   <field name="count" writable="1"><type name="gint" c:type="gint"/></field>
+                   <field name="object" writable="1"><type name="GObject.Object" c:type="GObject*"/></field>
+                   <field name="data" writable="1"><type name="Data" c:type="HolderData*"/></field>
+                   <constructor name="new" c:identifier="holder_slot_new">
+                     <return-value transfer-ownership="full"><type name="Slot" c:type="HolderSlot*"/></return-value>
+                   </constructor>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Holder-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import type { Object as GObject } from "@gtkx/gi/gobject";
+                import { type Data, Slot } from "@gtkx/gi/holder";
+                export const build = (object: GObject, data: Data): Slot[] => [
+                    new Slot({ count: 1 }),
+                    // @ts-expect-error a field that points to an object takes no value at construction
+                    new Slot({ object }),
+                    // @ts-expect-error a field that points to a struct holding pointers takes no value at construction
+                    new Slot({ data }),
+                ];`,
+            ),
+        ).toEqual([]);
+    });
+
     it("generates JSX bindings that accept documented props and reject incompatible consumers", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
