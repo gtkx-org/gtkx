@@ -21,7 +21,12 @@ type Splicing<T> = {
     previousEnd: number;
 };
 
-type ValuesListener = (changed: ReadonlySet<GObject.Object>) => void;
+type ValuesListener = (changed: ReadonlySet<GObject.Object>, removed: ReadonlySet<GObject.Object>) => void;
+
+type ObjectChanges = {
+    changed: Set<GObject.Object>;
+    removed: Set<GObject.Object>;
+};
 
 type ListModelStore<T> = Gio.ListModel & KeyedListModel<T>;
 
@@ -82,6 +87,7 @@ const KeyedListModelClass = sharedClass(Symbol.for("gtkx.components.keyed-list-m
     registerClass(KeyedListModel, { typeName: "GtkxKeyedListModel", implements: [Gio.ListModel] }),
 );
 const valuesListeners: Set<ValuesListener> = new Set();
+const NO_OBJECTS: ReadonlySet<GObject.Object> = new Set();
 const sections: WeakMap<GObject.Object, ItemObject> = new WeakMap();
 
 function sharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
@@ -165,20 +171,21 @@ function refreshValue<T>(
     assignValue(object, value);
 }
 
-function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
-    const changed: Set<GObject.Object> = new Set();
+function refreshObjects<T>(model: KeyedListModel<T>): ObjectChanges {
+    const changes: ObjectChanges = { changed: new Set(), removed: new Set() };
 
     for (const [key, object] of model.objects) {
         const position = model.positions.get(key);
 
         if (position === undefined) {
             model.objects.delete(key);
+            changes.removed.add(object);
         } else {
-            refreshValue(model, object, model.current.items[position] as T, changed);
+            refreshValue(model, object, model.current.items[position] as T, changes.changed);
         }
     }
 
-    return changed;
+    return changes;
 }
 
 function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf<T>): void {
@@ -206,7 +213,8 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf
     model.splicing = null;
     model.current = next;
     model.positions = positions;
-    notifyValues(refreshValues(model));
+    const { changed, removed } = refreshObjects(model);
+    notifyValues(changed, removed);
 }
 
 function createListModel<T>(items: readonly T[], key: KeyOf<T>): ListModelStore<T> {
@@ -216,10 +224,10 @@ function createListModel<T>(items: readonly T[], key: KeyOf<T>): ListModelStore<
     return model;
 }
 
-function notifyValues(changed: ReadonlySet<GObject.Object>): void {
-    if (changed.size > 0) {
+function notifyValues(changed: ReadonlySet<GObject.Object>, removed: ReadonlySet<GObject.Object> = NO_OBJECTS): void {
+    if (changed.size > 0 || removed.size > 0) {
         for (const listener of valuesListeners) {
-            listener(changed);
+            listener(changed, removed);
         }
     }
 }
@@ -229,7 +237,10 @@ function sectionOf(object: GObject.Object): ItemObject | null {
     return sections.get(object) ?? null;
 }
 
-/** Calls `listener` with the item objects whose value a model changed, after each change that changed any. */
+/**
+ * Calls `listener` with the item objects whose value a model changed and the item objects it removed, after each change
+ * that changed or removed any.
+ */
 function subscribeItemValues(listener: ValuesListener): () => void {
     valuesListeners.add(listener);
 

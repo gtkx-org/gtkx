@@ -176,14 +176,17 @@ function unbindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<
     touch(store, record);
 }
 
-function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+function releaseCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     store.records.delete(record.host);
     releaseRow(record);
 
     if (record.positionHandler !== null) {
         record.host.disconnect(record.positionHandler);
     }
+}
 
+function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    releaseCell(store, record);
     changed(store);
 }
 
@@ -203,11 +206,28 @@ function isBoundTo({ bound }: CellRecord<CellHost>, objects: ReadonlySet<GObject
     return bound !== null && (objects.has(bound.object) || (bound.section !== null && objects.has(bound.section)));
 }
 
-function refreshValues<H extends CellHost>(store: CellStore<H>, objects: ReadonlySet<GObject.Object>): void {
+/**
+ * Whether a model removed the item of a row's cell. GTK releases the row in the same change, but tears its list item
+ * down only once nothing else holds the row's widget, and a widget JavaScript holds, as a test query does, lives until
+ * the garbage collector frees it. A header can stay bound to the first item of its section after that item is removed,
+ * so header cells are left to GTK's teardown.
+ */
+function isRemoved({ host, bound }: CellRecord<CellHost>, removed: ReadonlySet<GObject.Object>): boolean {
+    return bound !== null && !isListHeader(host) && removed.has(bound.object);
+}
+
+function refreshValues<H extends CellHost>(
+    store: CellStore<H>,
+    objects: ReadonlySet<GObject.Object>,
+    removed: ReadonlySet<GObject.Object>,
+): void {
     let isChanged = false;
 
     for (const record of store.records.values()) {
-        if (isBoundTo(record, objects)) {
+        if (isRemoved(record, removed)) {
+            releaseCell(store, record);
+            isChanged = true;
+        } else if (isBoundTo(record, objects)) {
             record.version += 1;
             isChanged = true;
         }
@@ -220,8 +240,8 @@ function refreshValues<H extends CellHost>(store: CellStore<H>, objects: Readonl
 
 function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
     store.outlets += 1;
-    store.closeValues ??= subscribeItemValues((objects) => {
-        refreshValues(store, objects);
+    store.closeValues ??= subscribeItemValues((objects, removed) => {
+        refreshValues(store, objects, removed);
     });
 
     return () => {
@@ -405,7 +425,8 @@ function itemArgs<T>(
  * new content. With `shouldRecycle`, the content and its state stay with the list item, and a rebind renders it again
  * in place; state that belongs to the item must then live outside the cell. A cell renders again when its list item
  * is bound to another item, when its `ItemObject` gets a new value, and, if its render read `position`, when its row
- * moves.
+ * moves. A cell unmounts when GTK tears its list item down, or, when a model from {@link useListModel} removes its
+ * item, in the commit that removes it, even while JavaScript still holds the row.
  *
  * `render` is called inside a cell component GTKX owns, so it must not call hooks: put them in a component that
  * `render` returns. Each cell has its own `Suspense` boundary, and an error in a cell reaches the error boundary
