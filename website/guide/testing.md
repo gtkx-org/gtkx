@@ -177,11 +177,13 @@ await user.type(entry, "Replacement");
 await user.click(saveButton);
 ```
 
+Pointer helpers other than `drop` and `dragAndDrop` give legacy controllers no events, because GDK has no public constructor for pointer events; `keyboard` gives them its keys.
+
 ### Sliders and drag and drop
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider, and `stylus` draws a pen stroke whose samples carry pressure and tilt to a `GtkGestureStylus`. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
 
-Use `dragAndDrop(source, target)` to drag a drag source's content onto a drop target, and `drop(target, content)` to drop a supplied value, as a drag from another app does. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included.
+Use `dragAndDrop(source, target)` to drag a drag source's content onto a drop target, and `drop(target, content)` to drop a supplied value, as a drag from another app does. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included. That pointer does not see the modifiers held with `keyboard`, so a drop cannot carry an action chosen with them, such as a copy with Control.
 
 ### Scrolling
 

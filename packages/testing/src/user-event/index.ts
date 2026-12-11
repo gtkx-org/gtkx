@@ -164,9 +164,10 @@ type UserEvent = {
      * another app that allows every action: the pointer moves to the point and presses there, a press no widget
      * receives, a drag of the content begins and the button is released. GTK runs the drop as it does for a user, so
      * drop targets get a `Gdk.Drop` and run `accept`, and motion controllers there see the pointer enter. Resolves
-     * once the drop ends, whether a target took it or refused it. Rejects when neither the widget nor an ancestor has
-     * a drop target, or the pointer cannot reach the point, as when the widget is scrolled out of view, covered by
-     * another window or in a popover.
+     * once the drop ends, whether a target took it or refused it. The display's pointer does not see the modifiers
+     * held with `keyboard`, so the drop cannot carry an action chosen with them, such as a copy with Control. Rejects
+     * when neither the widget nor an ancestor has a drop target, or the pointer cannot reach the point, as when the
+     * widget is scrolled out of view, covered by another window or in a popover.
      */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
@@ -174,9 +175,10 @@ type UserEvent = {
      * pointer and releases the button there. The drag sources of the source widget or its nearest ancestor that has
      * one begin the drag with their content, or with the given content when they provide none, and GTK runs the drag
      * and the drop as it does for a user. Resolves once the drag ends, whether the target took the drop or refused
-     * it. Rejects when neither the source nor an ancestor has a drag source, no drag begins, content is given to drag
-     * sources that provide their own, neither the target nor an ancestor has a drop target, or the pointer cannot
-     * reach the target as for {@link UserEvent.drop}.
+     * it. As with `drop`, the drop cannot carry an action chosen with modifiers held with `keyboard`. Rejects when
+     * neither the source nor an ancestor has a drag source, no drag begins, content is given to drag sources that
+     * provide their own, neither the target nor an ancestor has a drop target, or the pointer cannot reach the target
+     * as for {@link UserEvent.drop}.
      */
     dragAndDrop: (
         source: Gtk.Accessible,
@@ -325,7 +327,10 @@ type ScrollReport = { isHandled: boolean };
  * steps stop at its widget, and the other gestures are cancelled or denied as GTK does. Handlers read each event's
  * state from `getCurrentEventState()` as GDK reports it: the modifiers held with `keyboard`, and from the first motion
  * to the release the pressed button's mask, such as `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs from a timer,
- * such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none.
+ * such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none. Legacy
+ * controllers receive no pointer events from these helpers, `hover` or `scroll`, because GDK has no public
+ * constructor for pointer events; they do receive the keys `keyboard` presses and the real pointer's events during
+ * `drop` and `dragAndDrop`.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
