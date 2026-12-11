@@ -219,7 +219,8 @@ const pressKeysShape = {
         widgetId:
             `${WIDGET_ID_DESCRIPTION} A widget that can take focus, or passes it to a child as a menu button ` +
             "does to its button, is focused first, as a user would before typing. One that cannot, such as the switch inside a switch row, leaves the window's focus where it " +
-            "is, and the result names its nearest ancestor that can take focus to press the keys on instead. Omit " +
+            "is, and the result names the widget the keys went to and the nearest ancestor that can take focus to " +
+            "press the keys on instead. Omit " +
             "it to press the keys on the focused widget of the active window, or of the first window when none is " +
             "active.",
         keys:
@@ -465,7 +466,7 @@ type ClickResult = { isHandled?: boolean };
 type PressKeysResult = {
     unhandledKeys?: string[];
     heldModifiers?: string[];
-    focusWidgetId?: string;
+    keyWidgetId?: string;
     focusableAncestorId?: string;
 };
 
@@ -474,14 +475,14 @@ const UNHANDLED_CLICK =
     "color chooser's swatch, needs a real pointer event, which this tool cannot send. If nothing changed, press " +
     "{Space} or {Enter} on the widget with gtkx_press_keys.";
 
-const focusRedirectText = ({ focusWidgetId, focusableAncestorId }: PressKeysResult): string | null => {
-    if (focusWidgetId === undefined) {
+const focusRedirectText = ({ keyWidgetId, focusableAncestorId }: PressKeysResult): string | null => {
+    if (keyWidgetId === undefined) {
         return null;
     }
 
     const redirect =
-        `The widget cannot take focus and the window's focus is on widget ID "${focusWidgetId}", so keys that ` +
-        "neither the widget nor its ancestors take, such as {Space} and {Enter}, went to that focused widget instead.";
+        `The widget cannot take focus, so the keys went to widget ID "${keyWidgetId}" instead, the window's focus ` +
+        "or an open popover that takes every key until it closes.";
 
     return focusableAncestorId === undefined
         ? `${redirect} No ancestor of the widget can take focus.`

@@ -399,6 +399,45 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("names the open popover that took the MCP keys sent to a widget that cannot take focus", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkEntry, GtkLabel, GtkMenuButton, GtkPopover } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkEntry accessibleLabel="Name" />
+                    <GtkLabel label="Status" />
+                    <GtkMenuButton
+                        name="menu"
+                        label="Menu"
+                        popover={<GtkPopover name="popover"><GtkLabel label="Menu content" /></GtkPopover>}
+                    />
+                </GtkBox>
+            );`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [entry] = await queryWidgets(client, {
+                    by: "role",
+                    value: "text_box",
+                    options: { name: "Name" },
+                });
+                const [status] = await queryWidgets(client, { by: "text", value: "Status" });
+                const [menu] = await queryWidgets(client, { by: "name", value: "menu" });
+                await callTool(client, "gtkx_press_keys", { widgetId: entry?.id, keys: "a" });
+                await callTool(client, "gtkx_click", { widgetId: menu?.id });
+                const [popover] = await queryWidgets(client, { by: "name", value: "popover" });
+
+                const { text } = await callTool(client, "gtkx_press_keys", { widgetId: status?.id, keys: "{Escape}" });
+                expect(text).toContain(`the keys went to widget ID "${popover?.id}"`);
+            });
+        });
+    });
+
     it("names modifiers MCP keys leave held and refuses to type while they are", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

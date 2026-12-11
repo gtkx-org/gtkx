@@ -95,8 +95,8 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     "widget.pressKeys": validated(ServerRequestParamsSchemas["widget.pressKeys"], async (ctx, params) => {
         const testing = await ctx.loadTesting();
         const widget = params.widgetId === undefined ? null : requireWidget(ctx.registry, params.widgetId);
-        const misdirected = widget === null ? null : misdirectedKeys(widget);
-        const { unhandledKeys } = await interact(ctx, testing, () =>
+        const ancestor = widget === null ? null : focusableAncestor(widget);
+        const { unhandledKeys, keyWidget } = await interact(ctx, testing, () =>
             widget === null
                 ? testing.userEventReports.keyboard(params.keys)
                 : testing.userEventReports.keyboard(widget, params.keys),
@@ -108,12 +108,11 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             success: true,
             unhandledKeys,
             ...(heldModifiers.length > 0 && { heldModifiers }),
-            ...(misdirected !== null && {
-                focusWidgetId: ctx.registry.getOrCreateId(misdirected.focus),
-                ...(misdirected.ancestor !== null && {
-                    focusableAncestorId: ctx.registry.getOrCreateId(misdirected.ancestor),
+            ...(widget !== null &&
+                isMisdirected(widget, keyWidget, ancestor) && {
+                    keyWidgetId: ctx.registry.getOrCreateId(keyWidget),
+                    ...(ancestor !== null && { focusableAncestorId: ctx.registry.getOrCreateId(ancestor) }),
                 }),
-            }),
         };
     }),
     "widget.pointer": targeted(
@@ -228,23 +227,11 @@ const focusableAncestor = (widget: Gtk.Widget): Gtk.Widget | null => {
 };
 
 /**
- * Finds the window's focus widget, which keys sent to a widget that cannot take focus reach instead, together with
- * the widget's nearest ancestor that can take focus. Returns null when the widget can take focus, holds the focus, or
- * its focusable ancestor already does. A widget that passes its focus to a child, such as a menu button to its
- * button, takes it here, as the keyboard input would before pressing the keys.
+ * Whether keys meant for a widget that cannot take focus went to a widget other than it, one inside it, or its
+ * nearest focusable ancestor: to the window's focus widget, the window, or an open popover that holds GTK's grab.
  */
-const misdirectedKeys = (widget: Gtk.Widget): { focus: Gtk.Widget; ancestor: Gtk.Widget | null } | null => {
-    const root = widget.getRoot();
-    const focus = root instanceof Gtk.Window ? root.getFocus() : null;
-
-    if (canTakeFocus(widget) || focus === null || focus === widget || focus.isAncestor(widget) || widget.grabFocus()) {
-        return null;
-    }
-
-    const ancestor = focusableAncestor(widget);
-
-    return ancestor === focus ? null : { focus, ancestor };
-};
+const isMisdirected = (widget: Gtk.Widget, keyWidget: Gtk.Widget, ancestor: Gtk.Widget | null): boolean =>
+    !canTakeFocus(widget) && keyWidget !== widget && !keyWidget.isAncestor(widget) && keyWidget !== ancestor;
 
 const collectedErrors = (cause: unknown): unknown[] => (cause instanceof AggregateError ? cause.errors : [cause]);
 
