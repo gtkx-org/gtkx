@@ -9,6 +9,11 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"]> = ne
      * fresh output.
      */
     ["gdk_content_provider_get_value:value", "inout"],
+    /* GStreamer metadata describes these records as fresh outputs, but the callee adds to a record the caller has
+     * initialized.
+     */
+    ["gst_sdp_media_add_media_from_structure:media", "inout"],
+    ["gst_sdp_media_set_media_from_caps:media", "inout"],
     /* GIR leaves these pointers to one value without a direction. The callee only writes through them. */
     ["cd_spectrum_get_wavelength_cal:c1", "out"],
     ["cd_spectrum_get_wavelength_cal:c2", "out"],

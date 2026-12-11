@@ -1,9 +1,15 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import * as GtkSource from "@gtkx/gi/gtksource";
 import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { expect, it } from "vitest";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 const readTextIter = (iter: Gtk.TextIter): unknown[] => [iter.getChar(), iter.forwardChar(), iter.getOffset()];
+
+const readRegionIter = ({ buffer, iter }: { buffer: GtkSource.Buffer; iter: GtkSource.RegionIter }): unknown[] => {
+    const [found, start, end] = iter.getSubregion();
+    return [found, buffer.getText(start, end, false)];
+};
 
 const readBitsetIter = (iter: Gtk.BitsetIter): unknown[] => [iter.next(), iter.getValue(), iter.isValid()];
 
@@ -17,6 +23,28 @@ it("keeps a text buffer alive while an iterator into it is reachable", async () 
 
     expect(isNativeHandleAlive(witness)).toBe(true);
     expect(Array.from(retained, readTextIter)).toEqual([["h", true, 1]]);
+
+    retained.clear();
+    await gcUntil(() => !isNativeHandleAlive(witness));
+
+    expect(isNativeHandleAlive(witness)).toBe(false);
+});
+
+it("keeps a source region alive while an iterator over it is reachable", async () => {
+    const { witness, retained } = (() => {
+        const buffer = new GtkSource.Buffer();
+        buffer.setText("one two", -1);
+        const region = GtkSource.Region.new(buffer);
+        region.addSubregion(buffer.getIterAtOffset(4), buffer.getIterAtOffset(7));
+        return {
+            witness: finalizationWitness(region),
+            retained: new Set([{ buffer, iter: region.getStartRegionIter() }]),
+        };
+    })();
+    await gcUntil(() => !isNativeHandleAlive(witness), 10);
+
+    expect(isNativeHandleAlive(witness)).toBe(true);
+    expect(Array.from(retained, readRegionIter)).toEqual([[true, "two"]]);
 
     retained.clear();
     await gcUntil(() => !isNativeHandleAlive(witness));
