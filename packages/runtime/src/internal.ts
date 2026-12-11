@@ -138,6 +138,7 @@ export {
 } from "./value.js";
 export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
+export { sharedClass } from "./register-class.js";
 export {
     connectNativeSignal,
     disconnectNativeSignalHandlers,

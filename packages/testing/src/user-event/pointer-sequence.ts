@@ -93,12 +93,14 @@ type PointerSequenceOptions = {
  * target and its ancestors: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
  * up to the window, stopping after a widget whose gesture claimed the sequence. Pressing again presses the same point
  * once more, as in a double click. A tablet tool's events carry the values of its axes, indexed by `Gdk.AxisUse`.
+ * While GTK handles one of the events, `eventState` is the state GDK gives it; while GTK's timers fire, it is none.
  */
 type PointerSequence = {
     widget: Gtk.Widget;
     target: Gtk.Widget;
     button: number;
     modifiers: Gdk.ModifierType;
+    eventState: Gdk.ModifierType;
     point: PointerOptions | undefined;
     velocity: Point;
     stopsFor: (target: Gtk.Widget) => NativeStop[];
@@ -126,6 +128,7 @@ const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptio
     target: widget,
     button: options.button ?? Gdk.BUTTON_PRIMARY,
     modifiers: options.modifiers ?? 0,
+    eventState: 0,
     point: options.point,
     velocity: options.velocity ?? { x: 0, y: 0 },
     stopsFor: options.stopsFor ?? (() => []),
@@ -160,6 +163,33 @@ const patchMethods = <T extends object>(instance: T, methods: Partial<T>): (() =
         }
     };
 };
+
+/** Runs a controller's handling of an event while its `getCurrentEventState()` reports the event's state, as in GTK. */
+const runWithEventState = <T>(controller: Gtk.EventController, state: Gdk.ModifierType, handle: () => T): T => {
+    const restore = patchMethods<Gtk.EventController>(controller, { getCurrentEventState: () => state });
+
+    try {
+        return handle();
+    } finally {
+        restore();
+    }
+};
+
+/** The mask GDK's Wayland backend adds to the state of a pointer's events while a button is held, by button. */
+const BUTTON_MASKS: Record<number, Gdk.ModifierType> = {
+    [Gdk.BUTTON_PRIMARY]: Gdk.ModifierType.BUTTON1_MASK,
+    [Gdk.BUTTON_MIDDLE]: Gdk.ModifierType.BUTTON2_MASK,
+    [Gdk.BUTTON_SECONDARY]: Gdk.ModifierType.BUTTON3_MASK,
+    8: Gdk.ModifierType.BUTTON4_MASK,
+    9: Gdk.ModifierType.BUTTON5_MASK,
+};
+
+/**
+ * The state GDK gives an event of the sequence: the held modifiers, and in a motion or a release the mask of the
+ * pressed button, which a press does not carry yet.
+ */
+const eventStateFor = ({ modifiers, button }: PointerSequence, event: SequenceEvent): Gdk.ModifierType =>
+    event === "press" ? modifiers : modifiers | (BUTTON_MASKS[button] ?? 0);
 
 /** Emits a `GtkGesture` signal to its handlers alone: its class handler would read input GTK never received. */
 const emitToHandlers = (gesture: Gtk.Gesture, signal: GestureSignal, ...args: unknown[]): void => {
@@ -208,14 +238,16 @@ const findNativeGesture = (sequence: PointerSequence, gesture: Gtk.GestureSingle
     sequence.stops.flatMap((stop) => stop.gestures).find((native) => native.gesture === gesture) ?? null;
 
 /**
- * The gestures a pointer drives on a widget, in the order GTK runs them: the ones an app added, and GTK's own that a
- * native stop on the path models.
+ * Whether a pointer drives a controller of a widget as a gesture: one an app added, or one of GTK's own that a native
+ * stop on the path models.
  */
-const drivenGesturesFor = (sequence: PointerSequence, widget: Gtk.Widget): PointerGesture[] =>
-    queryAllControllers(widget, Gtk.GestureSingle).filter(
-        (gesture): gesture is PointerGesture =>
-            isAppPointerGesture(gesture, widget, sequence.target) || findNativeGesture(sequence, gesture) !== null,
-    );
+const isDrivenGesture = (
+    sequence: PointerSequence,
+    controller: Gtk.EventController,
+    widget: Gtk.Widget,
+): controller is PointerGesture =>
+    controller instanceof Gtk.GestureSingle &&
+    (isAppPointerGesture(controller, widget, sequence.target) || findNativeGesture(sequence, controller) !== null);
 
 const trackedOn = (sequence: PointerSequence, widget: Gtk.Widget): TrackedGesture[] =>
     queryAllControllers(widget, Gtk.GestureSingle).flatMap((gesture) => sequence.tracked.get(gesture) ?? []);
@@ -408,7 +440,7 @@ const patchGesture = (sequence: PointerSequence, tracked: TrackedGesture): void 
         patchMethods<Gtk.GestureSingle>(gesture, {
             setState: (state) => setSequenceState(sequence, tracked, state),
             getCurrentButton: () => (tracked.hasPoint ? sequence.button : 0),
-            getCurrentEventState: () => sequence.modifiers,
+            getCurrentEventState: () => sequence.eventState,
         }),
     );
 
@@ -604,7 +636,11 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
     return sequence.stops.some((stop) => stop.claimsAt === widget);
 };
 
-/** Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. */
+/**
+ * Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. The press grabs
+ * the pointer for the target, so each motion goes along that path wherever the pointer is, and reaches the motion
+ * controllers there as well as the gestures, in the order GTK runs each widget's controllers.
+ */
 const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
     const native = getNativeWidget(sequence.target);
 
@@ -612,6 +648,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
         return;
     }
 
+    sequence.eventState = eventStateFor(sequence, event);
     const path = mappedPath(sequence.target);
     const pointIn = (widget: Gtk.Widget): Point =>
         pointInWidget(
@@ -628,9 +665,20 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
 
-        for (const gesture of drivenGesturesFor(sequence, widget)) {
-            if (gesture.getPropagationPhase() === phase) {
-                isConsumed = handle(gesture, widget) || isConsumed;
+        for (const controller of controllersOn(widget)) {
+            if (controller.getPropagationPhase() !== phase) {
+                continue;
+            }
+
+            if (isDrivenGesture(sequence, controller, widget)) {
+                isConsumed = handle(controller, widget) || isConsumed;
+            } else if (
+                event === "motion" &&
+                controller instanceof Gtk.EventControllerMotion &&
+                receivesEventsFor(widget, controller.getPropagationLimit(), sequence.target)
+            ) {
+                const { x, y } = pointIn(widget);
+                runWithEventState(controller, sequence.eventState, () => controller.emit("motion", x, y));
             }
         }
 
@@ -657,6 +705,8 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
 
         body();
     } finally {
+        sequence.eventState = 0;
+
         for (const restore of sequence.restores.splice(0).toReversed()) {
             restore();
         }
@@ -817,9 +867,15 @@ const crossPointer = (state: UserEventState, location: PressLocation | null): vo
 /**
  * Runs the controllers of a widget in a phase for a motion with no button pressed, as GTK does for a mouse: motion
  * controllers receive `motion`, and a stylus gesture that is not for styluses only emits `proximity`, which consumes
- * the motion. Each gets the point in its widget's coordinates. Returns whether the motion was consumed.
+ * the motion. Each gets the point in its widget's coordinates, and reads the held modifiers as the motion's state.
+ * Returns whether the motion was consumed.
  */
-const hoverPhase = (location: PressLocation, owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
+const hoverPhase = (
+    location: PressLocation,
+    owner: Gtk.Widget,
+    phase: Gtk.PropagationPhase,
+    modifiers: Gdk.ModifierType,
+): boolean => {
     const { x, y } = pointInWidget(location.widget, location.point, owner);
     const surfacePoint = (): Point =>
         toSurfacePoint(location.native, pointInWidget(location.widget, location.point, location.native));
@@ -834,13 +890,15 @@ const hoverPhase = (location: PressLocation, owner: Gtk.Widget, phase: Gtk.Propa
         }
 
         if (controller instanceof Gtk.EventControllerMotion) {
-            controller.emit("motion", x, y);
+            runWithEventState(controller, modifiers, () => controller.emit("motion", x, y));
         } else if (
             controller instanceof Gtk.GestureStylus &&
             !controller.getStylusOnly() &&
             isAppPointerGesture(controller, owner, location.target)
         ) {
-            handleStylus(controller, MOUSE, surfacePoint, () => controller.emit("proximity", x, y));
+            runWithEventState(controller, modifiers, () =>
+                handleStylus(controller, MOUSE, surfacePoint, () => controller.emit("proximity", x, y)),
+            );
             isConsumed = true;
         }
     }
@@ -864,7 +922,8 @@ const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOpt
     dropUnrooted(state);
     crossPointer(state, location);
     const path = mappedPath(location.target);
-    const visit = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => hoverPhase(location, owner, phase);
+    const visit = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean =>
+        hoverPhase(location, owner, phase, state.modifierState);
 
     if (path.toReversed().some((owner) => visit(owner, Gtk.PropagationPhase.CAPTURE))) {
         return;
@@ -995,6 +1054,7 @@ export {
     pressTargetFor,
     releasePointer,
     restPointer,
+    runWithEventState,
     unhoverPointer,
     type NativeGesture,
     type NativeStop,
