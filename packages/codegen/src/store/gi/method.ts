@@ -52,6 +52,8 @@ type InputParameterOptions = {
     shouldSkip: (parameter: GirParameter) => boolean;
     isOptionalExtra: (parameter: GirParameter) => boolean;
     isNullableExtra: (parameter: GirParameter) => boolean;
+    /** Whether the parameter also accepts an `AbortSignal`, which a promisified function turns into its cancellable. */
+    isAbortable: (parameter: GirParameter) => boolean;
     direction: TypeDirection;
 };
 
@@ -171,6 +173,7 @@ const renderMethodSignature = (
         shouldSkip: (parameter) => excludedParameters.has(parameter),
         isOptionalExtra: () => false,
         isNullableExtra: () => false,
+        isAbortable: () => false,
         direction,
     });
 
@@ -253,10 +256,11 @@ const renderInputParameters = (context: ModuleContext, fn: GirFunction, options:
         .map(({ parameter, index }) => {
             const name = parameterIdentifier(parameter, index);
             const isPositionalOptional = isOptional(parameter) && !omittable.has(parameter);
-            const annotation = parameterAnnotation(context, fn, parameter, {
+            const nativeAnnotation = parameterAnnotation(context, fn, parameter, {
                 isForcedNullable: options.isNullableExtra(parameter) || isPositionalOptional,
                 direction: options.direction,
             });
+            const annotation = options.isAbortable(parameter) ? `${nativeAnnotation} | AbortSignal` : nativeAnnotation;
 
             if (omittable.has(parameter)) {
                 return `${name}?: ${annotation}`;
@@ -642,6 +646,7 @@ const renderPromisifiedSignature = (
         isOptionalExtra: (parameter) =>
             isCancellable(context, parameter) || isSideCallbackParameter(context, parameter),
         isNullableExtra: (parameter) => isSideCallbackParameter(context, parameter),
+        isAbortable: (parameter) => isCancellable(context, parameter),
         direction: "to-native",
     });
 

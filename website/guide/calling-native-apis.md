@@ -17,12 +17,11 @@ Check the generated signature for the libraries your project binds. Not every me
 
 ### Awaiting async operations
 
-Create the file dialog through JSX and keep its instance in a callback ref. The portal gives the non-widget object React ownership without placing it inside the button, and [`useParentWindow`](/reference/@gtkx/react/index/functions/useParentWindow) supplies the window the dialog opens over:
+Create the file dialog through JSX and keep its instance in a callback ref. The portal gives the non-widget object React ownership without placing it inside the button, and [`useParentWindow`](/reference/@gtkx/react/index/functions/useParentWindow) supplies the window the dialog opens over. An `AbortController` lets the second button cancel the dialog:
 
 ```tsx
 import type * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GCancellable } from "@gtkx/jsx/gio";
 import { GtkButton, GtkFileDialog } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement, useParentWindow } from "@gtkx/react";
 import { useState } from "react";
@@ -35,55 +34,39 @@ type OpenButtonProps = {
 const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
     const parentWindow = useParentWindow();
     const [dialog, setDialog] = useState<Gtk.FileDialog | null>(null);
-    const [cancellable, setCancellable] = useState<Gio.Cancellable | null>(
-        null,
-    );
-    const [cancellableGeneration, setCancellableGeneration] = useState(0);
-    const [isOpening, setIsOpening] = useState(false);
+    const [opening, setOpening] = useState<AbortController | null>(null);
 
-    const open = async (
-        fileDialog: Gtk.FileDialog,
-        current: Gio.Cancellable,
-    ) => {
-        setIsOpening(true);
+    const open = async (fileDialog: Gtk.FileDialog) => {
+        const controller = new AbortController();
+        setOpening(controller);
 
         try {
-            onFile(await fileDialog.open(parentWindow, current));
+            onFile(await fileDialog.open(parentWindow, controller.signal));
         } catch (error) {
-            if (Gtk.DialogError.isDismissal(error)) {
+            if (controller.signal.aborted || Gtk.DialogError.isDismissal(error)) {
                 return;
             }
 
             onError(error);
         } finally {
-            setIsOpening(false);
-            setCancellableGeneration((generation) => generation + 1);
+            setOpening(null);
         }
     };
 
     return (
         <>
             {createPortal(<GtkFileDialog ref={setDialog} />, rootElement)}
-            {createPortal(
-                <GCancellable
-                    key={cancellableGeneration}
-                    ref={setCancellable}
-                />,
-                rootElement,
-            )}
             <GtkButton
                 iconName="document-open-symbolic"
-                sensitive={
-                    dialog !== null && cancellable !== null && !isOpening
-                }
+                sensitive={dialog !== null && opening === null}
                 onClicked={() => {
-                    if (dialog && cancellable) void open(dialog, cancellable);
+                    if (dialog) void open(dialog);
                 }}
             />
             <GtkButton
                 iconName="process-stop-symbolic"
-                sensitive={isOpening && cancellable !== null}
-                onClicked={() => cancellable?.cancel()}
+                sensitive={opening !== null}
+                onClicked={() => opening?.abort()}
             />
         </>
     );
@@ -92,13 +75,11 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
 
 Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. `Gtk.DialogError.isDismissal(error)` recognizes that code and `CANCELLED`; for other expected outcomes, match the generated domain and code. Pass the remaining failures to the application's error handling. Outside production, the rejection's `cause` holds the stack of the call that started the operation, unless the error already has a cause.
 
-### Cancellation with Gio.Cancellable
+### Cancelling async operations
 
-Promisified methods retain their `Gio.Cancellable` argument.
+<span id="cancellation-with-gio-cancellable"></span>Pass an `AbortSignal` where a promisified method takes its `Gio.Cancellable`, as you would pass one to `fetch`. Aborting the signal cancels the native operation, and the promise rejects with the signal's `reason`: a `DOMException` named `AbortError`, unless you passed `abort()` a reason of your own. In an effect, abort the controller in the cleanup, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows for `fetch`.
 
-Cancellation rejects the promise. GIO operations report `Gio.IOErrorEnum.CANCELLED`; GTK dialogs use `Gtk.DialogError.CANCELLED`.
-
-A cancelled instance stays cancelled. Before starting another operation, replace its JSX element, for example by changing its key, and wait for the callback ref to receive the fresh instance. This also applies to an instance that an effect cleanup cancelled.
+A `Gio.Cancellable` still works. Cancelling one rejects the promise with the library's own error: GIO operations report `Gio.IOErrorEnum.CANCELLED`, and GTK dialogs `Gtk.DialogError.CANCELLED`. A cancelled instance stays cancelled, so an operation needs a fresh one.
 
 ### Callback-only methods and external finish owners
 

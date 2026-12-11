@@ -71,7 +71,7 @@ To keep a windowless app running for background work, call `hold()` on the appli
 
 ## Ending work on unmount
 
-When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. A pending `fetch`, a pending GTKX promise such as a GIO read, or a running timer keeps the process alive after its window has closed. Abort requests, cancel native operations through their `Gio.Cancellable`, and clear timers in the cleanup of the effect that started them, and start timers in effects rather than at module level:
+When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. A pending `fetch`, a pending GTKX promise such as a GIO read, or a running timer keeps the process alive after its window has closed. Abort requests and native operations through an `AbortSignal`, and clear timers in the cleanup of the effect that started them, and start timers in effects rather than at module level:
 
 ```tsx
 import { useEffect, useState } from "react";
