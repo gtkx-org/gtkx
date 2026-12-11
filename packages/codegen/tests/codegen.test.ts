@@ -2361,6 +2361,89 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("omits the free functions of values their wrapper frees", async () => {
+        using directory = createProject();
+        const repository = (namespace: string, attributes: string, body: string) =>
+            writeFileSync(
+                join(directory.path, `${namespace}.gir`),
+                `<?xml version="1.0"?>
+                 <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+                   xmlns:c="http://www.gtk.org/introspection/c/1.0">
+                   <include name="GObject" version="2.0"/>
+                   <namespace ${attributes}>${body}</namespace>
+                 </repository>`,
+            );
+        const free = (name: string, identifier: string, parameter: string, type: string, cType: string) => `
+            <function name="${name}" c:identifier="${identifier}">
+              <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              <parameters>
+                <parameter name="${parameter}" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></parameter>
+              </parameters>
+            </function>`;
+        const record = (name: string, cType: string, members = "") => `
+            <record name="${name}" c:type="${cType}">
+              <field name="size" writable="1"><type name="guint" c:type="guint"/></field>${members}
+            </record>`;
+        repository(
+            "GstCodecParsers-1.0",
+            `name="GstCodecParsers" version="1.0" shared-library="libgstcodecparsers-1.0.so.0"
+               c:identifier-prefixes="Gst" c:symbol-prefixes="gst"`,
+            `${record("VC1BitPlanes", "GstVC1BitPlanes")}
+             ${free("vc1_bitplanes_free", "gst_vc1_bitplanes_free", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}
+             ${free("vc1_bitplanes_free_1", "gst_vc1_bitplanes_free_1", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}`,
+        );
+        repository(
+            "GstMpegts-1.0",
+            `name="GstMpegts" version="1.0" shared-library="libgstmpegts-1.0.so.0" c:identifier-prefixes="GstMpegts"
+               c:symbol-prefixes="gst_mpegts"`,
+            `${record("AudioPreselectionDescriptor", "GstMpegtsAudioPreselectionDescriptor")}
+             ${record(
+                 "Descriptor",
+                 "GstMpegtsDescriptor",
+                 free(
+                     "parse_audio_preselection_free",
+                     "gst_mpegts_descriptor_parse_audio_preselection_free",
+                     "source",
+                     "AudioPreselectionDescriptor",
+                     "GstMpegtsAudioPreselectionDescriptor*",
+                 ),
+             )}`,
+        );
+        repository(
+            "ICal-3.0",
+            `name="ICal" version="3.0" shared-library="libical.so.3" c:identifier-prefixes="ical" c:symbol-prefixes="ical"`,
+            `${record("array", "icalarray")}
+             ${free("icalarray_free", "icalarray_free", "array", "array", "icalarray*")}
+             ${free("icaltimezone_array_free", "icaltimezone_array_free", "timezones", "array", "icalarray*")}`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GLib-2.0", "GstCodecParsers-1.0", "GstMpegts-1.0", "ICal-3.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+        });
+        const consumer = `import { Node, Queue } from "@gtkx/gi/glib";
+            import * as GstCodecParsers from "@gtkx/gi/gstcodecparsers";
+            import { AudioPreselectionDescriptor, Descriptor } from "@gtkx/gi/gstmpegts";
+            import * as ICal from "@gtkx/gi/ical";
+            export type Freed = [Node, Queue, GstCodecParsers.VC1BitPlanes, AudioPreselectionDescriptor, ICal.array];
+            // @ts-expect-error the wrapper frees the node tree
+            void Node.prototype.destroy;
+            // @ts-expect-error the wrapper frees the queue
+            void Queue.prototype.freeFull;
+            // @ts-expect-error the wrapper frees the bit planes
+            void GstCodecParsers.vc1BitplanesFree;
+            // @ts-expect-error the wrapper frees the bit planes
+            void GstCodecParsers.vc1BitplanesFree1;
+            // @ts-expect-error the wrapper frees the descriptor
+            void Descriptor.parseAudioPreselectionFree;
+            // @ts-expect-error the wrapper frees the array
+            void ICal.icalarrayFree;
+            // @ts-expect-error the wrapper frees the array
+            void ICal.icaltimezoneArrayFree;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("omits fieldless records and interface type structs no application can obtain, and calls taking them", async () => {
         using directory = createProject();
         const record = (name: string, members = "") =>
