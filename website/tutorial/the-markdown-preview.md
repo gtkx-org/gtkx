@@ -22,7 +22,7 @@ npm install -D @types/mdast
 <<< @/figures/tutorial/the-markdown-preview/src/notes/note.ts{1-4,10,14-29} [src/notes/note.ts]
 
 - `toNote` parses the text once and keeps the tree on the note as `tree`.
-- `excerptOf` walks the tree depth first with `visit` from [unist-util-visit](https://github.com/syntax-tree/unist-util-visit) to the first paragraph, including one inside a list item or a block quote, and returning `EXIT` ends the walk there. Headings, which usually repeat the note's name, and code blocks aren't paragraphs.
+- `getExcerpt` walks the tree depth first with `visit` from [unist-util-visit](https://github.com/syntax-tree/unist-util-visit) to the first paragraph, including one inside a list item or a block quote, and returning `EXIT` ends the walk there. Headings, which usually repeat the note's name, and code blocks aren't paragraphs.
 - `toString` from [mdast-util-to-string](https://github.com/syntax-tree/mdast-util-to-string) joins the paragraph's text: emphasis and links give their children's text, inline code its code and an image its description.
 
 ## Map nodes to widgets

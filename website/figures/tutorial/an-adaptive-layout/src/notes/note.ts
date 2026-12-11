@@ -11,7 +11,7 @@ export type Note = {
     excerpt: string;
 };
 
-const excerptOf = (tree: Root): string => {
+const getExcerpt = (tree: Root): string => {
     let excerpt = "";
     visit(tree, "paragraph", (paragraph) => {
         excerpt = toString(paragraph);
@@ -25,5 +25,5 @@ const excerptOf = (tree: Root): string => {
 export const toNote = (name: string, text: string, modified: number): Note => {
     const tree = fromMarkdown(text);
 
-    return { name, text, modified, tree, excerpt: excerptOf(tree) };
+    return { name, text, modified, tree, excerpt: getExcerpt(tree) };
 };

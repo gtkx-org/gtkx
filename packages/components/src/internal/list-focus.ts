@@ -1,0 +1,46 @@
+import * as Gtk from "@gtkx/gi/gtk";
+
+type ListFocus = {
+    focus: Gtk.Widget;
+    /** The list views that hold the focus, innermost first. */
+    lists: Gtk.ListBase[];
+};
+
+function findListFocus(toplevel: Gtk.Widget): ListFocus | null {
+    const focus = toplevel.getRoot()?.getFocus() ?? null;
+    const lists: Gtk.ListBase[] = [];
+
+    for (let widget = focus; widget !== null; widget = widget.getParent()) {
+        if (widget instanceof Gtk.ListBase) {
+            lists.push(widget);
+        }
+    }
+
+    return focus === null || lists.length === 0 ? null : { focus, lists };
+}
+
+/**
+ * Runs `change`, which changes models that list views show, and moves the keyboard focus that a removed row held to
+ * the row that takes its place, such as the item that replaced it.
+ *
+ * TODO: GTK 4.22 moves the focus out of a removed row only once the frame is painted, forward from the window
+ * (`maybe_unset_focus_and_default()` in `gtk/gtkwindow.c`), so the list view takes it at its first row and scrolls
+ * there. Focusing the list view before then focuses the row at the position GTK keeps for the focus, without
+ * scrolling, and cancels the move. Remove once a GTK release keeps the focus at the removed row's position and GTKX
+ * requires it.
+ * https://github.com/gtkx-org/gtkx/issues/1845
+ */
+function keepingListFocus(change: () => void): void {
+    const focused = Gtk.Window.listToplevels()
+        .map(findListFocus)
+        .filter((entry) => entry !== null);
+    change();
+
+    for (const { focus, lists } of focused) {
+        if (focus.getRoot() === null) {
+            lists.find((list) => list.getRoot() !== null)?.grabFocus();
+        }
+    }
+}
+
+export { keepingListFocus };

@@ -4,7 +4,7 @@ import {
     disconnectSignal,
     findSignalListener,
     type SignalHandler,
-    type SignalHandlerFor,
+    type TypedSignalHandler,
     type SignalHandlerId,
     type SignalName,
     trackSignalListener,
@@ -12,7 +12,7 @@ import {
 
 /** The arguments a handler of signal `K` on `T` receives, as a tuple. */
 type SignalArguments<T, K extends string> =
-    SignalHandlerFor<T, K> extends (...args: infer TArgs extends unknown[]) => unknown ? TArgs : never;
+    TypedSignalHandler<T, K> extends (...args: infer TArgs extends unknown[]) => unknown ? TArgs : never;
 
 /** Options for {@link once} waiting for signal `K` on `T`. */
 type OnceOptions<T, K extends string> = {

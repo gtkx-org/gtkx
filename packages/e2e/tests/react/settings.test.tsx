@@ -12,7 +12,7 @@ import {
     lookupSettingsSchema,
     SettingsProvider,
     type SettingsSchema,
-    type SettingsSchemaOf,
+    type TypedSettingsSchema,
     useSetting,
 } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
@@ -183,7 +183,7 @@ describe("useSetting (components generic over a key)", () => {
         schema: switchSchema,
         settingKey,
     }: {
-        schema: SettingsSchemaOf<Record<P, boolean>>;
+        schema: TypedSettingsSchema<Record<P, boolean>>;
         settingKey: P;
     }) => {
         const [active, setActive] = useSetting(switchSchema, settingKey);

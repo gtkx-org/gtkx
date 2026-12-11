@@ -119,6 +119,7 @@ export {
     type SignalHandlerId,
     type SignalMap,
     type SignalName,
+    type TypedSignalHandler,
 } from "./signal.js";
 export { retainWrapperClasses };
 export { defineEnumType, defineStatics } from "./statics.js";

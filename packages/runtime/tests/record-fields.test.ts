@@ -1,5 +1,7 @@
 import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
 import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
+import * as Gsk from "@gtkx/gi/gsk";
 import * as Pango from "@gtkx/gi/pango";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
 import { getHandle, t, write } from "@gtkx/runtime/internal";
@@ -24,6 +26,9 @@ const firstFormat = (): GdkPixbuf.PixbufFormat => {
 
     return format;
 };
+
+const hasSetter = (view: object, name: string): boolean =>
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(view) as object, name)?.set !== undefined;
 
 const firstLine = (layout: Pango.Layout): Pango.LayoutLine => {
     const line = layout.getLine(0);
@@ -61,6 +66,45 @@ test("a field that points to a struct holding pointers reads the struct and cann
 
     expect(klass.type).toBe(Pango.AttrType.WEIGHT);
     expect(Reflect.set(attribute, "klass", klass)).toBe(false);
+});
+
+test("a field that points to a record its library declares const reads it in place, with no setters", () => {
+    const klass = Pango.attrWeightNew(Pango.Weight.BOLD).klass;
+    assert(klass !== null);
+
+    expect(hasSetter(klass, "type")).toBe(false);
+    expect(Reflect.set(klass, "type", Pango.AttrType.FAMILY)).toBe(false);
+    expect(klass.type).toBe(Pango.AttrType.WEIGHT);
+    expect(klass).toBeInstanceOf(Pango.AttrClass);
+});
+
+test("a const record a library returns and keeps reads in place, and assigning its fields throws", () => {
+    const list = new Gio.FileAttributeInfoList();
+    list.add("custom::name", Gio.FileAttributeType.STRING, Gio.FileAttributeInfoFlags.NONE);
+    const info = list.lookup("custom::name");
+
+    expect(hasSetter(info, "type")).toBe(false);
+    expect(() => {
+        (info as Gio.FileAttributeInfo).type = Gio.FileAttributeType.INT32;
+    }).toThrow(TypeError);
+    expect(list.lookup("custom::name").type).toBe(Gio.FileAttributeType.STRING);
+});
+
+test("a callback reads a record its library lends as const in place, while one the app makes stays writable", () => {
+    const location = new Gsk.ParseLocation();
+    location.lines = 3;
+    const lent: { hasSetter: boolean; bytes: number; isLocation: boolean }[] = [];
+
+    Gsk.RenderNode.deserialize(GLib.Bytes.new(new TextEncoder().encode("color { bounds: 0 0 a 10; }")), (start) => {
+        lent.push({
+            hasSetter: hasSetter(start, "lines"),
+            bytes: start.bytes,
+            isLocation: start instanceof Gsk.ParseLocation,
+        });
+    });
+
+    expect(location.lines).toBe(3);
+    expect(lent).toEqual([{ hasSetter: false, bytes: 20, isLocation: true }]);
 });
 
 test("a string field of a record a library returns reads its value and cannot be assigned", () => {

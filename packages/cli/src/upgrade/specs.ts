@@ -1,4 +1,4 @@
-import { indentOf } from "@gtkx/utils";
+import { getIndent } from "@gtkx/utils";
 import { readFileSync, writeFileSync } from "node:fs";
 import { satisfies, valid, validRange } from "semver";
 import { isMap, isScalar, parseDocument, type Document } from "yaml";
@@ -90,7 +90,7 @@ const planManifest = (directory: string, version: string): UpgradePlan => {
         write: () => {
             writeFileSync(
                 file,
-                `${JSON.stringify(document, null, indentOf(text, DEFAULT_INDENT))}${text.endsWith("\n") ? "\n" : ""}`,
+                `${JSON.stringify(document, null, getIndent(text, DEFAULT_INDENT))}${text.endsWith("\n") ? "\n" : ""}`,
             );
         },
     };

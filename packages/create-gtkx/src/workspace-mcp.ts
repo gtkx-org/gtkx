@@ -1,4 +1,4 @@
-import { errorMessage, indentOf } from "@gtkx/utils";
+import { errorMessage, getIndent } from "@gtkx/utils";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -54,7 +54,7 @@ const readConfig = (path: string): McpConfig => {
         throw new Error(`its contents are not an object with an object "${SERVERS_KEY}"`);
     }
 
-    return { config, indent: indentOf(source, JSON_INDENT) };
+    return { config, indent: getIndent(source, JSON_INDENT) };
 };
 
 const isGtkxServer = (key: string, server: unknown): boolean => {
