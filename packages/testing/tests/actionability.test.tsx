@@ -16,6 +16,7 @@ import {
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
+    GtkPopover,
     GtkScale,
     GtkScrolledWindow,
     GtkShortcutTrigger,
@@ -573,6 +574,21 @@ describe("userEvent actionability - pointer input", () => {
         await waitFor(() => {
             expect(clicks.count).toBe(1);
         });
+    });
+
+    it("clicks inside a popover whose parent cannot be targeted, as GTK picks from the popover", async () => {
+        const clicks = callCounter();
+
+        await render(
+            <GtkBox canTarget={false} widthRequest={200} heightRequest={100}>
+                <GtkPopover visible autohide={false}>
+                    <GtkButton label="Pick" onClicked={clicks.callback} />
+                </GtkPopover>
+            </GtkBox>,
+        );
+
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Pick" }));
+        expect(clicks.count).toBe(1);
     });
 });
 

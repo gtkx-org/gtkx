@@ -40,10 +40,12 @@ type UserEvent = {
      */
     setup: (options?: UserEventOptions) => UserEvent;
     /**
-     * Activates or presses and releases a widget. The click reaches GTK's own pointer handling of a widget only where
-     * `@gtkx/testing` knows its outcome, as for buttons, rows and tabs. A click on a color swatch or a completion
-     * proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a proposal with
-     * the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is not an error.
+     * Presses and releases a widget at its center, landing on the deepest widget there that can be targeted, as GTK
+     * picks it. The click reaches GTK's own pointer handling only where `@gtkx/testing` knows its outcome, as for
+     * buttons, text fields, label links, rows and tabs, and activates the widget instead when the press would reach
+     * none of it. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or `{Enter}` on a
+     * swatch with `keyboard`, and choose a proposal with the arrow keys and `{Enter}`. As in Testing Library, a click
+     * that nothing handles is not an error.
      */
     click: (widget: Gtk.Accessible) => Promise<void>;
     /** Delivers a double-click gesture. */
@@ -142,12 +144,12 @@ type UserEvent = {
      * Keys go through input methods, key bindings and key controllers, including the ones GTK's own widgets add, so
      * printable keys type into a focused text field and `{Space}` or `{Enter}` selects a swatch in a
      * `GtkColorChooserWidget`. As with real keys, a key an input method takes, such as a printable key in a text
-     * field, reaches no key controller after it. A character the keyboard layout lacks, such as `é` on a US layout,
-     * goes to the input method as committed text. Keys no widget handles reach the window's bindings, so `{Tab}`,
-     * `{Shift>}{Tab}{/Shift}` and arrow keys move focus. Each key carries the modifiers held before it: the press of
-     * `{Control>}` carries none and its release carries Control. Key controllers the app adds receive every key that
-     * reaches them, and emit `modifiers` when the modifiers change. As in Testing Library, input that nothing handles
-     * is not an error.
+     * field, reaches no key controller after it, and a key's release stops at the key controller that handled its
+     * press. A character the keyboard layout lacks, such as `é` on a US layout, goes to the input method as committed
+     * text. Keys no widget handles reach the window's bindings, so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys
+     * move focus. Each key carries the modifiers held before it: the press of `{Control>}` carries none and its
+     * release carries Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
+     * when the modifiers change. As in Testing Library, input that nothing handles is not an error.
      *
      * Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
      *
@@ -221,14 +223,15 @@ const defaultState = createInitialState();
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
  * held across calls until released; the cleanup after a test that rendered clears those this default instance still
  * holds, without sending release events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
- * the target; when the target or an ancestor has `canTarget` off, they reject naming the nearest ancestor a pointer
- * would land on.
+ * the target; when the target or an ancestor inside its window or popover has `canTarget` off, they reject naming the
+ * nearest ancestor a pointer would land on.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
- * reaches the click, drag, long-press and swipe gestures an app added to the target and its ancestors in GTK's order:
- * capture-phase gestures from the window down, then target-phase and bubble-phase gestures up to the window. Each
- * gesture emits `begin` when the press reaches it and `end` when the release does. Once a gesture claims the sequence
- * with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied as GTK does.
+ * reaches the click, drag, long-press and swipe gestures an app added to the widget the pointer lands on and its
+ * ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
+ * up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does. Once a
+ * gesture claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled
+ * or denied as GTK does.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),

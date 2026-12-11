@@ -430,6 +430,38 @@ describe("keyboard event delivery", () => {
             "released b 0",
         ]);
     });
+
+    it("stops a key's release at the controller that handled its press", async () => {
+        const events: string[] = [];
+        const recorder = (name: string, isHandled: boolean) => (
+            <GtkEventControllerKey
+                onKeyPressed={(keyval) => {
+                    events.push(`${name} pressed ${Gdk.keyvalName(keyval) ?? ""}`);
+
+                    return isHandled && keyval === Gdk.KEY_a;
+                }}
+                onKeyReleased={(keyval) => {
+                    events.push(`${name} released ${Gdk.keyvalName(keyval) ?? ""}`);
+                }}
+            />
+        );
+
+        await render(
+            <GtkBox controllers={recorder("box", false)}>
+                <GtkDrawingArea name="area" focusable controllers={recorder("area", true)} />
+            </GtkBox>,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "ab");
+        expect(events).toEqual([
+            "area pressed a",
+            "area released a",
+            "area pressed b",
+            "box pressed b",
+            "area released b",
+            "box released b",
+        ]);
+    });
 });
 
 describe("keyboard key names", () => {

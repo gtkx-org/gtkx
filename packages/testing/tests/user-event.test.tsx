@@ -670,10 +670,11 @@ describe("userEvent.click", () => {
         await userEvent.pointer(idle, "[MouseRight]");
         expect(presses).toEqual(["outer primary", "outer secondary"]);
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        expect(presses).toEqual(["outer primary", "outer secondary", "outer primary"]);
         const inside = await screen.findByText("Inside");
         await userEvent.click(inside);
         await userEvent.pointer(inside, "[MouseRight]");
-        expect(presses).toEqual(["outer primary", "outer secondary"]);
+        expect(presses).toEqual(["outer primary", "outer secondary", "outer primary"]);
     });
 
     it("runs an outside gesture whose propagation limit is none for a press inside a popover, at GTK's point", async () => {
@@ -967,6 +968,93 @@ describe("userEvent.click", () => {
         await user.keyboard(screen.getByText("Delta"), "{/Shift}");
         await user.click(screen.getByText("Beta"));
         expect(selected()).toEqual([1]);
+    });
+
+    it("cancels the click gestures of a button and its ancestors when the button claims the release", async () => {
+        const events: string[] = [];
+        const recorder = (name: string) => (
+            <GtkGestureClick
+                onPressed={(nPress) => events.push(`${name} pressed ${nPress}`)}
+                onReleased={(nPress) => events.push(`${name} released ${nPress}`)}
+                onCancel={() => events.push(`${name} cancel`)}
+            />
+        );
+
+        await render(
+            <GtkBox controllers={recorder("box")}>
+                <GtkButton label="Send" controllers={recorder("button")} onClicked={() => events.push("clicked")} />
+            </GtkBox>,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Send" }));
+        expect(events).toEqual(["button pressed 1", "box pressed 1", "button cancel", "box cancel", "clicked"]);
+    });
+
+    it("presses the widget a pointer lands on inside the clicked one, so a menu button opens its popover", async () => {
+        await render(
+            <GtkMenuButton
+                label="Menu"
+                popover={
+                    <GtkPopover>
+                        <GtkLabel label="Menu content" />
+                    </GtkPopover>
+                }
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        expect(screen.queryByText("Menu content")).not.toBeNull();
+    });
+
+    it("focuses an entry and a text view it clicks and places the cursor where it pressed", async () => {
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton label="Send" />
+                <GtkEntry accessibleLabel="Message" text="Hello" />
+                <GtkTextView accessibleLabel="Notes" heightRequest={60} buffer={<GtkTextBuffer>Hello</GtkTextBuffer>} />
+            </GtkBox>,
+        );
+        const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message", as: Gtk.Entry });
+        const notes = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
+        const buffer = notes.getBuffer();
+        buffer.placeCursor(buffer.getStartIter());
+        screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Send" }).grabFocus();
+
+        await userEvent.click(entry);
+        expect(entry).toHaveFocus();
+        expect(entry.getPosition()).toBe(5);
+        await userEvent.click(notes);
+        expect(notes).toHaveFocus();
+        expect(buffer.getIterAtMark(buffer.getInsert()).getOffset()).toBe(5);
+    });
+
+    it("activates the link a click lands on, in a label that can and one that cannot be selected", async () => {
+        const opened: string[] = [];
+        const linkLabel = (selectable: boolean) => (
+            <GtkLabel
+                useMarkup
+                selectable={selectable}
+                label={`<a href="https://example.org/${selectable ? "selectable" : "plain"}">Read the docs</a>`}
+                onActivateLink={(uri) => {
+                    opened.push(uri);
+
+                    return true;
+                }}
+            />
+        );
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                {linkLabel(false)}
+                {linkLabel(true)}
+            </GtkBox>,
+        );
+
+        for (const label of screen.getAllByText("Read the docs")) {
+            await userEvent.click(label);
+        }
+
+        expect(opened).toEqual(["https://example.org/plain", "https://example.org/selectable"]);
     });
 });
 
@@ -1661,7 +1749,7 @@ describe("userEvent.drag", () => {
 });
 
 describe("controller fan-out", () => {
-    it("delivers a click to every gesture controller alongside the widget's own, at its center", async () => {
+    it("delivers a click's press to every gesture controller alongside the widget's own, at its center", async () => {
         const clicks = callCounter();
         const presses: [number, number, number][] = [];
         const releases = callCounter();
@@ -1685,7 +1773,7 @@ describe("controller fan-out", () => {
         await userEvent.click(button);
         expect(clicks.count).toBe(1);
         expect(presses).toHaveLength(1);
-        expect(releases.count).toBe(1);
+        expect(releases.count).toBe(0);
         const [, x, y] = presses[0] ?? [];
         expect(x).toBeCloseTo(button.getWidth() / 2);
         expect(y).toBeCloseTo(button.getHeight() / 2);
