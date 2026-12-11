@@ -1,6 +1,7 @@
 import { Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
 import {
     type Cancellable,
+    type DBusArgInfo,
     DBusCallFlags,
     type DBusConnection,
     DBusError,
@@ -273,14 +274,55 @@ type DBusInterfaceProxy<Xml extends string = string, Name extends string = strin
 const PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties";
 const FAILED = "org.freedesktop.DBus.Error.Failed";
 
-const lookupInterface = (xml: string, interfaceName: string): DBusInterfaceInfo => {
+type Arguments = { signature: string; count: number };
+
+type Introspected = {
+    info: DBusInterfaceInfo;
+    name: string;
+    methods: { name: string; inArgs: Arguments; outArgs: Arguments }[];
+    signals: { name: string; args: Arguments }[];
+    properties: { name: string; signature: string; flags: DBusPropertyInfoFlags }[];
+};
+
+const parsed = <Value>(value: Value | null, field: string): Value => {
+    if (value === null) {
+        throw new Error(`GDBus parsed the introspection XML without a ${field}`);
+    }
+
+    return value;
+};
+
+const argumentsOf = (args: DBusArgInfo[] | null): Arguments => {
+    const list = parsed(args, "argument list");
+
+    return { signature: list.map((arg) => parsed(arg.signature, "argument signature")).join(""), count: list.length };
+};
+
+const introspect = (xml: string, interfaceName: string): Introspected => {
     const info = DBusNodeInfo.newForXml(xml).lookupInterface(interfaceName);
 
     if (info === null) {
         throw new Error(`The D-Bus introspection XML declares no interface ${interfaceName}`);
     }
 
-    return info;
+    return {
+        info,
+        name: interfaceName,
+        methods: parsed(info.methods, "method list").map((method) => ({
+            name: parsed(method.name, "method name"),
+            inArgs: argumentsOf(method.inArgs),
+            outArgs: argumentsOf(method.outArgs),
+        })),
+        signals: parsed(info.signals, "signal list").map((signal) => ({
+            name: parsed(signal.name, "signal name"),
+            args: argumentsOf(signal.args),
+        })),
+        properties: parsed(info.properties, "property list").map((property) => ({
+            name: parsed(property.name, "property name"),
+            signature: parsed(property.signature, "property signature"),
+            flags: property.flags,
+        })),
+    };
 };
 
 const checkObjectPath = (objectPath: string): void => {
@@ -289,8 +331,6 @@ const checkObjectPath = (objectPath: string): void => {
     }
 };
 
-const signatureOf = (args: { signature: string }[]): string => args.map((arg) => arg.signature).join("");
-
 const findDescriptor = (object: object | null, name: string): PropertyDescriptor | undefined =>
     object === null
         ? undefined
@@ -298,14 +338,14 @@ const findDescriptor = (object: object | null, name: string): PropertyDescriptor
 
 const hasFlag = (flags: DBusPropertyInfoFlags, flag: DBusPropertyInfoFlags): boolean => (flags & flag) !== 0;
 
-const checkImplementation = (info: DBusInterfaceInfo, implementation: object): void => {
-    for (const { name } of info.methods) {
+const checkImplementation = (iface: Introspected, implementation: object): void => {
+    for (const { name } of iface.methods) {
         if (typeof Reflect.get(implementation, name) !== "function") {
-            throw new TypeError(`The implementation of ${info.name} has no method ${name}`);
+            throw new TypeError(`The implementation of ${iface.name} has no method ${name}`);
         }
     }
 
-    for (const { name, flags } of info.properties) {
+    for (const { name, flags } of iface.properties) {
         const descriptor = findDescriptor(implementation, name);
         const isReadable = descriptor !== undefined && (descriptor.get !== undefined || "value" in descriptor);
         const isWritable = descriptor?.set !== undefined || descriptor?.writable === true;
@@ -314,29 +354,33 @@ const checkImplementation = (info: DBusInterfaceInfo, implementation: object): v
             (hasFlag(flags, DBusPropertyInfoFlags.READABLE) && !isReadable) ||
             (hasFlag(flags, DBusPropertyInfoFlags.WRITABLE) && !isWritable)
         ) {
-            throw new TypeError(`The implementation of ${info.name} does not provide property ${name}`);
+            throw new TypeError(`The implementation of ${iface.name} does not provide property ${name}`);
         }
     }
 };
 
-const declared = <Member>(member: Member | null, info: DBusInterfaceInfo, kind: string, name: string): Member => {
-    if (member === null) {
-        throw new Error(`${info.name} declares no ${kind} ${name}`);
+const declared = <Member extends { name: string }>(
+    iface: Introspected,
+    members: Member[],
+    kind: string,
+    name: string,
+): Member => {
+    const member = members.find((candidate) => candidate.name === name);
+
+    if (member === undefined) {
+        throw new Error(`${iface.name} declares no ${kind} ${name}`);
     }
 
     return member;
 };
 
-const packProperty = (info: DBusInterfaceInfo, implementation: object, name: string): Variant =>
-    new Variant(
-        declared(info.lookupProperty(name), info, "property", name).signature,
-        Reflect.get(implementation, name),
-    );
+const packProperty = (iface: Introspected, implementation: object, name: string): Variant =>
+    new Variant(declared(iface, iface.properties, "property", name).signature, Reflect.get(implementation, name));
 
-const replyTo = (invocation: DBusMethodInvocation, outArgs: { signature: string }[], result: unknown): void => {
-    const signature = signatureOf(outArgs);
+const replyTo = (invocation: DBusMethodInvocation, outArgs: Arguments, result: unknown): void => {
+    const { signature, count } = outArgs;
     const [value, fdList] = signature.includes("h") ? (result as [unknown, UnixFDList | null]) : [result, null];
-    const values = outArgs.length === 0 ? [] : outArgs.length === 1 ? [value] : value;
+    const values = count === 0 ? [] : count === 1 ? [value] : value;
 
     invocation.returnValueWithUnixFdList(new Variant(`(${signature})`, values), fdList);
 };
@@ -419,8 +463,8 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
     implementation: DBusImplementation<Xml, Name>,
 ): DBusExportedObject<Xml, Name> {
     checkObjectPath(objectPath);
-    const info = lookupInterface(xml, interfaceName);
-    checkImplementation(info, implementation);
+    const iface = introspect(xml, interfaceName);
+    checkImplementation(iface, implementation);
 
     const handleMethodCall = (
         _connection: DBusConnection,
@@ -437,11 +481,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
 
         const reply = (result: unknown): void => {
             try {
-                replyTo(
-                    invocation,
-                    declared(info.lookupMethod(methodName), info, "method", methodName).outArgs,
-                    result,
-                );
+                replyTo(invocation, declared(iface, iface.methods, "method", methodName).outArgs, result);
             } catch (error) {
                 replyWithError(invocation, error);
             }
@@ -473,7 +513,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         propertyName: string,
     ): Variant | null => {
         try {
-            return packProperty(info, implementation, propertyName);
+            return packProperty(iface, implementation, propertyName);
         } catch {
             return null;
         }
@@ -496,7 +536,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
 
     const registrationId = connection.registerObjectWithClosures2(
         objectPath,
-        info,
+        iface.info,
         handleMethodCall,
         handleGetProperty,
         handleSetProperty,
@@ -504,14 +544,8 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
 
     return {
         emitSignal(name, ...args): void {
-            const signal = declared(info.lookupSignal(name), info, "signal", name);
-            connection.emitSignal(
-                null,
-                objectPath,
-                info.name,
-                name,
-                new Variant(`(${signatureOf(signal.args)})`, args),
-            );
+            const { args: signalArgs } = declared(iface, iface.signals, "signal", name);
+            connection.emitSignal(null, objectPath, iface.name, name, new Variant(`(${signalArgs.signature})`, args));
         },
         emitPropertyChanged(name): void {
             connection.emitSignal(
@@ -519,7 +553,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
                 objectPath,
                 PROPERTIES_INTERFACE,
                 "PropertiesChanged",
-                new Variant("(sa{sv}as)", [info.name, { [name]: packProperty(info, implementation, name) }, []]),
+                new Variant("(sa{sv}as)", [iface.name, { [name]: packProperty(iface, implementation, name) }, []]),
             );
         },
         [Symbol.dispose](): void {
@@ -539,14 +573,14 @@ const defineMember = (proxy: DBusProxy, name: string, descriptor: PropertyDescri
 const callOptions = (args: unknown[], count: number): DBusCallOptions =>
     (args.length > count ? (args.pop() as DBusCallOptions | undefined) : undefined) ?? {};
 
-const defineMethods = (proxy: DBusProxy, info: DBusInterfaceInfo): void => {
-    for (const { name, inArgs, outArgs } of info.methods) {
-        const inSignature = `(${signatureOf(inArgs)})`;
-        const hasFileDescriptors = signatureOf(outArgs).includes("h");
+const defineMethods = (proxy: DBusProxy, iface: Introspected): void => {
+    for (const { name, inArgs, outArgs } of iface.methods) {
+        const inSignature = `(${inArgs.signature})`;
+        const hasFileDescriptors = outArgs.signature.includes("h");
 
         defineMember(proxy, name, {
             value: async (...args: unknown[]): Promise<unknown> => {
-                const { flags, timeoutMsec, fdList, cancellable } = callOptions(args, inArgs.length);
+                const { flags, timeoutMsec, fdList, cancellable } = callOptions(args, inArgs.count);
                 const [reply, replyFdList] = await proxy.callWithUnixFdList(
                     name,
                     new Variant(inSignature, args),
@@ -556,7 +590,7 @@ const defineMethods = (proxy: DBusProxy, info: DBusInterfaceInfo): void => {
                     cancellable,
                 );
                 const values = reply.deepUnpack() as unknown[];
-                const value = outArgs.length === 1 ? values[0] : outArgs.length === 0 ? undefined : values;
+                const value = outArgs.count === 1 ? values[0] : outArgs.count === 0 ? undefined : values;
 
                 return hasFileDescriptors ? [value, replyFdList] : value;
             },
@@ -564,8 +598,8 @@ const defineMethods = (proxy: DBusProxy, info: DBusInterfaceInfo): void => {
     }
 };
 
-const defineProperties = (proxy: DBusProxy, info: DBusInterfaceInfo): void => {
-    for (const { name, flags } of info.properties) {
+const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
+    for (const { name, flags } of iface.properties) {
         if (hasFlag(flags, DBusPropertyInfoFlags.READABLE)) {
             defineMember(proxy, name, { get: () => proxy.getCachedProperty(name)?.deepUnpack() ?? null });
         }
@@ -573,10 +607,10 @@ const defineProperties = (proxy: DBusProxy, info: DBusInterfaceInfo): void => {
 
     defineMember(proxy, "setRemoteProperty", {
         value: async (name: string, value: unknown, options: DBusCallOptions = {}): Promise<void> => {
-            const { signature } = declared(info.lookupProperty(name), info, "property", name);
+            const { signature } = declared(iface, iface.properties, "property", name);
             await proxy.call(
                 `${PROPERTIES_INTERFACE}.Set`,
-                new Variant("(ssv)", [info.name, name, new Variant(signature, value)]),
+                new Variant("(ssv)", [iface.name, name, new Variant(signature, value)]),
                 options.flags ?? DBusCallFlags.NONE,
                 options.timeoutMsec ?? -1,
                 options.cancellable,
@@ -639,18 +673,18 @@ async function createDBusProxy<Xml extends string, Name extends DBusInterfaceNam
     }
 
     checkObjectPath(objectPath);
-    const info = lookupInterface(xml, interfaceName);
+    const iface = introspect(xml, interfaceName);
     const proxy = await DBusProxy.new(
         connection,
         options.flags ?? DBusProxyFlags.NONE,
-        info,
+        iface.info,
         busName,
         objectPath,
         interfaceName,
         options.cancellable,
     );
-    defineMethods(proxy, info);
-    defineProperties(proxy, info);
+    defineMethods(proxy, iface);
+    defineProperties(proxy, iface);
 
     return proxy as DBusInterfaceProxy<Xml, Name>;
 }
