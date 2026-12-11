@@ -1,12 +1,10 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
-import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkDragSource, GtkDropTarget, GtkEventControllerMotion, GtkLabel } from "@gtkx/jsx/gtk";
-import { render, screen, waitFor } from "@gtkx/testing";
+import { GtkBox, GtkDragSource, GtkDropTarget, GtkLabel } from "@gtkx/jsx/gtk";
+import { render, screen, userEvent } from "@gtkx/testing";
 import { type ComponentProps, createRef, type RefObject } from "react";
 import { describe, expect, it } from "vitest";
-import { openVirtualPointer } from "../helpers/virtual-pointer.js";
 
 type Icon = ComponentProps<typeof GtkDragSource>["icon"];
 
@@ -42,16 +40,8 @@ describe("drag source icons", () => {
 describe("live drag session", () => {
     it("carries a value from a drag source to a drop target under a real pointer", async () => {
         const events: string[] = [];
-        let pointerAt: Graphene.Point | null = null;
-        const trackPointer = (x: number, y: number): void => {
-            pointerAt = new Graphene.Point({ x, y });
-        };
         await render(
-            <GtkBox
-                name="board"
-                orientation={Gtk.Orientation.VERTICAL}
-                controllers={<GtkEventControllerMotion onEnter={trackPointer} onMotion={trackPointer} />}
-            >
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <GtkLabel
                     vexpand
                     controllers={
@@ -92,37 +82,7 @@ describe("live drag session", () => {
                 </GtkLabel>
             </GtkBox>,
         );
-        const pointer = await openVirtualPointer();
-        pointer.move(0, 0);
-        await waitFor(() => expect(pointerAt).not.toBeNull());
-        const center = pointerAt ?? new Graphene.Point();
-        const offsetTo = (widget: Gtk.Widget): [number, number] => {
-            const [, point] = widget.computePoint(
-                screen.getByName("board", { as: Gtk.Box }),
-                new Graphene.Point({ x: widget.getWidth() / 2, y: widget.getHeight() / 2 }),
-            );
-
-            return [point.x - center.x, point.y - center.y];
-        };
-        const [sourceX, sourceY] = offsetTo(screen.getByText("Source"));
-        const [targetX, targetY] = offsetTo(screen.getByText("Target"));
-
-        pointer.move(sourceX, sourceY);
-        pointer.setButton(true);
-
-        for (let dy = 2; !events.includes("drag-begin"); dy += 2) {
-            pointer.move(sourceX, sourceY + dy);
-            await waitFor(() =>
-                expect(events.includes("drag-begin") || (pointerAt?.y ?? 0) - center.y >= sourceY + dy - 1).toBe(true),
-            );
-        }
-
-        expect(events).toEqual(["drag-begin"]);
-        pointer.move(targetX, targetY);
-        await waitFor(() => expect(events).toEqual(["drag-begin", "enter"]));
-        pointer.setButton(false);
-        pointer.close();
-
-        await waitFor(() => expect(events).toEqual(["drag-begin", "enter", "drop note", "drag-end delete=false"]));
+        await userEvent.dragAndDrop(screen.getByText("Source"), screen.getByText("Target"));
+        expect(events).toEqual(["drag-begin", "enter", "drop note", "drag-end delete=false"]);
     });
 });

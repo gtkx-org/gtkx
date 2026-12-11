@@ -181,7 +181,7 @@ await user.click(saveButton);
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider, and `stylus` draws a pen stroke whose samples carry pressure and tilt to a `GtkGestureStylus`. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
 
-Use `dragAndDrop(source, target)` to transfer a drag source's typed content to a `GtkDropTarget`. Use `drop(target, content)` when testing how a target handles a supplied value.
+Use `dragAndDrop(source, target)` to drag a drag source's content onto a drop target, and `drop(target, content)` to drop a supplied value, as a drag from another app does. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included.
 
 ### Signals and waiting
 

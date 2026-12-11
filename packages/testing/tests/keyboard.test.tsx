@@ -1,6 +1,5 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
-import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
@@ -39,27 +38,7 @@ import { registerClass } from "@gtkx/runtime";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-
-const CRITICAL_DOMAINS = ["Gtk", "Gdk"];
-
-const collectCriticals = async (run: () => Promise<void>): Promise<string[]> => {
-    const criticals: string[] = [];
-    const handlers = CRITICAL_DOMAINS.map((domain) =>
-        GLib.logSetHandler(domain, GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
-            criticals.push(message);
-        }),
-    );
-
-    try {
-        await run();
-    } finally {
-        for (const [index, domain] of CRITICAL_DOMAINS.entries()) {
-            GLib.logRemoveHandler(domain, handlers[index] ?? 0);
-        }
-    }
-
-    return criticals;
-};
+import { collectCriticals } from "./criticals.js";
 
 class WordProposalBase extends GObject.Object implements GtkSource.CompletionProposalImpl {
     word = "";

@@ -33,6 +33,7 @@ import {
     GtkDrawingArea,
     GtkDropDown,
     GtkDropTarget,
+    GtkDropTargetAsync,
     GtkEditableLabel,
     GtkEntry,
     GtkEventControllerKey,
@@ -55,6 +56,7 @@ import {
     GtkMenuButton,
     GtkMultiSelection,
     GtkPopover,
+    GtkScrolledWindow,
     GtkSearchEntry,
     GtkShortcut,
     GtkShortcutController,
@@ -93,7 +95,9 @@ import {
     returningCallCounter,
     type ShortcutHostOptions,
 } from "./event-render-setup.js";
+import { collectCriticals } from "./criticals.js";
 import { bufferText } from "./text-buffer-helpers.js";
+import { withHostWindow } from "./widget-fixtures.js";
 
 type KeyProbeOptions = {
     ancestorPhase?: Gtk.PropagationPhase;
@@ -390,6 +394,23 @@ const renderDropZone = async (
 
     return findByName(name);
 };
+
+const scrolledRows = (onDrop: ComponentProps<typeof GtkDropTarget>["onDrop"]): ReactNode => (
+    <GtkScrolledWindow heightRequest={60}>
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkLabel heightRequest={50}>Visible row</GtkLabel>
+            <GtkLabel
+                name="hidden-row"
+                heightRequest={50}
+                controllers={
+                    <GtkDropTarget types={[GObject.TYPE_STRING]} actions={Gdk.DragAction.COPY} onDrop={onDrop} />
+                }
+            >
+                Hidden row
+            </GtkLabel>
+        </GtkBox>
+    </GtkScrolledWindow>
+);
 
 const dropHandler = <T,>(read: (value: GObject.Value) => T): DropCapture<T> => {
     const calls: [T, number, number][] = [];
@@ -2435,8 +2456,8 @@ describe("userEvent.drop", () => {
     it("emits drop with a marshalled payload at the given coordinates", async () => {
         const handleString = dropHandler((value) => value.getString());
         const target = await renderDropZone("drop-zone", GObject.TYPE_STRING, handleString.onDrop);
-        await userEvent.drop(target, "payload", { x: 10, y: 20 });
-        expect(handleString.calls).toEqual([["payload", 10, 20]]);
+        await userEvent.drop(target, "payload", { x: 10, y: 5 });
+        expect(handleString.calls).toEqual([["payload", 10, 5]]);
         const handleNumber = dropHandler((value) => value.getDouble());
         await userEvent.drop(await renderDropZone("number-zone", GObject.TYPE_DOUBLE, handleNumber.onDrop), 42);
         expect(handleNumber.calls[0]?.[0]).toBe(42);
@@ -2466,7 +2487,7 @@ describe("userEvent.drop", () => {
             </GtkFixed>,
         );
         await userEvent.drop(await findByName("offset-zone"), "payload", { x: 2, y: 3 });
-        expect(handleDrop.calls).toEqual([["payload", 2, 3]]);
+        expect(handleDrop.calls).toEqual([approximately("payload", 2, 3)]);
     });
 
     it("forwards a pre-built GObject.Value unchanged", async () => {
@@ -2606,6 +2627,179 @@ describe("userEvent.drop", () => {
             received: ["box: files"],
         });
     });
+
+    it("runs the drop target's accept handler, which can refuse the drop", async () => {
+        const received: string[] = [];
+
+        await render(
+            <GtkLabel
+                label="Full"
+                controllers={
+                    <GtkDropTarget
+                        types={[GObject.TYPE_STRING]}
+                        actions={Gdk.DragAction.COPY}
+                        onAccept={() => false}
+                        onDrop={() => received.push("full") > 0}
+                    />
+                }
+            />,
+        );
+        await userEvent.drop(screen.getByText("Full"), "agenda");
+
+        expect(received).toEqual([]);
+    });
+
+    it("hands drop targets the drop and its value", async () => {
+        const seen: unknown[] = [];
+        await render(
+            <GtkLabel
+                label="Inbox"
+                controllers={
+                    <GtkDropTarget
+                        types={[GObject.TYPE_STRING]}
+                        actions={Gdk.DragAction.COPY}
+                        onDrop={(_value, _x, _y, self) => {
+                            seen.push(self.getCurrentDrop() instanceof Gdk.Drop, self.getValue());
+
+                            return true;
+                        }}
+                    />
+                }
+            />,
+        );
+        await userEvent.drop(screen.getByText("Inbox"), "agenda");
+        expect(seen).toEqual([true, "agenda"]);
+    });
+
+    it("delivers a drop to a GtkDropTargetAsync", async () => {
+        const received: unknown[] = [];
+        await render(
+            <GtkLabel
+                label="Async"
+                controllers={
+                    <GtkDropTargetAsync
+                        formats={new Gdk.ContentFormats(["text/plain;charset=utf-8"])}
+                        actions={Gdk.DragAction.COPY}
+                        onDrop={(drop) => {
+                            void drop.readValueAsync(GObject.TYPE_STRING, GLib.PRIORITY_DEFAULT).then((value) => {
+                                received.push(value);
+                                drop.finish(Gdk.DragAction.COPY);
+                            });
+
+                            return true;
+                        }}
+                    />
+                }
+            />,
+        );
+        await userEvent.drop(screen.getByText("Async"), "agenda");
+        expect(received).toEqual(["agenda"]);
+    });
+
+    it("drops on an AdwSidebar item without GTK criticals", async () => {
+        const drops: [number, string | null][] = [];
+        const sidebar = createRef<Adw.Sidebar>();
+        const criticals = await collectCriticals(async () => {
+            await render(
+                <AdwSidebar ref={sidebar} onDrop={(index, value) => drops.push([index, value.getString()]) > 0}>
+                    <AdwSidebarSection title="Places">
+                        <AdwSidebarItem title="Downloads" />
+                    </AdwSidebarSection>
+                </AdwSidebar>,
+            );
+            sidebar.current?.setupDropTarget(Gdk.DragAction.COPY, [GObject.TYPE_STRING]);
+            await userEvent.drop(screen.getByText("Downloads"), "report.pdf");
+        });
+        expect({ drops, criticals }).toEqual({ drops: [[0, "report.pdf"]], criticals: [] });
+    });
+
+    it("drops a GObject.Value of any type as that type", async () => {
+        const handleColor = dropHandler((value) => value.getBoxed());
+        const target = await renderDropZone("color-zone", GObject.typeFromName("GdkRGBA"), handleColor.onDrop);
+        const color = new Gdk.RGBA();
+        color.red = 1;
+        color.alpha = 1;
+        const value = new GObject.Value();
+        value.init(Gdk.RGBA);
+        value.setBoxed(color);
+        await userEvent.drop(target, value);
+        expect(handleColor.calls[0]?.[0]).toMatchObject({ red: 1, green: 0, blue: 0, alpha: 1 });
+    });
+
+    it("rejects a drop on a widget scrolled out of view or in a popover", async () => {
+        const drops = callCounter();
+        const onDrop = () => {
+            drops.callback();
+
+            return true;
+        };
+        const { findByName } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                {scrolledRows(onDrop)}
+                <GtkMenuButton
+                    label="Menu"
+                    popover={
+                        <GtkPopover>
+                            <GtkLabel
+                                label="Inside"
+                                controllers={
+                                    <GtkDropTarget
+                                        types={[GObject.TYPE_STRING]}
+                                        actions={Gdk.DragAction.COPY}
+                                        onDrop={onDrop}
+                                    />
+                                }
+                            />
+                        </GtkPopover>
+                    }
+                />
+            </GtkBox>,
+        );
+        await expect(userEvent.drop(await findByName("hidden-row"), "row")).rejects.toThrow();
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        await expect(userEvent.drop(await screen.findByText("Inside"), "popover")).rejects.toThrow();
+        expect(drops.count).toBe(0);
+    });
+
+    it("drops in and drags out of another window, and rejects a point another window covers", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const dropTarget = (
+            <GtkDropTarget types={[GObject.TYPE_STRING]} actions={Gdk.DragAction.COPY} onDrop={handleDrop.onDrop} />
+        );
+        const { findByName } = await renderScoped(
+            <GtkLabel name="covered-zone" vexpand controllers={dropTarget}>
+                Covered
+            </GtkLabel>,
+        );
+        const covered = await findByName("covered-zone");
+
+        await withHostWindow(async (host, content) => {
+            host.present();
+            const hosted = await render(
+                <GtkLabel
+                    name="host-zone"
+                    vexpand
+                    controllers={
+                        <>
+                            {dropTarget}
+                            <GtkDragSource
+                                actions={Gdk.DragAction.COPY}
+                                onPrepare={() => Gdk.ContentProvider.newForValue("dragged")}
+                            />
+                        </>
+                    }
+                >
+                    Host
+                </GtkLabel>,
+                { container: content },
+            );
+            const hostZone = await hosted.findByName("host-zone");
+            await userEvent.drop(hostZone, "dropped");
+            await expect(userEvent.drop(covered, "covered")).rejects.toThrow();
+            await userEvent.dragAndDrop(hostZone, covered, undefined, { x: 5, y: 5 });
+        });
+        expect(handleDrop.calls.map(([value]) => value)).toEqual(["dropped", "dragged"]);
+    });
 });
 
 describe("userEvent.dragAndDrop", () => {
@@ -2637,7 +2831,9 @@ describe("userEvent.dragAndDrop", () => {
         );
         const { findByText } = await renderScoped(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel>Files</GtkLabel>
                 <GtkLabel
+                    heightRequest={60}
                     controllers={
                         <>
                             <GtkDragSource
@@ -2662,9 +2858,10 @@ describe("userEvent.dragAndDrop", () => {
         );
         await userEvent.dragAndDrop(await findByText("Row"), await findByText("Folder"));
         await userEvent.drop(await findByText("Locked"), "file");
-        expect(events).toEqual([
+        expect(events.filter((event, index) => event !== events[index - 1])).toEqual([
             "row: drag-begin",
             "row: enter",
+            "row: motion",
             "row: leave",
             "folder: enter",
             "folder: motion",
@@ -2755,9 +2952,8 @@ describe("userEvent.dragAndDrop", () => {
             onDragEnd: ends.callback,
         });
         await userEvent.dragAndDrop(moved.source, moved.target);
-        await userEvent.dragAndDrop(moved.source, moved.target, "explicit");
         expect(drops.count).toBe(0);
-        expect(ends.count).toBe(3);
+        expect(ends.count).toBe(2);
     });
 
     it("throws when the source has no content", async () => {
@@ -2765,18 +2961,103 @@ describe("userEvent.dragAndDrop", () => {
         await expect(userEvent.dragAndDrop(source, target)).rejects.toThrow();
     });
 
-    it("ends the source drag when its begin handler throws", async () => {
-        const ends = callCounter();
+    it("rejects content given to drag sources that provide their own", async () => {
+        const drops = callCounter();
+        const { source, target } = await renderDragAndDropPair({
+            onDrop: () => {
+                drops.callback();
+
+                return true;
+            },
+            onPrepare: () => Gdk.ContentProvider.newForValue("prepared"),
+        });
+        await expect(userEvent.dragAndDrop(source, target, "explicit")).rejects.toThrow();
+        expect(drops.count).toBe(0);
+    });
+
+    it("hands prepare the point the drag began at", async () => {
+        const prepared: unknown[] = [];
         const { source, target } = await renderDragAndDropPair({
             onDrop: () => true,
-            onPrepare: () => Gdk.ContentProvider.newForValue("prepared"),
-            onDragBegin: () => {
-                throw new Error("Drag setup failed");
+            onPrepare: (x, y) => {
+                prepared.push([x, y]);
+
+                return Gdk.ContentProvider.newForValue("row");
             },
-            onDragEnd: ends.callback,
         });
-        await expect(userEvent.dragAndDrop(source, target)).rejects.toThrow();
-        expect(ends.count).toBe(1);
+        await userEvent.dragAndDrop(source, target);
+        expect(prepared).toEqual([approximately(source.getWidth() / 2, source.getHeight() / 2)]);
+    });
+
+    it("tells the drag source to delete the data after a move", async () => {
+        const ends: boolean[] = [];
+        const { source, target } = await renderDragAndDropPair({
+            onDrop: () => true,
+            sourceActions: Gdk.DragAction.MOVE,
+            targetActions: Gdk.DragAction.MOVE,
+            onPrepare: () => Gdk.ContentProvider.newForValue("row"),
+            onDragEnd: (_drag, deleteData) => {
+                ends.push(deleteData);
+            },
+        });
+        await userEvent.dragAndDrop(source, target);
+        expect(ends).toEqual([true]);
+    });
+
+    it("cancels the drag when the target refuses it in accept or drop", async () => {
+        const outcomes: string[] = [];
+        const source = {
+            onPrepare: () => Gdk.ContentProvider.newForValue("row"),
+            onDragCancel: () => {
+                outcomes.push("cancel");
+
+                return false;
+            },
+            onDragEnd: (_drag: Gdk.Drag, deleteData: boolean) => {
+                outcomes.push(`end ${String(deleteData)}`);
+            },
+        };
+        const refusing = await renderDragAndDropPair({ ...source, onAccept: () => false, onDrop: () => true });
+        await userEvent.dragAndDrop(refusing.source, refusing.target);
+        const failing = await renderDragAndDropPair({ ...source, onDrop: () => false });
+        await userEvent.dragAndDrop(failing.source, failing.target);
+        expect(outcomes).toEqual(["cancel", "end false", "cancel", "end false"]);
+    });
+
+    it("cancels the drag and rejects when the pointer cannot reach the target", async () => {
+        const outcomes: string[] = [];
+        const { findByName } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel
+                    name="list-source"
+                    controllers={
+                        <GtkDragSource
+                            actions={Gdk.DragAction.COPY}
+                            onPrepare={() => Gdk.ContentProvider.newForValue("row")}
+                            onDragCancel={() => {
+                                outcomes.push("cancel");
+
+                                return false;
+                            }}
+                            onDragEnd={(_drag, deleteData) => {
+                                outcomes.push(`end ${String(deleteData)}`);
+                            }}
+                        />
+                    }
+                >
+                    Source
+                </GtkLabel>
+                {scrolledRows(() => {
+                    outcomes.push("drop");
+
+                    return true;
+                })}
+            </GtkBox>,
+        );
+        await expect(
+            userEvent.dragAndDrop(await findByName("list-source"), await findByName("hidden-row")),
+        ).rejects.toThrow();
+        expect(outcomes).toEqual(["cancel", "end false"]);
     });
 
     it("runs the source drag lifecycle around the target drop", async () => {
@@ -2792,6 +3073,44 @@ describe("userEvent.dragAndDrop", () => {
         expect(handleDrop.calls[0]?.[0]).toBe("payload");
         expect(begins.count).toBe(1);
         expect(ends.count).toBe(1);
+    });
+
+    it("begins a drag toward a target diagonal to the source", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const at = (x: number, y: number) => Gsk.Transform.new().translate(new Graphene.Point({ x, y }));
+        const { findByName } = await renderScoped(
+            <GtkFixed>
+                <GtkFixedLayoutChild transform={at(0, 0)}>
+                    <GtkLabel
+                        name="diagonal-source"
+                        controllers={
+                            <GtkDragSource
+                                actions={Gdk.DragAction.COPY}
+                                onPrepare={() => Gdk.ContentProvider.newForValue("diagonal")}
+                            />
+                        }
+                    >
+                        Source
+                    </GtkLabel>
+                </GtkFixedLayoutChild>
+                <GtkFixedLayoutChild transform={at(120, 120)}>
+                    <GtkLabel
+                        name="diagonal-target"
+                        controllers={
+                            <GtkDropTarget
+                                types={[GObject.TYPE_STRING]}
+                                actions={Gdk.DragAction.COPY}
+                                onDrop={handleDrop.onDrop}
+                            />
+                        }
+                    >
+                        Target
+                    </GtkLabel>
+                </GtkFixedLayoutChild>
+            </GtkFixed>,
+        );
+        await userEvent.dragAndDrop(await findByName("diagonal-source"), await findByName("diagonal-target"));
+        expect(handleDrop.calls.map(([value]) => value)).toEqual(["diagonal"]);
     });
 
     it("drags from and drops onto the nearest ancestors carrying the controllers", async () => {
@@ -2900,7 +3219,6 @@ describe("userEvent.dragAndDrop", () => {
         await render(<TabbedDrops />);
         const second = await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Second" });
         await userEvent.dragAndDrop(await screen.findByText("First page"), second);
-        await userEvent.dragAndDrop(await screen.findByText("First page"), second, "explicit");
         await userEvent.dragAndDrop(await screen.findByText("Link"), second);
         await userEvent.drop(second, "dropped");
         overview.current?.setOpen(true);
@@ -2913,7 +3231,7 @@ describe("userEvent.dragAndDrop", () => {
         await userEvent.drop(pointerTargetAt(thumbnail), "thumbnail");
         expect(drops).toEqual([
             ["Second", "dragged", Gdk.DragAction.MOVE],
-            ["Second", "explicit", Gdk.DragAction.MOVE],
+            ["Second", "linked", Gdk.DragAction.COPY],
             ["Second", "dropped", Gdk.DragAction.COPY],
             ["Second", "thumbnail", Gdk.DragAction.COPY],
         ]);
