@@ -605,6 +605,36 @@ describe("keyboard event delivery", () => {
         await userEvent.keyboard(screen.getByName("area"), "a");
         expect(events).toEqual(["area press", "area release", "box release"]);
     });
+
+    it("delivers keys to legacy controllers through a second copy of the keyboard module in one process", async () => {
+        const keys: string[] = [];
+        const copy = await vi.importActual<typeof import("../src/user-event/keyboard.js")>(
+            "../src/user-event/keyboard.ts?copy",
+        );
+        const { createInitialState } = await import("../src/user-event/state.js");
+
+        await render(
+            <GtkDrawingArea
+                name="area"
+                focusable
+                controllers={
+                    <GtkEventControllerLegacy
+                        onEvent={(event) => {
+                            if (event instanceof Gdk.KeyEvent && event.getEventType() === Gdk.EventType.KEY_PRESS) {
+                                keys.push(Gdk.keyvalName(event.getKeyval()) ?? "");
+                            }
+
+                            return false;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("area"), "a");
+        await copy.keyboard(createInitialState(), screen.getByName("area"), "b");
+        expect(keys).toEqual(["a", "b"]);
+    });
 });
 
 describe("keyboard key names", () => {

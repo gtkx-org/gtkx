@@ -1139,12 +1139,30 @@ function toNativeOptions(
     };
 }
 
+/**
+ * Returns the class shared under `key` in this process, running `register` and sharing `klass` the first time, so a
+ * module evaluated twice in one process, or two copies of a package, register its GType once.
+ */
+function sharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
+    const cached: unknown = Reflect.get(globalThis, key);
+
+    if (typeof cached === "function") {
+        return cached as C;
+    }
+
+    register();
+    Reflect.set(globalThis, key, klass);
+
+    return klass;
+}
+
 export {
     type Interface,
     registerClass,
     type RegisterClassOptions,
     type RegisteredClass,
     type RegisteredInstance,
+    sharedClass,
     type SignalBaseClass,
     type SignalGType,
     type SignalSpec,

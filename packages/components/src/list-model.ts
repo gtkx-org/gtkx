@@ -2,6 +2,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { useLatestRef } from "@gtkx/react/internal";
 import { registerClass } from "@gtkx/runtime";
+import { sharedClass } from "@gtkx/runtime/internal";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
 import { boundedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
@@ -83,19 +84,6 @@ const KeyedListModelClass = sharedClass(Symbol.for("gtkx.components.keyed-list-m
 );
 const valuesListeners: Set<ValuesListener> = new Set();
 const sections: WeakMap<GObject.Object, ItemObject> = new WeakMap();
-
-function sharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
-    const cached: unknown = Reflect.get(globalThis, key);
-
-    if (typeof cached === "function") {
-        return cached as C;
-    }
-
-    register();
-    Reflect.set(globalThis, key, klass);
-
-    return klass;
-}
 
 function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | null {
     const { splicing } = model;

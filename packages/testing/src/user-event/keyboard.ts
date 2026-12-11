@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, registerClass, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { hasSignalListener, keepWrapper } from "@gtkx/runtime/internal";
+import { hasSignalListener, keepWrapper, sharedClass } from "@gtkx/runtime/internal";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { fireEvent } from "../fire-event.js";
@@ -671,7 +671,9 @@ class KeyEventSource extends Gtk.IMContext {
     }
 }
 
-registerClass(KeyEventSource, { typeName: "GtkxTestingKeyEventSource" });
+const KeyEventSourceClass = sharedClass(Symbol.for("gtkx.testing.key-event-source"), KeyEventSource, () =>
+    registerClass(KeyEventSource, { typeName: "GtkxTestingKeyEventSource" }),
+);
 
 /**
  * The key event GDK gives for the action's key, as an input method receives it, or `null` for a character the
@@ -683,7 +685,7 @@ registerClass(KeyEventSource, { typeName: "GtkxTestingKeyEventSource" });
  * https://github.com/gtkx-org/gtkx/issues/1843
  */
 const createKeyEvent = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.ModifierType): Gdk.KeyEvent | null => {
-    const source = new KeyEventSource();
+    const source = new KeyEventSourceClass();
     didInputMethodFilter(source, widget, action, modifiers);
     const { event } = source;
 
