@@ -19,6 +19,7 @@ import {
     type PreparedStore,
     hasStoreLayout,
     linkStoreDependencies,
+    pinGiStore,
     publishStores,
     reclaimStoreArtifacts,
     type StoreOptions,
@@ -254,6 +255,10 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
             linkStoreDependencies(store);
             ensureStoreLink(store);
         }
+    }
+
+    if (jsx !== undefined) {
+        pinGiStore(jsx.storeDir);
     }
 
     let library: Library | undefined;

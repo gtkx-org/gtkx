@@ -828,6 +828,27 @@ describe("generated bindings", () => {
         expect(lstatSync(join(storeModules, "react"), { throwIfNoEntry: false })).toBeUndefined();
     });
 
+    it("restores the link from the JSX store to the GI bindings of its generation after npm deletes it", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath, gi, jsx });
+        const generation = dirname(realpathSync(jsx.storeDir));
+        const pin = join(generation, "jsx/node_modules/@gtkx/gi");
+
+        rmSync(pin);
+        ensureStoreLinks(directory.path);
+        expect(realpathSync(pin)).toBe(join(generation, "gi"));
+
+        rmSync(pin);
+        await runCodegen({ libraries: ["GLib-2.0", "Gio-2.0"], girPath, gi, jsx });
+        expect(dirname(realpathSync(jsx.storeDir))).not.toBe(generation);
+        expect(resolveFrom(join(generation, "jsx"), "@gtkx/gi/glib")).toBe(
+            resolveFrom(join(generation, "gi"), "@gtkx/gi/glib"),
+        );
+    });
+
     it("gives projects that reach one node_modules through a symlink a shared view of all their libraries", async () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);

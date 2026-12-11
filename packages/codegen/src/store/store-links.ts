@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ResolvedStore, resolveStore } from "./resolve-store.js";
-import { ensureStoreLink } from "./store-fs.js";
+import { ensureStoreLink, pinGiStore } from "./store-fs.js";
 import { ensureStoreViews } from "./store-views.js";
 
 const resolvedStores: Map<string, ResolvedStore> = new Map();
@@ -44,6 +44,10 @@ const ensureStoreLinks = (projectRoot: string): void => {
         if (unit !== null) {
             ensureStoreLink(unit);
         }
+    }
+
+    if (store.jsx !== null) {
+        pinGiStore(store.jsx.storeDir);
     }
 
     if (store.gi.owner !== undefined) {
