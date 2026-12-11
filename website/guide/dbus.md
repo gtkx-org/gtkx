@@ -1,15 +1,144 @@
 ---
 title: "D-Bus"
-description: "Call D-Bus services and export objects with the generated Gio bindings."
+description: "Export D-Bus objects and call D-Bus services from their introspection XML."
 ---
 
 # D-Bus
 
-GTKX apps use D-Bus through the generated Gio bindings, as GJS apps do: `Gio.DBusProxy` and `Gio.DBusConnection` for calls, signals and properties, with `Variant` from `@gtkx/gi/glib` for the values. The [GJS D-Bus guide](https://gjs.guide/guides/gio/dbus.html) explains the D-Bus concepts; this page covers what is specific to GTKX.
+GTKX apps use D-Bus through the generated Gio bindings, as GJS apps do. `Gio.exportDBusObject` exports an object that implements an interface, and `Gio.createDBusProxy` calls one, both from the interface's introspection XML, with `Variant` from `@gtkx/gi/glib` for the values. The [GJS D-Bus guide](https://gjs.guide/guides/gio/dbus.html) explains the D-Bus concepts; this page covers what is specific to GTKX.
+
+## Describing an interface
+
+Both helpers take introspection XML and the name of one interface it declares. Write the XML as a string literal, and TypeScript types the implementation, the signals it emits and the proxy's members from it:
+
+```ts [src/counter-interface.ts]
+export const COUNTER_XML = `<node>
+  <interface name="com.example.Counter">
+    <method name="Increment">
+      <arg type="u" name="step" direction="in"/>
+      <arg type="u" name="value" direction="out"/>
+    </method>
+    <property name="Value" type="u" access="read"/>
+    <signal name="Changed">
+      <arg type="u" name="value"/>
+    </signal>
+  </interface>
+</node>`;
+```
+
+XML that is not a literal, such as a file read at run time, works the same way at run time, but TypeScript accepts any object as the implementation and types the proxy's members as `unknown`. The types come from a literal whose attributes are written as `name="value"` and that declares fewer than 900 members; type other XML as `string`. Arguments unpack as [`deepUnpack()`](/guide/calling-native-apis#gvariant-values) unpacks them: `ay` becomes a `Uint8Array`, `a{sv}` an object of variants, `v` stays a `Variant`, and 64-bit integers become `bigint`.
+
+## Exporting an object
+
+`Gio.exportDBusObject(connection, objectPath, xml, interfaceName, implementation)` exports the implementation at the path. Each method receives its `in` arguments followed by the `Gio.DBusMethodInvocation`, and returns its `out` arguments: nothing, the one value, or an array of several. It may be `async`. A client reading or writing a property reads or assigns the implementation's property of that name, so a getter and a setter can compute it. The returned object emits the interface's signals with `emitSignal`, tells clients that a property changed with `emitPropertyChanged`, and unexports the object when disposed:
+
+```ts [src/counter-service.ts]
+import * as Gio from "@gtkx/gi/gio";
+import { COUNTER_XML } from "./counter-interface.js";
+
+export const exportCounter = (connection: Gio.DBusConnection, objectPath: string): Disposable => {
+    let value = 0;
+    const counter = Gio.exportDBusObject(connection, objectPath, COUNTER_XML, "com.example.Counter", {
+        Increment(step) {
+            value += step;
+            counter.emitSignal("Changed", value);
+            counter.emitPropertyChanged("Value");
+            return value;
+        },
+        get Value() {
+            return value;
+        },
+    });
+
+    return counter;
+};
+```
+
+`exportDBusObject` throws when the XML is malformed or does not declare the interface, and when the implementation lacks one of its methods or properties. GDBus answers calls to members the XML does not declare, and arguments of the wrong type, with the standard D-Bus errors. The export keeps the implementation until it is disposed.
+
+Export from an effect and dispose the export in the cleanup. [`useApplication()`](/guide/native-state#the-application) returns the application, so render this component inside the [application element](/guide/application-lifecycle#the-application-element):
+
+```tsx [src/components/counter-service.tsx]
+import { useApplication } from "@gtkx/react";
+import { useEffect } from "react";
+import { exportCounter } from "../counter-service.js";
+
+export const CounterService = () => {
+    const application = useApplication();
+
+    useEffect(() => {
+        const connection = application.getDbusConnection();
+        const objectPath = application.getDbusObjectPath();
+        if (!connection || !objectPath) return;
+        const counter = exportCounter(connection, objectPath);
+        return () => counter[Symbol.dispose]();
+    }, [application]);
+
+    return null;
+};
+```
+
+The application element registers the app on the session bus under its application ID before it renders its children, so the connection is ready when the effect runs. `getDbusObjectPath()` is the application's object path, which can hold the object or a path below it. To export under another name, own it with `Gio.busOwnName` and export from its bus-acquired handler, which receives the connection.
+
+### Errors
+
+A method that throws, or whose promise rejects, replies with an error. A `GLib.Error` keeps its D-Bus error name, so throw one from `Gio.DBusError.newForDbusError(name, message)` for a specific name; an error from a call to another service passes on that service's name. Any other error replies `org.freedesktop.DBus.Error.Failed` with its message. A property getter or setter that throws replies `org.freedesktop.DBus.Error.Failed` with a generic message, because GDBus takes no error from a property handler:
+
+```ts
+Increment(step) {
+    if (step === 0) {
+        throw Gio.DBusError.newForDbusError("com.example.Counter.Error.ZeroStep", "The step must not be zero");
+    }
+    value += step;
+    return value;
+},
+```
+
+### The caller and file descriptors
+
+`invocation.getSender()` returns the caller's unique name. An `h` argument is an index into the file descriptors of the message: `invocation.getMessage().getUnixFdList()?.get(index)` returns a duplicate descriptor, which the method closes. A method whose `out` arguments include an `h` returns its result and a `Gio.UnixFDList` holding the descriptors as a pair:
+
+```ts
+Open() {
+    return [0, Gio.UnixFDList.newFromArray([openSync(path, "r")])];
+},
+```
+
+## Consuming a service
+
+`Gio.createDBusProxy(connection, busName, objectPath, xml, interfaceName, options)` resolves with a `Gio.DBusProxy` that has a method for each D-Bus method and a property for each readable D-Bus property. A method takes the `in` arguments and resolves with the `out` arguments, as an implementation returns them. A property reads the proxy's cached value, which `g-properties-changed` reports when it changes, and `setRemoteProperty` writes one. Each D-Bus signal arrives as the detailed signal `g-signal::<name>`, and its parameters unpack with the signal's signature in parentheses:
+
+```ts [src/counter-client.ts]
+import * as Gio from "@gtkx/gi/gio";
+import { COUNTER_XML } from "./counter-interface.js";
+
+const connection = await Gio.busGet(Gio.BusType.SESSION);
+const counter = await Gio.createDBusProxy(
+    connection,
+    "com.example.Counter",
+    "/com/example/Counter",
+    COUNTER_XML,
+    "com.example.Counter",
+);
+
+counter.connect("g-signal::Changed", (_sender, _signal, parameters) => {
+    const [value] = parameters.deepUnpack<"(u)">();
+    console.log(`The counter changed to ${value}`);
+});
+
+const value = await counter.Increment(1, { timeoutMsec: 5_000 });
+console.log(value === counter.Value);
+```
+
+`connect`, [`useSignal`](/guide/native-state#connecting-a-signal) and `once` from `@gtkx/runtime` subscribe to these signals as they do to any other. The last argument of a method may be an options object with the call's `flags`, its `timeoutMsec`, the `fdList` its `h` arguments index, and a `cancellable`, which may be an `AbortSignal`. A method whose `out` arguments include an `h` resolves with its result and the `Gio.UnixFDList` as a pair.
+
+A failed call rejects with a `GLib.Error`, and `Gio.DBusError.getRemoteError(error)` returns its D-Bus error name. A reply whose type the XML does not declare rejects as well. `createDBusProxy` throws when the XML is malformed or does not declare the interface, when the bus name or path is invalid, and when a D-Bus member has the name of a `Gio.DBusProxy` member, such as a method called `call`.
+
+A proxy for a well-known name follows its owner. It can be created while the name has no owner, and then `gNameOwner` and the properties are `null` and calls fail. `notify::g-name-owner` reports when an owner leaves or arrives, and the proxy reloads the properties from the new owner. To act only on a name's owner, watch it with `Gio.busWatchName`, and to follow every object a service exports, use `Gio.DBusObjectManagerClient`.
 
 ## Calling D-Bus directly
 
-Construct the variants used by `Gio.DBusProxy` with `new Variant(signature, value)` from `@gtkx/gi/glib`, as in GJS. Literal GVariant type strings determine the TypeScript input and unpacked types. For native replies, supply the expected signature as a type parameter when unpacking:
+`Gio.DBusConnection` and `Gio.DBusProxy` also call methods by name. Construct their variants with `new Variant(signature, value)` from `@gtkx/gi/glib`, as in GJS. Literal GVariant type strings determine the TypeScript input and unpacked types. For native replies, supply the expected signature as a type parameter when unpacking:
 
 ```ts
 import * as Gio from "@gtkx/gi/gio";
@@ -29,191 +158,15 @@ const getNameOwner = async (proxy: Gio.DBusProxy, name: string) => {
 
 <span id="gvariant-packing-and-unpacking"></span>[GVariant values](/guide/calling-native-apis#gvariant-values) links the unpacking methods and covers 64-bit integers.
 
-## Consuming a service
+## Porting from GJS
 
-`Gio.DBusProxy.newForBus` returns a promise for a proxy to one interface of a remote object. The proxy emits `g-signal` for the service's signals, and `getCachedProperty` reads its properties, which `g-properties-changed` reports when they change. `Gio.DBusObjectManagerClient` lists the objects of a service that exports an object manager, with a proxy for each of their interfaces. `Gio.busWatchName` calls its handlers when a name gains or loses its owner, so a client can create its proxy once the service is running:
+<span id="gjs-d-bus-wrappers"></span>`Gio.createDBusProxy` takes the place of GJS's `Gio.DBusProxy.makeProxyWrapper`, and `Gio.exportDBusObject` that of `Gio.DBusExportedObject.wrapJSObject`. When porting:
 
-```ts
-import * as Gio from "@gtkx/gi/gio";
-import { Variant } from "@gtkx/gi/glib";
-import * as GObject from "@gtkx/gi/gobject";
+- Await the proxy's methods: they return promises, and there are no `Sync` or `Remote` variants.
+- Connect to `g-signal::<name>` instead of calling `connectSignal`.
+- Write a property with `setRemoteProperty` instead of assigning it.
+- An exported method receives the invocation as its last argument instead of the file descriptor list, and returns a promise instead of being an `Async` method that replies itself.
+- An exported method's error that is not a `GLib.Error` replies `org.freedesktop.DBus.Error.Failed`, whatever its `name`.
+- Dispose the export instead of calling `unexport()`.
 
-export const watchCounter = (onValue: (value: number | null) => void) => {
-    let proxy: Gio.DBusProxy | null = null;
-    let disconnect = () => {};
-    let generation = 0;
-
-    const forget = () => {
-        generation += 1;
-        disconnect();
-        disconnect = () => {};
-        proxy = null;
-    };
-
-    const watcher = Gio.busWatchName(
-        Gio.BusType.SESSION,
-        "com.example.Counter",
-        Gio.BusNameWatcherFlags.NONE,
-        async (_connection: Gio.DBusConnection, name: string) => {
-            const current = generation;
-
-            try {
-                const created = await Gio.DBusProxy.newForBus(
-                    Gio.BusType.SESSION,
-                    Gio.DBusProxyFlags.NONE,
-                    null,
-                    name,
-                    "/com/example/Counter",
-                    "com.example.Counter",
-                );
-                if (current !== generation) return;
-                const handler = created.connect(
-                    "g-signal",
-                    (_sender, signalName, parameters) => {
-                        if (signalName === "Changed")
-                            onValue(parameters.deepUnpack<"(u)">()[0]);
-                    },
-                );
-                disconnect = () =>
-                    GObject.signalHandlerDisconnect(created, handler);
-                proxy = created;
-                onValue(
-                    created.getCachedProperty("Value")?.unpack<"u">() ?? null,
-                );
-            } catch (error) {
-                if (current === generation) console.error(error);
-            }
-        },
-        (_connection: Gio.DBusConnection | null, _name: string) => {
-            forget();
-            onValue(null);
-        },
-    );
-
-    return {
-        increment: async (step: number) => {
-            if (!proxy) return;
-            const reply = await proxy.call(
-                "Increment",
-                new Variant("(u)", [step]),
-                Gio.DBusCallFlags.NONE,
-                -1,
-            );
-            onValue(reply.deepUnpack<"(u)">()[0]);
-        },
-        stop: () => {
-            Gio.busUnwatchName(watcher);
-            forget();
-        },
-    };
-};
-```
-
-GIR types the watcher's handlers only as `GObject.Closure`, so annotate their parameters with the types the C documentation gives them, as the example does.
-
-## Exporting an object
-
-`connection.registerObjectWithClosures2` exports an object at a path, given an interface description and three handlers. The method-call handler must answer each call exactly once, through the `Gio.DBusMethodInvocation` it receives, with `returnValue` or `returnDbusError`, and may do so after asynchronous work. The property handlers read and write properties; pass `null` for one the interface does not need:
-
-```ts [src/counter-service.ts]
-import * as Gio from "@gtkx/gi/gio";
-import { Variant } from "@gtkx/gi/glib";
-
-const COUNTER_XML = `<node>
-  <interface name="com.example.Counter">
-    <method name="Increment">
-      <arg type="u" name="step" direction="in"/>
-      <arg type="u" name="value" direction="out"/>
-    </method>
-    <property name="Value" type="u" access="read"/>
-    <signal name="Changed">
-      <arg type="u" name="value"/>
-    </signal>
-  </interface>
-</node>`;
-
-export const exportCounter = (
-    connection: Gio.DBusConnection,
-    objectPath: string,
-): (() => void) => {
-    const info = Gio.DBusNodeInfo.newForXml(COUNTER_XML).lookupInterface(
-        "com.example.Counter",
-    );
-    if (!info)
-        throw new Error("The interface description has no com.example.Counter");
-    let value = 0;
-
-    const registration = connection.registerObjectWithClosures2(
-        objectPath,
-        info,
-        (
-            _connection: Gio.DBusConnection,
-            _sender: string,
-            _path: string,
-            interfaceName: string,
-            method: string,
-            parameters: Variant,
-            invocation: Gio.DBusMethodInvocation,
-        ) => {
-            if (!(invocation instanceof Gio.DBusMethodInvocation))
-                throw new TypeError("Expected a D-Bus method invocation");
-            if (method !== "Increment") {
-                invocation.returnDbusError(
-                    "org.freedesktop.DBus.Error.UnknownMethod",
-                    `Unknown method ${method}`,
-                );
-                return;
-            }
-            const [step] = parameters.deepUnpack<"(u)">();
-            value += step;
-            connection.emitSignal(
-                null,
-                objectPath,
-                interfaceName,
-                "Changed",
-                new Variant("(u)", [value]),
-            );
-            invocation.returnValue(new Variant("(u)", [value]));
-        },
-        (
-            _connection: Gio.DBusConnection,
-            _sender: string,
-            _path: string,
-            _interfaceName: string,
-            property: string,
-        ) => (property === "Value" ? new Variant("u", value) : null),
-        null,
-    );
-
-    return () => connection.unregisterObject(registration);
-};
-```
-
-The method-call handler's parameters are annotated for the same reason as the watcher's. The `instanceof` check keeps `Gio.DBusMethodInvocation` in production builds, which would otherwise pass the invocation as a plain `GObject.Object`; see [An object lacks its class in a production build](/guide/troubleshooting#an-object-lacks-its-class-in-a-production-build).
-
-Export from an effect and return the cleanup. [`useApplication()`](/guide/native-state#the-application) returns the application, so render this component inside the [application element](/guide/application-lifecycle#the-application-element):
-
-```tsx [src/components/counter-service.tsx]
-import { useApplication } from "@gtkx/react";
-import { useEffect } from "react";
-import { exportCounter } from "../counter-service.js";
-
-export const CounterService = () => {
-    const application = useApplication();
-
-    useEffect(() => {
-        const connection = application.getDbusConnection();
-        const objectPath = application.getDbusObjectPath();
-        if (!connection || !objectPath) return;
-        return exportCounter(connection, objectPath);
-    }, [application]);
-
-    return null;
-};
-```
-
-The application element registers the app on the session bus under its application ID before it renders its children, so the connection is ready when the effect runs. `getDbusObjectPath()` is the application's object path, which can hold the object or a path below it. To export under another name, own it with `Gio.busOwnName` and export from its bus-acquired handler, which receives the connection.
-
-## GJS D-Bus wrappers
-
-GTKX has no equivalent of the `Gio.DBusProxy.makeProxyWrapper` and `Gio.DBusExportedObject.wrapJSObject` helpers from the [GJS D-Bus guide](https://gjs.guide/guides/gio/dbus.html). When porting, replace a proxy wrapper's methods with `proxy.call`, its signals with `g-signal` and its properties with `getCachedProperty`, and export a wrapped object with `registerObjectWithClosures2`. Exporting objects through `Gio.DBusObjectManagerServer` is not supported: it takes `Gio.DBusInterfaceSkeleton` implementations, and JavaScript cannot supply the method table a skeleton returns, so the bindings omit `vfuncGetVtable`.
+Exporting objects through `Gio.DBusObjectManagerServer` is not supported: it takes `Gio.DBusInterfaceSkeleton` implementations, and JavaScript cannot supply the method table a skeleton returns, so the bindings omit `vfuncGetVtable`.

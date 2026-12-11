@@ -1,0 +1,667 @@
+import { Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
+import {
+    type Cancellable,
+    DBusCallFlags,
+    type DBusConnection,
+    DBusError,
+    type DBusInterfaceInfo,
+    DBusMethodInvocation,
+    DBusNodeInfo,
+    DBusPropertyInfoFlags,
+    DBusProxy,
+    DBusProxyFlags,
+    dbusIsName,
+    type UnixFDList,
+} from "../gio.js";
+
+type Whitespace = " " | "\n" | "\t" | "\r";
+
+type QuotedAttribute<
+    Tag extends string,
+    Separator extends string,
+    Name extends string,
+> = Tag extends `${string}${Separator}${Name}="${infer Value}"${string}`
+    ? Value
+    : Tag extends `${string}${Separator}${Name}='${infer Value}'${string}`
+      ? Value
+      : undefined;
+
+type Attribute<Tag extends string, Name extends string> =
+    QuotedAttribute<Tag, " ", Name> extends infer Value extends string
+        ? Value
+        : QuotedAttribute<Tag, "\n", Name> extends infer Value extends string
+          ? Value
+          : QuotedAttribute<Tag, "\t", Name> extends infer Value extends string
+            ? Value
+            : QuotedAttribute<Tag, "\r", Name>;
+
+type TypeAttribute<Tag extends string> = Attribute<Tag, "type"> extends infer Type extends string ? Type : string;
+
+type ParseArgs<S extends string, In extends string, Out extends string> = S extends `${string}<${infer After}`
+    ? After extends `!--${string}-->${infer Rest}`
+        ? ParseArgs<Rest, In, Out>
+        : After extends `${infer Tag}>${infer Rest}`
+          ? Tag extends `arg${Whitespace}${string}`
+              ? Attribute<Tag, "direction"> extends "out"
+                  ? ParseArgs<Rest, In, `${Out}${TypeAttribute<Tag>}`>
+                  : ParseArgs<Rest, `${In}${TypeAttribute<Tag>}`, Out>
+              : ParseArgs<Rest, In, Out>
+          : [In, Out]
+    : [In, Out];
+
+type MemberBody<Tag extends string, Rest extends string, Element extends string> = Tag extends `${string}/`
+    ? ["", Rest]
+    : Rest extends `${infer Body}</${Element}>${infer After}`
+      ? [Body, After]
+      : ["", ""];
+
+type ParsedMember<Tag extends string, Element extends string, Body extends string> = Element extends "property"
+    ? { kind: Element; name: Attribute<Tag, "name">; type: TypeAttribute<Tag>; access: Attribute<Tag, "access"> }
+    : ParseArgs<Body, "", ""> extends [infer In, infer Out]
+      ? { kind: Element; name: Attribute<Tag, "name">; in: In; out: Out }
+      : never;
+
+type ParsedInterface = { name: unknown; members: unknown };
+
+type ParseNodes<
+    S extends string,
+    Interfaces extends ParsedInterface,
+    Name,
+    Members,
+> = S extends `${string}<${infer After}`
+    ? After extends `!--${string}-->${infer Rest}`
+        ? ParseNodes<Rest, Interfaces, Name, Members>
+        : After extends `${infer Tag}>${infer Rest}`
+          ? Tag extends `interface${Whitespace}${string}`
+              ? ParseNodes<Rest, Interfaces, Attribute<Tag, "name">, never>
+              : Tag extends `/interface${string}`
+                ? ParseNodes<Rest, Interfaces | { name: Name; members: Members }, undefined, never>
+                : Tag extends `${infer Element extends "method" | "signal" | "property"}${Whitespace}${string}`
+                  ? MemberBody<Tag, Rest, Element> extends [infer Body extends string, infer Next extends string]
+                      ? ParseNodes<Next, Interfaces, Name, Members | ParsedMember<Tag, Element, Body>>
+                      : never
+                  : ParseNodes<Rest, Interfaces, Name, Members>
+          : Interfaces
+    : Interfaces;
+
+type MemberName<Member, Kind extends string> = Member extends { kind: Kind; name: infer Name extends string }
+    ? Name
+    : never;
+
+/**
+ * The members of one D-Bus interface, each described by its GVariant type strings: the concatenated `in` and `out`
+ * argument types of a method, the type and access of a property, and the concatenated argument types of a signal.
+ */
+type InterfaceDescription = {
+    methods: Record<string, { in: string; out: string }>;
+    properties: Record<string, { type: string; access: unknown }>;
+    signals: Record<string, string>;
+};
+
+type Describe<Members> = {
+    methods: {
+        [Member in Members as MemberName<Member, "method">]: Member extends { in: infer In; out: infer Out }
+            ? { in: In; out: Out }
+            : never;
+    };
+    properties: {
+        [Member in Members as MemberName<Member, "property">]: Member extends {
+            type: infer Type;
+            access: infer Access;
+        }
+            ? { type: Type; access: Access }
+            : never;
+    };
+    signals: {
+        [Member in Members as MemberName<Member, "signal">]: Member extends { in: infer In } ? In : never;
+    };
+};
+
+type Interfaces<Xml extends string> =
+    ParseNodes<Xml, never, undefined, never> extends infer Parsed extends ParsedInterface
+        ? { [Interface in Parsed as Interface["name"] & string]: Describe<Interface["members"]> }
+        : never;
+
+/**
+ * The name of an interface that D-Bus introspection XML declares: one the XML declares when it is a string literal,
+ * and any string otherwise.
+ */
+type DBusInterfaceName<Xml extends string> = string extends Xml ? string : keyof Interfaces<Xml> & string;
+
+type Described<Xml extends string, Name extends string> = Interfaces<Xml>[Name &
+    keyof Interfaces<Xml>] extends infer Description extends InterfaceDescription
+    ? Description
+    : never;
+
+type Tuple<Value> = Value extends unknown[] ? Value : unknown[];
+type Unpacked<Signature extends string> = Tuple<VariantValue<`(${Signature})`>>;
+type Packed<Signature extends string> = Tuple<VariantInput<`(${Signature})`>>;
+type Single<Values extends unknown[]> = Values extends [] ? void : Values extends [infer Only] ? Only : Values;
+type WithFileDescriptors<Signature extends string, Value> = Signature extends `${string}h${string}`
+    ? [value: Value, fdList: UnixFDList | null]
+    : Value;
+
+type Readable<Description extends InterfaceDescription> = {
+    [Name in keyof Description["properties"]]: Description["properties"][Name]["access"] extends "write" ? never : Name;
+}[keyof Description["properties"]] &
+    string;
+type Writable<Description extends InterfaceDescription> = {
+    [Name in keyof Description["properties"]]: Description["properties"][Name]["access"] extends "read" ? never : Name;
+}[keyof Description["properties"]] &
+    string;
+
+type MethodResult<Out extends string> = WithFileDescriptors<Out, Single<Packed<Out>>>;
+
+type Implementation<Description extends InterfaceDescription> = {
+    [Name in keyof Description["methods"]]: (
+        ...args: [...Unpacked<Description["methods"][Name]["in"]>, invocation: DBusMethodInvocation]
+    ) =>
+        | MethodResult<Description["methods"][Name]["out"]>
+        | PromiseLike<MethodResult<Description["methods"][Name]["out"]>>;
+} & {
+    readonly [Name in Readable<Description>]: VariantInput<Description["properties"][Name]["type"]>;
+} & {
+    [Name in Writable<Description>]: VariantInput<Description["properties"][Name]["type"]>;
+};
+
+/**
+ * An object implementing interface `Name` of D-Bus introspection XML `Xml` for {@link exportDBusObject}, typed from the
+ * XML when it is a string literal.
+ *
+ * Each method is called with its `in` arguments, unpacked as `GLib.Variant.deepUnpack()` unpacks them, followed by the
+ * `Gio.DBusMethodInvocation`, which gives the sender and the message with its file descriptors. It returns its `out`
+ * arguments, or a promise of them: nothing, the one value, or an array of them. When they carry file descriptors
+ * (`h`), it returns the value and the `Gio.UnixFDList` holding them as a pair. Each readable property is read from
+ * the object, and each writable one is assigned its unpacked value.
+ */
+type DBusImplementation<Xml extends string = string, Name extends string = string> = string extends Xml
+    ? object
+    : Implementation<Described<Xml, Name>>;
+
+type Exported<Description extends InterfaceDescription> = {
+    /**
+     * Emits one of the interface's signals to every client, packing the arguments with the signal's signature.
+     *
+     * @param name the signal's name
+     * @param args the signal's arguments
+     * @throws A `TypeError` when the arguments do not fit the signal's signature, and an `Error` when the interface
+     * declares no such signal.
+     */
+    emitSignal<Signal extends keyof Description["signals"] & string>(
+        name: Signal,
+        ...args: Packed<Description["signals"][Signal]>
+    ): void;
+    /**
+     * Emits `org.freedesktop.DBus.Properties.PropertiesChanged` with the property's current value, read from the
+     * implementation, so clients update their cached copy.
+     *
+     * @param name the property's name
+     * @throws An `Error` when the interface declares no such property, and a `TypeError` when its value does not fit its
+     * type.
+     */
+    emitPropertyChanged(name: Readable<Description>): void;
+} & Disposable;
+
+/**
+ * Interface `Name` of D-Bus introspection XML `Xml`, exported by {@link exportDBusObject} and typed from the XML when it
+ * is a string literal. Disposing it unexports the interface.
+ */
+type DBusExportedObject<Xml extends string = string, Name extends string = string> = Exported<
+    string extends Xml ? InterfaceDescription : Described<Xml, Name>
+>;
+
+/** Options for each method call of a proxy from {@link createDBusProxy}. */
+type DBusCallOptions = {
+    /** Flags for the call. */
+    flags?: DBusCallFlags;
+    /** The timeout in milliseconds, or `-1` for the proxy's default timeout. */
+    timeoutMsec?: number;
+    /** The file descriptors that `h` arguments refer to. */
+    fdList?: UnixFDList | null;
+    /** Cancels the call: a `Gio.Cancellable`, or an `AbortSignal`. */
+    cancellable?: Cancellable | AbortSignal | null;
+};
+
+/** Options for {@link createDBusProxy}. */
+type DBusProxyOptions = {
+    /** Flags for the proxy. */
+    flags?: DBusProxyFlags;
+    /** Cancels creating the proxy: a `Gio.Cancellable`, or an `AbortSignal`. */
+    cancellable?: Cancellable | AbortSignal | null;
+};
+
+type RemoteProperties<Description extends InterfaceDescription> = {
+    /**
+     * Sets a writable property of the remote object through `org.freedesktop.DBus.Properties.Set`. The cached value
+     * changes when the service reports the change.
+     *
+     * @param name the property's name
+     * @param value the new value, packed with the property's type
+     * @param options the call's options
+     * @returns a promise that resolves once the service has set the property
+     * @throws A `GLib.Error` when the service refuses the value, and an `Error` when the interface declares no such
+     * property.
+     */
+    setRemoteProperty<Property extends Writable<Description>>(
+        name: Property,
+        value: VariantInput<Description["properties"][Property]["type"]>,
+        options?: DBusCallOptions,
+    ): Promise<void>;
+};
+
+type ProxyMembers<Description extends InterfaceDescription> = {
+    [Method in keyof Description["methods"]]: (
+        ...args: [...Packed<Description["methods"][Method]["in"]>, options?: DBusCallOptions]
+    ) => Promise<
+        WithFileDescriptors<
+            Description["methods"][Method]["out"],
+            Single<Unpacked<Description["methods"][Method]["out"]>>
+        >
+    >;
+} & {
+    readonly [Property in Readable<Description>]: VariantValue<Description["properties"][Property]["type"]> | null;
+};
+
+/**
+ * A `Gio.DBusProxy` for interface `Name` of D-Bus introspection XML `Xml`, with the members {@link createDBusProxy}
+ * adds, typed from the XML when it is a string literal and as `unknown` otherwise.
+ */
+type DBusInterfaceProxy<Xml extends string = string, Name extends string = string> = string extends Xml
+    ? DBusProxy & { readonly [member: string]: unknown } & RemoteProperties<InterfaceDescription>
+    : DBusProxy & ProxyMembers<Described<Xml, Name>> & RemoteProperties<Described<Xml, Name>>;
+
+const PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties";
+const FAILED = "org.freedesktop.DBus.Error.Failed";
+
+const lookupInterface = (xml: string, interfaceName: string): DBusInterfaceInfo => {
+    const info = DBusNodeInfo.newForXml(xml).lookupInterface(interfaceName);
+
+    if (info === null) {
+        throw new Error(`The D-Bus introspection XML declares no interface ${interfaceName}`);
+    }
+
+    return info;
+};
+
+const checkObjectPath = (objectPath: string): void => {
+    if (!Variant.isObjectPath(objectPath)) {
+        throw new TypeError(`"${objectPath}" is not a valid D-Bus object path`);
+    }
+};
+
+const signatureOf = (args: { signature: string }[]): string => args.map((arg) => arg.signature).join("");
+
+const findDescriptor = (object: object | null, name: string): PropertyDescriptor | undefined =>
+    object === null
+        ? undefined
+        : (Reflect.getOwnPropertyDescriptor(object, name) ?? findDescriptor(Reflect.getPrototypeOf(object), name));
+
+const hasFlag = (flags: DBusPropertyInfoFlags, flag: DBusPropertyInfoFlags): boolean => (flags & flag) !== 0;
+
+const checkImplementation = (info: DBusInterfaceInfo, implementation: object): void => {
+    for (const { name } of info.methods) {
+        if (typeof Reflect.get(implementation, name) !== "function") {
+            throw new TypeError(`The implementation of ${info.name} has no method ${name}`);
+        }
+    }
+
+    for (const { name, flags } of info.properties) {
+        const descriptor = findDescriptor(implementation, name);
+        const isReadable = descriptor !== undefined && (descriptor.get !== undefined || "value" in descriptor);
+        const isWritable = descriptor?.set !== undefined || descriptor?.writable === true;
+
+        if (
+            (hasFlag(flags, DBusPropertyInfoFlags.READABLE) && !isReadable) ||
+            (hasFlag(flags, DBusPropertyInfoFlags.WRITABLE) && !isWritable)
+        ) {
+            throw new TypeError(`The implementation of ${info.name} does not provide property ${name}`);
+        }
+    }
+};
+
+const declared = <Member>(member: Member | null, info: DBusInterfaceInfo, kind: string, name: string): Member => {
+    if (member === null) {
+        throw new Error(`${info.name} declares no ${kind} ${name}`);
+    }
+
+    return member;
+};
+
+const packProperty = (info: DBusInterfaceInfo, implementation: object, name: string): Variant =>
+    new Variant(
+        declared(info.lookupProperty(name), info, "property", name).signature,
+        Reflect.get(implementation, name),
+    );
+
+const replyTo = (invocation: DBusMethodInvocation, outArgs: { signature: string }[], result: unknown): void => {
+    const signature = signatureOf(outArgs);
+    const [value, fdList] = signature.includes("h") ? (result as [unknown, UnixFDList | null]) : [result, null];
+    const values = outArgs.length === 0 ? [] : outArgs.length === 1 ? [value] : value;
+
+    invocation.returnValueWithUnixFdList(new Variant(`(${signature})`, values), fdList);
+};
+
+const replyWithError = (invocation: DBusMethodInvocation, error: unknown): void => {
+    if (!(error instanceof GLibError)) {
+        invocation.returnDbusError(FAILED, error instanceof Error ? error.message : String(error));
+        return;
+    }
+
+    const remoteName = DBusError.getRemoteError(error);
+
+    if (remoteName === null) {
+        invocation.returnGerror(error);
+        return;
+    }
+
+    const stripped = error.copy();
+    DBusError.stripRemoteError(stripped);
+    invocation.returnDbusError(remoteName, stripped.message);
+};
+
+const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
+    typeof value === "object" && value !== null && typeof Reflect.get(value, "then") === "function";
+
+/**
+ * Exports an object implementing one interface of D-Bus introspection XML at a path on a connection, as GJS's
+ * `Gio.DBusExportedObject.wrapJSObject` and `export` do. When `xml` is a string literal, the implementation, the
+ * signals and the properties are typed from it.
+ *
+ * Each method call runs the implementation's method of that name and replies with its result, or with the error it
+ * throws or its promise rejects with: a `GLib.Error` keeps its D-Bus error name, so throw
+ * `Gio.DBusError.newForDbusError(name, message)` for a specific one, and any other error replies
+ * `org.freedesktop.DBus.Error.Failed` with its message. A property read or written by a client reads or assigns the
+ * implementation's property of that name; a getter or setter that throws replies `org.freedesktop.DBus.Error.Failed`
+ * with GDBus's own message, since GDBus takes no error from a property handler. GDBus answers calls to members the XML
+ * does not declare, and arguments of the wrong type, with the standard errors. A string literal `xml` types the
+ * implementation when its attributes are written as `name="value"` and it declares fewer than 900 members; type any
+ * other XML as `string`.
+ *
+ * @param connection the connection to export on
+ * @param objectPath the object path to export at
+ * @param xml D-Bus introspection XML declaring the interface
+ * @param interfaceName the interface to export
+ * @param implementation the object implementing it, called with `this` set to it
+ * @returns the exported interface, which emits its signals and property changes and unexports when disposed
+ * @throws A `GLib.Error` when the XML is malformed or the connection already exports the interface at the path, an
+ * `Error` when the XML does not declare the interface, and a `TypeError` when the path is invalid or the implementation
+ * lacks a method or property of the interface.
+ * @example
+ * const COUNTER_XML = `<node>
+ *   <interface name="com.example.Counter">
+ *     <method name="Increment">
+ *       <arg type="u" name="step" direction="in"/>
+ *       <arg type="u" name="value" direction="out"/>
+ *     </method>
+ *     <property name="Value" type="u" access="read"/>
+ *     <signal name="Changed"><arg type="u" name="value"/></signal>
+ *   </interface>
+ * </node>`;
+ *
+ * let value = 0;
+ * using counter = Gio.exportDBusObject(connection, "/com/example/Counter", COUNTER_XML, "com.example.Counter", {
+ *     Increment(step) {
+ *         value += step;
+ *         counter.emitSignal("Changed", value);
+ *         counter.emitPropertyChanged("Value");
+ *         return value;
+ *     },
+ *     get Value() {
+ *         return value;
+ *     },
+ * });
+ */
+function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml>>(
+    connection: DBusConnection,
+    objectPath: string,
+    xml: Xml,
+    interfaceName: Name,
+    implementation: DBusImplementation<Xml, Name>,
+): DBusExportedObject<Xml, Name> {
+    checkObjectPath(objectPath);
+    const info = lookupInterface(xml, interfaceName);
+    checkImplementation(info, implementation);
+
+    const handleMethodCall = (
+        _connection: DBusConnection,
+        _sender: string | null,
+        _objectPath: string,
+        _interfaceName: string,
+        methodName: string,
+        parameters: Variant,
+        invocation: unknown,
+    ): void => {
+        if (!(invocation instanceof DBusMethodInvocation)) {
+            throw new TypeError("Expected a D-Bus method invocation");
+        }
+
+        const reply = (result: unknown): void => {
+            try {
+                replyTo(
+                    invocation,
+                    declared(info.lookupMethod(methodName), info, "method", methodName).outArgs,
+                    result,
+                );
+            } catch (error) {
+                replyWithError(invocation, error);
+            }
+        };
+        let result: unknown;
+
+        try {
+            const method = Reflect.get(implementation, methodName) as (...args: unknown[]) => unknown;
+            result = method.apply(implementation, [...(parameters.deepUnpack() as unknown[]), invocation]);
+        } catch (error) {
+            replyWithError(invocation, error);
+            return;
+        }
+
+        if (isPromiseLike(result)) {
+            result.then(reply, (error: unknown) => {
+                replyWithError(invocation, error);
+            });
+        } else {
+            reply(result);
+        }
+    };
+
+    const handleGetProperty = (
+        _connection: DBusConnection,
+        _sender: string | null,
+        _objectPath: string,
+        _interfaceName: string,
+        propertyName: string,
+    ): Variant | null => {
+        try {
+            return packProperty(info, implementation, propertyName);
+        } catch {
+            return null;
+        }
+    };
+
+    const handleSetProperty = (
+        _connection: DBusConnection,
+        _sender: string | null,
+        _objectPath: string,
+        _interfaceName: string,
+        propertyName: string,
+        value: Variant,
+    ): boolean => {
+        try {
+            return Reflect.set(implementation, propertyName, value.deepUnpack());
+        } catch {
+            return false;
+        }
+    };
+
+    const registrationId = connection.registerObjectWithClosures2(
+        objectPath,
+        info,
+        handleMethodCall,
+        handleGetProperty,
+        handleSetProperty,
+    );
+
+    return {
+        emitSignal(name, ...args): void {
+            const signal = declared(info.lookupSignal(name), info, "signal", name);
+            connection.emitSignal(
+                null,
+                objectPath,
+                info.name,
+                name,
+                new Variant(`(${signatureOf(signal.args)})`, args),
+            );
+        },
+        emitPropertyChanged(name): void {
+            connection.emitSignal(
+                null,
+                objectPath,
+                PROPERTIES_INTERFACE,
+                "PropertiesChanged",
+                new Variant("(sa{sv}as)", [info.name, { [name]: packProperty(info, implementation, name) }, []]),
+            );
+        },
+        [Symbol.dispose](): void {
+            connection.unregisterObject(registrationId);
+        },
+    };
+}
+
+const defineMember = (proxy: DBusProxy, name: string, descriptor: PropertyDescriptor): void => {
+    if (name in proxy) {
+        throw new TypeError(`The D-Bus member ${name} has the name of a member the proxy already has`);
+    }
+
+    Object.defineProperty(proxy, name, { ...descriptor, enumerable: true });
+};
+
+const callOptions = (args: unknown[], count: number): DBusCallOptions =>
+    (args.length > count ? (args.pop() as DBusCallOptions | undefined) : undefined) ?? {};
+
+const defineMethods = (proxy: DBusProxy, info: DBusInterfaceInfo): void => {
+    for (const { name, inArgs, outArgs } of info.methods) {
+        const inSignature = `(${signatureOf(inArgs)})`;
+        const hasFileDescriptors = signatureOf(outArgs).includes("h");
+
+        defineMember(proxy, name, {
+            value: async (...args: unknown[]): Promise<unknown> => {
+                const { flags, timeoutMsec, fdList, cancellable } = callOptions(args, inArgs.length);
+                const [reply, replyFdList] = await proxy.callWithUnixFdList(
+                    name,
+                    new Variant(inSignature, args),
+                    flags ?? DBusCallFlags.NONE,
+                    timeoutMsec ?? -1,
+                    fdList ?? null,
+                    cancellable,
+                );
+                const values = reply.deepUnpack() as unknown[];
+                const value = outArgs.length === 1 ? values[0] : outArgs.length === 0 ? undefined : values;
+
+                return hasFileDescriptors ? [value, replyFdList] : value;
+            },
+        });
+    }
+};
+
+const defineProperties = (proxy: DBusProxy, info: DBusInterfaceInfo): void => {
+    for (const { name, flags } of info.properties) {
+        if (hasFlag(flags, DBusPropertyInfoFlags.READABLE)) {
+            defineMember(proxy, name, { get: () => proxy.getCachedProperty(name)?.deepUnpack() ?? null });
+        }
+    }
+
+    defineMember(proxy, "setRemoteProperty", {
+        value: async (name: string, value: unknown, options: DBusCallOptions = {}): Promise<void> => {
+            const { signature } = declared(info.lookupProperty(name), info, "property", name);
+            await proxy.call(
+                `${PROPERTIES_INTERFACE}.Set`,
+                new Variant("(ssv)", [info.name, name, new Variant(signature, value)]),
+                options.flags ?? DBusCallFlags.NONE,
+                options.timeoutMsec ?? -1,
+                options.cancellable,
+            );
+        },
+    });
+};
+
+/**
+ * Creates a `Gio.DBusProxy` for one interface of D-Bus introspection XML on a remote object, with the interface's
+ * members added, as GJS's `Gio.DBusProxy.makeProxyWrapper` does. When `xml` is a string literal, the members are
+ * typed from it.
+ *
+ * Each D-Bus method becomes a method that takes the `in` arguments, packed with their signature, and an optional
+ * {@link DBusCallOptions}, and resolves with the `out` arguments unpacked as `GLib.Variant.deepUnpack()` unpacks
+ * them: nothing, the one value, or an array of them. When they carry file descriptors (`h`), it resolves with the value
+ * and the `Gio.UnixFDList` that holds them. A failed call rejects with a `GLib.Error`, whose D-Bus error name
+ * `Gio.DBusError.getRemoteError()` reads, and a reply whose type the XML does not declare rejects with a `GLib.Error`
+ * in the `Gio.IOErrorEnum` domain.
+ *
+ * Each readable property reads the proxy's cached value, unpacked, or `null` while the cache holds none, as when the
+ * name has no owner; `g-properties-changed` reports changes. `setRemoteProperty` writes a property. Each D-Bus signal
+ * is emitted as the detailed `g-signal::<name>`, so `connect`, `on`, `once` and `useSignal` subscribe to it, and its
+ * parameters unpack with the signal's signature in parentheses.
+ *
+ * @param connection the connection to the bus or peer
+ * @param busName the bus name owning the remote object, unique or well-known, or `null` on a peer-to-peer connection
+ * @param objectPath the remote object's path
+ * @param xml D-Bus introspection XML declaring the interface
+ * @param interfaceName the interface to use
+ * @param options the proxy's flags, and a cancellable or `AbortSignal` that cancels its creation
+ * @returns a promise of the proxy, once it has loaded the properties unless its flags say otherwise
+ * @throws A `GLib.Error` when the XML is malformed, an `Error` when it does not declare the interface, and a
+ * `TypeError` when the bus name or path is invalid or a member of the interface has the name of a member the proxy
+ * already has, such as `call`.
+ * @example
+ * const counter = await Gio.createDBusProxy(
+ *     connection,
+ *     "com.example.Counter",
+ *     "/com/example/Counter",
+ *     COUNTER_XML,
+ *     "com.example.Counter",
+ * );
+ * const value = await counter.Increment(1);
+ * counter.connect("g-signal::Changed", (_sender, _signal, parameters) => {
+ *     const [changed] = parameters.deepUnpack<"(u)">();
+ *     console.log(changed, counter.Value);
+ * });
+ */
+async function createDBusProxy<Xml extends string, Name extends DBusInterfaceName<Xml>>(
+    connection: DBusConnection,
+    busName: string | null,
+    objectPath: string,
+    xml: Xml,
+    interfaceName: Name,
+    options: DBusProxyOptions = {},
+): Promise<DBusInterfaceProxy<Xml, Name>> {
+    if (busName !== null && !dbusIsName(busName)) {
+        throw new TypeError(`"${busName}" is not a valid D-Bus name`);
+    }
+
+    checkObjectPath(objectPath);
+    const info = lookupInterface(xml, interfaceName);
+    const proxy = await DBusProxy.new(
+        connection,
+        options.flags ?? DBusProxyFlags.NONE,
+        info,
+        busName,
+        objectPath,
+        interfaceName,
+        options.cancellable,
+    );
+    defineMethods(proxy, info);
+    defineProperties(proxy, info);
+
+    return proxy as DBusInterfaceProxy<Xml, Name>;
+}
+
+export {
+    createDBusProxy,
+    type DBusCallOptions,
+    type DBusExportedObject,
+    type DBusImplementation,
+    type DBusInterfaceName,
+    type DBusInterfaceProxy,
+    type DBusProxyOptions,
+    exportDBusObject,
+};
