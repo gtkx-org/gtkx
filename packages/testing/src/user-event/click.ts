@@ -6,6 +6,7 @@ import { callBooleanGetter, getCallableMethod, getWidgetTypeName, hasWidgetMetho
 import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import { hasIndexedChildren, selectContainerChild, SELECTED_PROBE, unselectOtherChildren } from "./indexed-children.js";
+import { labelClickGesture } from "./label-click.js";
 import { isClickTransparent, type NativeClick, nativeClickFor } from "./native-click.js";
 import {
     createPointerSequence,
@@ -107,6 +108,10 @@ const knownGestureFor = (widget: Gtk.Widget): ((gesture: Gtk.GestureClick) => Na
 
     if (widget instanceof Gtk.TextView) {
         return (gesture) => textViewClickGesture(widget, gesture);
+    }
+
+    if (widget instanceof Gtk.Label) {
+        return (gesture) => labelClickGesture(widget, gesture);
     }
 
     return null;

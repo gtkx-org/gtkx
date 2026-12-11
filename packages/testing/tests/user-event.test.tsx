@@ -1027,6 +1027,35 @@ describe("userEvent.click", () => {
         expect(notes).toHaveFocus();
         expect(buffer.getIterAtMark(buffer.getInsert()).getOffset()).toBe(5);
     });
+
+    it("activates the link a click lands on, in a label that can and one that cannot be selected", async () => {
+        const opened: string[] = [];
+        const linkLabel = (selectable: boolean) => (
+            <GtkLabel
+                useMarkup
+                selectable={selectable}
+                label={`<a href="https://example.org/${selectable ? "selectable" : "plain"}">Read the docs</a>`}
+                onActivateLink={(uri) => {
+                    opened.push(uri);
+
+                    return true;
+                }}
+            />
+        );
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                {linkLabel(false)}
+                {linkLabel(true)}
+            </GtkBox>,
+        );
+
+        for (const label of screen.getAllByText("Read the docs")) {
+            await userEvent.click(label);
+        }
+
+        expect(opened).toEqual(["https://example.org/plain", "https://example.org/selectable"]);
+    });
 });
 
 describe("userEvent.type", () => {
