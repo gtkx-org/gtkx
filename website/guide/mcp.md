@@ -76,10 +76,11 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_get_widget_tree`  | Yes       | Read the widget tree, or one subtree, to a chosen depth                |
 | `gtkx_get_widget_props` | Yes       | Read a widget's state and the GObject properties you ask for           |
 | `gtkx_take_screenshot`  | Yes       | Capture a window as an image, a saved PNG, or both                     |
-| `gtkx_click`            | No        | Click a widget                                                         |
+| `gtkx_click`            | No        | Click a widget, at a point in it or at its center                      |
+| `gtkx_hover`            | No        | Move the pointer onto a point in a widget, or its center               |
 | `gtkx_type`             | No        | Type text into an editable widget                                      |
 | `gtkx_press_keys`       | No        | Press keys and shortcuts, such as `{Enter}` or `{Control>}s{/Control}` |
-| `gtkx_pointer`          | No        | Press, hold or release a mouse button on a widget                      |
+| `gtkx_pointer`          | No        | Press, hold or release a mouse button at a point in a widget           |
 | `gtkx_fire_event`       | No        | Emit a GObject signal on a widget                                      |
 | `gtkx_list_api`         | Yes       | List the namespaces and symbols of the generated bindings              |
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |

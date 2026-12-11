@@ -7,19 +7,21 @@ import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
 import { type ControllerConstructor, findControllerOwner } from "./controller.js";
-import { dispatchOnOrCreateControllers } from "./dispatch.js";
 import { createDropSequence, type DropSequence, dropAt, enterDrop, leaveDrop, moveDrop } from "./drop-sequence.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
     createPointerSequence,
     emitToHandlers,
     holdPointer,
+    hoverPointer,
     movePointer,
     patchMethods,
+    type PointerOptions,
     type PointerSequence,
     pressPointer,
     releasePointer,
     restPointer,
+    unhoverPointer,
 } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
 
@@ -79,16 +81,16 @@ const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: numbe
     return isComputed ? { x: translated.x, y: translated.y } : { x, y };
 };
 
-/** Enters a widget. */
-const hover = (widget: Gtk.Widget): Promise<void> =>
-    dispatchOnOrCreateControllers(widget, Gtk.EventControllerMotion, (controller) => {
-        controller.emit("enter", 0, 0);
+/** Moves the pointer onto a point of the widget, or its center. */
+const hover = (widget: Gtk.Widget, options: PointerOptions = {}): Promise<void> =>
+    wrapPointerEvent(widget, () => {
+        hoverPointer(widget, options);
     });
 
-/** Leaves a widget. */
+/** Moves the pointer off the widget. */
 const unhover = (widget: Gtk.Widget): Promise<void> =>
-    dispatchOnOrCreateControllers(widget, Gtk.EventControllerMotion, (controller) => {
-        controller.emit("leave");
+    wrapPointerEvent(widget, () => {
+        unhoverPointer(widget);
     });
 
 /**

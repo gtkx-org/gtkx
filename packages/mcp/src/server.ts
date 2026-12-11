@@ -29,7 +29,7 @@ import {
     screenshotParams,
     treeParams,
     typeParams,
-    widgetIdParams,
+    widgetPointParams,
     widgetPropsParams,
 } from "./protocol/schemas.js";
 import {
@@ -143,9 +143,16 @@ const applicationIdShape = {
     appTimeout: z.number().int().nonnegative().optional().describe(APP_TIMEOUT_DESCRIPTION),
 };
 
-const widgetIdShape = {
+const POINT_X_DESCRIPTION = "Horizontal coordinate in the widget, in pixels from its left edge; defaults to its middle";
+const POINT_Y_DESCRIPTION = "Vertical coordinate in the widget, in pixels from its top edge; defaults to its middle";
+
+const widgetPointShape = {
     ...applicationIdShape,
-    ...describeParams(widgetIdParams.shape, { widgetId: WIDGET_ID_DESCRIPTION }),
+    ...describeParams(widgetPointParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        x: POINT_X_DESCRIPTION,
+        y: POINT_Y_DESCRIPTION,
+    }),
 };
 
 const widgetPropsShape = {
@@ -232,6 +239,8 @@ const pointerShape = {
             "One pointer token: [MouseLeft], [MouseRight] or [MouseMiddle] clicks that button, a trailing > " +
             "presses and holds it ([MouseRight>]) and a leading / releases it ([/MouseRight]). click, down and " +
             "up are the left button.",
+        x: POINT_X_DESCRIPTION,
+        y: POINT_Y_DESCRIPTION,
     }),
 };
 
@@ -515,7 +524,7 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             title: "Click widget",
             kind: "action",
             description:
-                "Click a widget through userEvent.click. Works with " +
+                "Click a widget through userEvent.click, at `x` and `y` in it or at its center. Works with " +
                 "buttons, checkboxes, switches, list and grid rows, tree expanders, and column headers: a " +
                 "row is selected, an expander toggles its row's expansion, and a header sorts its column. A widget " +
                 "a pointer cannot reach, such as one behind an open dialog, is refused with an error naming what " +
@@ -524,7 +533,7 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "says when nothing on the widget or its ancestors handled the click, as with GTK's own widgets " +
                 "such as a color chooser's swatches, which need a real pointer; press {Space} or {Enter} on them " +
                 "with `gtkx_press_keys` instead.",
-            inputSchema: widgetIdShape,
+            inputSchema: widgetPointShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 const result = await appRouter.sendToApp<ClickResult>(
                     applicationId,
@@ -534,6 +543,23 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 );
 
                 return textContent(result.isHandled === false ? UNHANDLED_CLICK : "Clicked");
+            },
+        }),
+        defineTool({
+            name: "gtkx_hover",
+            title: "Hover widget",
+            kind: "action",
+            description:
+                "Move the pointer onto a widget through userEvent.hover, at `x` and `y` in it or at its center, " +
+                "with no button pressed. The motion controllers of the widget under that point and of its " +
+                "ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
+                "what it shows under a user's pointer there. A widget behind an open dialog is refused with an " +
+                "error naming the dialog.",
+            inputSchema: widgetPointShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.hover", params, appTimeout);
+
+                return textContent("Hovered");
             },
         }),
         defineTool({
@@ -590,8 +616,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "widget and its ancestors that listen for the secondary button, such as a `GtkGestureClick` with " +
                 "`button={Gdk.BUTTON_SECONDARY}` that opens a context menu. `[MouseMiddle]` does the same for the " +
                 "middle button, and `[MouseLeft]` clicks like `gtkx_click`. Hold a button with `[MouseRight>]` " +
-                "and release it with `[/MouseRight]`. A widget behind an open dialog is refused with an error " +
-                "naming the dialog.",
+                "and release it with `[/MouseRight]`. The button is pressed at `x` and `y` in the widget, or at " +
+                "its center. A widget behind an open dialog is refused with an error naming the dialog.",
             inputSchema: pointerShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.pointer", params, appTimeout);

@@ -91,6 +91,7 @@ describe("MCP server", () => {
             ]);
             expect(await textResult(session.client, "gtkx_get_widget_tree")).toBe("Application > Button");
             expect(await textResult(session.client, "gtkx_click", { widgetId: "button" })).toBe("Clicked");
+            expect(await textResult(session.client, "gtkx_hover", { widgetId: "button", x: 3, y: 4 })).toBe("Hovered");
             expect(
                 await textResult(session.client, "gtkx_pointer", { widgetId: "button", input: "[MouseRight]" }),
             ).toBe("Applied [MouseRight]");

@@ -7,6 +7,21 @@ import { ancestors } from "../traversal.js";
 import { queryAllControllers, runsFor } from "./controller.js";
 
 type Point = { x: number; y: number };
+
+/** Options for a pointer helper: the point in the widget the pointer goes to. */
+type PointerOptions = {
+    /** Horizontal coordinate in the widget, in pixels; defaults to the middle of its width. */
+    x?: number | undefined;
+    /** Vertical coordinate in the widget, in pixels; defaults to the middle of its height. */
+    y?: number | undefined;
+};
+
+/** The point in the widget that pointer options give, each coordinate defaulting to the widget's middle. */
+const pointerPoint = (widget: Gtk.Widget, options: PointerOptions): Point => ({
+    x: options.x ?? widget.getWidth() / 2,
+    y: options.y ?? widget.getHeight() / 2,
+});
+
 type SequenceEvent = "press" | "motion" | "release";
 type GestureSignal = "begin" | "update" | "end" | "cancel" | "sequence-state-changed";
 
@@ -57,8 +72,8 @@ type PointerSequenceOptions = {
     button?: number | undefined;
     /** The held modifiers; defaults to none. */
     modifiers?: Gdk.ModifierType | undefined;
-    /** The press point in the widget's coordinates; defaults to its center. */
-    point?: Point | undefined;
+    /** The press point in the widget's coordinates; each coordinate defaults to the widget's middle. */
+    point?: PointerOptions | undefined;
     /** The velocity swipe gestures report at the release; defaults to none. */
     velocity?: Point | undefined;
     /** GTK's own responses to a press on the picked target, found when it happens. */
@@ -77,11 +92,11 @@ type PointerSequence = {
     target: Gtk.Widget;
     button: number;
     modifiers: Gdk.ModifierType;
-    point: Point | undefined;
+    point: PointerOptions | undefined;
     velocity: Point;
     stopsFor: (target: Gtk.Widget) => NativeStop[];
     nPress: number;
-    origin: Point;
+    at: Point;
     offset: Point;
     stops: NativeStop[];
     pressed: Set<NativeStop>;
@@ -101,7 +116,7 @@ const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptio
     velocity: options.velocity ?? { x: 0, y: 0 },
     stopsFor: options.stopsFor ?? (() => []),
     nPress: 0,
-    origin: { x: 0, y: 0 },
+    at: { x: 0, y: 0 },
     offset: { x: 0, y: 0 },
     stops: [],
     pressed: new Set(),
@@ -482,23 +497,17 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
 
 /** Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. */
 const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
-    const native = nativeOf(sequence.target);
-
-    if (native === null) {
+    if (nativeOf(sequence.target) === null) {
         return;
     }
 
-    const position = new Graphene.Point({
-        x: sequence.origin.x + sequence.offset.x,
-        y: sequence.origin.y + sequence.offset.y,
-    });
     const path = [sequence.target, ...ancestors(sequence.target)].filter((widget) => widget.getMapped());
-
-    const pointIn = (widget: Gtk.Widget): Point => {
-        const [, point] = native.computePoint(widget, position);
-
-        return { x: point.x, y: point.y };
-    };
+    const pointIn = (widget: Gtk.Widget): Point =>
+        pointInWidget(
+            sequence.widget,
+            { x: sequence.at.x + sequence.offset.x, y: sequence.at.y + sequence.offset.y },
+            widget,
+        );
 
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
@@ -538,30 +547,103 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
     }
 };
 
-type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Widget; origin: Point; target: Gtk.Widget };
+type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Widget; target: Gtk.Widget };
 
 /**
- * Where a press at a point of the widget, or at its center, lands: the widget and the point in it, the widget's native
- * and the point in that, and the target GTK picks there, the deepest widget that can be targeted, when it is inside the
- * widget.
+ * Where a press at a point of the widget, or at its center, lands: the widget and the point in it, the widget's native,
+ * and the target GTK picks there, the deepest widget that can be targeted, when it is inside the widget.
  */
-const locatePress = (widget: Gtk.Widget, at?: Point): PressLocation | null => {
+const locatePress = (widget: Gtk.Widget, at: PointerOptions = {}): PressLocation | null => {
     const native = nativeOf(widget);
 
     if (native === null) {
         return null;
     }
 
-    const point = at ?? { x: widget.getWidth() / 2, y: widget.getHeight() / 2 };
+    const point = pointerPoint(widget, at);
     const [, origin] = widget.computePoint(native, new Graphene.Point(point));
     const picked = native.pick(origin.x, origin.y, Gtk.PickFlags.DEFAULT);
     const isInside = picked !== null && (picked === widget || picked.isAncestor(widget));
 
-    return { widget, point, native, origin: { x: origin.x, y: origin.y }, target: isInside ? picked : widget };
+    return { widget, point, native, target: isInside ? picked : widget };
 };
 
-/** The widget a press at the widget's center lands on. */
-const pressTargetOf = (widget: Gtk.Widget): Gtk.Widget => locatePress(widget)?.target ?? widget;
+/** The widget a press at a point of the widget, or at its center, lands on. */
+const pressTargetOf = (widget: Gtk.Widget, at?: PointerOptions): Gtk.Widget =>
+    locatePress(widget, at)?.target ?? widget;
+
+/**
+ * A point given in a widget's coordinates, in the receiver's: as given when the receiver is that widget, so the
+ * single-precision conversion through the native's coordinates never rounds it, and converted otherwise.
+ */
+const pointInWidget = (widget: Gtk.Widget, point: Point, receiver: Gtk.Widget): Point => {
+    if (receiver === widget) {
+        return point;
+    }
+
+    const [, converted] = widget.computePoint(receiver, new Graphene.Point(point));
+
+    return { x: converted.x, y: converted.y };
+};
+
+/** The motion controllers GTK runs on the widget for pointer events on `target`. */
+const motionControllersOf = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
+    queryAllControllers(widget, Gtk.EventControllerMotion).filter((controller) => runsFor(controller, widget, target));
+
+/**
+ * Moves the pointer, with no button pressed, from outside the window onto a point of the widget, or its center. The
+ * motion controllers of the widget GTK picks there and of its ancestors receive `enter`, outermost first, then
+ * `motion` in GTK's propagation order. Each gets the point in its widget's coordinates, exactly as given on the widget
+ * the point is in.
+ */
+const hoverPointer = (widget: Gtk.Widget, at?: PointerOptions): void => {
+    const location = locatePress(widget, at);
+
+    if (location === null) {
+        return;
+    }
+
+    const path = [location.target, ...ancestors(location.target)].filter((owner) => owner.getMapped());
+    const emit = (owner: Gtk.Widget, signal: "enter" | "motion", phase?: Gtk.PropagationPhase): void => {
+        const { x, y } = pointInWidget(widget, location.point, owner);
+
+        for (const controller of motionControllersOf(owner, location.target)) {
+            if (phase === undefined || controller.getPropagationPhase() === phase) {
+                controller.emit(signal, x, y);
+            }
+        }
+    };
+
+    for (const owner of path.toReversed()) {
+        emit(owner, "enter");
+    }
+
+    for (const owner of path.toReversed()) {
+        emit(owner, "motion", Gtk.PropagationPhase.CAPTURE);
+    }
+
+    for (const owner of path) {
+        if (owner === location.target) {
+            emit(owner, "motion", Gtk.PropagationPhase.TARGET);
+        }
+
+        emit(owner, "motion", Gtk.PropagationPhase.BUBBLE);
+    }
+};
+
+/**
+ * Moves the pointer off the window from the widget GTK picks at the widget's center: the motion controllers of that
+ * widget and of its ancestors receive `leave`, innermost first.
+ */
+const unhoverPointer = (widget: Gtk.Widget): void => {
+    const target = pressTargetOf(widget);
+
+    for (const owner of [target, ...ancestors(target)].filter((candidate) => candidate.getMapped())) {
+        for (const controller of motionControllersOf(owner, target)) {
+            controller.emit("leave");
+        }
+    }
+};
 
 /** Presses the pointer's button at its point on the widget, or at the widget's center. */
 const pressPointer = (sequence: PointerSequence): void => {
@@ -572,7 +654,7 @@ const pressPointer = (sequence: PointerSequence): void => {
     }
 
     sequence.nPress += 1;
-    sequence.origin = location.origin;
+    sequence.at = location.point;
     sequence.offset = { x: 0, y: 0 };
     sequence.target = location.target;
     sequence.stops = sequence.stopsFor(location.target);
@@ -641,18 +723,22 @@ export {
     createPointerSequence,
     emitToHandlers,
     holdPointer,
+    hoverPointer,
     isPointerHandled,
     locatePress,
     movePointer,
     patchMethods,
     pointerGesturesOf,
     pressPointer,
+    pointInWidget,
     pressTargetOf,
     releasePointer,
     restPointer,
+    unhoverPointer,
     type NativeGesture,
     type NativeStop,
     type Point,
+    type PointerOptions,
     type PointerSequence,
     type PressLocation,
 };

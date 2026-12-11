@@ -4,7 +4,13 @@ import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
 import { createClickSequence, finishClick } from "./click.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { type PointerSequence, pressPointer, releasePointer, restPointer } from "./pointer-sequence.js";
+import {
+    type PointerOptions,
+    type PointerSequence,
+    pressPointer,
+    releasePointer,
+    restPointer,
+} from "./pointer-sequence.js";
 
 /**
  * A pointer action token, as in Testing Library: a full click (`[MouseLeft]`, `[MouseRight]`, `[MouseMiddle]`), a
@@ -75,9 +81,14 @@ const releaseSteps = (state: UserEventState, sequence: PointerSequence, button: 
     },
 ];
 
-const pointerSteps = (state: UserEventState, widget: Gtk.Widget, { action, button }: PointerToken): (() => void)[] => {
+const pointerSteps = (
+    state: UserEventState,
+    widget: Gtk.Widget,
+    { action, button }: PointerToken,
+    options: PointerOptions,
+): (() => void)[] => {
     const held = state.heldButtons.get(button);
-    const sequence = createClickSequence(state, widget, button);
+    const sequence = createClickSequence(state, widget, button, options);
     const press = (): void => {
         pressPointer(sequence);
     };
@@ -98,7 +109,11 @@ const pointerSteps = (state: UserEventState, widget: Gtk.Widget, { action, butto
     return action === "release" && held !== undefined ? releaseSteps(state, held, button) : [];
 };
 
-const pointer = (state: UserEventState, widget: Gtk.Widget, input: PointerInput): Promise<void> =>
-    wrapPointerEvent(widget, ...pointerSteps(state, widget, parsePointerInput(input)));
+const pointer = (
+    state: UserEventState,
+    widget: Gtk.Widget,
+    input: PointerInput,
+    options: PointerOptions = {},
+): Promise<void> => wrapPointerEvent(widget, ...pointerSteps(state, widget, parsePointerInput(input), options));
 
 export { pointer, type PointerInput };

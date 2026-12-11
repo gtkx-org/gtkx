@@ -1227,6 +1227,56 @@ describe("userEvent.click", () => {
         await userEvent.tripleClick(label);
         expect(label.getSelectionBounds()).toEqual([true, 0, 19]);
     });
+
+    it("hovers, clicks and presses at a point given in the widget's coordinates, as given at a fractional offset", async () => {
+        const events: string[] = [];
+        const { findByName } = await renderScoped(
+            <GtkFixed
+                controllers={
+                    <GtkEventControllerMotion
+                        onEnter={() => events.push("fixed enter")}
+                        onMotion={() => events.push("fixed motion")}
+                    />
+                }
+            >
+                <GtkFixedLayoutChild transform={Gsk.Transform.new().translate(new Graphene.Point({ x: 12.3, y: 7.1 }))}>
+                    <GtkDrawingArea
+                        name="chart"
+                        contentWidth={200}
+                        contentHeight={100}
+                        controllers={
+                            <>
+                                <GtkEventControllerMotion
+                                    onEnter={(x, y) => events.push(`enter ${x},${y}`)}
+                                    onMotion={(x, y) => events.push(`motion ${x},${y}`)}
+                                />
+                                <GtkGestureClick
+                                    button={0}
+                                    onPressed={(_nPress, x, y, self) =>
+                                        events.push(`pressed ${self.getCurrentButton()} ${x},${y}`)
+                                    }
+                                />
+                            </>
+                        }
+                    />
+                </GtkFixedLayoutChild>
+            </GtkFixed>,
+        );
+        const chart = await findByName("chart");
+
+        await userEvent.hover(chart, { x: 40.7, y: 50 });
+        await userEvent.click(chart, { x: 160.5, y: 20.3 });
+        await userEvent.pointer(chart, "[MouseRight]", { y: 10 });
+
+        expect(events).toEqual([
+            "fixed enter",
+            "enter 40.7,50",
+            "motion 40.7,50",
+            "fixed motion",
+            "pressed 1 160.5,20.3",
+            "pressed 3 100,10",
+        ]);
+    });
 });
 
 describe("userEvent.type", () => {

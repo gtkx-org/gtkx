@@ -14,6 +14,7 @@ import {
     type NativeGesture,
     type NativeStop,
     pointerGesturesOf,
+    type PointerOptions,
     type PointerSequence,
     pressPointer,
     pressTargetOf,
@@ -294,11 +295,11 @@ const collectClickTargets = (target: Gtk.Widget, clicked: Gtk.Widget): ClickTarg
 };
 
 /**
- * Whether a press on the clicked widget reaches GTK handling that GTKX knows before it leaves the widget, from the
- * widget GTK picks at its center up to the clicked widget itself.
+ * Whether a press at a point of the clicked widget reaches GTK handling that GTKX knows before it leaves the widget,
+ * from the widget GTK picks there up to the clicked widget itself.
  */
-const reachesClickTarget = (clicked: Gtk.Widget): boolean => {
-    const target = pressTargetOf(clicked);
+const reachesClickTarget = (clicked: Gtk.Widget, at: PointerOptions): boolean => {
+    const target = pressTargetOf(clicked, at);
     const chain = [target, ...ancestors(target)];
 
     return chain
@@ -373,10 +374,16 @@ const toNativeStop = (target: ClickTarget): NativeStop => ({
  * A pointer pressing `button` on the widget. A primary press also reaches GTK's own click handling of the widget it
  * lands on and its ancestors where `@gtkx/testing` knows it, as for buttons, rows and tabs.
  */
-const createClickSequence = (state: UserEventState, widget: Gtk.Widget, button: number): PointerSequence =>
+const createClickSequence = (
+    state: UserEventState,
+    widget: Gtk.Widget,
+    button: number,
+    point: PointerOptions,
+): PointerSequence =>
     createPointerSequence(widget, {
         button,
         modifiers: state.modifierState,
+        point,
         stopsFor:
             button === Gdk.BUTTON_PRIMARY
                 ? (target) => collectClickTargets(target, widget).map(toNativeStop)
@@ -394,13 +401,14 @@ const deliverClick = async (
     state: UserEventState,
     widget: Gtk.Widget,
     nPress: number,
-    activates: (widget: Gtk.Widget) => boolean = () => false,
+    point: PointerOptions,
+    activates: (widget: Gtk.Widget, at: PointerOptions) => boolean = () => false,
 ): Promise<boolean> => {
-    const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY);
+    const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY, point);
     let isActivated = false;
     const presses = Array.from({ length: nPress }, () => [
         () => {
-            isActivated ||= activates(widget);
+            isActivated ||= activates(widget, point);
 
             if (!isActivated) {
                 pressPointer(sequence);
@@ -429,21 +437,23 @@ const deliverClick = async (
  * Activates a widget, as keyboard activation does, when a press on it would reach no GTK handling that GTKX knows
  * before it leaves the widget, and returns whether it did.
  */
-const isActivatedInsteadOfPressed = (widget: Gtk.Widget): boolean =>
+const isActivatedInsteadOfPressed = (widget: Gtk.Widget, at: PointerOptions): boolean =>
     widget.getAccessibleRole() !== Gtk.AccessibleRole.LABEL &&
-    !reachesClickTarget(widget) &&
+    !reachesClickTarget(widget, at) &&
     Gtk.Widget.prototype.activate.call(widget);
 
 /**
  * Presses and releases a widget, or activates it when the press would reach no GTK handling that GTKX knows, and
  * returns whether anything is known to have handled the click.
  */
-const click = (state: UserEventState, widget: Gtk.Widget): Promise<boolean> =>
-    deliverClick(state, widget, 1, isActivatedInsteadOfPressed);
+const click = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<boolean> =>
+    deliverClick(state, widget, 1, options, isActivatedInsteadOfPressed);
 
 /** Delivers a double-click gesture. */
-const dblClick = (state: UserEventState, widget: Gtk.Widget): Promise<boolean> => deliverClick(state, widget, 2);
+const dblClick = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<boolean> =>
+    deliverClick(state, widget, 2, options);
 /** Delivers a triple-click gesture. */
-const tripleClick = (state: UserEventState, widget: Gtk.Widget): Promise<boolean> => deliverClick(state, widget, 3);
+const tripleClick = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<boolean> =>
+    deliverClick(state, widget, 3, options);
 
 export { createClickSequence, finishClick, click, dblClick, tripleClick };

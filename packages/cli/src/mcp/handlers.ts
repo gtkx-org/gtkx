@@ -65,10 +65,15 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
                 ...serializeWidget(widget, (target) => registry.getOrCreateId(target), testing, params.maxDepth),
             }),
     ),
-    "widget.click": targeted(ServerRequestParamsSchemas["widget.click"], async (ctx, { testing, widget }) => {
-        const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.click(widget));
+    "widget.click": targeted(ServerRequestParamsSchemas["widget.click"], async (ctx, { testing, widget }, { x, y }) => {
+        const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.click(widget, { x, y }));
 
         return { success: true, isHandled };
+    }),
+    "widget.hover": targeted(ServerRequestParamsSchemas["widget.hover"], async (ctx, { testing, widget }, { x, y }) => {
+        await interact(ctx, testing, () => testing.userEvent.hover(widget, { x, y }));
+
+        return { success: true };
     }),
     "widget.type": targeted(ServerRequestParamsSchemas["widget.type"], async (ctx, { testing, widget }, params) => {
         const held = testing.userEventReports.heldModifiers();
@@ -113,8 +118,8 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     }),
     "widget.pointer": targeted(
         ServerRequestParamsSchemas["widget.pointer"],
-        async (ctx, { testing, widget }, params) => {
-            await interact(ctx, testing, () => testing.userEvent.pointer(widget, params.input as PointerInput));
+        async (ctx, { testing, widget }, { input, x, y }) => {
+            await interact(ctx, testing, () => testing.userEvent.pointer(widget, input as PointerInput, { x, y }));
 
             return { success: true };
         },
