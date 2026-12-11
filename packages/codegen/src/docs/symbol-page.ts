@@ -34,6 +34,7 @@ import {
     renderMethodReturnType,
     renderMethodSignature,
     renderPromisifiedSignature,
+    resultClassTypeParameters,
 } from "../store/gi/method.js";
 import {
     isDescriptorFreeRead,
@@ -789,14 +790,17 @@ const functionSignature = (context: ModuleContext, name: string, fn: GirFunction
 
     if (finishFn !== undefined) {
         const promisified = renderPromisifiedSignature(context, fn, finishFn);
-        const promised = `function ${name}(${promisified.signature}): ${promisified.returnType}`;
+        const generic = `${name}${resultClassTypeParameters(context, fn, finishFn)}`;
+        const promised = `function ${generic}(${promisified.signature}): ${promisified.returnType}`;
 
         return promisified.callbackSignature === undefined
             ? promised
-            : `${promised}\n${READY_CALLBACK_DEPRECATION}function ${name}(${promisified.callbackSignature}): void`;
+            : `${promised}\n${READY_CALLBACK_DEPRECATION}function ${generic}(${promisified.callbackSignature}): void`;
     }
 
-    return `function ${name}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;
+    const generic = `${name}${resultClassTypeParameters(context, fn)}`;
+
+    return `function ${generic}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;
 };
 
 const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction }, library: Library): string => {

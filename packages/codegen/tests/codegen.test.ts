@@ -1085,6 +1085,36 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `readAllAsync`");
     });
 
+    it("types the result of a call from the class it is given, as a tag name types querySelector", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as Gtk from "@gtkx/gi/gtk";
+            type Row = typeof Gtk.ListBoxRow | typeof Gtk.FlowBoxChild;
+            export const read = async (clipboard: Gdk.Clipboard, label: Gtk.Label, stream: Gio.InputStream, row: Row) => {
+                const files = await clipboard.readValueAsync(Gdk.FileList, 0, null);
+                const uris = await Gdk.contentDeserializeAsync(stream, "text/uri-list", Gdk.FileList, 0, null);
+                const box = label.getAncestor(Gtk.Box);
+                const container = label.getAncestor(row);
+                const widget: Gtk.Widget | null = label.getAncestor(Gtk.Box.prototype.__type__);
+                const value: unknown = await clipboard.readValueAsync(Gdk.FileList.prototype.__type__, 0, null);
+                const created = GObject.Object.newv(Gtk.Label, []);
+                const mistyped = () => {
+                    // @ts-expect-error the ancestor of a widget is a widget
+                    label.getAncestor(Gdk.Display);
+                    // @ts-expect-error a bare GType gives the type GIR declares
+                    label.getAncestor(Gtk.Box.prototype.__type__) satisfies Gtk.Box | null;
+                    // @ts-expect-error a union of classes gives a union of their instances
+                    label.getAncestor(row) satisfies Gtk.ListBoxRow | null;
+                };
+                return [files.getFiles(), uris.getFiles(), box?.getSpacing(), container?.getIndex(), widget, value, created.getText(), mistyped];
+            };`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("types the handlers of Gio.File.copyAsync and moveAsync as the callbacks GIO invokes them as", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

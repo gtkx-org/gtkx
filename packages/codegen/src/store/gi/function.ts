@@ -16,6 +16,7 @@ import {
     renderMethodSignature,
     renderPromisifiedDefinition,
     renderReturnDescriptor,
+    resultClassTypeParameters,
 } from "./method.js";
 
 type NamespaceFinish = {
@@ -178,13 +179,14 @@ const matchNamespaceFinish = (context: ModuleContext, fn: GirFunction): Namespac
 
 const renderPromisifiedNamespaceFunction = (options: NamespaceFunctionOptions, finish: NamespaceFinish): string => {
     const { context, fn, exportName, bindingName } = options;
+    const name = `${exportName}${resultClassTypeParameters(context, fn, finish.fn)}`;
 
     return renderPromisifiedDefinition(
         context,
         fn,
         { fn: finish.fn, expression: finish.exportName },
         bindingName,
-        (signature, returnType) => `export function ${exportName}(${signature}): ${returnType}`,
+        (signature, returnType) => `export function ${name}(${signature}): ${returnType}`,
     );
 };
 
@@ -204,7 +206,10 @@ const renderNamespaceFunctionDeclaration = (options: NamespaceFunctionOptions): 
         descriptorFreeSpec === undefined ? renderedReturnType : `${descriptorFreeSpec}<${renderedReturnType}>`;
     const body = renderMethodBody(context, fn, { bindingExpression: bindingName, returnTypeOverride: returnType });
 
-    return renderBlock(`export function ${exportName}(${signature}): ${returnType}`, body);
+    return renderBlock(
+        `export function ${exportName}${resultClassTypeParameters(context, fn)}(${signature}): ${returnType}`,
+        body,
+    );
 };
 
 const namespaceFunctionExportName = (cIdentifier: string, girName: string, symbolPrefixes: string[]): string => {
