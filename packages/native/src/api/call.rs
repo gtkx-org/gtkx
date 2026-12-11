@@ -198,7 +198,7 @@ fn execute_call_inner<'e>(
 
     commit_pending_transfers(completion.as_ref(), arg_codecs, &stashes);
 
-    let decoded = decode_outputs(*env, arg_codecs, &parsed_values, &stashes, outputs);
+    let decoded = decode_outputs(*env, signature, &parsed_values, &stashes, outputs);
 
     let return_value = return_codec
         .decode_with_context(env, &result, &stashes, arg_codecs)
@@ -213,7 +213,7 @@ fn execute_call_inner<'e>(
     restored.with_context(|| format!("restoring the views lent to {label}"))?;
 
     let return_value = return_value?;
-    decoded?;
+    keep_received_alive(return_codec, return_value, &decoded?)?;
     Ok(return_value)
 }
 
@@ -324,34 +324,94 @@ fn release_sized_array_return(return_codec: &Codec, result: &ffi::Stash) {
     }
 }
 
-fn decode_outputs<'env>(
-    env: Env,
-    arg_codecs: &[Codec],
-    values: &[Unknown<'env>],
-    stashes: &[ffi::Stash],
-    mut outputs: Option<&mut Array<'env>>,
-) -> anyhow::Result<()> {
-    let mut first_error = None;
-
-    for (i, (codec, &value)) in arg_codecs.iter().zip(values).enumerate() {
-        if matches!(codec, Codec::Ref(_))
-            && !matches!(value.get_type()?, ValueType::Null | ValueType::Undefined)
+/// The instances a call received as arguments that a record it fills or returns may point into:
+/// an object only as the first argument, the instance a method is called on, and a record or
+/// fundamental in any position. An object passed further along, such as an asynchronous result or
+/// a cancellable, is one the callee only consults. Empty when no such record can point into them.
+fn received_handles<'v>(
+    signature: &FunctionSignature,
+    values: &[Unknown<'v>],
+) -> anyhow::Result<SmallVec<[&'v Handle; 4]>> {
+    let mut received = SmallVec::new();
+    if !signature.keeps_received_alive {
+        return Ok(received);
+    }
+    for (index, (codec, &value)) in signature.arg_codecs.iter().zip(values).enumerate() {
+        if codec.is_handle_backed()
+            && !codec.is_caller_allocated()
+            && (index == 0 || !matches!(codec, Codec::Object(_)))
+            && value.get_type()? == ValueType::External
         {
-            let decoded = codec
-                .decode_with_context(&env, &stashes[i], stashes, arg_codecs)
-                .and_then(|output| match outputs.as_deref_mut() {
-                    Some(outputs) => Ok(outputs.set(u32::try_from(i)?, output)?),
-                    None => Ok(()),
-                });
-            if let Err(error) = decoded
-                && first_error.is_none()
-            {
-                first_error = Some(error);
-            }
+            received.push(crate::value::read_handle(value)?);
         }
     }
 
-    first_error.map_or(Ok(()), Err)
+    Ok(received)
+}
+
+/// Keeps every instance a call received alive for as long as a record it filled or returned
+/// exists, when that record can point into them without holding them itself.
+fn keep_received_alive(
+    codec: &Codec,
+    value: Unknown<'_>,
+    received: &[&Handle],
+) -> anyhow::Result<()> {
+    if received.is_empty()
+        || !codec.may_borrow_pointers()
+        || value.get_type()? != ValueType::External
+    {
+        return Ok(());
+    }
+    let dependent = crate::value::read_handle(value)?;
+    for owner in received {
+        dependent.keep_alive(owner);
+    }
+
+    Ok(())
+}
+
+/// Stores the value each non-null reference cell received in `outputs`, and returns the instances
+/// the call received once every record it filled or wrote out keeps them alive.
+fn decode_outputs<'env>(
+    env: Env,
+    signature: &FunctionSignature,
+    values: &[Unknown<'env>],
+    stashes: &[ffi::Stash],
+    mut outputs: Option<&mut Array<'env>>,
+) -> anyhow::Result<SmallVec<[&'env Handle; 4]>> {
+    let arg_codecs = &signature.arg_codecs;
+    let (received, mut first_error) = match received_handles(signature, values) {
+        Ok(received) => (received, None),
+        Err(error) => (SmallVec::new(), Some(error)),
+    };
+
+    for (i, (codec, &value)) in arg_codecs.iter().zip(values).enumerate() {
+        let decoded = match codec {
+            Codec::Ref(reference)
+                if !matches!(value.get_type()?, ValueType::Null | ValueType::Undefined) =>
+            {
+                codec
+                    .decode_with_context(&env, &stashes[i], stashes, arg_codecs)
+                    .and_then(|output| {
+                        keep_received_alive(reference.inner_codec(), output, &received)?;
+                        Ok(output)
+                    })
+                    .and_then(|output| match outputs.as_deref_mut() {
+                        Some(outputs) => Ok(outputs.set(u32::try_from(i)?, output)?),
+                        None => Ok(()),
+                    })
+            }
+            _ if codec.is_caller_allocated() => keep_received_alive(codec, value, &received),
+            _ => Ok(()),
+        };
+        if let Err(error) = decoded
+            && first_error.is_none()
+        {
+            first_error = Some(error);
+        }
+    }
+
+    first_error.map_or(Ok(received), Err)
 }
 
 /// Calls a compiled signature through an executable handle, checking its lifetime on every call,

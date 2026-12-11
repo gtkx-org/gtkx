@@ -59,12 +59,19 @@ const objectCallbacks: WeakMap<object, ExternalObject<Handle>[]> = new WeakMap()
 const hasGtypeInput = (descriptor: Descriptor): boolean =>
     isGtypeDescriptor(descriptor) || (descriptor.kind === "array" && isGtypeDescriptor(descriptor.itemDescriptor));
 
+const callerAllocatedType = (type: Descriptor): Descriptor =>
+    type.kind === "boxed" || type.kind === "struct" ? { ...type, isCallerAllocated: true } : type;
+
+const buildNativeArgType = (argSpec: Arg): Descriptor => {
+    if (argSpec.isCallerAllocated === true) {
+        return argSpec.direction === "out" ? callerAllocatedType(argSpec.type) : argSpec.type;
+    }
+
+    return argSpec.direction === undefined ? argSpec.type : refT(argSpec.type, argSpec.direction === "inout");
+};
+
 const buildNativeArgTypes = (args: Arg[], canThrow: boolean): Descriptor[] => {
-    const nativeArgTypes = args.map((argSpec) =>
-        argSpec.direction !== undefined && argSpec.isCallerAllocated !== true
-            ? refT(argSpec.type, argSpec.direction === "inout")
-            : argSpec.type,
-    );
+    const nativeArgTypes = args.map(buildNativeArgType);
 
     if (canThrow) {
         nativeArgTypes.push(refT(ERROR_T));

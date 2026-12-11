@@ -243,6 +243,7 @@ enum HandleKind {
 
 struct HandleInner {
     kind: HandleKind,
+    kept_alive: RefCell<Vec<Handle>>,
     fields: FieldStore,
     pointer_storage: RefCell<Option<(Handle, bool)>>,
     invalidated: Cell<bool>,
@@ -290,6 +291,7 @@ impl From<HandleKind> for Handle {
         Self {
             inner: Rc::new(HandleInner {
                 kind,
+                kept_alive: RefCell::new(Vec::new()),
                 fields: FieldStore::default(),
                 pointer_storage: RefCell::new(None),
                 invalidated: Cell::new(false),
@@ -699,6 +701,15 @@ impl Handle {
         handle
             .with_allocated_bytes(size)
             .with_value_safety(value_safe)
+    }
+
+    /// Keeps the instance `owner` references alive for as long as this handle exists, for memory
+    /// that may point into that instance without holding it: through a reference of its own where
+    /// `owner` can give one, and otherwise through `owner` itself, which keeps alive what it keeps.
+    /// An instance lent for the length of one call still lives only as long as its lender decides.
+    pub fn keep_alive(&self, owner: &Self) {
+        let kept = owner.retain_owned().unwrap_or_else(|_| owner.clone());
+        self.inner.kept_alive.borrow_mut().push(kept);
     }
 
     /// The store that adopts allocations written into this handle's fields, paired with the byte
