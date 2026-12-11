@@ -3,7 +3,6 @@ import { sortStringsBy } from "@gtkx/utils";
 import { type Container, traverse } from "./traversal.js";
 import { getWidgetAccessibleName, getWidgetLevel } from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
-import { requireWidget } from "./widget-target.js";
 
 const ROLE_NAMES_BY_VALUE = enumNamesByValue(Gtk.AccessibleRole);
 
@@ -72,9 +71,10 @@ const getRoles = (container: Container): Map<string, Gtk.Widget[]> => {
     return roles;
 };
 
-const formatWidgetPreview = (widget: Gtk.Widget, name: string | null): string => {
-    const tagName = getTypeTag(widget);
-    const roleAttr = formatRole(widget.getAccessibleRole());
+const formatAccessiblePreview = (accessible: Gtk.Accessible): string => {
+    const name = getWidgetAccessibleName(accessible);
+    const tagName = getTypeTag(accessible);
+    const roleAttr = formatRole(accessible.getAccessibleRole());
     const nameDisplay = name ? `Name "${name}"` : 'Name ""';
 
     return `${nameDisplay}: <${tagName} role="${roleAttr}">${name ?? ""}</${tagName}>`;
@@ -101,7 +101,7 @@ const prettyRoles = (container: Container): string => {
         lines.push(`${roleName}:`);
 
         for (const widget of widgets) {
-            lines.push(`  ${formatWidgetPreview(widget, getWidgetAccessibleName(widget))}`);
+            lines.push(`  ${formatAccessiblePreview(widget)}`);
         }
 
         lines.push("");
@@ -121,12 +121,11 @@ const logRoles = (container: Container): void => {
 };
 
 /**
- * Returns the heading or hierarchy level GTK reports for a widget, or undefined when it declares
- * none.
+ * Returns the heading or hierarchy level GTK reports for a widget or another accessible object, or
+ * undefined when it declares none.
  *
- * @param widget The widget to read the level from.
+ * @param widget The widget or accessible object to read the level from.
  */
-const computeHeadingLevel = (widget: Gtk.Accessible): number | undefined =>
-    getWidgetLevel(requireWidget(widget)) ?? undefined;
+const computeHeadingLevel = (widget: Gtk.Accessible): number | undefined => getWidgetLevel(widget) ?? undefined;
 
-export { computeHeadingLevel, formatRole, formatRoleList, getRoles, prettyRoles, logRoles };
+export { computeHeadingLevel, formatAccessiblePreview, formatRole, formatRoleList, getRoles, prettyRoles, logRoles };

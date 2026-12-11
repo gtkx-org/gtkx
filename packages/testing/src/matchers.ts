@@ -75,7 +75,8 @@ type RoleQueryArgs = [role: Gtk.AccessibleRole, options?: ByRoleOptions];
 type TextQueryArgs = [text: Matcher, options?: MatcherOptions];
 /** Counts the descendants a query family finds under the received widget. */
 type ContainmentMatcher<Args extends unknown[]> = (received: unknown, ...args: Args) => MatcherResult;
-type TextMatcherContext = { matcherName: string; widget: Gtk.Widget; actual: string | null };
+type TextMatcherContext = { matcherName: string; widget: Gtk.Accessible; actual: string | null };
+type MatcherSubject<S extends Gtk.Accessible> = (received: unknown, matcherName: string) => S;
 type ClassArguments = { expected: ClassExpectation[]; isExact: boolean };
 type QueryAll<Args extends unknown[]> = (container: Container, ...args: Args) => object[];
 
@@ -119,7 +120,13 @@ type TextContentMatcher = (
     options?: TextContentOptions,
 ) => MatcherResult;
 
-/** Signatures of the widget assertion matchers, keyed by the name each is registered under. */
+/**
+ * Signatures of the widget assertion matchers, keyed by the name each is registered under. The matchers that read
+ * only the accessibility tree also accept accessible objects that are not widgets: `toHaveAccessibleName`,
+ * `toHaveAccessibleDescription`, `toHaveAccessibleErrorMessage`, `toHaveAccessibleState`, `toHaveAccessibleProperty`,
+ * `toHaveRole`, `toBeChecked`, `toBePartiallyChecked`, `toBePressed`, `toBePartiallyPressed`, `toBeInvalid`,
+ * `toBeValid`, `toBeRequired`, and `toHaveValue` with a number.
+ */
 type MatcherImplementations = {
     /** Asserts the text an editable widget or combo box shows; with no argument, that it is not empty. */
     toHaveDisplayValue: TextMatcher;
@@ -247,22 +254,30 @@ type AttributeExpectation = {
 const registration = { isRegistered: false };
 const MIXED_TRISTATE: number = Gtk.AccessibleTristate.MIXED;
 const ROUNDED_READING = ", which the accessibility tree rounds to six significant digits";
-const displayValueMatcher: TextMatcher = textMatcher("toHaveDisplayValue", getWidgetDisplayValue, "exact");
-const toHaveAccessibleName: TextMatcher = textMatcher("toHaveAccessibleName", getWidgetAccessibleName, "exact");
+const displayValueMatcher: TextMatcher = textMatcher("toHaveDisplayValue", asWidget, getWidgetDisplayValue, "exact");
+
+const toHaveAccessibleName: TextMatcher = textMatcher(
+    "toHaveAccessibleName",
+    asAccessible,
+    getWidgetAccessibleName,
+    "exact",
+);
 
 const toHaveAccessibleDescription: TextMatcher = textMatcher(
     "toHaveAccessibleDescription",
+    asAccessible,
     getWidgetDescribedByText,
     "exact",
 );
 
 const toHaveAccessibleErrorMessage: TextMatcher = textMatcher(
     "toHaveAccessibleErrorMessage",
+    asAccessible,
     readErrorMessageText,
     "exact",
 );
 
-const toHaveSelection: TextMatcher = textMatcher("toHaveSelection", getWidgetSelection, "exact");
+const toHaveSelection: TextMatcher = textMatcher("toHaveSelection", asWidget, getWidgetSelection, "exact");
 const toBePressed: StateMatcher = booleanStateMatcher(
     "toBePressed",
     "pressed",
@@ -373,13 +388,21 @@ const matchers: MatcherImplementations = {
     toHaveObjectProperty,
 };
 
-const asWidget = (received: unknown, matcherName: string): Gtk.Widget => {
+function asWidget(received: unknown, matcherName: string): Gtk.Widget {
     if (!(received instanceof Gtk.Widget)) {
         throw new TypeError(`${matcherName}: received value must be a Gtk.Widget, got ${typeof received}`);
     }
 
     return received;
-};
+}
+
+function asAccessible(received: unknown, matcherName: string): Gtk.Accessible {
+    if (!(received instanceof Gtk.Accessible)) {
+        throw new TypeError(`${matcherName}: received value must be a Gtk.Accessible, got ${typeof received}`);
+    }
+
+    return received;
+}
 
 const asObject = (received: unknown, matcherName: string): GObject.Object => {
     if (!(received instanceof GObject.Object)) {
@@ -389,7 +412,7 @@ const asObject = (received: unknown, matcherName: string): GObject.Object => {
     return received;
 };
 
-const describeWidget = (widget: Gtk.Widget): string => {
+const describeWidget = (widget: Gtk.Accessible): string => {
     const role = Gtk.AccessibleRole[widget.getAccessibleRole()];
     const name = getWidgetAccessibleName(widget);
 
@@ -432,7 +455,7 @@ const matchedResult = (context: TextMatcherContext, expected: TextExpectation, i
         `but received ${JSON.stringify(context.actual)}\n${describeWidget(context.widget)}`,
 });
 
-const stateResult = (widget: Gtk.Widget, stateName: string, isPass: boolean): MatcherResult => ({
+const stateResult = (widget: Gtk.Accessible, stateName: string, isPass: boolean): MatcherResult => ({
     pass: isPass,
     message: () => `expected widget ${negationPrefix(isPass)}to be ${stateName}\n${describeWidget(widget)}`,
 });
@@ -466,7 +489,7 @@ const describeAttributeValue = (value: AccessibleAttributeValue | null): string 
     value === null ? "unset" : JSON.stringify(value);
 
 const attributeSetResult = (
-    widget: Gtk.Widget,
+    widget: Gtk.Accessible,
     label: string,
     actual: AccessibleAttributeValue | null,
 ): MatcherResult => {
@@ -481,7 +504,7 @@ const attributeSetResult = (
 const describeReading = (expectation: AttributeExpectation): string =>
     `${describeAttributeValue(expectation.actual)}${expectation.isReadingRounded ? ROUNDED_READING : ""}`;
 
-const attributeValueResult = (widget: Gtk.Widget, expectation: AttributeExpectation): MatcherResult => ({
+const attributeValueResult = (widget: Gtk.Accessible, expectation: AttributeExpectation): MatcherResult => ({
     pass: expectation.isPass,
     message: () =>
         `expected widget ${negationPrefix(expectation.isPass)}to have ${expectation.label} ` +
@@ -573,7 +596,7 @@ const globalExpect = (): ExpectExtend | null => {
     return null;
 };
 
-function readErrorMessageText(widget: Gtk.Widget): string | null {
+function readErrorMessageText(widget: Gtk.Accessible): string | null {
     const state = getWidgetInvalidState(widget);
 
     if (state === null || state === Gtk.AccessibleInvalidState.FALSE) {
@@ -626,13 +649,14 @@ function exactClassResult(widget: Gtk.Widget, actual: string[], expected: ClassE
     };
 }
 
-function textMatcher(
+function textMatcher<S extends Gtk.Accessible>(
     matcherName: string,
-    read: (widget: Gtk.Widget) => string | null,
+    asSubject: MatcherSubject<S>,
+    read: (widget: S) => string | null,
     mode: "exact" | "substring",
 ): TextMatcher {
     return (received: unknown, expected?: TextExpectation): MatcherResult => {
-        const widget = asWidget(received, matcherName);
+        const widget = asSubject(received, matcherName);
         const actual = read(widget);
         const context: TextMatcherContext = { matcherName, widget, actual };
 
@@ -661,32 +685,32 @@ function readTextContent(widget: Gtk.Widget, options?: TextContentOptions): stri
 function toHaveTextContent(received: unknown, expected?: TextExpectation, options?: TextContentOptions): MatcherResult {
     const read = (widget: Gtk.Widget): string | null => readTextContent(widget, options);
 
-    return textMatcher("toHaveTextContent", read, "substring")(received, expected);
+    return textMatcher("toHaveTextContent", asWidget, read, "substring")(received, expected);
 }
 
-function notApplicable(matcherName: string, stateName: string, widget: Gtk.Widget, hint = ""): Error {
+function notApplicable(matcherName: string, stateName: string, widget: Gtk.Accessible, hint = ""): Error {
     return new Error(
         `${matcherName}: widget does not expose a ${stateName} ` +
             `(role ${Gtk.AccessibleRole[widget.getAccessibleRole()]})${hint}\n${describeWidget(widget)}`,
     );
 }
 
-function pressedInsteadHint(widget: Gtk.Widget): string {
+function pressedInsteadHint(widget: Gtk.Accessible): string {
     return getWidgetPressedState(widget) === null ? "" : "; it exposes a pressed state instead; use toBePressed";
 }
 
-function checkedInsteadHint(widget: Gtk.Widget): string {
+function checkedInsteadHint(widget: Gtk.Accessible): string {
     return getWidgetCheckedState(widget) === null ? "" : "; it exposes a checked state instead; use toBeChecked";
 }
 
 function booleanStateMatcher(
     matcherName: string,
     stateName: string,
-    read: (widget: Gtk.Widget) => boolean | null,
-    hint: (widget: Gtk.Widget) => string = () => "",
+    read: (widget: Gtk.Accessible) => boolean | null,
+    hint: (widget: Gtk.Accessible) => string = () => "",
 ): StateMatcher {
     return (received: unknown): MatcherResult => {
-        const widget = asWidget(received, matcherName);
+        const widget = asAccessible(received, matcherName);
         const state = read(widget);
 
         if (state === null) {
@@ -723,7 +747,7 @@ function toHaveAccessibleState(
     state: Gtk.AccessibleState,
     expected?: boolean | number,
 ): MatcherResult {
-    const widget = asWidget(received, "toHaveAccessibleState");
+    const widget = asAccessible(received, "toHaveAccessibleState");
     const actual = readAccessibleState(widget, state);
     const label = `accessible state ${Gtk.AccessibleState[state]}`;
 
@@ -747,7 +771,7 @@ const propertyLabel = (property: Gtk.AccessibleProperty): string =>
     `accessible property ${Gtk.AccessibleProperty[property]}`;
 
 const propertyExpectation = (
-    widget: Gtk.Widget,
+    widget: Gtk.Accessible,
     property: Gtk.AccessibleProperty,
     expected: AccessibleAttributeValue,
     actual: AccessibleAttributeValue | null,
@@ -773,7 +797,7 @@ function toHaveAccessibleProperty(
     property: Gtk.AccessibleProperty,
     expected?: AccessibleAttributeValue,
 ): MatcherResult {
-    const widget = asWidget(received, "toHaveAccessibleProperty");
+    const widget = asAccessible(received, "toHaveAccessibleProperty");
     const actual = readAccessibleProperty(widget, property);
 
     if (expected === undefined) {
@@ -784,7 +808,7 @@ function toHaveAccessibleProperty(
 }
 
 function toBePartiallyPressed(received: unknown): MatcherResult {
-    const widget = asWidget(received, "toBePartiallyPressed");
+    const widget = asAccessible(received, "toBePartiallyPressed");
     const state = readAccessibleState(widget, Gtk.AccessibleState.PRESSED);
 
     if (state === null) {
@@ -808,7 +832,7 @@ function toAppearAfter(received: unknown, other: Gtk.Accessible): MatcherResult 
     return orderResult(widget, target, "after", isAppearingBefore(target, widget));
 }
 
-function readCheckedState(widget: Gtk.Widget, matcherName: string): CheckedState {
+function readCheckedState(widget: Gtk.Accessible, matcherName: string): CheckedState {
     const state = getWidgetCheckedState(widget);
 
     if (state === null) {
@@ -819,13 +843,13 @@ function readCheckedState(widget: Gtk.Widget, matcherName: string): CheckedState
 }
 
 function toBeChecked(received: unknown): MatcherResult {
-    const widget = asWidget(received, "toBeChecked");
+    const widget = asAccessible(received, "toBeChecked");
 
     return stateResult(widget, "checked", readCheckedState(widget, "toBeChecked") === "checked");
 }
 
 function toBePartiallyChecked(received: unknown): MatcherResult {
-    const widget = asWidget(received, "toBePartiallyChecked");
+    const widget = asAccessible(received, "toBePartiallyChecked");
 
     return stateResult(widget, "partially checked", readCheckedState(widget, "toBePartiallyChecked") === "mixed");
 }
@@ -844,7 +868,7 @@ const describeValueExpectation = (expected: number | undefined): string =>
     expected === undefined ? "set" : `within ${String(ACCESSIBLE_NUMBER_TOLERANCE)} of ${String(expected)}`;
 
 function toHaveValue(received: unknown, expected?: number | string): MatcherResult {
-    const widget = asWidget(received, "toHaveValue");
+    const widget = asAccessible(received, "toHaveValue");
 
     if (typeof expected === "string") {
         return displayValueMatcher(received, expected);
@@ -918,14 +942,14 @@ function toBeEmptyWidget(received: unknown): MatcherResult {
 }
 
 function toBeInvalid(received: unknown): MatcherResult {
-    const widget = asWidget(received, "toBeInvalid");
+    const widget = asAccessible(received, "toBeInvalid");
     const state = getWidgetInvalidState(widget);
 
     return stateResult(widget, "invalid", state !== null && state !== Gtk.AccessibleInvalidState.FALSE);
 }
 
 function toBeValid(received: unknown): MatcherResult {
-    const widget = asWidget(received, "toBeValid");
+    const widget = asAccessible(received, "toBeValid");
     const state = getWidgetInvalidState(widget);
 
     return stateResult(widget, "valid", state === null || state === Gtk.AccessibleInvalidState.FALSE);
@@ -938,7 +962,7 @@ function toHaveFocus(received: unknown): MatcherResult {
 }
 
 function toHaveRole(received: unknown, expected: Gtk.AccessibleRole): MatcherResult {
-    const widget = asWidget(received, "toHaveRole");
+    const widget = asAccessible(received, "toHaveRole");
     const actual = widget.getAccessibleRole();
     const isPass = actual === expected;
 

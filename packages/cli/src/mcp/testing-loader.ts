@@ -3,6 +3,7 @@ type TestingInternalModule = typeof import("@gtkx/testing/internal");
 type TestingModule = TestingPublicModule &
     Pick<
         TestingInternalModule,
+        | "buildRoleMatcher"
         | "getPointerTarget"
         | "getTypeTag"
         | "getWidgetAccessibleName"
@@ -15,6 +16,7 @@ type TestingModuleLoader = () => Promise<TestingModule>;
 function mergeTestingModule(publicApi: TestingPublicModule, internals: TestingInternalModule): TestingModule {
     return {
         ...publicApi,
+        buildRoleMatcher: internals.buildRoleMatcher,
         getPointerTarget: internals.getPointerTarget,
         getTypeTag: internals.getTypeTag,
         getWidgetAccessibleName: internals.getWidgetAccessibleName,

@@ -1,5 +1,6 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
+import { getClassType, typeIsA } from "@gtkx/runtime";
 import type {
     ByRoleOptions,
     ByRoleValue,
@@ -8,11 +9,12 @@ import type {
     NormalizerFn,
     QueryFamilies,
     WaitForOptions,
+    WidgetType,
 } from "./types.js";
 import { buildQueries, type BuiltQueries, type QueryAllBy } from "./build-queries.js";
 import { multipleFoundError, notFoundError } from "./errors.js";
 import { getDefaultNormalizer } from "./normalize.js";
-import { type Container, findAll, traverse } from "./traversal.js";
+import { type Container, findAll, traverse, traverseAccessibles } from "./traversal.js";
 import {
     buildInaccessibilityCheck,
     getWidgetAccessibleName,
@@ -41,7 +43,7 @@ type BuiltinQueries = QueryFamilies<[container: Container]>;
 const roleQueries = nameQueryFamily(
     "Role",
     queryAllByRole,
-    buildQueries<[role: Gtk.AccessibleRole, options?: ByRoleOptions<Gtk.Widget>], Gtk.Widget>(
+    buildQueries<[role: Gtk.AccessibleRole, options?: ByRoleOptions], Gtk.Accessible>(
         queryAllByRole,
         (container, matches, role, options) =>
             multipleFoundError(container, { queryType: "role", role, options }, matches),
@@ -242,10 +244,10 @@ const normalizeText = (text: string, options?: MatcherOptions): string => {
     return normalizer(text);
 };
 
-const isTextMatch = (
+const isTextMatch = <T extends Gtk.Accessible>(
     actual: string | null,
-    expected: Matcher,
-    widget: Gtk.Widget,
+    expected: Matcher<T>,
+    widget: T,
     options?: MatcherOptions,
 ): boolean => {
     if (actual === null) {
@@ -272,7 +274,7 @@ const isTextMatch = (
         : normalizedActual.toLowerCase().includes(normalizedExpected.toLowerCase());
 };
 
-const hasMatchingAccessibleName = (widget: Gtk.Widget, options: ByRoleOptions): boolean => {
+const hasMatchingAccessibleName = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean => {
     if (options.name === undefined) {
         return true;
     }
@@ -282,10 +284,14 @@ const hasMatchingAccessibleName = (widget: Gtk.Widget, options: ByRoleOptions): 
     return isTextMatch(text, options.name, widget, options);
 };
 
-const isNumericValueMatch = (widget: Gtk.Widget, field: WidgetValueField, expected: number | undefined): boolean =>
+const isNumericValueMatch = (widget: Gtk.Accessible, field: WidgetValueField, expected: number | undefined): boolean =>
     expected === undefined || isWidgetValueMatch(widget, field, expected);
 
-const hasMatchingAccessibleValue = (widget: Gtk.Widget, value: ByRoleValue, options: ByRoleOptions): boolean => {
+const hasMatchingAccessibleValue = <T extends Gtk.Accessible>(
+    widget: T,
+    value: ByRoleValue<T>,
+    options: ByRoleOptions<T>,
+): boolean => {
     const numericChecks: [WidgetValueField, number | undefined][] = [
         ["now", value.now],
         ["min", value.min],
@@ -301,7 +307,7 @@ const hasMatchingAccessibleValue = (widget: Gtk.Widget, value: ByRoleValue, opti
     return value.text === undefined || isTextMatch(getWidgetValueText(widget), value.text, widget, options);
 };
 
-const hasMatchingBooleanStates = (widget: Gtk.Widget, options: ByRoleOptions): boolean => {
+const hasMatchingBooleanStates = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean => {
     const stateChecks: [boolean | undefined, () => boolean | null][] = [
         [options.checked, () => isWidgetChecked(widget)],
         [options.pressed, () => getWidgetPressedState(widget)],
@@ -319,23 +325,23 @@ const hasMatchingBooleanStates = (widget: Gtk.Widget, options: ByRoleOptions): b
     return true;
 };
 
-const hasMatchingLevelState = (widget: Gtk.Widget, options: ByRoleOptions): boolean =>
+const hasMatchingLevelState = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean =>
     options.level === undefined || getWidgetLevel(widget) === options.level;
 
-const hasMatchingDescriptionState = (widget: Gtk.Widget, options: ByRoleOptions): boolean =>
+const hasMatchingDescriptionState = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean =>
     options.description === undefined ||
     isTextMatch(getWidgetDescription(widget), options.description, widget, options);
 
-const hasMatchingValueState = (widget: Gtk.Widget, options: ByRoleOptions): boolean =>
+const hasMatchingValueState = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean =>
     options.value === undefined || hasMatchingAccessibleValue(widget, options.value, options);
 
-const hasMatchingAccessibleStates = (widget: Gtk.Widget, options: ByRoleOptions): boolean =>
+const hasMatchingAccessibleStates = <T extends Gtk.Accessible>(widget: T, options: ByRoleOptions<T>): boolean =>
     hasMatchingBooleanStates(widget, options) &&
     hasMatchingLevelState(widget, options) &&
     hasMatchingDescriptionState(widget, options) &&
     hasMatchingValueState(widget, options);
 
-const isDialogContentShown = (widget: Gtk.Widget): boolean => {
+const isDialogContentShown = (widget: Gtk.Accessible): boolean => {
     if (!(widget instanceof Adw.Dialog)) {
         return true;
     }
@@ -346,11 +352,17 @@ const isDialogContentShown = (widget: Gtk.Widget): boolean => {
 };
 
 const isMatchingWidgetType = <T extends Gtk.Accessible>(
-    widget: Gtk.Widget,
+    widget: Gtk.Accessible,
     options?: MatcherOptions<T>,
-): widget is Gtk.Widget & T => options?.as === undefined || widget instanceof options.as;
+): widget is T => options?.as === undefined || widget instanceof options.as;
 
-const hasMatchingAccessibleOptions = (widget: Gtk.Widget, options?: ByRoleOptions): boolean => {
+const isWidgetClass = (type: WidgetType | undefined): boolean =>
+    type === undefined || typeIsA(getClassType(type), getClassType(Gtk.Widget));
+
+const roleCandidates = (container: Container, type: WidgetType | undefined): IteratorObject<Gtk.Accessible> =>
+    isWidgetClass(type) ? traverse(container) : traverseAccessibles(container);
+
+const hasMatchingAccessibleOptions = <T extends Gtk.Accessible>(widget: T, options?: ByRoleOptions<T>): boolean => {
     if (!options) {
         return true;
     }
@@ -391,7 +403,8 @@ function nameQueryFamily<Expected, Element extends Gtk.Accessible>(
  * Finds every widget under the container whose accessible role matches `role` and that satisfies the given options.
  * Widgets that are not mapped are never matched, and widgets excluded from the accessibility tree are
  * skipped unless `options.hidden` is set. An Adwaita dialog matches once its content is shown, which
- * libadwaita does a frame after the dialog opens.
+ * libadwaita does a frame after the dialog opens. When `options.as` admits accessible objects that are not
+ * widgets, such as `Gtk.Accessible` does, the objects that mapped widgets expose are matched too.
  * @param container Widget subtree to search.
  * @param role Accessible role to match.
  * @param options Additional accessible name, state, and value constraints.
@@ -402,14 +415,26 @@ function queryAllByRole<T extends Gtk.Accessible = Gtk.Widget>(
     role: Gtk.AccessibleRole,
     options?: ByRoleOptions<T>,
 ): T[] {
+    const isMatch = buildRoleMatcher(options);
+
+    return roleCandidates(container, options?.as)
+        .filter((node): node is T => node.getAccessibleRole() === role && isMatch(node))
+        .toArray();
+}
+
+/**
+ * Builds the test {@link queryAllByRole} applies to each widget that has the role it looks for, so a single walk can
+ * match widgets of every role. Build one per walk: it remembers which widgets are excluded from the accessibility tree.
+ * @param options The role query's options.
+ * @returns Whether a widget or other accessible object matches the options.
+ */
+function buildRoleMatcher<T extends Gtk.Accessible>(
+    options?: ByRoleOptions<T>,
+): (widget: Gtk.Accessible) => widget is T {
     const isInaccessible = buildInaccessibilityCheck();
 
-    const matches = findAll(container, (widget) => {
-        if (widget.getAccessibleRole() !== role || !isDialogContentShown(widget)) {
-            return false;
-        }
-
-        if (!isMatchingWidgetType(widget, options)) {
+    return (widget): widget is T => {
+        if (!isDialogContentShown(widget) || !isMatchingWidgetType(widget, options)) {
             return false;
         }
 
@@ -418,9 +443,7 @@ function queryAllByRole<T extends Gtk.Accessible = Gtk.Widget>(
         }
 
         return hasMatchingAccessibleOptions(widget, options);
-    });
-
-    return matches.filter((widget): widget is Gtk.Widget & T => isMatchingWidgetType(widget, options));
+    };
 }
 
 const collectMnemonicMatch = (
@@ -577,6 +600,7 @@ function queryAllByDisplayValue<T extends Gtk.Accessible = Gtk.Widget>(
 }
 
 export {
+    buildRoleMatcher,
     builtinQueries,
     isMatchingWidgetType,
     isTextMatch,

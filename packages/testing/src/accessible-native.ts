@@ -147,20 +147,13 @@ const isRelationExactly = (
     return call(getHandle(accessible), relation, ...repeated, null) === null;
 };
 
-const hasRelationSize = (
+const relationSizeWith = (
     accessible: Gtk.Accessible,
     relation: Gtk.AccessibleRelation,
-    candidates: Gtk.Accessible[],
-    size: number,
-): boolean => candidates.some((candidate) => isRelationExactly(accessible, relation, candidate, size));
-
-const findRelationSize = (
-    accessible: Gtk.Accessible,
-    relation: Gtk.AccessibleRelation,
-    candidates: Gtk.Accessible[],
+    candidate: Gtk.Accessible,
 ): number => {
     for (let size = 1; size <= MAX_RELATION_TARGETS; size += 1) {
-        if (hasRelationSize(accessible, relation, candidates, size)) {
+        if (isRelationExactly(accessible, relation, candidate, size)) {
             return size;
         }
     }
@@ -168,69 +161,55 @@ const findRelationSize = (
     return 0;
 };
 
-type RelationScan = { size: number; targets: Gtk.Accessible[] };
+const possibleTargets = function* (
+    relation: Gtk.AccessibleRelation,
+    candidates: Iterable<Gtk.Accessible>,
+): Generator<Gtk.Accessible> {
+    const reverse = REVERSE_RELATIONS[relation];
+    const seen: Set<Gtk.Accessible> = new Set();
 
-const unseen = function* <T>(items: Iterable<T>, seen: Set<T>): Generator<T> {
-    for (const item of items) {
-        if (seen.has(item)) {
+    for (const candidate of candidates) {
+        if (seen.has(candidate)) {
             continue;
         }
 
-        seen.add(item);
-        yield item;
+        seen.add(candidate);
+
+        if (reverse === undefined || Gtk.testAccessibleHasRelation(candidate, reverse)) {
+            yield candidate;
+        }
     }
 };
 
-const possibleTargets = (relation: Gtk.AccessibleRelation, candidates: Iterable<Gtk.Accessible>): Gtk.Accessible[] => {
-    const reverse = REVERSE_RELATIONS[relation];
-
-    if (reverse === undefined) {
-        return [...candidates];
-    }
-
-    return [...candidates].filter((candidate) => Gtk.testAccessibleHasRelation(candidate, reverse));
-};
-
-const scanRelationTier = (
-    accessible: Gtk.Accessible,
-    relation: Gtk.AccessibleRelation,
-    candidates: Gtk.Accessible[],
-    scan: RelationScan,
-): RelationScan => {
-    const size = scan.size > 0 ? scan.size : findRelationSize(accessible, relation, candidates);
-
-    if (size === 0) {
-        return scan;
-    }
-
-    const found = candidates.filter((candidate) => isRelationExactly(accessible, relation, candidate, size));
-
-    return { size, targets: [...scan.targets, ...found] };
-};
-
-const isRelationComplete = (scan: RelationScan): boolean => scan.size > 0 && scan.targets.length >= scan.size;
-
+/**
+ * Returns the targets of an accessible's relation that are among `candidates`, in the order the candidates come.
+ * Candidates are tried until every target is found, so the likeliest should come first.
+ */
 const readAccessibleRelation = (
     accessible: Gtk.Accessible,
     relation: Gtk.AccessibleRelation,
-    tiers: Iterable<Iterable<Gtk.Accessible>>,
+    candidates: Iterable<Gtk.Accessible>,
 ): Gtk.Accessible[] => {
     if (!Gtk.testAccessibleHasRelation(accessible, relation)) {
         return [];
     }
 
-    const seen: Set<Gtk.Accessible> = new Set();
-    let scan: RelationScan = { size: 0, targets: [] };
+    const targets: Gtk.Accessible[] = [];
+    let size = 0;
 
-    for (const tier of tiers) {
-        scan = scanRelationTier(accessible, relation, possibleTargets(relation, unseen(tier, seen)), scan);
+    for (const candidate of possibleTargets(relation, candidates)) {
+        size ||= relationSizeWith(accessible, relation, candidate);
 
-        if (isRelationComplete(scan)) {
-            break;
+        if (size > 0 && isRelationExactly(accessible, relation, candidate, size)) {
+            targets.push(candidate);
+
+            if (targets.length >= size) {
+                break;
+            }
         }
     }
 
-    return scan.targets;
+    return targets;
 };
 
 const memberOfDomain = (check: CheckInt, handle: unknown, attribute: number, domain: number[]): number | null => {

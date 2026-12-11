@@ -70,6 +70,12 @@ const callStringGetter = (widget: object, method: string): string | null => {
     return typeof value === "string" ? value : null;
 };
 
+const readStringProperty = (object: object, property: string): string | null => {
+    const value: unknown = Reflect.get(object, property);
+
+    return typeof value === "string" ? value : null;
+};
+
 export {
     callBooleanGetter,
     callStringGetter,
@@ -78,4 +84,5 @@ export {
     getWidgetTypeName,
     hasWidgetMethod,
     isDefaultWidgetName,
+    readStringProperty,
 };

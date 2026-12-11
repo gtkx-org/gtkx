@@ -9,6 +9,7 @@ export {
 } from "./accessible-native.js";
 export { isUncaughtError } from "./act.js";
 export { cleanup, render } from "./production.js";
+export { buildRoleMatcher } from "./queries.js";
 export { renderChildren, type ChildrenBuilder } from "./render-children.js";
 export { getWidgetAccessibleName } from "./widget-accessible-properties.js";
 export { isUsageError } from "./usage-error.js";
