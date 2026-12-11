@@ -5,7 +5,7 @@ import { AdwHeaderBar, AdwStatusPage, AdwToolbarView, AdwWindowTitle } from "@gt
 import { GtkBox, GtkButton, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
 import { normalizeError } from "@gtkx/utils";
-import { Component, useCallback, useMemo, useState } from "react";
+import { Component, useMemo, useState } from "react";
 import type { StoryEntry } from "./catalog.js";
 import type { Args, ArgTypes, ComposedStory } from "./types.js";
 import { ActionsPanel } from "./actions-panel.js";
@@ -21,7 +21,6 @@ type PreviewState = {
     story: ComposedStory;
     args: Args;
     generation: number;
-    error: Error | null;
     actions: ActionStore;
 };
 
@@ -139,27 +138,16 @@ const usePreviewState = ({ entry }: PreviewProps) => {
         story: entry.story,
         args: { ...entry.story.args },
         generation: 0,
-        error: null,
         actions: new ActionStore(),
     }));
-    const onError = useCallback(
-        (error: Error) => {
-            setState((current) =>
-                current.story === state.story && current.generation === state.generation
-                    ? { ...current, error }
-                    : current,
-            );
-        },
-        [state.story, state.generation],
-    );
     const boundArgs = useMemo(
         () =>
             includedArgs(
-                bindActions(mapArgs(state.args, state.story.argTypes), state.story.argTypes, state.actions, onError),
+                bindActions(mapArgs(state.args, state.story.argTypes), state.story.argTypes, state.actions),
                 state.story.argTypes,
                 state.story.globals,
             ),
-        [state.args, state.story.argTypes, state.story.globals, state.actions, onError],
+        [state.args, state.story.argTypes, state.story.globals, state.actions],
     );
 
     if (state.story !== entry.story) {
@@ -167,7 +155,6 @@ const usePreviewState = ({ entry }: PreviewProps) => {
             story: entry.story,
             args: { ...entry.story.args },
             generation: state.generation + 1,
-            error: null,
             actions: new ActionStore(),
         });
     }
@@ -177,7 +164,6 @@ const usePreviewState = ({ entry }: PreviewProps) => {
             story: entry.story,
             args: { ...entry.story.args },
             generation: current.generation + 1,
-            error: null,
             actions: new ActionStore(),
         }));
     };
@@ -224,19 +210,7 @@ const StorybookPreview = ({ entry }: PreviewProps): ReactNode => {
             <GtkBox>
                 <GtkBox orientation={Gtk.Orientation.VERTICAL} hexpand vexpand>
                     <PreviewBoundary key={state.generation} args={state.args}>
-                        {state.error === null ? (
-                            <PreviewContent story={entry.story} args={boundArgs} />
-                        ) : (
-                            <AdwStatusPage
-                                name="storybook-preview-error"
-                                title="Story action failed"
-                                iconName="dialog-error-symbolic"
-                                description={
-                                    markupEscapeText(state.error.message.slice(0, 500), -1) +
-                                    "\n\nReset the preview or select another story to continue."
-                                }
-                            />
-                        )}
+                        <PreviewContent story={entry.story} args={boundArgs} />
                     </PreviewBoundary>
                 </GtkBox>
                 <StoryInspector entry={entry} actions={state.actions} args={state.args} onChange={onChange} />

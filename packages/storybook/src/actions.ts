@@ -115,56 +115,28 @@ class ActionStore {
     }
 }
 
-type CallbackOptions = { callback?: EventCallback; name: string; onError?: (error: Error) => void };
-
-const settleCallback = async (
-    result: Promise<unknown>,
-    succeed: () => void,
-    fail: (cause: unknown) => void,
-): Promise<unknown> => {
-    try {
-        const value = await result;
-        succeed();
-
-        return value;
-    } catch (error) {
-        fail(error);
-
-        return undefined;
-    }
-};
+type CallbackOptions = { callback?: EventCallback; name: string };
 
 const bindCallback =
     (store: ActionStore, options: CallbackOptions): EventCallback =>
     (...values) => {
-        const succeed = (): void => {
+        const succeed = (value: unknown): unknown => {
             store.record(options.name, values);
+
+            return value;
         };
-        const fail = (cause: unknown): void => {
-            const error = normalizeError(cause);
-            store.record(options.name, values, error);
+        const fail = (cause: unknown): never => {
+            store.record(options.name, values, normalizeError(cause));
 
-            if (options.onError === undefined) {
-                throw error;
-            }
-
-            options.onError(error);
+            throw cause;
         };
 
         try {
             const result = actionScope.run(store, () => options.callback?.(...values));
 
-            if (result instanceof Promise) {
-                return settleCallback(result, succeed, fail);
-            }
-
-            succeed();
-
-            return result;
+            return result instanceof Promise ? result.then(succeed, fail) : succeed(result);
         } catch (error) {
-            fail(error);
-
-            return;
+            return fail(error);
         }
     };
 
@@ -179,11 +151,7 @@ const actionName = (value: unknown, configuredName: unknown): string | undefined
 const isOriginalCallback = (value: unknown): value is EventCallback =>
     typeof value === "function" && !actionNames.has(value);
 
-const callbackOptions = (
-    value: unknown,
-    name: string | undefined,
-    onError: ((error: Error) => void) | undefined,
-): CallbackOptions | undefined => {
+const callbackOptions = (value: unknown, name: string | undefined): CallbackOptions | undefined => {
     if (name === undefined) {
         return undefined;
     }
@@ -191,18 +159,17 @@ const callbackOptions = (
     return {
         name,
         ...(isOriginalCallback(value) && { callback: value }),
-        ...(onError !== undefined && { onError }),
     };
 };
 
-const bindActions = (args: Args, argTypes: ArgTypes, store: ActionStore, onError?: (error: Error) => void): Args => {
+const bindActions = (args: Args, argTypes: ArgTypes, store: ActionStore): Args => {
     const bound = { ...args };
     const names = new Set([...Object.keys(args), ...Object.keys(argTypes)]);
 
     for (const argument of names) {
         const value = args[argument];
         const name = actionName(value, argTypes[argument]?.action);
-        const options = callbackOptions(value, name, onError);
+        const options = callbackOptions(value, name);
 
         if (options === undefined) {
             continue;
