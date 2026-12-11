@@ -122,6 +122,20 @@ const activateListBoxRow = ({ row, listBox }: ListBoxRowOf): void => {
 };
 
 /**
+ * Replaces a list box's selection with the row as a click does in GTK, which reports the selection even when the row
+ * was already selected.
+ */
+const updateListBoxSelection = ({ row, listBox }: ListBoxRowOf): void => {
+    const wasSelected = row.isSelected();
+    replaceContainerSelection(listBox, row);
+
+    if (wasSelected) {
+        listBox.emit("row-selected", row);
+        listBox.emit("selected-rows-changed");
+    }
+};
+
+/**
  * GTK's own click gesture of a list box, whose handlers never claim the sequence, so the press and the release go on to
  * the list box's ancestors. The release on the pressed row selects and activates it after a single click when the list
  * box activates rows on a single click, and replaces the selection with it otherwise; a second press activates it when
@@ -139,7 +153,7 @@ const listBoxClickGesture = (pressed: ListBoxRowOf, gesture: Gtk.GestureClick): 
             pressed.listBox.selectRow(pressed.row);
             activateListBoxRow(pressed);
         } else {
-            replaceContainerSelection(pressed.listBox, pressed.row);
+            updateListBoxSelection(pressed);
         }
     },
 });
@@ -154,26 +168,39 @@ const listBoxRowOf = (widget: Gtk.Widget): ListBoxRowOf | null => {
 type FlowBoxChildOf = { child: Gtk.FlowBoxChild; flowBox: Gtk.FlowBox };
 
 /**
+ * Replaces a flow box's selection with the child as a click does in GTK, which reports the selection even when the
+ * child was already selected.
+ */
+const updateFlowBoxSelection = ({ child, flowBox }: FlowBoxChildOf): void => {
+    const wasSelected = child.isSelected();
+    replaceContainerSelection(flowBox, child);
+
+    if (wasSelected) {
+        flowBox.emit("selected-children-changed");
+    }
+};
+
+/**
  * GTK's own click gesture of a flow box. The release on the pressed child claims the sequence, then selects and
  * activates the child when the flow box activates children on a single click, and replaces the selection with it
  * otherwise; a second press claims the sequence and activates the child when the flow box does not.
  */
-const flowBoxClickGesture = ({ child, flowBox }: FlowBoxChildOf, gesture: Gtk.GestureClick): NativeGesture => ({
+const flowBoxClickGesture = (pressed: FlowBoxChildOf, gesture: Gtk.GestureClick): NativeGesture => ({
     gesture,
     pressed: (nPress) => {
-        if (nPress === 2 && !flowBox.getActivateOnSingleClick()) {
+        if (nPress === 2 && !pressed.flowBox.getActivateOnSingleClick()) {
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
-            flowBox.emit("child-activated", child);
+            pressed.flowBox.emit("child-activated", pressed.child);
         }
     },
     released: () => {
         gesture.setState(Gtk.EventSequenceState.CLAIMED);
 
-        if (flowBox.getActivateOnSingleClick()) {
-            flowBox.selectChild(child);
-            flowBox.emit("child-activated", child);
+        if (pressed.flowBox.getActivateOnSingleClick()) {
+            pressed.flowBox.selectChild(pressed.child);
+            pressed.flowBox.emit("child-activated", pressed.child);
         } else {
-            replaceContainerSelection(flowBox, child);
+            updateFlowBoxSelection(pressed);
         }
     },
 });

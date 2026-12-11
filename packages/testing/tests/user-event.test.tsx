@@ -1236,6 +1236,43 @@ describe("userEvent.click", () => {
         expect(events).toEqual(["box pressed 1", "box released 1"]);
     });
 
+    it("reports the selection again on a click of the selected list box row or flow box child, as GTK does", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkBox>
+                <GtkListBox
+                    activateOnSingleClick={false}
+                    onRowSelected={(row) => events.push(`row selected ${row?.getName() ?? "none"}`)}
+                    onSelectedRowsChanged={() => events.push("rows changed")}
+                >
+                    <GtkListBoxRow name="row">
+                        <GtkLabel label="Row" />
+                    </GtkListBoxRow>
+                </GtkListBox>
+                <GtkFlowBox
+                    activateOnSingleClick={false}
+                    onSelectedChildrenChanged={() => events.push("children changed")}
+                >
+                    <GtkFlowBoxChild name="child">
+                        <GtkLabel label="Child" />
+                    </GtkFlowBoxChild>
+                </GtkFlowBox>
+            </GtkBox>,
+        );
+        screen
+            .getByRole(Gtk.AccessibleRole.LIST, { as: Gtk.ListBox })
+            .selectRow(screen.getByName("row", { as: Gtk.ListBoxRow }));
+        screen
+            .getByRole(Gtk.AccessibleRole.GRID, { as: Gtk.FlowBox })
+            .selectChild(screen.getByName("child", { as: Gtk.FlowBoxChild }));
+        events.length = 0;
+
+        await userEvent.click(screen.getByText("Row"));
+        await userEvent.click(screen.getByText("Child"));
+
+        expect(events).toEqual(["row selected row", "rows changed", "children changed"]);
+    });
+
     it("selects the word under the pointer with a double click and the line with a triple click", async () => {
         const words = "alpha bravo charlie";
         await render(
