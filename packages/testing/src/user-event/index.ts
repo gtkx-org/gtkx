@@ -142,12 +142,12 @@ type UserEvent = {
      * Keys go through input methods, key bindings and key controllers, including the ones GTK's own widgets add, so
      * printable keys type into a focused text field and `{Space}` or `{Enter}` selects a swatch in a
      * `GtkColorChooserWidget`. As with real keys, a key an input method takes, such as a printable key in a text
-     * field, reaches no key controller after it. A character the keyboard layout lacks, such as `é` on a US layout,
-     * goes to the input method as committed text. Keys no widget handles reach the window's bindings, so `{Tab}`,
-     * `{Shift>}{Tab}{/Shift}` and arrow keys move focus. Each key carries the modifiers held before it: the press of
-     * `{Control>}` carries none and its release carries Control. Key controllers the app adds receive every key that
-     * reaches them, and emit `modifiers` when the modifiers change. As in Testing Library, input that nothing handles
-     * is not an error.
+     * field, reaches no key controller after it, and a key's release stops at the key controller that handled its
+     * press. A character the keyboard layout lacks, such as `é` on a US layout, goes to the input method as committed
+     * text. Keys no widget handles reach the window's bindings, so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys
+     * move focus. Each key carries the modifiers held before it: the press of `{Control>}` carries none and its
+     * release carries Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
+     * when the modifiers change. As in Testing Library, input that nothing handles is not an error.
      *
      * Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
      *

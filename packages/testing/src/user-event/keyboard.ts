@@ -32,6 +32,7 @@ type KeySource = { surface: Gdk.Surface; keyboard: Gdk.Device };
 
 const lastActivatedShortcuts: WeakMap<Gtk.ShortcutController, number> = new WeakMap();
 const lastModifiers: WeakMap<Gtk.EventControllerKey, Gdk.ModifierType> = new WeakMap();
+const handledPresses: WeakMap<Gtk.EventControllerKey, Set<number>> = new WeakMap();
 
 /** DOM key names whose GDK names differ; every other name is a character or GDK's own name for the key. */
 const KEY_MAP: Record<string, number> = {
@@ -669,7 +670,10 @@ const emitModifiersChange = (controller: Gtk.EventControllerKey, modifiers: Gdk.
     controller.emit("modifiers", modifiers);
 };
 
-/** Runs a key controller as GTK does: its input method first, then `modifiers` when they changed, then the key. */
+/**
+ * Runs a key controller as GTK does: its input method first, then `modifiers` when they changed, then the key. A
+ * release counts as handled when the controller handled that key's press.
+ */
 const didKeyControllerHandle = (
     controller: Gtk.EventControllerKey,
     widget: Gtk.Widget,
@@ -682,13 +686,20 @@ const didKeyControllerHandle = (
 
     emitModifiersChange(controller, modifiers);
 
-    if (action.isPress) {
-        return controller.emit("key-pressed", action.keyval, 0, modifiers);
+    if (!action.isPress) {
+        controller.emit("key-released", action.keyval, 0, modifiers);
+
+        return handledPresses.get(controller)?.delete(action.keyval) === true;
     }
 
-    controller.emit("key-released", action.keyval, 0, modifiers);
+    const isHandled = controller.emit("key-pressed", action.keyval, 0, modifiers);
 
-    return false;
+    if (isHandled) {
+        handledPresses.set(controller, (handledPresses.get(controller) ?? new Set()).add(action.keyval));
+        keepWrapper(controller);
+    }
+
+    return isHandled;
 };
 
 const didCompletionHandlePress = (completionList: Gtk.Widget, keyval: number, modifiers: Gdk.ModifierType): boolean => {
