@@ -16,6 +16,7 @@ import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { expanderCount, expanderNamed } from "./helpers/expanders.js";
+import { MountedText } from "./helpers/mounted-text.js";
 import { expectRowTexts } from "./helpers/row-texts.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
@@ -273,6 +274,25 @@ describe("ListView sections", () => {
         await expectRowTexts(ref, ["H:One", "Parent 1", "Solo 1", "H:Two", "Parent 2"]);
         await to({ groups: [{ ...firstSection, data: firstSection.data.slice(1) }, secondSection], expandedIds: [] });
         await expectRowTexts(ref, ["H:One", "Solo 1", "H:Two", "Solo 2", "Parent 2"]);
+    });
+
+    it("unmounts the cells of a section it drops while the test still holds their rows", async () => {
+        const mounted = new Set<string>();
+        const draw = (groups: ListSection<string, Named>[]): ReactNode => (
+            <ScrollWrapper minContentHeight={500}>
+                <ListView<Named, string>
+                    sections={groups}
+                    renderItem={({ item }) => <MountedText text={item.name} mounted={mounted} />}
+                    renderHeader={({ section }) => <MountedText text={`H:${section}`} mounted={mounted} />}
+                />
+            </ScrollWrapper>
+        );
+        const { rerender } = await render(draw(sections));
+        const rows = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+        await rerender(draw(firstSectionOnly));
+
+        expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
+        expect(mounted).toEqual(new Set(["H:One", "Parent 1", "Solo 1"]));
     });
 
     it("renders a header again when its section's value changes, and not for a new section around the same value", async () => {

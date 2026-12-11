@@ -22,6 +22,7 @@ import {
     renderListView,
     renderStatefulListView,
 } from "./helpers/list-fixtures.js";
+import { MountedText } from "./helpers/mounted-text.js";
 import { labelTexts } from "./helpers/row-texts.js";
 import { getSelectionModel } from "./helpers/selection-model.js";
 
@@ -760,18 +761,7 @@ describe("ListView cell renders", () => {
 
     it("unmounts the cells of the rows a click filters out while the test still holds those rows", async () => {
         const mounted = new Set<string>();
-        const MountedWord = ({ word }: { word: string }): ReactNode => {
-            useEffect(() => {
-                mounted.add(word);
-
-                return () => {
-                    mounted.delete(word);
-                };
-            }, [word]);
-
-            return <GtkLabel label={word} />;
-        };
-        await render(<FilteredList renderItem={({ item }) => <MountedWord word={item} />} />);
+        await render(<FilteredList renderItem={({ item }) => <MountedText text={item} mounted={mounted} />} />);
         const rows = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Only ones" }));
 

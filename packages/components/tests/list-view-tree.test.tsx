@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { TreeName } from "./helpers/trees.js";
 import { expanderCount, expanderNamed, listRowByName } from "./helpers/expanders.js";
 import { renderListView, renderStatefulListView } from "./helpers/list-fixtures.js";
+import { MountedText } from "./helpers/mounted-text.js";
 import { expectRowTexts } from "./helpers/row-texts.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 import { getSelectionModel, getTreeRow } from "./helpers/selection-model.js";
@@ -147,6 +148,20 @@ describe("ListView tree expansion", () => {
             await expectRowTexts(ref, ["Parent"]);
         }
     });
+
+    it("unmounts the cells of the rows a collapse hides while the test still holds those rows", async () => {
+        const mounted = new Set<string>();
+        const { ref } = await renderStatefulListView<TreeName>(parentWithChildren, {
+            expandedIds: ["parent"],
+            renderItem: ({ item }) => <MountedText text={item.name} mounted={mounted} />,
+        });
+        await expectRowTexts(ref, ["Parent", "Child 1", "Child 2"]);
+        const rows = screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+        await userEvent.click(expanderNamed("Parent"));
+
+        expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
+        expect(mounted).toEqual(new Set(["Parent"]));
+    });
 });
 
 describe("ListView tree drift", () => {
@@ -227,6 +242,21 @@ describe("ListView tree structure changes", () => {
         await expectRowTexts(ref, ["anchor", "anchor child", "late"]);
         await rerender([anchor, grown], options);
         await expectRowTexts(ref, ["anchor", "anchor child", "late", "late child"]);
+    });
+
+    it("unmounts the cells of a removed row's descendants while the test still holds their rows", async () => {
+        const mounted = new Set<string>();
+        const options = {
+            expandedIds: ["parent"],
+            renderItem: ({ item }: ListItemRenderArgs<TreeName>) => <MountedText text={item.name} mounted={mounted} />,
+        };
+        const { ref, rerender } = await renderListView<TreeName>([...parentWithChildren, treeLeaf("Other")], options);
+        await expectRowTexts(ref, ["Parent", "Child 1", "Child 2", "Other"]);
+        const rows = screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM);
+        await rerender([treeLeaf("Other")], options);
+
+        expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
+        expect(mounted).toEqual(new Set(["Other"]));
     });
 
     it("keeps the surviving rows expanded when the list is filtered down", async () => {
