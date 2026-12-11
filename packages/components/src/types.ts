@@ -291,9 +291,10 @@ type SelectionProps<I extends string = string> = {
      */
     onSelectionChanged?: ((ids: I[]) => void) | null | undefined;
     /**
-     * How much the user may select, one item at a time unless `MULTIPLE` or `NONE` is given. A change keeps the view's
-     * scroll position and focused row, and as much of the selection as the new mode allows: the first selected row under
-     * `SINGLE` or `BROWSE` and none under `NONE`, reported through `onSelectionChanged`.
+     * How much the user may select, one item at a time unless `MULTIPLE` or `NONE` is given. Without `selectedIds`,
+     * `defaultSelectedIds`, `onSelectionChanged` and `future.v3ControlledRestore`, the view selects nothing in any mode.
+     * A change keeps the view's scroll position and focused row, and as much of the selection as the new mode allows:
+     * the first selected row under `SINGLE` or `BROWSE` and none under `NONE`, reported through `onSelectionChanged`.
      */
     selectionMode?: Gtk.SelectionMode | null | undefined;
 };

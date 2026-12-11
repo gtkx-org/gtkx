@@ -171,6 +171,19 @@ function hasSelectionDrifted(actual: number[], planned: number[]): boolean {
     return actual.length !== planned.length || planned.some((position, index) => actual[index] !== position);
 }
 
+/**
+ * The mode a view shows its selection in. Given neither ids nor a handler, the view holds an empty selection that
+ * nothing reads, so it selects nothing: GTK's arrow keys select an unselected focused row instead of moving the focus,
+ * and move it only when the row cannot be selected.
+ */
+function shownMode(
+    mode: Gtk.SelectionMode | null | undefined,
+    selectedIds: string[] | null | undefined,
+    onSelectionChanged: ((ids: string[]) => void) | null | undefined,
+): Gtk.SelectionMode | null | undefined {
+    return selectedIds === undefined && onSelectionChanged == null ? Gtk.SelectionMode.NONE : mode;
+}
+
 function selectionElement(mode: Gtk.SelectionMode | null | undefined, props: SelectionElementProps): ReactElement {
     if (mode === Gtk.SelectionMode.MULTIPLE) {
         return <GtkMultiSelection {...props} />;
@@ -274,7 +287,7 @@ function useSelection(options: SelectionOptions): ReactElement {
         },
     });
 
-    const element = selectionElement(selectionMode, {
+    const element = selectionElement(shownMode(selectionMode, selectedIds, onSelectionChanged), {
         ref: setSelection,
         model: collection.state.model,
         onSelectionChanged: () => {

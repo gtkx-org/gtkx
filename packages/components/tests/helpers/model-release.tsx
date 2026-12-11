@@ -57,7 +57,7 @@ function watch(name: string, object: object): string {
 
 function watchModels(view: ModelView | null): string[] {
     const selection = view?.getModel();
-    const flattened = selection instanceof Gtk.SingleSelection ? selection.getModel() : null;
+    const flattened = selection instanceof Gtk.NoSelection ? selection.getModel() : null;
 
     if (!(flattened instanceof Gtk.FlattenListModel)) {
         throw new TypeError("Expected the view to show a flattened collection model");

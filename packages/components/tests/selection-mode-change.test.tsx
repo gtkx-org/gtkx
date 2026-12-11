@@ -270,4 +270,16 @@ describe("a view whose selectionMode changes", () => {
         expect(adjustment.getValue()).toBe(value);
         expect(getFocusedText(view)).toBe("note 15");
     });
+
+    it("keeps its place when a list without selection props gets an onSelectionChanged handler", async () => {
+        const onSelectionChanged = vi.fn();
+        const { view, adjustment, change } = await renderFocused(drawList, 15, {});
+        const value = adjustment.getValue();
+
+        await change({ onSelectionChanged });
+
+        expect(adjustment.getValue()).toBe(value);
+        expect(getFocusedText(view)).toBe("note 15");
+        expect(onSelectionChanged).not.toHaveBeenCalled();
+    });
 });

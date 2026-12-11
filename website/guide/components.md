@@ -28,7 +28,7 @@ Both cost about the same for each row on screen. [Large lists](#large-lists) des
 
 ### ListView
 
-`ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection. To leave the selection to the user, pass `defaultSelectedIds` for a starting one, or set [`future.v3ControlledRestore`](/guide/controlled-props), under which leaving `selectedIds` out does the same.
+`ListView<T, S>` wraps `Gtk.ListView`. Pass `items` as `{ id, value }` pairs plus a `renderItem`. Selection is controlled: update `selectedIds` from `onSelectionChanged` to retain the selection. To leave the selection to the user, pass `defaultSelectedIds` for a starting one, or set [`future.v3ControlledRestore`](/guide/controlled-props), under which leaving `selectedIds` out does the same. A list given none of these selects nothing, and its arrow keys only move the focus.
 
 <<< @/figures/guide/components-list-view.tsx [src/task-list.tsx]
 
