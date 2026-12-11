@@ -5,6 +5,8 @@ import * as GtkSource from "@gtkx/gi/gtksource";
 import { keepAlive, quit, registerClass } from "@gtkx/runtime";
 
 const contexts = new Set<GtkSource.CompletionContext>();
+const holdsView = process.argv.includes("--hold-view");
+const heldViews = new Set<GtkSource.View>();
 const populated = Promise.withResolvers<void>();
 
 class EmptyProviderBase extends GObject.Object implements GtkSource.CompletionProviderImpl {
@@ -30,7 +32,7 @@ const EmptyProvider = registerClass(EmptyProviderBase, {
 
 const settle = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-const completeInWindow = async (buffer: GtkSource.Buffer): Promise<WeakRef<GtkSource.View>> => {
+const completeInWindow = async (buffer: GtkSource.Buffer): Promise<WeakRef<Gtk.Widget>> => {
     const view = GtkSource.View.newWithBuffer(buffer);
     const window = new Gtk.Window();
     window.setChild(view);
@@ -47,6 +49,12 @@ const completeInWindow = async (buffer: GtkSource.Buffer): Promise<WeakRef<GtkSo
     await populated.promise;
     buffer.insertAtCursor("typed past the completion", -1);
     window.destroy();
+
+    if (holdsView) {
+        heldViews.add(view);
+
+        return new WeakRef(window);
+    }
 
     return new WeakRef(view);
 };
