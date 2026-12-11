@@ -94,6 +94,8 @@ type CellFactory<H extends CellHost> = {
 
 const Cell = memo(CellImpl) as typeof CellImpl;
 const log: Logger = createLogger("components");
+/** The list item of each widget that a cell renders, for finding the item that a row of a view shows. */
+const cellItems: WeakMap<Gtk.Widget, Gtk.ListItem> = new WeakMap();
 
 const nextVersion = (version: number): number => version + 1;
 const isListItem = (object: GObject.Object): object is Gtk.ListItem => object instanceof Gtk.ListItem;
@@ -158,7 +160,11 @@ function setupCell<H extends CellHost>(store: CellStore<H>, host: H): void {
 }
 
 function unwatchChild(record: CellRecord<CellHost>): void {
-    record.content?.widget.disconnect(record.content.rootHandler);
+    if (record.content !== null) {
+        record.content.widget.disconnect(record.content.rootHandler);
+        cellItems.delete(record.content.widget);
+    }
+
     record.content = null;
 }
 
@@ -177,6 +183,27 @@ function watchChild<H extends CellHost>(store: CellStore<H>, record: CellRecord<
         }
     });
     record.content = { widget, rootHandler };
+
+    if (host instanceof Gtk.ListItem) {
+        cellItems.set(widget, host);
+    }
+}
+
+/**
+ * Returns the position of the item that a row of a list widget shows, through the widget a cell renders into it: the
+ * row's own child, or the child of the row's first cell in a column view. It finds nothing in a row that no factory of
+ * this package renders.
+ */
+function findRowPosition(row: Gtk.Widget): number | null {
+    for (let widget = row.getFirstChild(); widget !== null; widget = widget.getFirstChild()) {
+        const item = cellItems.get(widget);
+
+        if (item !== undefined) {
+            return item.getPosition();
+        }
+    }
+
+    return null;
 }
 
 /**
@@ -543,6 +570,7 @@ function useHeaderFactory<T, S = undefined>(
 export {
     createCellFactory,
     createCellStore,
+    findRowPosition,
     isListItem,
     ItemCells,
     refreshPositions,

@@ -20,6 +20,22 @@ function findListFocus(toplevel: Gtk.Widget): ListFocus | null {
 }
 
 /**
+ * Finds the row that holds the focus in a view: the child of the list widget, the view itself or the list inside a
+ * column view, that the focus is in.
+ */
+function findFocusedRow(view: Gtk.Widget): Gtk.Widget | null {
+    let list: Gtk.Widget = view;
+    let row = view.getFocusChild();
+
+    while (row !== null && !(list instanceof Gtk.ListBase)) {
+        list = row;
+        row = row.getFocusChild();
+    }
+
+    return row;
+}
+
+/**
  * Runs `change`, which changes models that list views show, and moves the keyboard focus that a removed row held to
  * the row that takes its place, such as the item that replaced it.
  *
@@ -43,4 +59,4 @@ function keepingListFocus(change: () => void): void {
     }
 }
 
-export { keepingListFocus };
+export { findFocusedRow, keepingListFocus };

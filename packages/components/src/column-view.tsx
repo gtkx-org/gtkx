@@ -213,6 +213,7 @@ function ColumnViewImpl(props: ColumnViewProps): ReactNode {
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
     const { collection, selection } = useCollection({
         ...props,
+        view,
         onSectionsFilled: () => showFirstHeader(viewRef.current),
     });
     const columnList = columns as ColumnViewColumn<never>[];

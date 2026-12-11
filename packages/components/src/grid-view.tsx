@@ -36,7 +36,7 @@ function GridViewImpl(props: GridViewProps): ReactNode {
     const { renderItem, rowProps, shouldRecycle, ref } = props;
     const rest = omit(props, GRID_VIEW_PROPS);
     const [view, refCallback] = useWidgetRef<Gtk.GridView>(ref);
-    const { collection, selection } = useCollection({ ...props, isFlat: true });
+    const { collection, selection } = useCollection({ ...props, view, isFlat: true });
     const [factory, cells] = useCollectionCells({
         state: collection.state,
         render: renderItem,

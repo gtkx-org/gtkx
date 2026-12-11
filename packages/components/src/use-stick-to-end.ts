@@ -2,6 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
 import { useLayoutEffect, useState } from "react";
+import { findFocusedRow } from "./internal/list-focus.js";
 
 type StickyView = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 
@@ -51,22 +52,6 @@ function scrollToEnd(view: StickyView): void {
     } else {
         view.scrollTo(last, Gtk.ListScrollFlags.NONE, scroll);
     }
-}
-
-/**
- * Finds the row that holds the focus in the view: the child of the list widget, the view itself or the list inside a
- * column view, that the focus is in.
- */
-function findFocusedRow(view: StickyView): Gtk.Widget | null {
-    let list: Gtk.Widget = view;
-    let row = view.getFocusChild();
-
-    while (row !== null && !(list instanceof Gtk.ListBase)) {
-        list = row;
-        row = row.getFocusChild();
-    }
-
-    return row;
 }
 
 function createFollower(): Follower {

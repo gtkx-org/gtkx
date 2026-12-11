@@ -6,9 +6,11 @@ import type { Collection, MatchedRows } from "./collection.js";
 import { idsAt, isIdle, rowsFor } from "./collection.js";
 import { hasSameIds, useControlledSync, useHeldIds } from "./controlled-sync.js";
 import { joinParts } from "./keys.js";
+import { PlaceKeeper, type PlacedView } from "./place-keeper.js";
 
 type SelectionOptions = {
     collection: Collection;
+    view: PlacedView | null;
     selectedIds?: string[] | null | undefined;
     defaultSelectedIds?: string[] | undefined;
     onSelectionChanged?: ((ids: string[]) => void) | null | undefined;
@@ -169,6 +171,19 @@ function hasSelectionDrifted(actual: number[], planned: number[]): boolean {
     return actual.length !== planned.length || planned.some((position, index) => actual[index] !== position);
 }
 
+/**
+ * The mode a view shows its selection in. Given neither ids nor a handler, the view holds an empty selection that
+ * nothing reads, so it selects nothing: GTK's arrow keys select an unselected focused row instead of moving the focus,
+ * and move it only when the row cannot be selected.
+ */
+function shownMode(
+    mode: Gtk.SelectionMode | null | undefined,
+    selectedIds: string[] | null | undefined,
+    onSelectionChanged: ((ids: string[]) => void) | null | undefined,
+): Gtk.SelectionMode | null | undefined {
+    return selectedIds === undefined && onSelectionChanged == null ? Gtk.SelectionMode.NONE : mode;
+}
+
 function selectionElement(mode: Gtk.SelectionMode | null | undefined, props: SelectionElementProps): ReactElement {
     if (mode === Gtk.SelectionMode.MULTIPLE) {
         return <GtkMultiSelection {...props} />;
@@ -251,7 +266,7 @@ function newApplyState(): ApplyState {
 }
 
 function useSelection(options: SelectionOptions): ReactElement {
-    const { collection, selectionMode } = options;
+    const { collection, view, selectionMode } = options;
     const { value: selectedIds, onChange: onSelectionChanged } = useHeldIds({
         value: options.selectedIds,
         defaultValue: options.defaultSelectedIds,
@@ -272,13 +287,15 @@ function useSelection(options: SelectionOptions): ReactElement {
         },
     });
 
-    return selectionElement(selectionMode, {
+    const element = selectionElement(shownMode(selectionMode, selectedIds, onSelectionChanged), {
         ref: setSelection,
         model: collection.state.model,
         onSelectionChanged: () => {
             observeSelection(context, selectedIds, markDrift);
         },
     });
+
+    return <PlaceKeeper view={view} selection={element} />;
 }
 
 export { useSelection };

@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import type { ExpansionProps, ListItem, ListSection, SelectionProps } from "../types.js";
 import { type Collection, createCollectionState, syncCollection } from "./collection.js";
 import { useExpansion } from "./expansion.js";
+import type { PlacedView } from "./place-keeper.js";
 import { useSelection } from "./selection.js";
 
 type CollectionDataOptions = {
@@ -13,7 +14,12 @@ type CollectionDataOptions = {
     onSectionsFilled?: (() => void) | undefined;
 };
 
-type CollectionOptions = CollectionDataOptions & SelectionProps & ExpansionProps;
+type CollectionOptions = CollectionDataOptions &
+    SelectionProps &
+    ExpansionProps & {
+        /** The view that shows the collection, which keeps its place when its selection model is replaced. */
+        view: PlacedView | null;
+    };
 
 type CollectionResult = {
     collection: Collection;
@@ -51,6 +57,7 @@ function useCollection(options: CollectionOptions): CollectionResult {
 
     const selection = useSelection({
         collection,
+        view: options.view,
         selectedIds: options.selectedIds,
         defaultSelectedIds: options.defaultSelectedIds,
         onSelectionChanged: options.onSelectionChanged,
