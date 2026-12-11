@@ -137,6 +137,9 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "secret_value_new_full",
     "soup_message_headers_free_ranges",
     "soup_server_message_set_response",
+    "vte_terminal_get_text",
+    "vte_terminal_get_text_include_trailing_spaces",
+    "vte_terminal_get_text_range",
     "wp_spa_json_new_wrap_string",
     "wp_spa_json_new_wrap_stringn",
 ]);

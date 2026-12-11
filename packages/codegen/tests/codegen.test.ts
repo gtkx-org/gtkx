@@ -2220,6 +2220,71 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `setSync`");
     });
 
+    it("omits the VTE text getters that return null whenever they are given an attributes array", async () => {
+        using directory = createProject();
+        const getter = (name: string, extra = "") => `
+            <method name="${name}" c:identifier="vte_terminal_${name}">
+              <return-value transfer-ownership="full" nullable="1"><type name="utf8" c:type="char*"/></return-value>
+              <parameters>
+                <instance-parameter name="terminal" transfer-ownership="none">
+                  <type name="Terminal" c:type="VteTerminal*"/>
+                </instance-parameter>
+                ${extra}
+                <parameter name="attributes" direction="out" caller-allocates="1" transfer-ownership="full"
+                  nullable="1" optional="1" allow-none="1">
+                  <array zero-terminated="0" name="GLib.Array" c:type="GArray*">
+                    <type name="CharAttributes"/>
+                  </array>
+                </parameter>
+              </parameters>
+            </method>`;
+        writeFileSync(
+            join(directory.path, "Vte-3.91.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Vte" version="3.91" shared-library="libvte-2.91-gtk4.so.0" c:identifier-prefixes="Vte"
+                 c:symbol-prefixes="vte">
+                 <record name="CharAttributes" c:type="VteCharAttributes">
+                   <field name="row" writable="1"><type name="glong" c:type="long"/></field>
+                   <field name="column" writable="1"><type name="glong" c:type="long"/></field>
+                 </record>
+                 <class name="Terminal" c:symbol-prefix="terminal" c:type="VteTerminal" parent="GObject.Object"
+                   glib:type-name="VteTerminal" glib:get-type="vte_terminal_get_type">
+                   ${getter("get_text")}
+                   ${getter("get_text_include_trailing_spaces")}
+                   ${getter(
+                       "get_text_range",
+                       `<parameter name="start_row" transfer-ownership="none"><type name="glong" c:type="long"/></parameter>
+                        <parameter name="end_row" transfer-ownership="none"><type name="glong" c:type="long"/></parameter>`,
+                   )}
+                   <method name="get_text_format" c:identifier="vte_terminal_get_text_format">
+                     <return-value transfer-ownership="full" nullable="1"><type name="utf8" c:type="char*"/></return-value>
+                     <parameters>
+                       <instance-parameter name="terminal" transfer-ownership="none">
+                         <type name="Terminal" c:type="VteTerminal*"/>
+                       </instance-parameter>
+                       <parameter name="format" transfer-ownership="none"><type name="gint" c:type="int"/></parameter>
+                     </parameters>
+                   </method>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Vte-3.91"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import { Terminal } from "@gtkx/gi/vte";
+            export const read = (terminal: Terminal): string | null => terminal.getTextFormat(1);
+            // @ts-expect-error VTE returns null when it is given an attributes array
+            void Terminal.prototype.getText;
+            // @ts-expect-error VTE returns null when it is given an attributes array
+            void Terminal.prototype.getTextIncludeTrailingSpaces;
+            // @ts-expect-error VTE returns null when it is given an attributes array
+            void Terminal.prototype.getTextRange;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("omits fieldless records and interface type structs no application can obtain, and calls taking them", async () => {
         using directory = createProject();
         const record = (name: string, members = "") =>
