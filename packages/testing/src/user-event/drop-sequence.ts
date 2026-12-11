@@ -13,27 +13,37 @@ import { emitTabViewExtraDrop, isTabViewTab } from "./tab-view-click.js";
 /** A drop target that receives a drag event, and the widget it belongs to. */
 type Delivery = { dropTarget: Gtk.DropTarget; widget: Gtk.Widget };
 
+/** The status a drop target sets for a drag event: the actions it supports, and the one it prefers. */
+type DropStatus = { actions: Gdk.DragAction; preferred: Gdk.DragAction };
+
 /**
  * A drag as the drop targets of a window see it: the content it offers, in the formats GDK can convert it to, the
- * actions its source allows, where the pointer is, and the drop targets that accepted the drag there.
+ * actions its source allows, the action negotiated from the last status a drop target set and the actions the drop
+ * reports, where the pointer is, and the drop targets the drag entered there.
  */
 type DropSequence = {
     provider: Gdk.ContentProvider;
     formats: Gdk.ContentFormats;
+    offered: Gdk.DragAction;
+    action: Gdk.DragAction;
     actions: Gdk.DragAction;
     location: PressLocation | null;
-    accepted: Set<Gtk.DropTarget>;
+    entered: Set<Gtk.DropTarget>;
 };
 
 const UNIQUE_ACTIONS = [Gdk.DragAction.COPY, Gdk.DragAction.MOVE, Gdk.DragAction.LINK];
 
+const NO_STATUS: DropStatus = { actions: Gdk.DragAction.NONE, preferred: Gdk.DragAction.NONE };
+
 /** Starts a drag of the content with the actions its source allows, offering every format GDK converts it to. */
-const createDropSequence = (provider: Gdk.ContentProvider, actions: Gdk.DragAction): DropSequence => ({
+const createDropSequence = (provider: Gdk.ContentProvider, offered: Gdk.DragAction): DropSequence => ({
     provider,
     formats: provider.refFormats().unionSerializeMimeTypes().unionDeserializeGtypes(),
-    actions,
+    offered,
+    action: Gdk.DragAction.NONE,
+    actions: offered,
     location: null,
-    accepted: new Set(),
+    entered: new Set(),
 });
 
 const uniqueAction = (actions: Gdk.DragAction): Gdk.DragAction =>
@@ -64,35 +74,104 @@ const pointIn = ({ native, origin }: PressLocation, widget: Gtk.Widget): Point =
 };
 
 /**
- * Moves the drag over a point of the widget, or over its center, onto the target GTK picks there, and offers the drag
- * to the drop targets of that target and its ancestors.
+ * Emits `enter` or `motion` on a drop target and returns the status it sets. The signals' default handlers read the
+ * `Gdk.Drop`, which only GDK creates, so a target without a handler of its own prefers what they would: the first of
+ * its actions the drop reports.
  */
-const enterDrop = (sequence: DropSequence, widget: Gtk.Widget, point?: Point): void => {
-    const location = locatePress(widget, point);
+const statusOf = (
+    sequence: DropSequence,
+    { dropTarget, widget }: Delivery,
+    signal: "enter" | "motion",
+    location: PressLocation,
+): DropStatus => {
+    const { x, y } = pointIn(location, widget);
+    const preferred = GObject.signalHasHandlerPending(
+        dropTarget,
+        GObject.signalLookup(signal, Gtk.DropTarget),
+        0,
+        false,
+    )
+        ? dropTarget.emit(signal, x, y)
+        : dropTarget.getActions() & sequence.actions;
+
+    return { actions: dropTarget.getActions(), preferred: uniqueAction(preferred) };
+};
+
+/**
+ * Settles the drag's action after a drag event from the first status a drop target set during it, as the compositor
+ * negotiates it: the preferred action when the source allows it, or else the first action both sides allow. Without a
+ * status, no action is negotiated and the drop reports the source's actions.
+ */
+const settleAction = (sequence: DropSequence, statuses: DropStatus[]): void => {
+    const { actions, preferred } = statuses.find((status) => status.preferred !== Gdk.DragAction.NONE) ?? NO_STATUS;
+    const available = actions & sequence.offered;
+    sequence.action = (preferred & available) === 0 ? uniqueAction(available) : preferred;
+    sequence.actions = sequence.action === Gdk.DragAction.NONE ? sequence.offered : sequence.action;
+};
+
+/**
+ * Moves the drag onto the target of a location, or off the window, as GTK's crossing does when the target changes:
+ * the drop targets of the widgets the drag left receive `leave`, innermost first, then those of the widgets it
+ * entered that accept it receive `enter`, outermost first. A drag that moves to another surface leaves the first one
+ * entirely and enters the new one as a new drop.
+ */
+const crossTo = (sequence: DropSequence, location: PressLocation | null): void => {
+    const previous = sequence.location;
     sequence.location = location;
+
+    if (previous?.target === location?.target) {
+        return;
+    }
+
+    const oldPath = previous === null ? [] : pathOf(previous.target);
+    const newPath = location === null ? [] : pathOf(location.target);
+    const isSameSurface = previous?.native === location?.native;
+
+    for (const widget of isSameSurface ? oldPath.filter((left) => !newPath.includes(left)) : oldPath) {
+        for (const dropTarget of queryAllControllers(widget, Gtk.DropTarget)) {
+            if (sequence.entered.delete(dropTarget)) {
+                dropTarget.emit("leave");
+            }
+        }
+    }
 
     if (location === null) {
         return;
     }
 
-    for (const pathWidget of pathOf(location.target).toReversed()) {
-        for (const dropTarget of dropTargetsOf(pathWidget, location.target)) {
-            if (accepts(sequence, dropTarget)) {
-                sequence.accepted.add(dropTarget);
-            }
-        }
+    if (!isSameSurface) {
+        settleAction(sequence, []);
     }
+
+    const entered = (isSameSurface ? newPath.filter((reached) => !oldPath.includes(reached)) : newPath)
+        .toReversed()
+        .flatMap((widget) =>
+            dropTargetsOf(widget, location.target)
+                .filter((dropTarget) => accepts(sequence, dropTarget))
+                .map((dropTarget) => ({ dropTarget, widget })),
+        );
+    const statuses = entered.map((delivery) => {
+        sequence.entered.add(delivery.dropTarget);
+
+        return statusOf(sequence, delivery, "enter", location);
+    });
+    settleAction(sequence, statuses);
+};
+
+/** Brings the drag onto a point of the widget, or its center, as GTK does when a drag enters the widget's surface. */
+const enterDrop = (sequence: DropSequence, widget: Gtk.Widget, point?: Point): void => {
+    crossTo(sequence, locatePress(widget, point));
 };
 
 /**
- * The drop targets that accepted the drag, in the order GTK delivers a drag event to them: capture phase from the
- * window down, then the target's target phase and the bubble phase up to the window.
+ * The drop targets the drag entered, in the order GTK delivers a drag event to them: capture phase from the window
+ * down, then the target's target phase and the bubble phase up to the window.
  */
 const deliveryOrder = (sequence: DropSequence, target: Gtk.Widget): Delivery[] => {
     const path = pathOf(target);
     const inPhase = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): Delivery[] =>
         dropTargetsOf(widget, target)
-            .filter((dropTarget) => dropTarget.getPropagationPhase() === phase && sequence.accepted.has(dropTarget))
+            .filter((dropTarget) => dropTarget.getPropagationPhase() === phase && sequence.entered.has(dropTarget))
             .map((dropTarget) => ({ dropTarget, widget }));
 
     return [
@@ -100,6 +179,29 @@ const deliveryOrder = (sequence: DropSequence, target: Gtk.Widget): Delivery[] =
         ...inPhase(target, Gtk.PropagationPhase.TARGET),
         ...path.flatMap((widget) => inPhase(widget, Gtk.PropagationPhase.BUBBLE)),
     ];
+};
+
+/**
+ * Moves the drag to a point of the widget, or to its center: the drag crosses onto the target GTK picks there, and
+ * every drop target it entered receives `motion` in GTK's delivery order.
+ */
+const moveDrop = (sequence: DropSequence, widget: Gtk.Widget, point?: Point): void => {
+    const location = locatePress(widget, point);
+    crossTo(sequence, location);
+
+    if (location !== null) {
+        settleAction(
+            sequence,
+            deliveryOrder(sequence, location.target).map((delivery) =>
+                statusOf(sequence, delivery, "motion", location),
+            ),
+        );
+    }
+};
+
+/** Moves the drag off the window: the drop targets it entered receive `leave`, innermost first. */
+const leaveDrop = (sequence: DropSequence): void => {
+    crossTo(sequence, null);
 };
 
 /** Writes the content in a MIME type as GDK writes a drag's content: directly, or serialized from a type it holds. */
@@ -155,14 +257,14 @@ const readValue = async (provider: Gdk.ContentProvider, type: GObject.Type): Pro
 };
 
 /**
- * Drops the drag where it is: the first drop target that accepted it in GTK's delivery order reads the content as the
- * first of its types the drag offers and receives `drop`, and no other target does. Returns whether that target took
- * the content.
+ * Drops the drag where it is, when the last status negotiated an action: the first drop target the drag entered, in
+ * GTK's delivery order, reads the content as the first of its types the drag offers and receives `drop`, and no other
+ * target does. Returns whether that target took the content.
  */
 const dropAt = async (sequence: DropSequence): Promise<boolean> => {
     const { location } = sequence;
 
-    if (location === null) {
+    if (location === null || sequence.action === Gdk.DragAction.NONE) {
         return false;
     }
 
@@ -182,7 +284,7 @@ const dropAt = async (sequence: DropSequence): Promise<boolean> => {
     const value = await readValue(sequence.provider, type);
 
     if (isTabViewTab(widget)) {
-        return emitTabViewExtraDrop(widget, value, uniqueAction(dropTarget.getActions() & sequence.actions));
+        return emitTabViewExtraDrop(widget, value, sequence.actions);
     }
 
     const { x, y } = pointIn(location, widget);
@@ -190,4 +292,4 @@ const dropAt = async (sequence: DropSequence): Promise<boolean> => {
     return dropTarget.emit("drop", value, x, y);
 };
 
-export { createDropSequence, dropAt, enterDrop, type DropSequence };
+export { createDropSequence, dropAt, enterDrop, leaveDrop, moveDrop, type DropSequence };

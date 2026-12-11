@@ -2005,6 +2005,74 @@ describe("userEvent.drop", () => {
 });
 
 describe("userEvent.dragAndDrop", () => {
+    it("runs the drop targets' enter and motion before drop and leave after it, in GTK's order", async () => {
+        const events: string[] = [];
+        const dropTarget = (name: string, motionAction: Gdk.DragAction): ReactNode => (
+            <GtkDropTarget
+                types={[GObject.TYPE_STRING]}
+                actions={Gdk.DragAction.COPY | Gdk.DragAction.MOVE}
+                onEnter={() => {
+                    events.push(`${name}: enter`);
+
+                    return Gdk.DragAction.MOVE;
+                }}
+                onMotion={() => {
+                    events.push(`${name}: motion`);
+
+                    return motionAction;
+                }}
+                onDrop={(value) => {
+                    events.push(`${name}: drop ${value.getString() ?? ""}`);
+
+                    return true;
+                }}
+                onLeave={() => {
+                    events.push(`${name}: leave`);
+                }}
+            />
+        );
+        const { findByText } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel
+                    controllers={
+                        <>
+                            <GtkDragSource
+                                actions={Gdk.DragAction.COPY | Gdk.DragAction.MOVE}
+                                onPrepare={() => Gdk.ContentProvider.newForValue("row")}
+                                onDragBegin={() => {
+                                    events.push("row: drag-begin");
+                                }}
+                                onDragEnd={() => {
+                                    events.push("row: drag-end");
+                                }}
+                            />
+                            {dropTarget("row", Gdk.DragAction.MOVE)}
+                        </>
+                    }
+                >
+                    Row
+                </GtkLabel>
+                <GtkLabel controllers={dropTarget("folder", Gdk.DragAction.MOVE)}>Folder</GtkLabel>
+                <GtkLabel controllers={dropTarget("locked", Gdk.DragAction.NONE)}>Locked</GtkLabel>
+            </GtkBox>,
+        );
+        await userEvent.dragAndDrop(await findByText("Row"), await findByText("Folder"));
+        await userEvent.drop(await findByText("Locked"), "file");
+        expect(events).toEqual([
+            "row: drag-begin",
+            "row: enter",
+            "row: leave",
+            "folder: enter",
+            "folder: motion",
+            "folder: drop row",
+            "folder: leave",
+            "row: drag-end",
+            "locked: enter",
+            "locked: motion",
+            "locked: leave",
+        ]);
+    });
+
     it("delivers boxed colors and texture objects from prepared content", async () => {
         const color = new Gdk.RGBA();
         color.red = 0.25;

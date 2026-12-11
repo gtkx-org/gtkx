@@ -7,7 +7,7 @@ import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
 import { type ControllerConstructor, findControllerOwner } from "./controller.js";
 import { dispatchOnOrCreateControllers } from "./dispatch.js";
-import { createDropSequence, dropAt, enterDrop } from "./drop-sequence.js";
+import { createDropSequence, type DropSequence, dropAt, enterDrop, leaveDrop, moveDrop } from "./drop-sequence.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
     createPointerSequence,
@@ -312,17 +312,47 @@ const beginDragSources = (
 const dragContentOf = (activeDrags: ActiveDrag[]): Gdk.ContentProvider =>
     Gdk.ContentProvider.newUnion(activeDrags.map(({ drag }) => drag.getContent()));
 
+/**
+ * Runs a drag's events over the target as GTK delivers them: the drag enters the window, moves to the drop point on
+ * the target, drops there and leaves the window. Returns whether a drop target took the content.
+ */
+const runDrop = async (
+    sequence: DropSequence,
+    target: Gtk.Widget,
+    options: DropOptions,
+    enter: () => void,
+): Promise<boolean> => {
+    let isAccepted = false;
+
+    await wrapPointerEvent(
+        target,
+        () => {
+            findControllerOwner(target, Gtk.DropTarget);
+            enter();
+        },
+        () => {
+            moveDrop(sequence, target, dropPoint(target, options));
+        },
+        async () => {
+            isAccepted = await dropAt(sequence);
+        },
+        () => {
+            leaveDrop(sequence);
+        },
+    );
+
+    return isAccepted;
+};
+
 /** Drops content on a widget. */
-const drop = (widget: Gtk.Widget, content: DropContent, options: DropOptions = {}): Promise<void> => {
+const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptions = {}): Promise<void> => {
     const sequence = createDropSequence(
         dropProviderOf(content),
         Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK,
     );
 
-    return wrapPointerEvent(widget, async () => {
-        findControllerOwner(widget, Gtk.DropTarget);
+    await runDrop(sequence, widget, options, () => {
         enterDrop(sequence, widget, dropPoint(widget, options));
-        await dropAt(sequence);
     });
 };
 
@@ -347,10 +377,8 @@ const dragAndDrop = async (
             offeredActionsOf(activeDrags),
         );
 
-        await wrapPointerEvent(target, async () => {
-            findControllerOwner(target, Gtk.DropTarget);
-            enterDrop(sequence, target, dropPoint(target, options));
-            isAccepted = await dropAt(sequence);
+        isAccepted = await runDrop(sequence, target, options, () => {
+            enterDrop(sequence, source);
         });
     } finally {
         await runInAct(() => {
