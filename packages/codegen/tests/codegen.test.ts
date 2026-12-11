@@ -4382,6 +4382,43 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("types a record its library lends behind a pointer to const as read-only, and copies of it as writable", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import type { FileAttributeInfoList } from "@gtkx/gi/gio";
+                import { ParseLocation, type ParseErrorFunc } from "@gtkx/gi/gsk";
+                import type { ColorChooser, ColorDialogButton } from "@gtkx/gi/gtk";
+                import type { Attribute } from "@gtkx/gi/pango";
+                export const onError: ParseErrorFunc = (start) => {
+                    // @ts-expect-error a callback argument its library lends as const is read-only
+                    start.lines = 1;
+                };
+                export const setColor = (color: Parameters<ColorChooser["vfuncSetRgba"]>[0]): void => {
+                    // @ts-expect-error a virtual method argument its library lends as const is read-only
+                    color.red = 1;
+                };
+                export const fillColor = (color: Parameters<ColorChooser["vfuncGetRgba"]>[0]): void => {
+                    color.red = 1;
+                };
+                export const write = (attribute: Attribute, list: FileAttributeInfoList, button: ColorDialogButton): void => {
+                    const klass = attribute.klass;
+                    if (klass !== null) {
+                        // @ts-expect-error a field that points to a const record is read-only
+                        klass.type = 1;
+                    }
+                    // @ts-expect-error a const record its library returns and keeps is read-only
+                    list.lookup("standard::name").type = 1;
+                    button.getRgba().red = 1;
+                    new ParseLocation().lines = 1;
+                };`,
+            ),
+        ).toEqual([]);
+    });
+
     it("generates JSX bindings that accept documented props and reject incompatible consumers", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);

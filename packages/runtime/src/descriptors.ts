@@ -52,6 +52,8 @@ type BufferDescriptor = Extract<Descriptor, { kind: "buffer" }>;
 type BoxedDescriptor = Extract<Descriptor, { kind: "boxed" }> & {
     /** Retains and supplies the declared wrapper when none is registered. */
     fallbackClass?: () => AnyClass;
+    /** A decoded value is a view of memory its library declares `const`, wrapped with no setters. */
+    isReadonly?: boolean;
 };
 
 /** Descriptor for a `GMatchInfo` whose holder retains its subject storage. */
@@ -64,6 +66,8 @@ type MatchInfoDescriptor = Extract<Descriptor, { kind: "matchInfo" }> & {
 type StructDescriptor = Extract<Descriptor, { kind: "struct" }> & {
     /** Class a decoded value is wrapped in; without it the wrapper comes from the value's own GType. */
     wrapperClass?: AnyClass;
+    /** A decoded value is a view of memory its library declares `const`, wrapped with no setters. */
+    isReadonly?: boolean;
 };
 
 /** Descriptor variant for a ref-counted fundamental type, extended with the class its decoded value is wrapped in. */
@@ -107,7 +111,7 @@ type BoxedOptions = {
     size?: number;
     /** Returns the wrapper class of the declared type, used when none is registered for the GType. */
     fallbackClass?: () => AnyClass;
-} & Pick<BoxedDescriptor, "isValueSafe" | "isRefCounted">;
+} & Pick<BoxedDescriptor, "isValueSafe" | "isRefCounted" | "isReadonly">;
 
 /** Callback result, closure ownership, and lifetime options. */
 type CallbackOptions = Pick<
@@ -189,7 +193,7 @@ type StructOptions = {
     freeFnName?: string;
     /** Deep-copy operation for a foreign record with no native copy function. */
     copyStrategy?: "cairo-path";
-} & Pick<StructDescriptor, "isValueSafe">;
+} & Pick<StructDescriptor, "isValueSafe" | "isReadonly">;
 
 /** Descriptor for a `gint8`, marshalled as a number. */
 const int8T: Int8Descriptor = { kind: "int8" };
@@ -415,6 +419,10 @@ const applyBoxedOptions = (result: BoxedDescriptor, options: BoxedOptions): void
     if (options.isRefCounted === true) {
         result.isRefCounted = true;
     }
+
+    if (options.isReadonly === true) {
+        result.isReadonly = true;
+    }
 };
 
 /** Builds a descriptor for a `GBoxed` value of the named type. */
@@ -471,6 +479,10 @@ const structT = (ownership: Ownership = "borrowed", options: StructOptions = {})
 
     if (options.isValueSafe === true) {
         result.isValueSafe = true;
+    }
+
+    if (options.isReadonly === true) {
+        result.isReadonly = true;
     }
 
     applyStructLifecycle(result, options);

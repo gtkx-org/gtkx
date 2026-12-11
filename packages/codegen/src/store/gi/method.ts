@@ -7,6 +7,8 @@ import type { ModuleContext } from "../../writer/context.js";
 import { renderBlock } from "../../writer/emit.js";
 import {
     isEmptyWhenNull,
+    isReadonlyArgument,
+    isReadonlyResult,
     isSkippedPrimaryReturn,
     preserveNullableArray,
     renderCallbackType,
@@ -26,7 +28,7 @@ import {
     inputParameters,
     parameterIdentifier,
 } from "../../analysis/param-structure.js";
-import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
+import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
 import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
 import { resultClassParameter } from "../../gir/result-class-parameters.js";
@@ -66,6 +68,7 @@ type ParameterAnnotationOptions = {
 
 type ReturnedTsTypeOptions = {
     isNullable: boolean;
+    isReadonly?: boolean;
     transferOwnership: GirParameter["transferOwnership"];
     direction: TypeDirection;
 };
@@ -227,7 +230,10 @@ const parameterAnnotation = (
                   isBytesWidened: isBytesRead(parameter),
                   canAcceptTypedArrayViews: parameter.transferOwnership === "none",
               })
-            : renderTsType(context, parameter.type, isNullable);
+            : renderReceivedTsType(context, parameter.type, {
+                  isNullable,
+                  isReadonly: isReadonlyArgument(context, parameter),
+              });
 
     return requiresClosureAnnotation(context, fn, parameter)
         ? closureAnnotation(context, base, parameter.closureSignature)
@@ -312,7 +318,7 @@ const renderReturnedTsType = (
         return "unknown";
     }
 
-    const { isNullable, transferOwnership, direction } = options;
+    const { isNullable, isReadonly = false, transferOwnership, direction } = options;
 
     return direction === "to-native"
         ? renderParameterTsType(context, ref, {
@@ -320,7 +326,7 @@ const renderReturnedTsType = (
               isValueWidened: false,
               canAcceptTypedArrayViews: transferOwnership === "none",
           })
-        : renderTsType(context, ref, isNullable);
+        : renderReceivedTsType(context, ref, { isNullable, isReadonly });
 };
 
 const isUnpackedOutParameter = (context: ModuleContext, parameter: GirParameter): boolean =>
@@ -341,7 +347,10 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
         });
     }
 
-    return renderTsType(context, parameter.type, isNullableResult(context, parameter));
+    return renderReceivedTsType(context, parameter.type, {
+        isNullable: isNullableResult(context, parameter),
+        isReadonly: isReadonlyResult(context, parameter),
+    });
 };
 
 /** The type parameter that stands for the class or GType a result-class parameter is given. */
@@ -409,6 +418,7 @@ const primaryReturnType = (
     if (override === undefined) {
         return renderReturnedTsType(context, fn.returnValue.type, {
             isNullable,
+            isReadonly: isReadonlyResult(context, fn.returnValue),
             transferOwnership: fn.returnValue.transferOwnership,
             direction,
         });
@@ -792,6 +802,7 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
             argIndexMap: emittedArgIndices(fn, instanceOffset),
             isNewlyCreated: fn.instance === undefined,
             isReceived: true,
+            isReadonly: isReadonlyResult(context, fn.returnValue),
         }),
     );
 
@@ -912,6 +923,7 @@ const planOutParam = (
             ...argIndex,
             hasOutIndirection: true,
             isReceived: true,
+            isReadonly: isReadonlyResult(context, parameter),
         }),
     );
 

@@ -5,13 +5,13 @@ import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
 import type { GirParameter } from "../../gir/parameter.js";
 import type { GirRecord } from "../../gir/record.js";
-import type { TypeId } from "../../gir/type-id.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { hasCallbackType, isSupportedCallback } from "../../analysis/callback-shape.js";
 import { isCallerAllocatedContainer } from "../../analysis/caller-allocated.js";
 import {
     isInlineCallbackRef,
+    isReadonlyArgument,
     renderCallbackType,
     renderDescriptor,
     renderParamDescriptor,
@@ -35,7 +35,7 @@ import {
     renderHandlerResultType,
 } from "../../analysis/param-structure.js";
 import { hasUnsupportedInputIndirection, hasUnsupportedScalarParameter } from "../../analysis/scalar-pointer.js";
-import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
+import { renderParameterTsType, renderReceivedTsType } from "../../analysis/ts-type.js";
 import { typeKey } from "../../analysis/type-key.js";
 import {
     hasPrimitivePointer,
@@ -227,7 +227,7 @@ const renderSlotParamDescriptor = (context: ModuleContext, parameter: GirParamet
         }
     }
 
-    return renderParamDescriptor(context, parameter, parameter.type, { argIndexMap: plan.argIndexMap });
+    return renderParamDescriptor(context, parameter, parameter.type, { argIndexMap: plan.argIndexMap, isLent: true });
 };
 
 const vtableSlotEntry = (
@@ -613,13 +613,14 @@ const vfuncSlotSignature = (context: ModuleContext, slot: VtableSlot, isOptional
     const plan = slotParamPlan(context, slot.callback);
     const parameters = plan.parameters.slice(slot.hasInstanceArg ? 1 : 0);
 
-    const renderType = (ref: TypeId | undefined, isNullable: boolean): string => renderTsType(context, ref, isNullable);
+    const renderType = (parameter: GirParameter): string =>
+        renderReceivedTsType(context, parameter.type, {
+            isNullable: parameter.nullable,
+            isReadonly: isReadonlyArgument(context, parameter),
+        });
 
     const signature = vfuncInputParameters(context, slot)
-        .map(
-            (parameter, index) =>
-                `${parameterIdentifier(parameter, index)}: ${renderType(parameter.type, parameter.nullable)}`,
-        )
+        .map((parameter, index) => `${parameterIdentifier(parameter, index)}: ${renderType(parameter)}`)
         .join(", ");
 
     const folded = foldedLengthParameters(context.library, slot.callback);
