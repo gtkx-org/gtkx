@@ -9,8 +9,8 @@ type UndeclaredName = string & { readonly [undeclaredName]: true };
 /**
  * Marks a property or signal name that no GIR declares, such as one a GStreamer plugin registers for its element at
  * run time, so the typed functions that take names accept it: `GObject.getProperty`, `GObject.signalConnect`,
- * `GObject.signalEmit`, an object's `connect`, `on`, `once`, `off` and `emit`, and the `useProperty`,
- * `useBindSetting` and `useSignal` hooks. Names the types declare need no marking, and a misspelt one stays a type
+ * `GObject.signalEmit`, an object's `connect`, `on`, `once`, `off` and `emit`, `once` from `@gtkx/runtime`, and the
+ * `useProperty`, `useBindSetting` and `useSignal` hooks. Names the types declare need no marking, and a misspelt one stays a type
  * error.
  *
  * GObject looks the name up on the instance when it is used, and the call throws when the instance has no such

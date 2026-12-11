@@ -81,6 +81,21 @@ Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. `Gtk.DialogErro
 
 A `Gio.Cancellable` still works. Cancelling one rejects the promise with the library's own error: GIO operations report `Gio.IOErrorEnum.CANCELLED`, and GTK dialogs `Gtk.DialogError.CANCELLED`. A cancelled instance stays cancelled, so an operation needs a fresh one.
 
+### Awaiting a signal
+
+Some operations report their end through a signal rather than a promise. [`once`](/reference/@gtkx/runtime/functions/once) from `@gtkx/runtime` returns a promise of the next emission's arguments, as Node's [`events.once`](https://nodejs.org/api/events.html#eventsonceemitter-name-options) does for an event, and disconnects its handler when that emission arrives. It takes an `AbortSignal` to stop waiting. Check the current state first, because `once` waits only for later emissions:
+
+```ts
+import type * as Gtk from "@gtkx/gi/gtk";
+import { once } from "@gtkx/runtime";
+
+const prepared = async (stream: Gtk.MediaStream, signal: AbortSignal) => {
+    if (!stream.isPrepared()) {
+        await once(stream, "notify::prepared", { signal });
+    }
+};
+```
+
 ### Callback-only methods and external finish owners
 
 A method whose finish function codegen cannot pair stays callback-based, and its declaration names the annotated finish owner. Follow that library's async contract and finish the result on its actual owning instance; see [Gio.AsyncResult](https://docs.gtk.org/gio/iface.AsyncResult.html) for the native completion model.

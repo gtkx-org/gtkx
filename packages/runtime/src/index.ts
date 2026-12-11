@@ -5,7 +5,7 @@ export { type ClosureCallback, ClosureMarshalError } from "./closure.js";
 export { createErrorDomain, type ErrorDomain } from "./error.js";
 export { onExit, quit } from "./lifecycle.js";
 export { keepAlive } from "./keep-alive.js";
-export { offSignal, onceSignal, onSignal } from "./listeners.js";
+export { offSignal, once, type OnceOptions, onceSignal, onSignal, type SignalArguments } from "./listeners.js";
 export { installMixins, type Mixin } from "./mixin.js";
 export type { OpaquePointer } from "./opaque-pointer.js";
 export { promisify, trimFinish } from "./promisify.js";
