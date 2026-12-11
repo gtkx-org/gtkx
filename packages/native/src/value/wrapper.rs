@@ -597,37 +597,31 @@ fn detach_owned_objects() {
     }
 }
 
-fn release_rank(gobject: usize, widget: Option<glib::Type>) -> u8 {
-    let type_ = unsafe { borrow_object(gobject as *mut glib::gobject_ffi::GObject) }.type_();
-    if widget.is_some_and(|widget| type_.is_a(widget)) {
-        0
-    } else if crate::api::register_class::is_registered_type(type_) {
-        1
-    } else {
-        2
-    }
-}
-
 /// The objects only their wrappers reference that come first in the release order, as
-/// `(object, notification id)` pairs: widgets and instances of registered classes in the order they
-/// were first wrapped, other objects newest first.
+/// `(object, notification id)` pairs: instances of registered classes in the order they were first
+/// wrapped, and once none is left the others, newest first.
 fn next_unowned_objects(visited: &HashSet<usize>) -> Vec<(usize, usize)> {
-    let widget = glib::Type::from_name("GtkWidget");
-    let mut ranked: Vec<_> = LIVE_TOGGLE_REFS.with_borrow(|live| {
+    let mut unowned: Vec<_> = LIVE_TOGGLE_REFS.with_borrow(|live| {
         live.iter()
             .filter(|&(&gobject, &id)| !visited.contains(&id) && unsafe { is_unowned(gobject, id) })
-            .map(|(&gobject, &id)| (release_rank(gobject, widget), id, gobject))
+            .map(|(&gobject, &id)| {
+                let type_ =
+                    unsafe { borrow_object(gobject as *mut glib::gobject_ffi::GObject) }.type_();
+                (
+                    crate::api::register_class::is_registered_type(type_),
+                    id,
+                    gobject,
+                )
+            })
             .collect()
     });
-    let Some(first) = ranked.iter().map(|&(rank, ..)| rank).min() else {
-        return Vec::new();
-    };
-    ranked.retain(|&(rank, ..)| rank == first);
-    ranked.sort_unstable_by_key(|&(_, id, _)| id);
-    if first == 2 {
-        ranked.reverse();
+    let registered = unowned.iter().any(|&(is_registered, ..)| is_registered);
+    unowned.retain(|&(is_registered, ..)| is_registered == registered);
+    unowned.sort_unstable_by_key(|&(_, id, _)| id);
+    if !registered {
+        unowned.reverse();
     }
-    ranked
+    unowned
         .into_iter()
         .map(|(_, id, gobject)| (gobject, id))
         .collect()
@@ -688,11 +682,11 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
 /// each is disposed when its native owners let it go, as in C, often inside the teardown of an
 /// object released here; objects GTK keeps until the process ends are never disposed. Objects only
 /// their wrappers reference are then released, which can leave more of them, until none is left.
-/// Widgets go first, then instances of registered classes, each in the order they were first
-/// wrapped, so the views and JavaScript classes whose teardown calls back into JavaScript still find
-/// the models, items and other objects their JavaScript state holds. Other objects go last, newest
-/// first, so an object goes before the one it came from, such as a `GtkSourceView` completion context
-/// before its buffer.
+/// Instances of registered classes go first, in the order they were first wrapped, so their
+/// overrides still find the objects their JavaScript state holds, such as those their constructors
+/// created. The others go newest first, so each goes before the objects that existed when
+/// JavaScript got it, which it may depend on, as an object a view hands to JavaScript can depend on
+/// state the view owns.
 /// Surfaces and objects in a wrapper borrow keep their toggle references for the environment's own
 /// teardown.
 pub(crate) fn release_unowned() {

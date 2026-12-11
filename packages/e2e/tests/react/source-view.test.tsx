@@ -319,14 +319,26 @@ describe("render - SourceView", () => {
     });
 
     describe("quit", () => {
-        it("releases a completion context before the buffer it completes when the app quits", async () => {
-            const { stderr } = await promisify(execFile)(
+        const quitAfterCompletion = (...args: string[]) =>
+            promisify(execFile)(
                 process.execPath,
-                ["--expose-gc", "--import", TSX_LOADER, COMPLETION_QUIT_FIXTURE],
-                { timeout: 30_000 },
+                ["--expose-gc", "--import", TSX_LOADER, COMPLETION_QUIT_FIXTURE, ...args],
+                {
+                    env: { ...process.env, G_DEBUG: "fatal-criticals" },
+                    timeout: 30_000,
+                },
             );
 
-            expect(stderr).not.toContain("gtk_text_buffer_delete_mark");
+        it("releases a completion context before the buffer it completes when the app quits", async () => {
+            const { stderr } = await quitAfterCompletion();
+
+            expect(stderr).not.toContain("CRITICAL");
+        });
+
+        it("releases a completion context before a source view the app still holds when it quits", async () => {
+            const { stderr } = await quitAfterCompletion("--hold-view");
+
+            expect(stderr).not.toContain("CRITICAL");
         });
     });
 });
