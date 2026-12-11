@@ -35,6 +35,9 @@ pub struct FunctionPlan {
     pub(crate) fallback_return: u64,
     pub(crate) match_info: Option<MatchInfoPlan>,
     pub(crate) view_access: Option<ViewAccess>,
+    /// Whether a record the call fills or returns can point into an instance the call receives,
+    /// which then stays alive for as long as that record.
+    pub(crate) keeps_received_alive: bool,
     /// The element counts a call takes from the arrays it encodes.
     pub(crate) call_counts: Vec<ArrayCount>,
     /// The element counts a callback takes from the arrays it returns and writes back.
@@ -222,6 +225,8 @@ pub(crate) fn prepare(
     };
     let match_info = MatchInfoPlan::compile(&arg_codecs, &return_codec);
     let view_access = ViewAccess::of_call(&arg_codecs);
+    let keeps_received_alive =
+        return_codec.may_borrow_pointers() || arg_codecs.iter().any(Codec::writes_borrowing_record);
     let call_counts = ArrayCount::for_call(&arg_codecs);
     let callback_counts = ArrayCount::for_callback(&arg_codecs, &return_codec);
     let string_lengths = StringLength::for_call(&arg_codecs);
@@ -238,6 +243,7 @@ pub(crate) fn prepare(
         fallback_return,
         match_info,
         view_access,
+        keeps_received_alive,
         call_counts,
         callback_counts,
         string_lengths,
