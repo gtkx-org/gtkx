@@ -63,6 +63,8 @@ const FORM_FIELD_PROP_NAMES: FormFieldPropName[] = [
     "shouldUnregister",
 ];
 
+const getErrorMessage = (state: FieldState): string | undefined => (state.invalid ? state.error?.message : undefined);
+
 const withErrorClass = (cssClasses: string[] | null | undefined, isInvalid: boolean): string[] | null | undefined => {
     if (!isInvalid || cssClasses?.includes("error") === true) {
         return cssClasses;
@@ -115,7 +117,7 @@ const useFieldWidget = <Widget extends FieldWidget>(
     ),
     cssClasses: withErrorClass(props.cssClasses, state.invalid),
     sensitive: field.disabled !== true && props.sensitive,
-    tooltipText: state.invalid && state.error?.message !== undefined ? state.error.message : props.tooltipText,
+    tooltipText: getErrorMessage(state) ?? props.tooltipText,
     accessibleInvalid: (state.invalid && Gtk.AccessibleInvalidState.TRUE) || Gtk.AccessibleInvalidState.FALSE,
 });
 
@@ -166,10 +168,18 @@ const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
         { ...props, ref: useMergedRef(props.ref, widgetRef) },
         selectText,
     );
+    const message = getErrorMessage(state);
 
     useLayoutEffect(() => {
-        widgetRef.current?.getDelegate()?.updateState([Gtk.AccessibleState.INVALID], [binding.accessibleInvalid]);
-    }, [binding.accessibleInvalid]);
+        const delegate = widgetRef.current?.getDelegate();
+        delegate?.updateState([Gtk.AccessibleState.INVALID], [binding.accessibleInvalid]);
+
+        if (message === undefined) {
+            delegate?.resetProperty(Gtk.AccessibleProperty.DESCRIPTION);
+        } else {
+            delegate?.updateProperty([Gtk.AccessibleProperty.DESCRIPTION], [message]);
+        }
+    }, [binding.accessibleInvalid, message]);
 
     return binding;
 };

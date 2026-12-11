@@ -40,7 +40,7 @@ If GTK clamps a value to a spin row's range or cuts text at `maxLength`, the for
 
 ## Native validation feedback
 
-An invalid row gains Adwaita's `error` CSS class. The row and, for text and spin rows, the field that receives focus expose an accessible invalid state. When validation supplies a message, the row uses it as its tooltip. Correcting the field restores the caller's classes and tooltip.
+An invalid row gains Adwaita's `error` CSS class. The row and, for text and spin rows, the field that receives focus expose an accessible invalid state. When validation supplies a message, the row uses it as its tooltip, and in text and spin rows the field that receives focus uses it as its accessible description. Correcting the field restores the caller's classes and tooltip and clears that description.
 
 <figure class="result">
     <img class="result-light" src="/figures/guide-forms-preferences-light.png" width="420" height="300" loading="lazy" alt="A window titled Forms with a Preferences group: an empty Display name row outlined in red with the text cursor in it, a Theme row set to Follow system, and a Save button." />
