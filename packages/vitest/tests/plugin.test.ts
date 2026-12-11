@@ -118,6 +118,58 @@ describe("headless Vitest integration", () => {
         for (const root of roots) await expect.poll(() => existsSync(root)).toBe(false);
     });
 
+    it("runs the test files of inline projects on private displays", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-projects-"));
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default {
+                plugins: [gtkx()],
+                test: {
+                    projects: [
+                        { test: { name: "first", include: ["first.test.mjs"] } },
+                        { extends: true, test: { name: "second", include: ["second.test.mjs"] } },
+                    ],
+                },
+            };`,
+        );
+        for (const name of ["first", "second"]) writeFileSync(join(directory.path, `${name}.test.mjs`), probe(name));
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed", "passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
+    it("rejects inline projects that share the server of a nested configuration using it", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-nested-"));
+        mkdirSync(join(directory.path, "app"));
+        writeFileSync(join(directory.path, "vitest.config.mjs"), 'export default { test: { projects: ["app"] } };');
+        writeFileSync(
+            join(directory.path, "app/vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default { plugins: [gtkx()], test: { projects: [{ test: { name: "app" } }] } };`,
+        );
+        await expect(
+            createVitest({
+                root: directory.path,
+                config: join(directory.path, "vitest.config.mjs"),
+                watch: false,
+                reporters: [],
+            }),
+        ).rejects.toThrow();
+    });
+
     it("lets workers cancelled by bail exit through their exit handlers", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-bail-"));
         mkdirSync(join(directory.path, "node_modules"));

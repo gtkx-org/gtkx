@@ -30,6 +30,10 @@ const SHARED_WORKER_MESSAGE = [
     "Each test file runs in its own worker process with its own GTK runtime and headless display, which GTKX shuts down when the file finishes.",
     "Remove `isolate: false` from the Vitest configuration and `--no-isolate` from the command line.",
 ].join("\n");
+const SHARED_SERVER_MESSAGE = [
+    "GTKX's test settings cannot reach a Vitest project that shares the Vite server of the configuration declaring it.",
+    "Vitest reads `sharedViteServer` only from the root configuration, so set `sharedViteServer: false` there.",
+].join("\n");
 
 const ELEMENTS_SETUP_PATH = fileURLToPath(new URL("elements-setup.js", import.meta.url));
 
@@ -65,6 +69,11 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * Test files always run in isolated workers: Vitest fails to start when a project
  * sets `isolate: false`, because GTKX shuts each worker's runtime down after its file.
  *
+ * The plugin turns `sharedViteServer` off, so each inline Vitest project resolves its
+ * own Vite configuration and gets these settings. Vitest reads that option only from
+ * the root configuration: when a nested configuration uses the plugin and declares
+ * inline projects, Vitest fails to start until the root configuration turns it off.
+ *
  * When Sway or `dbus-daemon` is missing from `PATH`, Vitest fails to start,
  * before any worker launches, with an error naming each missing tool and, on a
  * distribution it recognizes, the command that installs it. Loading the
@@ -93,6 +102,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
                     hookTimeout: config.test?.hookTimeout ?? DEFAULT_TIMEOUT,
                     pool: "forks",
                     isolate: config.test?.isolate ?? true,
+                    sharedViteServer: false,
                     env: STATIC_HEADLESS_ENV,
                     server: {
                         deps: {
@@ -109,6 +119,10 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
         configureVitest({ project }) {
             if (!project.config.isolate) {
                 throw new Error(SHARED_WORKER_MESSAGE);
+            }
+
+            if (project.sharedViteServer) {
+                throw new Error(SHARED_SERVER_MESSAGE);
             }
 
             resolveHeadlessExecutables();
