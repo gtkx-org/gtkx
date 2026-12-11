@@ -4,10 +4,11 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { disconnectSignal, getInstanceType, offSignal, registerClass, withSignals } from "@gtkx/runtime";
+import { disconnectSignal, getInstanceType, offSignal, once, registerClass, withSignals } from "@gtkx/runtime";
 import { connectSignal, findNativeSignalHandler, getHandle, t } from "@gtkx/runtime/internal";
 
-import { expect, test } from "vitest";
+import { getEventListeners } from "node:events";
+import { expect, expectTypeOf, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
 const suffix = String(process.pid);
@@ -683,4 +684,93 @@ test.each([0, 1, 3])("transfer-full native string-vector signals support %i list
     }
     object.emitSigWithGstrvFull();
     expect(received).toEqual(Array.from({ length: listeners }, () => ["foo", "bar", "baz"]));
+});
+
+const connectedHandler = (
+    object: GObject.Object,
+    signal: string,
+    owner: Parameters<typeof GObject.signalLookup>[1],
+): bigint =>
+    findNativeSignalHandler(
+        getHandle(object),
+        GObject.SignalMatchType.ID,
+        GObject.signalLookup(signal, owner),
+        0,
+        null,
+    );
+
+test("once resolves with the next emission's arguments and disconnects first", async () => {
+    const obj = new Regress.AnnotationObject({});
+    const emitted = once(obj, "attribute-signal");
+    expectTypeOf(emitted).resolves.toEqualTypeOf<[string, string]>();
+
+    expect(obj.emit("attribute-signal", "one", "two")).toBeNull();
+    obj.emit("attribute-signal", "three", "four");
+
+    await expect(emitted).resolves.toEqual(["one", "two"]);
+    expect(connectedHandler(obj, "attribute-signal", Regress.AnnotationObject)).toBe(0n);
+});
+
+test("once on a detailed signal waits for its own detail", async () => {
+    const obj = new Regress.TestObj({});
+    const changed = once(obj, "notify::string");
+
+    obj.int = 3;
+    obj.string = "abc";
+
+    const [pspec] = await changed;
+    expect(pspec.getName()).toBe("string");
+});
+
+test("once rejects with the reason without connecting when its signal has already aborted", async () => {
+    const obj = new Regress.TestObj({});
+    const reason = new Error("stopped");
+
+    await expect(once(obj, "test", { signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+    expect(connectedHandler(obj, "test", Regress.TestObj)).toBe(0n);
+});
+
+test("once disconnects and rejects with the reason when its signal aborts", async () => {
+    const obj = new Regress.TestObj({});
+    const controller = new AbortController();
+    const waiting = once(obj, "test", { signal: controller.signal });
+    expect(connectedHandler(obj, "test", Regress.TestObj)).not.toBe(0n);
+
+    controller.abort();
+
+    await expect(waiting).rejects.toBe(controller.signal.reason);
+    expect(connectedHandler(obj, "test", Regress.TestObj)).toBe(0n);
+});
+
+test("once stops listening to its signal when the emission settles it", async () => {
+    const obj = new Regress.TestObj({});
+    const controller = new AbortController();
+    const emitted = once(obj, "test", { signal: controller.signal });
+    obj.emit("test");
+
+    await expect(emitted).resolves.toEqual([]);
+    expect(getEventListeners(controller.signal, "abort")).toEqual([]);
+});
+
+test("once rejects for a signal the object does not have", async () => {
+    await expect(once(new Regress.TestObj({}), GObject.undeclared("no-such-signal"))).rejects.toThrow(TypeError);
+});
+
+test("a pending once keeps neither its object nor itself alive", async () => {
+    const controller = new AbortController();
+    const references = (() => {
+        const obj = new Regress.TestObj({});
+
+        return {
+            object: new WeakRef(obj),
+            unsignalled: new WeakRef(once(obj, "test")),
+            signalled: once(obj, "test", { signal: controller.signal }),
+        };
+    })();
+
+    expect(
+        await didSettle(() => references.object.deref() === undefined && references.unsignalled.deref() === undefined),
+    ).toBe(true);
+    controller.abort();
+    await expect(references.signalled).rejects.toBe(controller.signal.reason);
 });

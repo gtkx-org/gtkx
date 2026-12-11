@@ -48,6 +48,7 @@ const PUBLIC_VALUES = [
     "offSignal",
     "onExit",
     "onSignal",
+    "once",
     "onceSignal",
     "promisify",
     "quit",
