@@ -790,6 +790,58 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("slides a scale with MCP and refuses a widget that is not a range, a value outside it and a disabled scale", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkAdjustment, GtkBox, GtkButton, GtkLabel, GtkScale } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [volume, setVolume] = useState(0);
+                return (
+                    <GtkBox>
+                        <GtkScale
+                            name="volume"
+                            roundDigits={0}
+                            adjustment={<GtkAdjustment upper={100} />}
+                            onValueChanged={(self) => setVolume(self.getValue())}
+                        />
+                        <GtkScale name="locked" sensitive={false} adjustment={<GtkAdjustment upper={100} />} />
+                        <GtkButton name="button" label="Button" />
+                        <GtkLabel label={\`Volume \${volume}\`} />
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [volume] = await queryWidgets(client, { by: "name", value: "volume" });
+                const [locked] = await queryWidgets(client, { by: "name", value: "locked" });
+                const [button] = await queryWidgets(client, { by: "name", value: "button" });
+                expect(await callTool(client, "gtkx_slide", { widgetId: volume?.id, value: 42 })).toEqual({
+                    isError: false,
+                    text: "Slid to 42",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "Volume 42" })).toHaveLength(1);
+                const rounded = await callTool(client, "gtkx_slide", { widgetId: volume?.id, value: 57.4 });
+                expect(rounded.isError).toBe(false);
+                expect(rounded.text).toContain("is now 57:");
+                expect(await queryWidgets(client, { by: "text", value: "Volume 57" })).toHaveLength(1);
+                for (const [widgetId, value] of [
+                    [button?.id, 10],
+                    [volume?.id, 150],
+                    [volume?.id, -1],
+                    [locked?.id, 10],
+                ]) {
+                    expect(await callTool(client, "gtkx_slide", { widgetId, value })).toMatchObject({ isError: true });
+                }
+                expect(await queryWidgets(client, { by: "text", value: "Volume 57" })).toHaveLength(1);
+            });
+        });
+    });
+
     it("drags one widget onto another with MCP and says when no drop target took the drop", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

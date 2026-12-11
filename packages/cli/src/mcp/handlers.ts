@@ -152,6 +152,26 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
 
         return { success: true };
     }),
+    "widget.slide": targeted(
+        ServerRequestParamsSchemas["widget.slide"],
+        async (ctx, { testing, widget }, { value }) => {
+            const range = requireRange(testing, widget);
+            const adjustment = range.getAdjustment();
+            const lower = adjustment.getLower();
+            const upper = adjustment.getUpper() - adjustment.getPageSize();
+
+            if (value < lower || value > upper) {
+                throw new Error(
+                    `${String(value)} is outside the range of the ${testing.getTypeTag(range)}, which goes from ` +
+                        `${String(lower)} to ${String(upper)}.`,
+                );
+            }
+
+            await interact(ctx, testing, () => testing.userEvent.slide(range, value));
+
+            return { success: true, value: range.getValue() };
+        },
+    ),
     "widget.dragAndDrop": validated(
         ServerRequestParamsSchemas["widget.dragAndDrop"],
         async (ctx, { sourceWidgetId, targetWidgetId, x, y }) => {
@@ -292,6 +312,17 @@ const withPointerTargetId = (registry: WidgetRegistry, testing: TestingModule, c
     }
 
     return new Error(`${errorMessage(cause)}. Its widget ID is "${registry.getOrCreateId(target)}".`, { cause });
+};
+
+const requireRange = (testing: TestingModule, widget: Gtk.Widget): Gtk.Range => {
+    if (!(widget instanceof Gtk.Range)) {
+        throw new Error(
+            `The ${testing.getTypeTag(widget)} is not a range, so it has no value to slide to. gtkx_slide moves a ` +
+                "GtkScale, a GtkScrollbar or another GtkRange.",
+        );
+    }
+
+    return widget;
 };
 
 const heldModifiersTypingError = (held: string[]): string =>

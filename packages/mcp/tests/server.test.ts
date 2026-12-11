@@ -144,6 +144,27 @@ describe("MCP server", () => {
         }
     });
 
+    it("says the value a slider moved to, and that it differs from the one asked for when the app rounds it", async () => {
+        await using session = await openServer();
+        const socket = createConnection(session.socketPath);
+        await once(socket, "connect");
+        const connection = ProtocolConnection.fromSocket(socket, {
+            onClose: () => undefined,
+            onError: () => undefined,
+        });
+        connection.fallbackRequestHandler = (request) =>
+            Promise.resolve({ success: true, value: Math.round(Number(request.params?.value)) });
+        try {
+            await connection.send("app.register", { applicationId: "org.gtkx.test", pid: process.pid });
+            expect(await textResult(session.client, "gtkx_slide", { widgetId: "scale", value: 40 })).toBe("Slid to 40");
+            const rounded = await textResult(session.client, "gtkx_slide", { widgetId: "scale", value: 40.4 });
+            expect(rounded).not.toBe("Slid to 40.4");
+            expect(rounded).toContain("is now 40:");
+        } finally {
+            await connection.close();
+        }
+    });
+
     it("lists the project's app when it reconnects during the first call of a new session", async () => {
         await using session = await openServer();
         const socket = createConnection(session.socketPath);
