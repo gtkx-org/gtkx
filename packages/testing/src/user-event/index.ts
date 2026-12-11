@@ -103,9 +103,11 @@ type UserEvent = {
      * Moves the pointer onto a point in the widget, or its center, with no button pressed, from where the last `hover`
      * left it or from outside the window. As in GTK, the motion controllers of the widgets the pointer leaves receive
      * `leave`, innermost first, and those of the widgets it enters, the widget GTK picks there and its ancestors,
-     * receive `enter`, outermost first; then those on the picked widget's path receive `motion`. Each gets the point in
-     * its widget's coordinates, and those on the widget get it exactly as given. While the pointer is over a widget,
-     * the `containsPointer` and `isPointer` of its motion controllers report it as GTK's do.
+     * receive `enter`, outermost first; then those on the picked widget's path receive `motion` in GTK's propagation
+     * order. A stylus gesture on the path that is not for styluses only emits `proximity`, as GTK's does for a mouse,
+     * and stops the motion there, so the widgets it would reach next receive none. Each gets the point in its widget's
+     * coordinates, and those on the widget get it exactly as given. While the pointer is over a widget, the
+     * `containsPointer` and `isPointer` of its motion controllers report it as GTK's do.
      */
     hover: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
@@ -220,7 +222,8 @@ type UserEvent = {
      * text. Keys no widget handles reach the window's bindings, so `{Tab}`, `{Shift>}{Tab}{/Shift}` and arrow keys
      * move focus. Each key carries the modifiers held before it: the press of `{Control>}` carries none and its
      * release carries Control. Key controllers the app adds receive every key that reaches them, and emit `modifiers`
-     * when the modifiers change. As in Testing Library, input that nothing handles is not an error.
+     * when the modifiers change. While a key or shortcut controller handles a key, its `getCurrentEventState()`
+     * reports the key's modifiers. As in Testing Library, input that nothing handles is not an error.
      *
      * Some key handlers read the real key event, which `keyboard` cannot create, so they do not receive the keys:
      *

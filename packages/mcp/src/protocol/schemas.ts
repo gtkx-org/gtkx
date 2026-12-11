@@ -83,7 +83,11 @@ const queryOptionsSchema: z.ZodObject<
             "When true (the default), the value and name must match whole and case-sensitively; when false, " +
                 "they match case-insensitively as substrings.",
         ),
-    timeout: z.number().optional().describe("Milliseconds to keep retrying while nothing matches (default: 1000)."),
+    timeout: z
+        .number()
+        .nonnegative()
+        .optional()
+        .describe("Milliseconds to keep retrying while nothing matches (default: 1000)."),
 });
 
 const queryParams: z.ZodObject<{
@@ -144,6 +148,11 @@ const zoomParams: z.ZodObject<{ widgetId: z.ZodString; scale: z.ZodNumber }> = z
     scale: z.number().positive(),
 });
 
+const slideParams: z.ZodObject<{ widgetId: z.ZodString; value: z.ZodNumber }> = z.object({
+    widgetId: z.string(),
+    value: z.number(),
+});
+
 const dragAndDropParams: z.ZodObject<{
     sourceWidgetId: z.ZodString;
     targetWidgetId: z.ZodString;
@@ -185,6 +194,7 @@ const ServerRequestParamsSchemas: {
     "widget.drag": typeof dragParams;
     "widget.scroll": typeof scrollParams;
     "widget.zoom": typeof zoomParams;
+    "widget.slide": typeof slideParams;
     "widget.dragAndDrop": typeof dragAndDropParams;
     "widget.fireEvent": typeof fireEventParams;
     "widget.screenshot": typeof screenshotParams;
@@ -201,6 +211,7 @@ const ServerRequestParamsSchemas: {
     "widget.drag": dragParams,
     "widget.scroll": scrollParams,
     "widget.zoom": zoomParams,
+    "widget.slide": slideParams,
     "widget.dragAndDrop": dragAndDropParams,
     "widget.fireEvent": fireEventParams,
     "widget.screenshot": screenshotParams,
@@ -221,6 +232,7 @@ export {
     dragParams,
     scrollParams,
     zoomParams,
+    slideParams,
     dragAndDropParams,
     fireEventParams,
     screenshotParams,

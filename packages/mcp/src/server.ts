@@ -35,6 +35,7 @@ import {
     widgetPointParams,
     widgetPropsParams,
     zoomParams,
+    slideParams,
 } from "./protocol/schemas.js";
 import {
     buildReferenceTools,
@@ -282,6 +283,14 @@ const zoomShape = {
     }),
 };
 
+const slideShape = {
+    ...applicationIdShape,
+    ...describeParams(slideParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        value: "Value to move to, from the adjustment's lower bound to its upper bound less its page size",
+    }),
+};
+
 const dragAndDropShape = {
     ...applicationIdShape,
     ...describeParams(dragAndDropParams.shape, {
@@ -504,7 +513,13 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
                 "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`.",
             inputSchema: queryWidgetsShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp(applicationId, "widget.query", params, appTimeout);
+                const result = await appRouter.sendToApp(
+                    applicationId,
+                    "widget.query",
+                    params,
+                    appTimeout,
+                    params.options?.timeout,
+                );
 
                 return textContent(JSON.stringify(result, null, 2));
             },
@@ -517,6 +532,7 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
 type ClickResult = { isHandled?: boolean };
 type DragAndDropResult = { isDropped?: boolean };
 type ScrollResult = { isHandled?: boolean };
+type SlideResult = { value: number };
 type PressKeysResult = {
     unhandledKeys?: string[];
     heldModifiers?: string[];
@@ -531,6 +547,12 @@ const REFUSED_DROP =
 const UNHANDLED_SCROLL =
     "Scrolled, but nothing on the widget or its ancestors handled the scroll: no scroll handler took it, and no " +
     "scrolled window could move further that way.";
+
+const slideText = (requested: number, value: number): string =>
+    value === requested
+        ? `Slid to ${String(value)}`
+        : `Slid to ${String(requested)}, but the value is now ${String(value)}: the range rounded it, or the ` +
+          "app kept a value of its own.";
 
 const UNHANDLED_CLICK =
     "Clicked, but nothing on the widget or its ancestors handled the click. GTK's own handling of clicks, as on a " +
@@ -698,8 +720,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
                 "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each move " +
                 "and `drag-end`. It fails when neither the widget nor an ancestor has a drag gesture, and on a " +
-                "slider such as a `GtkScale`, whose value `gtkx_press_keys` changes with arrow keys. To drag one " +
-                "widget onto another, use `gtkx_drag_and_drop`.",
+                "slider such as a `GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
+                "`gtkx_drag_and_drop`.",
             inputSchema: dragShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.drag", params, appTimeout);
@@ -729,6 +751,28 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 );
 
                 return textContent(result.isHandled === false ? UNHANDLED_SCROLL : "Scrolled");
+            },
+        }),
+        defineTool({
+            name: "gtkx_slide",
+            title: "Slide slider",
+            kind: "action",
+            description:
+                "Move a slider such as a `GtkScale` or `GtkScrollbar` to `value` through userEvent.slide, as " +
+                "dragging its knob there does: the range emits `change-value`, then `value-changed` once its value " +
+                "moves. It fails when the widget is not a `GtkRange`, when `value` is outside the range, or when the " +
+                "widget is insensitive, and the result says the value the range ended at when it is not `value`, as " +
+                "when the range rounds it or the app keeps a value of its own.",
+            inputSchema: slideShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                const result = await appRouter.sendToApp<SlideResult>(
+                    applicationId,
+                    "widget.slide",
+                    params,
+                    appTimeout,
+                );
+
+                return textContent(slideText(params.value, result.value));
             },
         }),
         defineTool({

@@ -410,6 +410,73 @@ describe("keyboard event delivery", () => {
         ]);
     });
 
+    it("lets key and shortcut handlers read each key's modifiers with getCurrentEventState()", async () => {
+        const events: string[] = [];
+        const keys = createRef<Gtk.EventControllerKey>();
+        const shortcuts = createRef<Gtk.ShortcutController>();
+        const record = (name: string, state: number, self: Gtk.EventController | null): void => {
+            events.push(`${name} ${state} ${self?.getCurrentEventState() ?? "none"}`);
+        };
+
+        await render(
+            <GtkDrawingArea
+                name="canvas"
+                focusable
+                contentWidth={100}
+                contentHeight={100}
+                controllers={
+                    <>
+                        <GtkEventControllerKey
+                            ref={keys}
+                            onModifiers={(state, self) => {
+                                record("modifiers", state, self);
+
+                                return false;
+                            }}
+                            onKeyPressed={(keyval, _keycode, state, self) => {
+                                record(`pressed ${Gdk.keyvalName(keyval) ?? ""}`, state, self);
+
+                                return Gdk.EVENT_PROPAGATE;
+                            }}
+                            onKeyReleased={(keyval, _keycode, state, self) => {
+                                record(`released ${Gdk.keyvalName(keyval) ?? ""}`, state, self);
+                            }}
+                        />
+                        <GtkShortcutController
+                            ref={shortcuts}
+                            shortcuts={
+                                <GtkShortcut
+                                    trigger={<GtkShortcutTrigger accelerator="<Control>b" />}
+                                    action={
+                                        <GtkCallbackAction
+                                            callback={() => {
+                                                record("shortcut", Gdk.ModifierType.CONTROL_MASK, shortcuts.current);
+
+                                                return true;
+                                            }}
+                                        />
+                                    }
+                                />
+                            }
+                        />
+                    </>
+                }
+            />,
+        );
+
+        await userEvent.keyboard(screen.getByName("canvas"), "{Control>}ab{/Control}");
+        expect(events).toEqual([
+            "pressed Control_L 0 0",
+            "modifiers 4 4",
+            "pressed a 4 4",
+            "released a 4 4",
+            "shortcut 4 4",
+            "released b 4 4",
+            "released Control_L 4 4",
+        ]);
+        expect([keys.current?.getCurrentEventState(), shortcuts.current?.getCurrentEventState()]).toEqual([0, 0]);
+    });
+
     it("stops a key's release at the controller that handled its press", async () => {
         const events: string[] = [];
         const recorder = (name: string, isHandled: boolean) => (
