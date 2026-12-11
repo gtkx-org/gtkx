@@ -36,7 +36,7 @@
         "mdast-util-to-string": "^4.0.0",
         "micromark-extension-frontmatter": "^2.0.0",
         "minisearch": "^7.2.0",
-        "react-error-boundary": "^6.1.6",
+        "react-error-boundary": "^6.1.7",
         "shiki": "^4.6.1",
         "typedoc": "^0.28.20",
         "typedoc-plugin-markdown": "^4.14.1",
