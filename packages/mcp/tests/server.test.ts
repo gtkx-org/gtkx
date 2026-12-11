@@ -7,7 +7,7 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ProtocolConnection } from "../src/internal.js";
 import { createMcpServer, type CreateMcpServerOptions } from "../src/server.js";
 
@@ -228,6 +228,49 @@ describe("MCP server", () => {
                 isError: true,
             });
         } finally {
+            await connection.close();
+        }
+    });
+
+    it("waits for a query's answer as long as its timeout asks, and then as long as for any other request", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        await using session = await openServer();
+        const socket = createConnection(session.socketPath);
+        await once(socket, "connect");
+        const connection = ProtocolConnection.fromSocket(socket, {
+            onClose: () => undefined,
+            onError: () => undefined,
+        });
+        const queries: PromiseWithResolvers<{ widgets: [] }>[] = [];
+        const received = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        connection.fallbackRequestHandler = () => {
+            const query = Promise.withResolvers<{ widgets: [] }>();
+            received[queries.length]?.resolve();
+            queries.push(query);
+            return query.promise;
+        };
+        const query = (timeout: number) =>
+            session.client.callTool(
+                {
+                    name: "gtkx_query_widgets",
+                    arguments: { applicationId: "org.gtkx.test", by: "text", value: "Imported", options: { timeout } },
+                },
+                undefined,
+                { timeout: 600_000 },
+            );
+        try {
+            await connection.send("app.register", { applicationId: "org.gtkx.test", pid: process.pid });
+            const answered = query(40_000);
+            await received[0]?.promise;
+            await vi.advanceTimersByTimeAsync(69_000);
+            queries[0]?.resolve({ widgets: [] });
+            expect(await answered).not.toMatchObject({ isError: true });
+            const unanswered = query(40_000);
+            await received[1]?.promise;
+            await vi.advanceTimersByTimeAsync(70_000);
+            expect(await unanswered).toMatchObject({ isError: true });
+        } finally {
+            vi.useRealTimers();
             await connection.close();
         }
     });

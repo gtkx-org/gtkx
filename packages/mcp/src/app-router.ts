@@ -34,7 +34,8 @@ type RegisteredApp = {
     connection: ProtocolConnection;
 };
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+/** How long an app may take to answer a request, beyond the wait the request asks of it. */
+const REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_APP_TIMEOUT_MS = 10_000;
 const STORYBOOK_APPLICATION_ID_SUFFIX = ".Storybook";
 
@@ -146,7 +147,7 @@ class AppRouter extends EventTarget {
         return { success: true };
     }
 
-    private toAppError(app: RegisteredApp, error: McpError): ProtocolError {
+    private toAppError(app: RegisteredApp, error: McpError, timeout: number): ProtocolError {
         if (error.code === CONNECTION_CLOSED_CODE) {
             this.removeApp(app.connection);
 
@@ -154,7 +155,7 @@ class AppRouter extends EventTarget {
         }
 
         if (error.code === REQUEST_TIMEOUT_CODE) {
-            return requestTimeoutError(DEFAULT_REQUEST_TIMEOUT_MS);
+            return requestTimeoutError(timeout);
         }
 
         return protocolErrorFrom(error);
@@ -418,20 +419,27 @@ class AppRouter extends EventTarget {
         return this.requireRegistration((info) => info.applicationId === applicationId, timeout);
     }
 
+    /**
+     * Sends a request to the app `waitForApp` resolves, and rejects when the app has not answered within
+     * `REQUEST_TIMEOUT_MS` more than `requestedWait`, the milliseconds the request asks the app to wait, such as a
+     * query's timeout.
+     */
     async sendToApp<T>(
         applicationId: string | undefined,
         method: string,
         params?: RequestParams,
         waitTimeout?: number,
+        requestedWait = 0,
     ): Promise<T> {
         await this.waitForApp(applicationId, waitTimeout);
         const app = this.resolveTargetApp(applicationId);
+        const timeout = REQUEST_TIMEOUT_MS + requestedWait;
 
         try {
-            return await app.connection.send<T>(method, params, DEFAULT_REQUEST_TIMEOUT_MS);
+            return await app.connection.send<T>(method, params, timeout);
         } catch (error) {
             if (error instanceof McpError) {
-                throw this.toAppError(app, error);
+                throw this.toAppError(app, error, timeout);
             }
 
             throw error;

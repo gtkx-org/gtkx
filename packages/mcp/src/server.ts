@@ -504,7 +504,13 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
                 "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`.",
             inputSchema: queryWidgetsShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
-                const result = await appRouter.sendToApp(applicationId, "widget.query", params, appTimeout);
+                const result = await appRouter.sendToApp(
+                    applicationId,
+                    "widget.query",
+                    params,
+                    appTimeout,
+                    params.options?.timeout,
+                );
 
                 return textContent(JSON.stringify(result, null, 2));
             },
