@@ -12,7 +12,10 @@ import {
     version,
     versionString,
 } from "@gtkx/cairo";
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+
+const WORKSPACE_LOADER = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
 const regionOperations = [
     {
@@ -59,6 +62,44 @@ describe("native region geometry", () => {
         expect(source.getRectangle(0)).toMatchObject({ x: 20, y: 30, width: 10, height: 10 });
         expect(source.getExtents()).toMatchObject({ x: 20, y: 30, width: 10, height: 10 });
         expect(Region.empty().isEmpty()).toBe(true);
+    });
+});
+
+describe("Region.getRectangle", () => {
+    const twoRectangles = (): Region =>
+        Region.createRectangles([
+            { x: 0, y: 0, width: 10, height: 10 },
+            { x: 20, y: 0, width: 5, height: 5 },
+        ]);
+
+    it("throws for a negative index", () => {
+        expect(() => twoRectangles().getRectangle(-1)).toThrow();
+    });
+
+    it("returns the last rectangle and throws for the first index past it", () => {
+        const region = twoRectangles();
+        const count = region.numRectangles();
+        expect(region.getRectangle(count - 1)).toMatchObject({ x: 0, y: 5, width: 10, height: 5 });
+        expect(() => region.getRectangle(count)).toThrow();
+    });
+
+    it("throws for any index of an empty region", () => {
+        expect(() => Region.empty().getRectangle(0)).toThrow();
+    });
+
+    it("throws for a very large index, in a process of its own", () => {
+        const script = [
+            'import { Region } from "@gtkx/cairo";',
+            "const region = Region.createRectangles([{ x: 0, y: 0, width: 10, height: 10 }]);",
+            "try { region.getRectangle(100_000_000); } catch { process.exit(0); }",
+            "process.exit(1);",
+        ].join("\n");
+        const child = spawnSync(
+            process.execPath,
+            ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
+            { encoding: "utf8", timeout: 60_000 },
+        );
+        expect({ status: child.status, signal: child.signal }).toEqual({ status: 0, signal: null });
     });
 });
 

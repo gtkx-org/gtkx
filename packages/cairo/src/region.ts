@@ -7,7 +7,7 @@ import {
     t,
     wrapHandle,
 } from "@gtkx/runtime/internal";
-import type { RegionOverlap, Status } from "./enums.js";
+import { type RegionOverlap, Status } from "./enums.js";
 import type { RectangleData } from "./types.js";
 import {
     bindCairo,
@@ -20,6 +20,7 @@ import {
     REGION_FULL_T,
     REGION_T,
 } from "./lib.js";
+import { checkStatus } from "./status.js";
 import { RectangleInt } from "./structs.js";
 
 const REGION_TYPE = cairoGType("cairo_gobject_region_get_type");
@@ -133,10 +134,17 @@ class Region {
         return cairoRegionNumRectangles(getHandle(this)) as number;
     }
 
-    /** Returns the `nth` rectangle of the region, counting from zero. */
+    /**
+     * Returns the `nth` rectangle of the region, counting from zero.
+     *
+     * @throws {Error} When `nth` is not below `numRectangles()`, or is negative.
+     */
     getRectangle(nth: number): RectangleInt {
+        const handle = getHandle(this);
+        const count = cairoRegionNumRectangles(handle) as number;
+        checkStatus(nth >= 0 && nth < count ? Status.SUCCESS : Status.INVALID_INDEX, "region");
         const rect = new RectangleInt();
-        cairoRegionGetRectangle(getHandle(this), nth, getHandle(rect));
+        cairoRegionGetRectangle(handle, nth, getHandle(rect));
 
         return rect;
     }
