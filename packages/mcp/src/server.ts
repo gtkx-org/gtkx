@@ -21,16 +21,19 @@ import { ConnectionRegistry } from "./connection-registry.js";
 import {
     type AppInfo,
     DEFAULT_SUBTREE_DEPTH,
+    dragParams,
     fireEventParams,
     MAX_SUBTREE_WIDGETS,
     pointerParams,
     pressKeysParams,
     queryParams,
     screenshotParams,
+    scrollParams,
     treeParams,
     typeParams,
     widgetPointParams,
     widgetPropsParams,
+    zoomParams,
 } from "./protocol/schemas.js";
 import {
     buildReferenceTools,
@@ -242,6 +245,39 @@ const pointerShape = {
             "up are the left button.",
         x: POINT_X_DESCRIPTION,
         y: POINT_Y_DESCRIPTION,
+    }),
+};
+
+const dragShape = {
+    ...applicationIdShape,
+    ...describeParams(dragParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        dx: "Horizontal distance in pixels from the start point to where the pointer is released",
+        dy: "Vertical distance in pixels from the start point to where the pointer is released",
+        button: "Button to hold during the drag: 1 for the primary button (the default), 2 middle, 3 secondary",
+        startX: "Horizontal coordinate in the widget the drag begins at, in pixels from its left edge; defaults to 0",
+        startY: "Vertical coordinate in the widget the drag begins at, in pixels from its top edge; defaults to 0",
+        steps: "Number of evenly spaced moves to the release point, each a drag update; defaults to 2",
+        offsets:
+            "Offsets from the start point to move through, in order, before the release point, used instead of " +
+            "`steps`, such as the points of a curved stroke",
+    }),
+};
+
+const scrollShape = {
+    ...applicationIdShape,
+    ...describeParams(scrollParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        x: "Pixels to add to the horizontal adjustment; positive scrolls right",
+        y: "Pixels to add to the vertical adjustment; positive scrolls down",
+    }),
+};
+
+const zoomShape = {
+    ...applicationIdShape,
+    ...describeParams(zoomParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        scale: "Scale the zoom gestures report: above 1 spreads the fingers to zoom in, below 1 pinches to zoom out",
     }),
 };
 
@@ -624,6 +660,54 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 await appRouter.sendToApp(applicationId, "widget.pointer", params, appTimeout);
 
                 return textContent(`Applied ${params.input}`);
+            },
+        }),
+        defineTool({
+            name: "gtkx_drag",
+            title: "Drag on widget",
+            kind: "action",
+            description:
+                "Drag the pointer across a widget through userEvent.drag, to draw a stroke on a canvas, pan a view " +
+                "or move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved " +
+                "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
+                "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each move " +
+                "and `drag-end`. It fails when neither the widget nor an ancestor has a drag gesture, and on a " +
+                "slider such as a `GtkScale`, whose value `gtkx_press_keys` changes with arrow keys.",
+            inputSchema: dragShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.drag", params, appTimeout);
+
+                return textContent("Dragged");
+            },
+        }),
+        defineTool({
+            name: "gtkx_scroll",
+            title: "Scroll widget",
+            kind: "action",
+            description:
+                "Scroll through userEvent.scroll, which adds `x` and `y` pixels to the adjustments of the widget " +
+                "itself, or of its nearest scrollable ancestor, such as the scrolled window around a list. It fails " +
+                "when neither the widget nor an ancestor scrolls.",
+            inputSchema: scrollShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.scroll", params, appTimeout);
+
+                return textContent("Scrolled");
+            },
+        }),
+        defineTool({
+            name: "gtkx_zoom",
+            title: "Zoom widget",
+            kind: "action",
+            description:
+                "Pinch to zoom through userEvent.zoom: the zoom gestures of the widget, or of its nearest ancestor " +
+                "that has one, emit `begin`, then `update` and `scale-changed` with `scale`, then `end`. It fails " +
+                "when neither the widget nor an ancestor has a zoom gesture.",
+            inputSchema: zoomShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.zoom", params, appTimeout);
+
+                return textContent("Zoomed");
             },
         }),
         defineTool({

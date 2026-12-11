@@ -696,6 +696,74 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("drags across a canvas, zooms it and scrolls a list with MCP", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import {
+                GtkAdjustment, GtkBox, GtkDrawingArea, GtkGestureDrag, GtkGestureZoom, GtkLabel, GtkScrolledWindow,
+            } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [seen, setSeen] = useState("none");
+                const [start, setStart] = useState("");
+                const [scrolled, setScrolled] = useState(0);
+                return (
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                        <GtkLabel name="seen" label={seen} />
+                        <GtkLabel name="scrolled" label={\`Scrolled \${scrolled}\`} />
+                        <GtkDrawingArea
+                            name="canvas"
+                            contentWidth={120}
+                            contentHeight={80}
+                            controllers={
+                                <>
+                                    <GtkGestureDrag
+                                        onDragBegin={(x, y) => setStart(\`\${x},\${y}\`)}
+                                        onDragEnd={(x, y) => setSeen(\`dragged from \${start} by \${x},\${y}\`)}
+                                    />
+                                    <GtkGestureZoom onScaleChanged={(scale) => setSeen(\`scale \${scale}\`)} />
+                                </>
+                            }
+                        />
+                        <GtkScrolledWindow
+                            name="list"
+                            vexpand
+                            vadjustment={<GtkAdjustment onValueChanged={(adjustment) => setScrolled(adjustment.getValue())} />}
+                        >
+                            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                                {Array.from({ length: 80 }, (_, index) => <GtkLabel key={index} label={\`Row \${index}\`} />)}
+                            </GtkBox>
+                        </GtkScrolledWindow>
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [canvas] = await queryWidgets(client, { by: "name", value: "canvas" });
+                expect(
+                    await callTool(client, "gtkx_drag", { widgetId: canvas?.id, dx: 40, dy: 10, startX: 5, startY: 6 }),
+                ).toEqual({ isError: false, text: "Dragged" });
+                expect(await queryWidgets(client, { by: "text", value: "dragged from 5,6 by 40,10" })).toHaveLength(1);
+                expect(await callTool(client, "gtkx_zoom", { widgetId: canvas?.id, scale: 1.5 })).toEqual({
+                    isError: false,
+                    text: "Zoomed",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "scale 1.5" })).toHaveLength(1);
+                const [row] = await queryWidgets(client, { by: "text", value: "Row 3" });
+                expect(await callTool(client, "gtkx_scroll", { widgetId: row?.id, y: 120 })).toEqual({
+                    isError: false,
+                    text: "Scrolled",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "Scrolled 120" })).toHaveLength(1);
+            });
+        });
+    });
+
     it("captures the shown window when MCP takes a screenshot without a window ID while a window is hidden", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

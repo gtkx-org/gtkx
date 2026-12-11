@@ -123,6 +123,29 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             return { success: true };
         },
     ),
+    "widget.drag": targeted(
+        ServerRequestParamsSchemas["widget.drag"],
+        async (ctx, { testing, widget }, { dx, dy, button, startX, startY, steps, offsets }) => {
+            await interact(ctx, testing, () =>
+                testing.userEvent.drag(widget, dx, dy, { button, startX, startY, steps, offsets }),
+            );
+
+            return { success: true };
+        },
+    ),
+    "widget.scroll": targeted(
+        ServerRequestParamsSchemas["widget.scroll"],
+        async (ctx, { testing, widget }, { x, y }) => {
+            await interact(ctx, testing, () => testing.userEvent.scroll(widget, { x, y }));
+
+            return { success: true };
+        },
+    ),
+    "widget.zoom": targeted(ServerRequestParamsSchemas["widget.zoom"], async (ctx, { testing, widget }, { scale }) => {
+        await interact(ctx, testing, () => testing.userEvent.zoom(widget, scale));
+
+        return { success: true };
+    }),
     "widget.fireEvent": targeted(
         ServerRequestParamsSchemas["widget.fireEvent"],
         async (ctx, { testing, widget }, params) => {

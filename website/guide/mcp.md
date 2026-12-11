@@ -62,7 +62,7 @@ Ask the agent to inspect the running app before changing it, then verify the res
 
 1. Find a widget by its role, accessible name, or text with `gtkx_query_widgets`.
 2. Read its properties or subtree when more context is needed.
-3. Click, type, or press keys through the interaction tools.
+3. Click, type, drag, or press keys through the interaction tools.
 4. Take a screenshot to check the rendered result.
 
 A screenshot shows the window at the moment it is taken, so one taken straight after a click can catch a transition half done, such as a stack crossfading between pages. Take another once the animation has finished.
@@ -81,6 +81,9 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_type`             | No        | Type text into an editable widget                                      |
 | `gtkx_press_keys`       | No        | Press keys and shortcuts, such as `{Enter}` or `{Control>}s{/Control}` |
 | `gtkx_pointer`          | No        | Press, hold or release a mouse button at a point in a widget           |
+| `gtkx_drag`             | No        | Drag across a widget, as on a canvas, to draw, pan or move             |
+| `gtkx_scroll`           | No        | Scroll a widget or its nearest scrollable ancestor by a distance       |
+| `gtkx_zoom`             | No        | Pinch a widget's zoom gestures to a scale                              |
 | `gtkx_fire_event`       | No        | Emit a GObject signal on a widget                                      |
 | `gtkx_list_api`         | Yes       | List the namespaces and symbols of the generated bindings              |
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |
