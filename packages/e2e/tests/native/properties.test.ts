@@ -50,6 +50,8 @@ test("PropertiesObject starts with its default property values", () => {
 test("PropertiesObject sets every supported property at construct time", () => {
     const owned = new GObject.Object({});
     const held = intGvalue(11);
+    const boxed = GIMarshallingTests.BoxedStruct.returnv();
+    boxed.long = 6n;
     const po = new GIMarshallingTests.PropertiesObject({
         someBoolean: true,
         someChar: -66,
@@ -64,7 +66,7 @@ test("PropertiesObject sets every supported property at construct time", () => {
         someDouble: 1.25,
         someString: "ctor",
         someStrv: ["x", "y"],
-        someBoxedStruct: new GIMarshallingTests.BoxedStruct({ long: 6n, string: "boxed" }),
+        someBoxedStruct: boxed,
         someVariant: GLib.Variant.newString("hello"),
         someObject: owned,
         someFlags: GIMarshallingTests.Flags.VALUE2,
@@ -87,7 +89,7 @@ test("PropertiesObject sets every supported property at construct time", () => {
     expect(po.someString).toBe("ctor");
     expect(po.someStrv).toEqual(["x", "y"]);
     expect(po.someBoxedStruct?.long).toBe(6n);
-    expect(po.someBoxedStruct?.string).toBe("boxed");
+    expect(po.someBoxedStruct?.string).toBe("hello");
     expect(po.someVariant?.getString()[0]).toBe("hello");
     expect(po.someObject).toBe(owned);
     expect(po.someFlags).toBe(GIMarshallingTests.Flags.VALUE2);
@@ -159,11 +161,12 @@ test("string strv boxed and byte array properties round trip", () => {
     po.someStrv = [];
     expect(po.someStrv).toEqual([]);
     expect(GObject.getProperty(po, "someStrv")).toEqual([]);
-    const boxed = new GIMarshallingTests.BoxedStruct({ long: 9n, string: "inner" });
+    const boxed = GIMarshallingTests.BoxedStruct.returnv();
+    boxed.long = 9n;
     po.someBoxedStruct = boxed;
     const boxedBack = po.someBoxedStruct;
     expect(boxedBack.long).toBe(9n);
-    expect(boxedBack.string).toBe("inner");
+    expect(boxedBack.string).toBe("hello");
     expect(boxedBack).not.toBe(boxed);
     po.someByteArray = new Uint8Array([0, 128, 255]);
     expect(po.someByteArray).toEqual(new Uint8Array([0, 128, 255]));

@@ -229,16 +229,6 @@ test("gerror arguments reject values of the wrong type", () => {
     }).toThrow();
 });
 
-test("a string field written repeatedly on a gtkx-allocated struct still round-trips", () => {
-    const boxed = new GIMarshallingTests.BoxedStruct({ long: 1n, string: "first" });
-    boxed.string = "second";
-    expect(boxed.string).toBe("second");
-
-    const readBack = boxed.string;
-    boxed.string = readBack;
-    expect(boxed.string).toBe("second");
-});
-
 test("a callee that rejects its argument returns its fallback value", () => {
     expect(Regress.testIntValueArg(42n)).toBe(0);
 

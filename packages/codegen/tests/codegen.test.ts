@@ -3942,6 +3942,143 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("keeps the string fields of records, and arrays of records that hold them, read-only like GJS", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Gio-2.0", "GdkPixbuf-2.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const consumer = `import { PixbufFormat } from "@gtkx/gi/gdkpixbuf";
+            import { DBusInterfaceInfo, DBusNodeInfo } from "@gtkx/gi/gio";
+            import { EnumClass, EnumValue } from "@gtkx/gi/gobject";
+            const node = DBusNodeInfo.newForXml('<node name="/org/gtkx"><interface name="org.gtkx.Fields"/></node>');
+            const info = node.lookupInterface("org.gtkx.Fields");
+            if (info === null) throw new Error("The node lists no interface");
+            const assign = (format: PixbufFormat, klass: EnumClass, value: EnumValue) => {
+                // @ts-expect-error a string field is read-only
+                format.name = "renamed";
+                // @ts-expect-error a string field is read-only
+                node.path = "/org/gtkx/renamed";
+                // @ts-expect-error a constant string field is read-only
+                value.valueNick = "renamed";
+                // @ts-expect-error an array of records that hold strings is read-only
+                klass.values = klass.values;
+                klass.minimum = klass.minimum;
+            };
+            const setter = (prototype: object, name: string) => Object.getOwnPropertyDescriptor(prototype, name)?.set;
+            console.log(JSON.stringify({
+                names: [node.path, info.name],
+                assigned: [Reflect.set(node, "path", "/org/gtkx/renamed"), Reflect.set(info, "name", "org.gtkx.Renamed")],
+                kept: [node.path, info.name],
+                readOnly: [
+                    setter(PixbufFormat.prototype, "name"),
+                    setter(DBusInterfaceInfo.prototype, "name"),
+                    setter(EnumValue.prototype, "valueNick"),
+                    setter(EnumClass.prototype, "values"),
+                ].map((set) => set === undefined),
+                writable: typeof setter(EnumClass.prototype, "minimum"),
+                assign: typeof assign,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            names: ["/org/gtkx", "org.gtkx.Fields"],
+            assigned: [false, false],
+            kept: ["/org/gtkx", "org.gtkx.Fields"],
+            readOnly: [true, true, true, true],
+            writable: "function",
+            assign: "function",
+        });
+    });
+
+    it("leaves string fields, and arrays of records that hold them, out of record setters and constructor props", async () => {
+        using directory = createProject();
+        const field = (name: string, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+        const arrayField = (name: string, length: number, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><array length="${String(length)}" zero-terminated="0" c:type="${cType}*"><type name="${type}" c:type="${cType}"/></array></field>`;
+        writeFileSync(
+            join(directory.path, "Labels-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Labels" version="1.0" shared-library="liblabels.so.1" c:identifier-prefixes="Labels"
+                 c:symbol-prefixes="labels">
+                 <alias name="Text" c:type="LabelsText"><type name="utf8" c:type="gchar*"/></alias>
+                 <record name="Entry" c:type="LabelsEntry">
+                   ${field("name", "utf8", "gchar*")}
+                   ${field("value", "gint", "gint")}
+                 </record>
+                 <record name="Point" c:type="LabelsPoint">
+                   ${field("x", "gint", "gint")}
+                   ${field("y", "gint", "gint")}
+                 </record>
+                 <record name="Label" c:type="LabelsLabel" glib:type-name="LabelsLabel"
+                   glib:get-type="labels_label_get_type" c:symbol-prefix="label">
+                   ${field("count", "gint", "gint")}
+                   ${field("name", "utf8", "gchar*")}
+                   ${field("title", "utf8", "const gchar*")}
+                   ${field("path", "filename", "gchar*")}
+                   ${field("text", "Text", "LabelsText")}
+                   ${field("n_entries", "guint", "guint")}
+                   ${arrayField("entries", 5, "Entry", "LabelsEntry")}
+                   ${field("n_points", "guint", "guint")}
+                   ${arrayField("points", 7, "Point", "LabelsPoint")}
+                   <constructor name="new" c:identifier="labels_label_new">
+                     <return-value transfer-ownership="full"><type name="Label" c:type="LabelsLabel*"/></return-value>
+                   </constructor>
+                 </record>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Labels-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import { Label } from "@gtkx/gi/labels";
+                export const build = (label: Label): unknown[] => {
+                    label.count = 1;
+                    label.points = label.points;
+                    // @ts-expect-error a string field is read-only
+                    label.name = "name";
+                    // @ts-expect-error a constant string field is read-only
+                    label.title = "title";
+                    // @ts-expect-error a file name field is read-only
+                    label.path = "/path";
+                    // @ts-expect-error a field whose alias names a string is read-only
+                    label.text = "text";
+                    // @ts-expect-error an array of records that hold strings is read-only
+                    label.entries = label.entries;
+                    return [
+                        new Label({ count: 1 }),
+                        // @ts-expect-error a string field takes no value at construction
+                        new Label({ name: "name" }),
+                        // @ts-expect-error a constant string field takes no value at construction
+                        new Label({ title: "title" }),
+                        // @ts-expect-error a file name field takes no value at construction
+                        new Label({ path: "/path" }),
+                        // @ts-expect-error a field whose alias names a string takes no value at construction
+                        new Label({ text: "text" }),
+                        label.name,
+                        label.title,
+                        label.path,
+                        label.text,
+                        label.entries,
+                    ];
+                };`,
+            ),
+        ).toEqual([]);
+    });
+
     it("generates JSX bindings that accept documented props and reject incompatible consumers", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);

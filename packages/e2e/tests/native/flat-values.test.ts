@@ -28,10 +28,10 @@ test("terminated inline boxed records have independent storage", async () => {
     expect(values.map((value) => value.long)).toEqual([42n, 43n, 44n]);
     const first = values[0];
     if (first === undefined) throw new Error("Missing inline boxed record");
-    first.string = "owned member";
+    first.long = 45n;
     await drainGC();
-    expect(first.string).toBe("owned member");
-    expect(values.map((value) => value.long)).toEqual([42n, 43n, 44n]);
+    expect(first.long).toBe(45n);
+    expect(values.map((value) => value.long)).toEqual([45n, 43n, 44n]);
 });
 
 test("fixed pointer arrays retain boxed references independently", async () => {
