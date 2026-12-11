@@ -458,7 +458,8 @@ function installInterfaces(cls: AnyClass, interfaces: AnyClass[], inheritedOverr
  *
  * Without `cls`, resolves the runtime GType's wrapper, composes interface mixins, and reuses an
  * existing wrapper. An instance that already carries a handle is returned unchanged. With `cls`,
- * creates a bare instance, using its `registerWrapperClassResolver` to select a subclass if registered.
+ * creates a bare instance, using its `registerWrapperClassResolver` to select a subclass if registered,
+ * and runs its `initializeWrapper` method.
  *
  * @param handle Native handle to wrap.
  * @param cls Wrapper class, or omitted to resolve it from the runtime GType.
@@ -483,6 +484,7 @@ function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: Any
     const resolver = wrapperClassResolvers.get(cls);
     const instance: object = Object.create((resolver === undefined ? cls : resolver(handle)).prototype) as object;
     setHandle(instance, handle);
+    initialize(instance);
 
     return instance;
 }
@@ -828,13 +830,17 @@ function isCallScopedWrapper(instance: object): boolean {
     return callScopedWrappers.has(instance);
 }
 
+function initialize(instance: object): void {
+    (instance as { [initializeWrapper]?: () => void })[initializeWrapper]?.();
+}
+
 const isRetainedWrapper = (instance: object): boolean =>
     !wrapperCollection.isEnabled || !wrapperClasses.has(instance.constructor as AnyClass);
 
 function registerWrapper(handle: ExternalObject<Handle>, instance: object): void {
     setHandle(instance, handle);
     setWrapper(handle, instance, isRetainedWrapper(instance));
-    (instance as { [initializeWrapper]?: () => void })[initializeWrapper]?.();
+    initialize(instance);
 }
 
 /**

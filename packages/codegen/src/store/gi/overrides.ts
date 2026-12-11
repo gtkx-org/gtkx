@@ -20,6 +20,8 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "tab-bar", exports: "*", needsBootstrap: true },
         { module: "breakpoint-bin", exports: [], needsBootstrap: true },
     ],
+    gdk: [{ module: "texture", exports: [], needsBootstrap: true }],
+    gdkpixbuf: [{ module: "pixbuf", exports: [], needsBootstrap: true }],
     gio: [
         { module: "action-map", exports: ["type ActionEntryObj"], interfaces: { ActionMap: "extendActionMap" } },
         {
@@ -32,6 +34,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "settings", exports: ["Settings"], needsBootstrap: true },
     ],
     glib: [
+        { module: "bytes", exports: [], needsBootstrap: true },
         { module: "error", exports: ["Error", "type ErrorConstructor"], needsBootstrap: true },
         { module: "hmac", exports: [], needsBootstrap: true },
         { module: "regex", exports: [], needsBootstrap: true },
