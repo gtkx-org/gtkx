@@ -5,13 +5,23 @@ import {
     DeviceType,
     Format,
     ImageSurface,
+    PDF_OUTLINE_ROOT,
+    PdfMetadata,
+    PdfOutlineFlags,
+    PdfSurface,
+    PdfVersion,
+    PsLevel,
+    PsSurface,
     RecordingSurface,
     Status,
     Surface,
     SurfaceType,
+    SvgSurface,
+    SvgUnit,
+    SvgVersion,
 } from "@gtkx/cairo";
 import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle } from "@gtkx/runtime/internal";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -346,6 +356,178 @@ describe("ImageSurface pixel memory", () => {
         }
 
         expect(released.count).toBeGreaterThan(0);
+    });
+});
+
+describe("PdfSurface, PsSurface and SvgSurface", () => {
+    const VECTOR_SURFACES = [
+        ["PdfSurface", PdfSurface, SurfaceType.PDF, "drawing.pdf", /^%PDF-1\.7\n/],
+        ["PsSurface", PsSurface, SurfaceType.PS, "drawing.ps", /^%!PS-Adobe-3\.0\n/],
+        ["SvgSurface", SvgSurface, SurfaceType.SVG, "drawing.svg", /^<\?xml [^>]*>\s*<svg /],
+    ] as const;
+
+    const drawing = (cr: Context): void => {
+        cr.setSourceRgb(0.9, 0.3, 0.2);
+        cr.rectangle(20, 20, 160, 60);
+        cr.fill();
+    };
+
+    const readText = (path: string): string => readFileSync(path, "latin1");
+
+    it.each(VECTOR_SURFACES)("%s writes what one drawing routine draws to a file", (_name, cls, type, file, header) => {
+        const path = join(outputDir, file);
+        const surface = new cls(path, 200, 100);
+        const cr = Context.create(surface);
+        drawing(cr);
+        expect(cr.getTarget()).toBeInstanceOf(cls);
+        surface.finish();
+        expect(surface.getType()).toBe(type);
+        expect(readText(path)).toMatch(header);
+    });
+
+    it.each(VECTOR_SURFACES)("%s creates the same surface through its static", (_name, cls, type, file) => {
+        const surface = cls.create(join(outputDir, `static-${file}`), 10, 10);
+        expect(surface).toBeInstanceOf(cls);
+        expect(surface.getType()).toBe(type);
+    });
+
+    it.each(VECTOR_SURFACES)("%s throws when its file cannot be created", (_name, cls, _type, file) => {
+        expect(() => new cls(join(outputDir, "missing", file), 10, 10)).toThrow();
+    });
+
+    it.each(VECTOR_SURFACES)("%s throws from finish when its file cannot be written", (_name, cls) => {
+        const surface = new cls("/dev/full", 10, 10);
+        drawing(Context.create(surface));
+        expect(() => {
+            surface.finish();
+        }).toThrow();
+        expect(surface.status()).toBe(Status.WRITE_ERROR);
+    });
+
+    it("writes a PDF page per page drawn, each at the size set before drawing on it", () => {
+        const path = join(outputDir, "pages.pdf");
+        const surface = new PdfSurface(path, 200, 100);
+        surface.restrictToVersion(PdfVersion.VERSION_1_4);
+        const cr = Context.create(surface);
+        drawing(cr);
+        cr.showPage();
+        surface.setSize(300, 150);
+        drawing(cr);
+        cr.copyPage();
+        drawing(cr);
+        surface.finish();
+        const text = readText(path);
+        expect(text).toMatch(/^%PDF-1\.4\n/);
+        expect(text.match(/\/Type \/Page\b/g)).toHaveLength(3);
+        expect(text.match(/\/MediaBox \[[^\]]*\]/g)).toEqual([
+            "/MediaBox [ 0 0 200 100 ]",
+            "/MediaBox [ 0 0 300 150 ]",
+            "/MediaBox [ 0 0 300 150 ]",
+        ]);
+    });
+
+    it("writes PDF metadata, page labels, thumbnails and outline entries", () => {
+        const path = join(outputDir, "metadata.pdf");
+        const surface = new PdfSurface(path, 200, 100);
+        surface.restrictToVersion(PdfVersion.VERSION_1_4);
+        surface.setMetadata(PdfMetadata.TITLE, "Quarterly report");
+        surface.setMetadata(PdfMetadata.CREATE_DATE, "2026-12-11T09:30:00Z");
+        surface.setCustomMetadata("Project", "GTKX");
+        surface.setPageLabel("cover");
+        surface.setThumbnailSize(32, 16);
+        const cr = Context.create(surface);
+        drawing(cr);
+        cr.showPage();
+        const summary = surface.addOutline(PDF_OUTLINE_ROOT, "Summary", "page=2", PdfOutlineFlags.BOLD);
+        surface.addOutline(summary, "Details", "page=2", PdfOutlineFlags.OPEN | PdfOutlineFlags.ITALIC);
+        drawing(cr);
+        surface.finish();
+        const text = readText(path);
+        expect(summary).toBeGreaterThan(PDF_OUTLINE_ROOT);
+
+        for (const entry of [
+            "/Title (Quarterly report)",
+            "/CreationDate (20261211093000Z)",
+            "/Project (GTKX)",
+            "/P (cover)",
+            "/Thumb",
+            "/Title (Summary)",
+            "/Title (Details)",
+        ]) {
+            expect(text).toContain(entry);
+        }
+    });
+
+    it("writes PostScript pages at the language level and page sizes asked for", () => {
+        const path = join(outputDir, "pages.ps");
+        const surface = new PsSurface(path, 200, 100);
+        surface.restrictToLevel(PsLevel.LEVEL_2);
+        surface.dscComment("%%Title: Report");
+        surface.dscBeginSetup();
+        surface.dscComment("%%IncludeFeature: *Duplex DuplexNoTumble");
+        surface.dscBeginPageSetup();
+        surface.dscComment("%%IncludeFeature: *PageSize A4");
+        const cr = Context.create(surface);
+        drawing(cr);
+        cr.showPage();
+        surface.setSize(300, 150);
+        drawing(cr);
+        surface.finish();
+        const text = readText(path);
+        expect(text).toMatch(/^%%LanguageLevel: 2$/m);
+        expect(text).toMatch(/^%%Title: Report$/m);
+        expect(text).toMatch(/^%%BeginSetup\n%%IncludeFeature: \*Duplex DuplexNoTumble\n%%EndSetup$/m);
+        expect(text).toMatch(/^%%BeginPageSetup\n%%IncludeFeature: \*PageSize A4$/m);
+        expect(text.match(/^%%Page: /gm)).toHaveLength(2);
+        expect(text.match(/^%%PageMedia: .*$/gm)).toEqual(["%%PageMedia: 71x35mm", "%%PageMedia: 106x53mm"]);
+    });
+
+    it("writes Encapsulated PostScript once EPS is set", () => {
+        const path = join(outputDir, "figure.eps");
+        const surface = new PsSurface(path, 200, 100);
+        expect(surface.getEps()).toBe(false);
+        surface.setEps(true);
+        expect(surface.getEps()).toBe(true);
+        drawing(Context.create(surface));
+        surface.finish();
+        expect(readText(path)).toMatch(/^%!PS-Adobe-3\.0 EPSF-3\.0\n/);
+    });
+
+    it("writes an SVG document whose size is in the unit asked for", () => {
+        const path = join(outputDir, "unit.svg");
+        const surface = new SvgSurface(path, 200, 100);
+        expect(surface.getDocumentUnit()).toBe(SvgUnit.USER);
+        surface.restrictToVersion(SvgVersion.VERSION_1_1);
+        surface.setDocumentUnit(SvgUnit.MM);
+        expect(surface.getDocumentUnit()).toBe(SvgUnit.MM);
+        drawing(Context.create(surface));
+        surface.finish();
+        expect(readText(path)).toMatch(/<svg [^>]*width="200mm" height="100mm"/);
+    });
+
+    it("lists and names the versions and levels each backend can restrict its output to", () => {
+        expect(PdfSurface.getVersions()).toEqual([
+            PdfVersion.VERSION_1_4,
+            PdfVersion.VERSION_1_5,
+            PdfVersion.VERSION_1_6,
+            PdfVersion.VERSION_1_7,
+        ]);
+        expect(PdfSurface.getVersions().map((version) => PdfSurface.versionToString(version))).toEqual([
+            "PDF 1.4",
+            "PDF 1.5",
+            "PDF 1.6",
+            "PDF 1.7",
+        ]);
+        expect(PsSurface.getLevels()).toEqual([PsLevel.LEVEL_2, PsLevel.LEVEL_3]);
+        expect(PsSurface.getLevels().map((level) => PsSurface.levelToString(level))).toEqual([
+            "PS Level 2",
+            "PS Level 3",
+        ]);
+        expect(SvgSurface.getVersions()).toEqual([SvgVersion.VERSION_1_1, SvgVersion.VERSION_1_2]);
+        expect(SvgSurface.getVersions().map((version) => SvgSurface.versionToString(version))).toEqual([
+            "SVG 1.1",
+            "SVG 1.2",
+        ]);
     });
 });
 

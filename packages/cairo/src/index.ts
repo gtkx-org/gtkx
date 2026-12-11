@@ -9,6 +9,14 @@ export { LinearPattern, MeshPattern, Pattern, RadialPattern } from "./pattern.js
 export { Region } from "./region.js";
 export { ScaledFont } from "./scaled-font.js";
 export * from "./structs.js";
-export { ImageSurface, RecordingSurface, Surface } from "./surface.js";
+export {
+    ImageSurface,
+    PDF_OUTLINE_ROOT,
+    PdfSurface,
+    PsSurface,
+    RecordingSurface,
+    Surface,
+    SvgSurface,
+} from "./surface.js";
 export type * from "./types.js";
 export { statusToString, version, versionString } from "./version.js";

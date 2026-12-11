@@ -15,7 +15,18 @@ import {
 } from "@gtkx/runtime/internal";
 import type { DeviceOffset, DeviceScale, FallbackResolution, InkExtents, RectangleData } from "./types.js";
 import { Device } from "./device.js";
-import { type Content, type Format, type Status, SurfaceType } from "./enums.js";
+import {
+    type Content,
+    type Format,
+    type PdfMetadata,
+    type PdfOutlineFlags,
+    type PdfVersion,
+    type PsLevel,
+    type Status,
+    SurfaceType,
+    type SvgUnit,
+    type SvgVersion,
+} from "./enums.js";
 import { FontOptions } from "./font-options.js";
 import {
     bindCairo,
@@ -112,6 +123,58 @@ const cairoRecordingSurfaceGetExtents = bindCairo(
     t.boolean,
 );
 
+const FILE_ARGS = [t.string("borrowed"), t.float64, t.float64];
+const ENUM_ARGS = [SURFACE_T, t.int32];
+const TEXT_ARGS = [SURFACE_T, t.string("borrowed")];
+const ENUM_LIST_OUT_ARGS = [t.ref(t.sizedArray(t.int32, 1, "borrowed")), t.ref(t.int32)];
+const cairoPdfSurfaceCreate = bindCairo("cairo_pdf_surface_create", FILE_ARGS, SURFACE_FULL_T);
+const cairoPdfGetVersions = bindCairo("cairo_pdf_get_versions", ENUM_LIST_OUT_ARGS, t.void);
+const cairoPdfVersionToString = bindCairo("cairo_pdf_version_to_string", [t.int32], t.string("borrowed"));
+const cairoPdfSurfaceRestrictToVersion = bindCairo("cairo_pdf_surface_restrict_to_version", ENUM_ARGS, t.void);
+const cairoPdfSurfaceSetSize = bindCairo("cairo_pdf_surface_set_size", DEVICE_PAIR_ARGS, t.void);
+const cairoPdfSurfaceSetPageLabel = bindCairo("cairo_pdf_surface_set_page_label", TEXT_ARGS, t.void);
+
+const cairoPdfSurfaceSetThumbnailSize = bindCairo(
+    "cairo_pdf_surface_set_thumbnail_size",
+    [SURFACE_T, t.int32, t.int32],
+    t.void,
+);
+
+const cairoPdfSurfaceAddOutline = bindCairo(
+    "cairo_pdf_surface_add_outline",
+    [SURFACE_T, t.int32, t.string("borrowed"), t.string("borrowed"), t.int32],
+    t.int32,
+);
+
+const cairoPdfSurfaceSetMetadata = bindCairo(
+    "cairo_pdf_surface_set_metadata",
+    [SURFACE_T, t.int32, t.string("borrowed")],
+    t.void,
+);
+
+const cairoPdfSurfaceSetCustomMetadata = bindCairo(
+    "cairo_pdf_surface_set_custom_metadata",
+    [SURFACE_T, t.string("borrowed"), t.string("borrowed")],
+    t.void,
+);
+
+const cairoPsSurfaceCreate = bindCairo("cairo_ps_surface_create", FILE_ARGS, SURFACE_FULL_T);
+const cairoPsGetLevels = bindCairo("cairo_ps_get_levels", ENUM_LIST_OUT_ARGS, t.void);
+const cairoPsLevelToString = bindCairo("cairo_ps_level_to_string", [t.int32], t.string("borrowed"));
+const cairoPsSurfaceRestrictToLevel = bindCairo("cairo_ps_surface_restrict_to_level", ENUM_ARGS, t.void);
+const cairoPsSurfaceSetEps = bindCairo("cairo_ps_surface_set_eps", [SURFACE_T, t.boolean], t.void);
+const cairoPsSurfaceGetEps = bindCairo("cairo_ps_surface_get_eps", [SURFACE_T], t.boolean);
+const cairoPsSurfaceSetSize = bindCairo("cairo_ps_surface_set_size", DEVICE_PAIR_ARGS, t.void);
+const cairoPsSurfaceDscComment = bindCairo("cairo_ps_surface_dsc_comment", TEXT_ARGS, t.void);
+const cairoPsSurfaceDscBeginSetup = bindCairo("cairo_ps_surface_dsc_begin_setup", [SURFACE_T], t.void);
+const cairoPsSurfaceDscBeginPageSetup = bindCairo("cairo_ps_surface_dsc_begin_page_setup", [SURFACE_T], t.void);
+const cairoSvgSurfaceCreate = bindCairo("cairo_svg_surface_create", FILE_ARGS, SURFACE_FULL_T);
+const cairoSvgGetVersions = bindCairo("cairo_svg_get_versions", ENUM_LIST_OUT_ARGS, t.void);
+const cairoSvgVersionToString = bindCairo("cairo_svg_version_to_string", [t.int32], t.string("borrowed"));
+const cairoSvgSurfaceRestrictToVersion = bindCairo("cairo_svg_surface_restrict_to_version", ENUM_ARGS, t.void);
+const cairoSvgSurfaceSetDocumentUnit = bindCairo("cairo_svg_surface_set_document_unit", ENUM_ARGS, t.void);
+const cairoSvgSurfaceGetDocumentUnit = bindCairo("cairo_svg_surface_get_document_unit", [SURFACE_T], t.int32);
+
 const wrapSurface = (handle: unknown): Surface => wrapHandle(handle as ExternalObject<Handle>, Surface);
 
 const ownSurface = (handle: ExternalObject<Handle>): ExternalObject<Handle> => {
@@ -156,24 +219,40 @@ const createRecordingSurface = (content: Content, extents?: RectangleData): Exte
     return cairoRecordingSurfaceCreate(content, rectangle) as ExternalObject<Handle>;
 };
 
+const readEnumList = (boundFn: BoundFunction): unknown => {
+    const values = { value: null };
+    boundFn(values, { value: 0 });
+
+    return values.value;
+};
+
 const surfaceClassFor: WrapperClassResolver = (handle) => {
-    const type = cairoSurfaceGetType(handle) as SurfaceType;
-
-    if (type === SurfaceType.IMAGE) {
-        return ImageSurface;
+    switch (cairoSurfaceGetType(handle) as SurfaceType) {
+        case SurfaceType.IMAGE: {
+            return ImageSurface;
+        }
+        case SurfaceType.RECORDING: {
+            return RecordingSurface;
+        }
+        case SurfaceType.PDF: {
+            return PdfSurface;
+        }
+        case SurfaceType.PS: {
+            return PsSurface;
+        }
+        case SurfaceType.SVG: {
+            return SvgSurface;
+        }
+        default: {
+            return Surface;
+        }
     }
-
-    if (type === SurfaceType.RECORDING) {
-        return RecordingSurface;
-    }
-
-    return Surface;
 };
 
 /**
  * A cairo surface (`cairo_surface_t`): the target a context draws onto. Surfaces come from the `create*`
- * statics, from `ImageSurface` and `RecordingSurface`, or from GTK, and wrap as the concrete class their
- * backend reports (`instanceof ImageSurface` for an image surface).
+ * statics, from the constructors of the subclasses, or from GTK, and wrap as the concrete class their backend
+ * reports (`instanceof ImageSurface` for an image surface, `instanceof PdfSurface` for a PDF surface).
  */
 abstract class Surface {
     static {
@@ -220,9 +299,16 @@ abstract class Surface {
         return cairoSurfaceStatus(getHandle(this)) as Status;
     }
 
-    /** Finishes the surface and drops its backend resources; further drawing reports an error. */
+    /**
+     * Finishes the surface and drops its backend resources; further drawing reports an error. A PDF, PostScript
+     * or SVG surface writes the rest of its file now.
+     *
+     * @throws {Error} When the surface is in an error state afterwards, such as when its file could not be written.
+     */
     finish(): void {
-        cairoSurfaceFinish(getHandle(this));
+        const handle = getHandle(this);
+        cairoSurfaceFinish(handle);
+        checkSurface(handle);
     }
 
     /** Performs any pending drawing so the backend storage is up to date. */
@@ -443,4 +529,199 @@ class RecordingSurface extends Surface {
     }
 }
 
-export { ImageSurface, RecordingSurface, Surface };
+/** The `parentId` that makes an entry passed to `PdfSurface.addOutline` a top-level entry. */
+const PDF_OUTLINE_ROOT = 0;
+
+/**
+ * A surface that writes the pages drawn on it to a PDF file. Draw a page through a context, call `showPage()` to
+ * start the next one, and call `finish()` to complete the file.
+ */
+class PdfSurface extends Surface {
+    /** Creates a PDF surface, the same as `new PdfSurface(...)`. */
+    static create(filename: string, widthInPoints: number, heightInPoints: number): PdfSurface {
+        return new PdfSurface(filename, widthInPoints, heightInPoints);
+    }
+
+    /** Returns the PDF versions that `restrictToVersion` accepts. */
+    static getVersions(): PdfVersion[] {
+        return readEnumList(cairoPdfGetVersions) as PdfVersion[];
+    }
+
+    /** Returns the name of a PDF version, such as `"PDF 1.4"`. */
+    static versionToString(version: PdfVersion): string {
+        return cairoPdfVersionToString(version) as string;
+    }
+
+    /**
+     * Creates a PDF surface writing to `filename`, with pages of the given size in points (1/72 inch).
+     *
+     * @throws {Error} When the file cannot be opened for writing.
+     */
+    constructor(filename: string, widthInPoints: number, heightInPoints: number) {
+        super();
+        const handle = cairoPdfSurfaceCreate(filename, widthInPoints, heightInPoints) as ExternalObject<Handle>;
+        setHandle(this, checkSurface(handle));
+    }
+
+    /** Restricts the file to the given PDF version. Call it before drawing the first page. */
+    restrictToVersion(version: PdfVersion): void {
+        cairoPdfSurfaceRestrictToVersion(getHandle(this), version);
+    }
+
+    /** Changes the size of the current page and the pages after it, in points. Call it before drawing on the page. */
+    setSize(widthInPoints: number, heightInPoints: number): void {
+        cairoPdfSurfaceSetSize(getHandle(this), widthInPoints, heightInPoints);
+    }
+
+    /**
+     * Adds an entry to the document's outline, the bookmarks a viewer lists, and returns the entry's id.
+     * `parentId` is `PDF_OUTLINE_ROOT` or the id of another entry, and `linkAttributes` names the target as the
+     * attributes of a `Link` tag do, such as `"page=2"` or `"dest='summary'"`.
+     */
+    addOutline(parentId: number, text: string, linkAttributes: string, flags: PdfOutlineFlags): number {
+        return cairoPdfSurfaceAddOutline(getHandle(this), parentId, text, linkAttributes, flags) as number;
+    }
+
+    /** Sets an entry of the document's metadata. */
+    setMetadata(metadata: PdfMetadata, value: string): void {
+        cairoPdfSurfaceSetMetadata(getHandle(this), metadata, value);
+    }
+
+    /** Sets a metadata entry under a name of your own, other than the names `PdfMetadata` and PDF reserve. */
+    setCustomMetadata(name: string, value: string): void {
+        cairoPdfSurfaceSetCustomMetadata(getHandle(this), name, value);
+    }
+
+    /** Sets the label a viewer shows for the current page in place of its number. */
+    setPageLabel(label: string): void {
+        cairoPdfSurfaceSetPageLabel(getHandle(this), label);
+    }
+
+    /** Embeds thumbnails of the given size for the current page and the pages after it; a size of 0 embeds none. */
+    setThumbnailSize(width: number, height: number): void {
+        cairoPdfSurfaceSetThumbnailSize(getHandle(this), width, height);
+    }
+}
+
+/**
+ * A surface that writes the pages drawn on it to a PostScript file, or to an Encapsulated PostScript file after
+ * `setEps(true)`. Call `showPage()` to start the next page and `finish()` to complete the file.
+ */
+class PsSurface extends Surface {
+    /** Creates a PostScript surface, the same as `new PsSurface(...)`. */
+    static create(filename: string, widthInPoints: number, heightInPoints: number): PsSurface {
+        return new PsSurface(filename, widthInPoints, heightInPoints);
+    }
+
+    /** Returns the PostScript language levels that `restrictToLevel` accepts. */
+    static getLevels(): PsLevel[] {
+        return readEnumList(cairoPsGetLevels) as PsLevel[];
+    }
+
+    /** Returns the name of a PostScript language level, such as `"PS Level 2"`. */
+    static levelToString(level: PsLevel): string {
+        return cairoPsLevelToString(level) as string;
+    }
+
+    /**
+     * Creates a PostScript surface writing to `filename`, with pages of the given size in points (1/72 inch).
+     *
+     * @throws {Error} When the file cannot be opened for writing.
+     */
+    constructor(filename: string, widthInPoints: number, heightInPoints: number) {
+        super();
+        const handle = cairoPsSurfaceCreate(filename, widthInPoints, heightInPoints) as ExternalObject<Handle>;
+        setHandle(this, checkSurface(handle));
+    }
+
+    /** Restricts the file to the given PostScript language level. Call it before drawing the first page. */
+    restrictToLevel(level: PsLevel): void {
+        cairoPsSurfaceRestrictToLevel(getHandle(this), level);
+    }
+
+    /**
+     * Sets whether the file is Encapsulated PostScript, a single page for embedding in other documents. Call it
+     * before drawing the first page.
+     */
+    setEps(eps: boolean): void {
+        cairoPsSurfaceSetEps(getHandle(this), eps);
+    }
+
+    /** Returns whether the file is Encapsulated PostScript. */
+    getEps(): boolean {
+        return cairoPsSurfaceGetEps(getHandle(this)) as boolean;
+    }
+
+    /** Changes the size of the current page and the pages after it, in points. Call it before drawing on the page. */
+    setSize(widthInPoints: number, heightInPoints: number): void {
+        cairoPsSurfaceSetSize(getHandle(this), widthInPoints, heightInPoints);
+    }
+
+    /**
+     * Writes a Document Structuring Conventions comment, such as `"%%Title: Report"`, into the file's header,
+     * into its setup section after `dscBeginSetup()`, or into the current page's setup after
+     * `dscBeginPageSetup()`. The comment must start with `%` and hold at most 255 characters.
+     */
+    dscComment(comment: string): void {
+        cairoPsSurfaceDscComment(getHandle(this), comment);
+    }
+
+    /** Sends the `dscComment()` calls that follow to the setup section. Call it before drawing the first page. */
+    dscBeginSetup(): void {
+        cairoPsSurfaceDscBeginSetup(getHandle(this));
+    }
+
+    /** Sends the `dscComment()` calls that follow to the current page's setup. Call it before drawing on the page. */
+    dscBeginPageSetup(): void {
+        cairoPsSurfaceDscBeginPageSetup(getHandle(this));
+    }
+}
+
+/** A surface that writes what is drawn on it to an SVG file. Call `finish()` to complete the file. */
+class SvgSurface extends Surface {
+    /** Creates an SVG surface, the same as `new SvgSurface(...)`. */
+    static create(filename: string, widthInPoints: number, heightInPoints: number): SvgSurface {
+        return new SvgSurface(filename, widthInPoints, heightInPoints);
+    }
+
+    /** Returns the SVG versions that `restrictToVersion` accepts. */
+    static getVersions(): SvgVersion[] {
+        return readEnumList(cairoSvgGetVersions) as SvgVersion[];
+    }
+
+    /** Returns the name of an SVG version, such as `"SVG 1.1"`. */
+    static versionToString(version: SvgVersion): string {
+        return cairoSvgVersionToString(version) as string;
+    }
+
+    /**
+     * Creates an SVG surface writing to `filename`, with a document of the given size in points (1/72 inch).
+     *
+     * @throws {Error} When the file cannot be opened for writing.
+     */
+    constructor(filename: string, widthInPoints: number, heightInPoints: number) {
+        super();
+        const handle = cairoSvgSurfaceCreate(filename, widthInPoints, heightInPoints) as ExternalObject<Handle>;
+        setHandle(this, checkSurface(handle));
+    }
+
+    /** Restricts the file to the given SVG version. Call it before drawing. */
+    restrictToVersion(version: SvgVersion): void {
+        cairoSvgSurfaceRestrictToVersion(getHandle(this), version);
+    }
+
+    /**
+     * Sets the unit the document's width and height are written in; their numbers stay the size the surface was
+     * created with. Call it before drawing.
+     */
+    setDocumentUnit(unit: SvgUnit): void {
+        cairoSvgSurfaceSetDocumentUnit(getHandle(this), unit);
+    }
+
+    /** Returns the unit the document's width and height are written in. */
+    getDocumentUnit(): SvgUnit {
+        return cairoSvgSurfaceGetDocumentUnit(getHandle(this)) as SvgUnit;
+    }
+}
+
+export { ImageSurface, PDF_OUTLINE_ROOT, PdfSurface, PsSurface, RecordingSurface, Surface, SvgSurface };
