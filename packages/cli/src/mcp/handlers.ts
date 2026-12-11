@@ -142,9 +142,9 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     "widget.scroll": targeted(
         ServerRequestParamsSchemas["widget.scroll"],
         async (ctx, { testing, widget }, { x, y }) => {
-            await interact(ctx, testing, () => testing.userEvent.scroll(widget, { x, y }));
+            const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.scroll(widget, { x, y }));
 
-            return { success: true };
+            return { success: true, isHandled };
         },
     ),
     "widget.zoom": targeted(ServerRequestParamsSchemas["widget.zoom"], async (ctx, { testing, widget }, { scale }) => {

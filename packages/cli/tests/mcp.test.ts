@@ -696,15 +696,17 @@ describe("gtkx mcp", () => {
         });
     });
 
-    it("drags across a canvas, zooms it and scrolls a list with MCP", async () => {
+    it("drags across a canvas, zooms it, turns its wheel with Control and scrolls a list with MCP", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
             project,
             readyPath,
-            `import * as Gtk from "@gtkx/gi/gtk";
+            `import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gtk from "@gtkx/gi/gtk";
             import {
-                GtkAdjustment, GtkBox, GtkDrawingArea, GtkGestureDrag, GtkGestureZoom, GtkLabel, GtkScrolledWindow,
+                GtkAdjustment, GtkBox, GtkDrawingArea, GtkEventControllerScroll, GtkGestureDrag, GtkGestureZoom,
+                GtkLabel, GtkScrolledWindow,
             } from "@gtkx/jsx/gtk";
             import { useState } from "react";
             export const Content = () => {
@@ -726,6 +728,14 @@ describe("gtkx mcp", () => {
                                         onDragEnd={(x, y) => setSeen(\`dragged from \${start} by \${x},\${y}\`)}
                                     />
                                     <GtkGestureZoom onScaleChanged={(scale) => setSeen(\`scale \${scale}\`)} />
+                                    <GtkEventControllerScroll
+                                        flags={Gtk.EventControllerScrollFlags.VERTICAL}
+                                        onScroll={(_dx, dy, self) => {
+                                            const isZoom = (self.getCurrentEventState() & Gdk.ModifierType.CONTROL_MASK) !== 0;
+                                            setSeen(\`wheel \${dy}\${isZoom ? " zooms" : ""}\`);
+                                            return isZoom;
+                                        }}
+                                    />
                                 </>
                             }
                         />
@@ -760,6 +770,22 @@ describe("gtkx mcp", () => {
                     text: "Scrolled",
                 });
                 expect(await queryWidgets(client, { by: "text", value: "Scrolled 120" })).toHaveLength(1);
+                await callTool(client, "gtkx_press_keys", { widgetId: canvas?.id, keys: "{Control>}" });
+                expect(await callTool(client, "gtkx_scroll", { widgetId: canvas?.id, y: -1 })).toEqual({
+                    isError: false,
+                    text: "Scrolled",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "wheel -1 zooms" })).toHaveLength(1);
+                await callTool(client, "gtkx_press_keys", { widgetId: canvas?.id, keys: "{/Control}" });
+                expect((await callTool(client, "gtkx_scroll", { widgetId: canvas?.id, y: 1 })).text).not.toBe(
+                    "Scrolled",
+                );
+                expect(await queryWidgets(client, { by: "text", value: "wheel 1" })).toHaveLength(1);
+                const [list] = await queryWidgets(client, { by: "name", value: "list" });
+                await callTool(client, "gtkx_scroll", { widgetId: list?.id, y: -120 });
+                expect((await callTool(client, "gtkx_scroll", { widgetId: list?.id, y: -1 })).text).not.toBe(
+                    "Scrolled",
+                );
             });
         });
     });
