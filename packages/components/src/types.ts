@@ -256,7 +256,7 @@ type StickToEndProps = {
      * starts at its end, stops following once the user scrolls away from it, and follows again when the user scrolls
      * back to it. The view must sit in a `GtkScrolledWindow`.
      */
-    stickToEnd?: boolean | undefined;
+    shouldStickToEnd?: boolean | undefined;
 };
 
 /** The flat-collection hint shared by {@link ListView} and {@link ColumnView}. */

@@ -37,7 +37,7 @@ IDs also give rows their identity. When items are inserted, removed or reordered
 
 To group rows under headers, pass `sections` in place of `items`: each `ListSection` carries its own `data` array of items, and `renderHeader` draws the header above each group.
 
-A chat or a log passes [`stickToEnd`](/reference/@gtkx/components/type-aliases/StickToEndProps#sticktoend) to stay at its newest row while rows arrive, until the user scrolls away; `GridView` and `ColumnView` take it too, and [`useStickToEnd`](/reference/@gtkx/components/functions/useStickToEnd) does the same for a `GtkListView` rendered directly.
+A chat or a log passes [`shouldStickToEnd`](/reference/@gtkx/components/type-aliases/StickToEndProps#shouldsticktoend) to stay at its newest row while rows arrive, until the user scrolls away; `GridView` and `ColumnView` take it too, and [`useStickToEnd`](/reference/@gtkx/components/functions/useStickToEnd) does the same for a `GtkListView` rendered directly.
 
 ### GridView
 

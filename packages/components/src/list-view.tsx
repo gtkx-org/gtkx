@@ -25,7 +25,7 @@ const LIST_VIEW_PROPS = [
     "onExpandedChange",
     "expanderDescriptions",
     "shouldRecycle",
-    "stickToEnd",
+    "shouldStickToEnd",
     "estimatedItemHeight",
     "estimatedItemWidth",
     "ref",
@@ -64,7 +64,7 @@ function ListViewImpl(props: ListViewProps): ReactNode {
         rowProps,
     });
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width, height });
-    useStickToEnd(props.stickToEnd === true ? view : null);
+    useStickToEnd(props.shouldStickToEnd === true ? view : null);
 
     return (
         <>
