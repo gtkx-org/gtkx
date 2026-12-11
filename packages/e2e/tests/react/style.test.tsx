@@ -4,7 +4,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkFrame, GtkLabel } from "@gtkx/jsx/gtk";
 import { render, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type LabelStyle = ComponentProps<typeof GtkLabel>["style"];
 
@@ -158,6 +158,38 @@ describe("style prop", () => {
             </GtkBox>,
         );
         expect(getMinWidth(ref.current)).toBeGreaterThanOrEqual(211);
+    });
+});
+
+describe("style prop reloads", () => {
+    it("parses the rules of a changed style without those of every other styled widget", async () => {
+        const first = createRef<Gtk.Label>();
+        const LAST_WIDTH = 377;
+        const CHANGED_WIDTH = 455;
+        const Labels = ({ firstWidth }: { firstWidth: number }): ReactNode => (
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel ref={first} style={{ minWidth: firstWidth }}>
+                    first
+                </GtkLabel>
+                {Array.from({ length: 300 }, (_, index) => (
+                    <GtkLabel key={index} style={{ minWidth: index === 299 ? LAST_WIDTH : index + 2 }}>
+                        {String(index)}
+                    </GtkLabel>
+                ))}
+            </GtkBox>
+        );
+
+        const { rerender } = await render(<Labels firstWidth={1} />);
+        const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+        onTestFinished(() => {
+            load.mockRestore();
+        });
+        await rerender(<Labels firstWidth={CHANGED_WIDTH} />);
+        const parsed = load.mock.calls.map(([css]) => css).join("\n");
+
+        expect(getMinWidth(first.current)).toBeGreaterThanOrEqual(CHANGED_WIDTH);
+        expect(parsed).toContain(String(CHANGED_WIDTH));
+        expect(parsed).not.toContain(String(LAST_WIDTH));
     });
 });
 
