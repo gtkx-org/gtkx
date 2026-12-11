@@ -152,12 +152,19 @@ const renderObjectPropType = (
     return `${tsType} | ReactElement`;
 };
 
+/** Whether the setter GIR names for `property` refuses `NULL`, as `gtk_stack_set_visible_child` does. */
+const isSetterNonNullable = (declaring: GirClass, property: GirProperty): boolean =>
+    declaring.methods.find((method) => method.name === property.setter)?.parameters[0]?.nullable === false;
+
 /**
  * The types an optional prop takes beside its property's: `undefined` leaves the prop out, and `null` is written to the
- * property, which a number, boolean or enumeration property refuses.
+ * property, which a number, boolean or enumeration property refuses, as does an object property whose setter refuses
+ * `NULL`.
  */
-const optionalValueTypes = (library: Library, property: GirProperty): string =>
-    isScalarRef(library, property.type) ? " | undefined" : " | null | undefined";
+const optionalValueTypes = (library: Library, declaring: GirClass, property: GirProperty): string =>
+    isScalarRef(library, property.type) || (isObjectProp(library, property) && isSetterNonNullable(declaring, property))
+        ? " | undefined"
+        : " | null | undefined";
 
 const appendPropertyLines = (
     state: PropCollectorState,
@@ -176,7 +183,7 @@ const appendPropertyLines = (
     const doc = renderJsDoc(property.doc, undefined, spec);
     const isRequired = state.requiredProps.has(property.name);
     const name = `${jsName}${isRequired ? "" : "?"}`;
-    const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);
+    const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, declaring, property);
 
     if (isObjectProp(state.owner.library, property)) {
         const objectType = renderObjectPropType(state, property, jsName, writeType);
