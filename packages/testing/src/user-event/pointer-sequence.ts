@@ -238,14 +238,16 @@ const findNativeGesture = (sequence: PointerSequence, gesture: Gtk.GestureSingle
     sequence.stops.flatMap((stop) => stop.gestures).find((native) => native.gesture === gesture) ?? null;
 
 /**
- * The gestures a pointer drives on a widget, in the order GTK runs them: the ones an app added, and GTK's own that a
- * native stop on the path models.
+ * Whether a pointer drives a controller of a widget as a gesture: one an app added, or one of GTK's own that a native
+ * stop on the path models.
  */
-const drivenGesturesFor = (sequence: PointerSequence, widget: Gtk.Widget): PointerGesture[] =>
-    queryAllControllers(widget, Gtk.GestureSingle).filter(
-        (gesture): gesture is PointerGesture =>
-            isAppPointerGesture(gesture, widget, sequence.target) || findNativeGesture(sequence, gesture) !== null,
-    );
+const isDrivenGesture = (
+    sequence: PointerSequence,
+    controller: Gtk.EventController,
+    widget: Gtk.Widget,
+): controller is PointerGesture =>
+    controller instanceof Gtk.GestureSingle &&
+    (isAppPointerGesture(controller, widget, sequence.target) || findNativeGesture(sequence, controller) !== null);
 
 const trackedOn = (sequence: PointerSequence, widget: Gtk.Widget): TrackedGesture[] =>
     queryAllControllers(widget, Gtk.GestureSingle).flatMap((gesture) => sequence.tracked.get(gesture) ?? []);
@@ -634,7 +636,11 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
     return sequence.stops.some((stop) => stop.claimsAt === widget);
 };
 
-/** Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. */
+/**
+ * Delivers an event along GTK's propagation path for the target: capture, target, then bubble phase. The press grabs
+ * the pointer for the target, so each motion goes along that path wherever the pointer is, and reaches the motion
+ * controllers there as well as the gestures, in the order GTK runs each widget's controllers.
+ */
 const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
     const native = getNativeWidget(sequence.target);
 
@@ -659,9 +665,20 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
 
-        for (const gesture of drivenGesturesFor(sequence, widget)) {
-            if (gesture.getPropagationPhase() === phase) {
-                isConsumed = handle(gesture, widget) || isConsumed;
+        for (const controller of controllersOn(widget)) {
+            if (controller.getPropagationPhase() !== phase) {
+                continue;
+            }
+
+            if (isDrivenGesture(sequence, controller, widget)) {
+                isConsumed = handle(controller, widget) || isConsumed;
+            } else if (
+                event === "motion" &&
+                controller instanceof Gtk.EventControllerMotion &&
+                receivesEventsFor(widget, controller.getPropagationLimit(), sequence.target)
+            ) {
+                const { x, y } = pointIn(widget);
+                runWithEventState(controller, sequence.eventState, () => controller.emit("motion", x, y));
             }
         }
 

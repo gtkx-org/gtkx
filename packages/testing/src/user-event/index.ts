@@ -142,7 +142,10 @@ type UserEvent = {
     /**
      * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so
      * drag gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
-     * pressed button run. Rejects when neither the widget nor an ancestor has a drag gesture.
+     * pressed button run. As the press grabs the pointer, the motion controllers of the widget it lands on and of its
+     * ancestors receive `motion` at each offset, even past the widget's edge, and those of other widgets receive
+     * nothing. No widget receives `enter` or `leave`, so hover the start point first when a handler needs the pointer
+     * inside the widget. Rejects when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /**
@@ -309,13 +312,13 @@ type ScrollReport = { isHandled: boolean };
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press, stylus and swipe gestures an app added to the widget the pointer lands on and
  * its ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase
- * gestures up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does, and
- * click gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once a gesture
- * claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied
- * as GTK does. Handlers read each event's state from `getCurrentEventState()` as GDK reports it: the modifiers held
- * with `keyboard`, and from the first motion to the release the pressed button's mask, such as
- * `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs from a timer, such as a long press's `pressed` and a click
- * gesture's `stopped` after the last release, read none.
+ * gestures up to the window. Each motion reaches the motion controllers there in the same order. Each gesture emits
+ * `begin` when the press reaches it and `end` when the release does, and click gestures emit `stopped` after the last
+ * release, as GTK does once the double-click time runs out. Once a gesture claims the sequence with `setState`, later
+ * steps stop at its widget, and the other gestures are cancelled or denied as GTK does. Handlers read each event's
+ * state from `getCurrentEventState()` as GDK reports it: the modifiers held with `keyboard`, and from the first motion
+ * to the release the pressed button's mask, such as `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs from a timer,
+ * such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),

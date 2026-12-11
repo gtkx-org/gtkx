@@ -2276,6 +2276,100 @@ describe("userEvent.drag", () => {
 
         expect(offset.values).toEqual([approximately(true, 20, -10), approximately(true, 40, -20)]);
     });
+
+    it("moves the pointer for the motion controllers of the pressed widget and its ancestors, wherever it goes", async () => {
+        const log: string[] = [];
+        const logMotion = (name: string) => (x: number, y: number) =>
+            log.push(`${name} motion ${String(x)},${String(y)}`);
+        await render(
+            <GtkBox
+                controllers={[
+                    <GtkEventControllerMotion key="bubble" onMotion={logMotion("board")} />,
+                    <GtkEventControllerMotion
+                        key="capture"
+                        propagationPhase={Gtk.PropagationPhase.CAPTURE}
+                        onMotion={logMotion("board capture")}
+                    />,
+                ]}
+            >
+                <GtkDrawingArea
+                    accessibleRole={Gtk.AccessibleRole.IMG}
+                    accessibleLabel="Pad"
+                    contentWidth={150}
+                    contentHeight={100}
+                    controllers={[
+                        <GtkGestureDrag
+                            key="drag"
+                            onDragUpdate={(dx, dy) => log.push(`pad drag-update ${String(dx)},${String(dy)}`)}
+                        />,
+                        <GtkEventControllerMotion key="motion" onMotion={logMotion("pad")} />,
+                    ]}
+                />
+                <GtkDrawingArea
+                    contentWidth={150}
+                    contentHeight={100}
+                    controllers={<GtkEventControllerMotion onMotion={logMotion("other")} />}
+                />
+            </GtkBox>,
+        );
+        const pad = await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Pad" });
+
+        await userEvent.drag(pad, 150, 10, { startX: 20, startY: 20, offsets: [{ x: 20, y: 0 }] });
+
+        expect(log).toEqual([
+            "board capture motion 40,20",
+            "pad motion 40,20",
+            "pad drag-update 20,0",
+            "board motion 40,20",
+            "board capture motion 170,30",
+            "pad motion 170,30",
+            "pad drag-update 150,10",
+            "board motion 170,30",
+        ]);
+    });
+
+    it("reports the held modifiers to its handlers, and the pressed button after the press", async () => {
+        const log: string[] = [];
+        const logState = (name: string, self: Gtk.EventController) =>
+            log.push(`${name} ${String(self.getCurrentEventState())}`);
+        await render(
+            <GtkDrawingArea
+                accessibleRole={Gtk.AccessibleRole.IMG}
+                accessibleLabel="Pad"
+                contentWidth={150}
+                contentHeight={100}
+                controllers={[
+                    <GtkGestureClick
+                        key="click"
+                        onPressed={(_nPress, _x, _y, self) => logState("pressed", self)}
+                        onReleased={(_nPress, _x, _y, self) => logState("released", self)}
+                    />,
+                    <GtkGestureDrag
+                        key="drag"
+                        onDragBegin={(_x, _y, self) => logState("drag-begin", self)}
+                        onDragUpdate={(_x, _y, self) => logState("drag-update", self)}
+                        onDragEnd={(_x, _y, self) => logState("drag-end", self)}
+                    />,
+                    <GtkEventControllerMotion key="motion" onMotion={(_x, _y, self) => logState("motion", self)} />,
+                ]}
+            />,
+        );
+        const pad = await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Pad" });
+
+        await userEvent.keyboard(pad, "{Control>}");
+        await userEvent.drag(pad, 20, 0, { startX: 20, startY: 20, steps: 1 });
+
+        const held = String(Gdk.ModifierType.CONTROL_MASK);
+        const pressed = String(Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.BUTTON1_MASK);
+        expect(log).toEqual([
+            `drag-begin ${held}`,
+            `pressed ${held}`,
+            `motion ${pressed}`,
+            `drag-update ${pressed}`,
+            `drag-end ${pressed}`,
+            `released ${pressed}`,
+        ]);
+    });
 });
 
 describe("userEvent.stylus", () => {
