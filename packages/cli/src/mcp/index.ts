@@ -7,6 +7,7 @@ type McpClientController = {
         applicationId: string,
         loadTesting: TestingModuleLoader,
         reportUncaughtError: (cause: unknown) => void,
+        isHeadless: boolean,
         socketPath?: string,
     ) => Promise<McpClient>;
     stop: () => void;
@@ -38,6 +39,7 @@ function createMcpClientController(): McpClientController {
             applicationId: string,
             loadTesting: TestingModuleLoader,
             reportUncaughtError: (cause: unknown) => void,
+            isHeadless: boolean,
             socketPath?: string,
         ): Promise<McpClient> => {
             if (current) {
@@ -49,6 +51,7 @@ function createMcpClientController(): McpClientController {
                 lastApplicationError: () => applicationError,
                 loadTesting,
                 reportUncaughtError,
+                isHeadless,
                 ...(socketPath !== undefined && { socketPath }),
             });
             current = client;

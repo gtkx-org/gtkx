@@ -29,7 +29,7 @@ RUN apt-get update && \
         libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev libwebkitgtk-6.0-dev \
         libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libgirepository1.0-dev gir1.2-girepository-3.0-dev \
         libjson-glib-dev libostree-dev gobject-introspection \
-        gvfs libgles2 libgl1-mesa-dri mesa-vulkan-drivers sway dbus \
+        gvfs libgles2 libgl1-mesa-dri mesa-vulkan-drivers sway grim dbus \
         libasan8 adwaita-icon-theme gsettings-desktop-schemas shared-mime-info \
         hicolor-icon-theme librsvg2-common desktop-file-utils espeak-ng \
         flatpak-builder appstream dpkg-dev rpm pipx fontconfig fonts-noto-core fonts-dejavu-core && \

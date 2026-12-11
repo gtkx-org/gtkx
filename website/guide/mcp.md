@@ -62,10 +62,10 @@ Ask the agent to inspect the running app before changing it, then verify the res
 
 1. Find a widget by its role, accessible name, or text with `gtkx_query_widgets`.
 2. Read its properties or subtree when more context is needed.
-3. Click, type, or press keys through the interaction tools.
+3. Click, type, drag, or press keys through the interaction tools.
 4. Take a screenshot to check the rendered result.
 
-A screenshot shows the window at the moment it is taken, so one taken straight after a click can catch a transition half done, such as a stack crossfading between pages. Take another once the animation has finished.
+A screenshot shows the window at the moment it is taken, so one taken straight after a click can catch a transition half done, such as a stack crossfading between pages. Take another once the animation has finished. In a [headless session](/guide/cli#headless-sessions), `gtkx_take_screenshot` with `display` captures the whole display as the compositor shows it, with popovers, menus and other windows in place; it needs [grim](https://gitlab.freedesktop.org/emersion/grim) installed.
 
 ### Tools
 
@@ -75,12 +75,16 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_query_widgets`    | Yes       | Find widgets by role, text, accessible name or label                   |
 | `gtkx_get_widget_tree`  | Yes       | Read the widget tree, or one subtree, to a chosen depth                |
 | `gtkx_get_widget_props` | Yes       | Read a widget's state and the GObject properties you ask for           |
-| `gtkx_take_screenshot`  | Yes       | Capture a window as an image, a saved PNG, or both                     |
+| `gtkx_take_screenshot`  | Yes       | Capture a window, or the headless display, as an image, a PNG, or both |
 | `gtkx_click`            | No        | Click a widget, at a point in it or at its center                      |
 | `gtkx_hover`            | No        | Move the pointer onto a point in a widget, or its center               |
 | `gtkx_type`             | No        | Type text into an editable widget                                      |
 | `gtkx_press_keys`       | No        | Press keys and shortcuts, such as `{Enter}` or `{Control>}s{/Control}` |
 | `gtkx_pointer`          | No        | Press, hold or release a mouse button at a point in a widget           |
+| `gtkx_drag`             | No        | Drag across a widget, as on a canvas, to draw, pan or move             |
+| `gtkx_scroll`           | No        | Scroll a widget or its nearest scrollable ancestor by a distance       |
+| `gtkx_zoom`             | No        | Pinch a widget's zoom gestures to a scale                              |
+| `gtkx_drag_and_drop`    | No        | Drag one widget onto another, from a drag source to a drop target      |
 | `gtkx_fire_event`       | No        | Emit a GObject signal on a widget                                      |
 | `gtkx_list_api`         | Yes       | List the namespaces and symbols of the generated bindings              |
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |

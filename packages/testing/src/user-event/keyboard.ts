@@ -28,6 +28,13 @@ type CompletionStop = { widget: Gtk.Widget; completionList: Gtk.Widget };
 type KeyStop = ControllerStop | CompletionStop;
 type KeyTarget = { root: Gtk.Root | null; focus: Gtk.Widget | null };
 type MatchingShortcut = { shortcut: Gtk.Shortcut; host: Gtk.Widget; index: number };
+
+/**
+ * The keys of a sequence whose presses nothing handled, named as `keyboard` input names them, and the widget GTK
+ * delivered the first key to: the window's focus widget, the window while its focus widget is not on screen, or an
+ * open autohide popover that holds GTK's grab.
+ */
+type KeyboardReport = { unhandledKeys: string[]; keyWidget: Gtk.Widget };
 type KeySource = { surface: Gdk.Surface; keyboard: Gdk.Device };
 
 const lastActivatedShortcuts: WeakMap<Gtk.ShortcutController, number> = new WeakMap();
@@ -865,18 +872,20 @@ const focusKeyTarget = (widget: Gtk.Widget): void => {
 };
 
 /**
- * Focuses the widget, sends the key sequence to the window's focus widget and returns the keys, as `keyboard` input
- * would name them, whose presses nothing on that widget or its ancestors handled.
+ * Focuses the widget, sends the key sequence to the window's focus widget and reports the keys whose presses nothing
+ * on that widget or its ancestors handled, with the widget the first key went to.
  */
-const keyboard = async (state: UserEventState, widget: Gtk.Widget, input: string): Promise<string[]> => {
+const keyboard = async (state: UserEventState, widget: Gtk.Widget, input: string): Promise<KeyboardReport> => {
     let unhandled: number[] = [];
+    let keyWidget = widget;
 
     await wrapEvent(widget, async () => {
         focusKeyTarget(widget);
+        keyWidget = keyEventWidget(widget);
         unhandled = await applyKeyActions(widget, state, parseKeyboardInput(input));
     });
 
-    return [...new Set(unhandled.map(keyLabel))];
+    return { unhandledKeys: [...new Set(unhandled.map(keyLabel))], keyWidget };
 };
 
 const focusedKeyWidget = (): Gtk.Widget => {
@@ -898,6 +907,7 @@ export {
     followKeyFocus,
     heldModifiers,
     keyboard,
+    type KeyboardReport,
     parseTypedInput,
     tab,
     type TabOptions,

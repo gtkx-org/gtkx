@@ -5,6 +5,7 @@ type DevRunnerBootstrap = {
     configFile: string;
     storybookConfig?: string | undefined;
     mcpSocketPath?: string | undefined;
+    headless?: boolean | undefined;
     devtools?: boolean | undefined;
 };
 
@@ -21,6 +22,7 @@ const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
         message.configFile.length === 0 ||
         (message.storybookConfig !== undefined && typeof message.storybookConfig !== "string") ||
         (message.mcpSocketPath !== undefined && typeof message.mcpSocketPath !== "string") ||
+        (message.headless !== undefined && typeof message.headless !== "boolean") ||
         (message.devtools !== undefined && typeof message.devtools !== "boolean")
     ) {
         throw new Error("Invalid dev runner startup options");
@@ -31,6 +33,7 @@ const parseBootstrap = (message: unknown): DevRunnerBootstrap => {
         configFile: message.configFile,
         storybookConfig: message.storybookConfig,
         mcpSocketPath: message.mcpSocketPath,
+        headless: message.headless,
         devtools: message.devtools,
     };
 };

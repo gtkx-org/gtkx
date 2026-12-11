@@ -111,17 +111,66 @@ const pointerParams: z.ZodObject<{
     y: z.ZodOptional<z.ZodNumber>;
 }> = z.object({ widgetId: z.string(), input: z.string(), x: z.number().optional(), y: z.number().optional() });
 
+const dragOffsetSchema: z.ZodObject<{ x: z.ZodNumber; y: z.ZodNumber }> = z.object({ x: z.number(), y: z.number() });
+
+const dragParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    dx: z.ZodNumber;
+    dy: z.ZodNumber;
+    button: z.ZodOptional<z.ZodNumber>;
+    startX: z.ZodOptional<z.ZodNumber>;
+    startY: z.ZodOptional<z.ZodNumber>;
+    steps: z.ZodOptional<z.ZodNumber>;
+    offsets: z.ZodOptional<z.ZodArray<typeof dragOffsetSchema>>;
+}> = z.object({
+    widgetId: z.string(),
+    dx: z.number(),
+    dy: z.number(),
+    button: z.number().int().positive().optional(),
+    startX: z.number().optional(),
+    startY: z.number().optional(),
+    steps: z.number().int().positive().optional(),
+    offsets: z.array(dragOffsetSchema).optional(),
+});
+
+const scrollParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+}> = z.object({ widgetId: z.string(), x: z.number().optional(), y: z.number().optional() });
+
+const zoomParams: z.ZodObject<{ widgetId: z.ZodString; scale: z.ZodNumber }> = z.object({
+    widgetId: z.string(),
+    scale: z.number().positive(),
+});
+
+const dragAndDropParams: z.ZodObject<{
+    sourceWidgetId: z.ZodString;
+    targetWidgetId: z.ZodString;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
+    sourceWidgetId: z.string(),
+    targetWidgetId: z.string(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+});
+
 const fireEventParams: z.ZodObject<{
     widgetId: z.ZodString;
     signal: z.ZodString;
     args: z.ZodOptional<z.ZodArray<z.ZodUnknown>>;
 }> = z.object({ widgetId: z.string(), signal: z.string(), args: z.array(z.unknown()).optional() });
 
-const screenshotParams: z.ZodObject<{ windowId: z.ZodOptional<z.ZodString>; path: z.ZodOptional<z.ZodString> }> =
-    z.object({
-        windowId: z.string().optional(),
-        path: z.string().optional(),
-    });
+const screenshotParams: z.ZodObject<{
+    windowId: z.ZodOptional<z.ZodString>;
+    display: z.ZodOptional<z.ZodBoolean>;
+    path: z.ZodOptional<z.ZodString>;
+}> = z.object({
+    windowId: z.string().optional(),
+    display: z.boolean().optional(),
+    path: z.string().optional(),
+});
 
 const ServerRequestParamsSchemas: {
     "app.getWindows": typeof emptyParams;
@@ -133,6 +182,10 @@ const ServerRequestParamsSchemas: {
     "widget.type": typeof typeParams;
     "widget.pressKeys": typeof pressKeysParams;
     "widget.pointer": typeof pointerParams;
+    "widget.drag": typeof dragParams;
+    "widget.scroll": typeof scrollParams;
+    "widget.zoom": typeof zoomParams;
+    "widget.dragAndDrop": typeof dragAndDropParams;
     "widget.fireEvent": typeof fireEventParams;
     "widget.screenshot": typeof screenshotParams;
 } = {
@@ -145,6 +198,10 @@ const ServerRequestParamsSchemas: {
     "widget.type": typeParams,
     "widget.pressKeys": pressKeysParams,
     "widget.pointer": pointerParams,
+    "widget.drag": dragParams,
+    "widget.scroll": scrollParams,
+    "widget.zoom": zoomParams,
+    "widget.dragAndDrop": dragAndDropParams,
     "widget.fireEvent": fireEventParams,
     "widget.screenshot": screenshotParams,
 };
@@ -161,6 +218,10 @@ export {
     typeParams,
     pressKeysParams,
     pointerParams,
+    dragParams,
+    scrollParams,
+    zoomParams,
+    dragAndDropParams,
     fireEventParams,
     screenshotParams,
     ServerRequestParamsSchemas,
