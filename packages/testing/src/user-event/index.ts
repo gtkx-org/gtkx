@@ -62,18 +62,24 @@ type UserEvent = {
     /** Moves focus forward or backward within the root. */
     tab: (widget: Gtk.Accessible, options?: TabOptions) => Promise<void>;
     /**
-     * Types into an editable widget, inserting each character as its own edit. Keys named in braces, such as `{Enter}`, `{Backspace}` or `{Tab}`, are pressed
-     * as `keyboard` presses them, and a doubled opening brace types a literal `{`. Once a key moves focus out of the
-     * widget, as `{Tab}` does, the rest of the text goes to the newly focused widget.
+     * Types into an editable widget one character at a time, committing each as an input method commits a typed key,
+     * so a character typed over a selection replaces it as a key press does. Keys named in braces, such as `{Enter}`,
+     * `{Backspace}` or `{Tab}`, are pressed as `keyboard` presses them, and a doubled opening brace types a literal `{`.
+     * Once a key moves focus out of the widget, as `{Tab}` does, the rest of the text goes to the newly focused widget.
      */
     type: (widget: Gtk.Accessible, text: string, options?: TypeOptions) => Promise<void>;
     /** Deletes all text from an editable widget. */
     clear: (widget: Gtk.Accessible) => Promise<void>;
-    /** Copies the current selection. */
+    /** Copies the selection, emitting `copy-clipboard` on the widget's text or text view as Ctrl+C does. */
     copy: (widget: Gtk.Accessible) => Promise<void>;
-    /** Cuts the current selection. */
+    /** Cuts the selection, emitting `cut-clipboard` on the widget's text or text view as Ctrl+X does. */
     cut: (widget: Gtk.Accessible) => Promise<void>;
-    /** Pastes text or clipboard contents. */
+    /**
+     * Pastes the clipboard, emitting `paste-clipboard` on the widget's text or text view as Ctrl+V does, so the
+     * widget's paste handlers run and GTK replaces the selection with the pasted text. Given text, it puts the text on
+     * the clipboard first. It resolves once GTK has pasted, and GTK leaves the text unchanged when the clipboard holds
+     * no text, such as an image.
+     */
     paste: (widget: Gtk.Accessible, text?: string) => Promise<void>;
     /**
      * Selects positions without activating them. It takes positions rather than option values or labels, because

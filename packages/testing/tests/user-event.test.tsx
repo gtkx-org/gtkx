@@ -54,6 +54,7 @@ import {
     GtkMenuButton,
     GtkMultiSelection,
     GtkPopover,
+    GtkSearchEntry,
     GtkShortcut,
     GtkShortcutController,
     GtkShortcutTrigger,
@@ -1447,6 +1448,28 @@ describe("userEvent.type", () => {
         expect(bufferText(await typeOverTextViewSelection("abcdef", "abcdef".length))).toBe("Z");
     });
 
+    it("replaces a selection with a typed key in one change, so a controlled search entry keeps the key", async () => {
+        const Palette = () => {
+            const [query, setQuery] = useState(">");
+
+            return (
+                <GtkSearchEntry text={query} searchDelay={0} onSearchChanged={(entry) => setQuery(entry.getText())} />
+            );
+        };
+
+        const { findByRole } = await renderScoped(<Palette />);
+        const entry = await findByRole(Gtk.AccessibleRole.SEARCH_BOX, { as: Gtk.SearchEntry });
+        const changes: string[] = [];
+
+        entry.connect("changed", () => {
+            changes.push(entry.getText());
+        });
+
+        await userEvent.type(entry, "toggle", { initialSelectionStart: 0, initialSelectionEnd: 1 });
+        expect(changes[0]).toBe("t");
+        expect(entry).toHaveDisplayValue("toggle");
+    });
+
     it("leaves a non-editable entry's and text view's selected text alone", async () => {
         const entry = await renderTextBox("Locked");
         entry.setEditable(false);
@@ -1462,15 +1485,15 @@ describe("userEvent.type", () => {
         expect(bufferText(view)).toBe("Locked");
     });
 
-    it("undoes a replacement one history entry at a time, in an entry and in a text view", async () => {
+    it("undoes a replacement in one step in an entry, and in two in a text view over more than a character", async () => {
         const entry = await renderTextBox();
         await userEvent.type(entry, "hello");
         entry.selectRegion(0, 5);
         await userEvent.type(entry, "Z");
         await userEvent.keyboard(entry, "{Control>}z{/Control}");
-        expect(editableText(entry)).toBe("");
-        await userEvent.keyboard(entry, "{Control>}z{/Control}");
         expect(editableText(entry)).toBe("hello");
+        await userEvent.keyboard(entry, "{Control>}z{/Control}");
+        expect(editableText(entry)).toBe("");
         const multiple = await typeOverTextViewSelection("hello", "hello".length);
         await userEvent.keyboard(multiple, "{Control>}z{/Control}");
         expect(bufferText(multiple)).toBe("");

@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwEntryRow } from "@gtkx/jsx/adw";
 import {
@@ -14,6 +17,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
+import { bufferText } from "./text-buffer-helpers.js";
 
 type ClipboardTarget = Gtk.Editable | Gtk.TextView;
 
@@ -125,6 +129,86 @@ describe("clipboard editing", () => {
         await userEvent.paste(destination);
         expect(destination).toHaveDisplayValue("previous");
         expect(source).toHaveDisplayValue("Unselected");
+    });
+
+    it("runs a text view's paste handlers before pasting, as Ctrl+V does", async () => {
+        const textsAtPaste: string[] = [];
+        await render(
+            <GtkTextView
+                name="body"
+                buffer={<GtkTextBuffer text="Hello " />}
+                onPasteClipboard={(view) => textsAtPaste.push(bufferText(view))}
+            />,
+        );
+
+        const body = screen.getByName("body", { as: Gtk.TextView });
+        body.getBuffer().placeCursor(body.getBuffer().getEndIter());
+        await userEvent.paste(body, "world");
+        expect(textsAtPaste).toEqual(["Hello "]);
+        expect(body).toHaveDisplayValue("Hello world");
+    });
+
+    it("leaves the paste to a handler that stops the emission", async () => {
+        await render(
+            <GtkTextView
+                name="body"
+                onPasteClipboard={(view) => {
+                    view.getBuffer().insertAtCursor("Handled", -1);
+                    GObject.signalStopEmissionByName(view, "paste-clipboard");
+                }}
+            />,
+        );
+
+        const body = screen.getByName("body", { as: Gtk.TextView });
+        await userEvent.paste(body, "Ignored");
+        expect(body).toHaveDisplayValue("Handled");
+    });
+
+    it("resolves when an entry's input filter rejects the pasted text", async () => {
+        await render(<GtkEntry name="digits" text="12" />);
+        const digits = screen.getByName("digits", { as: Gtk.Entry });
+        const text = digits.getDelegate();
+
+        text?.connect("insert-text", (inserted: string) => {
+            if (/\D/u.test(inserted)) {
+                GObject.signalStopEmissionByName(text, "insert-text");
+            }
+        });
+
+        await userEvent.paste(digits, "abc");
+        expect(digits).toHaveDisplayValue("12");
+    });
+
+    it.each(["entry", "text-view"])("leaves %s text unchanged when the clipboard holds an image", async (kind) => {
+        await renderClipboardPair(
+            kind === "entry" ? (
+                <GtkEntry name="source" text="Kept" />
+            ) : (
+                <GtkTextView name="source" buffer={<GtkTextBuffer text="Kept" />} />
+            ),
+        );
+
+        const source = screen.getByName("source", { as: Gtk.Widget });
+        const image = new GObject.Value();
+        image.init(Gdk.Texture);
+        image.setObject(Gdk.MemoryTexture.new(2, 2, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(new Uint8Array(16)), 8));
+        source.getClipboard().set(image);
+        await userEvent.paste(source);
+        expect(source).toHaveDisplayValue("Kept");
+    });
+
+    it("replaces an entry's selection with pasted text in one change", async () => {
+        await render(<GtkEntry name="source" text="Replace me" />);
+        const source = screen.getByName("source", { as: Gtk.Entry });
+        const changes: string[] = [];
+
+        source.connect("changed", () => {
+            changes.push(source.getText());
+        });
+
+        selectAll(source);
+        await userEvent.paste(source, "Pasted");
+        expect(changes).toEqual(["Pasted"]);
     });
 
     it.each(["copy", "cut"] as const)("rejects %s on a non-editable widget", async (action) => {
