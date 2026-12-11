@@ -6,7 +6,7 @@ import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { fireEvent } from "../fire-event.js";
 import { ancestors, children, descendants, findAll } from "../traversal.js";
-import { receivesEventsFor } from "./controller.js";
+import { controllersOn, receivesEventsFor } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
 import { patchMethods } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
@@ -278,19 +278,6 @@ const isTriggerMatch = (
     }
 
     return false;
-};
-
-const controllersOn = function* (widget: Gtk.Widget): Generator<Gtk.EventController> {
-    const controllers = widget.observeControllers();
-    const count = controllers.getNItems();
-
-    for (let i = 0; i < count; i++) {
-        const controller = controllers.getItem(i);
-
-        if (controller instanceof Gtk.EventController) {
-            yield controller;
-        }
-    }
 };
 
 const hasShortcut = (controller: Gtk.ShortcutController, shortcut: Gtk.Shortcut): boolean => {

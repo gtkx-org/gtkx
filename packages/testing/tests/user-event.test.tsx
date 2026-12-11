@@ -2382,6 +2382,60 @@ describe("userEvent.stylus", () => {
         ]);
     });
 
+    it("lets a hovering mouse reach the stylus gestures that are not for styluses only, which keep the motion", async () => {
+        const log: string[] = [];
+        await render(
+            <GtkBox controllers={<GtkEventControllerMotion onMotion={() => log.push("board motion")} />}>
+                <GtkDrawingArea
+                    accessibleRole={Gtk.AccessibleRole.IMG}
+                    accessibleLabel="Any pointer"
+                    contentWidth={100}
+                    contentHeight={100}
+                    controllers={[
+                        <GtkGestureStylus
+                            key="stylus"
+                            stylusOnly={false}
+                            onProximity={(x, y, self) => {
+                                const axes = [Gdk.AxisUse.X, Gdk.AxisUse.PRESSURE].map((axis) => axisText(self, axis));
+                                const tool = self.getDeviceTool() === null ? "no tool" : "a tool";
+                                log.push(`proximity ${String(x)},${String(y)} ${axes.join(" ")} ${tool}`);
+                            }}
+                        />,
+                        <GtkEventControllerMotion
+                            key="motion"
+                            onMotion={(x, y) => log.push(`canvas motion ${String(x)},${String(y)}`)}
+                        />,
+                    ]}
+                />
+                <GtkDrawingArea
+                    accessibleRole={Gtk.AccessibleRole.IMG}
+                    accessibleLabel="Pen only"
+                    contentWidth={100}
+                    contentHeight={100}
+                    controllers={<GtkGestureStylus onProximity={() => log.push("pen proximity")} />}
+                />
+            </GtkBox>,
+        );
+        const anyPointer = await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Any pointer" });
+        const native = anyPointer.getNative();
+
+        if (!(native instanceof Gtk.Widget)) {
+            throw new Error("The canvas is not in a window");
+        }
+
+        const [, origin] = anyPointer.computePoint(native, new Graphene.Point({ x: 10, y: 20 }));
+        const [offsetX] = native.getSurfaceTransform();
+
+        await userEvent.hover(anyPointer, { x: 10, y: 20 });
+        await userEvent.hover(await screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Pen only" }));
+
+        expect(log).toEqual([
+            "canvas motion 10,20",
+            `proximity 10,20 ${String(origin.x + offsetX)} none no tool`,
+            "board motion",
+        ]);
+    });
+
     it("rejects a stroke with no sample, or on a widget with no stylus gesture", async () => {
         const canvas = await renderCanvas("Canvas", <GtkGestureStylus onDown={() => undefined} />);
         await expect(userEvent.stylus(canvas, [])).rejects.toThrow();

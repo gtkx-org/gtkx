@@ -4,7 +4,7 @@ import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
 import { ancestors } from "../traversal.js";
-import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
+import { controllersOn, queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import type { UserEventState } from "./state.js";
 
 type Point = { x: number; y: number };
@@ -516,24 +516,52 @@ const stylusSignalOf = (sequence: PointerSequence, event: SequenceEvent): "down"
     return sequence.button === Gdk.BUTTON_PRIMARY ? "motion" : "proximity";
 };
 
+/** The tablet tool of a pointer and the values of its axes, indexed by `Gdk.AxisUse`; a mouse has no tool. */
+type PointerTool = Pick<PointerSequence, "tool" | "axes">;
+
+const MOUSE: PointerTool = { tool: null, axes: new Map() };
+
 /**
  * Reads an axis of the current event as `gdk_event_get_axis` does: X and Y are the pointer's position in its window's
  * surface, and a tablet tool reports every other axis, while a mouse reports none of them.
  */
-const axisOf = (sequence: PointerSequence, surfacePoint: () => Point, axis: Gdk.AxisUse): [boolean, number] => {
+const axisOf = ({ tool, axes }: PointerTool, surfacePoint: () => Point, axis: Gdk.AxisUse): [boolean, number] => {
     if (axis === Gdk.AxisUse.X || axis === Gdk.AxisUse.Y) {
         const { x, y } = surfacePoint();
 
         return [true, axis === Gdk.AxisUse.X ? x : y];
     }
 
-    return sequence.tool === null ? [false, 0] : [true, sequence.axes.get(axis) ?? 0];
+    return tool === null ? [false, 0] : [true, axes.get(axis) ?? 0];
+};
+
+/**
+ * Runs a stylus gesture's handling of an event while its getters read the event of the pointer at a point of its
+ * window's surface, as GTK's read the current event. Each motion event is a sample of its own, so the gesture reports
+ * no backlog.
+ */
+const handleStylus = <T>(
+    gesture: Gtk.GestureStylus,
+    pointer: PointerTool,
+    surfacePoint: () => Point,
+    handle: () => T,
+): T => {
+    const restore = patchMethods<Gtk.GestureStylus>(gesture, {
+        getAxis: (axis) => axisOf(pointer, surfacePoint, axis),
+        getBacklog: () => [false, []],
+        getDeviceTool: () => pointer.tool,
+    });
+
+    try {
+        return handle();
+    } finally {
+        restore();
+    }
 };
 
 /**
  * Runs a stylus gesture's handling of an event as GTK does: its gesture handling, then its signal for the event, which
- * consumes the event, unless the gesture is for styluses only and a mouse presses. Each motion event is a sample of its
- * own, so the gesture reports no backlog.
+ * consumes the event, unless the gesture is for styluses only and a mouse presses.
  */
 const handleStylusEvent = (
     sequence: PointerSequence,
@@ -542,14 +570,8 @@ const handleStylusEvent = (
     event: SequenceEvent,
     point: Point,
     surfacePoint: () => Point,
-): boolean => {
-    const restore = patchMethods<Gtk.GestureStylus>(gesture, {
-        getAxis: (axis) => axisOf(sequence, surfacePoint, axis),
-        getBacklog: () => [false, []],
-        getDeviceTool: () => sequence.tool,
-    });
-
-    try {
+): boolean =>
+    handleStylus(gesture, sequence, surfacePoint, () => {
         handleEvent(sequence, gesture, owner, event, point);
 
         if (gesture.getStylusOnly() && sequence.tool === null) {
@@ -559,9 +581,13 @@ const handleStylusEvent = (
         gesture.emit(stylusSignalOf(sequence, event), point.x, point.y);
 
         return true;
-    } finally {
-        restore();
-    }
+    });
+
+/** A point in a native widget's coordinates, in its surface's, as GTK reports the position of an event. */
+const toSurfacePoint = (native: Gtk.Native & Gtk.Widget, { x, y }: Point): Point => {
+    const [offsetX, offsetY] = native.getSurfaceTransform();
+
+    return { x: x + offsetX, y: y + offsetY };
 };
 
 const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: SequenceEvent): boolean => {
@@ -593,12 +619,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
             { x: sequence.at.x + sequence.offset.x, y: sequence.at.y + sequence.offset.y },
             widget,
         );
-    const surfacePoint = (): Point => {
-        const { x, y } = pointIn(native);
-        const [offsetX, offsetY] = native.getSurfaceTransform();
-
-        return { x: x + offsetX, y: y + offsetY };
-    };
+    const surfacePoint = (): Point => toSurfacePoint(native, pointIn(native));
     const handle = (gesture: PointerGesture, widget: Gtk.Widget): boolean =>
         gesture instanceof Gtk.GestureStylus
             ? handleStylusEvent(sequence, gesture, widget, event, pointIn(widget), surfacePoint)
@@ -642,7 +663,7 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
     }
 };
 
-type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Widget; target: Gtk.Widget };
+type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gtk.Widget; target: Gtk.Widget };
 
 /**
  * Where a press at a point of the widget, or at its center, lands: the widget and the point in it, the widget's native,
@@ -794,9 +815,44 @@ const crossPointer = (state: UserEventState, location: PressLocation | null): vo
 };
 
 /**
+ * Runs the controllers of a widget in a phase for a motion with no button pressed, as GTK does for a mouse: motion
+ * controllers receive `motion`, and a stylus gesture that is not for styluses only emits `proximity`, which consumes
+ * the motion. Each gets the point in its widget's coordinates. Returns whether the motion was consumed.
+ */
+const hoverPhase = (location: PressLocation, owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
+    const { x, y } = pointInWidget(location.widget, location.point, owner);
+    const surfacePoint = (): Point =>
+        toSurfacePoint(location.native, pointInWidget(location.widget, location.point, location.native));
+    let isConsumed = false;
+
+    for (const controller of controllersOn(owner)) {
+        if (
+            controller.getPropagationPhase() !== phase ||
+            !receivesEventsFor(owner, controller.getPropagationLimit(), location.target)
+        ) {
+            continue;
+        }
+
+        if (controller instanceof Gtk.EventControllerMotion) {
+            controller.emit("motion", x, y);
+        } else if (
+            controller instanceof Gtk.GestureStylus &&
+            !controller.getStylusOnly() &&
+            isAppPointerGesture(controller, owner, location.target)
+        ) {
+            handleStylus(controller, MOUSE, surfacePoint, () => controller.emit("proximity", x, y));
+            isConsumed = true;
+        }
+    }
+
+    return isConsumed;
+};
+
+/**
  * Moves the pointer, with no button pressed, onto a point of the widget, or its center, crossing from the widgets it
- * was over. Then the motion controllers on the path of the widget GTK picks there receive `motion` in GTK's propagation
- * order. Each gets the point in its widget's coordinates, exactly as given on the widget the point is in.
+ * was over. Then the motion reaches the controllers on the path of the widget GTK picks there in GTK's propagation
+ * order, until a stylus gesture that is not for styluses only stops it. Each gets the point in its widget's
+ * coordinates, exactly as given on the widget the point is in.
  */
 const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOptions): void => {
     const location = locatePress(widget, at);
@@ -808,27 +864,17 @@ const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOpt
     dropUnrooted(state);
     crossPointer(state, location);
     const path = mappedPath(location.target);
-    const emitMotion = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): void => {
-        const { x, y } = pointInWidget(widget, location.point, owner);
+    const visit = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => hoverPhase(location, owner, phase);
 
-        for (const controller of motionControllersOf(owner, location.target)) {
-            if (controller.getPropagationPhase() === phase) {
-                controller.emit("motion", x, y);
-            }
-        }
-    };
-
-    for (const owner of path.toReversed()) {
-        emitMotion(owner, Gtk.PropagationPhase.CAPTURE);
+    if (path.toReversed().some((owner) => visit(owner, Gtk.PropagationPhase.CAPTURE))) {
+        return;
     }
 
-    for (const owner of path) {
-        if (owner === location.target) {
-            emitMotion(owner, Gtk.PropagationPhase.TARGET);
-        }
-
-        emitMotion(owner, Gtk.PropagationPhase.BUBBLE);
-    }
+    path.some(
+        (owner) =>
+            (owner === location.target && visit(owner, Gtk.PropagationPhase.TARGET)) ||
+            visit(owner, Gtk.PropagationPhase.BUBBLE),
+    );
 };
 
 /**

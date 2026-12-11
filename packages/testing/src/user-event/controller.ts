@@ -85,6 +85,20 @@ const getController = <T extends Gtk.EventController>(
     return controller;
 };
 
+/** The controllers of a widget, in the order GTK runs them. */
+const controllersOn = function* (widget: Gtk.Widget): Generator<Gtk.EventController> {
+    const controllers = widget.observeControllers();
+    const count = controllers.getNItems();
+
+    for (let i = 0; i < count; i++) {
+        const controller = controllers.getItem(i);
+
+        if (controller instanceof Gtk.EventController) {
+            yield controller;
+        }
+    }
+};
+
 type ControllerOwner<T extends Gtk.EventController> = {
     widget: Gtk.Widget;
     controllers: T[];
@@ -126,6 +140,7 @@ const findControllerOwner = <T extends Gtk.EventController>(
 };
 
 export {
+    controllersOn,
     queryAllControllers,
     queryController,
     getAllControllers,
