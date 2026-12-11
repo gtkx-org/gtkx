@@ -42,6 +42,18 @@ type Extend = (typeof Extend)[keyof typeof Extend];
 type Filter = (typeof Filter)[keyof typeof Filter];
 /** One of the `RegionOverlap` results of a region containment test. */
 type RegionOverlap = (typeof RegionOverlap)[keyof typeof RegionOverlap];
+/** One of the `PdfVersion` values a PDF surface can restrict its output to. */
+type PdfVersion = (typeof PdfVersion)[keyof typeof PdfVersion];
+/** A combination of the `PdfOutlineFlags` styles of a PDF outline entry. */
+type PdfOutlineFlags = number;
+/** One of the `PdfMetadata` entries of a PDF document. */
+type PdfMetadata = (typeof PdfMetadata)[keyof typeof PdfMetadata];
+/** One of the `PsLevel` language levels a PostScript surface can restrict its output to. */
+type PsLevel = (typeof PsLevel)[keyof typeof PsLevel];
+/** One of the `SvgVersion` values an SVG surface can restrict its output to. */
+type SvgVersion = (typeof SvgVersion)[keyof typeof SvgVersion];
+/** One of the `SvgUnit` units of an SVG document's size. */
+type SvgUnit = (typeof SvgUnit)[keyof typeof SvgUnit];
 
 /**
  * The result a cairo object or operation reports; anything but `SUCCESS` marks the object as errored.
@@ -554,6 +566,104 @@ const RegionOverlap = {
     PART: 2,
 } as const;
 
+/**
+ * A version of the PDF specification a PDF surface can restrict its output to.
+ * @enum
+ */
+const PdfVersion = {
+    /** PDF 1.4. */
+    VERSION_1_4: 0,
+    /** PDF 1.5. */
+    VERSION_1_5: 1,
+    /** PDF 1.6. */
+    VERSION_1_6: 2,
+    /** PDF 1.7, the version a PDF surface writes unless restricted. */
+    VERSION_1_7: 3,
+} as const;
+
+/**
+ * Styles of an entry in a PDF document's outline.
+ * @enum
+ */
+const PdfOutlineFlags = {
+    /** The entry starts expanded, showing its children. */
+    OPEN: 1,
+    /** The entry is shown in bold. */
+    BOLD: 2,
+    /** The entry is shown in italics. */
+    ITALIC: 4,
+} as const;
+
+/**
+ * An entry of a PDF document's metadata.
+ * @enum
+ */
+const PdfMetadata = {
+    /** The title of the document. */
+    TITLE: 0,
+    /** The author of the document. */
+    AUTHOR: 1,
+    /** The subject of the document. */
+    SUBJECT: 2,
+    /** Keywords for the document, separated by commas. */
+    KEYWORDS: 3,
+    /** The application that created the document. */
+    CREATOR: 4,
+    /** When the document was created, as an ISO 8601 date such as `2026-12-11T09:30:00Z`. */
+    CREATE_DATE: 5,
+    /** When the document was last changed, as an ISO 8601 date. */
+    MOD_DATE: 6,
+} as const;
+
+/**
+ * A PostScript language level a PostScript surface can restrict its output to.
+ * @enum
+ */
+const PsLevel = {
+    /** PostScript language level 2. */
+    LEVEL_2: 0,
+    /** PostScript language level 3. */
+    LEVEL_3: 1,
+} as const;
+
+/**
+ * A version of the SVG specification an SVG surface can restrict its output to.
+ * @enum
+ */
+const SvgVersion = {
+    /** SVG 1.1. */
+    VERSION_1_1: 0,
+    /** SVG 1.2. */
+    VERSION_1_2: 1,
+} as const;
+
+/**
+ * A unit for the width and height of an SVG document.
+ * @enum
+ */
+const SvgUnit = {
+    /** User units, which are pixels at the document's root. */
+    USER: 0,
+    /** The size of the element's font. */
+    EM: 1,
+    /** The x-height of the element's font. */
+    EX: 2,
+    /** Pixels, 1/96 inch. */
+    PX: 3,
+    /** Inches. */
+    IN: 4,
+    /** Centimeters. */
+    CM: 5,
+    /** Millimeters. */
+    MM: 6,
+    /** Points, 1/72 inch. */
+    PT: 7,
+    /** Picas, 1/6 inch. */
+    PC: 8,
+    /** A percentage of the viewport. */
+    PERCENT: 9,
+} as const;
+
 export {
     Antialias,
     Content,
@@ -572,9 +682,15 @@ export {
     Operator,
     PathDataType,
     PatternType,
+    PdfMetadata,
+    PdfOutlineFlags,
+    PdfVersion,
+    PsLevel,
     RegionOverlap,
     Status,
     SubpixelOrder,
     SurfaceType,
+    SvgUnit,
+    SvgVersion,
     TextClusterFlags,
 };

@@ -5,13 +5,24 @@ import {
     DeviceType,
     Format,
     ImageSurface,
+    PDF_OUTLINE_ROOT,
+    PdfMetadata,
+    PdfOutlineFlags,
+    PdfSurface,
+    PdfVersion,
+    PsLevel,
+    PsSurface,
     RecordingSurface,
     Status,
     Surface,
     SurfaceType,
+    SvgSurface,
+    SvgUnit,
+    SvgVersion,
 } from "@gtkx/cairo";
-import { type ExternalObject, getHandle, type Handle, t, wrapHandle } from "@gtkx/runtime/internal";
-import { mkdtempSync, rmSync } from "node:fs";
+import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle } from "@gtkx/runtime/internal";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -19,6 +30,7 @@ import { afterAll, describe, expect, it } from "vitest";
 type Constructor<T> = abstract new (...args: never[]) => T;
 
 const outputDir = mkdtempSync(join(tmpdir(), "gtkx-cairo-surface-"));
+const WORKSPACE_LOADER = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
 const createImage = (width = 4, height = 4): ImageSurface => new ImageSurface(Format.ARGB32, width, height);
 
@@ -180,6 +192,34 @@ describe("ImageSurface", () => {
         expect(createImage(0, 0).getData()).toHaveLength(0);
     });
 
+    it("throws from getData once the surface is finished", () => {
+        const surface = createImage(2, 2);
+        surface.finish();
+        expect(() => surface.getData()).toThrow();
+    });
+
+    it("throws from getData once another wrapper of the same surface finishes it", () => {
+        const surface = createImage(2, 2);
+        Context.create(surface).getTarget().finish();
+        expect(() => surface.getData()).toThrow();
+    });
+
+    it("throws from getData once a large surface is finished, in a process of its own", () => {
+        const script = [
+            'import { Format, ImageSurface } from "@gtkx/cairo";',
+            "const surface = new ImageSurface(Format.ARGB32, 2048, 2048);",
+            "surface.finish();",
+            "try { surface.getData(); } catch { process.exit(0); }",
+            "process.exit(1);",
+        ].join("\n");
+        const child = spawnSync(
+            process.execPath,
+            ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
+            { encoding: "utf8", timeout: 60_000 },
+        );
+        expect({ status: child.status, signal: child.signal }).toEqual({ status: 0, signal: null });
+    });
+
     it("copies pixels independently of the source surface", () => {
         const image = createImage(2, 2);
         const ctx = Context.create(image);
@@ -220,6 +260,112 @@ describe("ImageSurface", () => {
     });
 });
 
+describe("ImageSurface.setData", () => {
+    const paintOnto = (source: Surface, width: number, height: number): number[] => {
+        const target = new ImageSurface(Format.ARGB32, width, height);
+        using cr = Context.create(target);
+        cr.setSourceSurface(source, 0, 0);
+        cr.paint();
+
+        return Array.from(target.getData());
+    };
+
+    it("writes premultiplied ARGB32 pixels that getData and painting show", () => {
+        const surface = new ImageSurface(Format.ARGB32, 2, 1);
+        const pixels = [0, 0, 255, 255, 0, 64, 0, 128];
+        surface.setData(new Uint8Array(pixels));
+        expect(Array.from(surface.getData())).toEqual(pixels);
+        expect(paintOnto(surface, 2, 1)).toEqual(pixels);
+    });
+
+    it("takes the bytes getData returns, so a read, change and write round-trips", () => {
+        const surface = createImage(3, 2);
+        const data = surface.getData();
+        data.set([255, 255, 255, 255], 4 * 4);
+        surface.setData(data);
+        expect(surface.getData()).toEqual(data);
+    });
+
+    it("ignores the unused byte of RGB24 pixels", () => {
+        const surface = new ImageSurface(Format.RGB24, 3, 1);
+        surface.setData(new Uint8Array([10, 20, 30, 0, 40, 50, 60, 0, 70, 80, 90, 0]));
+        expect(paintOnto(surface, 3, 1)).toEqual([10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255]);
+    });
+
+    it("reads A8 rows at the surface's stride, skipping their padding", () => {
+        const surface = new ImageSurface(Format.A8, 3, 2);
+        expect(surface.getStride()).toBe(4);
+        surface.setData(new Uint8Array([10, 20, 30, 99, 40, 50, 60, 99]));
+        const target = new ImageSurface(Format.A8, 3, 2);
+        const cr = Context.create(target);
+        cr.setSourceRgba(0, 0, 0, 1);
+        cr.maskSurface(surface, 0, 0);
+        expect(Array.from(target.getData())).toEqual([10, 20, 30, 0, 40, 50, 60, 0]);
+    });
+
+    it("leaves a recording made earlier with the old pixels", () => {
+        const surface = new ImageSurface(Format.ARGB32, 1, 1);
+        surface.setData(new Uint8Array([0, 0, 255, 255]));
+        const recording = new RecordingSurface(Content.COLOR_ALPHA);
+        const cr = Context.create(recording);
+        cr.setSourceSurface(surface, 0, 0);
+        cr.paint();
+        surface.setData(new Uint8Array([255, 0, 0, 255]));
+        expect(paintOnto(recording, 1, 1)).toEqual([0, 0, 255, 255]);
+        expect(paintOnto(surface, 1, 1)).toEqual([255, 0, 0, 255]);
+    });
+
+    it("writes into the surface a context reports as its target", () => {
+        const target = Context.create(createImage(1, 1)).getTarget();
+        asInstance(target, ImageSurface).setData(new Uint8Array([0, 255, 0, 255]));
+        expect(paintOnto(target, 1, 1)).toEqual([0, 255, 0, 255]);
+    });
+
+    it("writes into foreign memory an image surface wraps", () => {
+        const createForData = t.bind(
+            "libcairo.so.2",
+            "cairo_image_surface_create_for_data",
+            [t.buffer, t.int32, t.int32, t.int32, t.int32],
+            t.boxed("CairoSurface", {
+                ownership: "full",
+                sharedLibrary: "libcairo-gobject.so.2",
+                getTypeFnName: "cairo_gobject_surface_get_type",
+            }),
+        );
+        const memory = alloc(8);
+        const handle = createForData(memory, Format.ARGB32, 2, 1, 8) as ExternalObject<Handle>;
+        const surface = asInstance(wrapHandle(handle, Surface), ImageSurface);
+        surface.setData(new Uint8Array([1, 2, 3, 255, 4, 5, 6, 255]));
+        expect(Array.from({ length: 8 }, (_, index) => read(memory, t.uint8, index))).toEqual([
+            1, 2, 3, 255, 4, 5, 6, 255,
+        ]);
+        surface.finish();
+        expect(() => surface.setData(new Uint8Array(8))).toThrow();
+    });
+
+    it.each([
+        ["too short", 7],
+        ["too long", 9],
+        ["empty", 0],
+    ])("throws when the data is %s", (_name, length) => {
+        const surface = new ImageSurface(Format.ARGB32, 2, 1);
+        expect(() => surface.setData(new Uint8Array(length))).toThrow();
+        expect(Array.from(surface.getData())).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    });
+
+    it("throws once the surface is finished", () => {
+        const surface = createImage(2, 2);
+        surface.finish();
+        expect(() => surface.setData(new Uint8Array(16))).toThrow();
+    });
+
+    it("throws once another wrapper of the same surface finishes it", () => {
+        const surface = createImage(2, 2);
+        Context.create(surface).getTarget().finish();
+        expect(() => surface.setData(new Uint8Array(16))).toThrow();
+    });
+});
+
 describe("ImageSurface pixel memory", () => {
     const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -240,6 +386,178 @@ describe("ImageSurface pixel memory", () => {
         }
 
         expect(released.count).toBeGreaterThan(0);
+    });
+});
+
+describe("PdfSurface, PsSurface and SvgSurface", () => {
+    const VECTOR_SURFACES = [
+        ["PdfSurface", PdfSurface, SurfaceType.PDF, "drawing.pdf", /^%PDF-1\.7\n/],
+        ["PsSurface", PsSurface, SurfaceType.PS, "drawing.ps", /^%!PS-Adobe-3\.0\n/],
+        ["SvgSurface", SvgSurface, SurfaceType.SVG, "drawing.svg", /^<\?xml [^>]*>\s*<svg /],
+    ] as const;
+
+    const drawing = (cr: Context): void => {
+        cr.setSourceRgb(0.9, 0.3, 0.2);
+        cr.rectangle(20, 20, 160, 60);
+        cr.fill();
+    };
+
+    const readText = (path: string): string => readFileSync(path, "latin1");
+
+    it.each(VECTOR_SURFACES)("%s writes what one drawing routine draws to a file", (_name, cls, type, file, header) => {
+        const path = join(outputDir, file);
+        const surface = new cls(path, 200, 100);
+        const cr = Context.create(surface);
+        drawing(cr);
+        expect(cr.getTarget()).toBeInstanceOf(cls);
+        surface.finish();
+        expect(surface.getType()).toBe(type);
+        expect(readText(path)).toMatch(header);
+    });
+
+    it.each(VECTOR_SURFACES)("%s creates the same surface through its static", (_name, cls, type, file) => {
+        const surface = cls.create(join(outputDir, `static-${file}`), 10, 10);
+        expect(surface).toBeInstanceOf(cls);
+        expect(surface.getType()).toBe(type);
+    });
+
+    it.each(VECTOR_SURFACES)("%s throws when its file cannot be created", (_name, cls, _type, file) => {
+        expect(() => new cls(join(outputDir, "missing", file), 10, 10)).toThrow();
+    });
+
+    it.each(VECTOR_SURFACES)("%s throws from finish when its file cannot be written", (_name, cls) => {
+        const surface = new cls("/dev/full", 10, 10);
+        drawing(Context.create(surface));
+        expect(() => {
+            surface.finish();
+        }).toThrow();
+        expect(surface.status()).toBe(Status.WRITE_ERROR);
+    });
+
+    it("writes a PDF page per page drawn, each at the size set before drawing on it", () => {
+        const path = join(outputDir, "pages.pdf");
+        const surface = new PdfSurface(path, 200, 100);
+        surface.restrictToVersion(PdfVersion.VERSION_1_4);
+        const cr = Context.create(surface);
+        drawing(cr);
+        cr.showPage();
+        surface.setSize(300, 150);
+        drawing(cr);
+        cr.copyPage();
+        drawing(cr);
+        surface.finish();
+        const text = readText(path);
+        expect(text).toMatch(/^%PDF-1\.4\n/);
+        expect(text.match(/\/Type \/Page\b/g)).toHaveLength(3);
+        expect(text.match(/\/MediaBox \[[^\]]*\]/g)).toEqual([
+            "/MediaBox [ 0 0 200 100 ]",
+            "/MediaBox [ 0 0 300 150 ]",
+            "/MediaBox [ 0 0 300 150 ]",
+        ]);
+    });
+
+    it("writes PDF metadata, page labels, thumbnails and outline entries", () => {
+        const path = join(outputDir, "metadata.pdf");
+        const surface = new PdfSurface(path, 200, 100);
+        surface.restrictToVersion(PdfVersion.VERSION_1_4);
+        surface.setMetadata(PdfMetadata.TITLE, "Quarterly report");
+        surface.setMetadata(PdfMetadata.CREATE_DATE, "2026-12-11T09:30:00Z");
+        surface.setCustomMetadata("Project", "GTKX");
+        surface.setPageLabel("cover");
+        surface.setThumbnailSize(32, 16);
+        const cr = Context.create(surface);
+        drawing(cr);
+        cr.showPage();
+        const summary = surface.addOutline(PDF_OUTLINE_ROOT, "Summary", "page=2", PdfOutlineFlags.BOLD);
+        surface.addOutline(summary, "Details", "page=2", PdfOutlineFlags.OPEN | PdfOutlineFlags.ITALIC);
+        drawing(cr);
+        surface.finish();
+        const text = readText(path);
+        expect(summary).toBeGreaterThan(PDF_OUTLINE_ROOT);
+
+        for (const entry of [
+            "/Title (Quarterly report)",
+            "/CreationDate (20261211093000Z)",
+            "/Project (GTKX)",
+            "/P (cover)",
+            "/Thumb",
+            "/Title (Summary)",
+            "/Title (Details)",
+        ]) {
+            expect(text).toContain(entry);
+        }
+    });
+
+    it("writes PostScript pages at the language level and page sizes asked for", () => {
+        const path = join(outputDir, "pages.ps");
+        const surface = new PsSurface(path, 200, 100);
+        surface.restrictToLevel(PsLevel.LEVEL_2);
+        surface.dscComment("%%Title: Report");
+        surface.dscBeginSetup();
+        surface.dscComment("%%IncludeFeature: *Duplex DuplexNoTumble");
+        surface.dscBeginPageSetup();
+        surface.dscComment("%%IncludeFeature: *PageSize A4");
+        const cr = Context.create(surface);
+        drawing(cr);
+        cr.showPage();
+        surface.setSize(300, 150);
+        drawing(cr);
+        surface.finish();
+        const text = readText(path);
+        expect(text).toMatch(/^%%LanguageLevel: 2$/m);
+        expect(text).toMatch(/^%%Title: Report$/m);
+        expect(text).toMatch(/^%%BeginSetup\n%%IncludeFeature: \*Duplex DuplexNoTumble\n%%EndSetup$/m);
+        expect(text).toMatch(/^%%BeginPageSetup\n%%IncludeFeature: \*PageSize A4$/m);
+        expect(text.match(/^%%Page: /gm)).toHaveLength(2);
+        expect(text.match(/^%%PageMedia: .*$/gm)).toEqual(["%%PageMedia: 71x35mm", "%%PageMedia: 106x53mm"]);
+    });
+
+    it("writes Encapsulated PostScript once EPS is set", () => {
+        const path = join(outputDir, "figure.eps");
+        const surface = new PsSurface(path, 200, 100);
+        expect(surface.getEps()).toBe(false);
+        surface.setEps(true);
+        expect(surface.getEps()).toBe(true);
+        drawing(Context.create(surface));
+        surface.finish();
+        expect(readText(path)).toMatch(/^%!PS-Adobe-3\.0 EPSF-3\.0\n/);
+    });
+
+    it("writes an SVG document whose size is in the unit asked for", () => {
+        const path = join(outputDir, "unit.svg");
+        const surface = new SvgSurface(path, 200, 100);
+        expect(surface.getDocumentUnit()).toBe(SvgUnit.USER);
+        surface.restrictToVersion(SvgVersion.VERSION_1_1);
+        surface.setDocumentUnit(SvgUnit.MM);
+        expect(surface.getDocumentUnit()).toBe(SvgUnit.MM);
+        drawing(Context.create(surface));
+        surface.finish();
+        expect(readText(path)).toMatch(/<svg [^>]*width="200mm" height="100mm"/);
+    });
+
+    it("lists and names the versions and levels each backend can restrict its output to", () => {
+        expect(PdfSurface.getVersions()).toEqual([
+            PdfVersion.VERSION_1_4,
+            PdfVersion.VERSION_1_5,
+            PdfVersion.VERSION_1_6,
+            PdfVersion.VERSION_1_7,
+        ]);
+        expect(PdfSurface.getVersions().map((version) => PdfSurface.versionToString(version))).toEqual([
+            "PDF 1.4",
+            "PDF 1.5",
+            "PDF 1.6",
+            "PDF 1.7",
+        ]);
+        expect(PsSurface.getLevels()).toEqual([PsLevel.LEVEL_2, PsLevel.LEVEL_3]);
+        expect(PsSurface.getLevels().map((level) => PsSurface.levelToString(level))).toEqual([
+            "PS Level 2",
+            "PS Level 3",
+        ]);
+        expect(SvgSurface.getVersions()).toEqual([SvgVersion.VERSION_1_1, SvgVersion.VERSION_1_2]);
+        expect(SvgSurface.getVersions().map((version) => SvgSurface.versionToString(version))).toEqual([
+            "SVG 1.1",
+            "SVG 1.2",
+        ]);
     });
 });
 

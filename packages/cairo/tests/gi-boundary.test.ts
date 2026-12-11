@@ -11,12 +11,15 @@ import {
     LinearPattern,
     Pattern,
     PatternType,
+    PdfSurface,
+    PsSurface,
     RecordingSurface,
     Region,
     ScaledFont,
     Status,
     Surface,
     SurfaceType,
+    SvgSurface,
 } from "@gtkx/cairo";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Graphene from "@gtkx/gi/graphene";
@@ -24,13 +27,19 @@ import * as Gsk from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
-import { describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 
 type SurfaceClass = abstract new (...args: never[]) => Surface;
 
 const CONCRETE_SURFACE_CLASSES: Partial<Record<SurfaceType, SurfaceClass>> = {
     [SurfaceType.IMAGE]: ImageSurface,
     [SurfaceType.RECORDING]: RecordingSurface,
+    [SurfaceType.PDF]: PdfSurface,
+    [SurfaceType.PS]: PsSurface,
+    [SurfaceType.SVG]: SvgSurface,
 };
 
 const snapshotContext = (): Context => new Gtk.Snapshot().appendCairo(new Graphene.Rect().init(0, 0, 8, 8));
@@ -198,5 +207,26 @@ describe("generated bindings returning cairo boxed values", () => {
         cr.setSourceRgb(1, 0, 0);
         cr.paint();
         expect(node.getSurface()).toBeInstanceOf(RecordingSurface);
+    });
+});
+
+describe("GTK printing to cairo surfaces", () => {
+    const outputDir = mkdtempSync(join(tmpdir(), "gtkx-cairo-print-"));
+
+    afterAll(() => {
+        rmSync(outputDir, { recursive: true, force: true });
+    });
+
+    it("wraps the target of a PDF export's print context as PdfSurface", () => {
+        const path = join(outputDir, "export.pdf");
+        const operation = new Gtk.PrintOperation({ exportFilename: path, nPages: 1 });
+        const targets: Surface[] = [];
+        operation.connect("draw-page", (context) => {
+            targets.push(context.getCairoContext().getTarget());
+        });
+        operation.run(Gtk.PrintOperationAction.EXPORT, null);
+        expect(targets).toHaveLength(1);
+        expect(targets[0]).toBeInstanceOf(PdfSurface);
+        expect(existsSync(path)).toBe(true);
     });
 });
