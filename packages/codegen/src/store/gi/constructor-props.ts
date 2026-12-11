@@ -119,8 +119,12 @@ const constructionHint = (context: ModuleContext, klass: GirClass, callables: Ca
     return `${candidate.name}(${args.join(", ")})`;
 };
 
-const fundamentalMessage = (qualified: string, hint: string | undefined): string => {
+const fundamentalMessage = (qualified: string, klass: GirClass, hint: string | undefined): string => {
     const reason = `Cannot construct ${qualified} with new: it is a GType fundamental rather than a GObject`;
+
+    if (klass.isInstanceless) {
+        return `${reason}, and it has no instances.`;
+    }
 
     return hint === undefined
         ? `${reason}, so its instances come from the functions that return them.`
@@ -192,7 +196,7 @@ const renderFundamentalGuard = (context: ModuleContext, spec: ClassConstructorSp
     const qualified = `${context.namespace.name}.${spec.className}`;
     const hint = constructionHint(context, spec.klass, spec.callables);
 
-    return renderConstructionGuard(spec, fundamentalMessage(qualified, hint));
+    return renderConstructionGuard(spec, fundamentalMessage(qualified, spec.klass, hint));
 };
 
 const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSpec): string | undefined => {

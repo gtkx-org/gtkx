@@ -1,12 +1,12 @@
 import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
 import type { GirCallback } from "../gir/callback.js";
-import type { GirClass } from "../gir/class.js";
 import type { Library } from "../gir/library.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
 import { fallbackReturnValue } from "../gir/fallback-return-overrides.js";
+import { declaredRefPair } from "../gir/fundamental-instances.js";
 import {
     deriveElementTransfer,
     type GirParameter,
@@ -567,16 +567,6 @@ const classOrInterfaceExpression = (
 
 const isClassOrInterface = (type: GirType | undefined): type is Extract<EntityType, { kind: "class" | "interface" }> =>
     type !== undefined && (type.kind === "class" || type.kind === "interface");
-
-const declaredRefPair = (cls: GirClass): { refFunc: string; unrefFunc: string } | undefined => {
-    const identifier = (name: string): string | undefined =>
-        cls.methods.find((method) => method.name === name)?.cIdentifier;
-
-    const refFunc = cls.glibRefFunc ?? identifier("ref");
-    const unrefFunc = cls.glibUnrefFunc ?? identifier("unref");
-
-    return refFunc === undefined || unrefFunc === undefined ? undefined : { refFunc, unrefFunc };
-};
 
 const getFundamental = (
     node: Extract<EntityType, { kind: "class" | "interface" }>,

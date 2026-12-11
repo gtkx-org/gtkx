@@ -5,6 +5,7 @@ import { hasCallbackType } from "./callback-shape.js";
 import { hasUnsupportedHashTableSlot } from "./hash-table-admission.js";
 import { hasUnsupportedScalarParameter, hasUnsupportedOpaquePointer, isOpaquePointer } from "./scalar-pointer.js";
 import {
+    hasInstancelessClass,
     hasScalarPointer,
     hasUnknownLengthArray,
     isUnboundedArray,
@@ -16,6 +17,7 @@ const isSupportedSignalType = (library: Library, type: TypeId | undefined, trans
     !hasUnsupportedHashTableSlot(library, type) &&
     !hasUnsupportedOpaquePointer(library, type, transfer) &&
     !hasUnknownLengthArray(library, type) &&
+    !hasInstancelessClass(library, type) &&
     !hasCallbackType(library, type);
 
 const isEmittableSignal = (library: Library, signal: GirCallable): boolean =>

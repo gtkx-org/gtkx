@@ -40,6 +40,7 @@ import { typeKey } from "../../analysis/type-key.js";
 import {
     hasPrimitivePointer,
     hasScalarPointer,
+    hasInstancelessClass,
     hasUnknownLengthArray,
     underlyingType,
 } from "../../analysis/type-shape.js";
@@ -677,6 +678,7 @@ const isVtableSlotEligible = (context: ModuleContext, callback: GirCallback): bo
         ) ||
         hasScalarPointer(context.library, callback.returnValue.type, callback.returnValue.cType) ||
         hasUnknownLengthArray(context.library, callback.returnValue.type) ||
+        hasInstancelessClass(context.library, callback.returnValue.type) ||
         hasPrimitivePointer(context.library, callback.returnValue.type) ||
         hasCallbackType(context.library, callback.returnValue.type) ||
         hasUnsupportedInlineRecordArray(context, callback.returnValue.type, callback.returnValue.transferOwnership, {
@@ -700,6 +702,7 @@ const isVtableSlotEligible = (context: ModuleContext, callback: GirCallback): bo
             !hasUnsupportedInputIndirection(context.library, parameter) &&
             !hasPrimitivePointer(context.library, parameter.type) &&
             !hasUnknownLengthArray(context.library, parameter.type) &&
+            !hasInstancelessClass(context.library, parameter.type) &&
             (!hasCallbackType(context.library, parameter.type) || plan.decoded.has(parameter)),
     );
 };
