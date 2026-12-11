@@ -448,10 +448,15 @@ class ImageSurface extends Surface {
         return cairoImageSurfaceGetStride(getHandle(this)) as number;
     }
 
-    /** Returns a copy of the pixel data, `getStride() * getHeight()` bytes in the surface's format. */
+    /**
+     * Returns a copy of the pixel data, `getStride() * getHeight()` bytes in the surface's format.
+     *
+     * @throws {Error} When the surface is finished or in an error state.
+     */
     getData(): Uint8Array<ArrayBuffer> {
-        this.flush();
         const handle = getHandle(this);
+        checkUnfinished(handle);
+        cairoSurfaceFlush(handle);
         const totalBytes =
             (cairoImageSurfaceGetStride(handle) as number) * (cairoImageSurfaceGetHeight(handle) as number);
 

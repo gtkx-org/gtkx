@@ -21,6 +21,7 @@ import {
     SvgVersion,
 } from "@gtkx/cairo";
 import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle } from "@gtkx/runtime/internal";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,7 @@ import { afterAll, describe, expect, it } from "vitest";
 type Constructor<T> = abstract new (...args: never[]) => T;
 
 const outputDir = mkdtempSync(join(tmpdir(), "gtkx-cairo-surface-"));
+const WORKSPACE_LOADER = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
 const createImage = (width = 4, height = 4): ImageSurface => new ImageSurface(Format.ARGB32, width, height);
 
@@ -188,6 +190,34 @@ describe("ImageSurface", () => {
 
     it("returns no data for an empty image surface", () => {
         expect(createImage(0, 0).getData()).toHaveLength(0);
+    });
+
+    it("throws from getData once the surface is finished", () => {
+        const surface = createImage(2, 2);
+        surface.finish();
+        expect(() => surface.getData()).toThrow();
+    });
+
+    it("throws from getData once another wrapper of the same surface finishes it", () => {
+        const surface = createImage(2, 2);
+        Context.create(surface).getTarget().finish();
+        expect(() => surface.getData()).toThrow();
+    });
+
+    it("throws from getData once a large surface is finished, in a process of its own", () => {
+        const script = [
+            'import { Format, ImageSurface } from "@gtkx/cairo";',
+            "const surface = new ImageSurface(Format.ARGB32, 2048, 2048);",
+            "surface.finish();",
+            "try { surface.getData(); } catch { process.exit(0); }",
+            "process.exit(1);",
+        ].join("\n");
+        const child = spawnSync(
+            process.execPath,
+            ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
+            { encoding: "utf8", timeout: 60_000 },
+        );
+        expect({ status: child.status, signal: child.signal }).toEqual({ status: 0, signal: null });
     });
 
     it("copies pixels independently of the source surface", () => {
