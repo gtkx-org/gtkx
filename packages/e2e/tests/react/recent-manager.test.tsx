@@ -56,3 +56,16 @@ it("adds a resource without the optional metadata", () => {
         "notes /home/user/report.txt",
     ]);
 });
+
+it("records the groups of every resource it adds", () => {
+    using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-recent-"));
+    const manager = new Gtk.RecentManager({ filename: join(directory.path, "recently-used.xbel") });
+    const uris = Array.from({ length: 256 }, (_, index) => `file:///home/user/notes-${index}.md`);
+
+    const groups = uris.map((uri) => {
+        manager.addFull(uri, { mimeType: "text/markdown", appName: "notes", appExec: "notes %u", groups: ["work"] });
+        return manager.lookupItem(uri)?.getGroups();
+    });
+
+    expect(groups).toEqual(uris.map(() => ["work"]));
+});
