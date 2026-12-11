@@ -21,15 +21,55 @@ import {
 } from "@gtkx/jsx/gtk";
 import { getWidgetText, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { ItemFactory } from "../helpers/list-view-render.js";
 import { gcUntil } from "../helpers/native-utils.js";
 
 type AccessibleProbeProps = { show: boolean; ariaRef: RefObject<Gtk.Label | null> };
+type DescribedRowsProps = { round: number; changed: number; rowRefs: RefObject<Gtk.Label | null>[] };
+
+const DESCRIBED_ROWS = 20;
 
 const AccessibleProbe = ({ show, ariaRef }: AccessibleProbeProps): ReactNode => (
     <GtkBox>{show ? <GtkLabel ref={ariaRef} label="watched" accessibleLabel="a11y" /> : null}</GtkBox>
 );
+
+const DescribedRows = ({ round, changed, rowRefs }: DescribedRowsProps): ReactNode => (
+    <GtkBox orientation={Gtk.Orientation.VERTICAL} spacing={round}>
+        {rowRefs.map((rowRef, index) => (
+            <GtkLabel
+                key={index}
+                ref={rowRef}
+                label={index === changed ? `${String(index)}:${String(round)}` : String(index)}
+                accessibleDescription="Shape name"
+            />
+        ))}
+    </GtkBox>
+);
+
+const renderDescribedRows = async (): Promise<{
+    rows: RefObject<Gtk.Label | null>[];
+    rerender: (round: number, changed: number) => Promise<void>;
+}> => {
+    const rows = Array.from({ length: DESCRIBED_ROWS }, createRef<Gtk.Label>);
+    const rendered = await render(<DescribedRows round={0} changed={-1} rowRefs={rows} />);
+
+    return {
+        rows,
+        rerender: async (round, changed) => {
+            await rendered.rerender(<DescribedRows round={round} changed={changed} rowRefs={rows} />);
+        },
+    };
+};
+
+const spyOnAccessibleWrites = () => {
+    const update = vi.spyOn(Gtk.Widget.prototype, "updateProperty");
+    onTestFinished(() => {
+        update.mockRestore();
+    });
+
+    return update;
+};
 
 const expectLabelSelection = async (text: string, range: [number, number], expected: string): Promise<void> => {
     const ref = createRef<Gtk.Label>();
@@ -195,6 +235,62 @@ describe("holding accessible props against GTK's own writes", () => {
         await waitFor(() => {
             expect(ref.current).not.toHaveAccessibleState(Gtk.AccessibleState.HIDDEN, true);
         });
+    });
+});
+
+describe("accessible props across re-renders", () => {
+    it("writes no accessible attribute for rows whose props a re-render leaves alone", async () => {
+        const { rerender } = await renderDescribedRows();
+        const update = spyOnAccessibleWrites();
+
+        await rerender(1, -1);
+
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it("writes the accessible props again only on the row whose other props changed", async () => {
+        const { rows, rerender } = await renderDescribedRows();
+        const update = spyOnAccessibleWrites();
+
+        await rerender(1, 3);
+
+        expect(update.mock.contexts).toEqual([rows[3]?.current]);
+    });
+
+    it("holds an authored accessible label while the label's text changes", async () => {
+        const ref = createRef<Gtk.Label>();
+        const { rerender } = await render(<GtkLabel ref={ref} label="First" accessibleLabel="Total" />);
+
+        await rerender(<GtkLabel ref={ref} label="Second" accessibleLabel="Total" />);
+
+        expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Total");
+    });
+
+    it("holds an authored accessible label while the label's text children change", async () => {
+        const ref = createRef<Gtk.Label>();
+        const { rerender } = await render(
+            <GtkLabel ref={ref} accessibleLabel="Total">
+                {1}
+            </GtkLabel>,
+        );
+
+        await rerender(
+            <GtkLabel ref={ref} accessibleLabel="Total">
+                {2}
+            </GtkLabel>,
+        );
+
+        expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Total");
+    });
+
+    it("puts back an accessible prop app code changed at the next commit that writes the element", async () => {
+        const { rows, rerender } = await renderDescribedRows();
+        const row = rows[3]?.current;
+        row?.updateProperty([Gtk.AccessibleProperty.DESCRIPTION], ["Changed by the app"]);
+
+        await rerender(1, 3);
+
+        expect(row).toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, "Shape name");
     });
 });
 

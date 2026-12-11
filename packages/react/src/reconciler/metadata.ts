@@ -33,6 +33,7 @@ type TypeInfo = {
     createProps: Set<string>;
     declaredConstructOnly: Set<string>;
     isLazy: boolean;
+    isAccessible: boolean;
     constructOnly: Set<string>;
     construct: Set<string>;
     defaults: Record<string, unknown>;
@@ -45,6 +46,7 @@ const CONSTRUCT_ONLY = 8;
 const NAME = 0;
 const FLAGS = 1;
 const DEFAULT_VALUE = 2;
+const ACCESSIBLE_TYPE = "GtkAccessible";
 const controlledPropTable: Record<string, Record<string, ControlledProp>> = future.v3ControlledRestore
     ? CONTROLLED_PROPS
     : {};
@@ -198,6 +200,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         createProps: new Set(),
         declaredConstructOnly: new Set(),
         isLazy: false,
+        isAccessible: chain.includes(ACCESSIBLE_TYPE),
         constructOnly: new Set(),
         construct: new Set(),
         defaults: {},

@@ -2,10 +2,11 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import { attachParsingErrorLogger, registerProviderForDefaultDisplay, scopedRule } from "@gtkx/css/internal";
 import { STYLE_PROVIDER_PRIORITY_APPLICATION } from "@gtkx/gi/gtk";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
+import type { SignalTarget } from "./node.js";
 import type { Props } from "./registry.js";
-import { applyWrite } from "./signals.js";
+import { applyWrite, connectHandler, disconnectHandler } from "./signals.js";
 
-type StyleState = { ownedClasses: Set<string> };
+type StyleState = SignalTarget & { ownedClasses: Set<string> };
 
 /**
  * A provider holding the rules of a fixed group of slots. GTK parses all the text a provider loads, at a cost that grows
@@ -18,6 +19,7 @@ type StyleSlot = { className: string; css: string; sheet: StyleSheet };
 
 const CLASS_PREFIX = "gtkx-s";
 const CSS_CLASSES_PROP = "cssClasses";
+const DECLARED_CLASSES_HANDLER = "declared:cssClasses";
 const SLOTS_PER_SHEET = 64;
 const STYLE_PRIORITY = STYLE_PROVIDER_PRIORITY_APPLICATION + 1;
 const log: Logger = createLogger("react");
@@ -149,12 +151,6 @@ const isNullish = (value: unknown): boolean => value === undefined || value === 
 const cssClassNames = (value: unknown): Set<string> =>
     new Set(((value as string[] | null | undefined) ?? []).filter((name) => name !== ""));
 
-const keepOwnedCssClass = (widget: Gtk.Widget, name: string): void => {
-    if (!widget.hasCssClass(name)) {
-        widget.addCssClass(name);
-    }
-};
-
 const removeOwnedCssClass = (widget: Gtk.Widget, state: StyleState, name: string, styleName: string | null): void => {
     if (name !== styleName) {
         widget.removeCssClass(name);
@@ -163,25 +159,16 @@ const removeOwnedCssClass = (widget: Gtk.Widget, state: StyleState, name: string
     state.ownedClasses.delete(name);
 };
 
-const reconcileOwnedCssClasses = (
-    widget: Gtk.Widget,
-    state: StyleState,
-    desired: Set<string>,
-    styleName: string | null,
-): void => {
-    for (const name of state.ownedClasses) {
-        if (desired.has(name)) {
-            keepOwnedCssClass(widget, name);
+const removeUndeclaredCssClasses = (widget: Gtk.Widget, state: StyleState, declared: Set<string>): void => {
+    const styleName = styleClass(widget);
 
-            continue;
-        }
-
+    for (const name of state.ownedClasses.difference(declared)) {
         removeOwnedCssClass(widget, state, name, styleName);
     }
 };
 
-const addDesiredCssClasses = (widget: Gtk.Widget, state: StyleState, desired: Set<string>): void => {
-    for (const name of desired) {
+const addCssClasses = (widget: Gtk.Widget, state: StyleState, names: Set<string>): void => {
+    for (const name of names) {
         if (widget.hasCssClass(name)) {
             continue;
         }
@@ -191,26 +178,56 @@ const addDesiredCssClasses = (widget: Gtk.Widget, state: StyleState, desired: Se
     }
 };
 
-const applyCssClassDiff = (
-    widget: Gtk.Widget,
-    state: StyleState,
-    desired: Set<string>,
-    styleName: string | null,
-): void => {
-    reconcileOwnedCssClasses(widget, state, desired, styleName);
-    addDesiredCssClasses(widget, state, desired);
+/**
+ * Puts back the declared classes that GTK or other code takes off `widget`, as soon as its `css-classes` notification
+ * says so.
+ */
+const holdDeclaredCssClasses = (widget: Gtk.Widget, state: StyleState, declared: Set<string>): void => {
+    if (declared.size === 0) {
+        disconnectHandler(state, DECLARED_CLASSES_HANDLER);
+
+        return;
+    }
+
+    connectHandler(
+        state,
+        DECLARED_CLASSES_HANDLER,
+        "notify::css-classes",
+        (classes: unknown) => {
+            applyWrite(CSS_CLASSES_PROP, () => {
+                for (const name of declared.difference(cssClassNames(classes))) {
+                    widget.addCssClass(name);
+                    state.ownedClasses.add(name);
+                }
+            });
+        },
+        false,
+    );
 };
 
-const reconcileCssClasses = (widget: Gtk.Widget, state: StyleState, value: unknown, styleName: string | null): void => {
-    const desired = cssClassNames(value);
+/**
+ * Writes the classes the element starts and stops declaring. The notification handler takes the new classes after the
+ * additions, which a new element therefore makes unheard, and before the removals, so it does not put back a class
+ * the element stops declaring.
+ */
+const reconcileCssClasses = (widget: Gtk.Widget, state: StyleState, prev: unknown, next: unknown): void => {
+    const before = cssClassNames(prev);
+    const declared = cssClassNames(next);
+
+    if (before.symmetricDifference(declared).size === 0) {
+        return;
+    }
 
     applyWrite(CSS_CLASSES_PROP, () => {
-        applyCssClassDiff(widget, state, desired, styleName);
+        addCssClasses(widget, state, declared.difference(before));
+        holdDeclaredCssClasses(widget, state, declared);
+        removeUndeclaredCssClasses(widget, state, declared);
     });
 };
 
 function releaseCssClasses(widget: Gtk.Widget, state: StyleState): void {
     const styleName = styleClass(widget);
+    disconnectHandler(state, DECLARED_CLASSES_HANDLER);
 
     applyWrite(CSS_CLASSES_PROP, () => {
         for (const name of state.ownedClasses) {
@@ -234,10 +251,13 @@ const isRestyled = (prev: Props, next: Props): boolean => {
 };
 
 function updateStyle(widget: Gtk.Widget, prev: Props, next: Props, state: StyleState): void {
-    const isChanged = isRestyled(prev, next);
-    const className = isChanged ? applyStyle(widget, next.style) : styleClass(widget);
+    if (isRestyled(prev, next)) {
+        applyStyle(widget, next.style);
+    }
 
-    reconcileCssClasses(widget, state, next.cssClasses, className);
+    if (!Object.is(prev.cssClasses, next.cssClasses)) {
+        reconcileCssClasses(widget, state, prev.cssClasses, next.cssClasses);
+    }
 }
 
 export { applyStyle, flushStyles, releaseCssClasses, releaseStyle, updateStyle };

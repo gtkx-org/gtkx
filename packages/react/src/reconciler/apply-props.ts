@@ -18,7 +18,7 @@ import {
 } from "@gtkx/utils";
 import { closestMatch } from "leven";
 import type { ElementBehavior, Props } from "./registry.js";
-import { applyAccessibleProps, isAccessibleProp } from "../utils/accessible-props.js";
+import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal } from "../utils/dismissal.js";
 import { slotNameOf } from "./behaviors.js";
 import {
@@ -76,7 +76,9 @@ type PropDelta = { name: string; value: unknown; prevValue: unknown };
 type BehaviorUpdateContext = { target: SignalTarget; prev: Props; next: Props; consumed: Set<string> };
 type PropChange = { prev: Props; next: Props };
 
-const REACT_RESERVED_PROPS = new Set(["children", "ref", "key"]);
+const CHILDREN_PROP = "children";
+const REACT_RESERVED_PROPS = new Set([CHILDREN_PROP, "ref", "key"]);
+const UNWRITTEN_PROPS = new Set(["ref", "key", "style", "cssClasses"]);
 const NOTIFY_PREFIX = "onNotify";
 const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
@@ -87,7 +89,7 @@ const VISIBLE_PROP = "visible";
  * default or a reveal asked for it, and also made while the prop is left out when they did.
  */
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
-const accessibleDirty: Map<ElementNode, Props> = new Map();
+const accessibleDirty: Map<ElementNode, Props | null> = new Map();
 const insertedElements: Set<ElementNode> = new Set();
 const dependentPropsDirty: Set<ElementNode> = new Set();
 const dependentValuesBefore: Map<ElementNode, Props> = new Map();
@@ -638,13 +640,42 @@ const applyHandlers = (target: SignalTarget, info: TypeInfo, prev: Props, next: 
     });
 };
 
-const applyAccessible = (object: GObject.Object, prev: Props | null, next: Props): void => {
-    if (object instanceof Gtk.Accessible) {
-        applyAccessibleProps(object, prev, next);
+const isWrittenName = (info: TypeInfo, name: string): boolean =>
+    !UNWRITTEN_PROPS.has(name) && !((isHandlerName(name) || isAccessibleProp(name)) && !hasProperty(info, name));
+
+const isSameChildren = (prev: unknown, next: unknown): boolean =>
+    Object.is(prev, next) ||
+    (Array.isArray(prev) &&
+        Array.isArray(next) &&
+        prev.length === next.length &&
+        prev.every((child: unknown, index) => isSameChildren(child, next[index])));
+
+const isChangedProp = (name: string, prev: Props, next: Props): boolean =>
+    name === CHILDREN_PROP ? !isSameChildren(prev[name], next[name]) : !Object.is(prev[name], next[name]);
+
+const changesWrittenProp = (info: TypeInfo, prev: Props, next: Props): boolean =>
+    [...Object.keys(prev), ...Object.keys(next)].some(
+        (name) => isChangedProp(name, prev, next) && isWrittenName(info, name),
+    );
+
+/**
+ * Writes the accessible props of `object`, all of them for a new element or when the update changes another prop,
+ * since GTK rewrites some accessible attributes itself when other properties change, as a label does its accessible
+ * label when its text changes. Any other update writes only the accessible props that changed.
+ */
+const applyAccessible = (object: GObject.Object, info: TypeInfo, prev: Props | null, next: Props): void => {
+    if (!info.isAccessible) {
+        return;
+    }
+
+    if (prev === null || changesWrittenProp(info, prev, next)) {
+        applyAccessibleProps(object as Gtk.Accessible, prev, next);
+    } else {
+        updateAccessibleProps(object as Gtk.Accessible, prev, next);
     }
 };
 
-const markAccessible = (node: ElementNode, prev: Props): void => {
+const markAccessible = (node: ElementNode, prev: Props | null): void => {
     if (!isUncommitted(node) && !accessibleDirty.has(node)) {
         accessibleDirty.set(node, prev);
     }
@@ -652,7 +683,7 @@ const markAccessible = (node: ElementNode, prev: Props): void => {
 
 const flushAccessible = (): void => {
     for (const [node, prev] of accessibleDirty) {
-        applyAccessible(node.object, prev, node.props);
+        applyAccessible(node.object, typeInfoFor(node.typeName), prev, node.props);
     }
 
     accessibleDirty.clear();
@@ -822,7 +853,7 @@ const applyAdoptedProps = (target: SignalTarget, prev: Props, next: Props, isAdo
         setOrReset(object, info, name, next[name]);
     });
 
-    applyAccessible(object, prev, next);
+    applyAccessible(object, info, isAdopting ? null : prev, next);
 
     if (isAdopting) {
         applyHandlers(target, info, prev, next);
@@ -899,7 +930,7 @@ const commitElement = (node: ElementNode): void => {
     markCommitted(node);
     releaseNotifies(node);
     insertedElements.add(node);
-    markAccessible(node, {});
+    markAccessible(node, null);
 
     if (node.content.length > 0) {
         markTextDirty(node);
