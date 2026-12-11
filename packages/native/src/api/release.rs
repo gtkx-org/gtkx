@@ -2,7 +2,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::api::native_result;
-use crate::handle::Handle;
+use crate::handle::{Handle, Release};
 
 /// Ends a handle now instead of when it is collected: an owned boxed value is freed through its
 /// free function, a borrowed value's borrow ends, and every later use of the handle or its fields
@@ -10,5 +10,13 @@ use crate::handle::Handle;
 /// in progress is using, and every other kind of handle, is refused.
 #[napi(catch_unwind)]
 pub fn release_handle(handle: &External<Handle>) -> Result<()> {
-    native_result("releaseHandle", handle.release())
+    native_result("releaseHandle", handle.release(Release::Early))
+}
+
+/// Whether the instance a handle references can still be used: false once the handle has been
+/// released, its borrow has ended or its object is gone.
+#[napi(catch_unwind)]
+#[must_use]
+pub fn is_handle_alive(handle: &External<Handle>) -> bool {
+    handle.acquire_lease().is_ok()
 }

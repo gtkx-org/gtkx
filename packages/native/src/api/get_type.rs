@@ -4,7 +4,7 @@ use glib::gobject_ffi;
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
-use crate::api::type_from_bigint;
+use crate::api::{native_result, type_from_bigint};
 use crate::handle::Handle;
 
 fn read_type_tag(ptr: *mut c_void) -> glib::ffi::GType {
@@ -18,15 +18,13 @@ fn read_type_tag(ptr: *mut c_void) -> glib::ffi::GType {
     unsafe { (*g_class).g_type }
 }
 
-fn gobject_type(handle: &Handle) -> glib::ffi::GType {
-    let Ok(_lease) = handle.acquire_lease() else {
-        return 0;
-    };
+fn gobject_type(handle: &Handle) -> anyhow::Result<glib::ffi::GType> {
+    let _lease = handle.acquire_lease()?;
     let Some(gobject_ptr) = handle.as_gobject_ptr() else {
-        return 0;
+        return Ok(0);
     };
 
-    read_type_tag(gobject_ptr.cast::<c_void>())
+    Ok(read_type_tag(gobject_ptr.cast::<c_void>()))
 }
 
 fn is_instantiatable(type_: glib::ffi::GType) -> bool {
@@ -61,7 +59,7 @@ fn fundamental_type(handle: &Handle, declared: glib::ffi::GType) -> glib::ffi::G
 
 /// Returns the `GType` of the instance `handle` references, or 0 when it carries no type tag.
 /// A `GObject` always carries one. A fundamental instance carries one only when the type the
-/// binding declares, passed as `declaredType`, is instantiatable.
+/// binding declares, passed as `declaredType`, is instantiatable. Throws when the handle has ended.
 #[napi(catch_unwind)]
 pub fn get_type(handle: &External<Handle>, declared_type: Option<BigInt>) -> Result<BigInt> {
     use glib::translate::IntoGlib as _;
@@ -73,7 +71,7 @@ pub fn get_type(handle: &External<Handle>, declared_type: Option<BigInt>) -> Res
     let type_ = declared.map_or(0, |declared| fundamental_type(handle, declared.into_glib()));
 
     let resolved = if type_ == 0 {
-        gobject_type(handle)
+        native_result("get_type", gobject_type(handle))?
     } else {
         type_
     };

@@ -13,6 +13,7 @@ export {
     getTypeClass,
     getWrapper,
     init,
+    isHandleAlive,
     newObject,
     openLibrary,
     quit,

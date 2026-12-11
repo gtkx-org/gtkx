@@ -181,6 +181,8 @@ function getClassType(cls: AnyClass | undefined): bigint {
  * This is the object's own type rather than the type of the class it was wrapped as, and the two differ
  * for an object GTK created itself, such as the row widget inside a `Gtk.ListView`, which GTKX wraps as
  * the nearest registered ancestor.
+ *
+ * @throws {Error} When the instance can no longer be used, such as an object GTKX released as the application quit.
  */
 function getInstanceType(instance: object): bigint {
     const handle = handleMap.get(instance);
