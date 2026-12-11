@@ -5,14 +5,14 @@ import {
     resolveSettingAccessor,
     type SettingsSchema,
     type SettingsSchemaKeys,
-    type SettingsSchemaOf,
+    type TypedSettingsSchema,
     type SettingsSchemaValues,
     type SettingInput,
     type SettingValue,
 } from "../utils/settings.js";
 
 /**
- * Reads and writes a key of a {@link SettingsSchemaOf} schema, such as the one a component that renders any boolean
+ * Reads and writes a key of a {@link TypedSettingsSchema} schema, such as the one a component that renders any boolean
  * key is given, re-rendering when the stored value changes. The instance comes from the nearest `SettingsProvider`
  * rendered above for the same schema.
  *
@@ -24,7 +24,7 @@ import {
  * @throws When no `SettingsProvider` for the schema is rendered above, or the key is not declared in the schema.
  */
 function useSetting<T extends object, P extends keyof T & string>(
-    schema: SettingsSchemaOf<T>,
+    schema: TypedSettingsSchema<T>,
     key: P,
 ): [T[P], (value: T[P]) => void];
 /**

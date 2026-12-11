@@ -85,14 +85,14 @@ type SettingKind<V> = [V] extends [boolean]
 
 /**
  * A schema whose every key `P` of `T` holds a value of type `T[P]`, for a component that is given the key, such as
- * `SettingsSchemaOf<Record<P, boolean>>` for a row that renders any boolean key `P`. `useSetting` inside the component
+ * `TypedSettingsSchema<Record<P, boolean>>` for a row that renders any boolean key `P`. `useSetting` inside the component
  * reads and writes `T[P]`. A schema import and a hand-written object both match. `tsc` rejects a key the schema
  * declares with another kind, for a boolean, number, bigint, string or string array value.
  *
  * @example
  * ```tsx
  * type SwitchSettingProps<P extends string> = {
- *     schema: SettingsSchemaOf<Record<P, boolean>>;
+ *     schema: TypedSettingsSchema<Record<P, boolean>>;
  *     settingKey: P;
  *     title: string;
  * };
@@ -104,12 +104,17 @@ type SettingKind<V> = [V] extends [boolean]
  * };
  * ```
  */
-type SettingsSchemaOf<T extends object> = SettingsSchema<
+type TypedSettingsSchema<T extends object> = SettingsSchema<
     NoInfer<{ [P in keyof T & string]: SettingKind<T[P & keyof T]> }>
 > & {
     /** Value type of each key; declared for types only. */
     readonly __values__?: T;
 };
+
+/**
+ * @deprecated Since 2.5.0: use {@link TypedSettingsSchema}. It will be removed in 3.0.
+ */
+type SettingsSchemaOf<T extends object> = TypedSettingsSchema<T>;
 
 type SettingAccessor<T = unknown> = {
     get: (settings: Gio.Settings, key: string) => T;
@@ -215,6 +220,7 @@ export {
     type SettingsSchemaKeys,
     type SettingsSchemaOf,
     type SettingsSchemaValues,
+    type TypedSettingsSchema,
     type SettingInput,
     type SettingValue,
     type SettingsSchema,

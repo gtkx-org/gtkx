@@ -1,5 +1,5 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import type { SignalHandlerFor, SignalName } from "@gtkx/runtime/internal";
+import type { SignalName, TypedSignalHandler } from "@gtkx/runtime/internal";
 import { offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { useEffectEvent, useLayoutEffect } from "react";
 
@@ -29,7 +29,7 @@ type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: P
 function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S extends SignalName<T>>(
     object: T | null | undefined,
     signal: S,
-    handler: SignalHandlerFor<T, S>,
+    handler: TypedSignalHandler<T, S>,
     options?: UseSignalOptions & { isImmediate?: false },
 ): void;
 /**
@@ -47,13 +47,13 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
 function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S extends SignalName<T>>(
     object: T | null | undefined,
     signal: S,
-    handler: ImmediateHandler<SignalHandlerFor<T, S>>,
+    handler: ImmediateHandler<TypedSignalHandler<T, S>>,
     options: UseSignalOptions,
 ): void;
 function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S extends SignalName<T>>(
     object: T | null | undefined,
     signal: S,
-    handler: SignalHandlerFor<T, S> | ImmediateHandler<SignalHandlerFor<T, S>>,
+    handler: TypedSignalHandler<T, S> | ImmediateHandler<TypedSignalHandler<T, S>>,
     { isAfter = false, isImmediate = false }: UseSignalOptions = {},
 ): void {
     const emit = useEffectEvent(handler as SignalHandler);

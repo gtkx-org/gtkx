@@ -11,7 +11,7 @@ import {
     fromValue,
     getHandle,
     intoValue,
-    type SignalHandlerFor,
+    type TypedSignalHandler,
     type SignalMethodReceiver,
     type SignalName,
     t,
@@ -47,7 +47,7 @@ declare module "../gobject.js" {
         on<TThis extends object, K extends SignalName<TThis>>(
             this: TThis & SignalMethodReceiver<TThis, "on">,
             sigName: K,
-            callback: SignalHandlerFor<TThis, K>,
+            callback: TypedSignalHandler<TThis, K>,
             isAfter?: boolean,
         ): TThis;
 
@@ -62,7 +62,7 @@ declare module "../gobject.js" {
         once<TThis extends object, K extends SignalName<TThis>>(
             this: TThis & SignalMethodReceiver<TThis, "once">,
             sigName: K,
-            callback: SignalHandlerFor<TThis, K>,
+            callback: TypedSignalHandler<TThis, K>,
             isAfter?: boolean,
         ): TThis;
 
@@ -76,7 +76,7 @@ declare module "../gobject.js" {
         off<TThis extends object, K extends SignalName<TThis>>(
             this: TThis & SignalMethodReceiver<TThis, "off">,
             sigName: K,
-            callback: SignalHandlerFor<TThis, K>,
+            callback: TypedSignalHandler<TThis, K>,
         ): TThis;
     }
 }
@@ -176,7 +176,7 @@ GObject.prototype.disconnect = function <TThis extends object>(this: TThis, hand
 GObject.prototype.on = function <TThis extends object, K extends SignalName<TThis>>(
     this: TThis,
     signal: K,
-    handler: SignalHandler & SignalHandlerFor<TThis, K>,
+    handler: SignalHandler & TypedSignalHandler<TThis, K>,
     isAfter?: boolean,
 ): TThis {
     onSignal(this, signal, handler, isAfter);
@@ -187,7 +187,7 @@ GObject.prototype.on = function <TThis extends object, K extends SignalName<TThi
 GObject.prototype.once = function <TThis extends object, K extends SignalName<TThis>>(
     this: TThis,
     signal: K,
-    handler: SignalHandler & SignalHandlerFor<TThis, K>,
+    handler: SignalHandler & TypedSignalHandler<TThis, K>,
     isAfter?: boolean,
 ): TThis {
     onceSignal(this, signal, handler, isAfter);
@@ -198,7 +198,7 @@ GObject.prototype.once = function <TThis extends object, K extends SignalName<TT
 GObject.prototype.off = function <TThis extends object, K extends SignalName<TThis>>(
     this: TThis,
     signal: K,
-    handler: SignalHandler & SignalHandlerFor<TThis, K>,
+    handler: SignalHandler & TypedSignalHandler<TThis, K>,
 ): TThis {
     offSignal(this, signal, handler);
 

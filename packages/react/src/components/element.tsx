@@ -1,5 +1,10 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import type { Camelized, RegisteredPropertyName, RegisteredSignalName, SignalHandlerFor } from "@gtkx/runtime/internal";
+import type {
+    Camelized,
+    RegisteredPropertyName,
+    RegisteredSignalName,
+    TypedSignalHandler,
+} from "@gtkx/runtime/internal";
 import { isRecord } from "@gtkx/utils";
 import {
     createElement,
@@ -32,7 +37,7 @@ type RoutedPropProps = { propName: string; children: ReactNode };
 type RegisteredElementProps<Self> = {
     [K in RegisteredPropertyName<Self> & keyof Self]?: Self[K] | undefined;
 } & {
-    [K in RegisteredSignalName<Self> as `on${Capitalize<Camelized<K>>}`]?: SignalHandlerFor<Self, K> | undefined;
+    [K in RegisteredSignalName<Self> as `on${Capitalize<Camelized<K>>}`]?: TypedSignalHandler<Self, K> | undefined;
 };
 
 /**
