@@ -25,6 +25,10 @@ pub enum BoxedTypeSource {
 pub enum Lending {
     /// The callback borrows the caller's instance until it returns.
     Borrow,
+    /// The callback borrows the caller's instance until it returns without taking a reference,
+    /// although the type counts references, because the instance is writable only while a single
+    /// reference to it exists, as a `GstMiniObject` is.
+    BorrowUnique,
     /// The callback receives a copy of its own, which outlives the call. Copying a
     /// reference-counted record takes another reference to the same instance, and a `GError`,
     /// which callbacks read but never write through, is duplicated, as GJS does.

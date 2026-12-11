@@ -16,6 +16,7 @@ import {
     isOutParameter,
     type ParameterTransfer,
 } from "../gir/parameter.js";
+import { OPAQUE_MINI_OBJECT_RECORDS } from "../gir/mini-object-records.js";
 import { POINTER_TYPE_RECORDS } from "../gir/pointer-type-records.js";
 import { isBoxedRecord, isGErrorRecord, isInternRecord, isRefCountedRecord } from "../gir/record.js";
 import type { CArrayType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
@@ -758,6 +759,27 @@ const fundamentalRecordExpression = (options: FundamentalRecordOptions): string 
     });
 };
 
+/**
+ * Whether a record is a GStreamer mini object, which is writable only while a single reference to it exists: one that
+ * embeds `Gst.MiniObject`, or another mini object, as its first field, or one listed in
+ * {@link OPAQUE_MINI_OBJECT_RECORDS}.
+ */
+const isMiniObjectRecord = (library: Library, resolved: Extract<EntityType, { kind: "record" }>): boolean => {
+    const record = resolved.value;
+
+    if (
+        OPAQUE_MINI_OBJECT_RECORDS.has(record.cType ?? "") ||
+        (resolved.namespace.name === "Gst" && record.name === "MiniObject")
+    ) {
+        return true;
+    }
+
+    const [first] = record.fields;
+    const type = first?.cType?.endsWith("*") === false ? underlyingType(library, first.type) : undefined;
+
+    return type?.kind === "record" && isMiniObjectRecord(library, type);
+};
+
 const boxedRecordExpression = (options: {
     context: ModuleContext;
     resolved: Extract<EntityType, { kind: "record" }>;
@@ -783,6 +805,7 @@ const boxedRecordExpression = (options: {
         isInline,
         isValueSafe,
         isRefCounted: isRefCountedRecord(record),
+        isWritableWhenUnique: isMiniObjectRecord(context.library, resolved),
         isReadonly,
         size: size > 0 ? size : undefined,
         fallbackClass: fallbackClassThunk(context, resolved.namespace.name, record.name, options.isReceived),
@@ -844,8 +867,8 @@ const isCopyableStruct = (context: ModuleContext, resolved: Extract<EntityType, 
 
 /**
  * Whether GTKX reads a record its library keeps in place rather than copying it. A callback is lent each plain struct,
- * and each boxed value that is neither reference counted nor a `GError`, in place. Anywhere else GTKX copies a boxed
- * value, unless its GType is a pointer type, and a plain struct it can copy.
+ * each GStreamer mini object, and each other boxed value that is neither reference counted nor a `GError`, in place.
+ * Anywhere else GTKX copies a boxed value, unless its GType is a pointer type, and a plain struct it can copy.
  */
 const isReadInPlace = (
     context: ModuleContext,
@@ -856,7 +879,8 @@ const isReadInPlace = (
 
     if (isBoxedRecord(record)) {
         return isLent
-            ? !isRefCountedRecord(record) && !isGErrorRecord(resolved.namespace.name, record)
+            ? (!isRefCountedRecord(record) || isMiniObjectRecord(context.library, resolved)) &&
+                  !isGErrorRecord(resolved.namespace.name, record)
             : POINTER_TYPE_RECORDS.has(record.cType ?? "");
     }
 

@@ -214,6 +214,10 @@ pub enum Descriptor {
         /// Copying an instance references it rather than duplicating it, so a callback may keep one
         /// it is lent.
         is_ref_counted: Option<bool>,
+        /// The instance is writable only while a single reference to it exists, as a
+        /// `GstMiniObject` is, so a callback borrows one it is lent instead of taking a reference,
+        /// even when it is reference counted.
+        is_writable_when_unique: Option<bool>,
         /// Native field layout for a record passed by value as a function input.
         #[napi(ts_type = "Array<Descriptor>")]
         abi_fields: Option<Descriptors>,
@@ -413,13 +417,18 @@ impl Descriptor {
                 is_inline,
                 is_value_safe,
                 is_ref_counted,
+                is_writable_when_unique,
                 abi_fields,
             } => Codec::Boxed(BoxedCodec {
                 ownership,
-                lending: if is_ref_counted.unwrap_or(false) || type_name == "GError" {
+                lending: if type_name == "GError" {
                     Lending::Copy
-                } else {
+                } else if !is_ref_counted.unwrap_or(false) {
                     Lending::Borrow
+                } else if is_writable_when_unique.unwrap_or(false) {
+                    Lending::BorrowUnique
+                } else {
+                    Lending::Copy
                 },
                 type_name,
                 type_resolver,

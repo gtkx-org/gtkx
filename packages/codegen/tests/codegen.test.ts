@@ -3674,6 +3674,116 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ eos: true, rendered: 5 });
     });
 
+    it("lends a Gst.Buffer to a virtual method without a reference, so its element can still resize it", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstTag-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            import * as GstTag from "@gtkx/gi/gsttag";
+            import { registerClass } from "@gtkx/runtime";
+            Gst.init([]);
+            const refcounts: number[] = [];
+            const parsedSizes: number[] = [];
+            const kept: Gst.Buffer[] = [];
+            type Parsed = [GstTag.TagDemuxResult, number, Gst.TagList | null];
+            const Demux = registerClass(
+                class extends GstTag.TagDemux {
+                    protected override vfuncIdentifyTag(buffer: Gst.Buffer, startTag: boolean): [boolean, number] {
+                        refcounts.push(buffer.miniObject.refcount);
+                        kept.push(buffer);
+                        return [startTag, 8];
+                    }
+                    protected override vfuncParseTag(buffer: Gst.Buffer, _startTag: boolean, tagSize: number): Parsed {
+                        refcounts.push(buffer.miniObject.refcount);
+                        parsedSizes.push(Number(buffer.getSize()));
+                        return [GstTag.TagDemuxResult.OK, tagSize, Gst.TagList.newEmpty()];
+                    }
+                },
+                {
+                    typeName: "GtkxLentBufferDemux",
+                    classInit: (klass) => {
+                        Gst.ElementClass.prototype.setMetadata.call(klass, "Lent", "Codec/Demuxer/Metadata", "Lent", "GTKX");
+                        for (const [name, direction, presence] of [
+                            ["sink", Gst.PadDirection.SINK, Gst.PadPresence.ALWAYS],
+                            ["src", Gst.PadDirection.SRC, Gst.PadPresence.SOMETIMES],
+                        ] as const) {
+                            const template = Gst.PadTemplate.new(name, direction, presence, Gst.Caps.newAny());
+                            if (template !== null) Gst.ElementClass.prototype.addPadTemplate.call(klass, template);
+                        }
+                    },
+                },
+            );
+            Gst.Element.register(null, "gtkxlentbufferdemux", Gst.Rank.NONE, Demux);
+            const pipeline = Gst.parseLaunch("filesrc location=tagged.bin ! queue ! gtkxlentbufferdemux ! fakesink");
+            pipeline.setState(Gst.State.PLAYING);
+            const poll = setInterval(() => {
+                if (parsedSizes.length === 0) return;
+                clearInterval(poll);
+                pipeline.setState(Gst.State.NULL);
+                const keptReads = kept.map((buffer) => {
+                    try {
+                        return Number(buffer.getSize());
+                    } catch {
+                        return "threw";
+                    }
+                });
+                console.log(JSON.stringify({ refcounts, parsedSizes, keptReads }));
+            }, 20);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        writeFileSync(join(directory.path, "tagged.bin"), new Uint8Array(64));
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ refcounts: [1, 1], parsedSizes: [8], keptReads: ["threw"] });
+    });
+
+    it("lends the buffer a plugin element's undeclared signal passes by reference without a reference", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import * as Gst from "@gtkx/gi/gst";
+            Gst.init([]);
+            const pipeline = Gst.parseLaunch(
+                "fakesrc num-buffers=3 sizetype=fixed sizemax=8 ! identity name=identity signal-handoffs=true ! fakesink sync=false",
+            );
+            if (!(pipeline instanceof Gst.Bin)) throw new TypeError("not a bin");
+            const identity = pipeline.getByName("identity");
+            if (identity === null) throw new TypeError("no identity");
+            const refcounts: number[] = [];
+            const kept: Gst.Buffer[] = [];
+            identity.connect(GObject.undeclared("handoff"), (buffer: unknown) => {
+                if (!(buffer instanceof Gst.Buffer)) throw new TypeError("not a buffer");
+                refcounts.push(buffer.miniObject.refcount);
+                kept.push(buffer);
+            });
+            pipeline.setState(Gst.State.PLAYING);
+            const poll = setInterval(() => {
+                if (refcounts.length < 3) return;
+                clearInterval(poll);
+                pipeline.setState(Gst.State.NULL);
+                const keptReads = kept.map((buffer) => {
+                    try {
+                        return Number(buffer.getSize());
+                    } catch {
+                        return "threw";
+                    }
+                });
+                console.log(JSON.stringify({ refcounts, keptReads }));
+            }, 20);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ refcounts: [1, 1, 1], keptReads: ["threw", "threw", "threw"] });
+    });
+
     it("builds GStreamer values through the GTypes and helpers of types without instances", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

@@ -214,7 +214,7 @@ A struct that maps memory ends when you unmap it, and when its mapping fails: ev
 
 ## Records passed to callbacks
 
-A record that a signal handler or callback receives stays valid until the handler returns. Until then the handler may pass it on, for example to an emission it starts, but storing it where it would outlive the handler, such as in a pointer property, throws. Reference-counted records, such as `WebKit.ScriptMessageReply`, and `GLib.Error` are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes.
+A record that a signal handler or callback receives stays valid until the handler returns. Until then the handler may pass it on, for example to an emission it starts, but storing it where it would outlive the handler, such as in a pointer property, throws. Reference-counted records, such as `WebKit.ScriptMessageReply`, and `GLib.Error` are the exception: the handler may keep one and use it later, for example to answer once an asynchronous operation finishes. GStreamer mini objects, such as `Gst.Buffer`, `Gst.Event` and `Gst.Message`, are not: an element may write to one only while nothing else references it, so a handler or virtual method borrows it like any other record. To keep one, keep a copy, such as the one `Gst.Buffer.copyDeep()` or `Gst.Caps.copy()` returns.
 
 A signal that declares a record parameter with `G_SIGNAL_TYPE_STATIC_SCOPE`, such as the iterators of `GtkTextView::extend-selection` and `GtkTextBuffer::insert-text`, passes the emitter's own record, so a handler's changes to it reach the code that emitted the signal. `emit` passes your record to such a parameter in the same way, so after the following call `start` and `end` bound the word around offset 8:
 

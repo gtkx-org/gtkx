@@ -111,7 +111,7 @@ type BoxedOptions = {
     size?: number;
     /** Returns the wrapper class of the declared type, used when none is registered for the GType. */
     fallbackClass?: () => AnyClass;
-} & Pick<BoxedDescriptor, "isValueSafe" | "isRefCounted" | "isReadonly">;
+} & Pick<BoxedDescriptor, "isValueSafe" | "isRefCounted" | "isWritableWhenUnique" | "isReadonly">;
 
 /** Callback result, closure ownership, and lifetime options. */
 type CallbackOptions = Pick<
@@ -418,6 +418,10 @@ const applyBoxedOptions = (result: BoxedDescriptor, options: BoxedOptions): void
 
     if (options.isRefCounted === true) {
         result.isRefCounted = true;
+    }
+
+    if (options.isWritableWhenUnique === true) {
+        result.isWritableWhenUnique = true;
     }
 
     if (options.isReadonly === true) {

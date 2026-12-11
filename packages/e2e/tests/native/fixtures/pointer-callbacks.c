@@ -305,6 +305,25 @@ gint gtkx_shared_box_value(GtkxSharedBox *box)
     return box->value;
 }
 
+gint gtkx_shared_box_ref_count(GtkxSharedBox *box)
+{
+    return box->ref_count;
+}
+
+typedef struct {
+    gint *value;
+} GtkxSharedBoxView;
+
+void gtkx_shared_box_view(GtkxSharedBox *box, GtkxSharedBoxView *view)
+{
+    view->value = &box->value;
+}
+
+gint gtkx_shared_box_view_value(GtkxSharedBoxView *view)
+{
+    return *view->value;
+}
+
 guint gtkx_shared_boxes_alive(void)
 {
     return shared_boxes_alive;
