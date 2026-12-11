@@ -1,0 +1,206 @@
+import * as GObject from "@gtkx/gi/gobject";
+import {
+    alloc,
+    type ExternalObject,
+    getHandle,
+    type Handle,
+    isNativeHandleAlive,
+    readPointerField,
+    t,
+} from "@gtkx/runtime/internal";
+import { resolveExecutable } from "@gtkx/utils";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, expect, test } from "vitest";
+import { didSettle, drainGC } from "./helpers/memory.js";
+
+const directory = mkdtempSync(join(tmpdir(), "gtkx-struct-borrows-"));
+const library = join(directory, "libgtkx-struct-borrows.so");
+const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+    encoding: "utf8",
+})
+    .trim()
+    .split(/\s+/);
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-fsanitize=address",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "fixtures/struct-borrows.c"),
+    "-o",
+    library,
+    ...compileFlags,
+]);
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+type NativeValue = ExternalObject<Handle>;
+
+const ITER_SIZE = 16;
+const list = (ownership: "borrowed" | "full") =>
+    t.boxed("GtkxBorrowList", {
+        ownership,
+        sharedLibrary: library,
+        getTypeFnName: "gtkx_borrow_list_get_type",
+        isRefCounted: true,
+    });
+const iter = (options: { ownership?: "borrowed" | "full"; isCallerAllocated?: boolean } = {}) =>
+    t.boxed("GtkxBorrowIter", {
+        ...options,
+        sharedLibrary: library,
+        getTypeFnName: "gtkx_borrow_iter_get_type",
+        size: ITER_SIZE,
+    });
+const cursor = t.boxed("GtkxBorrowCursor", {
+    sharedLibrary: library,
+    getTypeFnName: "gtkx_borrow_cursor_get_type",
+    size: ITER_SIZE,
+    isCallerAllocated: true,
+});
+const entry = t.struct("borrowed", { size: 16 });
+
+const newList = t.bind(library, "gtkx_borrow_list_new", [t.int32], list("full")) as (length: number) => NativeValue;
+const getStart = t.bind(
+    library,
+    "gtkx_borrow_list_get_start",
+    [list("borrowed"), iter({ isCallerAllocated: true })],
+    t.void,
+);
+const initIter = t.bind(
+    library,
+    "gtkx_borrow_iter_init",
+    [iter({ isCallerAllocated: true }), list("borrowed")],
+    t.void,
+);
+const iterate = t.bind(library, "gtkx_borrow_list_iterate", [list("borrowed")], iter({ ownership: "full" })) as (
+    list: NativeValue,
+) => NativeValue;
+const copyIter = t.bind(library, "gtkx_borrow_iter_copy", [iter()], iter({ ownership: "full" })) as (
+    iter: NativeValue,
+) => NativeValue;
+const next = t.bind(library, "gtkx_borrow_iter_next", [iter()], t.int32);
+const listsFreed = t.bind(library, "gtkx_borrow_lists_freed", [], t.int32) as () => number;
+const getCursor = t.bind(library, "gtkx_borrow_object_get_cursor", [t.object(), cursor], t.void);
+const getCursorConsulting = t.bind(
+    library,
+    "gtkx_borrow_object_get_cursor_consulting",
+    [t.object(), t.object(), cursor],
+    t.void,
+);
+const cursorTypeName = t.bind(library, "gtkx_borrow_cursor_type_name", [cursor], t.string());
+const newHolder = t.bind(
+    library,
+    "gtkx_borrow_holder_new",
+    [t.string(), t.int32],
+    t.struct("full", { size: 8, sharedLibrary: library, freeFnName: "gtkx_borrow_holder_free" }),
+) as (name: string, value: number) => NativeValue;
+const getName = t.bind(
+    library,
+    "gtkx_borrow_entry_get_name",
+    [entry],
+    t.struct("full", { size: 8, sharedLibrary: library, freeFnName: "gtkx_borrow_name_free" }),
+) as (entry: NativeValue) => NativeValue;
+const holdersFreed = t.bind(library, "gtkx_borrow_holders_freed", [], t.int32) as () => number;
+const iterType = t.bind(library, "gtkx_borrow_iter_get_type", [], t.biguint64)() as bigint;
+const cursorType = t.bind(library, "gtkx_borrow_cursor_get_type", [], t.biguint64)() as bigint;
+
+const walk = (walked: NativeValue): unknown[] => [next(walked), next(walked), next(walked), next(walked)];
+const readName = (read: NativeValue): unknown => readPointerField(read, t.string(), 0);
+const readCursor = (read: NativeValue): unknown[] => [cursorTypeName(read)];
+const readEntry = (read: NativeValue): unknown[] => [
+    readPointerField(read, t.string(), 0),
+    readPointerField(read, t.int32, 8),
+];
+
+const fills: [string, () => NativeValue][] = [
+    [
+        "fills from the instance it is called on",
+        () => {
+            const filled = alloc(ITER_SIZE, iterType);
+            getStart(newList(3), filled);
+            return filled;
+        },
+    ],
+    [
+        "fills from an argument",
+        () => {
+            const filled = alloc(ITER_SIZE, iterType);
+            initIter(filled, newList(3));
+            return filled;
+        },
+    ],
+    ["returns", () => iterate(newList(3))],
+    ["copies from an iterator", () => copyIter(iterate(newList(3)))],
+];
+
+test.each(fills)("an iterator a call %s keeps its list alive until both are dropped", async (_, create) => {
+    const freed = listsFreed();
+    const retained = new Set([create()]);
+    await drainGC(6);
+
+    expect(listsFreed()).toBe(freed);
+    expect(Array.from(retained, walk)).toEqual([[10, 20, 30, -1]]);
+
+    retained.clear();
+    expect(await didSettle(() => listsFreed() === freed + 1)).toBe(true);
+});
+
+test("a struct pointing at an object keeps the object alive until both are dropped", async () => {
+    const { object, retained } = (() => {
+        const target = new GObject.Object();
+        const filled = alloc(ITER_SIZE, cursorType);
+        getCursor(getHandle(target), filled);
+        return { object: getHandle(target), retained: new Set([filled]) };
+    })();
+    await drainGC(6);
+
+    expect(isNativeHandleAlive(object)).toBe(true);
+    expect(Array.from(retained, readCursor)).toEqual([["GObject"]]);
+
+    retained.clear();
+    expect(await didSettle(() => !isNativeHandleAlive(object))).toBe(true);
+});
+
+test("a struct a call fills keeps its instance alive but not an object the call only consults", async () => {
+    const { object, consulted, retained } = (() => {
+        const target = new GObject.Object();
+        const other = new GObject.Object();
+        const filled = alloc(ITER_SIZE, cursorType);
+        getCursorConsulting(getHandle(target), getHandle(other), filled);
+        return { object: getHandle(target), consulted: getHandle(other), retained: new Set([filled]) };
+    })();
+
+    expect(await didSettle(() => !isNativeHandleAlive(consulted))).toBe(true);
+    expect(isNativeHandleAlive(object)).toBe(true);
+    expect(Array.from(retained, readCursor)).toEqual([["GObject"]]);
+
+    retained.clear();
+    expect(await didSettle(() => !isNativeHandleAlive(object))).toBe(true);
+});
+
+test("a struct read from a field keeps the record holding it alive until both are dropped", async () => {
+    const freed = holdersFreed();
+    const retained = new Set([readPointerField(newHolder("first", 7), entry, 0) as NativeValue]);
+    await drainGC(6);
+
+    expect(holdersFreed()).toBe(freed);
+    expect(Array.from(retained, readEntry)).toEqual([["first", 7]]);
+
+    retained.clear();
+    expect(await didSettle(() => holdersFreed() === freed + 1)).toBe(true);
+});
+
+test("a struct a call returns from a struct read through a field keeps the record holding both alive", async () => {
+    const freed = holdersFreed();
+    const retained = new Set([getName(readPointerField(newHolder("second", 3), entry, 0) as NativeValue)]);
+    await drainGC(6);
+
+    expect(holdersFreed()).toBe(freed);
+    expect(Array.from(retained, readName)).toEqual(["second"]);
+
+    retained.clear();
+    expect(await didSettle(() => holdersFreed() === freed + 1)).toBe(true);
+});
