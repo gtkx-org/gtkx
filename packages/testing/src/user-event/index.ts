@@ -20,7 +20,7 @@ import {
 } from "./gesture.js";
 import { focusedKeyWidget, heldModifiers, keyboard, tab, type TabOptions } from "./keyboard.js";
 import { pointer, type PointerInput } from "./pointer.js";
-import type { PointerOptions } from "./pointer-sequence.js";
+import { forgetPointer, type PointerOptions } from "./pointer-sequence.js";
 import { deselectOptions, selectOptions } from "./selection.js";
 import { createInitialState, type UserEventState } from "./state.js";
 import { clear, copy, cut, paste, type, type TypeOptions } from "./text.js";
@@ -88,14 +88,18 @@ type UserEvent = {
      */
     deselectOptions: (widget: Gtk.Accessible, values: number | number[]) => Promise<void>;
     /**
-     * Moves the pointer from outside the window onto a point in the widget, or its center, with no button pressed. The
-     * motion controllers of the widget GTK picks there and of its ancestors receive `enter`, outermost first, then
-     * `motion`, each with the point in its widget's coordinates; those on the widget get the point exactly as given.
+     * Moves the pointer onto a point in the widget, or its center, with no button pressed, from where the last `hover`
+     * left it or from outside the window. As in GTK, the motion controllers of the widgets the pointer leaves receive
+     * `leave`, innermost first, and those of the widgets it enters, the widget GTK picks there and its ancestors,
+     * receive `enter`, outermost first; then those on the picked widget's path receive `motion`. Each gets the point in
+     * its widget's coordinates, and those on the widget get it exactly as given. While the pointer is over a widget,
+     * the `containsPointer` and `isPointer` of its motion controllers report it as GTK's do.
      */
     hover: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
-     * Moves the pointer out of the window from the widget's center: the motion controllers of the widget GTK picks
-     * there and of its ancestors receive `leave`, innermost first.
+     * Moves the pointer out of the window. When `hover` put it over the widget, the motion controllers of the widgets
+     * it is over receive `leave`, innermost first; otherwise those of the widget GTK picks at the widget's center and
+     * of its ancestors do.
      */
     unhover: (widget: Gtk.Accessible) => Promise<void>;
     /**
@@ -249,8 +253,8 @@ const defaultState = createInitialState();
 
 /**
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
- * held across calls until released; the cleanup after a test that rendered clears those this default instance still
- * holds, without sending release events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
+ * held across calls until released, and the pointer stays where `hover` moved it; the cleanup after a test that
+ * rendered clears what this default instance still holds, without sending release or leave events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
  * the target; when the target or an ancestor inside its window or popover has `canTarget` off, they reject naming the
  * nearest ancestor a pointer would land on.
  *
@@ -282,10 +286,14 @@ const userEventReports = {
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
 
-/** Releases the modifiers and buttons the default instance still holds, so they do not carry into the next test. */
+/**
+ * Releases the modifiers and buttons the default instance still holds and forgets where its pointer is, so they do not
+ * carry into the next test.
+ */
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
     defaultState.heldButtons.clear();
+    forgetPointer(defaultState);
 };
 
 const settle = (ms: number | null | undefined): Promise<void> => {
@@ -327,8 +335,10 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         paste: after(onWidget(paste)),
         selectOptions: after(onWidget(selectOptions)),
         deselectOptions: after(onWidget(deselectOptions)),
-        hover: after(onWidget(hover)),
-        unhover: after(onWidget(unhover)),
+        hover: after(
+            onWidget((widget: Gtk.Widget, options?: PointerOptions): Promise<void> => hover(state, widget, options)),
+        ),
+        unhover: after(onWidget((widget: Gtk.Widget): Promise<void> => unhover(state, widget))),
         rotate: after(onWidget(rotate)),
         zoom: after(onWidget(zoom)),
         swipe: after(onWidget(swipe)),

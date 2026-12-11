@@ -1617,6 +1617,82 @@ describe("userEvent.selectOptions", () => {
     });
 });
 
+describe("userEvent.hover", () => {
+    const renderRow = async () => {
+        const events: string[] = [];
+        const tracked = (name: string): ReactNode => (
+            <GtkEventControllerMotion
+                onEnter={(_x, _y, self) => events.push(`${name} enter ${self.containsPointer()} ${self.isPointer()}`)}
+                onLeave={(self) => events.push(`${name} leave ${self.containsPointer()} ${self.isPointer()}`)}
+                onMotion={() => events.push(`${name} motion`)}
+            />
+        );
+        const { findByName } = await renderScoped(
+            <GtkBox name="row" controllers={tracked("row")}>
+                <GtkLabel name="left" label="Left" hexpand controllers={tracked("left")} />
+                <GtkLabel name="middle" label="Middle" hexpand controllers={tracked("middle")} />
+                <GtkLabel name="right" label="Right" hexpand controllers={tracked("right")} />
+            </GtkBox>,
+        );
+        return {
+            events,
+            row: await findByName("row"),
+            left: await findByName("left"),
+            right: await findByName("right"),
+        };
+    };
+
+    it("leaves from the point it hovered, not the widget's center", async () => {
+        const { events, row } = await renderRow();
+
+        await userEvent.hover(row, { x: 2, y: 2 });
+        await userEvent.unhover(row);
+
+        expect(events).toEqual([
+            "row enter true false",
+            "left enter true true",
+            "left motion",
+            "row motion",
+            "left leave true true",
+            "row leave true false",
+        ]);
+    });
+
+    it("leaves the widget it hovered before when it hovers another", async () => {
+        const { events, left, right } = await renderRow();
+
+        await userEvent.hover(left);
+        await userEvent.hover(right);
+
+        expect(events).toEqual([
+            "row enter true false",
+            "left enter true true",
+            "left motion",
+            "row motion",
+            "left leave true true",
+            "right enter true true",
+            "right motion",
+            "row motion",
+        ]);
+    });
+
+    it("moves within the widget it hovers without entering it again", async () => {
+        const { events, left } = await renderRow();
+
+        await userEvent.hover(left);
+        await userEvent.hover(left, { x: 1, y: 1 });
+
+        expect(events).toEqual([
+            "row enter true false",
+            "left enter true true",
+            "left motion",
+            "row motion",
+            "left motion",
+            "row motion",
+        ]);
+    });
+});
+
 describe("userEvent gestures", () => {
     it("emit rotate, zoom, swipe and long press on the widget's own gesture controllers", async () => {
         const angleChanges: [number, number][] = [];

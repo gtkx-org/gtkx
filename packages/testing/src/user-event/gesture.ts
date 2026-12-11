@@ -23,6 +23,7 @@ import {
     restPointer,
     unhoverPointer,
 } from "./pointer-sequence.js";
+import type { UserEventState } from "./state.js";
 import { usageError } from "../usage-error.js";
 
 /**
@@ -82,15 +83,15 @@ const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: numbe
 };
 
 /** Moves the pointer onto a point of the widget, or its center. */
-const hover = (widget: Gtk.Widget, options: PointerOptions = {}): Promise<void> =>
+const hover = (state: UserEventState, widget: Gtk.Widget, options: PointerOptions = {}): Promise<void> =>
     wrapPointerEvent(widget, () => {
-        hoverPointer(widget, options);
+        hoverPointer(state, widget, options);
     });
 
 /** Moves the pointer off the widget. */
-const unhover = (widget: Gtk.Widget): Promise<void> =>
+const unhover = (state: UserEventState, widget: Gtk.Widget): Promise<void> =>
     wrapPointerEvent(widget, () => {
-        unhoverPointer(widget);
+        unhoverPointer(state, widget);
     });
 
 /**

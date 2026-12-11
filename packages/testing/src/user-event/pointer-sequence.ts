@@ -4,7 +4,8 @@ import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
 import { ancestors } from "../traversal.js";
-import { queryAllControllers, runsFor } from "./controller.js";
+import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
+import type { UserEventState } from "./state.js";
 
 type Point = { x: number; y: number };
 
@@ -106,6 +107,10 @@ type PointerSequence = {
 };
 
 const PHASE_ORDER = [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE];
+
+/** The mapped widgets an event on the target travels through: the target, then its ancestors. */
+const mappedPath = (target: Gtk.Widget): Gtk.Widget[] =>
+    [target, ...ancestors(target)].filter((widget) => widget.getMapped());
 
 const createPointerSequence = (widget: Gtk.Widget, options: PointerSequenceOptions = {}): PointerSequence => ({
     widget,
@@ -501,7 +506,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
         return;
     }
 
-    const path = [sequence.target, ...ancestors(sequence.target)].filter((widget) => widget.getMapped());
+    const path = mappedPath(sequence.target);
     const pointIn = (widget: Gtk.Widget): Point =>
         pointInWidget(
             sequence.widget,
@@ -590,55 +595,169 @@ const pointInWidget = (widget: Gtk.Widget, point: Point, receiver: Gtk.Widget): 
 const motionControllersOf = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
     queryAllControllers(widget, Gtk.EventControllerMotion).filter((controller) => runsFor(controller, widget, target));
 
+type PointerFocus = { isPointer: boolean; point: Point };
+
+/** The motion controllers of the widget that GTK lets a crossing between the targets reach. */
+const crossedControllersOf = (owner: Gtk.Widget, targets: (Gtk.Widget | undefined)[]): Gtk.EventControllerMotion[] =>
+    owner.isSensitive()
+        ? queryAllControllers(owner, Gtk.EventControllerMotion).filter((controller) =>
+              targets.some(
+                  (target) =>
+                      target !== undefined && receivesEventsFor(owner, controller.getPropagationLimit(), target),
+              ),
+          )
+        : [];
+
 /**
- * Moves the pointer, with no button pressed, from outside the window onto a point of the widget, or its center. The
- * motion controllers of the widget GTK picks there and of its ancestors receive `enter`, outermost first, then
- * `motion` in GTK's propagation order. Each gets the point in its widget's coordinates, exactly as given on the widget
- * the point is in.
+ * Sets a motion controller's pointer focus as GTK's `update_pointer_focus` does: it receives `leave` before it stops
+ * holding the pointer and `enter` after it starts to. While it holds the pointer, its `containsPointer` and `isPointer`
+ * report it.
  */
-const hoverPointer = (widget: Gtk.Widget, at?: PointerOptions): void => {
+const updatePointerFocus = (
+    state: UserEventState,
+    controller: Gtk.EventControllerMotion,
+    focus: PointerFocus | null,
+): void => {
+    const wasContaining = state.pointerFocus.has(controller);
+
+    if (focus === null && wasContaining) {
+        controller.emit("leave");
+    }
+
+    state.pointerFocus.get(controller)?.();
+    state.pointerFocus.delete(controller);
+
+    if (focus === null) {
+        return;
+    }
+
+    state.pointerFocus.set(
+        controller,
+        patchMethods<Gtk.EventControllerMotion>(controller, {
+            containsPointer: () => true,
+            isPointer: () => focus.isPointer,
+        }),
+    );
+
+    if (!wasContaining) {
+        controller.emit("enter", focus.point.x, focus.point.y);
+    }
+};
+
+/** Keeps the pointer over the hovered widgets `isKept` accepts, and drops the pointer focus of the other controllers. */
+const keepHovered = (state: UserEventState, isKept: (owner: Gtk.Widget) => boolean): void => {
+    state.hovered = state.hovered.filter(isKept);
+
+    for (const [controller, restore] of state.pointerFocus) {
+        const owner = controller.getWidget();
+
+        if (owner === null || !state.hovered.includes(owner)) {
+            restore();
+            state.pointerFocus.delete(controller);
+        }
+    }
+};
+
+/** Forgets the hovered widgets that are no longer in a window, and the pointer focus of their motion controllers. */
+const dropUnrooted = (state: UserEventState): void => {
+    keepHovered(state, (owner) => owner.getRoot() !== null);
+};
+
+/** Forgets where the pointer is: no motion controller holds it. */
+const forgetPointer = (state: UserEventState): void => {
+    keepHovered(state, () => false);
+};
+
+/**
+ * Moves the pointer from the widgets it is over onto the path of the target GTK picks at a location, or out of the
+ * window, as GTK's `gtk_synthesize_crossing_events` does. The motion controllers of the widgets it leaves receive
+ * `leave`, innermost first, then those of the widgets it enters receive `enter`, outermost first.
+ */
+const crossPointer = (state: UserEventState, location: PressLocation | null): void => {
+    const previous = state.hovered;
+    const next = location === null ? [] : mappedPath(location.target);
+    const targets = [previous[0], next[0]];
+
+    if (targets[0] === targets[1]) {
+        return;
+    }
+
+    for (const owner of previous.filter((widget) => !next.includes(widget))) {
+        for (const controller of crossedControllersOf(owner, targets)) {
+            updatePointerFocus(state, controller, null);
+        }
+    }
+
+    state.hovered = next;
+
+    if (location === null) {
+        return;
+    }
+
+    for (const owner of next.toReversed()) {
+        const point = pointInWidget(location.widget, location.point, owner);
+
+        for (const controller of crossedControllersOf(owner, targets)) {
+            updatePointerFocus(state, controller, { isPointer: owner === location.target, point });
+        }
+    }
+};
+
+/**
+ * Moves the pointer, with no button pressed, onto a point of the widget, or its center, crossing from the widgets it
+ * was over. Then the motion controllers on the path of the widget GTK picks there receive `motion` in GTK's propagation
+ * order. Each gets the point in its widget's coordinates, exactly as given on the widget the point is in.
+ */
+const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOptions): void => {
     const location = locatePress(widget, at);
 
     if (location === null) {
         return;
     }
 
-    const path = [location.target, ...ancestors(location.target)].filter((owner) => owner.getMapped());
-    const emit = (owner: Gtk.Widget, signal: "enter" | "motion", phase?: Gtk.PropagationPhase): void => {
+    dropUnrooted(state);
+    crossPointer(state, location);
+    const path = mappedPath(location.target);
+    const emitMotion = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): void => {
         const { x, y } = pointInWidget(widget, location.point, owner);
 
         for (const controller of motionControllersOf(owner, location.target)) {
-            if (phase === undefined || controller.getPropagationPhase() === phase) {
-                controller.emit(signal, x, y);
+            if (controller.getPropagationPhase() === phase) {
+                controller.emit("motion", x, y);
             }
         }
     };
 
     for (const owner of path.toReversed()) {
-        emit(owner, "enter");
-    }
-
-    for (const owner of path.toReversed()) {
-        emit(owner, "motion", Gtk.PropagationPhase.CAPTURE);
+        emitMotion(owner, Gtk.PropagationPhase.CAPTURE);
     }
 
     for (const owner of path) {
         if (owner === location.target) {
-            emit(owner, "motion", Gtk.PropagationPhase.TARGET);
+            emitMotion(owner, Gtk.PropagationPhase.TARGET);
         }
 
-        emit(owner, "motion", Gtk.PropagationPhase.BUBBLE);
+        emitMotion(owner, Gtk.PropagationPhase.BUBBLE);
     }
 };
 
 /**
- * Moves the pointer off the window from the widget GTK picks at the widget's center: the motion controllers of that
- * widget and of its ancestors receive `leave`, innermost first.
+ * Moves the pointer off the window. When `hover` put it over the widget, it leaves the widgets it is over; otherwise the
+ * motion controllers of the widget GTK picks at the widget's center and of its ancestors receive `leave`, innermost
+ * first.
  */
-const unhoverPointer = (widget: Gtk.Widget): void => {
+const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
+    dropUnrooted(state);
+
+    if (state.hovered.includes(widget)) {
+        crossPointer(state, null);
+
+        return;
+    }
+
     const target = pressTargetOf(widget);
 
-    for (const owner of [target, ...ancestors(target)].filter((candidate) => candidate.getMapped())) {
+    for (const owner of mappedPath(target)) {
         for (const controller of motionControllersOf(owner, target)) {
             controller.emit("leave");
         }
@@ -722,6 +841,7 @@ const isPointerHandled = (sequence: PointerSequence): boolean =>
 export {
     createPointerSequence,
     emitToHandlers,
+    forgetPointer,
     holdPointer,
     hoverPointer,
     isPointerHandled,
