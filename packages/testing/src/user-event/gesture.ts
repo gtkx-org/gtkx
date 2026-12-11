@@ -2,11 +2,13 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
-import { t, toValue, toValueHandle, wrapHandle } from "@gtkx/runtime/internal";
+import { getInstanceType, type JsValue } from "@gtkx/runtime";
+import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
 import { type ControllerConstructor, findControllerOwner } from "./controller.js";
 import { dispatchOnOrCreateControllers } from "./dispatch.js";
+import { createDropSequence, type DropSequence, dropAt, enterDrop, leaveDrop, moveDrop } from "./drop-sequence.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
     createPointerSequence,
@@ -19,16 +21,20 @@ import {
     releasePointer,
 } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
-import { emitTabViewExtraDrop, isTabViewTab } from "./tab-view-click.js";
 
-/** The value delivered to a drop target: a primitive (converted to a GObject.Value) or an explicit GObject.Value. */
-type DropContent = string | number | boolean | GObject.Value;
+/**
+ * The content a drag offers: a `GObject.Value`, or a value GTKX converts to one, such as a string, a boxed instance
+ * like a `Gdk.FileList`, or a GObject like a `Gdk.Texture` or a `Gio.File`. A number is offered as a double. A GObject
+ * is offered as its class, each of its parent classes below `GObject.Object` and each interface it implements, so a
+ * drop target that asks for any of these types accepts it.
+ */
+type DropContent = GObject.Value | Exclude<JsValue, null>;
 
-/** Options for a drop: the drop coordinates within the target. */
+/** Options for a drop: the point in the target widget the content is dropped at. */
 type DropOptions = {
-    /** Horizontal drop coordinate within the target, in pixels. */
+    /** Horizontal coordinate in the target widget, in pixels; defaults to the middle of its width. */
     x?: number;
-    /** Vertical drop coordinate within the target, in pixels. */
+    /** Vertical coordinate in the target widget, in pixels; defaults to the middle of its height. */
     y?: number;
 };
 
@@ -61,16 +67,6 @@ type DragOptions = {
 type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
 
 const SWIPE_SECONDS = 0.1;
-
-const buildDropValue = (content: DropContent): GObject.Value => {
-    if (content instanceof GObject.Value) {
-        return content;
-    }
-
-    const handle = typeof content === "number" ? toValue(t.float64, content) : toValueHandle(content);
-
-    return wrapHandle(handle, GObject.Value);
-};
 
 const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: number): DragOffset => {
     if (widget === owner) {
@@ -234,65 +230,42 @@ const drag = async (widget: Gtk.Widget, dx: number, dy: number, options: DragOpt
     );
 };
 
-type DropSite = {
-    owner: Gtk.Widget;
-    targets: Gtk.DropTarget[];
-    point: DragOffset;
-};
+const objectTypesOf = (object: GObject.Object): GObject.Type[] => {
+    const type = getInstanceType(object);
+    const classes: GObject.Type[] = [];
 
-const PREFERRED_DROP_ACTIONS = [Gdk.DragAction.COPY, Gdk.DragAction.MOVE, Gdk.DragAction.LINK];
-
-const resolveDropSite = (target: Gtk.Widget, options: DropOptions): DropSite => {
-    const owner = findControllerOwner(target, Gtk.DropTarget);
-
-    return {
-        owner: owner.widget,
-        targets: owner.controllers,
-        point: toOwnerPoint(target, owner.widget, options.x ?? 0, options.y ?? 0),
-    };
-};
-
-const preferredDropAction = (actions: Gdk.DragAction): Gdk.DragAction =>
-    PREFERRED_DROP_ACTIONS.find((action) => (actions & action) !== 0) ?? Gdk.DragAction.NONE;
-
-/** Drops `value` with the actions both sides support; with none in common, GDK never offers the drop to the target. */
-const emitDrop = (
-    site: DropSite,
-    dropTarget: Gtk.DropTarget,
-    value: GObject.Value,
-    offeredActions: Gdk.DragAction,
-): boolean => {
-    const actions = dropTarget.getActions() & offeredActions;
-
-    if (actions === 0) {
-        return false;
+    for (let current = type; current !== GObject.TYPE_OBJECT; current = GObject.typeParent(current)) {
+        classes.push(current);
     }
 
-    if (isTabViewTab(site.owner)) {
-        return emitTabViewExtraDrop(site.owner, value, preferredDropAction(actions));
-    }
-
-    return dropTarget.emit("drop", value, site.point.x, site.point.y);
+    return [...classes, ...GObject.typeInterfaces(type)];
 };
 
-/** Drops `content` on each drop target of `target`, offering `offeredActions`, or every action a target accepts. */
-const didEmitAcceptedDrop = (
-    target: Gtk.Widget,
-    content: DropContent,
-    options: DropOptions,
-    offeredActions?: Gdk.DragAction,
-): boolean => {
-    const site = resolveDropSite(target, options);
-    let isAccepted = false;
+const objectProviderOf = (object: GObject.Object): Gdk.ContentProvider =>
+    Gdk.ContentProvider.newUnion(
+        objectTypesOf(object).map((type) => {
+            const value = new GObject.Value();
+            value.init(type);
+            value.setObject(object);
 
-    for (const dropTarget of site.targets) {
-        isAccepted =
-            emitDrop(site, dropTarget, buildDropValue(content), offeredActions ?? dropTarget.getActions()) ||
-            isAccepted;
+            return Gdk.ContentProvider.newForValue(value);
+        }),
+    );
+
+const dropProviderOf = (content: DropContent): Gdk.ContentProvider => {
+    if (content instanceof GObject.Object) {
+        return objectProviderOf(content);
     }
 
-    return isAccepted;
+    return Gdk.ContentProvider.newForValue(
+        typeof content === "number" ? wrapHandle(toValue(t.float64, content), GObject.Value) : content,
+    );
 };
+
+const dropPoint = (widget: Gtk.Widget, options: DropOptions): DragOffset => ({
+    x: options.x ?? widget.getWidth() / 2,
+    y: options.y ?? widget.getHeight() / 2,
+});
 
 type ActiveDrag = {
     source: Gtk.DragSource;
@@ -316,7 +289,7 @@ const resolveDragEnvironment = (widget: Gtk.Widget, content: DropContent | undef
     return {
         surface,
         device,
-        fallback: content === undefined ? undefined : Gdk.ContentProvider.newForValue(buildDropValue(content)),
+        fallback: content === undefined ? undefined : dropProviderOf(content),
     };
 };
 
@@ -368,33 +341,53 @@ const beginDragSources = (
     return activeDrags;
 };
 
-const didEmitProviderValue = (drag: Gdk.Drag, target: Gtk.DropTarget, site: DropSite): boolean => {
-    const provider = drag.getContent();
-    const formats = target.getFormats();
-    const type = formats === null ? GObject.TYPE_INVALID : formats.matchGtype(provider.refFormats());
+/** The content the drags offer together. */
+const dragContentOf = (activeDrags: ActiveDrag[]): Gdk.ContentProvider =>
+    Gdk.ContentProvider.newUnion(activeDrags.map(({ drag }) => drag.getContent()));
 
-    if (type === GObject.TYPE_INVALID) {
-        return false;
-    }
+/**
+ * Runs a drag's events over the target as GTK delivers them: the drag enters the window, moves to the drop point on
+ * the target, drops there and leaves the window. Returns whether a drop target took the content.
+ */
+const runDrop = async (
+    sequence: DropSequence,
+    target: Gtk.Widget,
+    options: DropOptions,
+    enter: () => void,
+): Promise<boolean> => {
+    let isAccepted = false;
 
-    const value = new GObject.Value();
-    value.init(type);
-    provider.getValue(value);
+    await wrapPointerEvent(
+        target,
+        () => {
+            findControllerOwner(target, Gtk.DropTarget);
+            enter();
+        },
+        () => {
+            moveDrop(sequence, target, dropPoint(target, options));
+        },
+        async () => {
+            isAccepted = await dropAt(sequence);
+        },
+        () => {
+            leaveDrop(sequence);
+        },
+    );
 
-    return emitDrop(site, target, value, drag.getActions());
-};
-
-const didEmitProviderDrop = (target: Gtk.Widget, drags: ActiveDrag[], options: DropOptions): boolean => {
-    const site = resolveDropSite(target, options);
-
-    return drags.some(({ drag }) => site.targets.some((dropTarget) => didEmitProviderValue(drag, dropTarget, site)));
+    return isAccepted;
 };
 
 /** Drops content on a widget. */
-const drop = (widget: Gtk.Widget, content: DropContent, options: DropOptions = {}): Promise<void> =>
-    wrapPointerEvent(widget, () => {
-        didEmitAcceptedDrop(widget, content, options);
+const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptions = {}): Promise<void> => {
+    const sequence = createDropSequence(
+        dropProviderOf(content),
+        Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK,
+    );
+
+    await runDrop(sequence, widget, options, () => {
+        enterDrop(sequence, widget, dropPoint(widget, options));
     });
+};
 
 /** Drags content from one widget and drops it on another. */
 const dragAndDrop = async (
@@ -412,11 +405,13 @@ const dragAndDrop = async (
             activeDrags = beginDragSources(owner.widget, owner.controllers, content);
         });
 
-        await wrapPointerEvent(target, () => {
-            isAccepted =
-                content === undefined
-                    ? didEmitProviderDrop(target, activeDrags, options)
-                    : didEmitAcceptedDrop(target, content, options, offeredActionsOf(activeDrags));
+        const sequence = createDropSequence(
+            content === undefined ? dragContentOf(activeDrags) : dropProviderOf(content),
+            offeredActionsOf(activeDrags),
+        );
+
+        isAccepted = await runDrop(sequence, target, options, () => {
+            enterDrop(sequence, source);
         });
     } finally {
         await runInAct(() => {

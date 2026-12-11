@@ -111,11 +111,24 @@ type UserEvent = {
      * pressed button run. Rejects when neither the widget nor an ancestor has a drag gesture.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
-    /** Emits `drop` with the given content on the drop targets of the widget or its nearest ancestor that has one. */
+    /**
+     * Drags the content onto a point of the widget, or its center, and drops it there, as a drag that allows every
+     * action would. The drop targets of the widget GTK picks at that point and of its ancestors whose actions and types
+     * accept the content receive `enter`, outermost first, then `motion` in GTK's propagation order. When one of them
+     * returns an action from `motion`, the first to do so picks the drop's action and the first of them in propagation
+     * order receives `drop`, with the content converted to the first of its types GDK can convert it to; otherwise no
+     * target receives `drop`. All of them receive `leave` last. No `Gdk.Drop` exists outside GDK, so `accept` handlers
+     * do not run, and `getCurrentDrop()` and `getValue()` return null in the handlers. Rejects when neither the widget
+     * nor an ancestor has a drop target.
+     */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
-     * Begins a drag from the drag sources of the source widget or its nearest ancestor that has one, then emits `drop`
-     * with the content on the drop targets of the target widget or its nearest ancestor that has one.
+     * Begins a drag from the drag sources of the source widget or its nearest ancestor that has one, then drags their
+     * content, or the given content, with the actions they allow, from the source widget's center to the target and
+     * drops it there as {@link UserEvent.drop} does. The drop targets under the source receive `enter` after
+     * `drag-begin` and `leave` when the drag reaches the target, and the drag sources receive `drag-end` last. Rejects
+     * when neither the source nor an ancestor has a drag source, or neither the target nor an ancestor has a drop
+     * target.
      */
     dragAndDrop: (
         source: Gtk.Accessible,

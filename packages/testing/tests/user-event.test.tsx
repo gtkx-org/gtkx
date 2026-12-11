@@ -4,6 +4,8 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
+import * as Graphene from "@gtkx/gi/graphene";
+import * as Gsk from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwActionRow,
@@ -35,6 +37,8 @@ import {
     GtkEntry,
     GtkEventControllerKey,
     GtkEventControllerMotion,
+    GtkFixed,
+    GtkFixedLayoutChild,
     GtkGestureClick,
     GtkGestureDrag,
     GtkGestureLongPress,
@@ -394,6 +398,71 @@ const dropHandler = <T,>(read: (value: GObject.Value) => T): DropCapture<T> => {
             return true;
         },
     };
+};
+
+const fileListValue = (path: string): GObject.Value => {
+    const value = new GObject.Value();
+    value.init(Gdk.FileList);
+    value.setBoxed(Gdk.FileList.newFromArray([Gio.File.newForPath(path)]));
+
+    return value;
+};
+
+const textureValue = (): GObject.Value => {
+    const value = new GObject.Value();
+    value.init(Gdk.Texture);
+    value.setObject(Gdk.MemoryTexture.new(4, 4, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(new Uint8Array(64)), 16));
+
+    return value;
+};
+
+const describeDropped = (value: GObject.Value): string => {
+    if (GObject.typeCheckValueHolds(value, Gdk.FileList)) {
+        return "files";
+    }
+
+    if (GObject.typeCheckValueHolds(value, Gdk.Texture)) {
+        return "texture";
+    }
+
+    return GObject.typeCheckValueHolds(value, GObject.TYPE_STRING) ? `string ${value.getString() ?? ""}` : "other";
+};
+
+const renderComposer = async (received: string[], boxPhase?: Gtk.PropagationPhase): Promise<BoundQueries> => {
+    const record =
+        (name: string) =>
+        (value: GObject.Value): boolean => {
+            received.push(`${name}: ${describeDropped(value)}`);
+
+            return true;
+        };
+
+    return renderScoped(
+        <GtkBox
+            orientation={Gtk.Orientation.VERTICAL}
+            controllers={
+                <GtkDropTarget
+                    types={[Gdk.FileList, Gdk.Texture]}
+                    actions={Gdk.DragAction.COPY}
+                    propagationPhase={boxPhase}
+                    onDrop={record("box")}
+                />
+            }
+        >
+            <GtkLabel
+                controllers={
+                    <GtkDropTarget
+                        types={[GObject.TYPE_STRING]}
+                        actions={Gdk.DragAction.COPY}
+                        onDrop={record("name")}
+                    />
+                }
+            >
+                Name
+            </GtkLabel>
+            <GtkTextView accessibleLabel="Message" />
+        </GtkBox>,
+    );
 };
 
 const renderDragUpdateCapture = async () => {
@@ -1854,6 +1923,30 @@ describe("userEvent.drop", () => {
         expect(handleBoolean.calls[0]?.[0]).toBe(true);
     });
 
+    it("hands a drop target the point as given when its widget sits at a fractional offset", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const { findByName } = await renderScoped(
+            <GtkFixed>
+                <GtkFixedLayoutChild transform={Gsk.Transform.new().translate(new Graphene.Point({ x: 12.3, y: 7.1 }))}>
+                    <GtkLabel
+                        name="offset-zone"
+                        controllers={
+                            <GtkDropTarget
+                                types={[GObject.TYPE_STRING]}
+                                actions={Gdk.DragAction.COPY}
+                                onDrop={handleDrop.onDrop}
+                            />
+                        }
+                    >
+                        Target
+                    </GtkLabel>
+                </GtkFixedLayoutChild>
+            </GtkFixed>,
+        );
+        await userEvent.drop(await findByName("offset-zone"), "payload", { x: 2, y: 3 });
+        expect(handleDrop.calls).toEqual([["payload", 2, 3]]);
+    });
+
     it("forwards a pre-built GObject.Value unchanged", async () => {
         const handleDrop = dropHandler((value) => value.getString());
         const target = await renderDropZone("value-zone", GObject.TYPE_STRING, handleDrop.onDrop);
@@ -1863,9 +1956,205 @@ describe("userEvent.drop", () => {
         await userEvent.drop(target, value);
         expect(handleDrop.calls[0]?.[0]).toBe("preserved");
     });
+
+    it("drops at the center of the widget when no point is given", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const { findByName } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel
+                    name="centered-source"
+                    controllers={
+                        <GtkDragSource
+                            actions={Gdk.DragAction.COPY}
+                            onPrepare={() => Gdk.ContentProvider.newForValue("dragged")}
+                        />
+                    }
+                >
+                    Source
+                </GtkLabel>
+                <GtkBox
+                    name="centered-row"
+                    heightRequest={48}
+                    controllers={
+                        <GtkDropTarget
+                            types={[GObject.TYPE_STRING]}
+                            actions={Gdk.DragAction.COPY}
+                            onDrop={handleDrop.onDrop}
+                        />
+                    }
+                >
+                    <GtkLabel name="centered-label" hexpand valign={Gtk.Align.CENTER}>
+                        Home
+                    </GtkLabel>
+                </GtkBox>
+            </GtkBox>,
+        );
+        const row = await findByName("centered-row");
+        const label = await findByName("centered-label");
+        await userEvent.drop(row, "row");
+        await userEvent.drop(label, "label");
+        await userEvent.dragAndDrop(await findByName("centered-source"), label);
+        const [, labelCenter] = label.computePoint(
+            row,
+            new Graphene.Point({ x: label.getWidth() / 2, y: label.getHeight() / 2 }),
+        );
+        expect(handleDrop.calls).toEqual([
+            approximately("row", row.getWidth() / 2, row.getHeight() / 2),
+            approximately("label", labelCenter.x, labelCenter.y),
+            approximately("dragged", labelCenter.x, labelCenter.y),
+        ]);
+    });
+
+    it("delivers a drop to the innermost target that accepts it, as the type that target asks for", async () => {
+        const received: string[] = [];
+        const { findByRole, findByText } = await renderComposer(received);
+        const message = await findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message" });
+        await userEvent.drop(message, fileListValue("/tmp/agenda.txt"));
+        await userEvent.drop(message, textureValue());
+        await userEvent.drop(await findByText("Name"), fileListValue("/tmp/agenda.txt"));
+        await userEvent.drop(message, true);
+        expect({ text: bufferText(message as Gtk.TextView), received }).toEqual({
+            text: "/tmp/agenda.txt",
+            received: ["box: texture", "name: string /tmp/agenda.txt"],
+        });
+    });
+
+    it("drops boxed instances as their type and GObjects as their classes and interfaces", async () => {
+        const received: unknown[] = [];
+        const zone = (
+            label: string,
+            type: NonNullable<ComponentProps<typeof GtkDropTarget>["types"]>[number],
+        ): ReactNode => (
+            <GtkLabel
+                controllers={
+                    <GtkDropTarget
+                        types={[type]}
+                        actions={Gdk.DragAction.COPY}
+                        onDrop={(value) => {
+                            received.push(
+                                GObject.typeCheckValueHolds(value, Gdk.FileList)
+                                    ? value
+                                          .getBoxed<Gdk.FileList>()
+                                          .getFiles()
+                                          .map((file) => file.getPath())
+                                    : GObject.typeCheckValueHolds(value, GObject.TYPE_STRING)
+                                      ? value.getString()
+                                      : value.getObject(),
+                            );
+
+                            return true;
+                        }}
+                    />
+                }
+            >
+                {label}
+            </GtkLabel>
+        );
+        const { findByText } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                {zone("Files", Gdk.FileList)}
+                {zone("Image", Gdk.Paintable)}
+                {zone("File", Gio.File)}
+                {zone("Name", GObject.TYPE_STRING)}
+            </GtkBox>,
+        );
+        const texture = Gdk.MemoryTexture.new(1, 1, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new([255, 0, 0, 255]), 4);
+        const file = Gio.File.newForPath("/tmp/notes.txt");
+        await userEvent.drop(
+            await findByText("Files"),
+            Gdk.FileList.newFromArray([Gio.File.newForPath("/tmp/agenda.txt")]),
+        );
+        await userEvent.drop(await findByText("Image"), texture);
+        await userEvent.drop(await findByText("File"), file);
+        await userEvent.drop(await findByText("Name"), file);
+        expect(received).toHaveLength(4);
+        expect(received[0]).toEqual(["/tmp/agenda.txt"]);
+        expect(received[1]).toBe(texture);
+        expect(received[2]).toBe(file);
+        expect(received[3]).toBe("/tmp/notes.txt");
+    });
+
+    it("delivers a drop to a capture-phase target of an ancestor before the widget's own", async () => {
+        const received: string[] = [];
+        const { findByRole } = await renderComposer(received, Gtk.PropagationPhase.CAPTURE);
+        const message = await findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message" });
+        await userEvent.drop(message, fileListValue("/tmp/agenda.txt"));
+        expect({ text: bufferText(message as Gtk.TextView), received }).toEqual({
+            text: "",
+            received: ["box: files"],
+        });
+    });
 });
 
 describe("userEvent.dragAndDrop", () => {
+    it("runs the drop targets' enter and motion before drop and leave after it, in GTK's order", async () => {
+        const events: string[] = [];
+        const dropTarget = (name: string, motionAction: Gdk.DragAction): ReactNode => (
+            <GtkDropTarget
+                types={[GObject.TYPE_STRING]}
+                actions={Gdk.DragAction.COPY | Gdk.DragAction.MOVE}
+                onEnter={() => {
+                    events.push(`${name}: enter`);
+
+                    return Gdk.DragAction.MOVE;
+                }}
+                onMotion={() => {
+                    events.push(`${name}: motion`);
+
+                    return motionAction;
+                }}
+                onDrop={(value) => {
+                    events.push(`${name}: drop ${value.getString() ?? ""}`);
+
+                    return true;
+                }}
+                onLeave={() => {
+                    events.push(`${name}: leave`);
+                }}
+            />
+        );
+        const { findByText } = await renderScoped(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel
+                    controllers={
+                        <>
+                            <GtkDragSource
+                                actions={Gdk.DragAction.COPY | Gdk.DragAction.MOVE}
+                                onPrepare={() => Gdk.ContentProvider.newForValue("row")}
+                                onDragBegin={() => {
+                                    events.push("row: drag-begin");
+                                }}
+                                onDragEnd={() => {
+                                    events.push("row: drag-end");
+                                }}
+                            />
+                            {dropTarget("row", Gdk.DragAction.MOVE)}
+                        </>
+                    }
+                >
+                    Row
+                </GtkLabel>
+                <GtkLabel controllers={dropTarget("folder", Gdk.DragAction.MOVE)}>Folder</GtkLabel>
+                <GtkLabel controllers={dropTarget("locked", Gdk.DragAction.NONE)}>Locked</GtkLabel>
+            </GtkBox>,
+        );
+        await userEvent.dragAndDrop(await findByText("Row"), await findByText("Folder"));
+        await userEvent.drop(await findByText("Locked"), "file");
+        expect(events).toEqual([
+            "row: drag-begin",
+            "row: enter",
+            "row: leave",
+            "folder: enter",
+            "folder: motion",
+            "folder: drop row",
+            "folder: leave",
+            "row: drag-end",
+            "locked: enter",
+            "locked: motion",
+            "locked: leave",
+        ]);
+    });
+
     it("delivers boxed colors and texture objects from prepared content", async () => {
         const color = new Gdk.RGBA();
         color.red = 0.25;
@@ -2017,7 +2306,7 @@ describe("userEvent.dragAndDrop", () => {
         await userEvent.dragAndDrop(source, target, undefined, { x: 1, y: 2 });
         expect(handleDrop.calls).toEqual([["cell", 5, 2]]);
         await userEvent.drop(target, "direct");
-        expect(handleDrop.calls[1]).toEqual(["direct", 4, 0]);
+        expect(handleDrop.calls[1]).toEqual(approximately("direct", 4 + target.getWidth() / 2, target.getHeight() / 2));
     });
 
     it("drops on tab bar tabs and overview thumbnails through their extra drop target", async () => {
