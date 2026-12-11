@@ -220,4 +220,8 @@ A view reflects later changes to the parent and keeps the parent alive while it 
 
 A field that points to an object, an interface or a struct that holds pointers, such as `Pango.Analysis.font`, is read-only as well, because the introspection data does not say whether the record owns what the field points to. Set such a value through the functions of its library.
 
+## Iterators
+
+An iterator a call returns or fills, such as a `Gtk.TextIter` from `buffer.getIterAtOffset()` or a `Gtk.BitsetIter` from `Gtk.BitsetIter.initFirst()`, keeps the object it came from alive while it is reachable, as a view keeps its parent. A handler connected to a buffer that captures one of the buffer's iterators therefore keeps the buffer alive until you disconnect the handler.
+
 [D-Bus](/guide/dbus) covers calling services and exporting objects, [Application Lifecycle](/guide/application-lifecycle) covers ending work on unmount, termination signals and command-line apps, and [Workers and Helper Processes](/guide/workers) covers moving CPU-bound work off the main thread.
