@@ -1,10 +1,9 @@
-import { type ExternalObject, getType, type Handle } from "./native.js";
+import { type ExternalObject, type Handle, isHandleAlive } from "./native.js";
 import { bind } from "./bind.js";
 import { biguint64T, booleanT, bufferT, callbackT, objectT, stringT, uint32T, voidT } from "./descriptors.js";
 import { LIB } from "./library.js";
 import { getHandle } from "./registry.js";
 import type { SignalHandlerId } from "./signal.js";
-import { TYPE_INVALID } from "./type.js";
 
 type NativeHandle = ExternalObject<Handle>;
 
@@ -30,7 +29,7 @@ const connectSignal = bind(
     biguint64T,
 );
 
-const isNativeHandleAlive = (handle: NativeHandle): boolean => getType(handle) !== TYPE_INVALID;
+const isNativeHandleAlive: (handle: NativeHandle) => boolean = isHandleAlive;
 
 /** Finds a native signal handler that `mask` selects, matching its user-data pointer to `data` when the mask asks. */
 function findNativeSignalHandler(

@@ -23,9 +23,20 @@ use crate::ffi::PendingTransfer;
 const GOBJECT_SIZE_HINT: usize = 512;
 const STRUCT_SIZE_HINT: usize = 256;
 
-pub const INVALIDATED_HANDLE: &str = "the instance a dispose or finalize override receives is only valid until the override returns, and memory a C caller lends to a callback only until that callback returns";
+pub const LENT_INSTANCE: &str =
+    "the instance a dispose or finalize override receives is valid only until the override returns";
+
+pub const LENT_MEMORY: &str =
+    "memory a C caller lends to a callback is valid only until that callback returns";
 
 pub const RELEASED_HANDLE: &str = "the value was released early, such as by `[Symbol.dispose]()`, a `using` declaration or a call that took it over, so nothing remains to reach through it";
+
+pub const CALLED_ONCE: &str =
+    "an asynchronous callback a C caller hands over can be called only once";
+
+pub const OBJECT_RELEASED_AT_EXIT: &str = "the object was released because the application is quitting, so nothing remains to reach through it";
+
+pub const VALUE_RELEASED_AT_EXIT: &str = "the value was released because the application is quitting, so nothing remains to reach through it";
 
 pub const NULL_HANDLE: &str =
     "the handle points at nothing, so there is no memory to reach through it";
@@ -162,6 +173,15 @@ pub enum HandleClass {
     Function,
 }
 
+/// Why a handle was released before JavaScript collected it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Release {
+    /// On request, such as by `[Symbol.dispose]()`, or as a call took the instance over.
+    Early,
+    /// As the application quit, while only JavaScript still held the handle.
+    AtExit,
+}
+
 struct ObjectLifetime {
     ended: Arc<AtomicBool>,
     weak: Arc<glib::SendWeakRef<glib::Object>>,
@@ -247,7 +267,7 @@ struct HandleInner {
     fields: FieldStore,
     pointer_storage: RefCell<Option<(Handle, bool)>>,
     invalidated: Cell<bool>,
-    released: Cell<bool>,
+    released: Cell<Option<Release>>,
     record_leases: Cell<usize>,
     allocated_bytes: Cell<Option<usize>>,
     value_safe: Cell<bool>,
@@ -295,7 +315,7 @@ impl From<HandleKind> for Handle {
                 fields: FieldStore::default(),
                 pointer_storage: RefCell::new(None),
                 invalidated: Cell::new(false),
-                released: Cell::new(false),
+                released: Cell::new(None),
                 record_leases: Cell::new(0),
                 allocated_bytes: Cell::new(None),
                 value_safe: Cell::new(false),
@@ -421,7 +441,7 @@ impl Handle {
         let retained = match &self.inner.kind {
             HandleKind::Object { lent: false, .. } => Self::decoded_gobject(
                 self.acquire_lease()?
-                    .ok_or_else(|| anyhow::anyhow!("{INVALIDATED_HANDLE}"))?,
+                    .ok_or_else(|| anyhow::anyhow!("{}", self.ended_reason()))?,
             ),
             HandleKind::Object { lent: true, .. }
             | HandleKind::Borrowed(_)
@@ -495,7 +515,7 @@ impl Handle {
             matches!(self.inner.kind, HandleKind::OwnedOpaque(_)),
             "Only a handle a call handed over in full can be passed on in full, not one it lent"
         );
-        self.inner.released.set(true);
+        self.inner.released.set(Some(Release::Early));
         Ok(())
     }
 
@@ -787,8 +807,9 @@ impl Handle {
     /// through its free function and a borrowed value's borrow ends; either way every later use
     /// through the handle, or through a field aliasing it, is rejected. Ending a handle that has
     /// already ended is harmless. A value an operation still in progress is using is refused, as
-    /// is any other kind of handle, whose lifetime stays with the garbage collector.
-    pub fn release(&self) -> anyhow::Result<()> {
+    /// is any other kind of handle, whose lifetime stays with the garbage collector. `reason`
+    /// says why, and every later use reports it.
+    pub fn release(&self, reason: Release) -> anyhow::Result<()> {
         if self.is_invalidated() {
             return Ok(());
         }
@@ -800,10 +821,10 @@ impl Handle {
 
         match &self.inner.kind {
             HandleKind::Boxed(boxed) => {
-                self.inner.released.set(true);
+                self.inner.released.set(Some(reason));
                 boxed.free();
             }
-            HandleKind::Borrowed(_) => self.inner.released.set(true),
+            HandleKind::Borrowed(_) => self.inner.released.set(Some(reason)),
             _ => anyhow::bail!(
                 "Only a boxed or borrowed value can be released early; this handle is released when it is collected"
             ),
@@ -814,26 +835,35 @@ impl Handle {
         Ok(())
     }
 
-    /// Why an ended handle can no longer be used: released early on request, or its borrow over.
+    /// Why an ended handle can no longer be used: it was released on request or as the application
+    /// quit, its borrow is over, its single call was made, or its object was released as the
+    /// application quit. A wrapper JavaScript still reaches keeps its object alive until `quit`
+    /// releases it, so that is the only time an object handle that is not lent ends while
+    /// JavaScript can still use it.
     #[must_use]
     pub fn ended_reason(&self) -> &'static str {
-        if self.inner.released.get() {
-            return RELEASED_HANDLE;
+        match self.inner.released.get() {
+            Some(Release::Early) => return RELEASED_HANDLE,
+            Some(Release::AtExit) => return VALUE_RELEASED_AT_EXIT,
+            None => {}
         }
 
         match &self.inner.kind {
+            HandleKind::Function { once: true, .. } => CALLED_ONCE,
             HandleKind::Field { owner, .. }
             | HandleKind::Pointer { owner, .. }
             | HandleKind::Function {
                 owner: Some(owner), ..
             } => owner.ended_reason(),
-            _ => INVALIDATED_HANDLE,
+            HandleKind::Object { lent: true, .. } => LENT_INSTANCE,
+            HandleKind::Object { lent: false, .. } => OBJECT_RELEASED_AT_EXIT,
+            _ => LENT_MEMORY,
         }
     }
 
     #[must_use]
     pub fn is_invalidated(&self) -> bool {
-        if self.inner.invalidated.get() || self.inner.released.get() {
+        if self.inner.invalidated.get() || self.inner.released.get().is_some() {
             return true;
         }
 
@@ -972,7 +1002,7 @@ impl Handle {
                         ))
                     }));
                 }
-                anyhow::bail!("{INVALIDATED_HANDLE}")
+                anyhow::bail!("{}", self.ended_reason())
             }
             HandleKind::Field { owner, .. }
             | HandleKind::Pointer { owner, .. }
@@ -1072,7 +1102,8 @@ impl Drop for HandleInner {
 /// Drops the object references that handles only JavaScript holds still keep: the reference an
 /// object handle owns, such as the one a decoded return value leaves for garbage collection when
 /// its object already has a wrapper, and the contents of a `GObject.Value`, which is freed. An
-/// object handle stays usable while its object lives; a freed value's handle reports it released.
+/// object handle stays usable while its object lives; a freed value's handle reports that it was
+/// released at exit.
 pub(crate) fn release_unshared_reference_holders() {
     let handles: Vec<_> = REFERENCE_HOLDERS.with_borrow(|holders| {
         holders
@@ -1086,7 +1117,7 @@ pub(crate) fn release_unshared_reference_holders() {
         }
         let handle = Handle { inner };
         if matches!(handle.inner.kind, HandleKind::Boxed(_)) {
-            let _ = handle.release();
+            let _ = handle.release(Release::AtExit);
         } else {
             handle.release_owned();
         }
