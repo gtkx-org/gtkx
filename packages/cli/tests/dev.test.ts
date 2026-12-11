@@ -318,7 +318,7 @@ describe("gtkx dev", () => {
         await expectLegendWidths(project.root, readyPath, [30]);
     });
 
-    it("gives playbin silent, windowless default sinks in headless development and tests", async () => {
+    it("gives playbin silent, windowless default sinks that start at once in headless development and tests", async () => {
         using project = createProject({ codegen: true, libraries: ["Gst-1.0"] });
         const reportPath = (name: string) => join(project.root, `${name}.json`);
         vi.stubEnv("DISPLAY", ":147");
@@ -339,7 +339,7 @@ describe("gtkx dev", () => {
                 return names;
             };
             const playbinSinks = (clip: string) => {
-                if (!ELEMENTS.every((name) => Gst.ElementFactory.find(name) !== null)) return [];
+                if (!ELEMENTS.every((name) => Gst.ElementFactory.find(name) !== null)) return { sinks: [], seconds: 0 };
                 const encoder = Gst.parseLaunch(
                     "videotestsrc num-buffers=1 ! theoraenc ! oggmux name=mux ! filesink location=" + JSON.stringify(clip) +
                         " audiotestsrc num-buffers=1 ! vorbisenc ! mux.",
@@ -348,16 +348,18 @@ describe("gtkx dev", () => {
                 encoder.getBus()?.timedPopFiltered(TIMEOUT, Gst.MessageType.EOS | Gst.MessageType.ERROR);
                 encoder.setState(Gst.State.NULL);
                 const playbin = Gst.parseLaunch("playbin uri=" + pathToFileURL(clip).href);
+                const started = performance.now();
                 playbin.setState(Gst.State.PAUSED);
                 playbin.getState(TIMEOUT);
+                const seconds = (performance.now() - started) / 1000;
                 const sinks = playbin instanceof Gst.Bin ? leafSinks(playbin) : [];
                 playbin.setState(Gst.State.NULL);
-                return sinks;
+                return { sinks, seconds };
             };
             export const reportSinks = (name: string) => {
                 const path = new URL("../" + name + ".json", import.meta.url).pathname;
                 const report = {
-                    sinks: playbinSinks(path.replace(/json$/, "ogg")),
+                    ...playbinSinks(path.replace(/json$/, "ogg")),
                     gtk3: readFileSync("/proc/self/maps", "utf8").includes("libgtk-3.so"),
                     display: process.env.DISPLAY ?? null,
                 };
@@ -385,8 +387,9 @@ describe("gtkx dev", () => {
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
         const expectSilentSinks = (name: string) => {
-            const report = JSON.parse(readFileSync(reportPath(name), "utf8")) as { sinks: string[] };
+            const report = JSON.parse(readFileSync(reportPath(name), "utf8")) as { sinks: string[]; seconds: number };
             expect(report.sinks.filter((sink) => !sink.startsWith("fake"))).toEqual([]);
+            expect(report.seconds).toBeLessThan(4);
             expect(report).toMatchObject({ gtk3: false, display: null });
         };
         const runner = await createVitest({

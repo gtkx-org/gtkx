@@ -108,7 +108,7 @@ const STATIC_HEADLESS_ENV = {
     GTK_A11Y: "test",
     LIBGL_ALWAYS_SOFTWARE: "1",
     GST_GL_WINDOW: "none",
-    GST_PLUGIN_FEATURE_RANK: "fakeaudiosink:MAX,fakevideosink:MAX,gtkwaylandsink:NONE,waylandsink:NONE",
+    GST_PLUGIN_FEATURE_RANK: "fakeaudiosink:MAX,fakevideosink:MAX,gtkwaylandsink:NONE,waylandsink:NONE,kmssink:NONE",
     GSETTINGS_BACKEND: "memory",
     ALSOFT_DRIVERS: "null",
     ALSOFT_LOGLEVEL: "0",
