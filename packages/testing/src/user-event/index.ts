@@ -42,21 +42,21 @@ type UserEvent = {
     setup: (options?: UserEventOptions) => UserEvent;
     /**
      * Presses and releases a widget at a point in it, or at its center, landing on the deepest widget there that can
-     * be targeted, as GTK picks it. Gestures on the widget get the point exactly as given. The click reaches GTK's own pointer handling only where `@gtkx/testing` knows its outcome, as for
-     * buttons, text fields, label links, rows and tabs, and activates the widget instead when the press would reach
-     * none of it. A click on a color swatch or a completion proposal does nothing, so press `{Space}` or `{Enter}` on a
-     * swatch with `keyboard`, and choose a proposal with the arrow keys and `{Enter}`. As in Testing Library, a click
-     * that nothing handles is not an error.
+     * be targeted, as GTK picks it. Gestures on the widget get the point exactly as given. The click reaches GTK's own
+     * pointer handling only where `@gtkx/testing` knows its outcome, as for buttons, text fields, label links, rows
+     * and tabs, and activates the widget instead when the press would reach none of it. A click on a color swatch or a
+     * completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a
+     * proposal with the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is not an error.
      */
     click: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
-     * Presses and releases a widget twice at a point in it, or at its center, as `click` presses it, so click gestures count two presses and
-     * a text field or a selectable label selects the word under the pointer.
+     * Presses and releases a widget twice at a point in it, or at its center, as `click` presses it, so click gestures
+     * count two presses and a text field or a selectable label selects the word under the pointer.
      */
     dblClick: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
-     * Presses and releases a widget three times at a point in it, or at its center, as `click` presses it, so a text view selects the line
-     * under the pointer, and an entry or a selectable label selects all of its text.
+     * Presses and releases a widget three times at a point in it, or at its center, as `click` presses it, so a text
+     * view selects the line under the pointer, and an entry or a selectable label selects all of its text.
      */
     tripleClick: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /** Moves focus forward or backward within the root. */
@@ -254,9 +254,9 @@ const defaultState = createInitialState();
 /**
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
  * held across calls until released, and the pointer stays where `hover` moved it; the cleanup after a test that
- * rendered clears what this default instance still holds, without sending release or leave events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
- * the target; when the target or an ancestor inside its window or popover has `canTarget` off, they reject naming the
- * nearest ancestor a pointer would land on.
+ * rendered clears what this default instance still holds, without sending release or leave events. Pointer helpers
+ * wait up to `actionabilityTimeout` until a pointer can reach the target; when the target or an ancestor inside its
+ * window or popover has `canTarget` off, they reject naming the nearest ancestor a pointer would land on.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press and swipe gestures an app added to the widget the pointer lands on and its

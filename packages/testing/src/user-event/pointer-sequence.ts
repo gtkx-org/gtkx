@@ -651,7 +651,7 @@ const updatePointerFocus = (
     }
 };
 
-/** Keeps the pointer over the hovered widgets `isKept` accepts, and drops the pointer focus of the other controllers. */
+/** Keeps the pointer over the hovered widgets `isKept` accepts, and drops the pointer focus of the others. */
 const keepHovered = (state: UserEventState, isKept: (owner: Gtk.Widget) => boolean): void => {
     state.hovered = state.hovered.filter(isKept);
 
@@ -749,9 +749,9 @@ const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOpt
 };
 
 /**
- * Moves the pointer off the window. When `hover` put it over the widget, it leaves the widgets it is over; otherwise the
- * motion controllers of the widget GTK picks at the widget's center and of its ancestors receive `leave`, innermost
- * first.
+ * Moves the pointer off the window. When `hover` put it over the widget, it leaves the widgets it is over; otherwise
+ * the motion controllers of the widget GTK picks at the widget's center and of its ancestors receive `leave`,
+ * innermost first.
  */
 const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
     dropUnrooted(state);
