@@ -112,14 +112,18 @@ type UserEvent = {
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /**
-     * Emits `drop` with the given content on the drop targets of the widget or its nearest ancestor that has one, at
-     * the widget's center unless the options give a point.
+     * Drops the content at a point of the widget, or at its center, as a drag that allows every action would. Of the
+     * drop targets of the widget GTK picks at that point and of its ancestors, those whose actions and types accept the
+     * content take part, and the first of them in GTK's propagation order receives `drop` with the content converted
+     * to the first of its types GDK can convert the content to. A drop that no target accepts reaches none. Rejects
+     * when neither the widget nor an ancestor has a drop target.
      */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
-     * Begins a drag from the drag sources of the source widget or its nearest ancestor that has one, then emits `drop`
-     * with the content on the drop targets of the target widget or its nearest ancestor that has one, at the target
-     * widget's center unless the options give a point.
+     * Begins a drag from the drag sources of the source widget or its nearest ancestor that has one, and drops their
+     * content, or the given content, on the target widget as {@link UserEvent.drop} does, with the actions the drag
+     * sources allow. The drag sources then receive `drag-end`. Rejects when neither the source nor an ancestor has a
+     * drag source, or neither the target nor an ancestor has a drop target.
      */
     dragAndDrop: (
         source: Gtk.Accessible,

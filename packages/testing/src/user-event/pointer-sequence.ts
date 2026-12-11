@@ -538,10 +538,10 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
     }
 };
 
-type PressLocation = { origin: Point; target: Gtk.Widget };
+type PressLocation = { native: Gtk.Widget; origin: Point; target: Gtk.Widget };
 
 /**
- * Where a press at a point of the widget, or at its center, lands: the point in the widget's native, and the target
+ * Where a press at a point of the widget, or at its center, lands: the widget's native, the point in it, and the target
  * GTK picks there, the deepest widget that can be targeted, when it is inside the widget.
  */
 const locatePress = (widget: Gtk.Widget, point?: Point): PressLocation | null => {
@@ -558,7 +558,7 @@ const locatePress = (widget: Gtk.Widget, point?: Point): PressLocation | null =>
     const picked = native.pick(origin.x, origin.y, Gtk.PickFlags.DEFAULT);
     const isInside = picked !== null && (picked === widget || picked.isAncestor(widget));
 
-    return { origin: { x: origin.x, y: origin.y }, target: isInside ? picked : widget };
+    return { native, origin: { x: origin.x, y: origin.y }, target: isInside ? picked : widget };
 };
 
 /** The widget a press at the widget's center lands on. */
@@ -631,6 +631,7 @@ export {
     emitToHandlers,
     holdPointer,
     isPointerHandled,
+    locatePress,
     movePointer,
     patchMethods,
     pointerGesturesOf,
@@ -639,5 +640,7 @@ export {
     releasePointer,
     type NativeGesture,
     type NativeStop,
+    type Point,
     type PointerSequence,
+    type PressLocation,
 };

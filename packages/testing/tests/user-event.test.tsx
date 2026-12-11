@@ -397,6 +397,71 @@ const dropHandler = <T,>(read: (value: GObject.Value) => T): DropCapture<T> => {
     };
 };
 
+const fileListValue = (path: string): GObject.Value => {
+    const value = new GObject.Value();
+    value.init(Gdk.FileList);
+    value.setBoxed(Gdk.FileList.newFromArray([Gio.File.newForPath(path)]));
+
+    return value;
+};
+
+const textureValue = (): GObject.Value => {
+    const value = new GObject.Value();
+    value.init(Gdk.Texture);
+    value.setObject(Gdk.MemoryTexture.new(4, 4, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(new Uint8Array(64)), 16));
+
+    return value;
+};
+
+const describeDropped = (value: GObject.Value): string => {
+    if (GObject.typeCheckValueHolds(value, Gdk.FileList)) {
+        return "files";
+    }
+
+    if (GObject.typeCheckValueHolds(value, Gdk.Texture)) {
+        return "texture";
+    }
+
+    return GObject.typeCheckValueHolds(value, GObject.TYPE_STRING) ? `string ${value.getString() ?? ""}` : "other";
+};
+
+const renderComposer = async (received: string[], boxPhase?: Gtk.PropagationPhase): Promise<BoundQueries> => {
+    const record =
+        (name: string) =>
+        (value: GObject.Value): boolean => {
+            received.push(`${name}: ${describeDropped(value)}`);
+
+            return true;
+        };
+
+    return renderScoped(
+        <GtkBox
+            orientation={Gtk.Orientation.VERTICAL}
+            controllers={
+                <GtkDropTarget
+                    types={[Gdk.FileList, Gdk.Texture]}
+                    actions={Gdk.DragAction.COPY}
+                    propagationPhase={boxPhase}
+                    onDrop={record("box")}
+                />
+            }
+        >
+            <GtkLabel
+                controllers={
+                    <GtkDropTarget
+                        types={[GObject.TYPE_STRING]}
+                        actions={Gdk.DragAction.COPY}
+                        onDrop={record("name")}
+                    />
+                }
+            >
+                Name
+            </GtkLabel>
+            <GtkTextView accessibleLabel="Message" />
+        </GtkBox>,
+    );
+};
+
 const renderDragUpdateCapture = async () => {
     const updates: [number, number][] = [];
 
@@ -1911,6 +1976,31 @@ describe("userEvent.drop", () => {
             approximately("label", labelCenter.x, labelCenter.y),
             approximately("dragged", labelCenter.x, labelCenter.y),
         ]);
+    });
+
+    it("delivers a drop to the innermost target that accepts it, as the type that target asks for", async () => {
+        const received: string[] = [];
+        const { findByRole, findByText } = await renderComposer(received);
+        const message = await findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message" });
+        await userEvent.drop(message, fileListValue("/tmp/agenda.txt"));
+        await userEvent.drop(message, textureValue());
+        await userEvent.drop(await findByText("Name"), fileListValue("/tmp/agenda.txt"));
+        await userEvent.drop(message, true);
+        expect({ text: bufferText(message as Gtk.TextView), received }).toEqual({
+            text: "/tmp/agenda.txt",
+            received: ["box: texture", "name: string /tmp/agenda.txt"],
+        });
+    });
+
+    it("delivers a drop to a capture-phase target of an ancestor before the widget's own", async () => {
+        const received: string[] = [];
+        const { findByRole } = await renderComposer(received, Gtk.PropagationPhase.CAPTURE);
+        const message = await findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Message" });
+        await userEvent.drop(message, fileListValue("/tmp/agenda.txt"));
+        expect({ text: bufferText(message as Gtk.TextView), received }).toEqual({
+            text: "",
+            received: ["box: files"],
+        });
     });
 });
 
