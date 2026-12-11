@@ -53,6 +53,8 @@ import { memberName, methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
 import { appendReadOnlyPropertyRegistration, renderPropertyDeclarations } from "./properties.js";
 import { renderResolvedPropertyAccessor, resolveAccessor } from "./property-accessor.js";
+import { renderRecordFieldAccessor } from "./record-field-accessor.js";
+import { computeRecordFieldSlots, type RecordFieldSlot } from "./record-layout.js";
 import { appendWrapperClassRegistration } from "./registration.js";
 import { renderSignalDeclarations, renderSignalMembers, renderSignalRegistration } from "./signal.js";
 import { renderVfuncMembers, renderVfuncMetadata } from "./vtable.js";
@@ -281,10 +283,25 @@ const renderClassMembers = (
         members.push(renderResolvedPropertyAccessor(context, property, accessor, owner));
     }
 
+    for (const slot of instanceFieldSlots(context, klass)) {
+        const block = renderRecordFieldAccessor(context, slot, claimedNames, klass.fields);
+
+        if (block !== undefined) {
+            members.push(block);
+        }
+    }
+
     members.push(...renderSignalMembers(context, klass));
 
     return { members };
 };
+
+/**
+ * The instance fields of a class that get accessors: those of a fundamental type, whose instance struct holds state no
+ * method returns, such as the range of a numeric `GParamSpec`, after the parent instance the struct starts with.
+ */
+const instanceFieldSlots = (context: ModuleContext, klass: GirClass): RecordFieldSlot[] =>
+    isFundamentalClass(context, klass) ? computeRecordFieldSlots(context, klass.fields).slots.slice(1) : [];
 
 const appendInstanceMethods = (options: AppendInstanceMethodsOptions): void => {
     const { context, methods, scope, members, claimedNames, shadowedNames } = options;
@@ -597,4 +614,4 @@ const resolveParent = (context: ModuleContext, klass: GirClass): string | undefi
     return context.hoistBaseRef(qualified);
 };
 
-export { generateClass };
+export { generateClass, instanceFieldSlots };

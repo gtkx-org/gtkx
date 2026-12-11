@@ -1,5 +1,6 @@
 import type { ParseContext } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
+import { collectFields, type GirField } from "./field.js";
 import {
     applyCallableOverrides,
     applyStringLengthOverrides,
@@ -36,6 +37,7 @@ type GirClass = {
     introspectable: boolean;
     implements: string[];
     prerequisites: string[];
+    fields: GirField[];
     methods: GirFunction[];
     constructors: GirFunction[];
     functions: GirFunction[];
@@ -68,6 +70,10 @@ const signalsFromNode = (node: RawNode, context: ParseContext): GirSignal[] =>
         return { ...callable, isDetailed: isAttrTrue(signal, "detailed") };
     });
 
+/** The fields of a class's instance struct, read-only as GJS reads the fields of an instance. */
+const instanceFieldsFromNode = (node: RawNode, context: ParseContext): GirField[] =>
+    collectFields(node, context, attr(node, "c:type")).map((field) => ({ ...field, writable: false }));
+
 const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContext): GirClass => ({
     ...documentedFromNode(node),
     cType: attr(node, "c:type"),
@@ -87,6 +93,7 @@ const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContex
     prerequisites: getChildren(node, "prerequisite")
         .map((prerequisite) => attr(prerequisite, "name"))
         .filter((name): name is string => name !== undefined),
+    fields: instanceFieldsFromNode(node, context),
     methods: getChildren(node, "method").map((method) => methodFromNode(method, attr(node, "name") ?? "", context)),
     constructors: getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
     functions: getChildren(node, "function").map((fn) => functionFromNode(fn, context)),

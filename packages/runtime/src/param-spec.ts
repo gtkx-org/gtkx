@@ -3,7 +3,7 @@ import { bind } from "./bind.js";
 import { biguint64T, booleanT, fundamentalT, stringT, uint32T } from "./descriptors.js";
 import { readPointerField } from "./field.js";
 import { LIB, PARAM_T, VALUE_T } from "./library.js";
-import { getHandle, getInstanceType } from "./registry.js";
+import { getInstanceType } from "./registry.js";
 import {
     getStrvType,
     isTypedClass,
@@ -110,42 +110,6 @@ const getParamValueType = (pspec: ExternalObject<Handle>): bigint =>
 
 const getParamOwnerType = (pspec: ExternalObject<Handle>): bigint =>
     readPointerField(pspec, biguint64T, OWNER_TYPE_BYTE_OFFSET) as bigint;
-
-/**
- * Reads the `GParamFlags` bitfield of a `GObject.ParamSpec`.
- *
- * @param spec The param spec wrapper to read.
- * @returns The spec's flags.
- */
-const getParamSpecFlags = (spec: object): number => {
-    assertParamLayout();
-
-    return getParamFlags(getHandle(spec));
-};
-
-/**
- * Reads the GType of the values a `GObject.ParamSpec` describes.
- *
- * @param spec The param spec wrapper to read.
- * @returns The GType of the spec's values.
- */
-const getParamSpecValueType = (spec: object): bigint => {
-    assertParamLayout();
-
-    return getParamValueType(getHandle(spec));
-};
-
-/**
- * Reads the GType a `GObject.ParamSpec` is installed on.
- *
- * @param spec The param spec wrapper to read.
- * @returns The owning GType, or `TYPE_INVALID` while the spec is not installed on any type.
- */
-const getParamSpecOwnerType = (spec: object): bigint => {
-    assertParamLayout();
-
-    return getParamOwnerType(getHandle(spec));
-};
 
 const isParamWritable = (flags: number): boolean => (flags & PARAM_WRITABLE) !== 0;
 const isParamReadable = (flags: number): boolean => (flags & PARAM_READABLE) !== 0;
@@ -287,9 +251,6 @@ function assertParamLayout(): void {
 export {
     WHOLE_NUMBER_RANGES,
     getParamFlags,
-    getParamSpecFlags,
-    getParamSpecOwnerType,
-    getParamSpecValueType,
     getParamValueType,
     INT32_MAXIMUM,
     INT32_MINIMUM,

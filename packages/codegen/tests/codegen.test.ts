@@ -999,6 +999,52 @@ describe("generated bindings", () => {
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });
 
+    it("reads the range of numeric param specs and the values of enum and flags param specs", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            const { READWRITE } = GObject.ParamFlags;
+            const ratio = GObject.paramSpecDouble("ratio", null, null, -1, 2, 0.5, READWRITE);
+            const offset = GObject.paramSpecInt64("offset", null, null, -5n, 9n, 3n, READWRITE);
+            const kind = GObject.paramSpecEnum("kind", null, null, Gio.FileType, Gio.FileType.DIRECTORY, READWRITE);
+            const mode = GObject.paramSpecFlags("mode", null, null, Gio.ApplicationFlags, 0, READWRITE);
+            if (
+                !(ratio instanceof GObject.ParamSpecDouble) ||
+                !(offset instanceof GObject.ParamSpecInt64) ||
+                !(kind instanceof GObject.ParamSpecEnum) ||
+                !(mode instanceof GObject.ParamSpecFlags)
+            ) {
+                throw new Error("unexpected spec class");
+            }
+            export const assign = () => {
+                // @ts-expect-error the fields of a spec are read-only
+                ratio.minimum = 0;
+            };
+            console.log(JSON.stringify({
+                ratio: [ratio.minimum, ratio.maximum, ratio.defaultValue],
+                offset: [offset.minimum, offset.maximum, offset.defaultValue].map(String),
+                kind: [kind.defaultValue, kind.enumClass.values.map((value) => value.valueNick)],
+                mode: mode.flagsClass.values.slice(0, 3).map((value) => value.valueNick),
+                base: [ratio.name, ratio.valueType === GObject.TYPE_DOUBLE, String(ratio.ownerType)],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            ratio: [-1, 2, 0.5],
+            offset: ["-5", "9", "3"],
+            kind: [2, ["unknown", "regular", "directory", "symbolic-link", "special", "shortcut", "mountable"]],
+            mode: ["flags-none", "default-flags", "is-service"],
+            base: ["ratio", true, "0"],
+        });
+    });
+
     it("returns null from nullable zero-terminated arrays like GJS", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
