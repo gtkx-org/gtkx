@@ -9,7 +9,7 @@ import {
 } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow } from "@gtkx/jsx/gtk";
-import { act, render, userEvent } from "@gtkx/testing";
+import { act, render, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useState } from "react";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { frames } from "./helpers/frames.js";
@@ -204,6 +204,9 @@ describe("shouldStickToEnd", () => {
 
         await act(() => {
             view.scrollTo(2000, Gtk.ListScrollFlags.NONE, null);
+        });
+        await waitFor(() => {
+            expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
         });
         await rerender(notesUpTo(2002));
         expect(positionOf(adjustment).value).toBe(positionOf(adjustment).end);
