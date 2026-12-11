@@ -74,7 +74,14 @@ import {
     whileSilenced,
 } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
-import { enclosingHost, flushTextHosts, markTextDirty, releaseTextResource, validateContentMix } from "./text.js";
+import {
+    enclosingHost,
+    flushTextHosts,
+    markTextDirty,
+    releaseTextResource,
+    validateAnchorMoves,
+    validateContentMix,
+} from "./text.js";
 
 /** What a tree is rendered into: any GObject, or the {@link RootElement} marker to render at the top level. */
 type Container = RootElement | GObject.Object;
@@ -220,6 +227,8 @@ const hostConfig = {
         }
     },
     commitUpdate: (instance: Instance, _type: string, prevProps: Props, nextProps: Props): void => {
+        validateAnchorMoves(instance);
+
         if (prevProps !== nextProps) {
             updateInstance(instance, prevProps, nextProps);
         }

@@ -17,7 +17,7 @@ import {
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { leaveWindows, openDisplayPointer, reach, renderChildren, setButton } from "@gtkx/testing/internal";
-import { Component, createRef, useState } from "react";
+import { Component, createRef, useImperativeHandle, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { countPaintables, lookupIconPaintable } from "../helpers/icon-paintable.js";
@@ -1128,26 +1128,69 @@ describe("render - TextChildAnchor identity", () => {
     });
 });
 
+type OwnOrder = { buffer: Gtk.TextBuffer; reorder: (items: string[]) => Promise<void>; unmount: () => Promise<void> };
+
+type SetItems = (items: string[]) => void;
+
+const OwnOrderItems = ({ initial, ref }: { initial: string[]; ref: RefObject<SetItems | null> }): ReactNode => {
+    const [items, setItems] = useState(initial);
+    useImperativeHandle(ref, () => setItems);
+
+    return buildAnchorsAmongTags(items);
+};
+
+const renderOwnOrder = async (initial: string[]): Promise<OwnOrder> => {
+    const setItemsRef = createRef<SetItems>();
+    const viewRef = createRef<Gtk.TextView>();
+    const { unmount } = await render(
+        buildPaintableView(viewRef)(<OwnOrderItems initial={initial} ref={setItemsRef} />),
+    );
+
+    return {
+        buffer: getTextBuffer(viewRef),
+        reorder: async (items) => {
+            await act(() => {
+                setItemsRef.current?.(items);
+            });
+        },
+        unmount,
+    };
+};
+
 describe("render - TextChildAnchor order", () => {
     it.each([
-        ["keyed anchors", buildAnchorsAmongTags],
-        ["tags holding anchors", buildTaggedAnchors],
-    ])("throws to an error boundary when %s swap places, leaving the buffer as it was", async (_, build) => {
+        ["keyed anchors swap places", buildAnchorsAmongTags, ["A", "B"], ["B", "A"]],
+        ["tags holding anchors swap places", buildTaggedAnchors, ["A", "B"], ["B", "A"]],
+        ["a tag moves before an anchor that passes another", buildAnchorsAmongTags, ["A", "B", "x"], ["B", "x", "A"]],
+        ["an anchor moves past one that stays", buildAnchorsAmongTags, ["A", "B", "x", "y"], ["B", "x", "A", "y"]],
+    ])("throws to an error boundary when %s, leaving the buffer as it was", async (_, build, from, to) => {
         const viewRef = createRef<Gtk.TextView>();
         const buildView = (items: string[]) => (
             <Boundary>
                 <GtkTextView ref={viewRef} buffer={<GtkTextBuffer>{build(items)}tail</GtkTextBuffer>} />
             </Boundary>
         );
-        const { rerender } = await render(buildView(["A", "B"]));
+        const { rerender } = await render(buildView(from));
         const buffer = getTextBuffer(viewRef);
-        const first = anchorAtOffset(buffer, 0);
-        const second = anchorAtOffset(buffer, 1);
-        await rerender(buildView(["B", "A"]));
+        const text = describeAnchoredText(buffer);
+        const anchors = [...text].map((_char, offset) => anchorAtOffset(buffer, offset));
+        await rerender(buildView(to));
         expect(screen.getByText("Recovered")).toBeDefined();
-        expect(getBufferText(buffer)).toBe("tail");
-        expect(anchorAtOffset(buffer, 0)).toBe(first);
-        expect(anchorAtOffset(buffer, 1)).toBe(second);
+        expect(describeAnchoredText(buffer)).toBe(text);
+        expect([...text].map((_char, offset) => anchorAtOffset(buffer, offset))).toEqual(anchors);
+    });
+
+    it("keeps the anchors when a component in the buffer moves a tag before them on its own", async () => {
+        const { buffer, reorder } = await renderOwnOrder(["A", "B", "x"]);
+        await reorder(["x", "A", "B"]);
+        expect(describeAnchoredText(buffer)).toBe("x[A][B]");
+    });
+
+    it("throws when a component in the buffer moves an anchor past another on its own, leaving the buffer as it was", async () => {
+        const { buffer, reorder, unmount } = await renderOwnOrder(["A", "B", "x"]);
+        await reorder(["B", "A", "x"]);
+        expect(describeAnchoredText(buffer)).toBe("[A][B]x");
+        await expect(unmount()).rejects.toThrow();
     });
 
     it.each([
@@ -1155,6 +1198,19 @@ describe("render - TextChildAnchor order", () => {
         ["an anchor removed from the middle", buildAnchorsAmongTags, ["A", "B", "C"], ["A", "C"]],
         ["the same anchors in the same order", buildAnchorsAmongTags, ["A", "B"], ["A", "B"]],
         ["a tag moved before an anchor", buildAnchorsAmongTags, ["A", "x"], ["x", "A"]],
+        ["a tag moved before two anchors", buildAnchorsAmongTags, ["A", "B", "x"], ["x", "A", "B"]],
+        [
+            "tags moved before several anchors",
+            buildAnchorsAmongTags,
+            ["A", "x", "B", "C", "y"],
+            ["y", "A", "x", "B", "C"],
+        ],
+        [
+            "an anchor and a tag moved past anchors in order",
+            buildAnchorsAmongTags,
+            ["A", "B", "x", "y"],
+            ["x", "A", "B", "y"],
+        ],
         ["tags moved between anchors", buildAnchorsAmongTags, ["x", "A", "y", "B"], ["y", "x", "A", "B"]],
         ["text moved before an anchor", buildAnchorsAmongText, ["A", "t"], ["x", "t", "A"]],
         ["text around anchors changing length", buildAnchorsAmongText, ["ab", "A", "cd", "B"], ["abcd", "A", "c", "B"]],
