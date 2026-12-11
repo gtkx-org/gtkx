@@ -144,10 +144,13 @@ compatible native libraries on the host.
 Debian and RPM dependencies include GTK, libadwaita, and runtime requirements detected from staged binaries.
 RPM packages also require the shared library of every other library in `libraries`, such as
 `libgtksourceview-5.so.0()(64bit)` for `GtkSource-5`, which RPM resolves to the right package on any distribution.
-Debian has no such relation: list the packages that ship those libraries in `deploy.depends.deb`, for example
-`["libgtksourceview-5-0"]`, or the package installs on a system without them and the app fails to start. While
-`deploy.depends.deb` is empty, a deb deployment warns and names the shared libraries it must cover. Declare other
-system packages through `deploy.depends` as well.
+When a GIR names its library by a path in a system library directory, such as `/usr/lib64`, the requirement is the
+soname that the file at that path declares. Debian has no such relation: list the packages that ship those libraries
+in `deploy.depends.deb`, for example `["libgtksourceview-5-0"]`, or the package installs on a system without them and
+the app fails to start. GTKX requires nothing for a library named by a path outside the system library directories,
+or by one missing on the build machine, so list its package in `deploy.depends.rpm` as well. While
+`deploy.depends.deb` or `deploy.depends.rpm` is empty, a deployment of that package warns and names the shared
+libraries it must cover. Declare other system packages through `deploy.depends` as well.
 
 The opening example sets the GTKX baseline in `deploy.minimumLibraryVersions`. GTKX writes these minimums into
 Debian and RPM package dependencies but does not infer them from your code, so raise them when your app uses newer

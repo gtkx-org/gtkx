@@ -73,6 +73,11 @@ type DeployExtraFile = {
     mode: number | null;
 };
 
+type DeploySharedLibrary = {
+    name: string;
+    soname: string | null;
+};
+
 type DeployDesktopAction = {
     id: string;
     name: string;
@@ -144,7 +149,7 @@ type DeploySettings = {
     arch: DeployArch;
     paths: DeployPaths;
     libraries: string[];
-    sharedLibraries: Record<string, string[]>;
+    sharedLibraries: Record<string, DeploySharedLibrary[]>;
     minimumLibraryVersions: Record<string, string>;
     deploy: DeployConfig;
 };
@@ -191,6 +196,7 @@ export type {
     DeployRelease,
     DeployScreenshot,
     DeploySettings,
+    DeploySharedLibrary,
     DeployTarget,
     DeployTargetName,
     DeployTool,

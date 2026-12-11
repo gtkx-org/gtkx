@@ -9,6 +9,7 @@ type ElfSection = {
 type ElfInfo = {
     machine: number;
     needed: string[];
+    soname: string | null;
     glibcMinimum: string | null;
 };
 
@@ -34,6 +35,7 @@ const SECTION_SIZE = 32;
 const DYNAMIC_ENTRY_SIZE = 16;
 const DT_NULL = 0;
 const DT_NEEDED = 1;
+const DT_SONAME = 14;
 const DYNAMIC_VALUE_OFFSET = 8;
 const GLIBC_VERSION = /GLIBC_(\d+)\.(\d+)/g;
 const VERSION_RADIX = 1000;
@@ -96,15 +98,8 @@ const readDynamicEntries = (buffer: Buffer, dynamic: ElfSection): DynamicEntry[]
     return entries;
 };
 
-const readNeeded = (buffer: Buffer, dynamic: ElfSection | undefined, strings: Buffer): string[] => {
-    if (dynamic === undefined) {
-        return [];
-    }
-
-    return readDynamicEntries(buffer, dynamic)
-        .filter((entry) => entry.tag === DT_NEEDED)
-        .map((entry) => readCString(strings, entry.value));
-};
+const readDynamicStrings = (entries: DynamicEntry[], strings: Buffer, tag: number): string[] =>
+    entries.filter((entry) => entry.tag === tag).map((entry) => readCString(strings, entry.value));
 
 const getRank = (version: number[]): number => (version[0] ?? 0) * VERSION_RADIX + (version[1] ?? 0);
 
@@ -140,10 +135,13 @@ const readElfBuffer = (buffer: Buffer, path: string): ElfInfo => {
     assertElf64(buffer, path);
     const sections = readSections(buffer);
     const strings = stringTable(buffer, sectionFor(sections, ".dynstr"));
+    const dynamic = sectionFor(sections, ".dynamic");
+    const entries = dynamic === undefined ? [] : readDynamicEntries(buffer, dynamic);
 
     return {
         machine: buffer.readUInt16LE(OFFSET_MACHINE),
-        needed: readNeeded(buffer, sectionFor(sections, ".dynamic"), strings),
+        needed: readDynamicStrings(entries, strings, DT_NEEDED),
+        soname: readDynamicStrings(entries, strings, DT_SONAME)[0] ?? null,
         glibcMinimum: readGlibcMinimum(strings),
     };
 };

@@ -7,15 +7,74 @@ import {
     mkdtempDisposableSync,
     readFileSync,
     readdirSync,
+    realpathSync,
     symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
+
+const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
+
+const installedLibrary = (soname: string): string => {
+    const path = LIBRARY_DIRECTORIES.map((directory) => join(directory, soname)).find(existsSync);
+
+    if (path === undefined) {
+        throw new Error(`${soname} is not installed in a system library directory`);
+    }
+
+    return realpathSync(path);
+};
+
+const packageDepends = async (sharedLibraries: Record<string, string>): Promise<Record<"deb" | "rpm", string[]>> => {
+    using project = createProject({
+        codegen: true,
+        applicationIcon: "icon.svg",
+        libraries: Object.keys(sharedLibraries).map((namespace) => `${namespace}-1.0`),
+        girPath: ["gir"],
+        deploy: {
+            name: "CLI Example",
+            summary: "Exercises the deployment command",
+            categories: ["Utility"],
+            description: ["An example application used to exercise real deployment output."],
+            developer: { name: "GTKX", email: "hello@gtkx.dev" },
+            license: "MIT",
+            node: { source: "host", shouldStrip: false },
+        },
+    });
+    project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+    project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+    for (const [namespace, sharedLibrary] of Object.entries(sharedLibraries)) {
+        project.write(
+            `gir/${namespace}-1.0.gir`,
+            `<?xml version="1.0"?>
+            <repository version="1.0" xmlns="http://www.gtk.org/introspection/core/1.0"
+              xmlns:c="http://www.gtk.org/introspection/c/1.0">
+              <include name="GLib" version="2.0"/>
+              <namespace name="${namespace}" version="1.0" shared-library="${sharedLibrary}" c:prefix="${namespace}">
+                <function name="ping" c:identifier="${namespace.toLowerCase()}_ping">
+                  <return-value transfer-ownership="none"><type name="none"/></return-value>
+                </function>
+              </namespace>
+            </repository>`,
+        );
+    }
+    await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+    const depends = (packager: string) =>
+        (
+            parse(
+                readFileSync(join(project.root, "build", process.arch, "targets", packager, "nfpm.yaml"), "utf8"),
+            ) as {
+                depends: string[];
+            }
+        ).depends;
+
+    return { deb: depends("deb"), rpm: depends("rpm") };
+};
 
 describe("gtkx deploy", () => {
     it("suggests a deploy section derived from package.json, linking the Deploying guide", async () => {
@@ -302,6 +361,37 @@ describe("gtkx deploy", () => {
         const covered = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
         expect(depends("deb")).toContain("libgtksourceview-5-0");
         expect(covered).not.toContain("`deploy.depends.deb`");
+    });
+
+    it("requires a library named by a path in a system library directory by the soname its file declares", async () => {
+        const depends = await packageDepends({
+            Path: installedLibrary("libglib-2.0.so.0"),
+            Mixed: `${installedLibrary("libgobject-2.0.so.0")},libgio-2.0.so.0`,
+        });
+
+        expect(depends.rpm).toEqual(
+            expect.arrayContaining([
+                "libglib-2.0.so.0()(64bit)",
+                "libgobject-2.0.so.0()(64bit)",
+                "libgio-2.0.so.0()(64bit)",
+            ]),
+        );
+        expect(depends.rpm.filter((entry) => entry.includes("/"))).toEqual([]);
+        expect(depends.deb.filter((entry) => entry.includes(".so") || entry.includes("/"))).toEqual([]);
+    });
+
+    it("requires no package for a library named by a path that is missing or outside the system library directories", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-library-"));
+        const local = join(directory.path, "libgtkx-local.so.1");
+        copyFileSync(installedLibrary("libgio-2.0.so.0"), local);
+        const depends = await packageDepends({
+            Absent: join(dirname(installedLibrary("libglib-2.0.so.0")), "libgtkx-absent.so.0"),
+            Local: local,
+        });
+
+        expect(depends.rpm.filter((entry) => entry.includes("/") || entry.includes("gtkx"))).toEqual([]);
+        expect(depends.rpm).not.toContain("libgio-2.0.so.0()(64bit)");
+        expect(depends.deb.filter((entry) => entry.includes(".so") || entry.includes("/"))).toEqual([]);
     });
 
     it("renders a source Flatpak that installs with pnpm 12's native binary and keeps workers and translations", async () => {

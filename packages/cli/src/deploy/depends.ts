@@ -1,4 +1,5 @@
-import type { DeploySettings } from "./types.js";
+import type { DeploySettings, DeploySharedLibrary } from "./types.js";
+import type { NfpmPackager } from "./nfpm/config.js";
 import { PACKAGED_SONAMES, type PackagedSoname } from "./node-runtime/sonames.js";
 
 type Relations = {
@@ -51,7 +52,7 @@ const debRelation = (name: string, minimum: string | undefined): string =>
 const rpmRelation = (name: string, minimum: string | undefined): string =>
     minimum === undefined ? name : `${name} >= ${minimum}`;
 
-const sharedLibrariesFor = (settings: DeploySettings, library: string): string[] =>
+const sharedLibrariesFor = (settings: DeploySettings, library: string): DeploySharedLibrary[] =>
     settings.sharedLibraries[library] ?? [];
 
 const libraryDepends = (settings: DeploySettings): Relations => {
@@ -67,20 +68,29 @@ const libraryDepends = (settings: DeploySettings): Relations => {
             rpm.push(rpmRelation(packages.rpm, minimum), ...packages.extra.rpm);
         }
 
-        rpm.push(...sharedLibrariesFor(settings, library).map((soname) => `${soname}${SONAME_SUFFIX}`));
+        rpm.push(
+            ...sharedLibrariesFor(settings, library).flatMap(({ soname }) =>
+                soname === null ? [] : [`${soname}${SONAME_SUFFIX}`],
+            ),
+        );
     }
 
     return { deb, rpm };
 };
 
-const uncoveredDebLibraries = (settings: DeploySettings): UncoveredLibrary[] => {
-    if ((settings.deploy.depends?.deb ?? []).length > 0) {
+const uncoveredLibraries = (settings: DeploySettings, packager: NfpmPackager): UncoveredLibrary[] => {
+    if ((settings.deploy.depends?.[packager] ?? []).length > 0) {
         return [];
     }
 
     return settings.libraries
         .filter((library) => DEPENDS_BY_LIBRARY[library] === undefined)
-        .map((library) => ({ library, sharedLibraries: sharedLibrariesFor(settings, library) }))
+        .map((library) => ({
+            library,
+            sharedLibraries: sharedLibrariesFor(settings, library)
+                .filter(({ soname }) => packager === "deb" || soname === null)
+                .map(({ name }) => name),
+        }))
         .filter((uncovered) => uncovered.sharedLibraries.length > 0);
 };
 
@@ -114,4 +124,4 @@ const resolveDepends = (settings: DeploySettings, glibcMinimum: string | null): 
     };
 };
 
-export { resolveDepends, uncoveredDebLibraries };
+export { resolveDepends, uncoveredLibraries };
