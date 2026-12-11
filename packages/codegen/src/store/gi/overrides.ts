@@ -73,7 +73,27 @@ const OVERRIDES: Record<string, Override[]> = {
     ],
 };
 
+/**
+ * The fields of reference-counted records that stay writable, by namespace directory and record: their library
+ * documents them as the caller's to set and offers no function that sets them. Applications and elements set a
+ * buffer's timestamps and offsets (https://gstreamer.freedesktop.org/documentation/gstreamer/gstbuffer.html), and
+ * codec subclasses provide their frames' timestamps
+ * (https://gstreamer.freedesktop.org/documentation/video/gstvideodecoder.html).
+ */
+const WRITABLE_SHARED_FIELDS: Record<string, Record<string, string[]>> = {
+    gst: {
+        Buffer: ["pts", "dts", "duration", "offset", "offset_end"],
+    },
+    gstvideo: {
+        VideoCodecFrame: ["pts", "dts", "duration"],
+    },
+};
+
 const namespaceOverrides = (directory: string): Override[] => OVERRIDES[directory] ?? [];
+
+/** The fields of a reference-counted record that its library documents as the caller's to set. */
+const writableSharedFields = (directory: string, recordName: string): readonly string[] =>
+    WRITABLE_SHARED_FIELDS[directory]?.[recordName] ?? [];
 
 const overrideImportPath = (override: Override): string => sourceStringLiteral(`./overrides/${override.module}.js`);
 
@@ -103,4 +123,4 @@ const interfaceExtension = (directory: string, className: string): InterfaceExte
     return undefined;
 };
 
-export { interfaceExtension, namespaceOverrides, renderOverrideExports, renderOverrideImports };
+export { interfaceExtension, namespaceOverrides, renderOverrideExports, renderOverrideImports, writableSharedFields };

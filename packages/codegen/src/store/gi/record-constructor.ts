@@ -24,12 +24,15 @@ import { nativeBindingName } from "./function.js";
 import { renderMethodSignature, returnedOutParameters } from "./method.js";
 import {
     emitFieldWrite,
+    type FieldOwner,
+    isBookkeepingField,
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,
     isPublicField,
     isStorableFieldType,
     isVisibleField,
+    recordFieldOwner,
 } from "./record-field-accessor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "./record-layout.js";
 import {
@@ -49,13 +52,22 @@ type RecordConstructorSpec = {
     isErrorSubclass: boolean;
 };
 
-const isWritableFieldSlot = (context: ModuleContext, entry: RecordFieldSlot): entry is WritableFieldSlot =>
+const isWritableFieldSlot = (
+    context: ModuleContext,
+    owner: FieldOwner,
+    entry: RecordFieldSlot,
+): entry is WritableFieldSlot =>
     entry.field.writable &&
     isEmittableField(context, entry.field) &&
     !isEmbeddedPointerRecordField(context, entry.field) &&
+    !isBookkeepingField(context, owner, entry.field) &&
     isStorableFieldType(context, entry.field.type);
 
-const renderRecordConstructorProp = (context: ModuleContext, entry: RecordFieldSlot): string | undefined => {
+const renderRecordConstructorProp = (
+    context: ModuleContext,
+    owner: FieldOwner,
+    entry: RecordFieldSlot,
+): string | undefined => {
     const { field } = entry;
 
     if (!field.writable || !isVisibleField(field)) {
@@ -68,7 +80,7 @@ const renderRecordConstructorProp = (context: ModuleContext, entry: RecordFieldS
         return `${name}?: never;`;
     }
 
-    if (!isWritableFieldSlot(context, entry)) {
+    if (!isWritableFieldSlot(context, owner, entry)) {
         return undefined;
     }
 
@@ -82,8 +94,9 @@ const renderRecordConstructorPropsInterface = (
 ): string => {
     const head = `export interface ${className}ConstructorProps`;
     const { slots } = computeRecordFieldSlots(context, record.fields, record.isUnion);
+    const owner = recordFieldOwner(context, record);
     const lines = slots
-        .map((entry) => renderRecordConstructorProp(context, entry))
+        .map((entry) => renderRecordConstructorProp(context, owner, entry))
         .filter((line) => line !== undefined);
 
     return renderBracedOrEmpty(head, lines.join("\n"));
@@ -214,11 +227,11 @@ const renderEmptyConstructor = (className: string, isErrorSubclass: boolean): st
         ? renderBlock(`constructor(props: ${className}ConstructorProps = {})`, "super();")
         : `constructor(props: ${className}ConstructorProps = {}) {}`;
 
-const renderFieldWrites = (context: ModuleContext, slots: RecordFieldSlot[]): string[] => {
+const renderFieldWrites = (context: ModuleContext, owner: FieldOwner, slots: RecordFieldSlot[]): string[] => {
     const statements: string[] = [];
 
     for (const entry of slots) {
-        if (isWritableFieldSlot(context, entry)) {
+        if (isWritableFieldSlot(context, owner, entry)) {
             statements.push(renderFieldWrite(context, entry));
         }
     }
@@ -238,7 +251,7 @@ const renderConstructedRecord = (
     const statements = [
         ...(spec.isErrorSubclass ? ["super();"] : []),
         `const __handle = getHandle(${constructorCall} as ${spec.className});`,
-        ...renderFieldWrites(context, slots),
+        ...renderFieldWrites(context, recordFieldOwner(context, spec.record), slots),
         "setHandle(this, __handle);",
     ];
 
@@ -274,7 +287,7 @@ const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructor
     const statements = [
         ...superCall,
         `const __handle = alloc(${allocArgs(context, record, size).join(", ")});`,
-        ...renderFieldWrites(context, slots),
+        ...renderFieldWrites(context, recordFieldOwner(context, record), slots),
         "setHandle(this, __handle);",
     ];
 

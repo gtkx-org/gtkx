@@ -14,7 +14,7 @@ import {
     renderRecordConstructor,
     renderRecordConstructorPropsInterface,
 } from "./record-constructor.js";
-import { renderRecordFieldAccessor } from "./record-field-accessor.js";
+import { recordFieldOwner, renderRecordFieldAccessor } from "./record-field-accessor.js";
 import { computeRecordFieldSlots, recordInlineSize } from "./record-layout.js";
 import { appendWrapperClassRegistration } from "./registration.js";
 import { isConstructibleRecord } from "./value-marshalable.js";
@@ -147,7 +147,7 @@ const renderRecordMembers = (
     const { slots } = computeRecordFieldSlots(context, record.fields, record.isUnion);
 
     for (const slot of slots) {
-        const block = renderRecordFieldAccessor(context, slot, claimedNames, record.fields);
+        const block = renderRecordFieldAccessor(context, slot, claimedNames, recordFieldOwner(context, record));
 
         if (block !== undefined) {
             members.push(block);
