@@ -1,9 +1,9 @@
 import type { Meta } from "@gtkx/storybook";
 import { GtkButton } from "@gtkx/jsx/gtk";
 import { action } from "@gtkx/storybook";
-import { act, screen, userEvent, waitFor } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
-import { EventFixture, showInspector } from "./fixtures/inspector.js";
+import { act, screen, userEvent } from "@gtkx/testing";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { EventFixture, OutcomeFixture, showInspector } from "./fixtures/inspector.js";
 
 const eventMeta = {
     title: "Events",
@@ -11,6 +11,16 @@ const eventMeta = {
     args: { onEvent: action("Explicit event") },
     argTypes: { onConfigured: { action: "Configured event" } },
 } satisfies Meta<typeof EventFixture>;
+
+const outcomeMeta = {
+    title: "Outcomes",
+    component: OutcomeFixture,
+    args: { onEvent: () => undefined, onReceived: () => undefined },
+    argTypes: { onEvent: { action: "Invoked" } },
+} satisfies Meta<typeof OutcomeFixture>;
+
+const payload = { saved: true };
+const failure = new Error("Callback failure");
 
 const showOrdinaryCallback = async (onEvent: () => unknown) => {
     const result = Promise.withResolvers<unknown>();
@@ -165,30 +175,50 @@ describe("native story actions", () => {
     });
 
     it.each([
-        () => {
-            throw new Error("Synchronous event failure");
+        { status: "Resolved", received: payload, onEvent: () => Promise.resolve(payload) },
+        { status: "Rejected", received: failure, onEvent: () => Promise.reject(failure) },
+        {
+            status: "Threw",
+            received: failure,
+            onEvent: () => {
+                throw failure;
+            },
         },
-        () => Promise.reject(new Error("Asynchronous event failure")),
-    ])("recovers through reset and selection after an event callback fails", async (onEvent) => {
+    ])(
+        "passes a callback outcome to the component as $status and records the action",
+        async ({ status, received, onEvent }) => {
+            const outcome = Promise.withResolvers<unknown>();
+            await showInspector({
+                default: { ...outcomeMeta, args: { onEvent, onReceived: outcome.resolve } },
+                Default: {},
+            });
+            await userEvent.click(screen.getByText("Invoke callback"));
+
+            await expect(outcome.promise).resolves.toBe(received);
+            expect(await screen.findByText(status)).toBeVisible();
+            expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(1);
+        },
+    );
+
+    it("leaves a rejection that the component ignores unhandled and keeps the preview", async () => {
+        const unhandled = Promise.withResolvers<unknown>();
+        process.on("unhandledRejection", unhandled.resolve);
+        onTestFinished(() => {
+            process.off("unhandledRejection", unhandled.resolve);
+        });
         await showInspector({
             default: {
                 ...eventMeta,
-                args: { onEvent },
+                args: { onEvent: () => Promise.reject(failure) },
                 argTypes: { onEvent: { action: "Failed event" } },
             },
             Default: {},
-            Healthy: { args: { onEvent: () => "Healthy callback" } },
         });
         await userEvent.click(screen.getByText("Trigger event"));
-        await waitFor(() => {
-            expect(screen.queryByName("inspector-result")).toBeNull();
-        });
-        expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(1);
-        await userEvent.click(screen.getByText("Reset story"));
+
+        await expect(unhandled.promise).resolves.toBe(failure);
         expect(screen.getByName("inspector-result")).toBeVisible();
-        await userEvent.click(screen.getByName("storybook-story-events--healthy"));
-        await userEvent.click(screen.getByText("Trigger event"));
-        expect(screen.getByName("inspector-result")).toHaveTextContent(/^Healthy callback$/);
+        expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(1);
     });
 
     it.each([
@@ -199,34 +229,30 @@ describe("native story actions", () => {
     ])("ignores an old callback that $outcome after $operation", async ({ operation, outcome }) => {
         const pending = Promise.withResolvers<undefined>();
         await showInspector({
-            default: {
-                ...eventMeta,
-                args: { onEvent: () => pending.promise },
-                argTypes: { onEvent: { action: "Pending event" } },
-            },
-            Default: {},
-            Healthy: { args: { onEvent: () => "Healthy callback" } },
+            default: outcomeMeta,
+            Default: { args: { onEvent: () => pending.promise } },
+            Healthy: {},
         });
-        await userEvent.click(screen.getByText("Trigger event"));
+        await userEvent.click(screen.getByText("Invoke callback"));
 
         if (operation === "reset") {
             await userEvent.click(screen.getByText("Reset story"));
         } else {
-            await userEvent.click(screen.getByName("storybook-story-events--healthy"));
+            await userEvent.click(screen.getByName("storybook-story-outcomes--healthy"));
         }
 
         await act(() => {
             if (outcome === "resolve") {
                 pending.resolve(undefined);
             } else {
-                pending.reject(new Error("Old callback failure"));
+                pending.reject(failure);
             }
         });
 
-        expect(screen.getByName("inspector-result")).toBeVisible();
+        expect(screen.getByName("outcome-status")).toHaveTextContent(/^Ready$/);
         expect(screen.queryAllByName(/^storybook-action-/)).toHaveLength(0);
-        await userEvent.click(screen.getByName("storybook-story-events--healthy"));
-        await userEvent.click(screen.getByText("Trigger event"));
-        expect(screen.getByName("inspector-result")).toHaveTextContent(/^Healthy callback$/);
+        await userEvent.click(screen.getByName("storybook-story-outcomes--healthy"));
+        await userEvent.click(screen.getByText("Invoke callback"));
+        expect(await screen.findByText("Resolved")).toBeVisible();
     });
 });

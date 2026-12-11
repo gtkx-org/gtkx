@@ -30,7 +30,8 @@ type NativeRenderer<TArgs extends object = Args> = Renderer & {
  * the args, so an argument without `control` has none and needs no `control: false`. `table.readonly: true` shows a
  * disabled control and `table.disable: true` hides it. A conditional `if` hides the control, and passes the argument
  * as `undefined`, while its arg or global condition is false. An entry's `action` string names the callback's calls
- * in the action panel; an asynchronous callback is recorded once when it settles.
+ * in the action panel; an asynchronous callback is recorded once when it settles. The component receives what the
+ * callback returns or throws, and a returned promise fulfills or rejects as the callback's own does.
  */
 type ArgTypes<TArgs extends object = Args> = Partial<StorybookArgTypes<TArgs>>;
 

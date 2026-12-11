@@ -103,6 +103,35 @@ const EventFixture = ({ onEvent, onConfigured }: EventValues): ReactNode => {
     );
 };
 
+type OutcomeValues = {
+    onEvent: () => unknown;
+    onReceived: (value: unknown) => void;
+};
+
+const OutcomeFixture = ({ onEvent, onReceived }: OutcomeValues): ReactNode => {
+    const [status, setStatus] = useState("Ready");
+    const settle = (label: string) => (value: unknown) => {
+        onReceived(value);
+        setStatus(label);
+    };
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkLabel name="outcome-status">{status}</GtkLabel>
+            <GtkButton
+                label="Invoke callback"
+                onClicked={() => {
+                    try {
+                        void Promise.resolve(onEvent()).then(settle("Resolved"), settle("Rejected"));
+                    } catch (error) {
+                        settle("Threw")(error);
+                    }
+                }}
+            />
+        </GtkBox>
+    );
+};
+
 const showInspector = async (module: unknown) => {
     const catalog = new StoryCatalog();
     await catalog.load([{ id: "inspector.stories.tsx", title: "Inspector", load: () => Promise.resolve(module) }]);
@@ -121,4 +150,4 @@ const replaceControl = async (argument: string, value: string): Promise<void> =>
     }
 };
 
-export { ControlFixture, controlMeta, controlStories, EventFixture, replaceControl, showInspector };
+export { ControlFixture, controlMeta, controlStories, EventFixture, OutcomeFixture, replaceControl, showInspector };
