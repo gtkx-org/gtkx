@@ -295,7 +295,7 @@ test("interface properties retain values and emit their native notification", ()
     });
     const object = new Registered({});
     const changes: string[] = [];
-    object.connect("notify::number", (spec) => changes.push(spec.name));
+    object.connect("notify::number", (spec) => changes.push(spec.getName()));
     object.number = 7;
     expect(object.number).toBe(7);
     expect(changes).toEqual(["number"]);

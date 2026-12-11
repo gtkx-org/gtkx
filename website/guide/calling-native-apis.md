@@ -236,6 +236,8 @@ A view reflects later changes to the parent and keeps the parent alive while it 
 
 A field that holds a string or points to an object, an interface or a struct that holds pointers, such as `GdkPixbuf.PixbufFormat.name` or `Pango.Analysis.font`, is read-only as well, because the introspection data does not say whether the record owns what the field points to. Set such a value through the functions of its library.
 
+Any field that holds a pointer, such as `GObject.ParamSpecString.defaultValue`, reads as `null` while the pointer is `NULL`, and its type includes `null`, because the introspection data does not say which fields are always set.
+
 Every field of a reference-counted record, one with a `ref` method such as `Gio.DBusInterfaceInfo` or `Pango.LayoutLine`, is read-only and takes no value at construction, because every holder shares the instance and the library keeps its reference count among the fields. Fields the library leaves to the caller, such as the timestamps and offsets of `Gst.Buffer`, stay writable and are taken at construction. The count of an array a record points to, such as `Pango.GlyphString.numGlyphs`, is read-only and takes no value at construction, because the library reads that many elements. Change the other fields of such records through the functions of their library.
 
 ## Iterators

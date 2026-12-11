@@ -71,4 +71,16 @@ const isBoxedRecord = (record: GirRecord): record is GirRecord & { glibGetType: 
 
 const isRefCountedRecord = (record: GirRecord): boolean => record.methods.some((method) => method.name === "ref");
 
-export { recordFromNode, isVtableRecord, isBoxedRecord, isInternRecord, isRefCountedRecord, type GirRecord };
+/** Whether a record is GLib's `GError`, which GTKX binds as a JavaScript `Error`. */
+const isGErrorRecord = (namespaceName: string, record: GirRecord): boolean =>
+    namespaceName === "GLib" && record.glibGetType === "g_error_get_type";
+
+export {
+    recordFromNode,
+    isVtableRecord,
+    isBoxedRecord,
+    isGErrorRecord,
+    isInternRecord,
+    isRefCountedRecord,
+    type GirRecord,
+};

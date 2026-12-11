@@ -1067,8 +1067,8 @@ describe("generated bindings", () => {
             console.log(JSON.stringify({
                 ratio: [ratio.minimum, ratio.maximum, ratio.defaultValue],
                 offset: [offset.minimum, offset.maximum, offset.defaultValue].map(String),
-                kind: [kind.defaultValue, kind.enumClass.values.map((value) => value.valueNick)],
-                mode: mode.flagsClass.values.slice(0, 3).map((value) => value.valueNick),
+                kind: [kind.defaultValue, kind.enumClass?.values.map((value) => value.valueNick)],
+                mode: mode.flagsClass?.values.slice(0, 3).map((value) => value.valueNick),
                 base: [ratio.name, ratio.valueType === GObject.TYPE_DOUBLE, String(ratio.ownerType)],
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
@@ -1084,6 +1084,54 @@ describe("generated bindings", () => {
             kind: [2, ["unknown", "regular", "directory", "symbolic-link", "special", "shortcut", "mountable"]],
             mode: ["flags-none", "default-flags", "is-service"],
             base: ["ratio", true, "0"],
+        });
+    });
+
+    it("types the fields that hold a pointer as nullable", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Pango-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as Pango from "@gtkx/gi/pango";
+            const { READWRITE } = GObject.ParamFlags;
+            const text = GObject.paramSpecString("text", null, null, null, READWRITE);
+            const variant = GObject.paramSpecVariant("variant", null, null, GLib.VariantType.new("s"), null, READWRITE);
+            if (!(text instanceof GObject.ParamSpecString) || !(variant instanceof GObject.ParamSpecVariant)) {
+                throw new Error("unexpected spec class");
+            }
+            export const unchecked = (): number => {
+                // @ts-expect-error a string field can be null
+                const fallback: string = text.defaultValue;
+                return fallback.length;
+            };
+            const node = Gio.DBusNodeInfo.newForXml("<node/>");
+            const { analysis } = Pango.Item.new();
+            analysis.language = Pango.Language.fromString("en");
+            const language = analysis.language?.toString();
+            analysis.language = null;
+            const message: string = GLib.Error.newLiteral(Gio.ioErrorQuark(), 0, "failed").message;
+            console.log(JSON.stringify({
+                defaults: [text.defaultValue, variant.defaultValue],
+                path: node.path,
+                font: analysis.font,
+                language: [language, analysis.language],
+                message,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            defaults: [null, null],
+            path: null,
+            font: null,
+            language: ["en", null],
+            message: "failed",
         });
     });
 
@@ -3347,7 +3395,8 @@ describe("generated bindings", () => {
                     return error instanceof RangeError;
                 }
             };
-            const appended = (value: string, length: number): string => GString.new("").appendLen(value, length).str;
+            const appended = (value: string, length: number): string | null =>
+                GString.new("").appendLen(value, length).str;
             console.log(JSON.stringify({
                 appended: [appended("abc", 2), appended("abc", -1), appended("abc", -5), appended("é", 2)],
                 substring: [utf8Substring("héllo", 1, 3), utf8Substring("héllo", 0, -1)],
@@ -3937,7 +3986,7 @@ describe("generated bindings", () => {
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const analysis = reference.lookup("Pango.Analysis");
         expect(analysis.outcome === "page" ? analysis.markdown : "").toContain(
-            "### `font`\n\n`Pango.Font` · read-only",
+            "### `font`\n\n`Pango.Font | null` · read-only",
         );
     });
 

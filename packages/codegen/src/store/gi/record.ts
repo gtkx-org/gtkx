@@ -1,5 +1,5 @@
 import { sanitizeTypeIdentifier } from "@gtkx/utils";
-import { type GirRecord, isBoxedRecord } from "../../gir/record.js";
+import { type GirRecord, isBoxedRecord, isGErrorRecord } from "../../gir/record.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { indentMembers, privateName } from "../../writer/emit.js";
@@ -28,9 +28,6 @@ type FoldedRecordOptions = {
     body: string;
     gtypeExpr: string;
 };
-
-const isGErrorRecord = (context: ModuleContext, record: GirRecord): boolean =>
-    context.namespace.name === "GLib" && record.glibGetType === "g_error_get_type";
 
 const isTypeInstanceRecord = (context: ModuleContext, record: GirRecord): boolean =>
     context.namespace.name === "GObject" && record.name === "TypeInstance";
@@ -88,7 +85,7 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
     }
 
     const className = sanitizeTypeIdentifier(record.name);
-    const isErrorSubclass = isGErrorRecord(context, record);
+    const isErrorSubclass = isGErrorRecord(context.namespace.name, record);
 
     const callables: Callables = {
         constructors: dedupeCallables(record.constructors),
@@ -129,7 +126,7 @@ const renderRecordMembers = (
     className: string,
     callables: Callables,
 ): string[] => {
-    const isErrorSubclass = isGErrorRecord(context, record);
+    const isErrorSubclass = isGErrorRecord(context.namespace.name, record);
 
     const { members, claimedNames } = renderPlainTypeMembers({
         context,
