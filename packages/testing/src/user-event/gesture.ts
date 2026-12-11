@@ -234,8 +234,11 @@ const runPointerSequence = (
     );
 
 /** Swipes a widget's gestures. */
-const swipe = (widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> => {
-    const sequence = createPointerSequence(widget, { velocity: { x: velocityX, y: velocityY } });
+const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> => {
+    const sequence = createPointerSequence(widget, {
+        modifiers: state.modifierState,
+        velocity: { x: velocityX, y: velocityY },
+    });
 
     return runPointerSequence(widget, Gtk.GestureSwipe, sequence, [
         () => {
@@ -245,8 +248,8 @@ const swipe = (widget: Gtk.Widget, velocityX: number, velocityY: number): Promis
 };
 
 /** Long-presses a widget. */
-const longPress = (widget: Gtk.Widget, x = 0, y = 0): Promise<void> => {
-    const sequence = createPointerSequence(widget, { point: { x, y } });
+const longPress = (state: UserEventState, widget: Gtk.Widget, x = 0, y = 0): Promise<void> => {
+    const sequence = createPointerSequence(widget, { modifiers: state.modifierState, point: { x, y } });
 
     return runPointerSequence(widget, Gtk.GestureLongPress, sequence, [
         () => {
@@ -271,7 +274,13 @@ const resolveDragUpdates = (dx: number, dy: number, options: DragOptions): DragO
 };
 
 /** Drags a widget by an offset. */
-const drag = async (widget: Gtk.Widget, dx: number, dy: number, options: DragOptions = {}): Promise<void> => {
+const drag = async (
+    state: UserEventState,
+    widget: Gtk.Widget,
+    dx: number,
+    dy: number,
+    options: DragOptions = {},
+): Promise<void> => {
     if (widget instanceof Gtk.Range) {
         throw usageError(
             new TypeError(
@@ -284,6 +293,7 @@ const drag = async (widget: Gtk.Widget, dx: number, dy: number, options: DragOpt
 
     const sequence = createPointerSequence(widget, {
         button: options.button,
+        modifiers: state.modifierState,
         point: { x: options.startX ?? 0, y: options.startY ?? 0 },
     });
 
@@ -322,14 +332,23 @@ const reportAxes = (sequence: PointerSequence, sample: StylusSample): void => {
 };
 
 /** Draws a stroke on a widget with a stylus. */
-const stylus = async (widget: Gtk.Widget, samples: StylusSample[], options: StylusOptions = {}): Promise<void> => {
+const stylus = async (
+    state: UserEventState,
+    widget: Gtk.Widget,
+    samples: StylusSample[],
+    options: StylusOptions = {},
+): Promise<void> => {
     const [first, ...rest] = samples;
 
     if (first === undefined) {
         throw usageError(new TypeError("A stylus stroke needs at least one sample"));
     }
 
-    const sequence = createPointerSequence(widget, { point: first, tool: createStrokeTool(samples, options) });
+    const sequence = createPointerSequence(widget, {
+        modifiers: state.modifierState,
+        point: first,
+        tool: createStrokeTool(samples, options),
+    });
     reportAxes(sequence, first);
 
     await runPointerSequence(

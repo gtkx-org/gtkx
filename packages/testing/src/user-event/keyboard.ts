@@ -1,14 +1,14 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { hasSignalListener, keepWrapper } from "@gtkx/runtime/internal";
+import { getInstanceType, registerClass, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
+import { hasSignalListener, keepWrapper, sharedClass } from "@gtkx/runtime/internal";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { fireEvent } from "../fire-event.js";
 import { ancestors, children, descendants, findAll } from "../traversal.js";
 import { controllersOn, receivesEventsFor } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
-import { patchMethods } from "./pointer-sequence.js";
+import { patchMethods, runWithEventState } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { activeToplevel, mappedToplevels } from "../window-state.js";
@@ -23,7 +23,8 @@ type KeyAction = { keyval: number; isPress: boolean };
 type ParseStep = { actions: KeyAction[]; next: number };
 type TypedStep = { text: string } | { actions: KeyAction[] };
 type TypedParseStep = { step: TypedStep; next: number };
-type KeyStopController = Gtk.EventControllerKey | Gtk.ShortcutController;
+type KeyEventController = Gtk.EventControllerKey | Gtk.EventControllerLegacy;
+type KeyStopController = KeyEventController | Gtk.ShortcutController;
 type ControllerStop = { widget: Gtk.Widget; controller: KeyStopController };
 type CompletionStop = { widget: Gtk.Widget; completionList: Gtk.Widget };
 type KeyStop = ControllerStop | CompletionStop;
@@ -67,6 +68,7 @@ const KEY_MAP: Record<string, number> = {
 };
 
 const KEY_CONTROLLER_SIGNALS = ["key-pressed", "key-released", "modifiers"];
+const LEGACY_CONTROLLER_SIGNALS = ["event"];
 const LITERAL_BRACE = "{{";
 const LEVEL_MODIFIERS = [0, Gdk.ModifierType.SHIFT_MASK];
 const NO_TEXT_INPUT_MODIFIERS = Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK;
@@ -86,6 +88,22 @@ const MODIFIER_KEYVAL_TO_MASK: Record<number, number> = {
     [Gdk.KEY_Hyper_L]: Gdk.ModifierType.HYPER_MASK,
     [Gdk.KEY_Hyper_R]: Gdk.ModifierType.HYPER_MASK,
 };
+
+/** The keys of the default keyboard layout that change the modifiers, which GDK marks as modifier keys. */
+const LAYOUT_MODIFIER_KEYVALS = new Set([
+    Gdk.KEY_Shift_L,
+    Gdk.KEY_Shift_R,
+    Gdk.KEY_Control_L,
+    Gdk.KEY_Control_R,
+    Gdk.KEY_Alt_L,
+    Gdk.KEY_Alt_R,
+    Gdk.KEY_Super_L,
+    Gdk.KEY_Super_R,
+    Gdk.KEY_Caps_Lock,
+    Gdk.KEY_Num_Lock,
+    Gdk.KEY_ISO_Level3_Shift,
+    Gdk.KEY_ISO_Level5_Shift,
+]);
 
 const MODIFIER_NAMES: [string, number][] = [
     ["Control", Gdk.ModifierType.CONTROL_MASK],
@@ -365,17 +383,6 @@ const matchingShortcuts = (
     return matches;
 };
 
-/** Runs a controller's handling of a key while its `getCurrentEventState()` reports the key's modifiers, as in GTK. */
-const handleKey = (controller: Gtk.EventController, modifiers: Gdk.ModifierType, handle: () => boolean): boolean => {
-    const restore = patchMethods<Gtk.EventController>(controller, { getCurrentEventState: () => modifiers });
-
-    try {
-        return handle();
-    } finally {
-        restore();
-    }
-};
-
 const didActivateMatchingShortcut = (
     controller: Gtk.ShortcutController,
     widget: Gtk.Widget,
@@ -496,6 +503,10 @@ const completionListFor = (controller: Gtk.EventController, widget: Gtk.Widget):
 const isKeyStopController = (controller: Gtk.EventController, widget: Gtk.Widget): controller is KeyStopController => {
     if (controller instanceof Gtk.ShortcutController) {
         return controller.getScope() === Gtk.ShortcutScope.LOCAL;
+    }
+
+    if (controller instanceof Gtk.EventControllerLegacy) {
+        return hasSignalListener(controller, LEGACY_CONTROLLER_SIGNALS);
     }
 
     return (
@@ -649,6 +660,73 @@ const didInputMethodFilter = (
     );
 };
 
+/** An input method that keeps the key event GTK builds to pass it a key, which is how JavaScript can build one. */
+class KeyEventSource extends Gtk.IMContext {
+    event: Gdk.KeyEvent | null = null;
+
+    protected override vfuncFilterKeypress(event: Gdk.Event): boolean {
+        this.event = event instanceof Gdk.KeyEvent ? event : null;
+
+        return false;
+    }
+}
+
+const KeyEventSourceClass = sharedClass(Symbol.for("gtkx.testing.key-event-source"), KeyEventSource, () =>
+    registerClass(KeyEventSource, { typeName: "GtkxTestingKeyEventSource" }),
+);
+
+/**
+ * The key event GDK gives for the action's key, as an input method receives it, or `null` for a character the
+ * keyboard layout lacks.
+ *
+ * TODO: GTK 4.22 builds the key events it gives an input method with `is_modifier` always false, so the event's
+ * `isModifier()` reports the layout's modifier keys as GDK's own events do. Remove once a GTK release that GTKX
+ * supports sets `is_modifier` in `gtk_im_context_filter_key()`.
+ * https://github.com/gtkx-org/gtkx/issues/1843
+ */
+const createKeyEvent = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.ModifierType): Gdk.KeyEvent | null => {
+    const source = new KeyEventSourceClass();
+    didInputMethodFilter(source, widget, action, modifiers);
+    const { event } = source;
+
+    if (event !== null) {
+        const isModifier = LAYOUT_MODIFIER_KEYVALS.has(action.keyval);
+        patchMethods(event, { isModifier: () => isModifier });
+    }
+
+    return event;
+};
+
+/**
+ * Runs a legacy controller's `event` handler with the key's event, which the controller reports as its current event
+ * meanwhile, as in GTK. Returns whether the handler stopped the key.
+ */
+const didLegacyControllerHandle = (
+    controller: Gtk.EventControllerLegacy,
+    widget: Gtk.Widget,
+    action: KeyAction,
+    modifiers: Gdk.ModifierType,
+): boolean => {
+    const event = createKeyEvent(widget, action, modifiers);
+
+    if (event === null) {
+        return false;
+    }
+
+    const restore = patchMethods<Gtk.EventController>(controller, {
+        getCurrentEvent: () => event,
+        getCurrentEventDevice: () => event.getDevice(),
+        getCurrentEventState: () => event.getModifierState(),
+        getCurrentEventTime: () => event.getTime(),
+    });
+
+    try {
+        return controller.emit("event", event);
+    } finally {
+        restore();
+    }
+};
+
 const didInputMethodTake = (
     controller: Gtk.EventControllerKey,
     widget: Gtk.Widget,
@@ -686,7 +764,7 @@ const didKeyControllerHandle = (
     action: KeyAction,
     modifiers: Gdk.ModifierType,
 ): boolean =>
-    handleKey(controller, modifiers, () => {
+    runWithEventState(controller, modifiers, () => {
         if (didInputMethodTake(controller, widget, action, modifiers)) {
             return true;
         }
@@ -708,6 +786,16 @@ const didKeyControllerHandle = (
 
         return isHandled;
     });
+
+const didKeyOrLegacyControllerHandle = (
+    controller: KeyEventController,
+    widget: Gtk.Widget,
+    action: KeyAction,
+    modifiers: Gdk.ModifierType,
+): boolean =>
+    controller instanceof Gtk.EventControllerLegacy
+        ? didLegacyControllerHandle(controller, widget, action, modifiers)
+        : didKeyControllerHandle(controller, widget, action, modifiers);
 
 const didCompletionHandlePress = (completionList: Gtk.Widget, keyval: number, modifiers: Gdk.ModifierType): boolean => {
     if (!completionList.getVisible()) {
@@ -735,12 +823,12 @@ function didStopHandlePress(stop: KeyStop, keyval: number, modifiers: Gdk.Modifi
     const { controller, widget } = stop;
 
     if (controller instanceof Gtk.ShortcutController) {
-        return handleKey(controller, modifiers, () =>
+        return runWithEventState(controller, modifiers, () =>
             didActivateMatchingShortcut(controller, widget, keyval, modifiers),
         );
     }
 
-    return didKeyControllerHandle(controller, widget, { keyval, isPress: true }, modifiers);
+    return didKeyOrLegacyControllerHandle(controller, widget, { keyval, isPress: true }, modifiers);
 }
 
 const keyTargetFor = (widget: Gtk.Widget): KeyTarget => {
@@ -771,8 +859,8 @@ const emitKeyReleased = (widget: Gtk.Widget, keyval: number, modifiers: Gdk.Modi
     for (const stop of keyPropagationChain(widget)) {
         if (
             "controller" in stop &&
-            stop.controller instanceof Gtk.EventControllerKey &&
-            didKeyControllerHandle(stop.controller, stop.widget, { keyval, isPress: false }, modifiers)
+            !(stop.controller instanceof Gtk.ShortcutController) &&
+            didKeyOrLegacyControllerHandle(stop.controller, stop.widget, { keyval, isPress: false }, modifiers)
         ) {
             return;
         }
