@@ -25,7 +25,7 @@ type DrawerNavigationEventMap = {
 
 /** Per-screen options of the drawer navigator. */
 type DrawerNavigationOptions = HeaderOptions & {
-    /** Renders a custom top bar instead of the default `AdwHeaderBar`. */
+    /** Renders a custom top bar instead of the default `AdwHeaderBar`, in the screen's navigation and route context. */
     header?: (props: DrawerHeaderProps) => ReactNode;
     /** Label shown in the sidebar; defaults to `title`, then to the route name. */
     drawerLabel?: string;

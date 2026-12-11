@@ -2,7 +2,7 @@ import type { ParamListBase, TabNavigationState } from "@react-navigation/core";
 import type { ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import { AdwToolbarView, AdwViewStack, AdwViewSwitcher, AdwViewSwitcherBar, AdwWindowTitle } from "@gtkx/jsx/adw";
-import { CommonActions } from "@react-navigation/core";
+import { CommonActions, NavigationProvider } from "@react-navigation/core";
 import { useCallback, useState } from "react";
 import type { TabDescriptor, TabDescriptorMap, TabNavigationConfig, TabNavigationHelpers } from "./types.js";
 import { HeaderBar } from "../shared/header-bar.js";
@@ -63,11 +63,11 @@ const TabHeader = (props: TabHeaderProps): ReactNode => {
     }
 
     return (
-        <>
+        <NavigationProvider route={route} navigation={navigation}>
             {options.header === undefined
                 ? defaultTabHeader(props)
                 : options.header({ route, navigation, options, viewSwitcher })}
-        </>
+        </NavigationProvider>
     );
 };
 

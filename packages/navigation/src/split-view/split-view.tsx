@@ -14,7 +14,7 @@ import {
 } from "@gtkx/jsx/adw";
 import { GtkEventControllerKey } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
-import { StackActions } from "@react-navigation/core";
+import { NavigationProvider, StackActions } from "@react-navigation/core";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type {
     SplitViewDescriptor,
@@ -123,12 +123,15 @@ const SidebarPage = ({ descriptor }: { descriptor: SplitViewDescriptor }): React
         return <AdwNavigationPage title={options.title ?? route.name}>{descriptor.render()}</AdwNavigationPage>;
     }
 
-    const topBar =
-        options.header === undefined ? (
-            <HeaderBar options={options} showBackButton={false} />
-        ) : (
-            <>{options.header({ route, navigation, options, back: undefined })}</>
-        );
+    const topBar = (
+        <NavigationProvider route={route} navigation={navigation}>
+            {options.header === undefined ? (
+                <HeaderBar options={options} showBackButton={false} />
+            ) : (
+                options.header({ route, navigation, options, back: undefined })
+            )}
+        </NavigationProvider>
+    );
 
     return (
         <AdwNavigationPage title={options.title ?? route.name}>
