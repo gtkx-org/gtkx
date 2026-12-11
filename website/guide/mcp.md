@@ -84,6 +84,7 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_drag`             | No        | Drag across a widget, as on a canvas, to draw, pan or move             |
 | `gtkx_scroll`           | No        | Scroll a widget or its nearest scrollable ancestor by a distance       |
 | `gtkx_zoom`             | No        | Pinch a widget's zoom gestures to a scale                              |
+| `gtkx_drag_and_drop`    | No        | Drag one widget onto another, from a drag source to a drop target      |
 | `gtkx_fire_event`       | No        | Emit a GObject signal on a widget                                      |
 | `gtkx_list_api`         | Yes       | List the namespaces and symbols of the generated bindings              |
 | `gtkx_search_api`       | Yes       | Search the generated bindings by name                                  |

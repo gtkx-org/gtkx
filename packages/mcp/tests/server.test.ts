@@ -96,6 +96,12 @@ describe("MCP server", () => {
             expect(await textResult(session.client, "gtkx_scroll", { widgetId: "button", y: 40 })).toBe("Scrolled");
             expect(await textResult(session.client, "gtkx_zoom", { widgetId: "button", scale: 2 })).toBe("Zoomed");
             expect(
+                await textResult(session.client, "gtkx_drag_and_drop", {
+                    sourceWidgetId: "button",
+                    targetWidgetId: "label",
+                }),
+            ).toBe("Dragged and dropped");
+            expect(
                 await textResult(session.client, "gtkx_pointer", { widgetId: "button", input: "[MouseRight]" }),
             ).toBe("Applied [MouseRight]");
             await connection.send("app.unregister");

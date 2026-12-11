@@ -146,6 +146,17 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
 
         return { success: true };
     }),
+    "widget.dragAndDrop": validated(
+        ServerRequestParamsSchemas["widget.dragAndDrop"],
+        async (ctx, { sourceWidgetId, targetWidgetId, x, y }) => {
+            const testing = await ctx.loadTesting();
+            const source = requireWidget(ctx.registry, sourceWidgetId);
+            const target = requireWidget(ctx.registry, targetWidgetId);
+            await interact(ctx, testing, () => testing.userEvent.dragAndDrop(source, target, undefined, { x, y }));
+
+            return { success: true };
+        },
+    ),
     "widget.fireEvent": targeted(
         ServerRequestParamsSchemas["widget.fireEvent"],
         async (ctx, { testing, widget }, params) => {

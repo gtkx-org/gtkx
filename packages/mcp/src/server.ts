@@ -21,6 +21,7 @@ import { ConnectionRegistry } from "./connection-registry.js";
 import {
     type AppInfo,
     DEFAULT_SUBTREE_DEPTH,
+    dragAndDropParams,
     dragParams,
     fireEventParams,
     MAX_SUBTREE_WIDGETS,
@@ -278,6 +279,16 @@ const zoomShape = {
     ...describeParams(zoomParams.shape, {
         widgetId: WIDGET_ID_DESCRIPTION,
         scale: "Scale the zoom gestures report: above 1 spreads the fingers to zoom in, below 1 pinches to zoom out",
+    }),
+};
+
+const dragAndDropShape = {
+    ...applicationIdShape,
+    ...describeParams(dragAndDropParams.shape, {
+        sourceWidgetId: `Widget to drag from. ${WIDGET_ID_DESCRIPTION}`,
+        targetWidgetId: `Widget to drop onto. ${WIDGET_ID_DESCRIPTION}`,
+        x: "Horizontal coordinate in the target widget to drop at, in pixels from its left edge; defaults to its middle",
+        y: "Vertical coordinate in the target widget to drop at, in pixels from its top edge; defaults to its middle",
     }),
 };
 
@@ -672,7 +683,8 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
                 "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each move " +
                 "and `drag-end`. It fails when neither the widget nor an ancestor has a drag gesture, and on a " +
-                "slider such as a `GtkScale`, whose value `gtkx_press_keys` changes with arrow keys.",
+                "slider such as a `GtkScale`, whose value `gtkx_press_keys` changes with arrow keys. To drag one " +
+                "widget onto another, use `gtkx_drag_and_drop`.",
             inputSchema: dragShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
                 await appRouter.sendToApp(applicationId, "widget.drag", params, appTimeout);
@@ -708,6 +720,26 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 await appRouter.sendToApp(applicationId, "widget.zoom", params, appTimeout);
 
                 return textContent("Zoomed");
+            },
+        }),
+        defineTool({
+            name: "gtkx_drag_and_drop",
+            title: "Drag and drop",
+            kind: "action",
+            description:
+                "Drag one widget onto another through userEvent.dragAndDrop, as a user moves a file from a list " +
+                "onto a folder. The drag sources of the source widget, or of its nearest ancestor that has one, " +
+                "provide the content from their `prepare` handler, and it is dropped at `x` and `y` in the target " +
+                "widget, or its center. The drop targets there that accept the content's type and actions receive " +
+                "`enter`, `motion`, `drop` and `leave`, and the drag sources receive `drag-begin` and `drag-end`. A " +
+                "drop target's `accept` handler does not run, and `getCurrentDrop()` returns null in its handlers. " +
+                "It fails when neither the source nor an ancestor has a drag source, or neither the target nor an " +
+                "ancestor has a drop target.",
+            inputSchema: dragAndDropShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.dragAndDrop", params, appTimeout);
+
+                return textContent("Dragged and dropped");
             },
         }),
         defineTool({

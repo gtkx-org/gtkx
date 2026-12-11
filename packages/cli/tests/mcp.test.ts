@@ -764,6 +764,63 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("drags one widget onto another with MCP", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gdk from "@gtkx/gi/gdk";
+            import * as GObject from "@gtkx/gi/gobject";
+            import { GtkBox, GtkDragSource, GtkDropTarget, GtkLabel } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [dropped, setDropped] = useState("nothing");
+                return (
+                    <GtkBox spacing={12}>
+                        <GtkLabel
+                            label="clip-a.webm"
+                            controllers={
+                                <GtkDragSource
+                                    actions={Gdk.DragAction.COPY}
+                                    onPrepare={() => Gdk.ContentProvider.newForValue("clip-a.webm")}
+                                />
+                            }
+                        />
+                        <GtkLabel
+                            label={\`Track: \${dropped}\`}
+                            controllers={
+                                <GtkDropTarget
+                                    actions={Gdk.DragAction.COPY}
+                                    types={[GObject.TYPE_STRING]}
+                                    onDrop={(value, x, y) => {
+                                        setDropped(\`\${String(value.getString())} at \${x},\${y}\`);
+                                        return true;
+                                    }}
+                                />
+                            }
+                        />
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [clip] = await queryWidgets(client, { by: "text", value: "clip-a.webm" });
+                const [track] = await queryWidgets(client, { by: "text", value: "Track: nothing" });
+                expect(
+                    await callTool(client, "gtkx_drag_and_drop", {
+                        sourceWidgetId: clip?.id,
+                        targetWidgetId: track?.id,
+                        x: 4,
+                        y: 3,
+                    }),
+                ).toEqual({ isError: false, text: "Dragged and dropped" });
+                expect(await queryWidgets(client, { by: "text", value: "Track: clip-a.webm at 4,3" })).toHaveLength(1);
+            });
+        });
+    });
+
     it("captures the shown window when MCP takes a screenshot without a window ID while a window is hidden", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

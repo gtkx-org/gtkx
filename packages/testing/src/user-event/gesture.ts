@@ -37,9 +37,9 @@ type DropContent = GObject.Value | Exclude<JsValue, null>;
 /** Options for a drop: the point in the target widget the content is dropped at. */
 type DropOptions = {
     /** Horizontal coordinate in the target widget, in pixels; defaults to the middle of its width. */
-    x?: number;
+    x?: number | undefined;
     /** Vertical coordinate in the target widget, in pixels; defaults to the middle of its height. */
-    y?: number;
+    y?: number | undefined;
 };
 
 /** A drag offset relative to the drag start point. */

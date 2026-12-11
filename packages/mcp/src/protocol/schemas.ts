@@ -144,6 +144,18 @@ const zoomParams: z.ZodObject<{ widgetId: z.ZodString; scale: z.ZodNumber }> = z
     scale: z.number().positive(),
 });
 
+const dragAndDropParams: z.ZodObject<{
+    sourceWidgetId: z.ZodString;
+    targetWidgetId: z.ZodString;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
+    sourceWidgetId: z.string(),
+    targetWidgetId: z.string(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+});
+
 const fireEventParams: z.ZodObject<{
     widgetId: z.ZodString;
     signal: z.ZodString;
@@ -169,6 +181,7 @@ const ServerRequestParamsSchemas: {
     "widget.drag": typeof dragParams;
     "widget.scroll": typeof scrollParams;
     "widget.zoom": typeof zoomParams;
+    "widget.dragAndDrop": typeof dragAndDropParams;
     "widget.fireEvent": typeof fireEventParams;
     "widget.screenshot": typeof screenshotParams;
 } = {
@@ -184,6 +197,7 @@ const ServerRequestParamsSchemas: {
     "widget.drag": dragParams,
     "widget.scroll": scrollParams,
     "widget.zoom": zoomParams,
+    "widget.dragAndDrop": dragAndDropParams,
     "widget.fireEvent": fireEventParams,
     "widget.screenshot": screenshotParams,
 };
@@ -203,6 +217,7 @@ export {
     dragParams,
     scrollParams,
     zoomParams,
+    dragAndDropParams,
     fireEventParams,
     screenshotParams,
     ServerRequestParamsSchemas,
