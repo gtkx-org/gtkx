@@ -382,7 +382,9 @@ async function handleQuery({ registry, loadTesting }: HandlerContext, params: Qu
 
         return [...matches];
     };
-    const widgets = await testing.waitFor(matchToplevels).catch((): Gtk.Widget[] => []);
+    const widgets = await testing
+        .waitFor(matchToplevels, { timeout: params.options?.timeout })
+        .catch((): Gtk.Widget[] => []);
     const resolveId = (widget: Gtk.Widget): string => registry.getOrCreateId(widget);
 
     return {

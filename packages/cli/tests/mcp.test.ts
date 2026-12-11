@@ -123,6 +123,35 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("keeps retrying an MCP query for as long as its timeout option asks", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [isLoaded, setIsLoaded] = useState(false);
+                return (
+                    <GtkBox>
+                        <GtkButton label="Load" onClicked={() => setTimeout(() => setIsLoaded(true), 3000)} />
+                        {isLoaded && <GtkLabel label="Loaded" />}
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [load] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Load" } });
+                await callTool(client, "gtkx_click", { widgetId: load?.id });
+                expect(
+                    await queryWidgets(client, { by: "text", value: "Loaded", options: { timeout: 20_000 } }),
+                ).toHaveLength(1);
+            });
+        });
+    });
+
     it("keeps the dev session up when an MCP click makes the application throw", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
