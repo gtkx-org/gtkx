@@ -12,6 +12,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "g_async_initable_newv_async",
     "g_bytes_get_region",
     "g_completion_complete_utf8",
+    "g_date_clear",
     "g_date_strftime",
     "g_dir_close",
     "g_enum_register_static",

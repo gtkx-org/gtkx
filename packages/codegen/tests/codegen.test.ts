@@ -2029,6 +2029,8 @@ describe("generated bindings", () => {
             void Gio.InetAddress.newFromBytes;
             // @ts-expect-error listed as not generated
             void Gio.asyncInitableNewvAsync;
+            // @ts-expect-error an array of dates declared as one date
+            void GLib.Date.prototype.clear;
             // @ts-expect-error an array of strings declared as one string
             void GLib.logWriterDefaultSetDebugDomains;
             // @ts-expect-error listed as not generated
@@ -2059,6 +2061,7 @@ describe("generated bindings", () => {
                     "downloadInto" in Gdk.TextureDownloader.prototype,
                     "newFromBytes" in Gio.InetAddress,
                     "asyncInitableNewvAsync" in Gio,
+                    "clear" in GLib.Date.prototype,
                     "logWriterDefaultSetDebugDomains" in GLib,
                     "poll" in GLib,
                     "utf8Validate" in GLib,
