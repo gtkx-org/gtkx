@@ -12,7 +12,6 @@ import {
     Surface,
 } from "@gtkx/cairo";
 import { DropDown } from "@gtkx/components";
-import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
@@ -36,12 +35,11 @@ import {
     GtkShortcutTrigger,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
+import { useTickCallback } from "@gtkx/react";
 import { createContext, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import type { Demo, DemoProviderProps } from "../types.js";
-import { useTickCallback } from "../../use-tick-callback.js";
 import sourceCode from "./fontrendering.tsx?raw";
 
-type SourceResult = typeof GLib.SOURCE_CONTINUE | typeof GLib.SOURCE_REMOVE;
 type Mode = "text" | "grid";
 type FontRenderingState = ReturnType<typeof useFontRenderingState>;
 
@@ -543,11 +541,11 @@ const advanceOverlayAnimation = ({
     pixelAlphaRef,
     outlineAlphaRef,
     setIsAnimating,
-}: AdvanceOverlayAnimationArgs): SourceResult => {
+}: AdvanceOverlayAnimationArgs): void => {
     const animation = animationRef.current;
 
     if (!animation) {
-        return GLib.SOURCE_REMOVE;
+        return;
     }
 
     const frameTime = Number(frameClock.getFrameTime());
@@ -557,11 +555,7 @@ const advanceOverlayAnimation = ({
     if (isDone) {
         animationRef.current = null;
         setIsAnimating(false);
-
-        return GLib.SOURCE_REMOVE;
     }
-
-    return GLib.SOURCE_CONTINUE;
 };
 
 function useOverlayAnimation(state: FontRenderingState) {

@@ -11,6 +11,9 @@ type UseSignalOptions = {
     isImmediate?: boolean;
 };
 
+/** @inline */
+type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: Partial<A>) => R : never;
+
 /**
  * Connects a handler to a GObject signal for the lifetime of the component, reconnecting when the object changes.
  *
@@ -21,12 +24,36 @@ type UseSignalOptions = {
  * with `GObject.undeclared`, and its handler receives `unknown` arguments, converted as their GTypes say.
  *
  * @param signal The signal name, optionally with a `::detail` suffix.
- * @param options `isAfter` runs the handler after the default handler; `isImmediate` also invokes it on connect.
+ * @param options `isAfter` runs the handler after the default handler.
  */
 function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S extends SignalName<T>>(
     object: T | null | undefined,
     signal: S,
     handler: SignalHandlerFor<T, S>,
+    options?: UseSignalOptions & { isImmediate?: false },
+): void;
+/**
+ * Connects a handler to a GObject signal for the lifetime of the component, reconnecting when the object changes. With
+ * `isImmediate`, it also invokes the handler once, with no arguments, as soon as the signal is connected, so the
+ * handler's parameters are typed as possibly `undefined`.
+ *
+ * Each emission runs the handler from the latest committed render, so it does not have to be stable and a changing
+ * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
+ * object is not a subscription target.
+ *
+ * @param signal The signal name, optionally with a `::detail` suffix.
+ * @param options `isAfter` runs the handler after the default handler; `isImmediate` also invokes it on connect.
+ */
+function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S extends SignalName<T>>(
+    object: T | null | undefined,
+    signal: S,
+    handler: ImmediateHandler<SignalHandlerFor<T, S>>,
+    options: UseSignalOptions,
+): void;
+function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S extends SignalName<T>>(
+    object: T | null | undefined,
+    signal: S,
+    handler: SignalHandlerFor<T, S> | ImmediateHandler<SignalHandlerFor<T, S>>,
     { isAfter = false, isImmediate = false }: UseSignalOptions = {},
 ): void {
     const emit = useEffectEvent(handler as SignalHandler);

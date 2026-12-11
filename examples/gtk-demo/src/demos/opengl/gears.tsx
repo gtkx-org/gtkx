@@ -1,5 +1,4 @@
 import * as Gdk from "@gtkx/gi/gdk";
-import * as GLib from "@gtkx/gi/glib";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as gl from "@gtkx/gl";
@@ -13,9 +12,9 @@ import {
     GtkOverlayLayoutChild,
     GtkScale,
 } from "@gtkx/jsx/gtk";
+import { useTickCallback } from "@gtkx/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Demo } from "../types.js";
-import { useTickCallback } from "../../use-tick-callback.js";
 import sourceCode from "./gears.tsx?raw";
 import { bufferFloatData, createShaderProgram, rotationMatrix } from "./gl-helpers.js";
 
@@ -484,14 +483,12 @@ function useGearsAnimation(fpsRef: React.RefObject<number>, setFps: (fps: number
         if (firstFrameTimeRef.current === 0) {
             firstFrameTimeRef.current = frameTime;
 
-            return GLib.SOURCE_CONTINUE;
+            return;
         }
 
         angleRef.current = (((frameTime - firstFrameTimeRef.current) / 1_000_000) * 70) % 360;
         glArea?.queueRender();
         sampleFps(frameClock, frameTime, fpsRef);
-
-        return GLib.SOURCE_CONTINUE;
     });
 
     const handleGLAreaRef = useCallback((area: Gtk.GLArea | null) => {

@@ -1,6 +1,6 @@
 ---
 title: "Native State"
-description: "Follow GObject properties, signals and list models from components, bind properties together, and reach the application."
+description: "Follow GObject properties, signals and list models from components, bind properties together, run code every frame or after layout, and reach the application."
 ---
 
 # Native State
@@ -161,6 +161,78 @@ export const Volume = ({ playbin }: { playbin: Gst.Element }) => {
 ```
 
 A name the types declare needs no mark, so `tsc` still catches a misspelt one.
+
+## Running code every frame
+
+`useTickCallback(widget, callback)` adds a [tick callback](https://docs.gtk.org/gtk4/method.Widget.add_tick_callback.html) to a widget while the component is mounted. GTK runs it once a frame, before it lays out and draws the frame, with the widget and its frame clock. Each frame runs the callback from the latest render, and passing `null` for the widget stops it:
+
+```tsx [src/components/orbit.tsx]
+import type * as Gtk from "@gtkx/gi/gtk";
+import { GtkDrawingArea } from "@gtkx/jsx/gtk";
+import { useTickCallback } from "@gtkx/react";
+import { useRef, useState } from "react";
+
+export const Orbit = ({ isRunning }: { isRunning: boolean }) => {
+    const [area, setArea] = useState<Gtk.DrawingArea | null>(null);
+    const angle = useRef(0);
+
+    useTickCallback(isRunning ? area : null, (widget, clock) => {
+        angle.current = Number(clock.getFrameTime()) / 1_000_000;
+        widget.queueDraw();
+    });
+
+    return (
+        <GtkDrawingArea
+            ref={setArea}
+            contentWidth={96}
+            contentHeight={96}
+            drawFunc={(_area, cr, width, height) => {
+                cr.arc(
+                    width / 2 + 32 * Math.cos(angle.current),
+                    height / 2 + 32 * Math.sin(angle.current),
+                    6,
+                    0,
+                    2 * Math.PI,
+                );
+                cr.fill();
+            }}
+        />
+    );
+};
+```
+
+## Acting after layout
+
+Effects run before GTK lays out the widgets a commit adds, so a call that needs a new widget's size or position, such as scrolling it into view or focusing it, has nothing to work with there. `useAfterLayout(widget, action)` runs the action once GTK has laid the widget out, before it draws the frame:
+
+```tsx [src/components/results.tsx]
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkButton, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { useAfterLayout } from "@gtkx/react";
+import { useState } from "react";
+
+type ResultsProps = { results: string[]; selected: string };
+
+export const Results = ({ results, selected }: ResultsProps) => {
+    const [row, setRow] = useState<Gtk.Button | null>(null);
+
+    useAfterLayout(row, (widget) => widget.grabFocus());
+
+    return (
+        <GtkScrolledWindow vexpand>
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                {results.map((result) => (
+                    <GtkButton
+                        key={result}
+                        label={result}
+                        ref={result === selected ? setRow : undefined}
+                    />
+                ))}
+            </GtkBox>
+        </GtkScrolledWindow>
+    );
+};
+```
 
 ## The application
 

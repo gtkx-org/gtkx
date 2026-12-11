@@ -1,13 +1,12 @@
 import type * as Gdk from "@gtkx/gi/gdk";
-import * as GLib from "@gtkx/gi/glib";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gsk from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkFixed, GtkFixedLayoutChild, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { useTickCallback } from "@gtkx/react";
 import { useRef, useState } from "react";
 import type { Demo } from "../types.js";
 import { at } from "../../transform.js";
-import { useTickCallback } from "../../use-tick-callback.js";
 import sourceCode from "./fixed2.tsx?raw";
 
 type FixedTransformRefs = {
@@ -65,8 +64,6 @@ function Fixed2Demo() {
 
     useTickCallback(fixed, (_widget, frameClock) => {
         updateFixedTransform({ fixed, labelRef, startTimeRef }, frameClock);
-
-        return GLib.SOURCE_CONTINUE;
     });
 
     return (

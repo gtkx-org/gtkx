@@ -14,14 +14,13 @@ import {
     GtkTextBuffer,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
+import { useTickCallback } from "@gtkx/react";
 import { useEffect, useRef, useState } from "react";
 import type { Demo } from "../types.js";
-import { useTickCallback } from "../../use-tick-callback.js";
 import { createShaderProgram, createVertexBuffer } from "./gl-helpers.js";
 import sourceCode from "./shadertoy.tsx?raw";
 
 type EventResult = typeof Gdk.EVENT_PROPAGATE | typeof Gdk.EVENT_STOP;
-type SourceResult = typeof GLib.SOURCE_CONTINUE | typeof GLib.SOURCE_REMOVE;
 
 type GLState = {
     program: number;
@@ -1191,7 +1190,7 @@ const createInitialAnimState = (): AnimState => ({
 });
 
 function useShaderTickCallback(animRef: React.RefObject<AnimState>) {
-    return (widget: Gtk.Widget, frameClock: Gdk.FrameClock): SourceResult => {
+    return (widget: Gtk.Widget, frameClock: Gdk.FrameClock): void => {
         const anim = animRef.current;
         const frame = Number(frameClock.getFrameCounter());
         const frameTime = Number(frameClock.getFrameTime());
@@ -1210,8 +1209,6 @@ function useShaderTickCallback(animRef: React.RefObject<AnimState>) {
         }
 
         widget.queueDraw();
-
-        return GLib.SOURCE_CONTINUE;
     };
 }
 
