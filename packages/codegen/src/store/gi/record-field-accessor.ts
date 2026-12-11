@@ -3,7 +3,7 @@ import type { GirAnnotations } from "../../gir/annotations.js";
 import type { GirField } from "../../gir/field.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
 import type { PrimitiveCategory } from "../../gir/primitives.js";
-import { type GirRecord, isRefCountedRecord } from "../../gir/record.js";
+import { type GirRecord, isGErrorRecord, isRefCountedRecord } from "../../gir/record.js";
 import type { FieldSlot } from "../../gir/size.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
@@ -19,6 +19,7 @@ import {
     hasInstancelessClass,
     hasUnknownLengthArray,
     isByteSequence,
+    isScalarRef,
     isUnboundedArray,
     primitiveCategoryThroughAliases,
 } from "../../analysis/type-shape.js";
@@ -49,6 +50,7 @@ type AdmittedField = {
 
 type AccessibleField = AdmittedField & {
     isSettable: boolean;
+    isNullable: boolean;
 };
 
 /** The record or fundamental instance a field belongs to. */
@@ -58,6 +60,8 @@ type FieldOwner = {
     isRefCounted: boolean;
     /** The fields of a reference-counted owner that its library documents as the caller's to set. */
     writableFields: readonly string[];
+    /** The pointer fields the owner's JavaScript base class declares never `null`, such as an `Error`'s `message`. */
+    nonNullFields: readonly string[];
 };
 
 type RecordFieldEntry = {
@@ -126,6 +130,7 @@ type AccessorOptions = {
     descriptor: string;
     slot: FieldSlot;
     fieldType: TypeId;
+    isNullable: boolean;
 };
 
 type InlineArrayResolution = {
@@ -316,6 +321,7 @@ const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner
     fields: record.fields,
     isRefCounted: isRefCountedRecord(record),
     writableFields: writableSharedFields(namespaceDirectory(context.namespace), record.name),
+    nonNullFields: isGErrorRecord(context.namespace.name, record) ? ["message"] : [],
 });
 
 /**
@@ -348,8 +354,9 @@ const admitAccessibleField = (
         !isEmbeddedPointerRecordField(context, field) &&
         !isBookkeepingField(context, owner, field) &&
         (hasArray ? hasStorableElements(context, target) : isStorableFieldType(context, field.type));
+    const isNullable = !hasArray && isNullableField(context, owner, field);
 
-    return hasAccessor ? { ...admitted, isSettable } : undefined;
+    return hasAccessor ? { ...admitted, isSettable, isNullable } : undefined;
 };
 
 const resolveRecordFieldEntry = (
@@ -366,7 +373,7 @@ const resolveRecordFieldEntry = (
 
     return {
         jsName: admitted.jsName,
-        tsType: renderTsType(context, admitted.field.type),
+        tsType: renderTsType(context, admitted.field.type, admitted.isNullable),
         isWritable: admitted.isSettable,
         doc: admitted.field.doc,
         annotations: admitted.field.annotations,
@@ -385,7 +392,7 @@ const renderRecordFieldAccessor = (
         return undefined;
     }
 
-    const { field, jsName, isSettable } = admitted;
+    const { field, jsName, isSettable, isNullable } = admitted;
     const doc = getDoc(context.docLinks, field);
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const arrayAccessor =
@@ -403,8 +410,8 @@ const renderRecordFieldAccessor = (
         }),
     );
 
-    const readType = renderTsType(context, field.type);
-    const writeType = renderParameterTsType(context, field.type, { isValueWidened: false });
+    const readType = renderTsType(context, field.type, isNullable);
+    const writeType = renderParameterTsType(context, field.type, { isNullable, isValueWidened: false });
 
     const accessorOptions: AccessorOptions = {
         context,
@@ -414,6 +421,7 @@ const renderRecordFieldAccessor = (
         descriptor,
         slot: slot.slot,
         fieldType: field.type,
+        isNullable,
     };
 
     const blocks: string[] = [getterBlock(accessorOptions)];
@@ -457,6 +465,15 @@ const isAccessorEligibleType = (context: ModuleContext, ref: TypeId): boolean =>
 
 const isInlineField = (context: ModuleContext, field: GirField): boolean =>
     field.type !== undefined && resolveInlineStructFields(context, field.type, field.cType) !== undefined;
+
+/**
+ * Whether a field can hold `NULL`, which its accessors read and write as `null`. GIR records no nullability for fields,
+ * so every field that holds a pointer can, save those the owner's JavaScript base class declares never `null`.
+ */
+const isNullableField = (context: ModuleContext, owner: FieldOwner, field: GirField & { type: TypeId }): boolean =>
+    !isScalarRef(context.library, field.type) &&
+    !isInlineField(context, field) &&
+    !owner.nonNullFields.includes(field.name);
 
 const resolveInlineStructFields = (
     context: ModuleContext,
@@ -1007,7 +1024,7 @@ const renderStructArrayAccessor = (
 };
 
 const getterBlock = (options: AccessorOptions): string => {
-    const { context, jsName, readType, descriptor, slot, fieldType } = options;
+    const { context, jsName, readType, descriptor, slot, fieldType, isNullable } = options;
     const read = fieldReader(context);
     context.addRuntimeInternalImport("getHandle");
 
@@ -1016,7 +1033,7 @@ const getterBlock = (options: AccessorOptions): string => {
 
         const wrapped = wrapReturnValue(context, {
             ref: fieldType,
-            isNullable: false,
+            isNullable,
             valueExpression,
         });
 
@@ -1049,6 +1066,7 @@ export {
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,
+    isNullableField,
     isPublicField,
     isStorableFieldType,
     isVisibleField,

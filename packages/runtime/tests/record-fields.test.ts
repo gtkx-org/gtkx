@@ -57,6 +57,7 @@ test("a field that points to an object its record borrows reads the object, then
 test("a field that points to a struct holding pointers reads the struct and cannot be assigned", () => {
     const attribute = Pango.attrWeightNew(Pango.Weight.BOLD);
     const klass = attribute.klass;
+    assert(klass !== null);
 
     expect(klass.type).toBe(Pango.AttrType.WEIGHT);
     expect(Reflect.set(attribute, "klass", klass)).toBe(false);

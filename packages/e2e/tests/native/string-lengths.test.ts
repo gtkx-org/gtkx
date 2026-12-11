@@ -68,7 +68,7 @@ const received = (text: string, size: number, length: number, unit: "bytes" | "c
     return texts;
 };
 
-const appended = (value: string, length: number): string => GLib.String.new("").appendLen(value, length).str;
+const appended = (value: string, length: number): string | null => GLib.String.new("").appendLen(value, length).str;
 
 test("a length longer than the string it measures throws before the call", () => {
     expect(() => GLib.String.new("").appendLen("a", 63)).toThrow(RangeError);

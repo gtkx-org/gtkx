@@ -29,6 +29,7 @@ import {
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,
+    isNullableField,
     isPublicField,
     isStorableFieldType,
     isVisibleField,
@@ -84,7 +85,12 @@ const renderRecordConstructorProp = (
         return undefined;
     }
 
-    return `${getDoc(context.docLinks, field)}${name}?: ${renderParameterTsType(context, field.type, { isValueWidened: false })};`;
+    const type = renderParameterTsType(context, field.type, {
+        isNullable: isNullableField(context, owner, field),
+        isValueWidened: false,
+    });
+
+    return `${getDoc(context.docLinks, field)}${name}?: ${type};`;
 };
 
 const renderRecordConstructorPropsInterface = (

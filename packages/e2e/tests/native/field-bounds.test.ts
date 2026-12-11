@@ -288,14 +288,16 @@ test("a string field of a record a library lends reads its value and cannot be a
         GObject.ParamFlags.READWRITE,
     );
     assert(spec instanceof GObject.ParamSpecEnum);
-    const value = GObject.enumGetValue(spec.enumClass, Gio.FileType.DIRECTORY);
+    const { enumClass } = spec;
+    assert(enumClass !== null);
+    const value = GObject.enumGetValue(enumClass, Gio.FileType.DIRECTORY);
     assert(value !== null);
 
     expect(Object.getOwnPropertyDescriptor(GObject.EnumValue.prototype, "valueNick")?.set).toBeUndefined();
     expect(Object.getOwnPropertyDescriptor(GObject.EnumClass.prototype, "values")?.set).toBeUndefined();
     expect(Reflect.set(value, "valueNick", "renamed")).toBe(false);
     expect(value.valueNick).toBe("directory");
-    expect(GObject.enumGetValue(spec.enumClass, Gio.FileType.DIRECTORY)?.valueNick).toBe("directory");
+    expect(GObject.enumGetValue(enumClass, Gio.FileType.DIRECTORY)?.valueNick).toBe("directory");
 });
 
 test("Cairo paths and clip rectangle lists yield exactly the elements they store", () => {

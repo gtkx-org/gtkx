@@ -76,7 +76,7 @@ describe.each([
 ] as const)("$signal", ({ signal, emit }) => {
     test.each(listenerCounts)("reads the struct contents safely with %i listeners", (listeners) => {
         const object = GIMarshallingTests.SignalsObject.new();
-        const received: { long: bigint; string: string }[] = [];
+        const received: { long: bigint; string: string | null }[] = [];
         for (let index = 0; index < listeners; index += 1) {
             object.on(signal, (value) => {
                 received.push({ long: value.long, string: value.string });

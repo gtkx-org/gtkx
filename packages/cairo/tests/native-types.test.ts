@@ -1,7 +1,7 @@
 import * as cairo from "@gtkx/cairo";
 import * as GObject from "@gtkx/gi/gobject";
 import { type ExternalObject, type Handle, resolveType, t, wrapHandle } from "@gtkx/runtime/internal";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 const getEnumClass = t.bind("libgobject-2.0.so.0", "g_type_class_get", [t.gtype], t.struct("borrowed", { size: 32 }));
 
@@ -37,7 +37,11 @@ describe("native Cairo enum values", () => {
         const values = Object.fromEntries(
             nativeClass.values
                 .filter((value) => value.valueNick !== "last-status")
-                .map((value) => [value.valueNick.toUpperCase().replaceAll("-", "_"), value.value]),
+                .map(({ valueNick, value }) => {
+                    assert(valueNick !== null);
+
+                    return [valueNick.toUpperCase().replaceAll("-", "_"), value];
+                }),
         );
 
         expect(cairo[name as keyof typeof enums]).toEqual(expect.objectContaining(values));
