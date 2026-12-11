@@ -1,5 +1,6 @@
 import { t } from "@gtkx/runtime/internal";
-import type { GLenum, GLint, GLuint } from "./generated/types.js";
+import type { BufferTargetARB, GLenum, GLint, GLintptr, GLsizeiptr, GLuint } from "./generated/types.js";
+import { readBufferSubData, requireBytes } from "./checks.js";
 import { getProgramiv, getProgramPipelineiv, getShaderiv } from "./generated/commands.js";
 import { INFO_LOG_LENGTH } from "./generated/enums.js";
 import { LIB } from "./generated/lib.js";
@@ -53,4 +54,22 @@ function getProgramPipelineInfoLog(pipeline: GLuint): string {
     return readInfoLog("glGetProgramPipelineInfoLog", pipeline, getProgramPipelineiv);
 }
 
-export { getShaderInfoLog, getProgramInfoLog, getProgramPipelineInfoLog };
+/**
+ * Copies `size` bytes of the buffer object bound to `target`, starting at byte `offset`, into `data`.
+ *
+ * OpenGL contexts read with `glGetBufferSubData`; OpenGL ES 3.0 and later contexts map the range for reading
+ * with `glMapBufferRange` and copy it. A range the context rejects leaves `data` unchanged and records its
+ * error for `getError()`, and a `size` of zero reads nothing.
+ * @param target The binding point of the buffer to read.
+ * @param offset The byte offset into the buffer where the read starts.
+ * @param size The number of bytes to read.
+ * @param data The view that receives the bytes, starting at its first byte.
+ * @throws {RangeError} When `data` holds fewer than `size` bytes, `offset` or `size` is negative, no GdkGLContext
+ * is current, or the current context is OpenGL ES 2.0.
+ */
+function getBufferSubData(target: BufferTargetARB, offset: GLintptr, size: GLsizeiptr, data: ArrayBufferView): void {
+    requireBytes("data", data, size);
+    readBufferSubData(target, offset, size, data);
+}
+
+export { getShaderInfoLog, getProgramInfoLog, getProgramPipelineInfoLog, getBufferSubData };

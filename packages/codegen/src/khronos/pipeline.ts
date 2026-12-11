@@ -540,6 +540,7 @@ const QUERY_CAPACITIES: Map<string, number> = new Map([
 ]);
 
 const OVERRIDE_OWNED: Set<string> = new Set([
+    "glGetBufferSubData",
     "glGetShaderInfoLog",
     "glGetProgramInfoLog",
     "glGetProgramPipelineInfoLog",

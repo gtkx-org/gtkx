@@ -32,6 +32,7 @@ import {
     HALF_FLOAT,
     INT,
     INT_2_10_10_10_REV,
+    MAP_READ_BIT,
     MAX_VERTEX_ATTRIB_BINDINGS,
     MAX_VERTEX_ATTRIB_RELATIVE_OFFSET,
     MAX_VERTEX_ATTRIB_STRIDE,
@@ -225,6 +226,14 @@ const glNamedBufferSubData = /* @__PURE__ */ t.fn(LIB, "glNamedBufferSubData", (
 const glMemoryBarrier = /* @__PURE__ */ t.fn(LIB, "glMemoryBarrier", () => ({
     args: [{ type: t.uint32 }],
     returns: t.void,
+}));
+const glMapBufferRange = /* @__PURE__ */ t.fn(LIB, "glMapBufferRange", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.uint32 }],
+    returns: t.sizedArray(t.uint8, 2, "borrowed", { isBytes: true }),
+}));
+const glUnmapBuffer = /* @__PURE__ */ t.fn(LIB, "glUnmapBuffer", () => ({
+    args: [{ type: t.uint32 }],
+    returns: t.uint8,
 }));
 
 const TARGET_BINDINGS: Map<number, number> = new Map([
@@ -1355,6 +1364,32 @@ const subData = (buffer: BufferState | null, offset: number, size: number, data:
 const trackBufferSubData = (target: number, offset: number, size: number, data: ArrayBufferView): Commit =>
     subData(shadowedTarget(currentState(), target), offset, size, data);
 
+const readBufferSubData = (target: number, offset: number, size: number, data: ArrayBufferView): void => {
+    const state = currentState();
+    requireSupport(state, { gl: 15, gles: 30 }, "getBufferSubData");
+    requireOffset(offset, "offset");
+    requireCount(size, "size");
+
+    if (state.api === "gl") {
+        glGetBufferSubData(target, offset, size, data);
+        return;
+    }
+
+    if (size === 0) {
+        return;
+    }
+
+    const mapped = glMapBufferRange(target, offset, size, MAP_READ_BIT) as Uint8Array | null;
+
+    if (mapped === null) {
+        return;
+    }
+
+    glUnmapBuffer(target);
+    const { buffer, byteOffset } = viewMemory(data);
+    new Uint8Array(buffer, byteOffset, size).set(mapped);
+};
+
 const trackNamedBufferSubData = (name: number, offset: number, size: number, data: ArrayBufferView): Commit => {
     const state = currentState();
     requireSupport(state, { gl: 45 }, "namedBufferSubData");
@@ -1898,6 +1933,7 @@ export {
     elementCount,
     indirectCount,
     isSharedView,
+    readBufferSubData,
     readInteger,
     requireArraysDraw,
     requireArraysIndirectDraw,
