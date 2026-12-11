@@ -1,4 +1,5 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
+import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import {
@@ -257,13 +258,44 @@ test("an inline record that holds no pointers reads as a view bounded by its siz
     expect(() => read(record, inline, 9)).toThrow();
 });
 
-test("generated accessors still read and write string fields and read object fields", () => {
-    const box = new GIMarshallingTests.BoxedStruct({ long: 1n, string: "first" });
-    box.string = "second";
+test("generated accessors read string fields and object fields", () => {
+    const box = GIMarshallingTests.BoxedStruct.returnv();
     const record = wrapHandle(alloc(40), Regress.TestStructD);
 
-    expect(box.string).toBe("second");
+    expect(box.string).toBe("hello");
     expect(record.field).toBeNull();
+});
+
+test("a string field of a record reads its value and takes no assignment or constructor value", () => {
+    const returned = GIMarshallingTests.BoxedStruct.returnv();
+    // @ts-expect-error a string field takes no value at construction
+    const constructed = new GIMarshallingTests.BoxedStruct({ long: 1n, string: "ignored" });
+
+    expect(Object.getOwnPropertyDescriptor(GIMarshallingTests.BoxedStruct.prototype, "string")?.set).toBeUndefined();
+    expect(Reflect.set(returned, "string", "renamed")).toBe(false);
+    expect(returned.string).toBe("hello");
+    expect(constructed.long).toBe(1n);
+    expect(constructed.string).toBeNull();
+});
+
+test("a string field of a record a library lends reads its value and cannot be assigned", () => {
+    const spec = GObject.paramSpecEnum(
+        "kind",
+        null,
+        null,
+        Gio.FileType,
+        Gio.FileType.DIRECTORY,
+        GObject.ParamFlags.READWRITE,
+    );
+    assert(spec instanceof GObject.ParamSpecEnum);
+    const value = GObject.enumGetValue(spec.enumClass, Gio.FileType.DIRECTORY);
+    assert(value !== null);
+
+    expect(Object.getOwnPropertyDescriptor(GObject.EnumValue.prototype, "valueNick")?.set).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(GObject.EnumClass.prototype, "values")?.set).toBeUndefined();
+    expect(Reflect.set(value, "valueNick", "renamed")).toBe(false);
+    expect(value.valueNick).toBe("directory");
+    expect(GObject.enumGetValue(spec.enumClass, Gio.FileType.DIRECTORY)?.valueNick).toBe("directory");
 });
 
 test("Cairo paths and clip rectangle lists yield exactly the elements they store", () => {

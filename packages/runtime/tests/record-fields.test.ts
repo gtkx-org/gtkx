@@ -1,3 +1,4 @@
+import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
 import * as Pango from "@gtkx/gi/pango";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
 import { expect, test } from "vitest";
@@ -11,6 +12,15 @@ const firstItem = (): Pango.Item => {
     }
 
     return item;
+};
+
+const firstFormat = (): GdkPixbuf.PixbufFormat => {
+    const [format] = GdkPixbuf.Pixbuf.getFormats();
+    if (format === undefined) {
+        throw new Error("GdkPixbuf lists no image formats");
+    }
+
+    return format;
 };
 
 const firstLine = (layout: Pango.Layout): Pango.LayoutLine => {
@@ -48,4 +58,14 @@ test("a field that points to a struct holding pointers reads the struct and cann
 
     expect(klass.type).toBe(Pango.AttrType.WEIGHT);
     expect(Reflect.set(attribute, "klass", klass)).toBe(false);
+});
+
+test("a string field of a record a library returns reads its value and cannot be assigned", () => {
+    const format = firstFormat();
+    const name = format.getName();
+
+    expect(Object.getOwnPropertyDescriptor(GdkPixbuf.PixbufFormat.prototype, "name")?.set).toBeUndefined();
+    expect(Reflect.set(format, "name", "renamed")).toBe(false);
+    expect(format.name).toBe(name);
+    expect(format.getName()).toBe(name);
 });

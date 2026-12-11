@@ -232,8 +232,8 @@
     ],
     "namespaces": {
         "GIMarshallingTests": {
-            "generated": 867,
-            "executed": 859,
+            "generated": 865,
+            "executed": 858,
             "unavailable": [
                 {
                     "reason": "Abstract record with no upstream constructor, factory or function returning an instance.",
@@ -246,8 +246,7 @@
                         "UnregisteredUnion.set:long",
                         "UnregisteredUnion.get:size",
                         "UnregisteredUnion.set:size",
-                        "UnregisteredUnion.get:str",
-                        "UnregisteredUnion.set:str"
+                        "UnregisteredUnion.get:str"
                     ]
                 }
             ],

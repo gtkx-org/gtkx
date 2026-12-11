@@ -71,7 +71,6 @@ type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
     isCallerAllocated?: boolean;
     isInline?: boolean;
     isNewlyCreated?: boolean;
-    hasOwnedStorage?: boolean;
 };
 
 type RecordPlacement = {
@@ -195,7 +194,7 @@ const renderDescriptor = (
 
     switch (type.kind) {
         case "primitive": {
-            return primitiveExpression(type.category, ownership, options.hasOwnedStorage === true);
+            return primitiveExpression(type.category, ownership);
         }
         case "varargs": {
             return tVoid;
@@ -496,13 +495,13 @@ const renderCallbackType = (
     );
 };
 
-const primitiveExpression = (category: PrimitiveCategory, ownership: Ownership, hasOwnedStorage: boolean): string => {
+const primitiveExpression = (category: PrimitiveCategory, ownership: Ownership): string => {
     if (category === "void") {
         return tVoid;
     }
 
     if (category === "string") {
-        return tString(ownership, undefined, hasOwnedStorage);
+        return tString(ownership);
     }
 
     if (category === "pointer") {

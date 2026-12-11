@@ -268,11 +268,38 @@ const isAccessibleFieldType = (context: ModuleContext, ref: TypeId): boolean =>
 const isStorableFieldType = (context: ModuleContext, ref: TypeId): boolean => {
     const kind = context.library.typeFor(ref)?.kind;
 
-    return kind !== "carray" && kind !== "list" && kind !== "hashtable" && !storesBareAddress(context, ref);
+    return (
+        kind !== "carray" &&
+        kind !== "list" &&
+        kind !== "hashtable" &&
+        primitiveCategoryThroughAliases(context.library, ref) !== "string" &&
+        !storesBareAddress(context, ref)
+    );
+};
+
+const hasStorableLeaves = (context: ModuleContext, fields: GirField[]): boolean => {
+    let isStorable = true;
+
+    visitInlineStructFields(context, fields, 0, {
+        leaf: ({ type }) => {
+            isStorable &&= isStorableFieldType(context, type);
+        },
+        nested: (_jsName, nested) => {
+            isStorable &&= hasStorableLeaves(context, nested);
+        },
+    });
+
+    return isStorable;
 };
 
 const hasArrayAccessor = (context: ModuleContext, target: StructArrayTarget): boolean =>
     resolveInlineArray(context, target) !== undefined || resolveStructArray(context, target) !== undefined;
+
+const hasStorableElements = (context: ModuleContext, target: StructArrayTarget): boolean => {
+    const elementFields = resolveStructArray(context, target)?.elementFields;
+
+    return elementFields === undefined || hasStorableLeaves(context, elementFields);
+};
 
 const admitAccessibleField = (
     context: ModuleContext,
@@ -294,7 +321,7 @@ const admitAccessibleField = (
         field.writable &&
         !isEmbeddedPointerRecordField(context, field) &&
         !sizesPointerArray(context, field, siblingFields) &&
-        (hasArray || isStorableFieldType(context, field.type));
+        (hasArray ? hasStorableElements(context, target) : isStorableFieldType(context, field.type));
 
     return hasAccessor ? { ...admitted, isSettable } : undefined;
 };
@@ -332,10 +359,12 @@ const renderRecordFieldAccessor = (
         return undefined;
     }
 
-    const { field, jsName } = admitted;
+    const { field, jsName, isSettable } = admitted;
     const doc = getDoc(context.docLinks, field);
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields };
-    const arrayAccessor = renderInlineArrayAccessor(context, target) ?? renderStructArrayAccessor(context, target);
+    const arrayAccessor =
+        renderInlineArrayAccessor(context, target, isSettable) ??
+        renderStructArrayAccessor(context, target, isSettable);
 
     if (arrayAccessor !== undefined) {
         return `${doc}${arrayAccessor}`;
@@ -345,7 +374,6 @@ const renderRecordFieldAccessor = (
         renderDescriptor(context, field.type, "none", {
             isInline: isInlineField(context, field),
             isReceived: true,
-            hasOwnedStorage: hasOwnedFieldStorage(field),
         }),
     );
 
@@ -403,9 +431,6 @@ const isAccessorEligibleType = (context: ModuleContext, ref: TypeId): boolean =>
 
 const isInlineField = (context: ModuleContext, field: GirField): boolean =>
     field.type !== undefined && resolveInlineStructFields(context, field.type, field.cType) !== undefined;
-
-const hasOwnedFieldStorage = (field: GirField): boolean =>
-    field.cType !== undefined && field.cType.includes("*") && !field.cType.trimStart().startsWith("const ");
 
 const resolveInlineStructFields = (
     context: ModuleContext,
@@ -571,12 +596,7 @@ const visitInlineStructSlot = (
         return;
     }
 
-    const descriptor = context.hoistDescriptor(
-        renderDescriptor(context, field.type, "none", {
-            isReceived: true,
-            hasOwnedStorage: hasOwnedFieldStorage(field),
-        }),
-    );
+    const descriptor = context.hoistDescriptor(renderDescriptor(context, field.type, "none", { isReceived: true }));
     visitors.leaf({ jsName, descriptor, offset, slot, type: field.type });
 };
 
@@ -875,7 +895,11 @@ const BIGINT_VIEW_NUMBER_CATEGORIES: Set<PrimitiveCategory | undefined> = new Se
 const canWriteTypedArrayView = (context: ModuleContext, element: TypeId): boolean =>
     !BIGINT_VIEW_NUMBER_CATEGORIES.has(primitiveCategoryThroughAliases(context.library, element));
 
-const renderInlineArrayAccessor = (context: ModuleContext, target: StructArrayTarget): string | undefined => {
+const renderInlineArrayAccessor = (
+    context: ModuleContext,
+    target: StructArrayTarget,
+    isSettable: boolean,
+): string | undefined => {
     const resolution = resolveInlineArray(context, target);
 
     if (resolution === undefined) {
@@ -907,7 +931,7 @@ const renderInlineArrayAccessor = (context: ModuleContext, target: StructArrayTa
         blocks.push(inlineArrayGetterBlock(options));
     }
 
-    if (field.writable) {
+    if (isSettable) {
         context.addRuntimeInternalImport("fixedArrayEntries");
         context.addRuntimeInternalImport("toNative");
         blocks.push(inlineArraySetterBlock(options));
@@ -916,7 +940,11 @@ const renderInlineArrayAccessor = (context: ModuleContext, target: StructArrayTa
     return blocks.length === 0 ? undefined : blocks.join("\n\n");
 };
 
-const renderStructArrayAccessor = (context: ModuleContext, target: StructArrayTarget): string | undefined => {
+const renderStructArrayAccessor = (
+    context: ModuleContext,
+    target: StructArrayTarget,
+    isSettable: boolean,
+): string | undefined => {
     const resolution = resolveStructArray(context, target);
 
     if (resolution === undefined) {
@@ -944,7 +972,7 @@ const renderStructArrayAccessor = (context: ModuleContext, target: StructArrayTa
         blocks.push(structArrayGetterBlock(options));
     }
 
-    if (field.writable) {
+    if (isSettable) {
         context.addRuntimeInternalImport("fixedArrayEntries");
         blocks.push(structArraySetterBlock(options));
     }
@@ -990,7 +1018,6 @@ const setterBlock = (options: AccessorOptions): string => {
 };
 
 export {
-    hasOwnedFieldStorage,
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,

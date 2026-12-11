@@ -31,7 +31,6 @@ const unavailable = {
                 "UnregisteredUnion.get:size",
                 "UnregisteredUnion.set:size",
                 "UnregisteredUnion.get:str",
-                "UnregisteredUnion.set:str",
             ],
         },
     ],

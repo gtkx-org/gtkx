@@ -263,16 +263,12 @@ const fundamentalLifecycles: Map<string, FundamentalLifecycle> = new Map();
 const isGtypeDescriptor = (descriptor: Descriptor): descriptor is TypeDescriptor =>
     descriptor.kind === "biguint64" && "type" in descriptor;
 
-/** Builds a C-string descriptor, including optional buffer length and record-owned storage. */
-const stringT = (ownership: Ownership = "borrowed", length?: number, hasOwnedStorage?: boolean): StringDescriptor => {
+/** Builds a C-string descriptor, including an optional buffer length. */
+const stringT = (ownership: Ownership = "borrowed", length?: number): StringDescriptor => {
     const result: StringDescriptor = { kind: "string", ownership };
 
     if (length !== undefined) {
         result.length = length;
-    }
-
-    if (hasOwnedStorage === true) {
-        result.hasOwnedStorage = true;
     }
 
     return result;

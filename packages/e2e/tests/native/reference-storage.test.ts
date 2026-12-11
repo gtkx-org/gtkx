@@ -16,7 +16,7 @@ import { getHandle, read, readPointerField, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
-const bytes: Descriptor = { kind: "bytes", ownership: "borrowed", hasOwnedStorage: false };
+const bytes: Descriptor = { kind: "bytes", ownership: "borrowed" };
 const encoder = new TextEncoder();
 const symbol = (library: string, name: string): ExternalObject<Handle> => {
     const handle = resolveSymbol(openLibrary(library), name, false);
