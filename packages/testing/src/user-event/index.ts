@@ -18,7 +18,7 @@ import {
     unhover,
     zoom,
 } from "./gesture.js";
-import { focusedKeyWidget, heldModifiers, keyboard, tab, type TabOptions } from "./keyboard.js";
+import { focusedKeyWidget, heldModifiers, keyboard, type KeyboardReport, tab, type TabOptions } from "./keyboard.js";
 import { pointer, type PointerInput } from "./pointer.js";
 import { forgetPointer, type PointerOptions } from "./pointer-sequence.js";
 import { deselectOptions, selectOptions } from "./selection.js";
@@ -46,7 +46,9 @@ type UserEvent = {
      * pointer handling only where `@gtkx/testing` knows its outcome, as for buttons, text fields, label links, rows
      * and tabs, and activates the widget instead when the press would reach none of it. A click on a color swatch or a
      * completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a
-     * proposal with the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is not an error.
+     * proposal with the arrow keys and `{Enter}`. A click on a column view header replaces the sort with that column,
+     * where a real click keeps the columns sorted before as tie-breakers, because GTK offers no public way to add a
+     * column to the sort. As in Testing Library, a click that nothing handles is not an error.
      */
     click: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
@@ -252,8 +254,6 @@ const silently =
 
 /** Whether anything on the widget or its ancestors is known to have handled a click. */
 type ClickReport = { isHandled: boolean };
-/** The keys of a sequence whose presses nothing handled, named as `keyboard` input names them. */
-type KeyboardReport = { unhandledKeys: string[] };
 
 const defaultState = createInitialState();
 
@@ -279,16 +279,14 @@ const userEvent: UserEvent = {
 
 /**
  * `userEvent.click` and `userEvent.keyboard` with the default instance's state, reporting whether anything on the
- * target or its ancestors handled the input, and the modifiers that state still holds, for tools that tell an agent
- * when its input had no effect or will be modified.
+ * target or its ancestors handled the input, the widget the keys went to, and the modifiers that state still holds,
+ * for tools that tell an agent when its input had no effect, went elsewhere or will be modified.
  */
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
         isHandled: await click(defaultState, requireWidget(target), options),
     }),
-    keyboard: async (...args: KeyboardArgs): Promise<KeyboardReport> => ({
-        unhandledKeys: await keyboard(defaultState, ...resolveKeyboardArgs(args)),
-    }),
+    keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> => keyboard(defaultState, ...resolveKeyboardArgs(args)),
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
 

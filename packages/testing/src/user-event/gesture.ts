@@ -37,9 +37,9 @@ type DropContent = GObject.Value | Exclude<JsValue, null>;
 /** Options for a drop: the point in the target widget the content is dropped at. */
 type DropOptions = {
     /** Horizontal coordinate in the target widget, in pixels; defaults to the middle of its width. */
-    x?: number;
+    x?: number | undefined;
     /** Vertical coordinate in the target widget, in pixels; defaults to the middle of its height. */
-    y?: number;
+    y?: number | undefined;
 };
 
 /** A drag offset relative to the drag start point. */
@@ -56,15 +56,15 @@ type DragOffset = {
  */
 type DragOptions = {
     /** The pressed button, such as `Gdk.BUTTON_MIDDLE`; defaults to the primary button. */
-    button?: number;
+    button?: number | undefined;
     /** Horizontal coordinate the drag begins at; defaults to 0. */
-    startX?: number;
+    startX?: number | undefined;
     /** Vertical coordinate the drag begins at; defaults to 0. */
-    startY?: number;
+    startY?: number | undefined;
     /** Number of evenly interpolated drag updates, the last of which is the requested offset; defaults to 2. */
-    steps?: number;
+    steps?: number | undefined;
     /** Explicit intermediate offsets emitted before the requested one, used instead of `steps`. */
-    offsets?: DragOffset[];
+    offsets?: DragOffset[] | undefined;
 };
 
 /** A two-finger gesture, which a single pointer never begins. */

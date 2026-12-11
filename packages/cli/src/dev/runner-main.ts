@@ -25,6 +25,7 @@ const main = async (): Promise<void> => {
         configFile,
         storybookConfig,
         mcpSocketPath,
+        headless,
         devtools,
     } = await receiveDevRunnerBootstrap();
     const loadConfig = createConfigLoader({
@@ -56,6 +57,7 @@ const main = async (): Promise<void> => {
                 storybookConfig === undefined ? config.applicationId : storybookApplicationId(config.applicationId),
             loadConfig,
             mcpSocketPath,
+            headless,
             staging,
             localeDir,
             hasStoreChanged: () => storeGeneration(linkDirs) !== generation,

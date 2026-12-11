@@ -21,16 +21,20 @@ import { ConnectionRegistry } from "./connection-registry.js";
 import {
     type AppInfo,
     DEFAULT_SUBTREE_DEPTH,
+    dragAndDropParams,
+    dragParams,
     fireEventParams,
     MAX_SUBTREE_WIDGETS,
     pointerParams,
     pressKeysParams,
     queryParams,
     screenshotParams,
+    scrollParams,
     treeParams,
     typeParams,
     widgetPointParams,
     widgetPropsParams,
+    zoomParams,
 } from "./protocol/schemas.js";
 import {
     buildReferenceTools,
@@ -219,7 +223,8 @@ const pressKeysShape = {
         widgetId:
             `${WIDGET_ID_DESCRIPTION} A widget that can take focus, or passes it to a child as a menu button ` +
             "does to its button, is focused first, as a user would before typing. One that cannot, such as the switch inside a switch row, leaves the window's focus where it " +
-            "is, and the result names its nearest ancestor that can take focus to press the keys on instead. Omit " +
+            "is, and the result names the widget the keys went to and the nearest ancestor that can take focus to " +
+            "press the keys on instead. Omit " +
             "it to press the keys on the focused widget of the active window, or of the first window when none is " +
             "active.",
         keys:
@@ -244,6 +249,49 @@ const pointerShape = {
     }),
 };
 
+const dragShape = {
+    ...applicationIdShape,
+    ...describeParams(dragParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        dx: "Horizontal distance in pixels from the start point to where the pointer is released",
+        dy: "Vertical distance in pixels from the start point to where the pointer is released",
+        button: "Button to hold during the drag: 1 for the primary button (the default), 2 middle, 3 secondary",
+        startX: "Horizontal coordinate in the widget the drag begins at, in pixels from its left edge; defaults to 0",
+        startY: "Vertical coordinate in the widget the drag begins at, in pixels from its top edge; defaults to 0",
+        steps: "Number of evenly spaced moves to the release point, each a drag update; defaults to 2",
+        offsets:
+            "Offsets from the start point to move through, in order, before the release point, used instead of " +
+            "`steps`, such as the points of a curved stroke",
+    }),
+};
+
+const scrollShape = {
+    ...applicationIdShape,
+    ...describeParams(scrollParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        x: "Pixels to add to the horizontal adjustment; positive scrolls right",
+        y: "Pixels to add to the vertical adjustment; positive scrolls down",
+    }),
+};
+
+const zoomShape = {
+    ...applicationIdShape,
+    ...describeParams(zoomParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        scale: "Scale the zoom gestures report: above 1 spreads the fingers to zoom in, below 1 pinches to zoom out",
+    }),
+};
+
+const dragAndDropShape = {
+    ...applicationIdShape,
+    ...describeParams(dragAndDropParams.shape, {
+        sourceWidgetId: `Widget to drag from. ${WIDGET_ID_DESCRIPTION}`,
+        targetWidgetId: `Widget to drop onto. ${WIDGET_ID_DESCRIPTION}`,
+        x: "Horizontal coordinate in the target widget to drop at, in pixels from its left edge; defaults to its middle",
+        y: "Vertical coordinate in the target widget to drop at, in pixels from its top edge; defaults to its middle",
+    }),
+};
+
 const fireEventShape = {
     ...applicationIdShape,
     ...describeParams(fireEventParams.shape, {
@@ -259,6 +307,10 @@ const screenshotShape = {
         windowId:
             "Window ID to capture. If not specified, captures the active window, or the first shown window when " +
             "none is active; hidden windows are never picked.",
+        display:
+            "Capture the whole display as the compositor shows it instead of one window, with every window, " +
+            "popover, menu, tooltip and layer surface on it in place. Only a session started with `--headless` " +
+            "can be captured this way, and the app's machine needs `grim`.",
         path:
             "Absolute path to write the PNG to on the app's machine. If set, the screenshot is saved there " +
             "in addition to being returned.",
@@ -374,7 +426,8 @@ const screenshotTool = (appRouter: AppRouter): Tool =>
         title: "Take screenshot",
         kind: "readOnly",
         description:
-            "Capture a screenshot of a window. Returns base64-encoded PNG image data, and optionally writes " +
+            "Capture a screenshot of a window, or with `display` of the whole headless display. Returns " +
+            "base64-encoded PNG image data, and optionally writes " +
             "the PNG to `path` on the app's machine. You can't target widgets from a screenshot; use " +
             "`gtkx_get_widget_tree` to find widget IDs for interaction. A screenshot taken right after an " +
             "interaction can catch an animation midway; take another once it finishes.",
@@ -465,7 +518,7 @@ type ClickResult = { isHandled?: boolean };
 type PressKeysResult = {
     unhandledKeys?: string[];
     heldModifiers?: string[];
-    focusWidgetId?: string;
+    keyWidgetId?: string;
     focusableAncestorId?: string;
 };
 
@@ -474,14 +527,14 @@ const UNHANDLED_CLICK =
     "color chooser's swatch, needs a real pointer event, which this tool cannot send. If nothing changed, press " +
     "{Space} or {Enter} on the widget with gtkx_press_keys.";
 
-const focusRedirectText = ({ focusWidgetId, focusableAncestorId }: PressKeysResult): string | null => {
-    if (focusWidgetId === undefined) {
+const focusRedirectText = ({ keyWidgetId, focusableAncestorId }: PressKeysResult): string | null => {
+    if (keyWidgetId === undefined) {
         return null;
     }
 
     const redirect =
-        `The widget cannot take focus and the window's focus is on widget ID "${focusWidgetId}", so keys that ` +
-        "neither the widget nor its ancestors take, such as {Space} and {Enter}, went to that focused widget instead.";
+        `The widget cannot take focus, so the keys went to widget ID "${keyWidgetId}" instead, the window's focus ` +
+        "or an open popover that takes every key until it closes.";
 
     return focusableAncestorId === undefined
         ? `${redirect} No ancestor of the widget can take focus.`
@@ -623,6 +676,75 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 await appRouter.sendToApp(applicationId, "widget.pointer", params, appTimeout);
 
                 return textContent(`Applied ${params.input}`);
+            },
+        }),
+        defineTool({
+            name: "gtkx_drag",
+            title: "Drag on widget",
+            kind: "action",
+            description:
+                "Drag the pointer across a widget through userEvent.drag, to draw a stroke on a canvas, pan a view " +
+                "or move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved " +
+                "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
+                "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each move " +
+                "and `drag-end`. It fails when neither the widget nor an ancestor has a drag gesture, and on a " +
+                "slider such as a `GtkScale`, whose value `gtkx_press_keys` changes with arrow keys. To drag one " +
+                "widget onto another, use `gtkx_drag_and_drop`.",
+            inputSchema: dragShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.drag", params, appTimeout);
+
+                return textContent("Dragged");
+            },
+        }),
+        defineTool({
+            name: "gtkx_scroll",
+            title: "Scroll widget",
+            kind: "action",
+            description:
+                "Scroll through userEvent.scroll, which adds `x` and `y` pixels to the adjustments of the widget " +
+                "itself, or of its nearest scrollable ancestor, such as the scrolled window around a list. It fails " +
+                "when neither the widget nor an ancestor scrolls.",
+            inputSchema: scrollShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.scroll", params, appTimeout);
+
+                return textContent("Scrolled");
+            },
+        }),
+        defineTool({
+            name: "gtkx_zoom",
+            title: "Zoom widget",
+            kind: "action",
+            description:
+                "Pinch to zoom through userEvent.zoom: the zoom gestures of the widget, or of its nearest ancestor " +
+                "that has one, emit `begin`, then `update` and `scale-changed` with `scale`, then `end`. It fails " +
+                "when neither the widget nor an ancestor has a zoom gesture.",
+            inputSchema: zoomShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.zoom", params, appTimeout);
+
+                return textContent("Zoomed");
+            },
+        }),
+        defineTool({
+            name: "gtkx_drag_and_drop",
+            title: "Drag and drop",
+            kind: "action",
+            description:
+                "Drag one widget onto another through userEvent.dragAndDrop, as a user moves a file from a list " +
+                "onto a folder. The drag sources of the source widget, or of its nearest ancestor that has one, " +
+                "provide the content from their `prepare` handler, and it is dropped at `x` and `y` in the target " +
+                "widget, or its center. The drop targets there that accept the content's type and actions receive " +
+                "`enter`, `motion`, `drop` and `leave`, and the drag sources receive `drag-begin` and `drag-end`. A " +
+                "drop target's `accept` handler does not run, and `getCurrentDrop()` returns null in its handlers. " +
+                "It fails when neither the source nor an ancestor has a drag source, or neither the target nor an " +
+                "ancestor has a drop target.",
+            inputSchema: dragAndDropShape,
+            handler: async ({ applicationId, appTimeout, ...params }) => {
+                await appRouter.sendToApp(applicationId, "widget.dragAndDrop", params, appTimeout);
+
+                return textContent("Dragged and dropped");
             },
         }),
         defineTool({
