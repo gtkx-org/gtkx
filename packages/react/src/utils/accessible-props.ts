@@ -248,9 +248,9 @@ const applyChangedProp = (widget: Gtk.Accessible, name: keyof AccessibleProps, n
     }
 };
 
-const applyChangedProps = (widget: Gtk.Accessible, newProps: Props): void => {
+const applyChangedProps = (widget: Gtk.Accessible, newProps: Props, isChanged: (name: string) => boolean): void => {
     for (const name in newProps) {
-        if (!isAccessibleProp(name)) {
+        if (!isAccessibleProp(name) || !isChanged(name)) {
             continue;
         }
 
@@ -272,11 +272,20 @@ const resetRemovedProps = (widget: Gtk.Accessible, oldProps: Props, newProps: Pr
 };
 
 const applyAccessibleProps = (widget: Gtk.Accessible, oldProps: Props | null, newProps: Props): void => {
-    applyChangedProps(widget, newProps);
+    applyChangedProps(widget, newProps, () => true);
 
     if (oldProps) {
         resetRemovedProps(widget, oldProps, newProps);
     }
 };
 
-export { isAccessibleProp, hasAccessibleProps, applyAccessibleProps, type AccessibleProps };
+/**
+ * Writes the accessible props whose values differ between `oldProps` and `newProps`, and resets those `newProps`
+ * leaves out, for an update that wrote nothing through which GTK could have changed the others.
+ */
+const updateAccessibleProps = (widget: Gtk.Accessible, oldProps: Props, newProps: Props): void => {
+    applyChangedProps(widget, newProps, (name) => !Object.is(oldProps[name], newProps[name]));
+    resetRemovedProps(widget, oldProps, newProps);
+};
+
+export { isAccessibleProp, hasAccessibleProps, applyAccessibleProps, updateAccessibleProps, type AccessibleProps };

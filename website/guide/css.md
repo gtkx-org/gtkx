@@ -30,7 +30,7 @@ Keys starting with `--` set CSS custom properties, which the widget and its desc
     <figcaption>Captured from the sample above. Only <strong>Save</strong>, inside the box that overrides the accent variables, turns green.</figcaption>
 </figure>
 
-Use `style` for values specific to one widget, such as a color computed from props. GTKX batches these updates through a shared style provider, but frequent changes still make GTK recalculate styles. Prefer native animated properties or CSS transitions when they express the effect. See [Animations](/guide/animations) for animated styles.
+Use `style` for values specific to one widget, such as a color computed from props. GTKX batches these updates and reloads only the provider holding each changed rule, but frequent changes still make GTK recalculate styles. Prefer native animated properties or CSS transitions when they express the effect. See [Animations](/guide/animations) for animated styles.
 
 ## Create reusable classes
 

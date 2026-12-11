@@ -36,7 +36,7 @@ A custom component that forwards its `ref` to the native object receives the sam
 
 ## Animated styles
 
-The [`style` prop](/guide/css#style-one-widget) accepts springs too. GTKX writes animated declarations into its shared `Gtk.CssProvider` without re-rendering the component, and reloads the provider once for all the updates of one frame. A spring can drive the whole object or one declaration:
+The [`style` prop](/guide/css#style-one-widget) accepts springs too. GTKX writes animated declarations into its style providers without re-rendering the component, and reloads the providers holding them once for all the updates of one frame. A spring can drive the whole object or one declaration:
 
 <<< @/figures/guide/animations-deadline.tsx [src/deadline.tsx]
 

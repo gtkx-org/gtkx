@@ -1,10 +1,10 @@
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import { css, injectGlobal } from "@gtkx/css";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkFrame, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkFrame, GtkLabel } from "@gtkx/jsx/gtk";
 import { render, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type LabelStyle = ComponentProps<typeof GtkLabel>["style"];
 
@@ -161,6 +161,38 @@ describe("style prop", () => {
     });
 });
 
+describe("style prop reloads", () => {
+    it("parses the rules of a changed style without those of every other styled widget", async () => {
+        const first = createRef<Gtk.Label>();
+        const LAST_WIDTH = 377;
+        const CHANGED_WIDTH = 455;
+        const Labels = ({ firstWidth }: { firstWidth: number }): ReactNode => (
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel ref={first} style={{ minWidth: firstWidth }}>
+                    first
+                </GtkLabel>
+                {Array.from({ length: 300 }, (_, index) => (
+                    <GtkLabel key={index} style={{ minWidth: index === 299 ? LAST_WIDTH : index + 2 }}>
+                        {String(index)}
+                    </GtkLabel>
+                ))}
+            </GtkBox>
+        );
+
+        const { rerender } = await render(<Labels firstWidth={1} />);
+        const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+        onTestFinished(() => {
+            load.mockRestore();
+        });
+        await rerender(<Labels firstWidth={CHANGED_WIDTH} />);
+        const parsed = load.mock.calls.map(([css]) => css).join("\n");
+
+        expect(getMinWidth(first.current)).toBeGreaterThanOrEqual(CHANGED_WIDTH);
+        expect(parsed).toContain(String(CHANGED_WIDTH));
+        expect(parsed).not.toContain(String(LAST_WIDTH));
+    });
+});
+
 describe("style prop alongside cssClasses", () => {
     it("preserves authored classes while painting the widget", async () => {
         const { styled } = await renderPair({ color: RED_CSS }, ["heading"]);
@@ -191,6 +223,46 @@ describe("style prop alongside cssClasses", () => {
         await restyle(undefined, []);
         expect(styled).toHaveClass("toolkit-owned");
         expect(styled).not.toHaveClass("react-owned");
+    });
+
+    it("checks no class for a re-render that declares the same classes", async () => {
+        const { styled, restyle } = await renderPair(undefined, ["heading", "dim-label"]);
+        const check = vi.spyOn(Gtk.Widget.prototype, "hasCssClass");
+        onTestFinished(() => {
+            check.mockRestore();
+        });
+
+        await restyle(undefined, ["heading", "dim-label"]);
+
+        expect(check).not.toHaveBeenCalled();
+        expect(styled.getCssClasses()).toEqual(expect.arrayContaining(["heading", "dim-label"]));
+    });
+
+    it("puts back a declared class that app code removes", async () => {
+        const { styled } = await renderPair(undefined, ["heading"]);
+
+        styled.removeCssClass("heading");
+
+        expect(styled).toHaveClass("heading");
+    });
+
+    it("puts back a declared class that GTK removes when another prop changes", async () => {
+        const ref = createRef<Gtk.Button>();
+        const { rerender } = await render(<GtkButton ref={ref} hasFrame={false} cssClasses={["flat"]} />);
+
+        await rerender(<GtkButton ref={ref} hasFrame cssClasses={["flat"]} />);
+
+        expect(ref.current).toHaveClass("flat");
+    });
+
+    it("leaves a class alone once cssClasses stops declaring it", async () => {
+        const { styled, restyle } = await renderPair(undefined, ["heading"]);
+        await restyle(undefined, []);
+
+        styled.addCssClass("heading");
+        styled.removeCssClass("heading");
+
+        expect(styled).not.toHaveClass("heading");
     });
 
     it("ignores empty and duplicate class names", async () => {
