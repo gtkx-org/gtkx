@@ -183,25 +183,49 @@ const ARRAYS_COMMAND_BYTES = 16;
 const ELEMENTS_COMMAND_BYTES = 20;
 const MAX_INDEX_RANGES = 256;
 
-const gdkCurrentContext = t.bind(GTK, "gdk_gl_context_get_current", [], t.object("borrowed"));
-const gdkContextDisplay = t.bind(GTK, "gdk_gl_context_get_display", [t.object("borrowed")], t.object("borrowed"));
-const getQdata = t.bind(GOBJECT, "g_object_get_qdata", [t.object("borrowed"), t.uint32], t.biguint64);
-const setQdataFull = t.bind(
-    GOBJECT,
-    "g_object_set_qdata_full",
-    [t.object("borrowed"), t.uint32, t.biguint64, t.callback([t.biguint64], t.void, { scope: "async" })],
-    t.void,
-);
-const quarkFromString = t.bind(GLIB, "g_quark_from_string", [t.string("borrowed")], t.uint32);
-const glGetIntegerv = t.bind(LIB, "glGetIntegerv", [t.uint32, t.buffer], t.void);
-const glGetString = t.bind(LIB, "glGetString", [t.uint32], t.string("borrowed"));
-const glIsEnabled = t.bind(LIB, "glIsEnabled", [t.uint32], t.uint8);
-const glGetBufferParameteriv = t.bind(LIB, "glGetBufferParameteriv", [t.uint32, t.uint32, t.buffer], t.void);
-const glGetNamedBufferParameteriv = t.bind(LIB, "glGetNamedBufferParameteriv", [t.uint32, t.uint32, t.buffer], t.void);
-const glGetBufferSubData = t.bind(LIB, "glGetBufferSubData", [t.uint32, t.int64, t.int64, t.buffer], t.void);
-const glBufferSubData = t.bind(LIB, "glBufferSubData", [t.uint32, t.int64, t.int64, t.buffer], t.void);
-const glNamedBufferSubData = t.bind(LIB, "glNamedBufferSubData", [t.uint32, t.int64, t.int64, t.buffer], t.void);
-const glMemoryBarrier = t.bind(LIB, "glMemoryBarrier", [t.uint32], t.void);
+type NativeCall = ReturnType<typeof t.bind>;
+
+type ObjectCalls = {
+    currentContext: NativeCall;
+    contextDisplay: NativeCall;
+    getQdata: NativeCall;
+    setQdataFull: NativeCall;
+    quark: number;
+};
+
+const glGetIntegerv = /* @__PURE__ */ t.fn(LIB, "glGetIntegerv", () => ({
+    args: [{ type: t.uint32 }, { type: t.buffer }],
+    returns: t.void,
+}));
+const glGetString = /* @__PURE__ */ t.fn(LIB, "glGetString", () => ({
+    args: [{ type: t.uint32 }],
+    returns: t.string("borrowed"),
+}));
+const glIsEnabled = /* @__PURE__ */ t.fn(LIB, "glIsEnabled", () => ({ args: [{ type: t.uint32 }], returns: t.uint8 }));
+const glGetBufferParameteriv = /* @__PURE__ */ t.fn(LIB, "glGetBufferParameteriv", () => ({
+    args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
+    returns: t.void,
+}));
+const glGetNamedBufferParameteriv = /* @__PURE__ */ t.fn(LIB, "glGetNamedBufferParameteriv", () => ({
+    args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
+    returns: t.void,
+}));
+const glGetBufferSubData = /* @__PURE__ */ t.fn(LIB, "glGetBufferSubData", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
+    returns: t.void,
+}));
+const glBufferSubData = /* @__PURE__ */ t.fn(LIB, "glBufferSubData", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
+    returns: t.void,
+}));
+const glNamedBufferSubData = /* @__PURE__ */ t.fn(LIB, "glNamedBufferSubData", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
+    returns: t.void,
+}));
+const glMemoryBarrier = /* @__PURE__ */ t.fn(LIB, "glMemoryBarrier", () => ({
+    args: [{ type: t.uint32 }],
+    returns: t.void,
+}));
 
 const TARGET_BINDINGS: Map<number, number> = new Map([
     [ARRAY_BUFFER, ARRAY_BUFFER_BINDING],
@@ -270,7 +294,7 @@ const FLOAT_COMPONENT_BYTES: Map<number, number> = new Map([...INTEGER_COMPONENT
 const PACKED_TYPES: Set<number> = new Set([INT_2_10_10_10_REV, UNSIGNED_INT_2_10_10_10_REV]);
 
 const cell = new Int32Array(1);
-const quark = quarkFromString("gtkx-gl-state") as number;
+let objectCalls: ObjectCalls | undefined;
 const contexts: Map<bigint, ContextState> = new Map();
 const groups: Map<bigint, ShareGroup> = new Map();
 let lastId = 0n;
@@ -316,7 +340,22 @@ const readBinding = (pname: number): number => {
 
 const versionString = (): string => glGetString(VERSION) as string;
 
+const objects = (): ObjectCalls =>
+    (objectCalls ??= {
+        currentContext: t.bind(GTK, "gdk_gl_context_get_current", [], t.object("borrowed")),
+        contextDisplay: t.bind(GTK, "gdk_gl_context_get_display", [t.object("borrowed")], t.object("borrowed")),
+        getQdata: t.bind(GOBJECT, "g_object_get_qdata", [t.object("borrowed"), t.uint32], t.biguint64),
+        setQdataFull: t.bind(
+            GOBJECT,
+            "g_object_set_qdata_full",
+            [t.object("borrowed"), t.uint32, t.biguint64, t.callback([t.biguint64], t.void, { scope: "async" })],
+            t.void,
+        ),
+        quark: t.bind(GLIB, "g_quark_from_string", [t.string("borrowed")], t.uint32)("gtkx-gl-state") as number,
+    });
+
 const objectId = (object: unknown, records: Map<bigint, unknown>): bigint => {
+    const { getQdata, setQdataFull, quark } = objects();
     const known = getQdata(object, quark) as bigint;
 
     if (known !== 0n) {
@@ -360,7 +399,7 @@ const newVertexArray = (name: number, exists: boolean, attributes: number, bindi
 });
 
 const shareGroup = (context: unknown): ShareGroup => {
-    const id = objectId(gdkContextDisplay(context), groups);
+    const id = objectId(objects().contextDisplay(context), groups);
     const known = groups.get(id);
 
     if (known !== undefined) {
@@ -411,7 +450,7 @@ const createState = (context: unknown, id: bigint): ContextState => {
 };
 
 const currentState = (): ContextState => {
-    const context = gdkCurrentContext();
+    const context = objects().currentContext();
 
     if (context === null) {
         return refuse("Draws and vertex or buffer state changes need a current GdkGLContext");
