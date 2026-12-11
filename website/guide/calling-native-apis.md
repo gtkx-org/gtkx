@@ -193,7 +193,24 @@ Returned byte arrays are copies typed `Uint8Array<ArrayBuffer>`, which web APIs 
 
 A struct that holds a pointer, such as `GLib.Queue`, `Json.ObjectIter` or `Gtk.RecentData`, cannot be created with `new`, because a zero-filled pointer is `NULL`. Get one from a function of its library that returns it, or use the JavaScript equivalent: an array instead of a `GLib.Queue`, and `Json.Object.getMembers()` instead of a `Json.ObjectIter`.
 
-A function that fills such a struct in memory the caller provides, such as `GObject.signalQuery`, allocates the struct itself and returns it with its other results.
+A function that fills such a struct in memory the caller provides, such as `GObject.signalQuery` or `GstRtp.RTPBuffer.map`, allocates the struct itself and returns it with its other results:
+
+```ts
+import * as Gst from "@gtkx/gi/gst";
+import * as GstRtp from "@gtkx/gi/gstrtp";
+
+const readSequence = (buffer: Gst.Buffer): number | null => {
+    const [mapped, rtp] = GstRtp.RTPBuffer.map(buffer, Gst.MapFlags.READ);
+    if (!mapped) {
+        return null;
+    }
+    const sequence = rtp.getSeq();
+    rtp.unmap();
+    return sequence;
+};
+```
+
+A struct that maps memory ends when you unmap it, and when its mapping fails: every later use of it throws, as does every later use of a struct that points into it, such as a `GstRtp.RTCPPacket` from `GstRtp.RTCPBuffer.getFirstPacket`.
 
 ## Records passed to callbacks
 

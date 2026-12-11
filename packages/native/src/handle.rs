@@ -264,6 +264,7 @@ enum HandleKind {
 struct HandleInner {
     kind: HandleKind,
     kept_alive: RefCell<Vec<Handle>>,
+    dependents: RefCell<Vec<std::rc::Weak<HandleInner>>>,
     fields: FieldStore,
     pointer_storage: RefCell<Option<(Handle, bool)>>,
     invalidated: Cell<bool>,
@@ -312,6 +313,7 @@ impl From<HandleKind> for Handle {
             inner: Rc::new(HandleInner {
                 kind,
                 kept_alive: RefCell::new(Vec::new()),
+                dependents: RefCell::new(Vec::new()),
                 fields: FieldStore::default(),
                 pointer_storage: RefCell::new(None),
                 invalidated: Cell::new(false),
@@ -539,6 +541,10 @@ impl Handle {
         matches!(&self.inner.kind, HandleKind::Struct { .. })
     }
 
+    pub(crate) fn is_borrowed(&self) -> bool {
+        matches!(&self.inner.kind, HandleKind::Borrowed(_))
+    }
+
     pub(crate) fn set_pointer_storage(&self, storage: Handle, is_callback: bool) {
         self.inner
             .pointer_storage
@@ -732,6 +738,59 @@ impl Handle {
         self.inner.kept_alive.borrow_mut().push(kept);
     }
 
+    /// Keeps `owner` alive as [`Handle::keep_alive`] does, for a record that may point into the
+    /// record `owner` lies in, such as one a call filled in storage the caller provided or returned
+    /// without a copy: when that record is released, this handle ends with it.
+    pub fn keep_alive_within(&self, owner: &Self) {
+        self.keep_alive(owner);
+        owner.memory_owner().track_dependent(self);
+    }
+
+    /// The handle whose memory this one lies in: the record a field or pointer handle reaches into,
+    /// or the handle itself.
+    fn memory_owner(&self) -> &Self {
+        match &self.inner.kind {
+            HandleKind::Field { owner, .. } | HandleKind::Pointer { owner, .. } => {
+                owner.memory_owner()
+            }
+            _ => self,
+        }
+    }
+
+    /// Records `dependent` as memory that may point into this record, so that releasing the record
+    /// ends it too. An object is left out: it is never released early. Entries whose memory is gone
+    /// are dropped whenever the list would grow.
+    fn track_dependent(&self, dependent: &Self) {
+        if matches!(self.inner.kind, HandleKind::Object { .. }) {
+            return;
+        }
+
+        let mut dependents = self.inner.dependents.borrow_mut();
+        if dependents.len() == dependents.capacity() {
+            dependents.retain(|entry| entry.strong_count() > 0);
+        }
+        dependents.push(Rc::downgrade(&dependent.inner));
+    }
+
+    /// Releases every record that may point into this one, and every record that may point into
+    /// those, for the same `reason`, so that none of them reaches memory this one no longer holds.
+    fn release_dependents(&self, reason: Release) {
+        let mut pending = vec![Rc::clone(&self.inner)];
+        while let Some(inner) = pending.pop() {
+            for dependent in inner
+                .dependents
+                .take()
+                .iter()
+                .filter_map(std::rc::Weak::upgrade)
+            {
+                if dependent.released.get().is_none() {
+                    dependent.released.set(Some(reason));
+                    pending.push(dependent);
+                }
+            }
+        }
+    }
+
     /// The store that adopts allocations written into this handle's fields, paired with the byte
     /// offset this handle sits at inside it.
     #[must_use]
@@ -804,11 +863,13 @@ impl Handle {
     }
 
     /// Ends the handle now instead of when JavaScript collects it. An owned boxed value is freed
-    /// through its free function and a borrowed value's borrow ends; either way every later use
-    /// through the handle, or through a field aliasing it, is rejected. Ending a handle that has
-    /// already ended is harmless. A value an operation still in progress is using is refused, as
-    /// is any other kind of handle, whose lifetime stays with the garbage collector. `reason`
-    /// says why, and every later use reports it.
+    /// through its free function, while a plain struct stays allocated until it is collected and a
+    /// borrowed value's borrow ends; either way every later use through the handle, or through a
+    /// field aliasing it, is rejected, and so is every later use of a record that may point into
+    /// it: one a call filled from it or returned from it without a copy. Ending a handle that has
+    /// already ended is harmless. A value an operation still in progress is using is refused, as is
+    /// any other kind of handle, whose lifetime stays with the garbage collector. `reason` says
+    /// why, and every later use of the handle or of those records reports it.
     pub fn release(&self, reason: Release) -> anyhow::Result<()> {
         if self.is_invalidated() {
             return Ok(());
@@ -824,11 +885,15 @@ impl Handle {
                 self.inner.released.set(Some(reason));
                 boxed.free();
             }
-            HandleKind::Borrowed(_) => self.inner.released.set(Some(reason)),
+            HandleKind::Struct { .. } | HandleKind::Borrowed(_) => {
+                self.inner.released.set(Some(reason));
+            }
             _ => anyhow::bail!(
-                "Only a boxed or borrowed value can be released early; this handle is released when it is collected"
+                "Only a boxed value, a plain struct or a borrowed value can be released early; this handle is released when it is collected"
             ),
         }
+
+        self.release_dependents(reason);
 
         self.inner.external_memory.release();
 

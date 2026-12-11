@@ -2,9 +2,10 @@ import type { GirParameter } from "./parameter.js";
 
 /**
  * Directions that replace the ones GIR declares, keyed by `<C identifier>:<parameter>` or, for a virtual method,
- * `<class struct C type>.<virtual method>:<parameter>`.
+ * `<class struct C type>.<virtual method>:<parameter>`. `out caller-allocates` marks a record the callee fills in
+ * storage the caller provides, as the GIR annotation of the same name does.
  */
-const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"]> = new Map([
+const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"] | "out caller-allocates"> = new Map([
     /* The caller initializes this GValue to select the requested type, but Gdk metadata describes it as a
      * fresh output.
      */
@@ -14,6 +15,10 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"]> = ne
      */
     ["gst_sdp_media_add_media_from_structure:media", "inout"],
     ["gst_sdp_media_set_media_from_caps:media", "inout"],
+    /* GIR leaves these records without a direction. The callee fills the record the caller provides. */
+    ["gst_rtcp_buffer_add_packet:packet", "out caller-allocates"],
+    ["gst_rtcp_buffer_get_first_packet:packet", "out caller-allocates"],
+    ["gst_rtcp_buffer_map:rtcp", "out caller-allocates"],
     /* GIR leaves these pointers to one value without a direction. The callee only writes through them. */
     ["cd_spectrum_get_wavelength_cal:c1", "out"],
     ["cd_spectrum_get_wavelength_cal:c2", "out"],

@@ -16,6 +16,7 @@ import {
     parseCallable,
 } from "./parameter.js";
 import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
+import { RELEASED_ON_FAILURE_PARAMETERS, RELEASED_PARAMETERS } from "./released-parameters.js";
 import { PARAMETER_STRING_LENGTH_OVERRIDES } from "./string-length-overrides.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
 import { typeRefFromNode } from "./type-ref.js";
@@ -52,7 +53,9 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
         const key = `${owner}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
         parameter.cType = PARAMETER_C_TYPE_OVERRIDES.get(key) ?? parameter.cType;
-        parameter.direction = PARAMETER_DIRECTION_OVERRIDES.get(key) ?? parameter.direction;
+        const direction = PARAMETER_DIRECTION_OVERRIDES.get(key);
+        parameter.direction = direction === "out caller-allocates" ? "out" : (direction ?? parameter.direction);
+        parameter.callerAllocates ||= direction === "out caller-allocates";
         parameter.nullable = PARAMETER_NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
     }
 };
@@ -150,6 +153,16 @@ const applyOpaqueHandleOverrides = (fn: GirFunction, context: ParseContext): voi
     }
 };
 
+const applyReleasedParameters = (fn: GirFunction): void => {
+    for (const parameter of [fn.instance, ...fn.parameters]) {
+        if (parameter !== undefined) {
+            const key = `${fn.cIdentifier ?? ""}:${parameter.name}`;
+            parameter.isReleased = RELEASED_PARAMETERS.has(key);
+            parameter.isReleasedOnFailure = RELEASED_ON_FAILURE_PARAMETERS.has(key);
+        }
+    }
+};
+
 const applyClosureSignatures = (fn: GirFunction, context: ParseContext): void => {
     for (const parameter of fn.parameters) {
         const signature = PARAMETER_CLOSURE_SIGNATURES.get(`${fn.cIdentifier ?? ""}:${parameter.name}`);
@@ -204,6 +217,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     normalizeCallerArrayLengths(fn, node);
     applyOpaqueHandleOverrides(fn, context);
     applyClosureSignatures(fn, context);
+    applyReleasedParameters(fn);
     applyCallableOverrides(cIdentifier ?? "", fn, node, context);
 
     return applyReturnTransfer(fn);
