@@ -67,6 +67,49 @@ type DragOptions = {
     offsets?: DragOffset[];
 };
 
+/**
+ * A point of a stylus stroke and the axes the tool reports there, named after `Gdk.AxisUse`. GDK reports pressure,
+ * distance, rotation and the slider from 0 to 1, and tilt from -1 to 1.
+ */
+type StylusSample = {
+    /** Horizontal coordinate in the widget, in pixels. */
+    x: number;
+    /** Vertical coordinate in the widget, in pixels. */
+    y: number;
+    /** The pressure of the tip, read as `Gdk.AxisUse.PRESSURE`. */
+    pressure?: number;
+    /** The tilt along the horizontal axis, read as `Gdk.AxisUse.XTILT`. */
+    xtilt?: number;
+    /** The tilt along the vertical axis, read as `Gdk.AxisUse.YTILT`. */
+    ytilt?: number;
+    /** The distance from the tablet, read as `Gdk.AxisUse.DISTANCE`. */
+    distance?: number;
+    /** The rotation of the tool, read as `Gdk.AxisUse.ROTATION`. */
+    rotation?: number;
+    /** The position of the tool's slider, read as `Gdk.AxisUse.SLIDER`. */
+    slider?: number;
+    /** The position of the tool's wheel, read as `Gdk.AxisUse.WHEEL`. */
+    wheel?: number;
+};
+
+/** Options for a stylus stroke: the tool that draws it. */
+type StylusOptions = {
+    /** The kind of tool, such as `Gdk.DeviceToolType.ERASER`; defaults to a pen. */
+    toolType?: Gdk.DeviceToolType;
+};
+
+type StylusAxis = Exclude<keyof StylusSample, "x" | "y">;
+
+const STYLUS_AXES: [StylusAxis, Gdk.AxisUse, Gdk.AxisFlags][] = [
+    ["pressure", Gdk.AxisUse.PRESSURE, Gdk.AxisFlags.PRESSURE],
+    ["xtilt", Gdk.AxisUse.XTILT, Gdk.AxisFlags.XTILT],
+    ["ytilt", Gdk.AxisUse.YTILT, Gdk.AxisFlags.YTILT],
+    ["distance", Gdk.AxisUse.DISTANCE, Gdk.AxisFlags.DISTANCE],
+    ["rotation", Gdk.AxisUse.ROTATION, Gdk.AxisFlags.ROTATION],
+    ["slider", Gdk.AxisUse.SLIDER, Gdk.AxisFlags.SLIDER],
+    ["wheel", Gdk.AxisUse.WHEEL, Gdk.AxisFlags.WHEEL],
+];
+
 /** A two-finger gesture, which a single pointer never begins. */
 type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
 
@@ -233,6 +276,52 @@ const drag = async (widget: Gtk.Widget, dx: number, dy: number, options: DragOpt
         sequence,
         resolveDragUpdates(dx, dy, options).map((offset) => () => {
             movePointer(sequence, offset);
+        }),
+    );
+};
+
+/** The tool drawing a stroke, which has the axes some sample of the stroke gives. */
+const strokeToolOf = (samples: StylusSample[], options: StylusOptions): Gdk.DeviceTool => {
+    let axes = 0;
+
+    for (const [name, , flag] of STYLUS_AXES) {
+        if (samples.some((sample) => sample[name] !== undefined)) {
+            axes |= flag;
+        }
+    }
+
+    return new Gdk.DeviceTool({ toolType: options.toolType ?? Gdk.DeviceToolType.PEN, axes });
+};
+
+/** Moves the tool's axes to a sample, as a tablet does: an axis the sample omits keeps its value. */
+const reportAxes = (sequence: PointerSequence, sample: StylusSample): void => {
+    for (const [name, axis] of STYLUS_AXES) {
+        const value = sample[name];
+
+        if (value !== undefined) {
+            sequence.axes.set(axis, value);
+        }
+    }
+};
+
+/** Draws a stroke on a widget with a stylus. */
+const stylus = async (widget: Gtk.Widget, samples: StylusSample[], options: StylusOptions = {}): Promise<void> => {
+    const [first, ...rest] = samples;
+
+    if (first === undefined) {
+        throw usageError(new TypeError("A stylus stroke needs at least one sample"));
+    }
+
+    const sequence = createPointerSequence(widget, { point: first, tool: strokeToolOf(samples, options) });
+    reportAxes(sequence, first);
+
+    await runPointerSequence(
+        widget,
+        Gtk.GestureStylus,
+        sequence,
+        rest.map((sample) => () => {
+            reportAxes(sequence, sample);
+            movePointer(sequence, { x: sample.x - first.x, y: sample.y - first.y });
         }),
     );
 };
@@ -437,8 +526,11 @@ export {
     drag,
     drop,
     dragAndDrop,
+    stylus,
     type DropContent,
     type DropOptions,
     type DragOffset,
     type DragOptions,
+    type StylusOptions,
+    type StylusSample,
 };

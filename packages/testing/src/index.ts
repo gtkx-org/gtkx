@@ -92,6 +92,8 @@ export type {
     PointerInput,
     PointerOptions,
     ScrollDelta,
+    StylusOptions,
+    StylusSample,
     TabOptions,
     TypeOptions,
     UserEvent,
