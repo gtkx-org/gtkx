@@ -5,6 +5,7 @@ import { registerClass } from "@gtkx/runtime";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
 import { boundedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
+import { keepingListFocus } from "./internal/list-focus.js";
 
 /** Returns the key of an item from the item, its index and the whole array, as `Array.prototype.map` passes them. */
 type KeyGetter<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
@@ -193,15 +194,17 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyGe
 
     const splices = keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves);
 
-    for (const splice of boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT)) {
-        model.splicing = {
-            previous,
-            next,
-            end: splice.start + splice.added,
-            previousEnd: splice.previousStart + splice.removed,
-        };
-        model.itemsChanged(splice.start, splice.removed, splice.added);
-    }
+    keepingListFocus(() => {
+        for (const splice of boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT)) {
+            model.splicing = {
+                previous,
+                next,
+                end: splice.start + splice.added,
+                previousEnd: splice.previousStart + splice.removed,
+            };
+            model.itemsChanged(splice.start, splice.removed, splice.added);
+        }
+    });
 
     model.splicing = null;
     model.current = next;
@@ -244,8 +247,10 @@ function subscribeItemValues(listener: ValuesListener): () => void {
  *
  * The model is created once per component and never changes. It holds the first array before the first commit, and
  * takes a later array in a layout effect of the commit that rendered it. An item keeps its object while its key stays
- * in the array, so GTK keeps its row, selection and focus. An item that is no longer `Object.is`-equal to the previous
- * one under its key becomes the object's new `value`, and only the cells bound to that object render again.
+ * in the array, so GTK keeps its row, selection and focus. When a change removes the row that holds the focus, the
+ * focus moves to the row that takes its place, and the view keeps its scroll position. An item that is no longer
+ * `Object.is`-equal to the previous one under its key becomes the object's new `value`, and only the cells bound to
+ * that object render again.
  *
  * A change emits `items-changed` for each stretch of rows that changed, and nothing for the rows between them that kept
  * their place. A stretch spans every row a moved key crosses, so that GTK finds the moved row among the rows the same

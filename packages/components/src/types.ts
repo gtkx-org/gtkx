@@ -26,8 +26,9 @@ type ListItem<T = unknown, I extends string = string> = {
      * when it moves in a flat list, grid, table or section. A tree row that moves among its siblings remounts and
      * loses its keyboard focus instead, because GTK rebuilds its tree node; the view selects and expands it again by
      * its id. A reorder whose moves span more than 4,096 rows is applied in blocks of that many rows, and a row that
-     * moves out of its block remounts and loses its keyboard focus. An id repeated among siblings pairs rows by their
-     * order.
+     * moves out of its block remounts and loses its keyboard focus. When the row that holds the focus leaves, as when
+     * its id changes, the focus moves to the row that takes its place, and the view keeps its scroll position. An id
+     * repeated among siblings pairs rows by their order.
      */
     id: I;
     /** Payload handed to the cell renderer as `ListItemRenderArgs.item`. */
@@ -310,7 +311,8 @@ type ExpansionProps<I extends string = string> = {
     /**
      * Ids of the items to keep expanded, and `onExpandedChange` is how a user's expansion is adopted into it. Omitting
      * it keeps every row collapsed, unless `defaultExpandedIds` is given or `future.v3ControlledRestore` is set: then
-     * the expansion is left to the user.
+     * the expansion is left to the user. When a collapse hides the row that holds the focus, the focus moves to the row
+     * that follows the collapsed rows, or to the last row when none follows.
      */
     expandedIds?: I[] | null | undefined;
     /**

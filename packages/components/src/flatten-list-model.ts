@@ -5,6 +5,7 @@ import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useState } from "react";
 import type { FlattenListModelOptions, ItemKey } from "./types.js";
 import { boundedSplices, type KeyedSplice, keyedSplices } from "./internal/keyed-splice.js";
+import { keepingListFocus } from "./internal/list-focus.js";
 import {
     applyItems,
     assignValue,
@@ -85,13 +86,15 @@ function applySections<S, T>(
     const addedRows = (splice: KeyedSplice) =>
         addedSections(splice).reduce((rows, { model }) => rows + model.current.keys.length, 0);
 
-    for (const splice of boundedSplices(splices, addedRows, 1)) {
-        state.store.splice(
-            splice.start,
-            splice.removed,
-            addedSections(splice).map(({ model }) => model),
-        );
-    }
+    keepingListFocus(() => {
+        for (const splice of boundedSplices(splices, addedRows, 1)) {
+            state.store.splice(
+                splice.start,
+                splice.removed,
+                addedSections(splice).map(({ model }) => model),
+            );
+        }
+    });
 
     state.sections = sections;
     state.keys = keys;
