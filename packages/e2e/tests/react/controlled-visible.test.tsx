@@ -1226,7 +1226,7 @@ describe("an opening that an Activity hides before it happens", () => {
 });
 
 describe("an opening of an element an Activity mounts hidden", () => {
-    const childOf = <T extends Gtk.Widget>(parent: Gtk.Widget, type: abstract new (...args: never[]) => T): T => {
+    const getChild = <T extends Gtk.Widget>(parent: Gtk.Widget, type: abstract new (...args: never[]) => T): T => {
         for (let child = parent.getFirstChild(); child !== null; child = child.getNextSibling()) {
             if (child instanceof type) {
                 return child;
@@ -1251,7 +1251,7 @@ describe("an opening of an element an Activity mounts hidden", () => {
         );
         const { rerender } = await render(tree("hidden"), { container: rootElement });
         await settle();
-        const popover = childOf(mounted(entryRef), Gtk.Popover);
+        const popover = getChild(mounted(entryRef), Gtk.Popover);
         expect(popover.getVisible()).toBe(false);
         await rerender(tree("visible"));
 
@@ -1281,8 +1281,8 @@ describe("an opening of an element an Activity mounts hidden", () => {
         );
         const { rerender } = await render(tree("hidden"), { container: rootElement });
         await settle();
-        const holder = childOf(mounted(boxRef), Gtk.Widget);
-        const button = holder instanceof Gtk.MenuButton ? holder : childOf(holder, Gtk.MenuButton);
+        const holder = getChild(mounted(boxRef), Gtk.Widget);
+        const button = holder instanceof Gtk.MenuButton ? holder : getChild(holder, Gtk.MenuButton);
         expect(button.getActive()).toBe(false);
         await rerender(tree("visible"));
 

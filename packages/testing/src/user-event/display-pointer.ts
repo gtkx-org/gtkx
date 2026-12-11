@@ -61,7 +61,7 @@ const connectPointer = async (): Promise<DisplayPointer> => {
 /** The pointer this process moves on the headless display, added the first time a helper needs it. */
 const openDisplayPointer: () => Promise<DisplayPointer> = once(connectPointer);
 
-const pointerDeviceOf = (display: Gdk.Display): Gdk.Device => {
+const getPointerDevice = (display: Gdk.Display): Gdk.Device => {
     const device = display.getDefaultSeat()?.getPointer() ?? null;
 
     if (device === null) {
@@ -72,7 +72,7 @@ const pointerDeviceOf = (display: Gdk.Display): Gdk.Device => {
 };
 
 /** The area of the display that absolute pointer positions span: the bounds of its monitors. */
-const layoutOf = (display: Gdk.Display): Gdk.Rectangle => {
+const getLayout = (display: Gdk.Display): Gdk.Rectangle => {
     const monitors = display.getMonitors();
     let layout = new Gdk.Rectangle();
 
@@ -102,7 +102,7 @@ const timestamp = (): number => Math.trunc(now());
 
 /** Moves the pointer to a point of the display, which GTK receives in Wayland's precision of 1/256 pixel. */
 const moveTo = async (pointer: DisplayPointer, display: Gdk.Display, at: Point): Promise<void> => {
-    const layout = layoutOf(display);
+    const layout = getLayout(display);
     const x = at.x - layout.x;
     const y = at.y - layout.y;
 
@@ -129,7 +129,7 @@ const setButton = async (pointer: DisplayPointer, display: Gdk.Display, isPresse
     await settle(pointer, display);
 };
 
-const nativeWidgetOf = (surface: Gdk.Surface): (Gtk.Native & Gtk.Widget) | null => {
+const nativeWidgetFor = (surface: Gdk.Surface): (Gtk.Native & Gtk.Widget) | null => {
     const native = Gtk.Native.getForSurface(surface);
 
     return native instanceof Gtk.Widget ? native : null;
@@ -148,8 +148,8 @@ const estimateOrigin = (surface: Gdk.Surface): Point => {
         return { x: origin.x + surface.getPositionX(), y: origin.y + surface.getPositionY() };
     }
 
-    const monitor = surface.getDisplay().getMonitorAtSurface(surface)?.getGeometry() ?? layoutOf(surface.getDisplay());
-    const native = nativeWidgetOf(surface);
+    const monitor = surface.getDisplay().getMonitorAtSurface(surface)?.getGeometry() ?? getLayout(surface.getDisplay());
+    const native = nativeWidgetFor(surface);
     const [shadowX, shadowY] = native?.getSurfaceTransform() ?? [0, 0];
     const width = native?.getWidth() ?? surface.getWidth();
     const height = native?.getHeight() ?? surface.getHeight();
@@ -165,7 +165,7 @@ type SurfacePoint = { surface: Gdk.Surface; point: Point };
 const toSubpixel = (value: number): number => Math.round(value * SUBPIXELS) / SUBPIXELS;
 
 /** The surface a widget draws on, and a point of the widget in that surface's coordinates. */
-const surfacePointOf = (widget: Gtk.Widget, point: Point): SurfacePoint => {
+const toSurfacePoint = (widget: Gtk.Widget, point: Point): SurfacePoint => {
     const native = widget.getNative();
     const surface = native?.getSurface() ?? null;
 
@@ -199,7 +199,7 @@ const isOnPoint = (reported: number, expected: number): boolean => Math.abs(repo
 
 /** Where a point of a widget probably is on the display, before the pointer has gone there. */
 const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
-    const target = surfacePointOf(widget, point);
+    const target = toSurfacePoint(widget, point);
     const origin = estimateOrigin(target.surface);
 
     return { x: origin.x + target.point.x, y: origin.y + target.point.y };
@@ -216,8 +216,8 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
 const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point): Promise<Point> => {
     requirePointerTarget(widget, point);
     const display = widget.getDisplay();
-    const device = pointerDeviceOf(display);
-    const target = surfacePointOf(widget, point);
+    const device = getPointerDevice(display);
+    const target = toSurfacePoint(widget, point);
     const aim = { x: toSubpixel(target.point.x), y: toSubpixel(target.point.y) };
     let at = estimateDisplayPoint(widget, point);
     const deadline = now() + getConfig().actionabilityTimeout;
@@ -241,8 +241,8 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
 };
 
 /** The corners of the display, where the pointer leaves the app when no window covers one. */
-const cornersOf = (display: Gdk.Display): Point[] => {
-    const { x, y, width, height } = layoutOf(display);
+const getCorners = (display: Gdk.Display): Point[] => {
+    const { x, y, width, height } = getLayout(display);
 
     return [
         { x, y },
@@ -257,9 +257,9 @@ const cornersOf = (display: Gdk.Display): Point[] => {
  * button there if it is still pressed, which ends a drag without a drop.
  */
 const leaveWindows = async (pointer: DisplayPointer, display: Gdk.Display): Promise<void> => {
-    const device = pointerDeviceOf(display);
+    const device = getPointerDevice(display);
 
-    for (const corner of cornersOf(display)) {
+    for (const corner of getCorners(display)) {
         await moveTo(pointer, display, corner);
 
         if (device.getSurfaceAtPosition()[0] === null) {
@@ -277,7 +277,7 @@ export {
     leaveWindows,
     moveTo,
     openDisplayPointer,
-    pointerDeviceOf,
+    getPointerDevice,
     reach,
     setButton,
     type DisplayPointer,

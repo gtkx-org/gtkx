@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import type { ApplicationState, DevRunnerDeps } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
-import { digestOf, openWorkerSources, type WorkerSource } from "../internal/worker-sources.js";
+import { digestFor, openWorkerSources, type WorkerSource } from "../internal/worker-sources.js";
 import type { ProjectStaging } from "../internal/project-staging.js";
 import { reportMcpApplicationError, startMcpClient, stopMcpClient } from "../mcp/index.js";
 import {
@@ -135,7 +135,7 @@ const parseWorkerSource = (message: unknown): WorkerSource => {
 
 const currentDigest = (path: string): string | null => {
     try {
-        return digestOf(readFileSync(path));
+        return digestFor(readFileSync(path));
     } catch (cause) {
         if (errorCode(cause) === "ENOENT") {
             return null;

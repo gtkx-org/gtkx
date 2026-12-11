@@ -31,7 +31,7 @@ import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.
 import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
 import { resultClassParameter } from "../../gir/result-class-parameters.js";
 import type { TypeId } from "../../gir/type-id.js";
-import { callbackTypeOf, keptReadyCallback } from "./async.js";
+import { getCallbackType, keptReadyCallback } from "./async.js";
 import { areClosuresInvoked } from "./closure-invocation.js";
 import { gtypeParamTsType } from "./gtype-binding.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
@@ -714,7 +714,7 @@ const isCancellable = (context: ModuleContext, parameter: GirParameter): boolean
     parameter.type !== undefined && context.library.nameFor(parameter.type)?.typeName === "Cancellable";
 
 const isCallbackParameter = (context: ModuleContext, parameter: GirParameter): boolean => {
-    const ref = callbackTypeOf(parameter);
+    const ref = getCallbackType(parameter);
 
     if (ref === undefined) {
         return false;
@@ -727,7 +727,7 @@ const isSideCallbackParameter = (context: ModuleContext, parameter: GirParameter
     isCallbackParameter(context, parameter) && !isAsyncReadyCallback(context, parameter);
 
 const isAsyncReadyCallback = (context: ModuleContext, parameter: GirParameter): boolean => {
-    const ref = callbackTypeOf(parameter);
+    const ref = getCallbackType(parameter);
     const name = ref === undefined ? undefined : context.library.nameFor(ref);
 
     return (

@@ -114,6 +114,8 @@ Use real implementations. Use mocks only for slow operations or isolation that r
 
 Use clear names, direct control flow, and small responsibilities. Comments must not compensate for unclear code.
 
+Name a function for what it does with its argument: `get<Noun>` reads a value off it, `<noun>For` looks a value up in a table it keys, and `find<Noun>` searches and may find nothing. Do not end a name in `Of`, and name types with plain nouns.
+
 GTKX is GLib-first: omit the `G` prefix from our identifiers, as in `useObjectValue`. Use GTK prefixes where they clarify a name, and preserve upstream names when referencing native APIs.
 
 Reserve comments for public API documentation, TODO/FIXME notes and upstream workarounds. Describe contracts and reasons, without narrating implementation. Each upstream workaround needs a nearby comment explaining why it exists. While an upstream fix is expected, make it a `TODO:` that also says when the workaround can be removed and links its GTKX tracking issue. A tracking issue carries the [`upstream` label](https://github.com/gtkx-org/gtkx/issues?q=is%3Aissue+label%3Aupstream) and is closed as not planned once it is filed, so a closed one does not mean its workaround can go: check its removal condition.

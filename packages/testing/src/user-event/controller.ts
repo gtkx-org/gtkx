@@ -106,10 +106,11 @@ type ControllerOwner<T extends Gtk.EventController> = {
 
 const isEventLimit = (widget: Gtk.Widget): boolean => widget instanceof Gtk.Native || widget.getLimitEvents();
 
-const eventLimitOf = (widget: Gtk.Widget): Gtk.Widget | undefined => [widget, ...ancestors(widget)].find(isEventLimit);
+const findEventLimit = (widget: Gtk.Widget): Gtk.Widget | undefined =>
+    [widget, ...ancestors(widget)].find(isEventLimit);
 
 const receivesEventsFor = (owner: Gtk.Widget, limit: Gtk.PropagationLimit, target: Gtk.Widget): boolean =>
-    limit === Gtk.PropagationLimit.NONE || eventLimitOf(owner) === eventLimitOf(target);
+    limit === Gtk.PropagationLimit.NONE || findEventLimit(owner) === findEventLimit(target);
 
 /** Whether GTK runs a controller of `owner` for an event on `target`: its phase is not none and its limit admits it. */
 const runsFor = (controller: Gtk.EventController, owner: Gtk.Widget, target: Gtk.Widget): boolean =>

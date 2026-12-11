@@ -5,7 +5,7 @@ import { scheduleNextFrame } from "../frame-sync.js";
 import { usageError } from "../usage-error.js";
 import { queryAllControllers, runsFor } from "./controller.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { mappedPath, patchMethods, pressTargetOf } from "./pointer-sequence.js";
+import { mappedPath, patchMethods, pressTargetFor } from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
 
 /** A scroll along each axis, in wheel notches for scroll controllers and in pixels for a scrolled window. */
@@ -39,7 +39,7 @@ const isReached = (controller: Gtk.EventControllerScroll, owner: Gtk.Widget, tar
         NOTCH_TAKERS.some((type) => owner instanceof type));
 
 /** The scroll controllers of a widget that a scroll on `target` reaches, in the order GTK runs them. */
-const scrollControllersOf = (owner: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerScroll[] =>
+const scrollControllersFor = (owner: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerScroll[] =>
     queryAllControllers(owner, Gtk.EventControllerScroll).filter((controller) => isReached(controller, owner, target));
 
 /**
@@ -67,7 +67,7 @@ const takeNotches = (axis: DiscreteAxis, delta: number): number => {
     return notches;
 };
 
-const discreteAxesOf = (controller: Gtk.EventControllerScroll): [DiscreteAxis, DiscreteAxis] => {
+const discreteAxesFor = (controller: Gtk.EventControllerScroll): [DiscreteAxis, DiscreteAxis] => {
     const axes = discreteAxes.get(controller) ?? [
         { pending: 0, last: 0 },
         { pending: 0, last: 0 },
@@ -93,7 +93,7 @@ const emitNotches = (controller: Gtk.EventControllerScroll, { x, y, modifiers }:
     let dy = (flags & Gtk.EventControllerScrollFlags.VERTICAL) === 0 ? 0 : y;
 
     if ((flags & Gtk.EventControllerScrollFlags.DISCRETE) !== 0) {
-        const [horizontal, vertical] = discreteAxesOf(controller);
+        const [horizontal, vertical] = discreteAxesFor(controller);
         dx = takeNotches(horizontal, dx);
         dy = takeNotches(vertical, dy);
     }
@@ -193,12 +193,12 @@ const handleScroll = (controller: Gtk.EventControllerScroll, owner: Gtk.Widget, 
 const deliverScroll = (target: Gtk.Widget, scroll: Scroll): boolean => {
     const path = mappedPath(target);
 
-    if (!path.some((owner) => scrollControllersOf(owner, target).length > 0)) {
+    if (!path.some((owner) => scrollControllersFor(owner, target).length > 0)) {
         throw usageError(new Error(NOTHING_SCROLLS));
     }
 
     const visit = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean =>
-        scrollControllersOf(owner, target).some(
+        scrollControllersFor(owner, target).some(
             (controller) => controller.getPropagationPhase() === phase && handleScroll(controller, owner, scroll),
         );
 
@@ -217,7 +217,7 @@ const scroll = async (state: UserEventState, widget: Gtk.Widget, delta: ScrollDe
     let isHandled = false;
 
     await wrapPointerEvent(widget, async () => {
-        isHandled = deliverScroll(pressTargetOf(widget), {
+        isHandled = deliverScroll(pressTargetFor(widget), {
             x: delta.x ?? 0,
             y: delta.y ?? 0,
             modifiers: state.modifierState,

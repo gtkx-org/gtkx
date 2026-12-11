@@ -65,7 +65,7 @@ function applyRowProps(host: RowHost, props: ResolvedRowProps, previous: Resolve
     }
 }
 
-function resolutionOf<H extends RowHost>(
+function rowPropsFor<H extends RowHost>(
     resolutions: WeakMap<CellRecord<H>, Resolution<H>>,
     record: CellRecord<H>,
     resolve: RowPropsResolver<H>,
@@ -95,7 +95,7 @@ function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): Reac
     const records = useCellRecords(store);
     const [resolutions] = useState(() => new WeakMap<CellRecord<H>, Resolution<H>>());
     const [applied] = useState(() => new WeakMap<H, ResolvedRowProps>());
-    const rows = records.map((record) => ({ host: record.host, props: resolutionOf(resolutions, record, resolve) }));
+    const rows = records.map((record) => ({ host: record.host, props: rowPropsFor(resolutions, record, resolve) }));
 
     useLayoutEffect(() => {
         for (const { host, props } of rows) {

@@ -7,8 +7,8 @@ import type { EntityType, GirType } from "../../gir/type.js";
 import type { DocLinks } from "../../writer/gtk-doc.js";
 import { isAdmittedRecord } from "../../analysis/record-admission.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
-import { manualOf } from "../../gir/manuals.js";
-import { type GirNamespace, sharedLibraryOf } from "../../gir/namespace.js";
+import { manualFor } from "../../gir/manuals.js";
+import { type GirNamespace, getSharedLibrary } from "../../gir/namespace.js";
 import { ModuleContext } from "../../writer/context.js";
 import { constructorMemberName, getEmittableCIdentifier } from "./callables.js";
 import { isEmittableNamespaceFunction, namespaceFunctionExportName } from "./function.js";
@@ -85,7 +85,7 @@ const namespaceFunctionName = (scope: LinkScope, namespace: GirNamespace, fn: Gi
 
     if (
         cIdentifier === undefined ||
-        sharedLibraryOf(namespace) === undefined ||
+        getSharedLibrary(namespace) === undefined ||
         !isEmittableNamespaceFunction(contextFor(scope, namespace), fn)
     ) {
         return undefined;
@@ -262,7 +262,7 @@ const docLinksFor = (library: Library, namespace: GirNamespace): DocLinks => {
     const scope: LinkScope = { library, namespace, contexts };
     const links: DocLinks = {
         callable: (kind, target) => (kind === "id" ? identifierLink(scope, target) : callableLink(scope, kind, target)),
-        manual: manualOf(namespace),
+        manual: manualFor(namespace),
     };
     docLinksByNamespace.set(namespace, links);
 

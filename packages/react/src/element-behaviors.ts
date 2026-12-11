@@ -58,7 +58,7 @@ import { focusWithin } from "./reconciler/focus.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
-import { describeElement, typeNameOf, warnDismissal, watchDismissal } from "./utils/dismissal.js";
+import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 
 type AdwChildSetter =
     | Adw.Bin
@@ -799,7 +799,7 @@ const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
     },
 };
 
-const positionOf = (model: Gio.ListModel, item: GObject.Object): number =>
+const findPosition = (model: Gio.ListModel, item: GObject.Object): number =>
     itemRange(0, model.getNItems()).findIndex((position) => model.getItem(position) === item);
 
 const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
@@ -1332,7 +1332,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     multi.append(filter);
                 },
                 detach: (multi, filter) => {
-                    multi.remove(positionOf(multi, filter));
+                    multi.remove(findPosition(multi, filter));
                 },
             }),
         ],
@@ -1344,7 +1344,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     multi.append(sorter);
                 },
                 detach: (multi, sorter) => {
-                    multi.remove(positionOf(multi, sorter));
+                    multi.remove(findPosition(multi, sorter));
                 },
             }),
         ],
@@ -1555,7 +1555,7 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
     return {
         update: (object, _prev, next) => {
             if (!rendered.has(object)) {
-                watchDismissal(object, signal, `${typeNameOf(object)}:${prop}`, () => check(object));
+                watchDismissal(object, signal, `${getTypeName(object)}:${prop}`, () => check(object));
             }
 
             rendered.set(object, next);

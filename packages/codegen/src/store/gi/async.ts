@@ -101,19 +101,19 @@ const isVoidCallback = (library: Library, ref: TypeId | undefined): boolean => {
 };
 
 /** The callback type of a parameter: its own type, or the one a closure parameter is invoked as. */
-const callbackTypeOf = (parameter: GirParameter): TypeId | undefined => parameter.closureSignature ?? parameter.type;
+const getCallbackType = (parameter: GirParameter): TypeId | undefined => parameter.closureSignature ?? parameter.type;
 
 const sideCallbacks = (library: Library, fn: GirFunction): GirParameter[] =>
     fn.parameters.filter(
         (parameter) =>
-            isCallbackParameter(library, callbackTypeOf(parameter)) &&
-            !isAsyncReadyCallback(library, callbackTypeOf(parameter)),
+            isCallbackParameter(library, getCallbackType(parameter)) &&
+            !isAsyncReadyCallback(library, getCallbackType(parameter)),
     );
 
 const hasPromisifiableCallbacks = (library: Library, fn: GirFunction): boolean =>
-    fn.parameters.filter((parameter) => isAsyncReadyCallback(library, callbackTypeOf(parameter))).length === 1 &&
+    fn.parameters.filter((parameter) => isAsyncReadyCallback(library, getCallbackType(parameter))).length === 1 &&
     sideCallbacks(library, fn).every(
-        (parameter) => parameter.nullable || isVoidCallback(library, callbackTypeOf(parameter)),
+        (parameter) => parameter.nullable || isVoidCallback(library, getCallbackType(parameter)),
     );
 
 /**
@@ -125,10 +125,10 @@ const keptReadyCallback = (library: Library, fn: GirFunction): InputParameter | 
     const last = inputParameters(library, fn).at(-1);
     const isKept =
         last !== undefined &&
-        isAsyncReadyCallback(library, callbackTypeOf(last.parameter)) &&
+        isAsyncReadyCallback(library, getCallbackType(last.parameter)) &&
         (FINISH_FUNC_OVERRIDES.has(fn.cIdentifier ?? "") ||
             last.parameter.closureSignature !== undefined ||
-            sideCallbacks(library, fn).some((parameter) => !isVoidCallback(library, callbackTypeOf(parameter))));
+            sideCallbacks(library, fn).some((parameter) => !isVoidCallback(library, getCallbackType(parameter))));
 
     return isKept ? last : undefined;
 };
@@ -179,4 +179,4 @@ const externalFinishOwner = (library: Library, fn: GirFunction): ExternalFinishO
     return undefined;
 };
 
-export { callbackTypeOf, externalFinishOwner, keptReadyCallback, matchAsyncFinish };
+export { getCallbackType, externalFinishOwner, keptReadyCallback, matchAsyncFinish };

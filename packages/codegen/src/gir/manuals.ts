@@ -27,7 +27,7 @@ const LIBRARY_MANUALS: Map<string, string> = new Map([
 ]);
 
 /** The URL of the manual a namespace's documentation links into, when the library publishes one GTKX knows. */
-const manualOf = (namespace: Pick<GirNamespace, "girFile">): string | undefined =>
+const manualFor = (namespace: Pick<GirNamespace, "girFile">): string | undefined =>
     LIBRARY_MANUALS.get(basename(namespace.girFile, ".gir"));
 
-export { manualOf };
+export { manualFor };

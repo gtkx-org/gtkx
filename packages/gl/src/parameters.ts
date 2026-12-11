@@ -838,7 +838,7 @@ const integerCells = new Int32Array(MAX_STATE_VALUES);
 const int64Cells = new BigInt64Array(MAX_STATE_VALUES);
 const floatCells = new Float32Array(MAX_STATE_VALUES);
 
-const booleansOf = (count: number): boolean[] => Array.from(booleanCells.subarray(0, count), (value) => value !== 0);
+const readBooleans = (count: number): boolean[] => Array.from(booleanCells.subarray(0, count), (value) => value !== 0);
 
 const readBoolean: Read<boolean> = (pname) => {
     booleanCells.fill(0);
@@ -853,7 +853,7 @@ const booleans =
         booleanCells.fill(0);
         glGetBooleanv(pname, booleanCells);
 
-        return booleansOf(count);
+        return readBooleans(count);
     };
 
 const readInt64: Read<bigint> = (pname) => {
@@ -921,7 +921,7 @@ const booleansAt =
         booleanCells.fill(0);
         glGetBooleani_v(pname, index, booleanCells);
 
-        return booleansOf(count);
+        return readBooleans(count);
     };
 
 const readIntegerAt: ReadAt<number> = (pname, index) => {

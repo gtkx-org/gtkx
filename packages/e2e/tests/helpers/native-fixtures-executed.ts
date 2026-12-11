@@ -14,13 +14,13 @@ const readReports = (directory: string) =>
 
 export const keyFor = (surface: Surface): string =>
     `${surface.owner}.${surface.kind}:${surface.isStatic ? "static:" : ""}${surface.name}`;
-const nameOf = (node: ts.Node & { name?: ts.DeclarationName }): string | undefined => {
+const getName = (node: ts.Node & { name?: ts.DeclarationName }): string | undefined => {
     const name = node.name;
     return name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
 };
 const hasModifier = (node: ts.Node, kind: ts.SyntaxKind): boolean =>
     ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) === true;
-const kindOf = (node: ts.Node): string =>
+const getKind = (node: ts.Node): string =>
     ts.isGetAccessorDeclaration(node)
         ? "get"
         : ts.isSetAccessorDeclaration(node)
@@ -80,7 +80,7 @@ const inventoryFor = (namespace: string, reports: ReturnType<typeof readReports>
         }
         if (ts.isInterfaceDeclaration(statement) && interfaces.has(statement.name.text)) {
             for (const member of statement.members) {
-                const name = nameOf(member);
+                const name = getName(member);
                 if (name === undefined || name.startsWith("__") || ["on", "connect", "emit"].includes(name)) continue;
                 if (ts.isMethodSignature(member))
                     surfaces.push({ owner: statement.name.text, name, kind: "method", isStatic: false });
@@ -99,12 +99,12 @@ const inventoryFor = (namespace: string, reports: ReturnType<typeof readReports>
                     surfaces.push({ owner, name: "constructor", kind: "constructor", isStatic: false });
                 continue;
             }
-            const name = nameOf(member);
+            const name = getName(member);
             if (name === undefined || name.startsWith("__") || ts.isPropertyDeclaration(member)) continue;
             surfaces.push({
                 owner,
                 name,
-                kind: kindOf(member),
+                kind: getKind(member),
                 isStatic: hasModifier(member, ts.SyntaxKind.StaticKeyword),
             });
         }
@@ -149,14 +149,14 @@ const inventoryFor = (namespace: string, reports: ReturnType<typeof readReports>
                     ts.isClassLike(node.parent)
                 ) {
                     const owner = classOwner(node.parent);
-                    const name = ts.isConstructorDeclaration(node) ? "constructor" : nameOf(node);
+                    const name = ts.isConstructorDeclaration(node) ? "constructor" : getName(node);
                     if (owner !== undefined && name !== undefined)
                         nodes.push({
                             node,
                             key: keyFor({
                                 owner,
                                 name,
-                                kind: kindOf(node),
+                                kind: getKind(node),
                                 isStatic: hasModifier(node, ts.SyntaxKind.StaticKeyword),
                             }),
                         });

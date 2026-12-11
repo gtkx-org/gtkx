@@ -55,7 +55,7 @@ const InsetChild = registerClass(InsetChildBase, {
 
 type InsetChild = InstanceType<typeof InsetChild>;
 
-const insetOf = (child: Gtk.Widget): number => {
+const getInset = (child: Gtk.Widget): number => {
     const layoutChild = child.getParent()?.getLayoutManager()?.getLayoutChild(child);
 
     return layoutChild instanceof InsetChild ? layoutChild.inset : 0;
@@ -79,14 +79,14 @@ class InsetLayoutBase extends Gtk.LayoutManager {
 
         const [minimum, natural] = child.measure(orientation, forSize);
 
-        return [minimum + insetOf(child) * 2, natural + insetOf(child) * 2, -1, -1];
+        return [minimum + getInset(child) * 2, natural + getInset(child) * 2, -1, -1];
     }
 
     protected override vfuncAllocate(widget: Gtk.Widget, width: number, height: number): void {
         const child = widget.getFirstChild();
 
         if (child !== null) {
-            child.allocate(width - insetOf(child) * 2, height - insetOf(child) * 2, -1, null);
+            child.allocate(width - getInset(child) * 2, height - getInset(child) * 2, -1, null);
         }
     }
 }

@@ -3,10 +3,10 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { TreeListModelOptions } from "./types.js";
-import { applyItems, createListModel, ItemObjectClass, type KeyOf, type ListModelStore } from "./list-model.js";
+import { applyItems, createListModel, ItemObjectClass, type KeyGetter, type ListModelStore } from "./list-model.js";
 
 type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
-    key: KeyOf<T>;
+    key: KeyGetter<T>;
     /** Whether an item renders the same as the item it replaces under its key; `Object.is` when not given. */
     isSameValue?: ((previous: T, next: T) => boolean) | undefined;
 };
@@ -25,7 +25,7 @@ type Tree<T> = {
 /** A level of the tree: a keyed store whose moves leave the rows they cross in place, so those keep their tree rows. */
 function createLevel<T>(
     items: readonly T[],
-    key: KeyOf<T>,
+    key: KeyGetter<T>,
     isSameValue: (previous: T, next: T) => boolean = Object.is,
 ): ListModelStore<T> {
     const level = createListModel(items, key);

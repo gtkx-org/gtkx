@@ -258,7 +258,7 @@ const settledScreen = async (): Promise<void> => {
 
 const round = (value: number): number => Math.round(value * 2) / 2;
 
-const boundsOf = (widget: Gtk.Widget): Box => {
+const getBounds = (widget: Gtk.Widget): Box => {
     const [isComputed, bounds] = widget.computeBounds(appWindow());
 
     if (!isComputed) {
@@ -299,7 +299,7 @@ const LINE_PADDING = 6;
 
 const linesBox = (view: Gtk.TextView, lineCount: number): Box => {
     const buffer = view.getBuffer();
-    const origin = boundsOf(view);
+    const origin = getBounds(view);
     const edges = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
 
     for (let line = 0; line < lineCount; line++) {
@@ -512,10 +512,10 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 }
 
                 return {
-                    dialog: boundsOf(sheet),
-                    storage: boundsOf(closest(folder, Adw.PreferencesGroup)),
-                    combo: boundsOf(closest(screen.getByText("Style"), Adw.ComboRow)),
-                    folder: boundsOf(folder),
+                    dialog: getBounds(sheet),
+                    storage: getBounds(closest(folder, Adw.PreferencesGroup)),
+                    combo: getBounds(closest(screen.getByText("Style"), Adw.ComboRow)),
+                    folder: getBounds(folder),
                 };
             },
         },
@@ -611,10 +611,10 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 const row = screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" });
 
                 return {
-                    list: union(screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM).map(boundsOf)),
-                    search: boundsOf(screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "Search Notes" })),
-                    filter: boundsOf(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "All Notes" })),
-                    row: boundsOf(row),
+                    list: union(screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM).map(getBounds)),
+                    search: getBounds(screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "Search Notes" })),
+                    filter: getBounds(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "All Notes" })),
+                    row: getBounds(row),
                 };
             },
             after: () => {
@@ -642,7 +642,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                     .split("\n")
                     .findIndex((line) => line.startsWith("# "));
 
-                return { view: boundsOf(view), language: linesBox(view, heading + 1) };
+                return { view: getBounds(view), language: linesBox(view, heading + 1) };
             },
         },
     ],

@@ -855,7 +855,7 @@ function backingMemberFor(instance: object, accessor: DeclaredAccessor): string 
     return accessor.memberName;
 }
 
-function targetOf(instance: object, accessor: PropertyAccessor, target: PropertyTargetResolver): object {
+function requireTarget(instance: object, accessor: PropertyAccessor, target: PropertyTargetResolver): object {
     const resolved = target(instance);
 
     if (resolved === null) {
@@ -869,7 +869,7 @@ function targetOf(instance: object, accessor: PropertyAccessor, target: Property
 }
 
 function readTarget(instance: object, accessor: PropertyAccessor, target: PropertyTargetResolver): unknown {
-    const object = targetOf(instance, accessor, target);
+    const object = requireTarget(instance, accessor, target);
     const property = readableObjectPropertyFor(object, accessor.propertyName);
     getObjectProperty(getHandle(object), property.name, property.value);
 
@@ -882,7 +882,7 @@ function writeTarget(
     target: PropertyTargetResolver,
     value: unknown,
 ): void {
-    const object = targetOf(instance, accessor, target);
+    const object = requireTarget(instance, accessor, target);
     const property = writableObjectPropertyFor(object, accessor.propertyName, value);
     setObjectProperty(getHandle(object), property.name, property.value);
 }

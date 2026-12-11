@@ -16,7 +16,7 @@ import {
     leaveWindows,
     moveTo,
     openDisplayPointer,
-    pointerDeviceOf,
+    getPointerDevice,
     reach,
     setButton,
 } from "./display-pointer.js";
@@ -298,7 +298,7 @@ const drag = async (widget: Gtk.Widget, dx: number, dy: number, options: DragOpt
 };
 
 /** The tool drawing a stroke, which has the axes some sample of the stroke gives. */
-const strokeToolOf = (samples: StylusSample[], options: StylusOptions): Gdk.DeviceTool => {
+const createStrokeTool = (samples: StylusSample[], options: StylusOptions): Gdk.DeviceTool => {
     let axes = 0;
 
     for (const [name, , flag] of STYLUS_AXES) {
@@ -329,7 +329,7 @@ const stylus = async (widget: Gtk.Widget, samples: StylusSample[], options: Styl
         throw usageError(new TypeError("A stylus stroke needs at least one sample"));
     }
 
-    const sequence = createPointerSequence(widget, { point: first, tool: strokeToolOf(samples, options) });
+    const sequence = createPointerSequence(widget, { point: first, tool: createStrokeTool(samples, options) });
     reportAxes(sequence, first);
 
     await runPointerSequence(
@@ -343,7 +343,7 @@ const stylus = async (widget: Gtk.Widget, samples: StylusSample[], options: Styl
     );
 };
 
-const objectTypesOf = (object: GObject.Object): GObject.Type[] => {
+const getObjectTypes = (object: GObject.Object): GObject.Type[] => {
     const type = getInstanceType(object);
     const classes: GObject.Type[] = [];
 
@@ -354,9 +354,9 @@ const objectTypesOf = (object: GObject.Object): GObject.Type[] => {
     return [...classes, ...GObject.typeInterfaces(type)];
 };
 
-const objectProviderOf = (object: GObject.Object): Gdk.ContentProvider =>
+const createObjectProvider = (object: GObject.Object): Gdk.ContentProvider =>
     Gdk.ContentProvider.newUnion(
-        objectTypesOf(object).map((type) => {
+        getObjectTypes(object).map((type) => {
             const value = new GObject.Value();
             value.init(type);
             value.setObject(object);
@@ -365,9 +365,9 @@ const objectProviderOf = (object: GObject.Object): Gdk.ContentProvider =>
         }),
     );
 
-const dropProviderOf = (content: DropContent): Gdk.ContentProvider => {
+const createDropProvider = (content: DropContent): Gdk.ContentProvider => {
     if (content instanceof GObject.Object) {
-        return objectProviderOf(content);
+        return createObjectProvider(content);
     }
 
     return Gdk.ContentProvider.newForValue(
@@ -440,7 +440,7 @@ const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefine
         );
     }
 
-    const provider = dropProviderOf(content);
+    const provider = createDropProvider(content);
 
     for (const source of sources) {
         source.setContent(provider);
@@ -518,7 +518,14 @@ const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptio
             drag =
                 surface === null
                     ? null
-                    : Gdk.Drag.begin(surface, pointerDeviceOf(display), dropProviderOf(content), DROP_ACTIONS, 0, 0);
+                    : Gdk.Drag.begin(
+                          surface,
+                          getPointerDevice(display),
+                          createDropProvider(content),
+                          DROP_ACTIONS,
+                          0,
+                          0,
+                      );
 
             if (drag === null) {
                 throw usageError(new Error("The display refused to begin the drag"));

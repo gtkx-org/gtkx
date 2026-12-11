@@ -873,7 +873,7 @@ describe("render - FontDialogButton", () => {
     });
 });
 
-const rejectionOf = (promise: Promise<unknown>): Promise<unknown> =>
+const toRejection = (promise: Promise<unknown>): Promise<unknown> =>
     promise.then(
         () => undefined,
         (reason: unknown) => reason,
@@ -895,7 +895,7 @@ const openColorChooser = (): Gtk.Window => {
 
 describe("Gtk.DialogError.isDismissal", () => {
     it("recognizes a dialog the user dismissed", async () => {
-        const choice = rejectionOf(new Gtk.ColorDialog().chooseRgba(null, null));
+        const choice = toRejection(new Gtk.ColorDialog().chooseRgba(null, null));
         await act(() => {
             openColorChooser().close();
         });
@@ -904,7 +904,7 @@ describe("Gtk.DialogError.isDismissal", () => {
 
     it("recognizes a dialog cancelled through its cancellable", async () => {
         const cancellable = new Gio.Cancellable();
-        const choice = rejectionOf(new Gtk.ColorDialog().chooseRgba(null, null, cancellable));
+        const choice = toRejection(new Gtk.ColorDialog().chooseRgba(null, null, cancellable));
         await act(() => {
             cancellable.cancel();
         });

@@ -14,7 +14,7 @@ import {
     useSyncExternalStore,
 } from "react";
 import type { HeaderFactoryRenderArgs, ItemFactoryOptions, ItemFactoryRenderArgs } from "./types.js";
-import { type ItemObject, ItemObjectClass, sectionOf, subscribeItemValues } from "./list-model.js";
+import { type ItemObject, ItemObjectClass, sectionFor, subscribeItemValues } from "./list-model.js";
 
 type CellHost = Gtk.ListItem | Gtk.ListHeader | Gtk.ColumnViewRow;
 
@@ -214,7 +214,7 @@ function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>
 
     const row = item instanceof Gtk.TreeListRow ? item : null;
     const object = row?.getItem() ?? item;
-    const section = record.host instanceof Gtk.ListHeader ? sectionOf(object) : null;
+    const section = record.host instanceof Gtk.ListHeader ? sectionFor(object) : null;
     const keyedObject = section ?? object;
 
     if (keyedObject !== record.keyedObject) {

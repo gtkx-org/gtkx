@@ -4,7 +4,7 @@ import { extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
 import { lookup } from "mrmime";
-import { digestOf, openWorkerSources } from "./internal/worker-sources.js";
+import { digestFor, openWorkerSources } from "./internal/worker-sources.js";
 import { fileUrlModule, URL_QUERY_RE } from "./vite-plugins/built-url.js";
 
 type AssetModule = {
@@ -97,7 +97,7 @@ if (!isMainThread) {
             const asset = assetModule(url, path);
 
             if (!isDependency(path)) {
-                sources.postMessage({ path, digest: digestOf(asset?.contents ?? readFileSync(path)) });
+                sources.postMessage({ path, digest: digestFor(asset?.contents ?? readFileSync(path)) });
             }
 
             return asset === undefined

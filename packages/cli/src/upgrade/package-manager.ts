@@ -127,7 +127,7 @@ const readReleases = async (installer: Installer, signal?: AbortSignal): Promise
 /**
  * The npm dist-tag a GTKX release is published under: its prerelease identifier, such as `beta`, or `latest`.
  */
-const distTagOf = (version: string): string => {
+const getDistTag = (version: string): string => {
     const identifier = prerelease(version)?.[0];
 
     if (identifier === undefined) {
@@ -142,7 +142,7 @@ const distTagOf = (version: string): string => {
  * release once that one is newer, so that a prerelease moves on to the stable release superseding it.
  */
 const newestFollowedRelease = (releases: RegistryDocument, currentVersion: string): string => {
-    const tag = distTagOf(currentVersion);
+    const tag = getDistTag(currentVersion);
     const newest = releases["dist-tags"][tag];
     const stable = releases["dist-tags"].latest;
 

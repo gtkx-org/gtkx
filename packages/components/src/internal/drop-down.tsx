@@ -92,7 +92,7 @@ const selectionMarkedRenderer =
         </GtkBox>
     );
 
-const textOf = (value: unknown): string => {
+const toText = (value: unknown): string => {
     switch (typeof value) {
         case "string":
             return value;
@@ -108,7 +108,7 @@ const textOf = (value: unknown): string => {
 };
 
 const itemText = (object: GObject.Object | null): string =>
-    object instanceof ItemObjectClass ? textOf((object.value as ListItem).value) : "";
+    object instanceof ItemObjectClass ? toText((object.value as ListItem).value) : "";
 
 const createExpression = (): Gtk.Expression => Gtk.ClosureExpression.new(GObject.TYPE_STRING, itemText, null);
 

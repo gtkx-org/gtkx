@@ -673,7 +673,7 @@ class ApiReference {
         return narrowToExactMatches(candidates, trimmed, isQualified);
     }
 
-    private elementNameOf(owner: MemberOwnerEntry): string | undefined {
+    private elementNameFor(owner: MemberOwnerEntry): string | undefined {
         return owner.kind === "record"
             ? undefined
             : this.elementsByClass.get(`${owner.namespace.name}.${owner.klass.name}`);
@@ -682,12 +682,12 @@ class ApiReference {
     private memberIndex(): MemberEntry[] {
         this.members ??= this.entries
             .filter(isMemberOwner)
-            .flatMap((owner) => memberEntries(owner, this.library, this.elementNameOf(owner)));
+            .flatMap((owner) => memberEntries(owner, this.library, this.elementNameFor(owner)));
 
         return this.members;
     }
 
-    private memberOwnersOf(entry: SymbolEntry): MemberOwnerEntry[] {
+    private memberOwnersFor(entry: SymbolEntry): MemberOwnerEntry[] {
         if (isMemberOwner(entry)) {
             return [entry];
         }
@@ -813,7 +813,7 @@ class ApiReference {
         const owners = [
             ...new Set(
                 this.lookupCandidates(trimmed.slice(0, separator), undefined).flatMap((entry) =>
-                    this.memberOwnersOf(entry),
+                    this.memberOwnersFor(entry),
                 ),
             ),
         ];

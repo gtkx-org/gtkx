@@ -122,22 +122,22 @@ const onTabKeydown = (event: KeyboardEvent): void => {
     tabs.value[selected.value]?.focus();
 };
 
-const spotOf = (event: Event): string | null =>
+const findSpot = (event: Event): string | null =>
     event.target instanceof Element
         ? (event.target.closest<HTMLElement>("[data-spot]")?.dataset.spot ?? null)
         : null;
 
 const onEnter = (event: Event): void => {
-    const spot = spotOf(event);
+    const spot = findSpot(event);
     if (spot !== null) hovered.value = spot;
 };
 
 const onLeave = (event: Event): void => {
-    if (spotOf(event) !== null) hovered.value = null;
+    if (findSpot(event) !== null) hovered.value = null;
 };
 
 const onClick = (event: Event): void => {
-    const spot = spotOf(event);
+    const spot = findSpot(event);
     if (spot !== null) pinned.value = spot;
 };
 

@@ -179,7 +179,7 @@ const attachingOnCommit = (behavior: ElementBehavior): ElementBehavior => {
 
 const attachesOnCommit = (behavior: ElementBehavior): boolean => commitAttachingBehaviors.has(behavior);
 
-const slotNameOf = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
+const slotNameFor = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
 
 const childMatcher =
     <C extends GObject.Object>(cls: ChildClass<C> | undefined): ((child: GObject.Object) => child is C) =>
@@ -470,7 +470,7 @@ export {
     slotAccepting,
     slotAcceptsType,
     slotChildTypeNames,
-    slotNameOf,
+    slotNameFor,
     holdingOneChild,
     holdsOneChild,
     attachingOnCommit,

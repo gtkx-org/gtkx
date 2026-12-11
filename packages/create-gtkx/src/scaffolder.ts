@@ -159,7 +159,7 @@ const HOME_PREFIX = /^~(?=$|\/)/;
 
 const expandHome = (target: string): string => target.replace(HOME_PREFIX, homedir);
 
-const directoryNameOf = (target: string): string => basename(resolve(process.cwd(), target));
+const getDirectoryName = (target: string): string => basename(resolve(process.cwd(), target));
 
 const isDirEmpty = (dir: string): boolean => {
     const entries = readdirSync(dir);
@@ -497,7 +497,7 @@ const resolvePackageManager = async (
 const resolveOptions = async (options: CreateOptions): Promise<ResolvedOptions> => {
     const requested = requestedPackageManager(options.packageManager);
     const target = await resolveTarget(options);
-    const directoryName = directoryNameOf(target);
+    const directoryName = getDirectoryName(target);
     const name = await resolvePackageName(options, directoryName);
     const displayName = await resolveDisplayName(options, directoryName);
     const applicationId = await resolveApplicationId(options, directoryName, name);

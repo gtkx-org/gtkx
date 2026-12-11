@@ -292,7 +292,7 @@ const parsed = <Value>(value: Value | null, field: string): Value => {
     return value;
 };
 
-const argumentsOf = (args: DBusArgInfo[] | null): Arguments => {
+const toArguments = (args: DBusArgInfo[] | null): Arguments => {
     const list = parsed(args, "argument list");
 
     return { signature: list.map((arg) => parsed(arg.signature, "argument signature")).join(""), count: list.length };
@@ -310,12 +310,12 @@ const introspect = (xml: string, interfaceName: string): Introspected => {
         name: interfaceName,
         methods: parsed(info.methods, "method list").map((method) => ({
             name: parsed(method.name, "method name"),
-            inArgs: argumentsOf(method.inArgs),
-            outArgs: argumentsOf(method.outArgs),
+            inArgs: toArguments(method.inArgs),
+            outArgs: toArguments(method.outArgs),
         })),
         signals: parsed(info.signals, "signal list").map((signal) => ({
             name: parsed(signal.name, "signal name"),
-            args: argumentsOf(signal.args),
+            args: toArguments(signal.args),
         })),
         properties: parsed(info.properties, "property list").map((property) => ({
             name: parsed(property.name, "property name"),

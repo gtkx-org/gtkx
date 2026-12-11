@@ -20,7 +20,7 @@ import { closestMatch } from "leven";
 import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal } from "../utils/dismissal.js";
-import { slotNameOf } from "./behaviors.js";
+import { slotNameFor } from "./behaviors.js";
 import {
     getPropertyName,
     hasProperty,
@@ -127,7 +127,7 @@ const nearestProp = (name: string, candidates: string[]): string | undefined => 
 };
 
 const isSlotName = (info: TypeInfo, name: string): boolean =>
-    info.behaviors.some((behavior) => slotNameOf(behavior) === name);
+    info.behaviors.some((behavior) => slotNameFor(behavior) === name);
 
 const unknownPropError = (target: SignalTarget, info: TypeInfo, name: string, consumed: Set<string>): Error => {
     const candidates = [...Object.keys(info.properties), ...consumed].filter(

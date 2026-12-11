@@ -51,7 +51,7 @@ const debRelation = (name: string, minimum: string | undefined): string =>
 const rpmRelation = (name: string, minimum: string | undefined): string =>
     minimum === undefined ? name : `${name} >= ${minimum}`;
 
-const sharedLibrariesOf = (settings: DeploySettings, library: string): string[] =>
+const sharedLibrariesFor = (settings: DeploySettings, library: string): string[] =>
     settings.sharedLibraries[library] ?? [];
 
 const libraryDepends = (settings: DeploySettings): Relations => {
@@ -67,7 +67,7 @@ const libraryDepends = (settings: DeploySettings): Relations => {
             rpm.push(rpmRelation(packages.rpm, minimum), ...packages.extra.rpm);
         }
 
-        rpm.push(...sharedLibrariesOf(settings, library).map((soname) => `${soname}${SONAME_SUFFIX}`));
+        rpm.push(...sharedLibrariesFor(settings, library).map((soname) => `${soname}${SONAME_SUFFIX}`));
     }
 
     return { deb, rpm };
@@ -80,7 +80,7 @@ const uncoveredDebLibraries = (settings: DeploySettings): UncoveredLibrary[] => 
 
     return settings.libraries
         .filter((library) => DEPENDS_BY_LIBRARY[library] === undefined)
-        .map((library) => ({ library, sharedLibraries: sharedLibrariesOf(settings, library) }))
+        .map((library) => ({ library, sharedLibraries: sharedLibrariesFor(settings, library) }))
         .filter((uncovered) => uncovered.sharedLibraries.length > 0);
 };
 

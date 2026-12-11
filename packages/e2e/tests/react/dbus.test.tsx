@@ -139,7 +139,7 @@ const rejection = async (promise: Promise<unknown>): Promise<unknown> => {
     throw new Error("Expected the promise to reject");
 };
 
-const remoteErrorOf = async (promise: Promise<unknown>): Promise<string | null> => {
+const getRemoteError = async (promise: Promise<unknown>): Promise<string | null> => {
     const error = await rejection(promise);
 
     if (!(error instanceof GLib.Error)) {
@@ -319,9 +319,9 @@ describe("exportDBusObject and createDBusProxy", () => {
         const { service } = await exportShapes();
         const proxy = await shapesProxy(service);
 
-        await expect(remoteErrorOf(proxy.Fail(""))).resolves.toBe(FAILED);
-        await expect(remoteErrorOf(proxy.Fail("com.example.Error.Denied"))).resolves.toBe("com.example.Error.Denied");
-        await expect(remoteErrorOf(proxy.Fail("org.freedesktop.DBus.Error.AccessDenied"))).resolves.toBe(
+        await expect(getRemoteError(proxy.Fail(""))).resolves.toBe(FAILED);
+        await expect(getRemoteError(proxy.Fail("com.example.Error.Denied"))).resolves.toBe("com.example.Error.Denied");
+        await expect(getRemoteError(proxy.Fail("org.freedesktop.DBus.Error.AccessDenied"))).resolves.toBe(
             "org.freedesktop.DBus.Error.AccessDenied",
         );
     });
@@ -345,10 +345,10 @@ describe("exportDBusObject and createDBusProxy", () => {
         disposeAfterTest(shapes);
         const proxy = await shapesProxy(service);
 
-        await expect(remoteErrorOf(proxy.Ping())).resolves.toBe(FAILED);
-        await expect(remoteErrorOf(proxy.Describe("x"))).resolves.toBe(FAILED);
-        await expect(remoteErrorOf(proxy.Open())).resolves.toBe(FAILED);
-        await expect(remoteErrorOf(proxy.Sender())).resolves.toBe(FAILED);
+        await expect(getRemoteError(proxy.Ping())).resolves.toBe(FAILED);
+        await expect(getRemoteError(proxy.Describe("x"))).resolves.toBe(FAILED);
+        await expect(getRemoteError(proxy.Open())).resolves.toBe(FAILED);
+        await expect(getRemoteError(proxy.Sender())).resolves.toBe(FAILED);
         await expect(proxy.Fail("")).resolves.toBeUndefined();
         await expect(proxy.Later(1)).resolves.toBe(1);
         expect(() => {
@@ -374,20 +374,20 @@ describe("exportDBusObject and createDBusProxy", () => {
                 -1,
             );
 
-        await expect(remoteErrorOf(call("Missing", new GLib.Variant("()", [])))).resolves.toBe(
+        await expect(getRemoteError(call("Missing", new GLib.Variant("()", [])))).resolves.toBe(
             "org.freedesktop.DBus.Error.UnknownMethod",
         );
-        await expect(remoteErrorOf(call("Describe", new GLib.Variant("(u)", [1])))).resolves.toBe(
+        await expect(getRemoteError(call("Describe", new GLib.Variant("(u)", [1])))).resolves.toBe(
             "org.freedesktop.DBus.Error.InvalidArgs",
         );
         await expect(
-            remoteErrorOf(call("org.freedesktop.DBus.Properties.Get", new GLib.Variant("(ss)", [SHAPES, "Missing"]))),
+            getRemoteError(call("org.freedesktop.DBus.Properties.Get", new GLib.Variant("(ss)", [SHAPES, "Missing"]))),
         ).resolves.toBe("org.freedesktop.DBus.Error.InvalidArgs");
         await expect(
-            remoteErrorOf(call("org.freedesktop.DBus.Properties.Get", new GLib.Variant("(ss)", [SHAPES, "Secret"]))),
+            getRemoteError(call("org.freedesktop.DBus.Properties.Get", new GLib.Variant("(ss)", [SHAPES, "Secret"]))),
         ).resolves.toBe("org.freedesktop.DBus.Error.InvalidArgs");
         await expect(
-            remoteErrorOf(
+            getRemoteError(
                 call(
                     "org.freedesktop.DBus.Properties.Set",
                     new GLib.Variant("(ssv)", [SHAPES, "Count", new GLib.Variant("u", 1)]),
@@ -416,7 +416,7 @@ describe("exportDBusObject and createDBusProxy", () => {
 
         await proxy.setRemoteProperty("Secret", "hidden");
         expect(state.secret).toBe("hidden");
-        await expect(remoteErrorOf(proxy.setRemoteProperty("Title", ""))).resolves.toBe(FAILED);
+        await expect(getRemoteError(proxy.setRemoteProperty("Title", ""))).resolves.toBe(FAILED);
         expect(proxy.Title).toBe("second");
     });
 
@@ -434,7 +434,7 @@ describe("exportDBusObject and createDBusProxy", () => {
             -1,
         );
 
-        await expect(remoteErrorOf(read)).resolves.toBe(FAILED);
+        await expect(getRemoteError(read)).resolves.toBe(FAILED);
     });
 
     it("emits signals with packed arguments", async () => {
@@ -520,7 +520,7 @@ describe("exportDBusObject and createDBusProxy", () => {
         await bus.ReleaseName(name);
         await vanished;
         expect([proxy.gNameOwner, proxy.Value]).toEqual([null, null]);
-        await expect(remoteErrorOf(proxy.Increment(1))).resolves.toBe("org.freedesktop.DBus.Error.ServiceUnknown");
+        await expect(getRemoteError(proxy.Increment(1))).resolves.toBe("org.freedesktop.DBus.Error.ServiceUnknown");
 
         const returned = once(proxy, "notify::g-name-owner");
         await bus.RequestName(name, 0);
@@ -595,7 +595,7 @@ describe("exportDBusObject and createDBusProxy", () => {
         expect(finalized).toEqual(["disposed"]);
         await expect((await counterProxy("/com/example/Kept")).Increment(5)).resolves.toBe(5);
         const gone = await counterProxy(COUNTER_PATH);
-        await expect(remoteErrorOf(gone.Increment(1))).resolves.toBe("org.freedesktop.DBus.Error.UnknownMethod");
+        await expect(getRemoteError(gone.Increment(1))).resolves.toBe("org.freedesktop.DBus.Error.UnknownMethod");
         disposeAfterTest(exportCounter(service));
         await expect(gone.Increment(4)).resolves.toBe(4);
     });

@@ -8,7 +8,7 @@ import type { GirRecord } from "../gir/record.js";
 import type { TypeId } from "../gir/type-id.js";
 import { isEmittableEntity } from "../gir/emittable.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
-import { sharedLibraryOf } from "../gir/namespace.js";
+import { getSharedLibrary } from "../gir/namespace.js";
 import { isBindableCallable } from "../store/gi/callables.js";
 import { isBindableNamespaceFunction } from "../store/gi/function.js";
 import { isEmittableField } from "../store/gi/record-field-accessor.js";
@@ -141,7 +141,7 @@ const reachCalled = (reach: Reach, callable: GirFunction): void => {
 };
 
 const isBoundMember = (context: ModuleContext, callable: GirFunction): boolean =>
-    isBindableCallable(context, callable) && sharedLibraryOf(context.namespace) !== undefined;
+    isBindableCallable(context, callable) && getSharedLibrary(context.namespace) !== undefined;
 
 const reachMembers = (reach: Reach, context: ModuleContext, callables: GirFunction[]): void => {
     for (const callable of callables.filter((candidate) => isBoundMember(context, candidate))) {

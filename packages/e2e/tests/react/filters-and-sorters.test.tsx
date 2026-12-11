@@ -25,13 +25,13 @@ const text = (item: GObject.Object | null): string => (item instanceof Gtk.Strin
 
 const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
-const itemsOf = (model: Gio.ListModel | null): (GObject.Object | null)[] =>
+const getItems = (model: Gio.ListModel | null): (GObject.Object | null)[] =>
     Array.from({ length: model?.getNItems() ?? 0 }, (_, position) => model?.getItem(position) ?? null);
 
-const stringsOf = (model: Gio.ListModel | null): string[] => itemsOf(model).map(text);
+const getStrings = (model: Gio.ListModel | null): string[] => getItems(model).map(text);
 
 const fileFilterNames = (model: Gio.ListModel | null): (string | null)[] =>
-    itemsOf(model).map((item) => (item instanceof Gtk.FileFilter ? item.getName() : null));
+    getItems(model).map((item) => (item instanceof Gtk.FileFilter ? item.getName() : null));
 
 const atRoot = (element: ReactNode): ReactNode => createPortal(element, rootElement);
 
@@ -55,9 +55,9 @@ describe("custom filter and sorter functions", () => {
     it("filters and sorts with functions that follow React state", async () => {
         const model = createRef<Gtk.SortListModel>();
         const { rerender } = await render(sortedWords(model, false, false));
-        expect(stringsOf(model.current)).toEqual(["alpha", "bravo", "charlie", "delta"]);
+        expect(getStrings(model.current)).toEqual(["alpha", "bravo", "charlie", "delta"]);
         await rerender(sortedWords(model, true, true));
-        expect(stringsOf(model.current)).toEqual(["delta", "charlie", "bravo", "alpha", ".hidden"]);
+        expect(getStrings(model.current)).toEqual(["delta", "charlie", "bravo", "alpha", ".hidden"]);
     });
 
     it("lets every item through in model order once the functions are removed", async () => {
@@ -72,7 +72,7 @@ describe("custom filter and sorter functions", () => {
                 />,
             ),
         );
-        expect(stringsOf(model.current)).toEqual(["delta", "alpha", ".hidden", "charlie", "bravo"]);
+        expect(getStrings(model.current)).toEqual(["delta", "alpha", ".hidden", "charlie", "bravo"]);
     });
 });
 
@@ -117,11 +117,11 @@ describe("filters and sorters composed from children", () => {
                 />,
             );
         const { rerender } = await render(filtered(["a", "t"]));
-        expect(stringsOf(model.current)).toEqual(["basalt", "cobalt"]);
+        expect(getStrings(model.current)).toEqual(["basalt", "cobalt"]);
         await rerender(filtered(["a", "m"]));
-        expect(stringsOf(model.current)).toEqual(["amber"]);
+        expect(getStrings(model.current)).toEqual(["amber"]);
         await rerender(filtered(["a"]));
-        expect(stringsOf(model.current)).toEqual(["amber", "basalt", "cobalt"]);
+        expect(getStrings(model.current)).toEqual(["amber", "basalt", "cobalt"]);
     });
 
     it("sorts by its child sorters in JSX order through insertion, moves and removal", async () => {
@@ -144,7 +144,7 @@ describe("filters and sorters composed from children", () => {
         };
         const refs = { length: byLength, descending: byTextDescending };
         const sorterOrder = () =>
-            itemsOf(multi.current).map((item) => Object.entries(refs).find(([, ref]) => ref.current === item)?.[0]);
+            getItems(multi.current).map((item) => Object.entries(refs).find(([, ref]) => ref.current === item)?.[0]);
         const sorted = (order: (keyof typeof sorters)[]) =>
             atRoot(
                 <GtkSortListModel
@@ -154,13 +154,13 @@ describe("filters and sorters composed from children", () => {
                 />,
             );
         const { rerender } = await render(sorted(["descending"]));
-        expect(stringsOf(model.current)).toEqual(["e", "dd", "ccc", "bb", "a"]);
+        expect(getStrings(model.current)).toEqual(["e", "dd", "ccc", "bb", "a"]);
         await rerender(sorted(["length", "descending"]));
         expect(sorterOrder()).toEqual(["length", "descending"]);
-        expect(stringsOf(model.current)).toEqual(["e", "a", "dd", "bb", "ccc"]);
+        expect(getStrings(model.current)).toEqual(["e", "a", "dd", "bb", "ccc"]);
         await rerender(sorted(["descending", "length"]));
         expect(sorterOrder()).toEqual(["descending", "length"]);
-        expect(stringsOf(model.current)).toEqual(["e", "dd", "ccc", "bb", "a"]);
+        expect(getStrings(model.current)).toEqual(["e", "dd", "ccc", "bb", "a"]);
         await rerender(sorted(["length"]));
         expect(sorterOrder()).toEqual(["length"]);
     });

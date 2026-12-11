@@ -123,9 +123,9 @@ const clickButton = async (name: string): Promise<void> => {
     await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name }));
 };
 
-const viewOf = (text: string): Adw.TabView => getAncestor(screen.getByText(text), Adw.TabView);
+const getTabView = (text: string): Adw.TabView => getAncestor(screen.getByText(text), Adw.TabView);
 
 const pageTitles = (view: Adw.TabView): string[] =>
     Array.from({ length: view.getNPages() }, (_, index) => view.getNthPage(index).getTitle());
 
-export { clickButton, type DocumentParams, DocumentsApp, focusedTitle, pageTitles, routeTitle, viewOf };
+export { clickButton, type DocumentParams, DocumentsApp, focusedTitle, pageTitles, routeTitle, getTabView };

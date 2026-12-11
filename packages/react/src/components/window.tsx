@@ -6,7 +6,7 @@ import { useLatestRef } from "../hooks/use-latest-ref.js";
 import { ParentWindowContext } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import type { Props } from "../reconciler/registry.js";
-import { describeElement, typeNameOf } from "../utils/dismissal.js";
+import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { createPortaledComponent } from "./portaled.js";
 
 type WindowComponentProps = PresentedProps<Gtk.Window> & {
@@ -73,7 +73,7 @@ const staleWindowMessage = (window: Gtk.Window, props: Props): string | null => 
 };
 
 const useWindowCloseWarnings = (window: Gtk.Window | null, props: Props): Props => {
-    useDismissalWatch(window, "unmap", window === null ? "" : `${typeNameOf(window)}:closed`, () =>
+    useDismissalWatch(window, "unmap", window === null ? "" : `${getTypeName(window)}:closed`, () =>
         window === null ? null : staleWindowMessage(window, props),
     );
 

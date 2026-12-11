@@ -16,16 +16,16 @@ test("type registration functions resolve to their registered GTypes", () => {
 test("type queries throw for a GType that names no registered type", () => {
     const unregistered = 0x1000_0000n;
     const bytes = resolveType(library, "g_bytes_get_type");
-    const nameOf = t.bind(library, "g_type_name", [t.gtype], t.string("borrowed"));
+    const getTypeName = t.bind(library, "g_type_name", [t.gtype], t.string("borrowed"));
 
     expect(() => typeName(unregistered)).toThrow();
     expect(() => typeIsA(bytes, unregistered)).toThrow();
     expect(() => typeIsA(unregistered, bytes)).toThrow();
     expect(() => typeParent(unregistered)).toThrow();
     expect(() => typeInterfaces(unregistered)).toThrow();
-    expect(() => nameOf(unregistered)).toThrow();
+    expect(() => getTypeName(unregistered)).toThrow();
     expect(() => alloc(24, unregistered)).toThrow();
-    expect(nameOf(typeParent(bytes))).toBe("GBoxed");
+    expect(getTypeName(typeParent(bytes))).toBe("GBoxed");
     expect(typeName(TYPE_INVALID)).toBeNull();
 });
 

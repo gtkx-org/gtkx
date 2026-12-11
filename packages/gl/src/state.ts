@@ -158,7 +158,7 @@ type ViewMemory = { buffer: ArrayBufferLike; byteOffset: number; byteLength: num
 const { isSharedArrayBuffer, isTypedArray } = types;
 const { apply } = Reflect;
 
-const getterOf = <T>(prototype: object | null, key: string): (() => T) => {
+const getterFor = <T>(prototype: object | null, key: string): (() => T) => {
     const descriptor: { get?: () => T } | undefined = Object.getOwnPropertyDescriptor(prototype, key);
 
     if (descriptor?.get === undefined) {
@@ -169,13 +169,13 @@ const getterOf = <T>(prototype: object | null, key: string): (() => T) => {
 };
 
 const typedArrayPrototype = Reflect.getPrototypeOf(Uint8Array.prototype);
-const typedArrayLength = getterOf<number>(typedArrayPrototype, "length");
-const typedArrayBuffer = getterOf<ArrayBufferLike>(typedArrayPrototype, "buffer");
-const typedArrayByteOffset = getterOf<number>(typedArrayPrototype, "byteOffset");
-const typedArrayByteLength = getterOf<number>(typedArrayPrototype, "byteLength");
-const dataViewBuffer = getterOf<ArrayBufferLike>(DataView.prototype, "buffer");
-const dataViewByteOffset = getterOf<number>(DataView.prototype, "byteOffset");
-const dataViewByteLength = getterOf<number>(DataView.prototype, "byteLength");
+const typedArrayLength = getterFor<number>(typedArrayPrototype, "length");
+const typedArrayBuffer = getterFor<ArrayBufferLike>(typedArrayPrototype, "buffer");
+const typedArrayByteOffset = getterFor<number>(typedArrayPrototype, "byteOffset");
+const typedArrayByteLength = getterFor<number>(typedArrayPrototype, "byteLength");
+const dataViewBuffer = getterFor<ArrayBufferLike>(DataView.prototype, "buffer");
+const dataViewByteOffset = getterFor<number>(DataView.prototype, "byteOffset");
+const dataViewByteLength = getterFor<number>(DataView.prototype, "byteLength");
 
 const GTK = "libgtk-4.so.1";
 const GOBJECT = "libgobject-2.0.so.0";
@@ -672,10 +672,10 @@ const edited = (array: VertexArray): void => {
     array.limits = null;
 };
 
-const bindingOf = (array: VertexArray, index: number): Binding =>
+const bindingFor = (array: VertexArray, index: number): Binding =>
     array.bindings[index] ?? refuse(`Vertex buffer binding ${String(index)} is out of range`);
 
-const attributeOf = (array: VertexArray, index: number): Attribute =>
+const attributeFor = (array: VertexArray, index: number): Attribute =>
     array.attributes[index] ?? refuse(`Vertex attribute ${String(index)} is out of range`);
 
 const availableElements = (size: number, offset: number, bytes: number, stride: number): number => {
@@ -700,7 +700,7 @@ const fetchLimits = (state: ContextState, array: VertexArray): FetchLimits => {
             continue;
         }
 
-        const binding = bindingOf(array, attribute.binding);
+        const binding = bindingFor(array, attribute.binding);
         const buffer = requireUsable(binding.buffer, `Enabled vertex attribute ${String(index)}`);
         const available = availableElements(
             buffer.size,
@@ -1040,7 +1040,7 @@ const requireIndexedIndirectDraw = (type: number, offset: number, drawCount: num
     }
 };
 
-const registerBuffersOf =
+const createBufferRegister =
     (exists: boolean): Register =>
     () => {
         const state = currentState();
@@ -1052,8 +1052,8 @@ const registerBuffersOf =
         };
     };
 
-const trackGenBuffers: Register = registerBuffersOf(false);
-const trackCreateBuffers: Register = registerBuffersOf(true);
+const trackGenBuffers: Register = createBufferRegister(false);
+const trackCreateBuffers: Register = createBufferRegister(true);
 
 const detachBuffer = (state: ContextState, buffer: BufferState): void => {
     for (const [target, bound] of state.targets) {
@@ -1193,7 +1193,7 @@ const trackTextureBuffer = (name: number): Commit => {
     };
 };
 
-const bytesOf = (data: ArrayBufferView, size: number): Uint8Array => {
+const copyBytes = (data: ArrayBufferView, size: number): Uint8Array => {
     const { buffer, byteOffset } = viewMemory(data);
 
     return new Uint8Array(buffer, byteOffset, size).slice();
@@ -1281,7 +1281,7 @@ const storeData = (
         }
 
         if (store.data !== null) {
-            buffer.shadow = bytesOf(store.data, size);
+            buffer.shadow = copyBytes(store.data, size);
         } else if (store.isDynamic) {
             buffer.shadow = new Uint8Array(size);
             zeroFill(target, buffer);
@@ -1371,7 +1371,7 @@ const subData = (buffer: BufferState | null, offset: number, size: number, data:
     }
 
     requireUnshared(data);
-    const bytes = bytesOf(data, size);
+    const bytes = copyBytes(data, size);
 
     return () => {
         buffer.shadow?.set(bytes, offset);
@@ -1504,7 +1504,7 @@ const trackNamedBufferEdit = (name: number): Commit => {
     return clearOrInvalidate(namedBuffer(state, name));
 };
 
-const registerArraysOf =
+const createArrayRegister =
     (exists: boolean): Register =>
     () => {
         const state = currentState();
@@ -1516,8 +1516,8 @@ const registerArraysOf =
         };
     };
 
-const trackGenVertexArrays: Register = registerArraysOf(false);
-const trackCreateVertexArrays: Register = registerArraysOf(true);
+const trackGenVertexArrays: Register = createArrayRegister(false);
+const trackCreateVertexArrays: Register = createArrayRegister(true);
 
 const trackDeleteVertexArrays = (count: number, names: ArrayLike<number>): Commit => {
     const state = currentState();
@@ -1562,8 +1562,8 @@ const setPointer = (
     }
 
     return () => {
-        const attribute = attributeOf(array, pointer.index);
-        const binding = bindingOf(array, pointer.index);
+        const attribute = attributeFor(array, pointer.index);
+        const binding = bindingFor(array, pointer.index);
         attribute.bytes = bytes;
         attribute.relativeOffset = 0;
         attribute.binding = pointer.index;
@@ -1603,7 +1603,7 @@ const setEnabled = (state: ContextState, array: VertexArray, index: number, isEn
     requireAttributeIndex(state, index);
 
     return () => {
-        attributeOf(array, index).isEnabled = isEnabled;
+        attributeFor(array, index).isEnabled = isEnabled;
         edited(array);
     };
 };
@@ -1640,8 +1640,8 @@ const trackVertexAttribDivisor = (index: number, divisor: number): Commit => {
     const array = requireArrayEdit(state);
 
     return () => {
-        attributeOf(array, index).binding = index;
-        bindingOf(array, index).divisor = divisor;
+        attributeFor(array, index).binding = index;
+        bindingFor(array, index).divisor = divisor;
         edited(array);
     };
 };
@@ -1660,7 +1660,7 @@ const setFormat = (
     }
 
     return () => {
-        const attribute = attributeOf(array, format.index);
+        const attribute = attributeFor(array, format.index);
         attribute.bytes = bytes;
         attribute.relativeOffset = format.relativeOffset;
         edited(array);
@@ -1753,7 +1753,7 @@ const setAttributeBinding = (state: ContextState, array: VertexArray, index: num
     requireBindingIndex(state, binding);
 
     return () => {
-        attributeOf(array, index).binding = binding;
+        attributeFor(array, index).binding = binding;
         edited(array);
     };
 };
@@ -1776,7 +1776,7 @@ const setDivisor = (state: ContextState, array: VertexArray, index: number, divi
     requireBindingIndex(state, index);
 
     return () => {
-        bindingOf(array, index).divisor = divisor;
+        bindingFor(array, index).divisor = divisor;
         edited(array);
     };
 };
@@ -1828,7 +1828,7 @@ const setVertexBuffers = (
 
     return () => {
         for (const [index, { buffer, offset, stride }] of bound.entries()) {
-            const binding = bindingOf(array, buffers.first + index);
+            const binding = bindingFor(array, buffers.first + index);
             markOtherData(buffer === null ? [] : [buffer]);
             binding.buffer = buffer;
             binding.offset = offset;

@@ -7,7 +7,7 @@ import type { ItemKey, ListModelOptions } from "./types.js";
 import { boundedSplices, keyedSplices, SEARCH_LIMIT } from "./internal/keyed-splice.js";
 
 /** Returns the key of an item from the item, its index and the whole array, as `Array.prototype.map` passes them. */
-type KeyOf<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
+type KeyGetter<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
 
 type ItemArray<T> = {
     items: readonly T[];
@@ -127,7 +127,7 @@ function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | 
     return created;
 }
 
-function positionsOf(keys: readonly ItemKey[]): Map<ItemKey, number> {
+function toPositions(keys: readonly ItemKey[]): Map<ItemKey, number> {
     const positions = new Map(keys.map((key, position) => [key, position]));
 
     if (process.env.NODE_ENV !== "production" && positions.size !== keys.length) {
@@ -181,7 +181,7 @@ function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
     return changed;
 }
 
-function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf<T>): void {
+function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyGetter<T>): void {
     const previous = model.current;
 
     if (items === previous.items) {
@@ -189,7 +189,7 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf
     }
 
     const next = { items, keys: items.map(key) };
-    const positions = positionsOf(next.keys);
+    const positions = toPositions(next.keys);
 
     const splices = keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves);
 
@@ -209,7 +209,7 @@ function applyItems<T>(model: KeyedListModel<T>, items: readonly T[], key: KeyOf
     notifyValues(refreshValues(model));
 }
 
-function createListModel<T>(items: readonly T[], key: KeyOf<T>): ListModelStore<T> {
+function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelStore<T> {
     const model = new KeyedListModelClass() as ListModelStore<T>;
     applyItems(model, items, key);
 
@@ -225,7 +225,7 @@ function notifyValues(changed: ReadonlySet<GObject.Object>): void {
 }
 
 /** The section object of an item of a section from {@link useFlattenListModel}, and `null` for any other object. */
-function sectionOf(object: GObject.Object): ItemObject | null {
+function sectionFor(object: GObject.Object): ItemObject | null {
     return sections.get(object) ?? null;
 }
 
@@ -280,10 +280,10 @@ export {
     ItemObject,
     ItemObjectClass,
     notifyValues,
-    positionsOf,
-    sectionOf,
+    toPositions,
+    sectionFor,
     subscribeItemValues,
     useListModel,
-    type KeyOf,
+    type KeyGetter,
     type ListModelStore,
 };

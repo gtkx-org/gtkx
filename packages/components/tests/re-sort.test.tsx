@@ -37,11 +37,11 @@ const byName = (a: Person, b: Person): number => (a.value < b.value ? -1 : 1);
 const renderName = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 const renderSection = ({ section }: { section: string }): ReactNode => <GtkLabel label={section} />;
 const columns = [{ id: "name", title: "Name", renderCell: renderName }];
-const keyOf = (person: Person): string => person.id;
+const getKey = (person: Person): string => person.id;
 const renderPerson = ({ item }: ItemFactoryRenderArgs<Person>): ReactNode => <GtkLabel label={item.value} />;
 
 const HookList = ({ people, isSelectable }: { people: Person[]; isSelectable: boolean }): ReactNode => {
-    const model = useListModel(people, { key: keyOf });
+    const model = useListModel(people, { key: getKey });
     const [factory, cells] = useItemFactory(renderPerson);
 
     return (
@@ -111,7 +111,7 @@ const sectionedViews: [string, View][] = [
     ],
 ];
 
-const labelsOf = (window: Gtk.ScrolledWindow, texts: ReadonlySet<string>): Gtk.Label[] => {
+const findLabels = (window: Gtk.ScrolledWindow, texts: ReadonlySet<string>): Gtk.Label[] => {
     const labels: Gtk.Label[] = [];
     const visit = (widget: Gtk.Widget): void => {
         if (widget instanceof Gtk.Label && texts.has(widget.getLabel())) {
@@ -127,7 +127,7 @@ const labelsOf = (window: Gtk.ScrolledWindow, texts: ReadonlySet<string>): Gtk.L
     return labels;
 };
 
-const offsetOf = (window: Gtk.ScrolledWindow, labels: Gtk.Label[], text: string | undefined): number | null => {
+const findOffset = (window: Gtk.ScrolledWindow, labels: Gtk.Label[], text: string | undefined): number | null => {
     const label = labels.find((candidate) => candidate.getLabel() === text);
 
     return label === undefined ? null : label.computeBounds(window)[1].origin.y;
@@ -162,12 +162,12 @@ const resort = async (count: number, content: (people: Person[]) => ReactNode) =
     }
 
     await frames(window, 3);
-    const offset = offsetOf(window, labelsOf(window, names), first);
+    const offset = findOffset(window, findLabels(window, names), first);
     await rerender(draw(people.toSorted(byName)));
     await frames(window, 3);
-    const mapped = labelsOf(window, names).filter((label) => label.getMapped());
+    const mapped = findLabels(window, names).filter((label) => label.getMapped());
 
-    return { first, offset, window, mapped, sortedOffset: offsetOf(window, mapped, first) };
+    return { first, offset, window, mapped, sortedOffset: findOffset(window, mapped, first) };
 };
 
 describe("re-sorting a long list", () => {
