@@ -53,7 +53,7 @@ const anchorOnceSized = (view: ScrollableView): void => {
  * to the first row in the layout of the frame that first gives the view a size, while the view is at its start,
  * makes the alignment finite without moving the view, which then follows its top row as on GTK 4.24. Remove once
  * GTKX requires GTK 4.24.
- * https://github.com/gtkx-org/gtkx/issues/#TRACKING
+ * https://github.com/gtkx-org/gtkx/issues/1802
  */
 if (checkVersion(4, 24, 0) !== null) {
     for (const View of [ColumnView, GridView, ListView]) {
