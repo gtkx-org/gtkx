@@ -4,8 +4,9 @@ import { readHeadlessOptions, resolveHeadlessOptions, startHeadlessDisplay } fro
 
 if (isMainThread) {
     const exit = process.exit.bind(process);
-    const options = readHeadlessOptions(new URL(import.meta.url).searchParams);
-    const teardown = await startHeadlessDisplay(resolveHeadlessOptions(options));
+    const params = new URL(import.meta.url).searchParams;
+    const runtimeRoot = params.get("runtimeRoot") ?? undefined;
+    const teardown = await startHeadlessDisplay(resolveHeadlessOptions(readHeadlessOptions(params)), runtimeRoot);
 
     process.on("exit", teardown);
     installGracefulShutdown({ onSignal: teardown, exit });

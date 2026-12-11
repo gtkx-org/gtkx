@@ -1,4 +1,4 @@
-import { resolveExecutable } from "@gtkx/utils";
+import { type ProcessIdentity, readProcessIdentity, resolveExecutable } from "@gtkx/utils";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import {
     existsSync,
@@ -6,7 +6,9 @@ import {
     mkdtempDisposableSync,
     readdirSync,
     readFileSync,
+    rmSync,
     symlinkSync,
+    utimesSync,
     writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -16,7 +18,12 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest, resolveConfig } from "vitest/node";
-import { resolveHeadlessOptions, startHeadlessDisplay } from "../src/headless.js";
+import {
+    findStaleHeadlessDisplays,
+    reapStaleHeadlessDisplays,
+    resolveHeadlessOptions,
+    startHeadlessDisplay,
+} from "../src/headless.js";
 
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
 const pluginPath = join(workspace, "packages/vitest/dist/index.js");
@@ -151,6 +158,85 @@ describe("headless Vitest integration", () => {
         expect(started).not.toEqual([]);
         for (const name of started)
             await expect.poll(() => existsSync(join(directory.path, `${name}.exited`))).toBe(true);
+    });
+
+    it("tears down a worker's display and leaves a crashed worker's to recovery when test.env sets TMPDIR", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-tmpdir-"));
+        const workerTemp = join(directory.path, "tmp");
+        mkdirSync(workerTemp);
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "gtkx.config.ts"),
+            'export default { applicationId: "org.gtkx.vitest", codegen: false };',
+        );
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default { plugins: [gtkx()], test: { include: ["*.test.mjs"], env: { TMPDIR: ${JSON.stringify(workerTemp)} } } };`,
+        );
+        const reportDisplay = (name: string, pids: string) =>
+            `writeFileSync(new URL("./${name}.json", import.meta.url), JSON.stringify({ runtimeDir: process.env.XDG_RUNTIME_DIR, processes: ${pids}.map(readProcessIdentity) }));`;
+        const fixtureImports = `import { test } from "vitest";
+            import { spawn } from "node:child_process";
+            import { readFileSync, writeFileSync } from "node:fs";
+            import { readProcessIdentity } from ${JSON.stringify(join(workspace, "packages/utils/dist/index.js"))};`;
+        writeFileSync(
+            join(directory.path, "exits.test.mjs"),
+            `${fixtureImports}
+            test("leaves a process in its runtime", () => {
+                const child = spawn(process.execPath, ["--eval", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+                ${reportDisplay("exits", "[child.pid]")}
+            });`,
+        );
+        writeFileSync(
+            join(directory.path, "crashes.test.mjs"),
+            `${fixtureImports}
+            test("dies from a signal", () => {
+                const children = readFileSync("/proc/" + process.pid + "/task/" + process.pid + "/children", "utf8");
+                ${reportDisplay("crashes", 'children.trim().split(" ").map(Number)')}
+                process.kill(process.pid, "SIGKILL");
+            });`,
+        );
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            await runner.start();
+        } finally {
+            await runner.close();
+        }
+        const [exited, crashed] = ["exits", "crashes"].map(
+            (name) =>
+                JSON.parse(readFileSync(join(directory.path, `${name}.json`), "utf8")) as {
+                    runtimeDir: string;
+                    processes: ProcessIdentity[];
+                },
+        );
+        if (exited === undefined || crashed === undefined) throw new Error("Missing worker reports");
+        const isRunning = (identity: ProcessIdentity) =>
+            readProcessIdentity(identity.pid)?.startTime === identity.startTime;
+        try {
+            expect(crashed.processes).toHaveLength(2);
+            await expect.poll(() => exited.processes.some(isRunning)).toBe(false);
+            await expect.poll(() => existsSync(exited.runtimeDir)).toBe(false);
+            const earlier = new Date(Date.now() - 10_000);
+            utimesSync(crashed.runtimeDir, earlier, earlier);
+            const candidates = findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === crashed.runtimeDir);
+            expect(candidates).toHaveLength(1);
+            expect(reapStaleHeadlessDisplays(candidates)).toEqual([crashed.runtimeDir]);
+            await expect.poll(() => crashed.processes.some(isRunning)).toBe(false);
+            expect(readdirSync(workerTemp)).toEqual([]);
+        } finally {
+            for (const { runtimeDir, processes } of [exited, crashed]) {
+                for (const identity of processes.filter(isRunning)) process.kill(identity.pid, "SIGKILL");
+                rmSync(runtimeDir, { recursive: true, force: true });
+            }
+        }
     });
 
     it("lets a worker with nothing left to run exit and tear down its display", () => {

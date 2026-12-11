@@ -467,8 +467,8 @@ const startBus = (executable: string, runtimeDir: string, busSocketPath: string)
     });
 };
 
-const createHeadlessRuntime = (): HeadlessRuntime => {
-    const runtimeDir = mkdtempSync(join(tmpdir(), "gtkx-xdg-"));
+const createHeadlessRuntime = (runtimeRoot: string): HeadlessRuntime => {
+    const runtimeDir = mkdtempSync(join(runtimeRoot, "gtkx-xdg-"));
 
     try {
         chmodSync(runtimeDir, 0o700);
@@ -487,10 +487,10 @@ const createHeadlessRuntime = (): HeadlessRuntime => {
     }
 };
 
-const startHeadlessDisplay = async (options: HeadlessOptions): Promise<() => void> => {
+const startHeadlessDisplay = async (options: HeadlessOptions, runtimeRoot: string = tmpdir()): Promise<() => void> => {
     const executables = resolveHeadlessExecutables();
     const env: EnvSnapshot = {};
-    const runtime = createHeadlessRuntime();
+    const runtime = createHeadlessRuntime(runtimeRoot);
     const runtimeDir = runtime.cleanupDirectory.path;
     const spawned: ChildProcess[] = [];
     const monitorStops: (() => void)[] = [];
