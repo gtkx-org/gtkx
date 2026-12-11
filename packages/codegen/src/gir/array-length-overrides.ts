@@ -15,6 +15,7 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, string> = new Map([
     ["pango_ot_ruleset_maybe_add_features:features", "n_features"],
     ["poppler_path_new_from_array:points", "n_points"],
     ["soup_message_headers_set_ranges:ranges", "length"],
+    ["VteTerminalClass.termprops_changed:props", "n_props"],
     /* GIR declares this array without its length. */
     ["g_io_channel_write_chars:buf", "count"],
     /* GIR types these arrays of strings as one string and leaves their length untied to them. */

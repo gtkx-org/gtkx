@@ -36,6 +36,11 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      * which neither side frees, is a string that lives that long.
      */
     ["wp_si_factory_new_simple:factory_name", "full"],
+    /* The callee stores a new value through these pointers, which GIR leaves without a direction, and the caller
+     * frees it.
+     */
+    ["xdp_portal_dynamic_launcher_get_icon:out_icon_format", "full"],
+    ["GstTagDemuxClass.parse_tag:tags", "full"],
 ]);
 
 export { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES };

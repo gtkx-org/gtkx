@@ -1972,6 +1972,71 @@ describe("generated bindings", () => {
         });
     });
 
+    it("binds the GStreamer results that the direction table stores through undirected pointers", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GstRtp-1.0", "GstTag-1.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const declarations = `import type * as Gst from "@gtkx/gi/gst";
+            import type * as GstRtp from "@gtkx/gi/gstrtp";
+            import * as GstTag from "@gtkx/gi/gsttag";
+            export const quality = (packet: GstRtp.RTCPPacket): [boolean, number, number, number, number] =>
+                packet.xrGetVoipQualityMetrics();
+            export const entry = (packet: GstRtp.RTCPPacket): GstRtp.RTCPSDESType => packet.sdesCopyEntry()[1];
+            export abstract class SizedDemux extends GstTag.TagDemux {
+                protected override vfuncIdentifyTag(buffer: Gst.Buffer, startTag: boolean): [boolean, number] {
+                    return [startTag, buffer.getSize()];
+                }
+                protected override vfuncParseTag(
+                    buffer: Gst.Buffer,
+                    startTag: boolean,
+                    tagSize: number,
+                ): [GstTag.TagDemuxResult, number, Gst.TagList | null] {
+                    return [GstTag.TagDemuxResult.AGAIN, tagSize + buffer.getSize(), null];
+                }
+            }`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            import * as GstBase from "@gtkx/gi/gstbase";
+            import { registerClass } from "@gtkx/runtime";
+            Gst.init([]);
+            const ScaledParse = registerClass(
+                class extends GstBase.BaseParse {
+                    protected override vfuncConvert(
+                        srcFormat: Gst.Format,
+                        srcValue: bigint,
+                        destFormat: Gst.Format,
+                    ): [boolean, bigint] {
+                        return [srcFormat === Gst.Format.BYTES && destFormat === Gst.Format.TIME, srcValue * 1000n];
+                    }
+                },
+                {
+                    typeName: "ConsumerScaledParse",
+                    classInit: (klass) => {
+                        for (const [name, direction] of [["sink", Gst.PadDirection.SINK], ["src", Gst.PadDirection.SRC]] as const) {
+                            const template = Gst.PadTemplate.new(name, direction, Gst.PadPresence.ALWAYS, Gst.Caps.newAny());
+                            if (template !== null) Gst.ElementClass.prototype.addPadTemplate.call(klass, template);
+                        }
+                    },
+                },
+            );
+            const query = Gst.Query.newConvert(Gst.Format.BYTES, 42, Gst.Format.TIME);
+            const answered = new ScaledParse().getStaticPad("src")?.query(query);
+            const [, , , converted] = query.parseConvert();
+            console.log(JSON.stringify({ answered, converted: Number(converted) }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ answered: true, converted: 42_000 });
+    });
+
     it("takes the capacity of a caller-allocated array whose in-out count GIR declares as an output", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
