@@ -1,5 +1,5 @@
 import { resolveExecutable } from "@gtkx/utils";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import {
     existsSync,
     mkdirSync,
@@ -9,9 +9,11 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest, resolveConfig } from "vitest/node";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "../src/headless.js";
@@ -226,6 +228,36 @@ describe("headless Vitest integration", () => {
             loader.kill("SIGKILL");
         }
     });
+
+    it.each(["listening", "missing"])(
+        "gives Sway IPC clients its own compositor when the inherited SWAYSOCK is %s",
+        async (state) => {
+            using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-swaysock-"));
+            const desktopSocket = join(directory.path, "desktop-sway.sock");
+            let desktopConnections = 0;
+            const desktop = createServer((connection) => {
+                desktopConnections++;
+                connection.destroy();
+            });
+            if (state === "listening") {
+                await new Promise<void>((resolve) => desktop.listen(desktopSocket, resolve));
+            }
+            vi.stubEnv("SWAYSOCK", desktopSocket);
+            vi.stubEnv("I3SOCK", desktopSocket);
+            const stop = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+            try {
+                const { stdout } = await promisify(execFile)(resolveExecutable("swaymsg"), ["-t", "get_outputs", "-r"]);
+                const [output] = JSON.parse(stdout) as { current_mode: { width: number; height: number } }[];
+                expect(output?.current_mode).toMatchObject({ width: 640, height: 480 });
+                expect(process.env.I3SOCK).toBe(process.env.SWAYSOCK);
+                expect(desktopConnections).toBe(0);
+                expect(existsSync(desktopSocket)).toBe(state === "listening");
+            } finally {
+                stop();
+                desktop.close();
+            }
+        },
+    );
 
     it.each(["normal", "delayed"])(
         "starts and tears down an owned display with %s compositor startup while restoring its caller's environment",

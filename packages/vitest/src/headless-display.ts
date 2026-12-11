@@ -80,6 +80,7 @@ type SocketsWatch = {
 const DEFAULT_HEADLESS_SIZE = "1024x768";
 const HEADLESS_SIZE_PATTERN = /^[1-9]\d*x[1-9]\d*$/;
 const COMPOSITOR_SOCKET = "wayland-1";
+const COMPOSITOR_IPC_SOCKET = "sway-ipc.sock";
 
 const COMPOSITOR_ENV = {
     WLR_BACKENDS: "headless",
@@ -517,6 +518,8 @@ const startHeadlessDisplay = async (options: HeadlessOptions): Promise<() => voi
         monitorStops.push(busMonitor.stop);
         applyEnv(env, { DBUS_SESSION_BUS_ADDRESS: `unix:path=${busSocketPath}` });
         applyEnv(env, COMPOSITOR_ENV);
+        const ipcSocketPath = join(runtimeDir, COMPOSITOR_IPC_SOCKET);
+        applyEnv(env, { SWAYSOCK: ipcSocketPath, I3SOCK: ipcSocketPath });
         const compositor = startCompositor(executables.compositor, runtimeDir, options);
         recordChild(compositor);
         const compositorSocketPath = join(runtimeDir, COMPOSITOR_SOCKET);
