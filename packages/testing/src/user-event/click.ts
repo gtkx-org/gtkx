@@ -18,6 +18,7 @@ import {
     pressPointer,
     pressTargetOf,
     releasePointer,
+    restPointer,
 } from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
 import { textClickGesture, textViewClickGesture } from "./text-click.js";
@@ -353,9 +354,16 @@ const deliverClick = async (
         },
     ]);
 
-    await wrapPointerEvent(widget, ...presses.flat(), () => {
-        finishClick(sequence);
-    });
+    await wrapPointerEvent(
+        widget,
+        ...presses.flat(),
+        () => {
+            finishClick(sequence);
+        },
+        () => {
+            restPointer(sequence);
+        },
+    );
 
     return isActivated || isPointerHandled(sequence);
 };

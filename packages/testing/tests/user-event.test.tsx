@@ -1125,6 +1125,29 @@ describe("userEvent.click", () => {
 
         expect(opened).toEqual(["https://example.org/plain", "https://example.org/selectable"]);
     });
+
+    it("emits a click gesture's stopped after the last release, as GTK does once the double-click time runs out", async () => {
+        const events: string[] = [];
+        await render(
+            <GtkTextView
+                accessibleLabel="Notes"
+                controllers={
+                    <GtkGestureClick
+                        onPressed={(nPress) => events.push(`pressed ${nPress}`)}
+                        onReleased={(nPress) => events.push(`released ${nPress}`)}
+                        onStopped={() => events.push("stopped")}
+                    />
+                }
+            />,
+        );
+        const notes = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes" });
+
+        await userEvent.click(notes);
+        expect(events).toEqual(["pressed 1", "released 1", "stopped"]);
+        events.length = 0;
+        await userEvent.dblClick(notes);
+        expect(events).toEqual(["pressed 1", "released 1", "pressed 2", "released 2", "stopped"]);
+    });
 });
 
 describe("userEvent.type", () => {

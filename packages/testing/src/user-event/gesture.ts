@@ -19,6 +19,7 @@ import {
     type PointerSequence,
     pressPointer,
     releasePointer,
+    restPointer,
 } from "./pointer-sequence.js";
 import { usageError } from "../usage-error.js";
 
@@ -145,8 +146,8 @@ const zoom = (widget: Gtk.Widget, scale: number): Promise<void> =>
     });
 
 /**
- * Presses the pointer on the widget, then runs `steps` and releases it, each in its own act scope, once a gesture of
- * the given type on the widget or an ancestor can receive it.
+ * Presses the pointer on the widget, then runs `steps`, releases it and leaves it until the double-click time runs
+ * out, each in its own act scope, once a gesture of the given type on the widget or an ancestor can receive it.
  */
 const runPointerSequence = (
     widget: Gtk.Widget,
@@ -163,6 +164,9 @@ const runPointerSequence = (
         ...steps,
         () => {
             releasePointer(sequence);
+        },
+        () => {
+            restPointer(sequence);
         },
     );
 

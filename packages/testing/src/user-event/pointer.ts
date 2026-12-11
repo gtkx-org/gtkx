@@ -4,7 +4,7 @@ import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
 import { createClickSequence, finishClick } from "./click.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { type PointerSequence, pressPointer, releasePointer } from "./pointer-sequence.js";
+import { type PointerSequence, pressPointer, releasePointer, restPointer } from "./pointer-sequence.js";
 
 /**
  * A pointer action token, as in Testing Library: a full click (`[MouseLeft]`, `[MouseRight]`, `[MouseMiddle]`), a
@@ -69,6 +69,9 @@ const releaseSteps = (state: UserEventState, sequence: PointerSequence, button: 
     },
     () => {
         finishClick(sequence);
+    },
+    () => {
+        restPointer(sequence);
     },
 ];
 

@@ -620,6 +620,18 @@ const releasePointer = (sequence: PointerSequence): void => {
     });
 };
 
+/**
+ * Leaves the released pointer still until GTK's double-click timers run out: click gestures stop counting presses and
+ * emit `stopped`.
+ */
+const restPointer = (sequence: PointerSequence): void => {
+    runStep(sequence, () => {
+        for (const tracked of sequence.tracked.values()) {
+            stopCounting(tracked);
+        }
+    });
+};
+
 /** Whether a gesture the app added, or GTK's own handling of a widget, received the last press. */
 const isPointerHandled = (sequence: PointerSequence): boolean =>
     [...sequence.tracked.values()].some((tracked) => tracked.native === null) ||
@@ -637,6 +649,7 @@ export {
     pressPointer,
     pressTargetOf,
     releasePointer,
+    restPointer,
     type NativeGesture,
     type NativeStop,
     type Point,

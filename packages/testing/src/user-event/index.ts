@@ -242,9 +242,10 @@ const defaultState = createInitialState();
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press and swipe gestures an app added to the widget the pointer lands on and its
  * ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase gestures
- * up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does. Once a
- * gesture claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled
- * or denied as GTK does.
+ * up to the window. Each gesture emits `begin` when the press reaches it and `end` when the release does, and click
+ * gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once a gesture
+ * claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled or denied
+ * as GTK does.
  */
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
