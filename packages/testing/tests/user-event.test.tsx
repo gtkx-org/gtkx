@@ -5,6 +5,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
+import * as Gsk from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwActionRow,
@@ -36,6 +37,8 @@ import {
     GtkEntry,
     GtkEventControllerKey,
     GtkEventControllerMotion,
+    GtkFixed,
+    GtkFixedLayoutChild,
     GtkGestureClick,
     GtkGestureDrag,
     GtkGestureLongPress,
@@ -1918,6 +1921,30 @@ describe("userEvent.drop", () => {
         const handleBoolean = dropHandler((value) => value.getBoolean());
         await userEvent.drop(await renderDropZone("bool-zone", GObject.TYPE_BOOLEAN, handleBoolean.onDrop), true);
         expect(handleBoolean.calls[0]?.[0]).toBe(true);
+    });
+
+    it("hands a drop target the point as given when its widget sits at a fractional offset", async () => {
+        const handleDrop = dropHandler((value) => value.getString());
+        const { findByName } = await renderScoped(
+            <GtkFixed>
+                <GtkFixedLayoutChild transform={Gsk.Transform.new().translate(new Graphene.Point({ x: 12.3, y: 7.1 }))}>
+                    <GtkLabel
+                        name="offset-zone"
+                        controllers={
+                            <GtkDropTarget
+                                types={[GObject.TYPE_STRING]}
+                                actions={Gdk.DragAction.COPY}
+                                onDrop={handleDrop.onDrop}
+                            />
+                        }
+                    >
+                        Target
+                    </GtkLabel>
+                </GtkFixedLayoutChild>
+            </GtkFixed>,
+        );
+        await userEvent.drop(await findByName("offset-zone"), "payload", { x: 2, y: 3 });
+        expect(handleDrop.calls).toEqual([["payload", 2, 3]]);
     });
 
     it("forwards a pre-built GObject.Value unchanged", async () => {

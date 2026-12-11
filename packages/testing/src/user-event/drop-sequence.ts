@@ -67,10 +67,19 @@ const accepts = (sequence: DropSequence, dropTarget: Gtk.DropTarget): boolean =>
     );
 };
 
-const pointIn = ({ native, origin }: PressLocation, widget: Gtk.Widget): Point => {
-    const [, point] = native.computePoint(widget, new Graphene.Point(origin));
+/**
+ * The location's point in a widget: the point as it was given for the widget it was given for, and converted from that
+ * widget's coordinates for any other, so the single-precision conversion through the native's coordinates never rounds
+ * it.
+ */
+const pointIn = ({ widget, point }: PressLocation, receiver: Gtk.Widget): Point => {
+    if (receiver === widget) {
+        return point;
+    }
 
-    return { x: point.x, y: point.y };
+    const [, converted] = widget.computePoint(receiver, new Graphene.Point(point));
+
+    return { x: converted.x, y: converted.y };
 };
 
 /**

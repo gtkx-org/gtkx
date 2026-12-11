@@ -538,27 +538,26 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
     }
 };
 
-type PressLocation = { native: Gtk.Widget; origin: Point; target: Gtk.Widget };
+type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Widget; origin: Point; target: Gtk.Widget };
 
 /**
- * Where a press at a point of the widget, or at its center, lands: the widget's native, the point in it, and the target
- * GTK picks there, the deepest widget that can be targeted, when it is inside the widget.
+ * Where a press at a point of the widget, or at its center, lands: the widget and the point in it, the widget's native
+ * and the point in that, and the target GTK picks there, the deepest widget that can be targeted, when it is inside the
+ * widget.
  */
-const locatePress = (widget: Gtk.Widget, point?: Point): PressLocation | null => {
+const locatePress = (widget: Gtk.Widget, at?: Point): PressLocation | null => {
     const native = nativeOf(widget);
 
     if (native === null) {
         return null;
     }
 
-    const [, origin] = widget.computePoint(
-        native,
-        new Graphene.Point(point ?? { x: widget.getWidth() / 2, y: widget.getHeight() / 2 }),
-    );
+    const point = at ?? { x: widget.getWidth() / 2, y: widget.getHeight() / 2 };
+    const [, origin] = widget.computePoint(native, new Graphene.Point(point));
     const picked = native.pick(origin.x, origin.y, Gtk.PickFlags.DEFAULT);
     const isInside = picked !== null && (picked === widget || picked.isAncestor(widget));
 
-    return { native, origin: { x: origin.x, y: origin.y }, target: isInside ? picked : widget };
+    return { widget, point, native, origin: { x: origin.x, y: origin.y }, target: isInside ? picked : widget };
 };
 
 /** The widget a press at the widget's center lands on. */
