@@ -307,6 +307,10 @@ const screenshotShape = {
         windowId:
             "Window ID to capture. If not specified, captures the active window, or the first shown window when " +
             "none is active; hidden windows are never picked.",
+        display:
+            "Capture the whole display as the compositor shows it instead of one window, with every window, " +
+            "popover, menu, tooltip and layer surface on it in place. Only a session started with `--headless` " +
+            "can be captured this way, and the app's machine needs `grim`.",
         path:
             "Absolute path to write the PNG to on the app's machine. If set, the screenshot is saved there " +
             "in addition to being returned.",
@@ -422,7 +426,8 @@ const screenshotTool = (appRouter: AppRouter): Tool =>
         title: "Take screenshot",
         kind: "readOnly",
         description:
-            "Capture a screenshot of a window. Returns base64-encoded PNG image data, and optionally writes " +
+            "Capture a screenshot of a window, or with `display` of the whole headless display. Returns " +
+            "base64-encoded PNG image data, and optionally writes " +
             "the PNG to `path` on the app's machine. You can't target widgets from a screenshot; use " +
             "`gtkx_get_widget_tree` to find widget IDs for interaction. A screenshot taken right after an " +
             "interaction can catch an animation midway; take another once it finishes.",

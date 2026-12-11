@@ -20,6 +20,7 @@ type McpClientOptions = {
     lastApplicationError: () => string | null;
     loadTesting: TestingModuleLoader;
     reportUncaughtError: (cause: unknown) => void;
+    isHeadless: boolean;
 };
 
 type ConnectCallbacks = {
@@ -70,6 +71,7 @@ class McpClient {
     private lastApplicationError: () => string | null;
     private loadTesting: TestingModuleLoader;
     private reportUncaughtError: (cause: unknown) => void;
+    private isHeadless: boolean;
 
     constructor(options: McpClientOptions) {
         this.socketPath = resolveMcpSocketPath(options.socketPath);
@@ -77,6 +79,7 @@ class McpClient {
         this.lastApplicationError = options.lastApplicationError;
         this.loadTesting = options.loadTesting;
         this.reportUncaughtError = options.reportUncaughtError;
+        this.isHeadless = options.isHeadless;
     }
 
     private handleClose(): void {
@@ -177,6 +180,7 @@ class McpClient {
             registry: this.registry,
             loadTesting: this.loadTesting,
             reportUncaughtError: this.reportUncaughtError,
+            isHeadless: this.isHeadless,
         });
     }
 

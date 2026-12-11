@@ -11,7 +11,10 @@ import {
     widgetNotFoundError,
 } from "@gtkx/mcp/internal";
 import { errorMessage } from "@gtkx/utils";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { WidgetRegistry } from "./widget-registry.js";
+import { captureDisplay } from "./display-capture.js";
 import { serializeWidget } from "./serialize-widget.js";
 import type { TestingModule } from "./testing-loader.js";
 import { readWidgetProperties } from "./widget-properties.js";
@@ -20,6 +23,7 @@ type HandlerContext = {
     registry: WidgetRegistry;
     loadTesting: () => Promise<TestingModule>;
     reportUncaughtError: (cause: unknown) => void;
+    isHeadless: boolean;
 };
 
 type ValidatedHandler = (ctx: HandlerContext, params: unknown) => Promise<Result>;
@@ -27,6 +31,8 @@ type WidgetTarget = { testing: TestingModule; widget: Gtk.Widget };
 type WidgetParams = { widgetId?: string | undefined };
 type TargetedHandler<Params> = (ctx: HandlerContext, target: WidgetTarget, params: Params) => Promise<Result>;
 type QueryParams = ServerRequestParams<"widget.query">;
+type ScreenshotParams = ServerRequestParams<"widget.screenshot">;
+type Screenshot = { data: string; mimeType: string };
 type QueryBy = QueryParams["by"];
 type WindowQuery = (root: Gtk.Window) => Gtk.Widget[];
 type QueryRunner = (testing: TestingModule, params: QueryParams) => WindowQuery;
@@ -426,19 +432,47 @@ const defaultScreenshotTarget = (registry: WidgetRegistry): Gtk.Widget => {
     return toplevel;
 };
 
-async function handleScreenshot(
+const captureWindow = async (
     { registry, loadTesting }: HandlerContext,
-    params: ServerRequestParams<"widget.screenshot">,
-): Promise<Result> {
+    params: ScreenshotParams,
+): Promise<Screenshot> => {
     const testing = await loadTesting();
     const target = params.windowId ? requireWidget(registry, params.windowId) : defaultScreenshotTarget(registry);
-    const result = await testing.screenshot(target, { path: params.path });
+    const { data, mimeType } = await testing.screenshot(target, { path: params.path });
 
-    if (params.path) {
-        return { data: result.data, mimeType: result.mimeType, savedPath: params.path };
+    return { data, mimeType };
+};
+
+const captureHeadlessDisplay = async (
+    { isHeadless }: HandlerContext,
+    params: ScreenshotParams,
+): Promise<Screenshot> => {
+    if (params.windowId !== undefined) {
+        throw invalidRequestError("Pass windowId to capture one window or display to capture the display, not both.");
     }
 
-    return { data: result.data, mimeType: result.mimeType };
+    if (!isHeadless) {
+        throw new Error(
+            "Only a session started with --headless can capture its whole display, and this one draws on your " +
+                "desktop. Leave display unset to capture a window instead.",
+        );
+    }
+
+    const png = await captureDisplay();
+
+    if (params.path) {
+        mkdirSync(dirname(params.path), { recursive: true });
+        writeFileSync(params.path, png);
+    }
+
+    return { data: png.toString("base64"), mimeType: "image/png" };
+};
+
+async function handleScreenshot(ctx: HandlerContext, params: ScreenshotParams): Promise<Result> {
+    const result =
+        params.display === true ? await captureHeadlessDisplay(ctx, params) : await captureWindow(ctx, params);
+
+    return params.path ? { ...result, savedPath: params.path } : result;
 }
 
 const isServerInitiatedMethod = (method: string): method is ServerInitiatedMethod =>

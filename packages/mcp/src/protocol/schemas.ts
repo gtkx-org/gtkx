@@ -162,11 +162,15 @@ const fireEventParams: z.ZodObject<{
     args: z.ZodOptional<z.ZodArray<z.ZodUnknown>>;
 }> = z.object({ widgetId: z.string(), signal: z.string(), args: z.array(z.unknown()).optional() });
 
-const screenshotParams: z.ZodObject<{ windowId: z.ZodOptional<z.ZodString>; path: z.ZodOptional<z.ZodString> }> =
-    z.object({
-        windowId: z.string().optional(),
-        path: z.string().optional(),
-    });
+const screenshotParams: z.ZodObject<{
+    windowId: z.ZodOptional<z.ZodString>;
+    display: z.ZodOptional<z.ZodBoolean>;
+    path: z.ZodOptional<z.ZodString>;
+}> = z.object({
+    windowId: z.string().optional(),
+    display: z.boolean().optional(),
+    path: z.string().optional(),
+});
 
 const ServerRequestParamsSchemas: {
     "app.getWindows": typeof emptyParams;

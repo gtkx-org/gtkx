@@ -859,6 +859,33 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("captures the whole headless display with MCP, beyond the bounds of any window", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            export const Content = () => <GtkLabel label="Small window" />;`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const capture = async (args: Record<string, unknown>) => {
+                    const [image] = CallToolResultSchema.parse(
+                        await client.callTool({ name: "gtkx_take_screenshot", arguments: args }),
+                    ).content;
+                    if (image?.type !== "image") throw new Error("The screenshot returned no image");
+                    const png = Buffer.from(image.data, "base64");
+                    return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+                };
+
+                const window = await capture({});
+                expect(await capture({ display: true })).toEqual({ width: 640, height: 480 });
+                expect(window.width * window.height).toBeLessThan(640 * 480);
+            });
+        });
+    });
+
     it("registers an application with MCP under the ID it runs with, or the configured ID when it has none", async () => {
         for (const [applicationId, registeredId] of [
             ['"org.gtkx.greeter"', "org.gtkx.greeter"],
