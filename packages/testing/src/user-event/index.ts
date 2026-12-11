@@ -46,7 +46,9 @@ type UserEvent = {
      * pointer handling only where `@gtkx/testing` knows its outcome, as for buttons, text fields, label links, rows
      * and tabs, and activates the widget instead when the press would reach none of it. A click on a color swatch or a
      * completion proposal does nothing, so press `{Space}` or `{Enter}` on a swatch with `keyboard`, and choose a
-     * proposal with the arrow keys and `{Enter}`. As in Testing Library, a click that nothing handles is not an error.
+     * proposal with the arrow keys and `{Enter}`. A click on a column view header replaces the sort with that column,
+     * where a real click keeps the columns sorted before as tie-breakers, because GTK offers no public way to add a
+     * column to the sort. As in Testing Library, a click that nothing handles is not an error.
      */
     click: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
     /**
