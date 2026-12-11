@@ -8,11 +8,17 @@ import { ParamFlags, paramSpecBoxed, paramSpecInt, paramSpecString } from "@gtkx
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
-import { registerClass } from "@gtkx/runtime";
+import { registerClass, typeName } from "@gtkx/runtime";
 import { act, render, renderHook, waitFor } from "@gtkx/testing";
 import { createRef, forwardRef, memo, useState } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
+
+vi.mock("@gtkx/runtime", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@gtkx/runtime")>();
+
+    return { ...actual, typeName: vi.fn(actual.typeName) };
+});
 
 type Reading = InstanceType<typeof Reading>;
 type Thermometer = InstanceType<typeof Thermometer>;
@@ -282,6 +288,25 @@ describe("useProperty", () => {
         });
 
         expect(label.getLabel()).toBe("Changed");
+    });
+
+    it("asks GLib for an object's type name once rather than on every render", async () => {
+        const adjustment = new Gtk.Adjustment({ value: 5, upper: 10 });
+
+        function Value({ round }: { round: number }) {
+            const value = useProperty(adjustment, "value");
+
+            return <GtkLabel label={`${String(value)}:${String(round)}`} onNotifyLabel={() => round} />;
+        }
+
+        const { rerender } = await render(<Value round={0} />);
+        vi.mocked(typeName).mockClear();
+
+        for (const round of [1, 2, 3]) {
+            await rerender(<Value round={round} />);
+        }
+
+        expect(typeName).not.toHaveBeenCalled();
     });
 });
 

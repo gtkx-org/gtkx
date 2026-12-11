@@ -50,6 +50,7 @@ const controlledPropTable: Record<string, Record<string, ControlledProp>> = futu
     : {};
 const ancestryCache: Map<string, string[]> = new Map();
 const typeInfoCache: Map<string, TypeInfo> = new Map();
+const typeNames: Map<bigint, string | null> = new Map();
 const metadataCacheState = { seenVersion: elementMetadataVersion() };
 
 const dropStaleCaches = (): void => {
@@ -226,7 +227,7 @@ const typeInfoFor = (name: string): TypeInfo => {
 };
 
 const getTypeInfo = (object: object): TypeInfo | undefined => {
-    const name = typeName(getClassType(object.constructor as AnyClass));
+    const name = typeNames.getOrInsertComputed(getClassType(object.constructor as AnyClass), typeName);
 
     return name === null ? undefined : typeInfoFor(name);
 };
