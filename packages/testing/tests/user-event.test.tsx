@@ -1148,6 +1148,48 @@ describe("userEvent.click", () => {
         await userEvent.dblClick(notes);
         expect(events).toEqual(["pressed 1", "released 1", "pressed 2", "released 2", "stopped"]);
     });
+
+    it("delivers a click on a list box row to the gestures above the list box, which GTK's list box never claims", async () => {
+        const events: string[] = [];
+        const ListOfOne = ({ claims }: { claims: boolean }) => (
+            <GtkBox
+                controllers={
+                    <GtkGestureClick
+                        onPressed={(nPress, _x, _y, self) => {
+                            events.push(`box pressed ${nPress}`);
+
+                            if (claims) {
+                                self.setState(Gtk.EventSequenceState.CLAIMED);
+                            }
+                        }}
+                        onReleased={(nPress) => events.push(`box released ${nPress}`)}
+                    />
+                }
+            >
+                <GtkListBox
+                    onRowSelected={(row) => events.push(`selected ${row?.getName() ?? "none"}`)}
+                    onRowActivated={(row) => events.push(`activated ${row.getName()}`)}
+                >
+                    <GtkListBoxRow name="row">
+                        <GtkLabel label="Row" />
+                    </GtkListBoxRow>
+                </GtkListBox>
+            </GtkBox>
+        );
+
+        const renderUnselected = async (claims: boolean): Promise<BoundQueries> => {
+            const queries = await renderScoped(<ListOfOne claims={claims} />);
+            queries.getByRole(Gtk.AccessibleRole.LIST, { as: Gtk.ListBox }).unselectAll();
+            events.length = 0;
+
+            return queries;
+        };
+
+        await userEvent.click((await renderUnselected(false)).getByText("Row"));
+        expect(events).toEqual(["box pressed 1", "selected row", "activated row", "box released 1"]);
+        await userEvent.click((await renderUnselected(true)).getByRole(Gtk.AccessibleRole.LIST_ITEM));
+        expect(events).toEqual(["box pressed 1", "box released 1"]);
+    });
 });
 
 describe("userEvent.type", () => {

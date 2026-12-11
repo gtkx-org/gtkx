@@ -26,8 +26,8 @@ import { textClickGesture, textViewClickGesture } from "./text-click.js";
 type ClickScope = { target: Gtk.Widget; clicked: Gtk.Widget; isInternalAllowed: boolean };
 
 /**
- * GTK's own handling of a primary click at a widget: its own click gestures that receive the press, whether the press
- * stops there, or at the container it selects a child of, and the outcome GTK gives the click.
+ * GTK's own handling of a primary click at a widget: GTK's own click gestures that receive the press for it, whether
+ * the press stops there, or at the container it selects a child of, and the outcome GTK gives the click.
  */
 type ClickTarget = {
     widget: Gtk.Widget;
@@ -47,6 +47,26 @@ const containerFor = (widget: Gtk.Widget): Gtk.Widget | null => {
 };
 
 const isPrimaryGesture = (gesture: Gtk.GestureSingle): boolean => PRIMARY_BUTTONS.has(gesture.getButton());
+
+const isSingleClickActivating = (container: Gtk.Widget): boolean =>
+    callBooleanGetter(container, "getActivateOnSingleClick") ?? true;
+
+const isMultipleSelection = (container: Gtk.Widget): boolean =>
+    getCallableMethod<[], Gtk.SelectionMode>(container, "getSelectionMode")?.() === Gtk.SelectionMode.MULTIPLE;
+
+const isChildSelectable = (child: Gtk.Widget): boolean => callBooleanGetter(child, "getSelectable") ?? true;
+
+const replaceContainerSelection = (container: Gtk.Widget, child: Gtk.Widget): void => {
+    if (!isChildSelectable(child)) {
+        return;
+    }
+
+    selectContainerChild(container, child);
+
+    if (isMultipleSelection(container)) {
+        unselectOtherChildren(container, child);
+    }
+};
 
 /**
  * GTK's own click gesture of a button, whose handlers need no real event: the release handler claims the sequence,
@@ -93,6 +113,53 @@ const pressClaimingGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
     },
 });
 
+type ListBoxRowOf = { row: Gtk.ListBoxRow; listBox: Gtk.ListBox };
+
+/** Activates a list box row as a click does: its action when it has one, or the list box's `row-activated`. */
+const activateListBoxRow = ({ row, listBox }: ListBoxRowOf): void => {
+    if (!row.getActivatable()) {
+        return;
+    }
+
+    const action = row.getActionName();
+
+    if (action === null) {
+        listBox.emit("row-activated", row);
+    } else {
+        row.activateAction(action, row.getActionTargetValue());
+    }
+};
+
+/**
+ * GTK's own click gesture of a list box, whose handlers never claim the sequence, so the press and the release go on to
+ * the list box's ancestors. The release on the pressed row selects and activates it after a single click when the list
+ * box activates rows on a single click, and replaces the selection with it otherwise; a second press activates it when
+ * the list box does not.
+ */
+const listBoxClickGesture = (pressed: ListBoxRowOf, gesture: Gtk.GestureClick): NativeGesture => ({
+    gesture,
+    pressed: (nPress) => {
+        if (nPress === 2 && !pressed.listBox.getActivateOnSingleClick()) {
+            activateListBoxRow(pressed);
+        }
+    },
+    released: (nPress) => {
+        if (nPress === 1 && pressed.listBox.getActivateOnSingleClick()) {
+            pressed.listBox.selectRow(pressed.row);
+            activateListBoxRow(pressed);
+        } else {
+            replaceContainerSelection(pressed.listBox, pressed.row);
+        }
+    },
+});
+
+/** A list box row and its list box, whose own click gesture handles a press on the row. */
+const listBoxRowOf = (widget: Gtk.Widget): ListBoxRowOf | null => {
+    const parent = widget.getParent();
+
+    return widget instanceof Gtk.ListBoxRow && parent instanceof Gtk.ListBox ? { row: widget, listBox: parent } : null;
+};
+
 /** How GTKX runs the handlers of GTK's own click gestures on a widget whose response to a click it knows. */
 const knownGestureFor = (widget: Gtk.Widget): ((gesture: Gtk.GestureClick) => NativeGesture) | null => {
     if (widget instanceof Gtk.Button) {
@@ -132,6 +199,16 @@ const authoredTargetFor = (widget: Gtk.Widget, target: Gtk.Widget): ClickTarget 
 const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | null => {
     if (widget instanceof Gtk.WindowHandle) {
         return { widget, container: null, gestures: [], isClaiming: true, native: null };
+    }
+
+    const pressed = listBoxRowOf(widget);
+
+    if (pressed !== null) {
+        const gestures = ownClickGestures(pressed.listBox, scope.target).map((gesture) =>
+            listBoxClickGesture(pressed, gesture),
+        );
+
+        return { widget, container: null, gestures, isClaiming: false, native: null };
     }
 
     const container = containerFor(widget);
@@ -233,26 +310,6 @@ const reachesClickTarget = (clicked: Gtk.Widget): boolean => {
         );
 };
 
-const isSingleClickActivating = (container: Gtk.Widget): boolean =>
-    callBooleanGetter(container, "getActivateOnSingleClick") ?? true;
-
-const isMultipleSelection = (container: Gtk.Widget): boolean =>
-    getCallableMethod<[], Gtk.SelectionMode>(container, "getSelectionMode")?.() === Gtk.SelectionMode.MULTIPLE;
-
-const isChildSelectable = (child: Gtk.Widget): boolean => callBooleanGetter(child, "getSelectable") ?? true;
-
-const replaceContainerSelection = (container: Gtk.Widget, child: Gtk.Widget): void => {
-    if (!isChildSelectable(child)) {
-        return;
-    }
-
-    selectContainerChild(container, child);
-
-    if (isMultipleSelection(container)) {
-        unselectOtherChildren(container, child);
-    }
-};
-
 const isActivatedByClick = (container: Gtk.Widget, nPress: number): boolean =>
     isSingleClickActivating(container) || nPress > 1;
 
@@ -300,7 +357,7 @@ const isHandlingTarget = (target: ClickTarget): boolean =>
     target.native !== null ||
     target.container !== null ||
     isButtonLike(target.widget) ||
-    (target.gestures.length > 0 && knownGestureFor(target.widget) !== null);
+    (target.gestures.length > 0 && (knownGestureFor(target.widget) !== null || listBoxRowOf(target.widget) !== null));
 
 const toNativeStop = (target: ClickTarget): NativeStop => ({
     widget: target.widget,
