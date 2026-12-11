@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { closeSync, fstatSync, openSync, readFileSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as Gio from "@gtkx/gi/gio";
@@ -298,18 +298,19 @@ describe("exportDBusObject and createDBusProxy", () => {
         const { service } = await exportShapes();
         const client = await connect();
         const proxy = await shapesProxy(service, client);
+        const source = readFileSync(THIS_FILE);
         const fdList = new Gio.UnixFDList();
         const fd = openSync(THIS_FILE, "r");
         const handle = fdList.append(fd);
         closeSync(fd);
 
         await expect(proxy.Sender()).resolves.toBe(client.getUniqueName());
-        await expect(proxy.Measure(handle, { fdList })).resolves.toBe(BigInt(statSync(THIS_FILE).size));
+        await expect(proxy.Measure(handle, { fdList })).resolves.toBe(BigInt(source.byteLength));
         const [opened, received] = await proxy.Open();
         const receivedFd = received?.get(opened);
 
         expect(receivedFd).toBeTypeOf("number");
-        expect(readFileSync(receivedFd ?? -1, "utf8")).toBe(readFileSync(THIS_FILE, "utf8"));
+        expect(readFileSync(receivedFd ?? -1, "utf8")).toBe(source.toString("utf8"));
         closeSync(receivedFd ?? -1);
         expectTypeOf(proxy.Open).returns.resolves.toEqualTypeOf<[value: number, fdList: Gio.UnixFDList | null]>();
     });
