@@ -221,8 +221,8 @@ const defaultState = createInitialState();
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
  * held across calls until released; the cleanup after a test that rendered clears those this default instance still
  * holds, without sending release events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
- * the target; when the target or an ancestor has `canTarget` off, they reject naming the nearest ancestor a pointer
- * would land on.
+ * the target; when the target or an ancestor inside its window or popover has `canTarget` off, they reject naming the
+ * nearest ancestor a pointer would land on.
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press and swipe gestures an app added to the target and its ancestors in GTK's order:

@@ -120,15 +120,24 @@ const describePointerTarget = (target: Gtk.Widget | null): string =>
 
 const blocked = (reason: string | null): Failure | null => (reason === null ? null : { reason, pointerTarget: null });
 
-const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
+/** The widget and its ancestors up to its native, such as the popover it is in, from which GTK picks pointer targets. */
+const pickChainOf = (widget: Gtk.Widget): Gtk.Widget[] => {
     const chain = [widget, ...ancestors(widget)];
-    const blocker = chain.find((current) => !current.getCanTarget());
+
+    return chain.slice(0, chain.findIndex((current) => current instanceof Gtk.Native) + 1);
+};
+
+const isUntargetable = (widget: Gtk.Widget): boolean => !widget.getCanTarget();
+
+const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
+    const chain = pickChainOf(widget);
+    const blocker = chain.find(isUntargetable);
 
     if (blocker === undefined) {
         return null;
     }
 
-    const pointerTarget = chain.findLast((current) => !current.getCanTarget())?.getParent() ?? null;
+    const pointerTarget = chain[chain.findLastIndex(isUntargetable) + 1] ?? null;
 
     return {
         reason: describePointerBlocker(widget, blocker) + describePointerTarget(pointerTarget),
@@ -193,8 +202,8 @@ const wrapEvent = (widget: Gtk.Widget, body: Step): Promise<void> =>
 
 /**
  * Like {@link wrapEvent}, and also waits until a pointer could reach the widget: it is not behind an open Adwaita
- * dialog or inside a widget whose can-target property is off. The steps run in turn, and React commits the state
- * each step's handlers set before the next one runs, as it does between two input events.
+ * dialog or inside a widget of its window or popover whose can-target property is off. The steps run in turn, and
+ * React commits the state each step's handlers set before the next one runs, as it does between two input events.
  */
 const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> =>
     dispatchWhenActionable(widget, findPointerActionabilityFailure, steps);
