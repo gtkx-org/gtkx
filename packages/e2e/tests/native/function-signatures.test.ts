@@ -11,7 +11,6 @@ const bytes = (ownership: "borrowed" | "full", isText?: boolean) =>
     compileDescriptor({
         kind: "bytes",
         ownership,
-        hasOwnedStorage: false,
         ...(isText === undefined ? {} : { isText }),
     });
 const encoder = new TextEncoder();
@@ -98,7 +97,7 @@ test("a string array argument is one buffer that holds each string followed by a
             compileDescriptor({
                 kind: "array",
                 arrayKind: "array",
-                itemDescriptor: { kind: "bytes", ownership: "borrowed", hasOwnedStorage: false },
+                itemDescriptor: { kind: "bytes", ownership: "borrowed" },
                 ownership: "borrowed",
                 elementOwnership: "separate",
                 isBytes: false,
@@ -125,7 +124,7 @@ test("a text array result of eight or more strings reaches JavaScript as one tex
         compileDescriptor({
             kind: "array",
             arrayKind: "array",
-            itemDescriptor: { kind: "bytes", ownership: "full", hasOwnedStorage: false, isText: true },
+            itemDescriptor: { kind: "bytes", ownership: "full", isText: true },
             ownership: "full",
             elementOwnership: "separate",
             isBytes: false,

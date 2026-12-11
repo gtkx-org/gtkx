@@ -167,9 +167,6 @@ pub enum Descriptor {
     Bytes {
         ownership: Ownership,
         length: Option<i64>,
-        /// Whether the instance holding the slot owns the string in it, so that a write releases
-        /// what it displaces. Set only on record fields GIR spells as a non-`const` `char *`.
-        has_owned_storage: bool,
         /// The arguments that hold the length of the string, which a call checks against it.
         lengths: Option<Vec<StringLength>>,
         /// The bytes are text the runtime decodes, so a result reaches it as an offset into the
@@ -384,13 +381,11 @@ impl Descriptor {
             Self::Bytes {
                 ownership,
                 length,
-                has_owned_storage,
                 lengths,
                 is_text,
             } => Codec::Bytes(BytesCodec {
                 ownership,
                 length: byte_capacity(length)?,
-                has_owned_storage,
                 lengths: lengths.unwrap_or_default().into(),
                 is_text: is_text.unwrap_or(false),
             }),

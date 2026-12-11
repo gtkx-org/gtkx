@@ -89,12 +89,8 @@ const optionalTrueEntry = (key: string, value: boolean | undefined): string | un
 
 const tScalar: (name: ScalarDescriptorName) => string = descriptorName;
 
-const tString = (ownership: Ownership, length?: string, hasOwnedStorage = false): string =>
-    call("string", [
-        sourceStringLiteral(ownership),
-        hasOwnedStorage ? (length ?? "undefined") : length,
-        hasOwnedStorage ? "true" : undefined,
-    ]);
+const tString = (ownership: Ownership, length?: string): string =>
+    call("string", [sourceStringLiteral(ownership), length]);
 
 const tObject = (ownership: Ownership, fallbackClass?: string, typeName?: string): string =>
     call("object", [

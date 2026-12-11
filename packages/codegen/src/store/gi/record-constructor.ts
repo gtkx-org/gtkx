@@ -24,7 +24,6 @@ import { nativeBindingName } from "./function.js";
 import { renderMethodSignature, returnedOutParameters } from "./method.js";
 import {
     emitFieldWrite,
-    hasOwnedFieldStorage,
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,
@@ -297,7 +296,6 @@ const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): str
     const descriptor = context.hoistDescriptor(
         renderDescriptor(context, entry.field.type, "none", {
             isInline: isInlineField(context, entry.field),
-            hasOwnedStorage: hasOwnedFieldStorage(entry.field),
         }),
     );
 

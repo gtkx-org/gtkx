@@ -374,7 +374,6 @@ const renderRecordFieldAccessor = (
         renderDescriptor(context, field.type, "none", {
             isInline: isInlineField(context, field),
             isReceived: true,
-            hasOwnedStorage: hasOwnedFieldStorage(field),
         }),
     );
 
@@ -432,9 +431,6 @@ const isAccessorEligibleType = (context: ModuleContext, ref: TypeId): boolean =>
 
 const isInlineField = (context: ModuleContext, field: GirField): boolean =>
     field.type !== undefined && resolveInlineStructFields(context, field.type, field.cType) !== undefined;
-
-const hasOwnedFieldStorage = (field: GirField): boolean =>
-    field.cType !== undefined && field.cType.includes("*") && !field.cType.trimStart().startsWith("const ");
 
 const resolveInlineStructFields = (
     context: ModuleContext,
@@ -600,12 +596,7 @@ const visitInlineStructSlot = (
         return;
     }
 
-    const descriptor = context.hoistDescriptor(
-        renderDescriptor(context, field.type, "none", {
-            isReceived: true,
-            hasOwnedStorage: hasOwnedFieldStorage(field),
-        }),
-    );
+    const descriptor = context.hoistDescriptor(renderDescriptor(context, field.type, "none", { isReceived: true }));
     visitors.leaf({ jsName, descriptor, offset, slot, type: field.type });
 };
 
@@ -1027,7 +1018,6 @@ const setterBlock = (options: AccessorOptions): string => {
 };
 
 export {
-    hasOwnedFieldStorage,
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,

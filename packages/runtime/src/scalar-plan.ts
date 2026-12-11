@@ -84,7 +84,7 @@ const textValue = (value: unknown): string => {
 };
 
 const stringPlan = (descriptor: Extract<Descriptor, { kind: "string" }>): PlanDefinition => ({
-    abi: { ...descriptor, kind: "bytes", hasOwnedStorage: descriptor.hasOwnedStorage ?? false, isText: true },
+    abi: { ...descriptor, kind: "bytes", isText: true },
     encode: (value) => (value == null ? value : encodeText(textValue(value))),
     decode: (value) => (value == null ? value : decodeText(value as number | Uint8Array)),
 });
@@ -670,11 +670,7 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
         case "float64":
             return numericPlan(descriptor);
         case "bytes": {
-            return {
-                abi: { ...descriptor, hasOwnedStorage: descriptor.hasOwnedStorage ?? false },
-                encode: identity,
-                decode: identity,
-            };
+            return { abi: descriptor, encode: identity, decode: identity };
         }
         case "object": {
             const { typeName, ...layout } = descriptor;

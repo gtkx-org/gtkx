@@ -25,7 +25,7 @@ const lookupType = (name: string): bigint => {
     typeFromName ??= bind(
         LIB,
         "g_type_from_name",
-        [compileDescriptor({ kind: "bytes", ownership: "borrowed", hasOwnedStorage: false })],
+        [compileDescriptor({ kind: "bytes", ownership: "borrowed" })],
         compileDescriptor({ kind: "biguint64", isDirectWord: false }),
         { argOrder: [0] },
     );

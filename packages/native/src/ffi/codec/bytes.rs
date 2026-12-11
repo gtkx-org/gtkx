@@ -173,9 +173,6 @@ impl StringLength {
 pub struct BytesCodec {
     pub ownership: Ownership,
     pub length: Option<usize>,
-    /// Whether the instance holding a written slot owns the string in it. Only then is the string a
-    /// write displaces released, which a `const char *` field the record does not own must not be.
-    pub has_owned_storage: bool,
     /// The arguments that hold the length of this string, which a call checks against it and a
     /// callback reads it to.
     pub lengths: Rc<[StringLength]>,
@@ -318,8 +315,7 @@ impl PtrWriter for BytesCodec {
             Some(bytes) => bytes_to_glib_full(&bytes)?.cast::<c_void>(),
             None => std::ptr::null_mut(),
         };
-        let displaces =
-            init.is_initialized() && (self.has_owned_storage || self.ownership.is_full());
+        let displaces = init.is_initialized() && self.ownership.is_full();
         let old_ptr = if displaces {
             unsafe { slot.swap(new_ptr) }
         } else {
