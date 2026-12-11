@@ -77,6 +77,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
                     storybookConfig: args["storybook-config"] ?? "",
                     args: applicationArgs,
                     mcpSocketPath: headless?.mcpSocketPath,
+                    headless: args.headless,
                     watch,
                 });
             } finally {

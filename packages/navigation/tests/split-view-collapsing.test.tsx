@@ -128,9 +128,9 @@ describe("split view - collapsing", () => {
 
         await waitFor(() => {
             expectHidden("Personal");
+            expectVisible("Tasks personal");
         });
 
-        expectVisible("Tasks personal");
         await clickButton("Back");
         await screen.findByText("Personal");
 

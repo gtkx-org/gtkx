@@ -25,6 +25,7 @@ type SupervisorState = {
     configFile: string;
     storybookConfig: string | undefined;
     mcpSocketPath: string | undefined;
+    headless: boolean | undefined;
     devtools: boolean | undefined;
     onStarted: (() => void) | undefined;
     cwd: string;
@@ -47,6 +48,7 @@ type DevSupervisorOptions = {
     configFile: string;
     storybookConfig?: string | undefined;
     mcpSocketPath?: string | undefined;
+    headless?: boolean | undefined;
     devtools?: boolean | undefined;
     onStarted?: (() => void) | undefined;
     cwd: string;
@@ -135,6 +137,7 @@ const launch = (state: SupervisorState): void => {
             configFile: state.configFile,
             storybookConfig: state.storybookConfig,
             mcpSocketPath: state.mcpSocketPath,
+            headless: state.headless,
             devtools: state.devtools,
         };
         child.send(bootstrap, (error) => {
@@ -461,6 +464,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         configFile,
         storybookConfig,
         mcpSocketPath,
+        headless,
         devtools,
         onStarted,
         cwd,
@@ -476,6 +480,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
         configFile,
         storybookConfig,
         mcpSocketPath,
+        headless,
         devtools,
         onStarted,
         cwd,

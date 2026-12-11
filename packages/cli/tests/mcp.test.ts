@@ -123,6 +123,35 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("keeps retrying an MCP query for as long as its timeout option asks", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [isLoaded, setIsLoaded] = useState(false);
+                return (
+                    <GtkBox>
+                        <GtkButton label="Load" onClicked={() => setTimeout(() => setIsLoaded(true), 3000)} />
+                        {isLoaded && <GtkLabel label="Loaded" />}
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [load] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Load" } });
+                await callTool(client, "gtkx_click", { widgetId: load?.id });
+                expect(
+                    await queryWidgets(client, { by: "text", value: "Loaded", options: { timeout: 20_000 } }),
+                ).toHaveLength(1);
+            });
+        });
+    });
+
     it("keeps the dev session up when an MCP click makes the application throw", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
@@ -366,6 +395,45 @@ describe("gtkx mcp", () => {
                 expect(
                     (JSON.parse(text) as { properties: { active: { value: boolean } } }).properties.active.value,
                 ).toBe(true);
+            });
+        });
+    });
+
+    it("names the open popover that took the MCP keys sent to a widget that cannot take focus", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkEntry, GtkLabel, GtkMenuButton, GtkPopover } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkEntry accessibleLabel="Name" />
+                    <GtkLabel label="Status" />
+                    <GtkMenuButton
+                        name="menu"
+                        label="Menu"
+                        popover={<GtkPopover name="popover"><GtkLabel label="Menu content" /></GtkPopover>}
+                    />
+                </GtkBox>
+            );`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [entry] = await queryWidgets(client, {
+                    by: "role",
+                    value: "text_box",
+                    options: { name: "Name" },
+                });
+                const [status] = await queryWidgets(client, { by: "text", value: "Status" });
+                const [menu] = await queryWidgets(client, { by: "name", value: "menu" });
+                await callTool(client, "gtkx_press_keys", { widgetId: entry?.id, keys: "a" });
+                await callTool(client, "gtkx_click", { widgetId: menu?.id });
+                const [popover] = await queryWidgets(client, { by: "name", value: "popover" });
+
+                const { text } = await callTool(client, "gtkx_press_keys", { widgetId: status?.id, keys: "{Escape}" });
+                expect(text).toContain(`the keys went to widget ID "${popover?.id}"`);
             });
         });
     });
@@ -628,6 +696,131 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("drags across a canvas, zooms it and scrolls a list with MCP", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import {
+                GtkAdjustment, GtkBox, GtkDrawingArea, GtkGestureDrag, GtkGestureZoom, GtkLabel, GtkScrolledWindow,
+            } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [seen, setSeen] = useState("none");
+                const [start, setStart] = useState("");
+                const [scrolled, setScrolled] = useState(0);
+                return (
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                        <GtkLabel name="seen" label={seen} />
+                        <GtkLabel name="scrolled" label={\`Scrolled \${scrolled}\`} />
+                        <GtkDrawingArea
+                            name="canvas"
+                            contentWidth={120}
+                            contentHeight={80}
+                            controllers={
+                                <>
+                                    <GtkGestureDrag
+                                        onDragBegin={(x, y) => setStart(\`\${x},\${y}\`)}
+                                        onDragEnd={(x, y) => setSeen(\`dragged from \${start} by \${x},\${y}\`)}
+                                    />
+                                    <GtkGestureZoom onScaleChanged={(scale) => setSeen(\`scale \${scale}\`)} />
+                                </>
+                            }
+                        />
+                        <GtkScrolledWindow
+                            name="list"
+                            vexpand
+                            vadjustment={<GtkAdjustment onValueChanged={(adjustment) => setScrolled(adjustment.getValue())} />}
+                        >
+                            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                                {Array.from({ length: 80 }, (_, index) => <GtkLabel key={index} label={\`Row \${index}\`} />)}
+                            </GtkBox>
+                        </GtkScrolledWindow>
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [canvas] = await queryWidgets(client, { by: "name", value: "canvas" });
+                expect(
+                    await callTool(client, "gtkx_drag", { widgetId: canvas?.id, dx: 40, dy: 10, startX: 5, startY: 6 }),
+                ).toEqual({ isError: false, text: "Dragged" });
+                expect(await queryWidgets(client, { by: "text", value: "dragged from 5,6 by 40,10" })).toHaveLength(1);
+                expect(await callTool(client, "gtkx_zoom", { widgetId: canvas?.id, scale: 1.5 })).toEqual({
+                    isError: false,
+                    text: "Zoomed",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "scale 1.5" })).toHaveLength(1);
+                const [row] = await queryWidgets(client, { by: "text", value: "Row 3" });
+                expect(await callTool(client, "gtkx_scroll", { widgetId: row?.id, y: 120 })).toEqual({
+                    isError: false,
+                    text: "Scrolled",
+                });
+                expect(await queryWidgets(client, { by: "text", value: "Scrolled 120" })).toHaveLength(1);
+            });
+        });
+    });
+
+    it("drags one widget onto another with MCP", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gdk from "@gtkx/gi/gdk";
+            import * as GObject from "@gtkx/gi/gobject";
+            import { GtkBox, GtkDragSource, GtkDropTarget, GtkLabel } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [dropped, setDropped] = useState("nothing");
+                return (
+                    <GtkBox spacing={12}>
+                        <GtkLabel
+                            label="clip-a.webm"
+                            controllers={
+                                <GtkDragSource
+                                    actions={Gdk.DragAction.COPY}
+                                    onPrepare={() => Gdk.ContentProvider.newForValue("clip-a.webm")}
+                                />
+                            }
+                        />
+                        <GtkLabel
+                            label={\`Track: \${dropped}\`}
+                            controllers={
+                                <GtkDropTarget
+                                    actions={Gdk.DragAction.COPY}
+                                    types={[GObject.TYPE_STRING]}
+                                    onDrop={(value, x, y) => {
+                                        setDropped(\`\${String(value.getString())} at \${x},\${y}\`);
+                                        return true;
+                                    }}
+                                />
+                            }
+                        />
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [clip] = await queryWidgets(client, { by: "text", value: "clip-a.webm" });
+                const [track] = await queryWidgets(client, { by: "text", value: "Track: nothing" });
+                expect(
+                    await callTool(client, "gtkx_drag_and_drop", {
+                        sourceWidgetId: clip?.id,
+                        targetWidgetId: track?.id,
+                        x: 4,
+                        y: 3,
+                    }),
+                ).toEqual({ isError: false, text: "Dragged and dropped" });
+                expect(await queryWidgets(client, { by: "text", value: "Track: clip-a.webm at 4,3" })).toHaveLength(1);
+            });
+        });
+    });
+
     it("captures the shown window when MCP takes a screenshot without a window ID while a window is hidden", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
@@ -662,6 +855,33 @@ describe("gtkx mcp", () => {
                 );
                 expect(result.isError).not.toBe(true);
                 expect(result.content).toEqual([expect.objectContaining({ type: "image", mimeType: "image/png" })]);
+            });
+        });
+    });
+
+    it("captures the whole headless display with MCP, beyond the bounds of any window", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            export const Content = () => <GtkLabel label="Small window" />;`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const capture = async (args: Record<string, unknown>) => {
+                    const [image] = CallToolResultSchema.parse(
+                        await client.callTool({ name: "gtkx_take_screenshot", arguments: args }),
+                    ).content;
+                    if (image?.type !== "image") throw new Error("The screenshot returned no image");
+                    const png = Buffer.from(image.data, "base64");
+                    return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+                };
+
+                const window = await capture({});
+                expect(await capture({ display: true })).toEqual({ width: 640, height: 480 });
+                expect(window.width * window.height).toBeLessThan(640 * 480);
             });
         });
     });

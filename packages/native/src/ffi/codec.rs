@@ -500,6 +500,36 @@ impl Codec {
         }
     }
 
+    /// Whether the record this codec decodes holds pointers and counts no references of its own,
+    /// so it can point into an instance it does not keep alive, as an iterator points into its
+    /// container.
+    pub(crate) fn may_borrow_pointers(&self) -> bool {
+        match self {
+            Self::Struct(codec) => !codec.value_safe,
+            Self::Boxed(codec) => !codec.value_safe && codec.lending == Lending::Borrow,
+            _ => false,
+        }
+    }
+
+    /// Whether the argument this codec encodes is storage the callee fills, such as a struct the
+    /// caller allocates for an out parameter.
+    pub(crate) fn is_caller_allocated(&self) -> bool {
+        match self {
+            Self::Struct(codec) => codec.caller_allocated,
+            Self::Boxed(codec) => codec.caller_allocated,
+            _ => false,
+        }
+    }
+
+    /// Whether a record a call writes through this argument, into storage the caller allocated or
+    /// through an out pointer, can point into an instance it does not keep alive.
+    pub(crate) fn writes_borrowing_record(&self) -> bool {
+        match self {
+            Self::Ref(reference) => reference.inner_codec().may_borrow_pointers(),
+            _ => self.is_caller_allocated() && self.may_borrow_pointers(),
+        }
+    }
+
     #[must_use]
     pub fn transfer(&self) -> Ownership {
         match self {

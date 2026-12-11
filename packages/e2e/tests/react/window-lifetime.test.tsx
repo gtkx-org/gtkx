@@ -2,9 +2,10 @@ import * as Adw from "@gtkx/gi/adw";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getHandle, isNativeHandleAlive, type NativeHandle, resolveFunction, t } from "@gtkx/runtime/internal";
+import { getHandle, isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { waitFor } from "@gtkx/testing";
 import { expect, it } from "vitest";
+import { finalizationWitness } from "../helpers/native-utils.js";
 
 type DefaultWrite = (window: Gtk.Window, widget: Gtk.Widget | null) => void;
 
@@ -57,21 +58,6 @@ async function collectUntilReleased(...references: WeakRef<object>[]): Promise<v
             return;
         }
     }
-}
-
-const setDataFull = t.bind(
-    "libgobject-2.0.so.0",
-    "g_object_set_data_full",
-    [t.object(), t.string(), t.object("full"), t.buffer],
-    t.void,
-);
-const unref = resolveFunction("libgobject-2.0.so.0", "g_object_unref");
-
-function finalizationWitness(object: GObject.Object): NativeHandle {
-    const witness = getHandle(new GObject.Object());
-    setDataFull(getHandle(object), "gtkx-test-finalization-witness", witness, unref);
-
-    return witness;
 }
 
 async function closeAfterFocusedBreakpoint(): Promise<{

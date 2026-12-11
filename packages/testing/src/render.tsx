@@ -10,7 +10,7 @@ import { runInAct, runWithActEnvironment } from "./act.js";
 import { addToCleanupQueue, runCleanup, runCleanupCallbacks } from "./cleanup-registry.js";
 import { getConfig } from "./config.js";
 import { scheduleWhenWindowReady } from "./frame-sync.js";
-import { createHarnessWindow, presentHarnessTransients, presentHarnessWindow } from "./harness-window.js";
+import { createHarnessWindow, presentHarnessTransient, presentHarnessWindow } from "./harness-window.js";
 import { dismissNotifications } from "./notifications.js";
 import { logWidget, type PrettyWidgetOptions } from "./pretty-widget.js";
 import { logRoles } from "./role-helpers.js";
@@ -210,7 +210,7 @@ const applyDisplaySettings = (areAnimationsEnabled: boolean): void => {
  * it, such as an Adwaita dialog rendered on its own, are shown again after it, so the topmost one is
  * active as in a running application. Initially focused editables keep their text unselected, with
  * the caret at the end. Carets do not blink, so a focused editable does not keep the display
- * redrawing and GLib idle callbacks still run.
+ * redrawing.
  *
  * Waits for layout and activation before resolving, so focus and other platform state can be
  * read immediately. A new harness waits for its topmost window's activation; a caller-owned or rendered
@@ -275,7 +275,12 @@ const render = async <Q extends QueryMap = Record<never, never>>(
 
     const transients = presentHarnessWindow(resolved.window);
     await settleRender(resolved, options?.container, "render");
-    await settleWindow(realizedWindow(presentHarnessTransients(transients)), findPresentedWindowFailure, "render");
+
+    for (const transient of transients) {
+        presentHarnessTransient(transient);
+        await settleWindow(realizedWindow(transient), findPresentedWindowFailure, "render");
+    }
+
     const container = resolveResultContainer(resolved, options?.container, baseElement);
 
     const result: RenderResult<Q> = {

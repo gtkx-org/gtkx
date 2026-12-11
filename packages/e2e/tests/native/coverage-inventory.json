@@ -56,6 +56,7 @@
         "signals.test.ts",
         "string-lengths.test.ts",
         "strings.test.ts",
+        "struct-borrows.test.ts",
         "structs.test.ts",
         "text-buffer.test.ts",
         "transfer-matrix.test.ts",

@@ -60,6 +60,7 @@ const PACKAGE_FOR_TOOL: Record<string, FamilyPackages> = {
         fedora: "flatpak-builder",
         suse: "flatpak-builder",
     },
+    grim: { arch: "grim", debian: "grim", fedora: "grim", suse: "grim" },
     msgfmt: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
     msginit: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },
     msggrep: { arch: "gettext", debian: "gettext", fedora: "gettext", suse: "gettext-tools" },

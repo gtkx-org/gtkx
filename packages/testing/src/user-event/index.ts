@@ -21,7 +21,7 @@ import {
     unhover,
     zoom,
 } from "./gesture.js";
-import { focusedKeyWidget, heldModifiers, keyboard, tab, type TabOptions } from "./keyboard.js";
+import { focusedKeyWidget, heldModifiers, keyboard, type KeyboardReport, tab, type TabOptions } from "./keyboard.js";
 import { pointer, type PointerInput } from "./pointer.js";
 import { forgetPointer, type PointerOptions } from "./pointer-sequence.js";
 import { deselectOptions, selectOptions } from "./selection.js";
@@ -268,8 +268,6 @@ const silently =
 
 /** Whether anything on the widget or its ancestors is known to have handled a click. */
 type ClickReport = { isHandled: boolean };
-/** The keys of a sequence whose presses nothing handled, named as `keyboard` input names them. */
-type KeyboardReport = { unhandledKeys: string[] };
 
 const defaultState = createInitialState();
 
@@ -295,16 +293,14 @@ const userEvent: UserEvent = {
 
 /**
  * `userEvent.click` and `userEvent.keyboard` with the default instance's state, reporting whether anything on the
- * target or its ancestors handled the input, and the modifiers that state still holds, for tools that tell an agent
- * when its input had no effect or will be modified.
+ * target or its ancestors handled the input, the widget the keys went to, and the modifiers that state still holds,
+ * for tools that tell an agent when its input had no effect, went elsewhere or will be modified.
  */
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
         isHandled: await click(defaultState, requireWidget(target), options),
     }),
-    keyboard: async (...args: KeyboardArgs): Promise<KeyboardReport> => ({
-        unhandledKeys: await keyboard(defaultState, ...resolveKeyboardArgs(args)),
-    }),
+    keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> => keyboard(defaultState, ...resolveKeyboardArgs(args)),
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
 

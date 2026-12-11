@@ -11,7 +11,10 @@ import {
     widgetNotFoundError,
 } from "@gtkx/mcp/internal";
 import { errorMessage } from "@gtkx/utils";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { WidgetRegistry } from "./widget-registry.js";
+import { captureDisplay } from "./display-capture.js";
 import { serializeWidget } from "./serialize-widget.js";
 import type { TestingModule } from "./testing-loader.js";
 import { readWidgetProperties } from "./widget-properties.js";
@@ -20,6 +23,7 @@ type HandlerContext = {
     registry: WidgetRegistry;
     loadTesting: () => Promise<TestingModule>;
     reportUncaughtError: (cause: unknown) => void;
+    isHeadless: boolean;
 };
 
 type ValidatedHandler = (ctx: HandlerContext, params: unknown) => Promise<Result>;
@@ -27,6 +31,8 @@ type WidgetTarget = { testing: TestingModule; widget: Gtk.Widget };
 type WidgetParams = { widgetId?: string | undefined };
 type TargetedHandler<Params> = (ctx: HandlerContext, target: WidgetTarget, params: Params) => Promise<Result>;
 type QueryParams = ServerRequestParams<"widget.query">;
+type ScreenshotParams = ServerRequestParams<"widget.screenshot">;
+type Screenshot = { data: string; mimeType: string };
 type QueryBy = QueryParams["by"];
 type WindowQuery = (root: Gtk.Window) => Gtk.Widget[];
 type QueryRunner = (testing: TestingModule, params: QueryParams) => WindowQuery;
@@ -95,8 +101,8 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     "widget.pressKeys": validated(ServerRequestParamsSchemas["widget.pressKeys"], async (ctx, params) => {
         const testing = await ctx.loadTesting();
         const widget = params.widgetId === undefined ? null : requireWidget(ctx.registry, params.widgetId);
-        const misdirected = widget === null ? null : misdirectedKeys(widget);
-        const { unhandledKeys } = await interact(ctx, testing, () =>
+        const ancestor = widget === null ? null : focusableAncestor(widget);
+        const { unhandledKeys, keyWidget } = await interact(ctx, testing, () =>
             widget === null
                 ? testing.userEventReports.keyboard(params.keys)
                 : testing.userEventReports.keyboard(widget, params.keys),
@@ -108,18 +114,51 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             success: true,
             unhandledKeys,
             ...(heldModifiers.length > 0 && { heldModifiers }),
-            ...(misdirected !== null && {
-                focusWidgetId: ctx.registry.getOrCreateId(misdirected.focus),
-                ...(misdirected.ancestor !== null && {
-                    focusableAncestorId: ctx.registry.getOrCreateId(misdirected.ancestor),
+            ...(widget !== null &&
+                isMisdirected(widget, keyWidget, ancestor) && {
+                    keyWidgetId: ctx.registry.getOrCreateId(keyWidget),
+                    ...(ancestor !== null && { focusableAncestorId: ctx.registry.getOrCreateId(ancestor) }),
                 }),
-            }),
         };
     }),
     "widget.pointer": targeted(
         ServerRequestParamsSchemas["widget.pointer"],
         async (ctx, { testing, widget }, { input, x, y }) => {
             await interact(ctx, testing, () => testing.userEvent.pointer(widget, input as PointerInput, { x, y }));
+
+            return { success: true };
+        },
+    ),
+    "widget.drag": targeted(
+        ServerRequestParamsSchemas["widget.drag"],
+        async (ctx, { testing, widget }, { dx, dy, button, startX, startY, steps, offsets }) => {
+            await interact(ctx, testing, () =>
+                testing.userEvent.drag(widget, dx, dy, { button, startX, startY, steps, offsets }),
+            );
+
+            return { success: true };
+        },
+    ),
+    "widget.scroll": targeted(
+        ServerRequestParamsSchemas["widget.scroll"],
+        async (ctx, { testing, widget }, { x, y }) => {
+            await interact(ctx, testing, () => testing.userEvent.scroll(widget, { x, y }));
+
+            return { success: true };
+        },
+    ),
+    "widget.zoom": targeted(ServerRequestParamsSchemas["widget.zoom"], async (ctx, { testing, widget }, { scale }) => {
+        await interact(ctx, testing, () => testing.userEvent.zoom(widget, scale));
+
+        return { success: true };
+    }),
+    "widget.dragAndDrop": validated(
+        ServerRequestParamsSchemas["widget.dragAndDrop"],
+        async (ctx, { sourceWidgetId, targetWidgetId, x, y }) => {
+            const testing = await ctx.loadTesting();
+            const source = requireWidget(ctx.registry, sourceWidgetId);
+            const target = requireWidget(ctx.registry, targetWidgetId);
+            await interact(ctx, testing, () => testing.userEvent.dragAndDrop(source, target, undefined, { x, y }));
 
             return { success: true };
         },
@@ -228,23 +267,11 @@ const focusableAncestor = (widget: Gtk.Widget): Gtk.Widget | null => {
 };
 
 /**
- * Finds the window's focus widget, which keys sent to a widget that cannot take focus reach instead, together with
- * the widget's nearest ancestor that can take focus. Returns null when the widget can take focus, holds the focus, or
- * its focusable ancestor already does. A widget that passes its focus to a child, such as a menu button to its
- * button, takes it here, as the keyboard input would before pressing the keys.
+ * Whether keys meant for a widget that cannot take focus went to a widget other than it, one inside it, or its
+ * nearest focusable ancestor: to the window's focus widget, the window, or an open popover that holds GTK's grab.
  */
-const misdirectedKeys = (widget: Gtk.Widget): { focus: Gtk.Widget; ancestor: Gtk.Widget | null } | null => {
-    const root = widget.getRoot();
-    const focus = root instanceof Gtk.Window ? root.getFocus() : null;
-
-    if (canTakeFocus(widget) || focus === null || focus === widget || focus.isAncestor(widget) || widget.grabFocus()) {
-        return null;
-    }
-
-    const ancestor = focusableAncestor(widget);
-
-    return ancestor === focus ? null : { focus, ancestor };
-};
+const isMisdirected = (widget: Gtk.Widget, keyWidget: Gtk.Widget, ancestor: Gtk.Widget | null): boolean =>
+    !canTakeFocus(widget) && keyWidget !== widget && !keyWidget.isAncestor(widget) && keyWidget !== ancestor;
 
 const collectedErrors = (cause: unknown): unknown[] => (cause instanceof AggregateError ? cause.errors : [cause]);
 
@@ -382,7 +409,9 @@ async function handleQuery({ registry, loadTesting }: HandlerContext, params: Qu
 
         return [...matches];
     };
-    const widgets = await testing.waitFor(matchToplevels).catch((): Gtk.Widget[] => []);
+    const widgets = await testing
+        .waitFor(matchToplevels, { timeout: params.options?.timeout })
+        .catch((): Gtk.Widget[] => []);
     const resolveId = (widget: Gtk.Widget): string => registry.getOrCreateId(widget);
 
     return {
@@ -403,19 +432,47 @@ const defaultScreenshotTarget = (registry: WidgetRegistry): Gtk.Widget => {
     return toplevel;
 };
 
-async function handleScreenshot(
+const captureWindow = async (
     { registry, loadTesting }: HandlerContext,
-    params: ServerRequestParams<"widget.screenshot">,
-): Promise<Result> {
+    params: ScreenshotParams,
+): Promise<Screenshot> => {
     const testing = await loadTesting();
     const target = params.windowId ? requireWidget(registry, params.windowId) : defaultScreenshotTarget(registry);
-    const result = await testing.screenshot(target, { path: params.path });
+    const { data, mimeType } = await testing.screenshot(target, { path: params.path });
 
-    if (params.path) {
-        return { data: result.data, mimeType: result.mimeType, savedPath: params.path };
+    return { data, mimeType };
+};
+
+const captureHeadlessDisplay = async (
+    { isHeadless }: HandlerContext,
+    params: ScreenshotParams,
+): Promise<Screenshot> => {
+    if (params.windowId !== undefined) {
+        throw invalidRequestError("Pass windowId to capture one window or display to capture the display, not both.");
     }
 
-    return { data: result.data, mimeType: result.mimeType };
+    if (!isHeadless) {
+        throw new Error(
+            "Only a session started with --headless can capture its whole display, and this one draws on your " +
+                "desktop. Leave display unset to capture a window instead.",
+        );
+    }
+
+    const png = await captureDisplay();
+
+    if (params.path) {
+        mkdirSync(dirname(params.path), { recursive: true });
+        writeFileSync(params.path, png);
+    }
+
+    return { data: png.toString("base64"), mimeType: "image/png" };
+};
+
+async function handleScreenshot(ctx: HandlerContext, params: ScreenshotParams): Promise<Result> {
+    const result =
+        params.display === true ? await captureHeadlessDisplay(ctx, params) : await captureWindow(ctx, params);
+
+    return params.path ? { ...result, savedPath: params.path } : result;
 }
 
 const isServerInitiatedMethod = (method: string): method is ServerInitiatedMethod =>

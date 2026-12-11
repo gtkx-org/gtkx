@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkBox,
@@ -393,22 +393,24 @@ describe("screenshot", () => {
 
 describe("screen.screenshot", () => {
     it("captures the active toplevel rather than the render's own container", async () => {
-        await render(
+        const tree = (isForegroundOpen: boolean): ReactNode => (
             <>
                 <GtkWindow title="Background" defaultWidth={120} defaultHeight={80}>
                     <GtkLabel>Behind everything</GtkLabel>
                 </GtkWindow>
-                <GtkWindow title="Foreground" defaultWidth={200} defaultHeight={140}>
-                    <GtkLabel>In front of everything</GtkLabel>
-                </GtkWindow>
-            </>,
-            { container: rootElement },
+                {isForegroundOpen && (
+                    <GtkWindow title="Foreground" defaultWidth={200} defaultHeight={140}>
+                        <GtkLabel>In front of everything</GtkLabel>
+                    </GtkWindow>
+                )}
+            </>
         );
-
+        const { rerender } = await render(tree(false), { container: rootElement });
+        await rerender(tree(true));
         const foreground = await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Foreground", as: Gtk.Window });
 
-        await act(() => {
-            foreground.present();
+        await waitFor(() => {
+            expect(foreground.isActive()).toBe(true);
         });
 
         const background = await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Background", as: Gtk.Window });

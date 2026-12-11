@@ -34,6 +34,7 @@ type DevRunnerDepsOptions = {
     mcpApplicationId: string;
     loadConfig: ConfigLoader;
     mcpSocketPath?: string | undefined;
+    headless?: boolean | undefined;
     staging: ProjectStaging;
     localeDir?: string | null | undefined;
     hasStoreChanged: () => boolean;
@@ -277,7 +278,13 @@ const createDevRunnerDeps = (
             return mergeTestingModule(publicApi, internals);
         });
 
-        return startMcpClient(applicationId, loadTesting, reportUncaughtError, options.mcpSocketPath);
+        return startMcpClient(
+            applicationId,
+            loadTesting,
+            reportUncaughtError,
+            options.headless === true,
+            options.mcpSocketPath,
+        );
     },
     stopMcpClient,
     disconnectDevTools,

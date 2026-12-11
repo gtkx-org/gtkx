@@ -220,6 +220,29 @@ describe("waitFor", () => {
         });
     });
 
+    it("lets idle and low-priority callbacks run while a widget ticks on every frame", async () => {
+        await render(<GtkLabel label="Ticking" />);
+        const label = await screen.findByText("Ticking");
+        const ran: number[] = [];
+        const tick = label.addTickCallback(() => GLib.SOURCE_CONTINUE);
+
+        for (const priority of [GLib.PRIORITY_DEFAULT_IDLE, GLib.PRIORITY_LOW]) {
+            GLib.idleAdd(priority, () => {
+                ran.push(priority);
+
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+
+        try {
+            await waitFor(() => {
+                expect(ran).toEqual([GLib.PRIORITY_DEFAULT_IDLE, GLib.PRIORITY_LOW]);
+            });
+        } finally {
+            label.removeTickCallback(tick);
+        }
+    });
+
     it("rejects when custom polling attempts never succeed", async () => {
         await expect(waitFor(failingCallback, { timeout: 300, interval: 50 })).rejects.toThrow();
     });

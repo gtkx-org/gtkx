@@ -7,9 +7,9 @@ import { usageError } from "../usage-error.js";
 /** A scroll distance in pixels along each axis. */
 type ScrollDelta = {
     /** Distance added to the horizontal adjustment. */
-    x?: number;
+    x?: number | undefined;
     /** Distance added to the vertical adjustment. */
-    y?: number;
+    y?: number | undefined;
 };
 
 type ScrollAdjustments = {

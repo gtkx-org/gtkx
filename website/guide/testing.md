@@ -49,7 +49,7 @@ With the GTKX Vitest plugin, importing `@gtkx/testing` registers widget matchers
 
 ### Test environment
 
-Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. GStreamer's default audio and video sinks discard what they receive, so a test that plays media makes no sound and opens no video window.
+Each test file runs in its own worker process, with a GTK runtime and display that shut down once the file's tests finish. The display draws 60 frames a second, as a desktop monitor does. GStreamer's default audio and video sinks discard what they receive, so a test that plays media makes no sound and opens no video window.
 
 To run tests with other GTK or GStreamer settings, set variables such as `GSK_RENDERER` or `GDK_DEBUG` in Vitest's [`test.env`](https://vitest.dev/config/env): a value there replaces GTKX's default. The variables that point a worker at its display, session bus and runtime directory, such as `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, belong to GTKX: the plugin drops them from `test.env`, so every worker stays on its private display. The [plugin reference](/reference/@gtkx/vitest/) lists them.
 

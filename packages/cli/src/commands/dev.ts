@@ -65,6 +65,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                     configFile,
                     args: applicationArgs,
                     mcpSocketPath: headless?.mcpSocketPath,
+                    headless: args.headless,
                     devtools: args.devtools,
                     watch,
                     onStarted:

@@ -187,10 +187,9 @@ describe("animated - style", () => {
 
         await waitFor(() => {
             expect(labelRef.current).toHaveObjectProperty("marginTop", OFFSET);
+            expect(labelRef.current?.getOpacity()).toBeCloseTo(1, 2);
+            expect(getMinWidth(labelRef.current)).toBe(WIDE);
         }, SETTLE);
-
-        expect(labelRef.current?.getOpacity()).toBeCloseTo(1, 2);
-        expect(getMinWidth(labelRef.current)).toBe(WIDE);
     });
 });
 
