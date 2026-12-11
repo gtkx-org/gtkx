@@ -1,7 +1,10 @@
 import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, typeName } from "@gtkx/runtime";
 import { runInAct } from "./act.js";
 import { usageError } from "./usage-error.js";
+import { patchMethods } from "./user-event/pointer-sequence.js";
+import { defaultState } from "./user-event/state.js";
 
 /**
  * A signal emission built but not yet delivered. GObject has no event object to construct, so this
@@ -60,7 +63,18 @@ const dispatchEvent = async (event: WidgetEvent): Promise<void> => {
     requireSignal(target, event.signalName);
 
     await runInAct(() => {
-        Reflect.apply(GObject.signalEmit, undefined, [target, event.signalName, ...event.args]);
+        const restore =
+            target instanceof Gtk.EventController
+                ? patchMethods<Gtk.EventController>(target, {
+                      getCurrentEventState: () => defaultState.modifierState,
+                  })
+                : () => undefined;
+
+        try {
+            Reflect.apply(GObject.signalEmit, undefined, [target, event.signalName, ...event.args]);
+        } finally {
+            restore();
+        }
     });
 };
 
@@ -73,14 +87,16 @@ const isWidgetEvent = (value: object): value is WidgetEvent =>
 
 /**
  * Emits a recorded signal emission inside React's act environment, so any resulting state updates are
- * flushed before the promise resolves.
+ * flushed before the promise resolves. On an event controller, handlers read the modifiers `userEvent` holds
+ * with `getCurrentEventState()`.
  *
  * @param event An emission built by {@link createEvent}.
  */
 function fireEvent(event: WidgetEvent): Promise<void>;
 /**
  * Emits a GObject signal on a widget or object inside React's act environment, so any resulting state
- * updates are flushed before the promise resolves.
+ * updates are flushed before the promise resolves. On an event controller, handlers read the modifiers
+ * `userEvent` holds with `getCurrentEventState()`.
  *
  * @param target The GObject instance to emit the signal on.
  * @param signalName Name of the signal to emit.

@@ -940,6 +940,7 @@ export {
     holdPointer,
     hoverPointer,
     isPointerHandled,
+    mappedPath,
     movePointer,
     patchMethods,
     pointerGesturesOf,
