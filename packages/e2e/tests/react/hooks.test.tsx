@@ -650,6 +650,33 @@ describe("useSignal (options and lifecycle)", () => {
         expect(calls).toEqual([[]]);
     });
 
+    it("types the arguments of an isImmediate handler as possibly missing", async () => {
+        const label = new Gtk.Label();
+        const names: (string | undefined)[] = [];
+
+        await renderHook(() => {
+            useSignal(
+                label,
+                "notify::label",
+                (pspec) => {
+                    expectTypeOf(pspec).toEqualTypeOf<GObject.ParamSpec | undefined>();
+                    names.push(pspec?.getName());
+                },
+                { isImmediate: true },
+            );
+            useSignal(
+                label,
+                "notify::label",
+                (pspec) => {
+                    expectTypeOf(pspec).toEqualTypeOf<GObject.ParamSpec>();
+                },
+                { isAfter: true },
+            );
+        });
+
+        expect(names).toEqual([undefined]);
+    });
+
     it("subscribes detailed signal names", async () => {
         const label = new Gtk.Label();
         const calls: unknown[][] = [];
