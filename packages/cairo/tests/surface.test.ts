@@ -10,7 +10,7 @@ import {
     Surface,
     SurfaceType,
 } from "@gtkx/cairo";
-import { type ExternalObject, getHandle, type Handle, t, wrapHandle } from "@gtkx/runtime/internal";
+import { alloc, type ExternalObject, getHandle, type Handle, read, t, wrapHandle } from "@gtkx/runtime/internal";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -217,6 +217,112 @@ describe("ImageSurface", () => {
         expect(channels[0]).toBeCloseTo(0.25);
         expect(channels[1]).toBeCloseTo(0.5);
         expect(channels[2]).toBeCloseTo(1);
+    });
+});
+
+describe("ImageSurface.setData", () => {
+    const paintOnto = (source: Surface, width: number, height: number): number[] => {
+        const target = new ImageSurface(Format.ARGB32, width, height);
+        using cr = Context.create(target);
+        cr.setSourceSurface(source, 0, 0);
+        cr.paint();
+
+        return Array.from(target.getData());
+    };
+
+    it("writes premultiplied ARGB32 pixels that getData and painting show", () => {
+        const surface = new ImageSurface(Format.ARGB32, 2, 1);
+        const pixels = [0, 0, 255, 255, 0, 64, 0, 128];
+        surface.setData(new Uint8Array(pixels));
+        expect(Array.from(surface.getData())).toEqual(pixels);
+        expect(paintOnto(surface, 2, 1)).toEqual(pixels);
+    });
+
+    it("takes the bytes getData returns, so a read, change and write round-trips", () => {
+        const surface = createImage(3, 2);
+        const data = surface.getData();
+        data.set([255, 255, 255, 255], 4 * 4);
+        surface.setData(data);
+        expect(surface.getData()).toEqual(data);
+    });
+
+    it("ignores the unused byte of RGB24 pixels", () => {
+        const surface = new ImageSurface(Format.RGB24, 3, 1);
+        surface.setData(new Uint8Array([10, 20, 30, 0, 40, 50, 60, 0, 70, 80, 90, 0]));
+        expect(paintOnto(surface, 3, 1)).toEqual([10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255]);
+    });
+
+    it("reads A8 rows at the surface's stride, skipping their padding", () => {
+        const surface = new ImageSurface(Format.A8, 3, 2);
+        expect(surface.getStride()).toBe(4);
+        surface.setData(new Uint8Array([10, 20, 30, 99, 40, 50, 60, 99]));
+        const target = new ImageSurface(Format.A8, 3, 2);
+        const cr = Context.create(target);
+        cr.setSourceRgba(0, 0, 0, 1);
+        cr.maskSurface(surface, 0, 0);
+        expect(Array.from(target.getData())).toEqual([10, 20, 30, 0, 40, 50, 60, 0]);
+    });
+
+    it("leaves a recording made earlier with the old pixels", () => {
+        const surface = new ImageSurface(Format.ARGB32, 1, 1);
+        surface.setData(new Uint8Array([0, 0, 255, 255]));
+        const recording = new RecordingSurface(Content.COLOR_ALPHA);
+        const cr = Context.create(recording);
+        cr.setSourceSurface(surface, 0, 0);
+        cr.paint();
+        surface.setData(new Uint8Array([255, 0, 0, 255]));
+        expect(paintOnto(recording, 1, 1)).toEqual([0, 0, 255, 255]);
+        expect(paintOnto(surface, 1, 1)).toEqual([255, 0, 0, 255]);
+    });
+
+    it("writes into the surface a context reports as its target", () => {
+        const target = Context.create(createImage(1, 1)).getTarget();
+        asInstance(target, ImageSurface).setData(new Uint8Array([0, 255, 0, 255]));
+        expect(paintOnto(target, 1, 1)).toEqual([0, 255, 0, 255]);
+    });
+
+    it("writes into foreign memory an image surface wraps", () => {
+        const createForData = t.bind(
+            "libcairo.so.2",
+            "cairo_image_surface_create_for_data",
+            [t.buffer, t.int32, t.int32, t.int32, t.int32],
+            t.boxed("CairoSurface", {
+                ownership: "full",
+                sharedLibrary: "libcairo-gobject.so.2",
+                getTypeFnName: "cairo_gobject_surface_get_type",
+            }),
+        );
+        const memory = alloc(8);
+        const handle = createForData(memory, Format.ARGB32, 2, 1, 8) as ExternalObject<Handle>;
+        const surface = asInstance(wrapHandle(handle, Surface), ImageSurface);
+        surface.setData(new Uint8Array([1, 2, 3, 255, 4, 5, 6, 255]));
+        expect(Array.from({ length: 8 }, (_, index) => read(memory, t.uint8, index))).toEqual([
+            1, 2, 3, 255, 4, 5, 6, 255,
+        ]);
+        surface.finish();
+        expect(() => surface.setData(new Uint8Array(8))).toThrow();
+    });
+
+    it.each([
+        ["too short", 7],
+        ["too long", 9],
+        ["empty", 0],
+    ])("throws when the data is %s", (_name, length) => {
+        const surface = new ImageSurface(Format.ARGB32, 2, 1);
+        expect(() => surface.setData(new Uint8Array(length))).toThrow();
+        expect(Array.from(surface.getData())).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    });
+
+    it("throws once the surface is finished", () => {
+        const surface = createImage(2, 2);
+        surface.finish();
+        expect(() => surface.setData(new Uint8Array(16))).toThrow();
+    });
+
+    it("throws once another wrapper of the same surface finishes it", () => {
+        const surface = createImage(2, 2);
+        Context.create(surface).getTarget().finish();
+        expect(() => surface.setData(new Uint8Array(16))).toThrow();
     });
 });
 

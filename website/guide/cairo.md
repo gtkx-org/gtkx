@@ -78,6 +78,34 @@ const writeSwatch = (path: string): void => {
 };
 ```
 
+## Write pixels
+
+`getData()` returns a copy of an image surface's pixels, and `setData()` copies them back and tells Cairo they changed. Both use the surface's own layout: rows start `getStride()` bytes apart, and an `ARGB32` pixel is a native-endian 32-bit word with premultiplied alpha:
+
+```ts
+import { Format, ImageSurface } from "@gtkx/cairo";
+
+const createGradient = (width: number, height: number): ImageSurface => {
+    const surface = new ImageSurface(Format.ARGB32, width, height);
+    const data = surface.getData();
+    const pixels = new Uint32Array(data.buffer);
+    const wordsPerRow = surface.getStride() / 4;
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const red = Math.round((255 * x) / width);
+            const blue = Math.round((255 * y) / height);
+            pixels[y * wordsPerRow + x] = (0xff << 24) | (red << 16) | blue;
+        }
+    }
+
+    surface.setData(data);
+    return surface;
+};
+```
+
+Paint the surface in a `drawFunc` with `cr.setSourceSurface(surface, 0, 0)`. To animate it, write new pixels into the same surface and call `queueDraw()` on the area.
+
 ## Release contexts you create
 
 A context obtained outside a draw callback holds its target surface until JavaScript garbage-collects it. This applies to the contexts from `Context.create(surface)` and from `snapshot.appendCairo(bounds)` in a widget's `vfuncSnapshot`, as well as those returned by other native calls. Declare the context with [`using`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/using) so it is released when its block exits; the offscreen example above does. To release it at another point, call `cr[Symbol.dispose]()`.

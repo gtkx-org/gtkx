@@ -3,6 +3,7 @@ import {
     type ExternalObject,
     getHandle,
     type Handle,
+    opaquePointerT,
     registerWrapperClass,
     registerWrapperClassResolver,
     reportExternalMemory,
@@ -26,9 +27,11 @@ import {
     SURFACE_FULL_T,
     SURFACE_T,
 } from "./lib.js";
-import { checkSurface } from "./status.js";
+import { checkSurface, checkUnfinished } from "./status.js";
 
 const SURFACE_TYPE = cairoGType("cairo_gobject_surface_get_type");
+const IMAGE_DATA_T = opaquePointerT("CairoImageData");
+const LIBC_LIBRARY = "libc.so.6";
 const RECTANGLE_SIZE = 32;
 const DOUBLE = t.fieldAt(t.float64);
 const DEVICE_PAIR_ARGS = [SURFACE_T, t.float64, t.float64];
@@ -90,6 +93,7 @@ const cairoImageSurfaceCreateFromPng = bindCairo(
     SURFACE_FULL_T,
 );
 
+const cairoImageSurfaceGetData = bindCairo("cairo_image_surface_get_data", [SURFACE_T], IMAGE_DATA_T);
 const cairoImageSurfaceGetWidth = bindCairo("cairo_image_surface_get_width", [SURFACE_T], t.int32);
 const cairoImageSurfaceGetHeight = bindCairo("cairo_image_surface_get_height", [SURFACE_T], t.int32);
 const cairoImageSurfaceGetFormat = bindCairo("cairo_image_surface_get_format", [SURFACE_T], t.int32);
@@ -376,6 +380,33 @@ class ImageSurface extends Surface {
         );
 
         return getImageData(handle) as Uint8Array<ArrayBuffer>;
+    }
+
+    /**
+     * Copies `data` into the pixels of the surface and tells cairo they changed, the counterpart of `getData()`.
+     * `data` must hold `getStride() * getHeight()` bytes laid out as `getData()` returns them: rows `getStride()`
+     * bytes apart, padding included, and each pixel in the surface's format, such as a native-endian 32-bit word
+     * with premultiplied alpha for `Format.ARGB32`. Recordings and pages that already used the surface as a
+     * source keep its previous pixels.
+     *
+     * @throws {Error} When `data` holds a different number of bytes, or the surface is finished or in an error state.
+     */
+    setData(data: Uint8Array): void {
+        const handle = getHandle(this);
+        checkUnfinished(handle);
+        cairoSurfaceFlush(handle);
+        const totalBytes =
+            (cairoImageSurfaceGetStride(handle) as number) * (cairoImageSurfaceGetHeight(handle) as number);
+
+        const copyPixels = t.bind(
+            LIBC_LIBRARY,
+            "memcpy",
+            [IMAGE_DATA_T, t.fixedArray(t.uint8, totalBytes, "borrowed", { isBytes: true }), t.uint64],
+            t.void,
+        );
+
+        copyPixels(cairoImageSurfaceGetData(handle), data, totalBytes);
+        cairoSurfaceMarkDirty(handle);
     }
 }
 
