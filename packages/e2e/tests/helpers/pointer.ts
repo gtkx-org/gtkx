@@ -39,4 +39,4 @@ const movePointer = (dx: number, dy: number): void => {
     swaymsg(["seat", "-", "cursor", "set", String(width / 2 + dx), String(height / 2 + dy)]);
 };
 
-export { movePointer, outputSize };
+export { movePointer };

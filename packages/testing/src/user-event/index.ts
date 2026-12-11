@@ -152,23 +152,23 @@ type UserEvent = {
      */
     stylus: (widget: Gtk.Accessible, samples: StylusSample[], options?: StylusOptions) => Promise<void>;
     /**
-     * Drags the content onto a point of the widget, or its center, and drops it there, as a drag that allows every
-     * action would. The drop targets of the widget GTK picks at that point and of its ancestors whose actions and types
-     * accept the content receive `enter`, outermost first, then `motion` in GTK's propagation order. When one of them
-     * returns an action from `motion`, the first to do so picks the drop's action and the first of them in propagation
-     * order receives `drop`, with the content converted to the first of its types GDK can convert it to; otherwise no
-     * target receives `drop`. All of them receive `leave` last. No `Gdk.Drop` exists outside GDK, so `accept` handlers
-     * do not run, and `getCurrentDrop()` and `getValue()` return null in the handlers. Rejects when neither the widget
-     * nor an ancestor has a drop target.
+     * Drops the content on a point of the widget, or its center, with the headless display's pointer, as a drag from
+     * another app that allows every action: the pointer moves to the point and presses there, a press no widget
+     * receives, a drag of the content begins and the button is released. GTK runs the drop as it does for a user, so
+     * drop targets get a `Gdk.Drop` and run `accept`, and motion controllers there see the pointer enter. Resolves
+     * once the drop ends, whether a target took it or refused it. Rejects when neither the widget nor an ancestor has
+     * a drop target, or the pointer cannot reach the point, as when the widget is scrolled out of view, covered by
+     * another window or in a popover.
      */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
-     * Begins a drag from the drag sources of the source widget or its nearest ancestor that has one, then drags their
-     * content, or the given content, with the actions they allow, from the source widget's center to the target and
-     * drops it there as {@link UserEvent.drop} does. The drop targets under the source receive `enter` after
-     * `drag-begin` and `leave` when the drag reaches the target, and the drag sources receive `drag-end` last. Rejects
-     * when neither the source nor an ancestor has a drag source, or neither the target nor an ancestor has a drop
-     * target.
+     * Drags from the source widget's center to a point of the target, or its center, with the headless display's
+     * pointer and releases the button there. The drag sources of the source widget or its nearest ancestor that has
+     * one begin the drag with their content, or with the given content when they provide none, and GTK runs the drag
+     * and the drop as it does for a user. Resolves once the drag ends, whether the target took the drop or refused
+     * it. Rejects when neither the source nor an ancestor has a drag source, no drag begins, content is given to drag
+     * sources that provide their own, neither the target nor an ancestor has a drop target, or the pointer cannot
+     * reach the target as for {@link UserEvent.drop}.
      */
     dragAndDrop: (
         source: Gtk.Accessible,
@@ -269,6 +269,9 @@ const silently =
 /** Whether anything on the widget or its ancestors is known to have handled a click. */
 type ClickReport = { isHandled: boolean };
 
+/** Whether a drop target took the drop at the end of a drag, rather than refusing it. */
+type DragAndDropReport = { isDropped: boolean };
+
 const defaultState = createInitialState();
 
 /**
@@ -292,13 +295,21 @@ const userEvent: UserEvent = {
 };
 
 /**
- * `userEvent.click` and `userEvent.keyboard` with the default instance's state, reporting whether anything on the
- * target or its ancestors handled the input, the widget the keys went to, and the modifiers that state still holds,
- * for tools that tell an agent when its input had no effect, went elsewhere or will be modified.
+ * `userEvent.click`, `userEvent.keyboard` and `userEvent.dragAndDrop` with the default instance's state, reporting
+ * whether anything on the target or its ancestors handled the input, the widget the keys went to, the modifiers that
+ * state still holds, and whether a drop target took the drop, for tools that tell an agent when its input had no
+ * effect, went elsewhere or will be modified.
  */
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
         isHandled: await click(defaultState, requireWidget(target), options),
+    }),
+    dragAndDrop: async (
+        source: Gtk.Accessible,
+        target: Gtk.Accessible,
+        options?: DropOptions,
+    ): Promise<DragAndDropReport> => ({
+        isDropped: await dragAndDrop(requireWidget(source), requireWidget(target), undefined, options),
     }),
     keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> => keyboard(defaultState, ...resolveKeyboardArgs(args)),
     heldModifiers: (): string[] => heldModifiers(defaultState),
@@ -364,7 +375,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         drag: after(onWidget(drag)),
         stylus: after(onWidget(stylus)),
         drop: after(onWidget(drop)),
-        dragAndDrop: after(onWidgetPair(dragAndDrop)),
+        dragAndDrop: after(onWidgetPair(silently(dragAndDrop))),
         slide: after(onWidget(slide)),
         scroll: after(onWidget(scroll)),
         keyboard: after(silently((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args)))),
@@ -388,6 +399,7 @@ export {
     userEvent,
     userEventReports,
     type ClickReport,
+    type DragAndDropReport,
     type KeyboardReport,
     type UserEvent,
     type UserEventOptions,

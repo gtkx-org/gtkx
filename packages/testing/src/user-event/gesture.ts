@@ -6,8 +6,20 @@ import { getInstanceType, type JsValue } from "@gtkx/runtime";
 import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
 import { runInAct } from "../act.js";
-import { type ControllerConstructor, findControllerOwner } from "./controller.js";
-import { createDropSequence, type DropSequence, dropAt, enterDrop, leaveDrop, moveDrop } from "./drop-sequence.js";
+import { getConfig } from "../config.js";
+import { delay, now } from "../timers.js";
+import { ancestors } from "../traversal.js";
+import { type ControllerConstructor, findControllerOwner, queryAllControllers, runsFor } from "./controller.js";
+import {
+    type DisplayPointer,
+    estimateDisplayPoint,
+    leaveWindows,
+    moveTo,
+    openDisplayPointer,
+    pointerDeviceOf,
+    reach,
+    setButton,
+} from "./display-pointer.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
     createPointerSequence,
@@ -17,6 +29,7 @@ import {
     movePointer,
     patchMethods,
     type PointerOptions,
+    pointerPoint,
     type PointerSequence,
     pressPointer,
     releasePointer,
@@ -34,7 +47,11 @@ import { usageError } from "../usage-error.js";
  */
 type DropContent = GObject.Value | Exclude<JsValue, null>;
 
-/** Options for a drop: the point in the target widget the content is dropped at. */
+/**
+ * Options for a drop: the point in the target widget the content is dropped at. Handlers receive the nearest point
+ * Wayland's 1/256 pixel can express, rounded again by GTK's single-precision transforms, so compare it with a
+ * tolerance such as `expect.closeTo`.
+ */
 type DropOptions = {
     /** Horizontal coordinate in the target widget, in pixels; defaults to the middle of its width. */
     x?: number | undefined;
@@ -358,160 +375,224 @@ const dropProviderOf = (content: DropContent): Gdk.ContentProvider => {
     );
 };
 
-const dropPoint = (widget: Gtk.Widget, options: DropOptions): DragOffset => ({
-    x: options.x ?? widget.getWidth() / 2,
-    y: options.y ?? widget.getHeight() / 2,
-});
+const DROP_ACTIONS = Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK;
+const POLL_MS = 1;
+// Every GtkWindow carries this drop target, which takes only X11 root-window drops and no app content.
+const ROOT_WINDOW_DROP = "gtk-window-rootwindow-drop";
 
-type ActiveDrag = {
-    source: Gtk.DragSource;
-    drag: Gdk.Drag;
-};
-
-type DragEnvironment = {
-    surface: Gdk.Surface;
-    device: Gdk.Device;
-    fallback: Gdk.ContentProvider | undefined;
-};
-
-const resolveDragEnvironment = (widget: Gtk.Widget, content: DropContent | undefined): DragEnvironment => {
-    const surface = widget.getNative()?.getSurface() ?? null;
-    const device = widget.getDisplay().getDefaultSeat()?.getPointer() ?? null;
-
-    if (surface === null || device === null) {
-        throw usageError(new Error("The drag source has no surface or pointer device"));
+/**
+ * Rejects unless a drop target of the widget or of an ancestor runs for a drop on the widget, and a drop can reach the
+ * widget: Sway closes a popover when a drag ends, before the drop.
+ */
+const requireDropTarget = (widget: Gtk.Widget): void => {
+    if (widget.getNative() instanceof Gtk.Popover) {
+        throw usageError(new Error("Cannot drop on a widget in a popover: Sway closes the popover when the drag ends"));
     }
 
-    return {
-        surface,
-        device,
-        fallback: content === undefined ? undefined : dropProviderOf(content),
-    };
+    const hasDropTarget = [widget, ...ancestors(widget)].some((owner) =>
+        [...queryAllControllers(owner, Gtk.DropTarget), ...queryAllControllers(owner, Gtk.DropTargetAsync)].some(
+            (controller) => controller.getName() !== ROOT_WINDOW_DROP && runsFor(controller, owner, widget),
+        ),
+    );
+
+    if (!hasDropTarget) {
+        throw usageError(new Error("No drop target is attached to the widget or its ancestors"));
+    }
 };
 
-const beginDragSource = (source: Gtk.DragSource, environment: DragEnvironment): ActiveDrag => {
-    const provider = source.emit("prepare", 0, 0) ?? source.getContent() ?? environment.fallback;
+/** Waits until GTK has done something, polling it, and rejects when it has not within `asyncUtilTimeout`. */
+const waitUntil = async (isDone: () => boolean, failure: string): Promise<void> => {
+    const deadline = now() + getConfig().asyncUtilTimeout;
 
-    if (provider === undefined) {
+    while (!isDone()) {
+        if (now() >= deadline) {
+            throw new Error(failure);
+        }
+
+        await delay(POLL_MS);
+    }
+};
+
+const hasOwnContent = (source: Gtk.DragSource): boolean =>
+    source.getContent() !== null ||
+    GObject.signalHasHandlerPending(source, GObject.signalLookup("prepare", Gtk.DragSource), 0, false);
+
+/**
+ * Offers the content from drag sources that provide none of their own, and returns what takes it back. Rejects when
+ * the drag would carry no content, or the drag sources provide their own, which a drag carries instead.
+ */
+const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefined): (() => void) => {
+    const isProvided = sources.some(hasOwnContent);
+
+    if (content === undefined && !isProvided) {
         throw usageError(new Error("The drag source did not provide content"));
     }
 
-    const drag = Gdk.Drag.begin(environment.surface, environment.device, provider, source.getActions(), 0, 0);
-
-    if (drag === null) {
-        throw usageError(new Error("The display refused to begin the drag"));
+    if (content === undefined) {
+        return () => undefined;
     }
 
-    return { source, drag };
-};
-
-const offeredActionsOf = (activeDrags: ActiveDrag[]): Gdk.DragAction =>
-    activeDrags.reduce((actions, { drag }) => actions | drag.getActions(), Gdk.DragAction.NONE);
-
-const endDragSources = (activeDrags: ActiveDrag[], isAccepted: boolean): void => {
-    for (const { source, drag } of activeDrags) {
-        drag.dropDone(isAccepted);
-        source.emit("drag-end", drag, false);
+    if (isProvided) {
+        throw usageError(
+            new Error(
+                "The drag source provides its own content, which the drag carries; pass no content to dragAndDrop",
+            ),
+        );
     }
-};
 
-const beginDragSources = (
-    widget: Gtk.Widget,
-    sources: Gtk.DragSource[],
-    content: DropContent | undefined,
-): ActiveDrag[] => {
-    const environment = resolveDragEnvironment(widget, content);
-    const activeDrags: ActiveDrag[] = [];
+    const provider = dropProviderOf(content);
 
-    try {
+    for (const source of sources) {
+        source.setContent(provider);
+    }
+
+    return () => {
         for (const source of sources) {
-            const active = beginDragSource(source, environment);
-            activeDrags.push(active);
-            source.emit("drag-begin", active.drag);
+            source.setContent(null);
         }
-    } catch (error) {
-        endDragSources(activeDrags, false);
-        throw error;
-    }
-
-    return activeDrags;
+    };
 };
 
-/** The content the drags offer together. */
-const dragContentOf = (activeDrags: ActiveDrag[]): Gdk.ContentProvider =>
-    Gdk.ContentProvider.newUnion(activeDrags.map(({ drag }) => drag.getContent()));
+type BegunDrag = { source: Gtk.DragSource; drag: Gdk.Drag };
 
 /**
- * Runs a drag's events over the target as GTK delivers them: the drag enters the window, moves to the drop point on
- * the target, drops there and leaves the window. Returns whether a drop target took the content.
+ * Moves the pressed pointer toward a point until it is just past GTK's drag threshold on one axis, as GTK measures it,
+ * back and forth by a pixel on each frame because a drag source begins only on a motion some time after the press,
+ * until one of the drag sources begins a drag, and returns that source and its drag. Rejects when none begins within
+ * `asyncUtilTimeout`, or when none of them holds the press any longer because another gesture claimed it.
  */
-const runDrop = async (
-    sequence: DropSequence,
-    target: Gtk.Widget,
-    options: DropOptions,
-    enter: () => void,
-): Promise<boolean> => {
-    let isAccepted = false;
+const beginDrag = async (
+    pointer: DisplayPointer,
+    sources: Gtk.DragSource[],
+    display: Gdk.Display,
+    from: DragOffset,
+    toward: DragOffset,
+): Promise<BegunDrag> => {
+    const threshold = Gtk.Settings.getForDisplay(display).gtkDndDragThreshold;
+    const span = Math.max(Math.abs(toward.x - from.x), Math.abs(toward.y - from.y));
+    const direction = span < 1 ? { x: 1, y: 0 } : { x: (toward.x - from.x) / span, y: (toward.y - from.y) / span };
+    const deadline = now() + getConfig().asyncUtilTimeout;
 
-    await wrapPointerEvent(
-        target,
-        () => {
-            findControllerOwner(target, Gtk.DropTarget);
-            enter();
-        },
-        () => {
-            moveDrop(sequence, target, dropPoint(target, options));
-        },
-        async () => {
-            isAccepted = await dropAt(sequence);
-        },
-        () => {
-            leaveDrop(sequence);
-        },
-    );
+    for (let step = 1; ; step++) {
+        for (const source of sources) {
+            const drag = source.getDrag();
 
-    return isAccepted;
+            if (drag !== null) {
+                return { source, drag };
+            }
+        }
+
+        if (now() >= deadline || !sources.some((source) => source.isActive())) {
+            throw usageError(new Error("The drag source did not begin a drag"));
+        }
+
+        const distance = threshold + 1 + (step % 2);
+        await moveTo(pointer, display, { x: from.x + direction.x * distance, y: from.y + direction.y * distance });
+    }
 };
 
-/** Drops content on a widget. */
+/**
+ * Drops content on a widget: the pointer presses at the drop point on the widget's surface, a press no widget
+ * receives, a drag of the content begins there and the button is released at the same point.
+ */
 const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptions = {}): Promise<void> => {
-    const sequence = createDropSequence(
-        dropProviderOf(content),
-        Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK,
-    );
-
-    await runDrop(sequence, widget, options, () => {
-        enterDrop(sequence, widget, dropPoint(widget, options));
+    const pointer = await openDisplayPointer();
+    const display = widget.getDisplay();
+    const point = pointerPoint(widget, options);
+    const claim = new Gtk.GestureClick({ propagationPhase: Gtk.PropagationPhase.CAPTURE });
+    claim.connect("pressed", () => {
+        claim.setState(Gtk.EventSequenceState.CLAIMED);
     });
+    let native: (Gtk.Native & Gtk.Widget) | null = null;
+    let drag: Gdk.Drag | null = null;
+    let outcome: boolean | null = null;
+
+    try {
+        await wrapPointerEvent(widget, async () => {
+            requireDropTarget(widget);
+            await reach(pointer, widget, point);
+            native = widget.getNative();
+            native?.addController(claim);
+            await setButton(pointer, display, true);
+            const surface = native?.getSurface() ?? null;
+            drag =
+                surface === null
+                    ? null
+                    : Gdk.Drag.begin(surface, pointerDeviceOf(display), dropProviderOf(content), DROP_ACTIONS, 0, 0);
+
+            if (drag === null) {
+                throw usageError(new Error("The display refused to begin the drag"));
+            }
+
+            drag.connect("dnd-finished", () => {
+                outcome = true;
+            });
+            drag.connect("cancel", () => {
+                outcome = false;
+            });
+        });
+        await runInAct(async () => {
+            await reach(pointer, widget, point);
+            await setButton(pointer, display, false);
+            await waitUntil(() => outcome !== null, "The drop target did not finish the drop");
+        });
+    } finally {
+        await runInAct(async () => {
+            native?.removeController(claim);
+            await leaveWindows(pointer, display);
+            drag?.dropDone(outcome === true);
+        });
+    }
 };
 
-/** Drags content from one widget and drops it on another. */
+/**
+ * Drags content from one widget and drops it on another, and returns whether a drop target took the drop, as GDK
+ * reports when the drop finishes, rather than refusing it.
+ */
 const dragAndDrop = async (
     source: Gtk.Widget,
     target: Gtk.Widget,
     content?: DropContent,
     options: DropOptions = {},
-): Promise<void> => {
-    let activeDrags: ActiveDrag[] = [];
-    let isAccepted = false;
+): Promise<boolean> => {
+    const pointer = await openDisplayPointer();
+    const display = source.getDisplay();
+    const point = pointerPoint(target, options);
+    let restoreContent = (): void => undefined;
+    let sources: Gtk.DragSource[] = [];
+    let active: Gtk.DragSource | null = null;
+    let isDropped = false;
+    let pressedAt: DragOffset = { x: 0, y: 0 };
 
     try {
-        await wrapPointerEvent(source, () => {
-            const owner = findControllerOwner(source, Gtk.DragSource);
-            activeDrags = beginDragSources(owner.widget, owner.controllers, content);
+        await wrapPointerEvent(source, async () => {
+            sources = findControllerOwner(source, Gtk.DragSource).controllers;
+            restoreContent = offerContent(sources, content);
+            pressedAt = await reach(pointer, source, pointerPoint(source, {}));
+            await setButton(pointer, display, true);
+        });
+        await runInAct(async () => {
+            const begun = await beginDrag(pointer, sources, display, pressedAt, estimateDisplayPoint(target, point));
+            active = begun.source;
+            begun.drag.connect("dnd-finished", () => {
+                isDropped = true;
+            });
+        });
+        await wrapPointerEvent(target, async () => {
+            requireDropTarget(target);
+            await reach(pointer, target, point);
+        });
+        await runInAct(async () => {
+            await setButton(pointer, display, false);
+            await waitUntil(() => active?.getDrag() === null, "The drop target did not finish the drop");
         });
 
-        const sequence = createDropSequence(
-            content === undefined ? dragContentOf(activeDrags) : dropProviderOf(content),
-            offeredActionsOf(activeDrags),
-        );
-
-        isAccepted = await runDrop(sequence, target, options, () => {
-            enterDrop(sequence, source);
-        });
+        return isDropped;
     } finally {
-        await runInAct(() => {
-            endDragSources(activeDrags, isAccepted);
+        restoreContent();
+        await runInAct(async () => {
+            await leaveWindows(pointer, display);
+            await waitUntil(() => active === null || active.getDrag() === null, "The drag did not end");
         });
     }
 };

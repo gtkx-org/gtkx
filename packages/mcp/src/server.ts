@@ -515,12 +515,17 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
 }
 
 type ClickResult = { isHandled?: boolean };
+type DragAndDropResult = { isDropped?: boolean };
 type PressKeysResult = {
     unhandledKeys?: string[];
     heldModifiers?: string[];
     keyWidgetId?: string;
     focusableAncestorId?: string;
 };
+
+const REFUSED_DROP =
+    "Dragged onto the target, but no drop target there took the drop: they refused the content's type or the drag's " +
+    "actions, or their accept or drop handler refused it.";
 
 const UNHANDLED_CLICK =
     "Clicked, but nothing on the widget or its ancestors handled the click. GTK's own handling of clicks, as on a " +
@@ -733,18 +738,23 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             kind: "action",
             description:
                 "Drag one widget onto another through userEvent.dragAndDrop, as a user moves a file from a list " +
-                "onto a folder. The drag sources of the source widget, or of its nearest ancestor that has one, " +
-                "provide the content from their `prepare` handler, and it is dropped at `x` and `y` in the target " +
-                "widget, or its center. The drop targets there that accept the content's type and actions receive " +
-                "`enter`, `motion`, `drop` and `leave`, and the drag sources receive `drag-begin` and `drag-end`. A " +
-                "drop target's `accept` handler does not run, and `getCurrentDrop()` returns null in its handlers. " +
-                "It fails when neither the source nor an ancestor has a drag source, or neither the target nor an " +
-                "ancestor has a drop target.",
+                "onto a folder: the headless display's pointer presses on the source widget, drags and releases " +
+                "at `x` and `y` in the target widget, or its center, and GTK runs the drag and the drop as it does " +
+                "for a user. The drag sources of the source widget, or of its nearest ancestor that has one, " +
+                "provide the content. It needs a session started with --headless, and fails when neither the " +
+                "source nor an ancestor has a drag source, neither the target nor an ancestor has a drop target, " +
+                "or the pointer cannot reach the target, as when it is scrolled out of view, covered by another " +
+                "window or in a popover. The result says when no drop target took the drop.",
             inputSchema: dragAndDropShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.dragAndDrop", params, appTimeout);
+                const result = await appRouter.sendToApp<DragAndDropResult>(
+                    applicationId,
+                    "widget.dragAndDrop",
+                    params,
+                    appTimeout,
+                );
 
-                return textContent("Dragged and dropped");
+                return textContent(result.isDropped === false ? REFUSED_DROP : "Dragged and dropped");
             },
         }),
         defineTool({

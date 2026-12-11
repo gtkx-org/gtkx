@@ -155,12 +155,21 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     "widget.dragAndDrop": validated(
         ServerRequestParamsSchemas["widget.dragAndDrop"],
         async (ctx, { sourceWidgetId, targetWidgetId, x, y }) => {
+            if (!ctx.isHeadless) {
+                throw new Error(
+                    "Only a session started with --headless can drag and drop, because a drag moves the display's " +
+                        "pointer, and this one draws on your desktop.",
+                );
+            }
+
             const testing = await ctx.loadTesting();
             const source = requireWidget(ctx.registry, sourceWidgetId);
             const target = requireWidget(ctx.registry, targetWidgetId);
-            await interact(ctx, testing, () => testing.userEvent.dragAndDrop(source, target, undefined, { x, y }));
+            const { isDropped } = await interact(ctx, testing, () =>
+                testing.userEventReports.dragAndDrop(source, target, { x, y }),
+            );
 
-            return { success: true };
+            return { success: true, isDropped };
         },
     ),
     "widget.fireEvent": targeted(

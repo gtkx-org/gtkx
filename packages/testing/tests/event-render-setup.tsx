@@ -58,10 +58,13 @@ type DragAndDropPairOptions = {
     onDrop: ComponentProps<typeof GtkDropTarget>["onDrop"];
     onDragBegin?: ComponentProps<typeof GtkDragSource>["onDragBegin"];
     onDragEnd?: ComponentProps<typeof GtkDragSource>["onDragEnd"];
+    onDragCancel?: ComponentProps<typeof GtkDragSource>["onDragCancel"];
+    onAccept?: ComponentProps<typeof GtkDropTarget>["onAccept"];
     onPrepare?: ComponentProps<typeof GtkDragSource>["onPrepare"];
     content?: ComponentProps<typeof GtkDragSource>["content"];
     types?: ComponentProps<typeof GtkDropTarget>["types"];
     sourceActions?: Gdk.DragAction;
+    targetActions?: Gdk.DragAction;
     isSourceSensitive?: boolean;
     hasDragSource?: boolean;
 };
@@ -156,6 +159,7 @@ async function renderDragAndDropPair(options: DragAndDropPairOptions): Promise<R
                             actions={options.sourceActions ?? Gdk.DragAction.COPY}
                             onDragBegin={options.onDragBegin}
                             onDragEnd={options.onDragEnd}
+                            onDragCancel={options.onDragCancel}
                             onPrepare={options.onPrepare}
                             content={options.content}
                         />
@@ -169,7 +173,8 @@ async function renderDragAndDropPair(options: DragAndDropPairOptions): Promise<R
                 controllers={
                     <GtkDropTarget
                         types={options.types ?? [GObject.TYPE_STRING]}
-                        actions={Gdk.DragAction.COPY}
+                        actions={options.targetActions ?? Gdk.DragAction.COPY}
+                        onAccept={options.onAccept}
                         onDrop={options.onDrop}
                     />
                 }
