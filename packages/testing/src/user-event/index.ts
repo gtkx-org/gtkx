@@ -2,7 +2,7 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import { delay } from "../timers.js";
 import { usageError } from "../usage-error.js";
 import { requireWidget } from "../widget-target.js";
-import { type ScrollDelta, scroll, slide } from "./adjustment.js";
+import { slide } from "./adjustment.js";
 import { click, dblClick, tripleClick } from "./click.js";
 import {
     type DragOptions,
@@ -25,7 +25,8 @@ import { focusedKeyWidget, heldModifiers, keyboard, type KeyboardReport, tab, ty
 import { pointer, type PointerInput } from "./pointer.js";
 import { forgetPointer, type PointerOptions } from "./pointer-sequence.js";
 import { deselectOptions, selectOptions } from "./selection.js";
-import { createInitialState, type UserEventState } from "./state.js";
+import { type ScrollDelta, scroll } from "./scroll.js";
+import { createInitialState, defaultState, type UserEventState } from "./state.js";
 import { clear, copy, cut, paste, type, type TypeOptions } from "./text.js";
 
 /** Options shared by every helper on a {@link UserEvent} instance. */
@@ -178,7 +179,24 @@ type UserEvent = {
     ) => Promise<void>;
     /** Emits a jump `change-value` on a Gtk.Range so it moves to the given value. */
     slide: (widget: Gtk.Accessible, value: number) => Promise<void>;
-    /** Adds the delta to the adjustments of the widget itself, or of its nearest scrollable ancestor. */
+    /**
+     * Turns the mouse wheel over the widget's center. The scroll lands on the widget GTK picks there and reaches the
+     * scroll controllers of that widget and its ancestors in GTK's order: capture-phase controllers from the window
+     * down, then target-phase and bubble-phase controllers up to the window, until one handles it. Controllers receive
+     * the delta in wheel notches, so `{ y: -1 }` is one notch up: their flags drop the axes they do not scroll, a
+     * discrete controller emits whole notches and keeps a fraction for later scrolls, and, as with a real wheel, no
+     * controller emits `scroll-begin`, `scroll-end` or `decelerate`. In their handlers, `getUnit()` reports
+     * `Gdk.ScrollUnit.WHEEL` and `getCurrentEventState()` the modifiers held with `keyboard`. No real event exists, so
+     * `getCurrentEvent()` and `getCurrentEventDevice()` return `null`, and the pointer does not move: hover first when
+     * a handler reads the pointer's position from a motion controller.
+     *
+     * A scrolled window that no controller stopped moves by the delta in pixels, where a real notch moves it by its
+     * page size to the power 2/3. As in GTK, Shift scrolls it along the other axis, and it leaves the scroll to its
+     * ancestors when it shows no scrollbar along the delta's axis or already shows the end the delta goes toward. GTK's
+     * own scroll handling of spin buttons, scales, scale buttons, calendars and combo boxes receives the notches; that
+     * of other widgets, such as a libadwaita carousel, reads the real event and does not. Rejects when nothing on the
+     * widget or its ancestors receives scrolls; a scroll that nothing handles is not an error.
+     */
     scroll: (widget: Gtk.Accessible, delta: ScrollDelta) => Promise<void>;
     /**
      * Presses a key sequence as a user does on the keyboard. Each key goes to the focus widget of the window, or to
@@ -272,7 +290,8 @@ type ClickReport = { isHandled: boolean };
 /** Whether a drop target took the drop at the end of a drag, rather than refusing it. */
 type DragAndDropReport = { isDropped: boolean };
 
-const defaultState = createInitialState();
+/** Whether a scroll controller or a scrolled window on the widget or its ancestors handled a scroll. */
+type ScrollReport = { isHandled: boolean };
 
 /**
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
@@ -295,10 +314,10 @@ const userEvent: UserEvent = {
 };
 
 /**
- * `userEvent.click`, `userEvent.keyboard` and `userEvent.dragAndDrop` with the default instance's state, reporting
- * whether anything on the target or its ancestors handled the input, the widget the keys went to, the modifiers that
- * state still holds, and whether a drop target took the drop, for tools that tell an agent when its input had no
- * effect, went elsewhere or will be modified.
+ * `userEvent.click`, `userEvent.keyboard`, `userEvent.scroll` and `userEvent.dragAndDrop` with the default instance's
+ * state, reporting whether anything on the target or its ancestors handled the input, the widget the keys went to, the
+ * modifiers that state still holds, and whether a drop target took the drop, for tools that tell an agent when its
+ * input had no effect, went elsewhere or will be modified.
  */
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
@@ -312,6 +331,9 @@ const userEventReports = {
         isDropped: await dragAndDrop(requireWidget(source), requireWidget(target), undefined, options),
     }),
     keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> => keyboard(defaultState, ...resolveKeyboardArgs(args)),
+    scroll: async (target: Gtk.Accessible, delta: ScrollDelta): Promise<ScrollReport> => ({
+        isHandled: await scroll(defaultState, requireWidget(target), delta),
+    }),
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
 
@@ -377,7 +399,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         drop: after(onWidget(drop)),
         dragAndDrop: after(onWidgetPair(silently(dragAndDrop))),
         slide: after(onWidget(slide)),
-        scroll: after(onWidget(scroll)),
+        scroll: after(onWidget(silently((widget: Gtk.Widget, delta: ScrollDelta) => scroll(state, widget, delta)))),
         keyboard: after(silently((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args)))),
         pointer: after(
             onWidget((widget: Gtk.Widget, input: PointerInput, options?: PointerOptions): Promise<void> =>
@@ -387,7 +409,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
     };
 }
 
-export type { ScrollDelta } from "./adjustment.js";
+export type { ScrollDelta } from "./scroll.js";
 export type { DragOffset, DragOptions, DropContent, DropOptions, StylusOptions, StylusSample } from "./gesture.js";
 export type { TabOptions } from "./keyboard.js";
 export type { PointerInput } from "./pointer.js";
@@ -401,6 +423,7 @@ export {
     type ClickReport,
     type DragAndDropReport,
     type KeyboardReport,
+    type ScrollReport,
     type UserEvent,
     type UserEventOptions,
 };

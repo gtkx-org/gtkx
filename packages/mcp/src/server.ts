@@ -269,8 +269,8 @@ const scrollShape = {
     ...applicationIdShape,
     ...describeParams(scrollParams.shape, {
         widgetId: WIDGET_ID_DESCRIPTION,
-        x: "Pixels to add to the horizontal adjustment; positive scrolls right",
-        y: "Pixels to add to the vertical adjustment; positive scrolls down",
+        x: "Wheel notches for scroll handlers and pixels for a scrolled window; positive scrolls right",
+        y: "Wheel notches for scroll handlers and pixels for a scrolled window; positive scrolls down",
     }),
 };
 
@@ -516,6 +516,7 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
 
 type ClickResult = { isHandled?: boolean };
 type DragAndDropResult = { isDropped?: boolean };
+type ScrollResult = { isHandled?: boolean };
 type PressKeysResult = {
     unhandledKeys?: string[];
     heldModifiers?: string[];
@@ -526,6 +527,10 @@ type PressKeysResult = {
 const REFUSED_DROP =
     "Dragged onto the target, but no drop target there took the drop: they refused the content's type or the drag's " +
     "actions, or their accept or drop handler refused it.";
+
+const UNHANDLED_SCROLL =
+    "Scrolled, but nothing on the widget or its ancestors handled the scroll: no scroll handler took it, and no " +
+    "scrolled window could move further that way.";
 
 const UNHANDLED_CLICK =
     "Clicked, but nothing on the widget or its ancestors handled the click. GTK's own handling of clicks, as on a " +
@@ -707,14 +712,23 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
             title: "Scroll widget",
             kind: "action",
             description:
-                "Scroll through userEvent.scroll, which adds `x` and `y` pixels to the adjustments of the widget " +
-                "itself, or of its nearest scrollable ancestor, such as the scrolled window around a list. It fails " +
-                "when neither the widget nor an ancestor scrolls.",
+                "Turn the mouse wheel over a widget through userEvent.scroll, to zoom a map or canvas, change a spin " +
+                "button or scroll a list. The scroll handlers of the widget and its ancestors receive `x` and `y` " +
+                "as wheel notches, with the modifiers held by `gtkx_press_keys`, so holding {Control} first zooms " +
+                "where an app zooms on Ctrl+wheel. A scrolled window that no handler stopped, such as the one " +
+                "around a list, moves by `x` and `y` pixels, where a real notch moves it by its page size to the " +
+                "power 2/3. It fails when nothing on the widget or its ancestors receives scrolls, and the result " +
+                "says when nothing handled the scroll, as at the end of a list.",
             inputSchema: scrollShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.scroll", params, appTimeout);
+                const result = await appRouter.sendToApp<ScrollResult>(
+                    applicationId,
+                    "widget.scroll",
+                    params,
+                    appTimeout,
+                );
 
-                return textContent("Scrolled");
+                return textContent(result.isHandled === false ? UNHANDLED_SCROLL : "Scrolled");
             },
         }),
         defineTool({

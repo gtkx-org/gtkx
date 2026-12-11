@@ -17,4 +17,7 @@ const createInitialState = (): UserEventState => ({
     pointerFocus: new Map(),
 });
 
-export { createInitialState, type UserEventState };
+/** The state of `userEvent` itself, rather than of an instance `userEvent.setup()` creates. */
+const defaultState: UserEventState = createInitialState();
+
+export { createInitialState, defaultState, type UserEventState };

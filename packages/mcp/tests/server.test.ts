@@ -111,7 +111,7 @@ describe("MCP server", () => {
         }
     });
 
-    it("says when nothing on the target handled a click or a key press", async () => {
+    it("says when nothing on the target handled a click, a key press or a scroll", async () => {
         await using session = await openServer();
         const socket = createConnection(session.socketPath);
         await once(socket, "connect");
@@ -121,7 +121,8 @@ describe("MCP server", () => {
         });
         connection.fallbackRequestHandler = (request) => {
             const isHandled = request.params?.widgetId === "button";
-            if (request.method === "widget.click") return Promise.resolve({ success: true, isHandled });
+            if (request.method === "widget.click" || request.method === "widget.scroll")
+                return Promise.resolve({ success: true, isHandled });
             return Promise.resolve({ success: true, unhandledKeys: isHandled ? [] : ["{Space}", "a"] });
         };
         try {
@@ -136,6 +137,8 @@ describe("MCP server", () => {
             const keys = await textResult(session.client, "gtkx_press_keys", { widgetId: "label", keys: " a" });
             expect(keys).not.toBe("Pressed keys");
             expect(keys).toContain("{Space}, a");
+            expect(await textResult(session.client, "gtkx_scroll", { widgetId: "button", y: 1 })).toBe("Scrolled");
+            expect(await textResult(session.client, "gtkx_scroll", { widgetId: "list", y: 1 })).not.toBe("Scrolled");
         } finally {
             await connection.close();
         }

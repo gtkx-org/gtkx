@@ -82,7 +82,7 @@ A screenshot shows the window at the moment it is taken, so one taken straight a
 | `gtkx_press_keys`       | No        | Press keys and shortcuts, such as `{Enter}` or `{Control>}s{/Control}` |
 | `gtkx_pointer`          | No        | Press, hold or release a mouse button at a point in a widget           |
 | `gtkx_drag`             | No        | Drag across a widget, as on a canvas, to draw, pan or move             |
-| `gtkx_scroll`           | No        | Scroll a widget or its nearest scrollable ancestor by a distance       |
+| `gtkx_scroll`           | No        | Turn the mouse wheel over a widget, such as a map or a list            |
 | `gtkx_zoom`             | No        | Pinch a widget's zoom gestures to a scale                              |
 | `gtkx_drag_and_drop`    | No        | Drag one widget onto another, from a drag source to a drop target      |
 | `gtkx_fire_event`       | No        | Emit a GObject signal on a widget                                      |

@@ -183,6 +183,19 @@ Use `slide(range, value)` for a slider. `drag` drives application-defined drag g
 
 Use `dragAndDrop(source, target)` to drag a drag source's content onto a drop target, and `drop(target, content)` to drop a supplied value, as a drag from another app does. Both move the headless display's pointer, so GTK runs the drag and the drop as it does for a user, `accept` handlers included.
 
+### Scrolling
+
+`scroll(widget, { x, y })` turns the mouse wheel over a widget. The scroll controllers of the widget and its ancestors receive the delta in wheel notches, with the modifiers held by `keyboard`, and a scrolled window that none of them stopped moves by the delta in pixels:
+
+```ts
+await userEvent.keyboard(map, "{Control>}");
+await userEvent.scroll(map, { y: -1 });
+await userEvent.keyboard(map, "{/Control}");
+await userEvent.scroll(list, { y: 600 });
+```
+
+Real input differs in its units. A wheel notch moves a scrolled window by its page size to the power 2/3, not by a set number of pixels, and a touchpad gives scroll controllers distances in surface pixels, which `getUnit()` reports as `Gdk.ScrollUnit.SURFACE`.
+
 ### Signals and waiting
 
 `fireEvent(object, signalName, ...args)` emits a GObject signal directly. Await its promise so the resulting React updates finish before asserting. Use it when testing a signal handler or a tree without a visible window. Wrap state changes made outside these helpers in `act`.
