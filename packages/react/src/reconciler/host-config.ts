@@ -58,6 +58,7 @@ import {
     flushParentOwned,
     flushReattaches,
     queueSlotCheck,
+    readoptLayoutChildren,
     recordConstructedSlots,
     teardownPlacements,
 } from "./placement.js";
@@ -427,6 +428,10 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
         assertPropsCanChange(instance.typeName, prev, next);
         applyElementProps(instance, prev, next);
 
+        if (prev.layoutManager !== next.layoutManager) {
+            readoptLayoutChildren(instance);
+        }
+
         return;
     }
 
@@ -498,12 +503,13 @@ const routedObject = (node: PropNode | undefined): GObject.Object | null => {
 };
 
 const constructOnlyRoutedObjects = (type: string, props: Props): Props => {
-    const { constructOnly } = typeInfoFor(type);
+    const { constructOnly, createProps } = typeInfoFor(type);
     const objects: Props = {};
 
     for (const element of routedPropElements(props)) {
         const { propName } = element.props;
-        const object = constructOnly.has(propName) ? routedObject(propNodes.get(element.props)) : null;
+        const isConstructed = constructOnly.has(propName) || createProps.has(propName);
+        const object = isConstructed ? routedObject(propNodes.get(element.props)) : null;
 
         if (object !== null) {
             objects[propName] = object;

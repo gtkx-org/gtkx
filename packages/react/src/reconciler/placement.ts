@@ -94,7 +94,7 @@ const placeInfo = (
     };
 };
 
-const isLayoutChildNode = (node: PlaceableNode): boolean =>
+const isLayoutChildNode = (node: PlaceableNode): node is LazyNode =>
     node.kind === LAZY_KIND && typeIsA(typeFromName(node.typeName), getClassType(Gtk.LayoutChild));
 
 /**
@@ -175,6 +175,29 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
 const notifyAdoption = (node: LazyNode): void => {
     if (node.adoptionListeners.size > 0) {
         pendingAdoptions.add(node);
+    }
+};
+
+/**
+ * Moves the layout child elements among the children of `parent` to the layout children that its layout manager keeps
+ * now, after its layout manager changed.
+ */
+const readoptLayoutChildren = (parent: ElementNode): void => {
+    for (const entries of parent.placements.values()) {
+        for (const entry of entries) {
+            if (!isLayoutChildNode(entry.node)) {
+                continue;
+            }
+
+            entry.adopted = layoutChildOf(entry.object);
+
+            if (entry.adopted === null) {
+                replaceAdopted(entry.node, null);
+                notifyAdoption(entry.node);
+            } else {
+                applyLazyProps(entry);
+            }
+        }
     }
 };
 
@@ -299,8 +322,11 @@ const recordConstructedSlots = (parent: ElementNode, objects: Props): void => {
     }
 };
 
-const isConstructOnlySlot = (parent: ElementNode, slot: string): boolean =>
-    typeInfoFor(parent.typeName).constructOnly.has(slot);
+const isConstructOnlySlot = (parent: ElementNode, slot: string): boolean => {
+    const { constructOnly, createProps } = typeInfoFor(parent.typeName);
+
+    return constructOnly.has(slot) || createProps.has(slot);
+};
 
 const assertConstructedWith = (parent: ElementNode, entry: PlacedChild): void => {
     if (constructedSlots.get(parent)?.[entry.slot] !== entry.object) {
@@ -424,6 +450,11 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number, sib
     applyPlacement(parent, () => {
         runAttach(parent, entry, index, sibling);
     });
+
+    if (entry.object instanceof Gtk.LayoutManager) {
+        readoptLayoutChildren(parent);
+    }
+
     writeNamedChild(parent, entry);
     wireBufferView(entry.node, parent);
     wireBufferEditable(entry.node, parent);
@@ -499,6 +530,10 @@ const detachEntry = (
     applyPlacement(parent, () => {
         runDetach(parent, entry, info);
     });
+
+    if (entry.object instanceof Gtk.LayoutManager && !isParentRemoved) {
+        readoptLayoutChildren(parent);
+    }
 
     if (entry.node.kind === LAZY_KIND) {
         replaceAdopted(entry.node, null);
@@ -767,6 +802,7 @@ export {
     flushReattaches,
     queueSlotCheck,
     placeChild,
+    readoptLayoutChildren,
     recordConstructedSlots,
     teardownPlacements,
     unplaceChild,

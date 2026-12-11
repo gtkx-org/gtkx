@@ -3320,11 +3320,14 @@ describe("generated bindings", () => {
             diagnostics(directory.path, `${imports} export const button = createElement(GtkButton, { label: 42 });`),
         ).not.toEqual([]);
         const elements =
-            'import { createElement } from "react"; import { GtkBox, GtkButton, GtkImage } from "@gtkx/jsx/gtk";';
-        for (const props of ["{ spacing: null }", "{ homogeneous: null }", "{ orientation: null }"]) {
-            expect(
-                diagnostics(directory.path, `${elements} export const box = createElement(GtkBox, ${props});`),
-            ).not.toEqual([]);
+            'import { createElement } from "react"; import { GtkBox, GtkButton, GtkImage, GtkScale, GtkStack } from "@gtkx/jsx/gtk";';
+        for (const element of [
+            "createElement(GtkBox, { spacing: null })",
+            "createElement(GtkBox, { homogeneous: null })",
+            "createElement(GtkBox, { orientation: null })",
+            "createElement(GtkStack, { visibleChild: null })",
+        ]) {
+            expect(diagnostics(directory.path, `${elements} export const element = ${element};`)).not.toEqual([]);
         }
         expect(
             diagnostics(
@@ -3333,6 +3336,8 @@ describe("generated bindings", () => {
                     createElement(GtkBox, { spacing: undefined, homogeneous: undefined, orientation: undefined }),
                     createElement(GtkButton, { label: null }),
                     createElement(GtkImage, { gicon: null }),
+                    createElement(GtkScale, { adjustment: null }),
+                    createElement(GtkStack, { visibleChild: undefined }),
                 ];`,
             ),
         ).toEqual([]);

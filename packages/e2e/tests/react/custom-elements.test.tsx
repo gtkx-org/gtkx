@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import {
     BindingFlags,
@@ -21,12 +21,13 @@ import {
     type GtkListBoxProps,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
-import { createElementComponent } from "@gtkx/react";
+import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { defineBehavior, type ElementBehavior, ELEMENTS, type Props } from "@gtkx/react/config";
 import { callParent, registerClass, withSignals } from "@gtkx/runtime";
 import { render, screen } from "@gtkx/testing";
 import { createRef } from "react";
 import { assert, describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { AdjustmentAdapter, type AdjustmentAdapterProps } from "../fixtures/adjustment-adapter.js";
 import { getChildLabels } from "../helpers/child-labels.js";
 import "@gtkx/jsx/adw";
 
@@ -123,6 +124,10 @@ const Row = registerClass(RowBase, { typeName: "GtkxRow" });
 type Row = InstanceType<typeof Row>;
 
 const RowElement = createElementComponent<GtkWidgetProps<Row>>("GtkxRow", Row);
+
+const AdjustmentAdapterElement = createElementComponent<
+    AdjustmentAdapterProps & { ref?: Ref<InstanceType<typeof AdjustmentAdapter> | null> }
+>("GtkxE2eAdjustmentAdapter", AdjustmentAdapter);
 
 const RegisteredListBox = registerClass(class extends Gtk.ListBox {}, { typeName: "GtkxRegisteredListBox" });
 
@@ -385,6 +390,26 @@ describe("custom element rules from gtkx.config.ts", () => {
         const frameRef = createRef<Gtk.Frame>();
         await render(<GtkFrame ref={frameRef} labelSlot={<GtkLabel>Section</GtkLabel>} />);
         expect(await screen.findByText("Section")).toBe(frameRef.current?.getLabelWidget());
+    });
+
+    it("builds an object with an element given to a read-only prop its create behavior takes", async () => {
+        const adapterRef = createRef<InstanceType<typeof AdjustmentAdapter>>();
+        const adjustmentRef = createRef<Gtk.Adjustment>();
+        const app = (value: number) =>
+            createPortal(
+                <AdjustmentAdapterElement
+                    ref={adapterRef}
+                    adjustment={<GtkAdjustment ref={adjustmentRef} upper={10} value={value} />}
+                />,
+                rootElement,
+            );
+
+        const { rerender } = await render(app(3));
+        const adjustment = adjustmentRef.current;
+        expect(adapterRef.current?.adjustment).toBe(adjustment);
+        await rerender(app(5));
+        expect(adapterRef.current?.adjustment).toBe(adjustment);
+        expect(adjustment?.getValue()).toBe(5);
     });
 
     it("clears a declared container prop when its child unmounts", async () => {

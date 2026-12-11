@@ -1,8 +1,10 @@
 import type * as Gtk from "@gtkx/gi/gtk";
 import { defineBehavior, defineElements, mergeElementConfigs } from "@gtkx/react/config";
+import { adaptAdjustment } from "./tests/fixtures/adjustment-adapter.js";
 
 export default mergeElementConfigs(
     defineElements({
+        GtkxE2eAdjustmentAdapter: { behaviors: [adaptAdjustment] },
         GtkWidget: {
             behaviors: [
                 {
