@@ -165,9 +165,11 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             const testing = await ctx.loadTesting();
             const source = requireWidget(ctx.registry, sourceWidgetId);
             const target = requireWidget(ctx.registry, targetWidgetId);
-            await interact(ctx, testing, () => testing.userEvent.dragAndDrop(source, target, undefined, { x, y }));
+            const { isDropped } = await interact(ctx, testing, () =>
+                testing.userEventReports.dragAndDrop(source, target, { x, y }),
+            );
 
-            return { success: true };
+            return { success: true, isDropped };
         },
     ),
     "widget.fireEvent": targeted(

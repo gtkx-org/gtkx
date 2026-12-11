@@ -764,7 +764,7 @@ describe("gtkx mcp", () => {
         });
     });
 
-    it("drags one widget onto another with MCP", async () => {
+    it("drags one widget onto another with MCP and says when no drop target took the drop", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         writeWidgetApp(
@@ -794,9 +794,22 @@ describe("gtkx mcp", () => {
                                     actions={Gdk.DragAction.COPY}
                                     types={[GObject.TYPE_STRING]}
                                     onDrop={(value, x, y) => {
-                                        setDropped(\`\${String(value.getString())} at \${x},\${y}\`);
+                                        setDropped(
+                                            \`\${String(value.getString())} at \${x.toFixed(2)},\${y.toFixed(2)}\`,
+                                        );
                                         return true;
                                     }}
+                                />
+                            }
+                        />
+                        <GtkLabel
+                            label="Locked"
+                            controllers={
+                                <GtkDropTarget
+                                    actions={Gdk.DragAction.COPY}
+                                    types={[GObject.TYPE_STRING]}
+                                    onAccept={() => false}
+                                    onDrop={() => true}
                                 />
                             }
                         />
@@ -816,7 +829,16 @@ describe("gtkx mcp", () => {
                         y: 3,
                     }),
                 ).toEqual({ isError: false, text: "Dragged and dropped" });
-                expect(await queryWidgets(client, { by: "text", value: "Track: clip-a.webm at 4,3" })).toHaveLength(1);
+                expect(
+                    await queryWidgets(client, { by: "text", value: "Track: clip-a.webm at 4.00,3.00" }),
+                ).toHaveLength(1);
+                const [locked] = await queryWidgets(client, { by: "text", value: "Locked" });
+                const refused = await callTool(client, "gtkx_drag_and_drop", {
+                    sourceWidgetId: clip?.id,
+                    targetWidgetId: locked?.id,
+                });
+                expect(refused.isError).toBe(false);
+                expect(refused.text).not.toBe("Dragged and dropped");
             });
         });
     });

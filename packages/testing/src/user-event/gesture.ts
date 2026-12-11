@@ -47,7 +47,11 @@ import { usageError } from "../usage-error.js";
  */
 type DropContent = GObject.Value | Exclude<JsValue, null>;
 
-/** Options for a drop: the point in the target widget the content is dropped at. */
+/**
+ * Options for a drop: the point in the target widget the content is dropped at. Handlers receive the nearest point
+ * Wayland's 1/256 pixel can express, rounded again by GTK's single-precision transforms, so compare it with a
+ * tolerance such as `expect.closeTo`.
+ */
 type DropOptions = {
     /** Horizontal coordinate in the target widget, in pixels; defaults to the middle of its width. */
     x?: number | undefined;
@@ -449,11 +453,13 @@ const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefine
     };
 };
 
+type BegunDrag = { source: Gtk.DragSource; drag: Gdk.Drag };
+
 /**
  * Moves the pressed pointer toward a point until it is just past GTK's drag threshold on one axis, as GTK measures it,
  * back and forth by a pixel on each frame because a drag source begins only on a motion some time after the press,
- * until one of the drag sources begins a drag, and returns that source. Rejects when none begins within `asyncUtilTimeout`, or when none of them holds the
- * press any longer because another gesture claimed it.
+ * until one of the drag sources begins a drag, and returns that source and its drag. Rejects when none begins within
+ * `asyncUtilTimeout`, or when none of them holds the press any longer because another gesture claimed it.
  */
 const beginDrag = async (
     pointer: DisplayPointer,
@@ -461,17 +467,19 @@ const beginDrag = async (
     display: Gdk.Display,
     from: DragOffset,
     toward: DragOffset,
-): Promise<Gtk.DragSource> => {
+): Promise<BegunDrag> => {
     const threshold = Gtk.Settings.getForDisplay(display).gtkDndDragThreshold;
     const span = Math.max(Math.abs(toward.x - from.x), Math.abs(toward.y - from.y));
     const direction = span < 1 ? { x: 1, y: 0 } : { x: (toward.x - from.x) / span, y: (toward.y - from.y) / span };
     const deadline = now() + getConfig().asyncUtilTimeout;
 
     for (let step = 1; ; step++) {
-        const active = sources.find((source) => source.getDrag() !== null);
+        for (const source of sources) {
+            const drag = source.getDrag();
 
-        if (active !== undefined) {
-            return active;
+            if (drag !== null) {
+                return { source, drag };
+            }
         }
 
         if (now() >= deadline || !sources.some((source) => source.isActive())) {
@@ -537,19 +545,23 @@ const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptio
     }
 };
 
-/** Drags content from one widget and drops it on another. */
+/**
+ * Drags content from one widget and drops it on another, and returns whether a drop target took the drop, as GDK
+ * reports when the drop finishes, rather than refusing it.
+ */
 const dragAndDrop = async (
     source: Gtk.Widget,
     target: Gtk.Widget,
     content?: DropContent,
     options: DropOptions = {},
-): Promise<void> => {
+): Promise<boolean> => {
     const pointer = await openDisplayPointer();
     const display = source.getDisplay();
     const point = pointerPoint(target, options);
     let restoreContent = (): void => undefined;
     let sources: Gtk.DragSource[] = [];
     let active: Gtk.DragSource | null = null;
+    let isDropped = false;
     let pressedAt: DragOffset = { x: 0, y: 0 };
 
     try {
@@ -560,7 +572,11 @@ const dragAndDrop = async (
             await setButton(pointer, display, true);
         });
         await runInAct(async () => {
-            active = await beginDrag(pointer, sources, display, pressedAt, estimateDisplayPoint(target, point));
+            const begun = await beginDrag(pointer, sources, display, pressedAt, estimateDisplayPoint(target, point));
+            active = begun.source;
+            begun.drag.connect("dnd-finished", () => {
+                isDropped = true;
+            });
         });
         await wrapPointerEvent(target, async () => {
             requireDropTarget(target);
@@ -570,6 +586,8 @@ const dragAndDrop = async (
             await setButton(pointer, display, false);
             await waitUntil(() => active?.getDrag() === null, "The drop target did not finish the drop");
         });
+
+        return isDropped;
     } finally {
         restoreContent();
         await runInAct(async () => {

@@ -515,12 +515,17 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
 }
 
 type ClickResult = { isHandled?: boolean };
+type DragAndDropResult = { isDropped?: boolean };
 type PressKeysResult = {
     unhandledKeys?: string[];
     heldModifiers?: string[];
     keyWidgetId?: string;
     focusableAncestorId?: string;
 };
+
+const REFUSED_DROP =
+    "Dragged onto the target, but no drop target there took the drop: they refused the content's type or the drag's " +
+    "actions, or their accept or drop handler refused it.";
 
 const UNHANDLED_CLICK =
     "Clicked, but nothing on the widget or its ancestors handled the click. GTK's own handling of clicks, as on a " +
@@ -739,12 +744,17 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
                 "provide the content. It needs a session started with --headless, and fails when neither the " +
                 "source nor an ancestor has a drag source, neither the target nor an ancestor has a drop target, " +
                 "or the pointer cannot reach the target, as when it is scrolled out of view, covered by another " +
-                "window or in a popover.",
+                "window or in a popover. The result says when no drop target took the drop.",
             inputSchema: dragAndDropShape,
             handler: async ({ applicationId, appTimeout, ...params }) => {
-                await appRouter.sendToApp(applicationId, "widget.dragAndDrop", params, appTimeout);
+                const result = await appRouter.sendToApp<DragAndDropResult>(
+                    applicationId,
+                    "widget.dragAndDrop",
+                    params,
+                    appTimeout,
+                );
 
-                return textContent("Dragged and dropped");
+                return textContent(result.isDropped === false ? REFUSED_DROP : "Dragged and dropped");
             },
         }),
         defineTool({

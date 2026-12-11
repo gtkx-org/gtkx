@@ -162,6 +162,8 @@ const estimateOrigin = (surface: Gdk.Surface): Point => {
 
 type SurfacePoint = { surface: Gdk.Surface; point: Point };
 
+const toSubpixel = (value: number): number => Math.round(value * SUBPIXELS) / SUBPIXELS;
+
 /** The surface a widget draws on, and a point of the widget in that surface's coordinates. */
 const surfacePointOf = (widget: Gtk.Widget, point: Point): SurfacePoint => {
     const native = widget.getNative();
@@ -193,7 +195,7 @@ const requirePointerTarget = (widget: Gtk.Widget, point: Point): void => {
     }
 };
 
-const isOnPoint = (reported: number, expected: number): boolean => Math.abs(reported - expected) < 1 / SUBPIXELS;
+const isOnPoint = (reported: number, expected: number): boolean => Math.abs(reported - expected) < 0.5 / SUBPIXELS;
 
 /** Where a point of a widget probably is on the display, before the pointer has gone there. */
 const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
@@ -204,16 +206,19 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
 };
 
 /**
- * Moves the pointer onto a point of a widget and returns where that is on the display. It goes where the point
- * probably is, and then where GDK's report of the surface and point it landed on puts it. While a drag is in
- * progress, GDK reports where the drag is. Rejects when the pointer does not land on the widget's surface within
- * `actionabilityTimeout`.
+ * Moves the pointer onto a point of a widget and returns where that is on the display. The pointer lands on the
+ * nearest point of the widget's surface that Wayland's 1/256 pixel can express: GTK receives the point exactly when
+ * Wayland can express it and within 1/512 pixel otherwise, before its single-precision transforms round it into the
+ * widget's coordinates. It goes where the point probably is, and then where GDK's report of the surface and point it
+ * landed on puts it. While a drag is in progress, GDK reports where the drag is. Rejects when the pointer does not
+ * land on the point within `actionabilityTimeout`.
  */
 const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point): Promise<Point> => {
     requirePointerTarget(widget, point);
     const display = widget.getDisplay();
     const device = pointerDeviceOf(display);
     const target = surfacePointOf(widget, point);
+    const aim = { x: toSubpixel(target.point.x), y: toSubpixel(target.point.y) };
     let at = estimateDisplayPoint(widget, point);
     const deadline = now() + getConfig().actionabilityTimeout;
 
@@ -221,7 +226,7 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
         await moveTo(pointer, display, at);
         const [surface, x, y] = device.getSurfaceAtPosition();
 
-        if (surface === target.surface && isOnPoint(x, target.point.x) && isOnPoint(y, target.point.y)) {
+        if (surface === target.surface && isOnPoint(x, aim.x) && isOnPoint(y, aim.y)) {
             return at;
         }
 
@@ -230,7 +235,7 @@ const reach = async (pointer: DisplayPointer, widget: Gtk.Widget, point: Point):
         }
 
         if (surface === target.surface) {
-            at = { x: at.x + target.point.x - x, y: at.y + target.point.y - y };
+            at = { x: at.x + aim.x - x, y: at.y + aim.y - y };
         }
     }
 };

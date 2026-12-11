@@ -121,6 +121,13 @@ type DropCapture<T> = {
 const approximately = (...values: unknown[]): unknown[] =>
     values.map((value): unknown => (typeof value === "number" ? expect.closeTo(value) : value));
 
+const WAYLAND_SUBPIXEL = 1 / 256;
+
+const withinSubpixel = (...values: unknown[]): unknown[] =>
+    values.map((value): unknown =>
+        typeof value === "number" ? expect.closeTo(value, -Math.log10(WAYLAND_SUBPIXEL)) : value,
+    );
+
 const stoppingKeyController = <GtkEventControllerKey onKeyPressed={() => Gdk.EVENT_STOP} />;
 
 const editableText = (entry: Gtk.Widget): string => {
@@ -2457,7 +2464,7 @@ describe("userEvent.drop", () => {
         const handleString = dropHandler((value) => value.getString());
         const target = await renderDropZone("drop-zone", GObject.TYPE_STRING, handleString.onDrop);
         await userEvent.drop(target, "payload", { x: 10, y: 5 });
-        expect(handleString.calls).toEqual([["payload", 10, 5]]);
+        expect(handleString.calls).toEqual([withinSubpixel("payload", 10, 5)]);
         const handleNumber = dropHandler((value) => value.getDouble());
         await userEvent.drop(await renderDropZone("number-zone", GObject.TYPE_DOUBLE, handleNumber.onDrop), 42);
         expect(handleNumber.calls[0]?.[0]).toBe(42);
@@ -2487,7 +2494,7 @@ describe("userEvent.drop", () => {
             </GtkFixed>,
         );
         await userEvent.drop(await findByName("offset-zone"), "payload", { x: 2, y: 3 });
-        expect(handleDrop.calls).toEqual([approximately("payload", 2, 3)]);
+        expect(handleDrop.calls).toEqual([withinSubpixel("payload", 2, 3)]);
     });
 
     it("forwards a pre-built GObject.Value unchanged", async () => {
@@ -2542,9 +2549,9 @@ describe("userEvent.drop", () => {
             new Graphene.Point({ x: label.getWidth() / 2, y: label.getHeight() / 2 }),
         );
         expect(handleDrop.calls).toEqual([
-            approximately("row", row.getWidth() / 2, row.getHeight() / 2),
-            approximately("label", labelCenter.x, labelCenter.y),
-            approximately("dragged", labelCenter.x, labelCenter.y),
+            withinSubpixel("row", row.getWidth() / 2, row.getHeight() / 2),
+            withinSubpixel("label", labelCenter.x, labelCenter.y),
+            withinSubpixel("dragged", labelCenter.x, labelCenter.y),
         ]);
     });
 
@@ -2913,7 +2920,7 @@ describe("userEvent.dragAndDrop", () => {
             onDragEnd: ends.callback,
         });
         await userEvent.dragAndDrop(source, target, undefined, { x: 2, y: 3 });
-        expect(handleDrop.calls).toEqual([[text, 2, 3]]);
+        expect(handleDrop.calls).toEqual([withinSubpixel(text, 2, 3)]);
         expect(ends.count).toBe(1);
     });
 
@@ -2986,7 +2993,7 @@ describe("userEvent.dragAndDrop", () => {
             },
         });
         await userEvent.dragAndDrop(source, target);
-        expect(prepared).toEqual([approximately(source.getWidth() / 2, source.getHeight() / 2)]);
+        expect(prepared).toEqual([withinSubpixel(source.getWidth() / 2, source.getHeight() / 2)]);
     });
 
     it("tells the drag source to delete the data after a move", async () => {
@@ -3145,9 +3152,11 @@ describe("userEvent.dragAndDrop", () => {
         const source = await findByName("nested-source");
         const target = await findByName("nested-target");
         await userEvent.dragAndDrop(source, target, undefined, { x: 1, y: 2 });
-        expect(handleDrop.calls).toEqual([["cell", 5, 2]]);
+        expect(handleDrop.calls).toEqual([withinSubpixel("cell", 5, 2)]);
         await userEvent.drop(target, "direct");
-        expect(handleDrop.calls[1]).toEqual(approximately("direct", 4 + target.getWidth() / 2, target.getHeight() / 2));
+        expect(handleDrop.calls[1]).toEqual(
+            withinSubpixel("direct", 4 + target.getWidth() / 2, target.getHeight() / 2),
+        );
     });
 
     it("drops on tab bar tabs and overview thumbnails through their extra drop target", async () => {

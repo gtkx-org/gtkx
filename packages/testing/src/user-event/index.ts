@@ -269,6 +269,9 @@ const silently =
 /** Whether anything on the widget or its ancestors is known to have handled a click. */
 type ClickReport = { isHandled: boolean };
 
+/** Whether a drop target took the drop at the end of a drag, rather than refusing it. */
+type DragAndDropReport = { isDropped: boolean };
+
 const defaultState = createInitialState();
 
 /**
@@ -292,13 +295,21 @@ const userEvent: UserEvent = {
 };
 
 /**
- * `userEvent.click` and `userEvent.keyboard` with the default instance's state, reporting whether anything on the
- * target or its ancestors handled the input, the widget the keys went to, and the modifiers that state still holds,
- * for tools that tell an agent when its input had no effect, went elsewhere or will be modified.
+ * `userEvent.click`, `userEvent.keyboard` and `userEvent.dragAndDrop` with the default instance's state, reporting
+ * whether anything on the target or its ancestors handled the input, the widget the keys went to, the modifiers that
+ * state still holds, and whether a drop target took the drop, for tools that tell an agent when its input had no
+ * effect, went elsewhere or will be modified.
  */
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
         isHandled: await click(defaultState, requireWidget(target), options),
+    }),
+    dragAndDrop: async (
+        source: Gtk.Accessible,
+        target: Gtk.Accessible,
+        options?: DropOptions,
+    ): Promise<DragAndDropReport> => ({
+        isDropped: await dragAndDrop(requireWidget(source), requireWidget(target), undefined, options),
     }),
     keyboard: (...args: KeyboardArgs): Promise<KeyboardReport> => keyboard(defaultState, ...resolveKeyboardArgs(args)),
     heldModifiers: (): string[] => heldModifiers(defaultState),
@@ -364,7 +375,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         drag: after(onWidget(drag)),
         stylus: after(onWidget(stylus)),
         drop: after(onWidget(drop)),
-        dragAndDrop: after(onWidgetPair(dragAndDrop)),
+        dragAndDrop: after(onWidgetPair(silently(dragAndDrop))),
         slide: after(onWidget(slide)),
         scroll: after(onWidget(scroll)),
         keyboard: after(silently((...args: KeyboardArgs) => keyboard(state, ...resolveKeyboardArgs(args)))),
@@ -388,6 +399,7 @@ export {
     userEvent,
     userEventReports,
     type ClickReport,
+    type DragAndDropReport,
     type KeyboardReport,
     type UserEvent,
     type UserEventOptions,
