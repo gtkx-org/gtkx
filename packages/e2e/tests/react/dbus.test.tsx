@@ -1,0 +1,712 @@
+import { execFile } from "node:child_process";
+import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
+import { once } from "@gtkx/runtime";
+import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
+
+const SHAPES_XML = `<node>
+  <!-- Every argument shape the helpers pack and unpack -->
+  <interface name="com.example.Shapes">
+    <method name="Ping"/>
+    <method name="Echo">
+      <arg type="v" name="value" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="ay" name="bytes" direction="in"/>
+      <arg type="x" name="big" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+      <arg type="a{sv}" name="options" direction="out"/>
+      <arg type="ay" name="bytes" direction="out"/>
+      <arg type="x" name="big" direction="out"/>
+    </method>
+    <method name="Describe">
+      <arg type="s" name="word" direction="in"/>
+      <arg type="s" name="upper" direction="out"/>
+      <arg type="u" name="length" direction="out"/>
+    </method>
+    <method name="Later">
+      <arg type="u" name="delay" direction="in"/>
+      <arg type="u" name="delay" direction="out"/>
+    </method>
+    <method name="Fail">
+      <arg type="s" name="errorName" direction="in"/>
+    </method>
+    <method name="Sender">
+      <arg type="s" name="sender" direction="out"/>
+    </method>
+    <method name="Measure">
+      <arg type="h" name="file" direction="in"/>
+      <arg type="t" name="size" direction="out"/>
+    </method>
+    <method name="Open">
+      <arg type="h" name="file" direction="out"/>
+    </method>
+    <property name="Count" type="u" access="read"/>
+    <property name="Title" type="s" access="readwrite"/>
+    <property name="Secret" type="s" access="write"/>
+    <signal name="Moved">
+      <arg type="i" name="x"/>
+      <arg type="i" name="y"/>
+      <arg type="a{sv}" name="details"/>
+    </signal>
+  </interface>
+</node>`;
+
+const NARROW_XML = `<node>
+  <interface name="com.example.Shapes">
+    <method name="Describe">
+      <arg type="s" name="word" direction="in"/>
+      <arg type="s" name="upper" direction="out"/>
+    </method>
+  </interface>
+</node>`;
+
+const COUNTER_XML = `<node>
+  <interface name="com.example.Counter">
+    <method name="Increment">
+      <arg type="u" name="step" direction="in"/>
+      <arg type="u" name="value" direction="out"/>
+    </method>
+    <property name="Value" type="u" access="read"/>
+  </interface>
+</node>`;
+
+const BUS_XML = `<node>
+  <interface name="org.freedesktop.DBus">
+    <method name="RequestName">
+      <arg type="s" direction="in"/>
+      <arg type="u" direction="in"/>
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="ReleaseName">
+      <arg type="s" direction="in"/>
+      <arg type="u" direction="out"/>
+    </method>
+  </interface>
+</node>`;
+
+const SHAPES_PATH = "/com/example/Shapes";
+const SHAPES = "com.example.Shapes";
+const COUNTER_PATH = "/com/example/Counter";
+const COUNTER = "com.example.Counter";
+const FAILED = "org.freedesktop.DBus.Error.Failed";
+const THIS_FILE = fileURLToPath(import.meta.url);
+const CLIENT_FIXTURE = fileURLToPath(new URL("../fixtures/dbus-client.ts", import.meta.url));
+const TSX_LOADER = new URL("../../../../scripts/register-workspace-loader.ts", import.meta.url).href;
+
+const cleanups: (() => void)[] = [];
+
+afterEach(() => {
+    for (const cleanup of cleanups.splice(0).reverse()) {
+        cleanup();
+    }
+});
+
+const connect = async (): Promise<Gio.DBusConnection> => {
+    const address = process.env.DBUS_SESSION_BUS_ADDRESS;
+
+    if (address === undefined) {
+        throw new Error("The test needs its private session bus");
+    }
+
+    const connection = await Gio.DBusConnection.newForAddress(
+        address,
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+        null,
+    );
+    cleanups.push(() => {
+        connection.closeSync(null);
+    });
+
+    return connection;
+};
+
+const disposeAfterTest = (disposable: Disposable): void => {
+    cleanups.push(() => {
+        disposable[Symbol.dispose]();
+    });
+};
+
+const rejection = async (promise: Promise<unknown>): Promise<unknown> => {
+    try {
+        await promise;
+    } catch (error) {
+        return error;
+    }
+
+    throw new Error("Expected the promise to reject");
+};
+
+const remoteErrorOf = async (promise: Promise<unknown>): Promise<string | null> => {
+    const error = await rejection(promise);
+
+    if (!(error instanceof GLib.Error)) {
+        throw error;
+    }
+
+    return Gio.DBusError.getRemoteError(error);
+};
+
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+const collectUntil = async (isDone: () => boolean): Promise<boolean> => {
+    if (globalThis.gc === undefined) {
+        throw new Error("D-Bus lifetime tests require --expose-gc");
+    }
+
+    for (let round = 0; round < 30 && !isDone(); round++) {
+        await settle();
+        globalThis.gc();
+        await settle();
+    }
+
+    return isDone();
+};
+
+type ShapesState = { count: number; title: string; secret: string; failRead: boolean };
+
+const exportShapes = async (state: ShapesState = { count: 3, title: "first", secret: "", failRead: false }) => {
+    const service = await connect();
+    const shapes = Gio.exportDBusObject(service, SHAPES_PATH, SHAPES_XML, SHAPES, {
+        Ping() {},
+        Echo(value, options, bytes, big) {
+            return [value, options, bytes, big];
+        },
+        Describe(word) {
+            return [word.toUpperCase(), word.length];
+        },
+        async Later(delay) {
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            return delay;
+        },
+        Fail(errorName) {
+            throw errorName === "" ? new Error("plain") : Gio.DBusError.newForDbusError(errorName, "custom");
+        },
+        Sender(invocation) {
+            return invocation.getSender() ?? "";
+        },
+        Measure(file, invocation) {
+            const fd = invocation.getMessage().getUnixFdList()?.get(file);
+
+            if (fd === undefined) {
+                throw new Error("No file descriptors");
+            }
+
+            try {
+                return fstatSync(fd).size;
+            } finally {
+                closeSync(fd);
+            }
+        },
+        Open() {
+            return [0, Gio.UnixFDList.newFromArray([openSync(THIS_FILE, "r")])];
+        },
+        get Count() {
+            if (state.failRead) {
+                throw new Error("unreadable");
+            }
+
+            return state.count;
+        },
+        get Title() {
+            return state.title;
+        },
+        set Title(title) {
+            if (title === "") {
+                throw new Error("empty");
+            }
+
+            state.title = title;
+            shapes.emitPropertyChanged("Title");
+        },
+        set Secret(secret: string) {
+            state.secret = secret;
+        },
+    });
+    disposeAfterTest(shapes);
+
+    return { service, shapes, state };
+};
+
+const shapesProxy = async (service: Gio.DBusConnection, client?: Gio.DBusConnection) =>
+    Gio.createDBusProxy(client ?? (await connect()), service.getUniqueName() ?? "", SHAPES_PATH, SHAPES_XML, SHAPES);
+
+const exportCounter = (service: Gio.DBusConnection) => {
+    let value = 0;
+
+    return Gio.exportDBusObject(service, COUNTER_PATH, COUNTER_XML, COUNTER, {
+        Increment(step) {
+            value += step;
+            return value;
+        },
+        get Value() {
+            return value;
+        },
+    });
+};
+
+describe("exportDBusObject and createDBusProxy", () => {
+    it("unpacks arguments and packs results of every shape", async () => {
+        const { service } = await exportShapes();
+        const proxy = await shapesProxy(service);
+        const nested = new GLib.Variant("as", ["a", "b"]);
+
+        await expect(proxy.Ping()).resolves.toBeUndefined();
+        const [value, options, bytes, big] = await proxy.Echo(
+            nested,
+            { scale: new GLib.Variant("d", 1.5) },
+            new Uint8Array([0, 104, 255]),
+            -(2n ** 62n),
+        );
+        expect(value.deepUnpack()).toEqual(["a", "b"]);
+        expect(options.scale?.deepUnpack()).toBe(1.5);
+        expect([...bytes]).toEqual([0, 104, 255]);
+        expect(big).toBe(-(2n ** 62n));
+        await expect(proxy.Describe("word")).resolves.toEqual(["WORD", 4]);
+        await expect(proxy.Later(5)).resolves.toBe(5);
+        await expect(proxy.Later(6, undefined)).resolves.toBe(6);
+
+        expectTypeOf(proxy.Ping).returns.resolves.toBeVoid();
+        expectTypeOf(proxy.Echo).returns.resolves.toEqualTypeOf<
+            [GLib.Variant, Record<string, GLib.Variant>, GLib.VariantByteArray, bigint]
+        >();
+        expectTypeOf(proxy.Describe).parameters.toEqualTypeOf<[string, options?: Gio.DBusCallOptions]>();
+        expectTypeOf(proxy.Describe).returns.resolves.toEqualTypeOf<[string, number]>();
+        expectTypeOf(proxy).toExtend<Gio.DBusProxy>();
+    });
+
+    it("replies with the exact signature the XML declares", async () => {
+        const { service } = await exportShapes();
+        const client = await connect();
+        const reply = await client.call(
+            service.getUniqueName(),
+            SHAPES_PATH,
+            SHAPES,
+            "Describe",
+            new GLib.Variant("(s)", ["abc"]),
+            new GLib.VariantType("(su)"),
+            Gio.DBusCallFlags.NONE,
+            -1,
+        );
+
+        expect(reply.deepUnpack()).toEqual(["ABC", 3]);
+    });
+
+    it("passes the invocation, with the sender and the file descriptors", async () => {
+        const { service } = await exportShapes();
+        const client = await connect();
+        const proxy = await shapesProxy(service, client);
+        const source = readFileSync(THIS_FILE);
+        const fdList = new Gio.UnixFDList();
+        const fd = openSync(THIS_FILE, "r");
+        const handle = fdList.append(fd);
+        closeSync(fd);
+
+        await expect(proxy.Sender()).resolves.toBe(client.getUniqueName());
+        await expect(proxy.Measure(handle, { fdList })).resolves.toBe(BigInt(source.byteLength));
+        const [opened, received] = await proxy.Open();
+        const receivedFd = received?.get(opened);
+
+        expect(receivedFd).toBeTypeOf("number");
+        expect(readFileSync(receivedFd ?? -1, "utf8")).toBe(source.toString("utf8"));
+        closeSync(receivedFd ?? -1);
+        expectTypeOf(proxy.Open).returns.resolves.toEqualTypeOf<[value: number, fdList: Gio.UnixFDList | null]>();
+    });
+
+    it("replies Failed for a thrown error and keeps the D-Bus name of a GLib.Error", async () => {
+        const { service } = await exportShapes();
+        const proxy = await shapesProxy(service);
+
+        await expect(remoteErrorOf(proxy.Fail(""))).resolves.toBe(FAILED);
+        await expect(remoteErrorOf(proxy.Fail("com.example.Error.Denied"))).resolves.toBe("com.example.Error.Denied");
+        await expect(remoteErrorOf(proxy.Fail("org.freedesktop.DBus.Error.AccessDenied"))).resolves.toBe(
+            "org.freedesktop.DBus.Error.AccessDenied",
+        );
+    });
+
+    it("replies Failed when a promise rejects or a result does not fit the signature", async () => {
+        const service = await connect();
+        const xml: string = SHAPES_XML;
+        const shapes = Gio.exportDBusObject(service, SHAPES_PATH, xml, SHAPES, {
+            Ping: () => Promise.reject(new Error("later")),
+            Echo: () => undefined,
+            Describe: () => "not a pair",
+            Later: (delay: number) => delay,
+            Fail: () => "ignored",
+            Sender: () => Promise.resolve(42),
+            Measure: () => 0,
+            Open: () => 0,
+            Count: 0,
+            Title: "",
+            Secret: "",
+        });
+        disposeAfterTest(shapes);
+        const proxy = await shapesProxy(service);
+
+        await expect(remoteErrorOf(proxy.Ping())).resolves.toBe(FAILED);
+        await expect(remoteErrorOf(proxy.Describe("x"))).resolves.toBe(FAILED);
+        await expect(remoteErrorOf(proxy.Open())).resolves.toBe(FAILED);
+        await expect(remoteErrorOf(proxy.Sender())).resolves.toBe(FAILED);
+        await expect(proxy.Fail("")).resolves.toBeUndefined();
+        await expect(proxy.Later(1)).resolves.toBe(1);
+        expect(() => {
+            shapes.emitSignal("Moved", 4, "west", {});
+        }).toThrow(TypeError);
+        expect(() => {
+            shapes.emitSignal("Missing");
+        }).toThrow(Error);
+    });
+
+    it("answers unknown members and arguments of the wrong type with the standard errors", async () => {
+        const { service } = await exportShapes();
+        const client = await connect();
+        const call = (method: string, parameters: GLib.Variant) =>
+            client.call(
+                service.getUniqueName(),
+                SHAPES_PATH,
+                method.includes(".") ? "org.freedesktop.DBus.Properties" : SHAPES,
+                method.replace("org.freedesktop.DBus.Properties.", ""),
+                parameters,
+                null,
+                Gio.DBusCallFlags.NONE,
+                -1,
+            );
+
+        await expect(remoteErrorOf(call("Missing", new GLib.Variant("()", [])))).resolves.toBe(
+            "org.freedesktop.DBus.Error.UnknownMethod",
+        );
+        await expect(remoteErrorOf(call("Describe", new GLib.Variant("(u)", [1])))).resolves.toBe(
+            "org.freedesktop.DBus.Error.InvalidArgs",
+        );
+        await expect(
+            remoteErrorOf(call("org.freedesktop.DBus.Properties.Get", new GLib.Variant("(ss)", [SHAPES, "Missing"]))),
+        ).resolves.toBe("org.freedesktop.DBus.Error.InvalidArgs");
+        await expect(
+            remoteErrorOf(call("org.freedesktop.DBus.Properties.Get", new GLib.Variant("(ss)", [SHAPES, "Secret"]))),
+        ).resolves.toBe("org.freedesktop.DBus.Error.InvalidArgs");
+        await expect(
+            remoteErrorOf(
+                call(
+                    "org.freedesktop.DBus.Properties.Set",
+                    new GLib.Variant("(ssv)", [SHAPES, "Count", new GLib.Variant("u", 1)]),
+                ),
+            ),
+        ).resolves.toBe("org.freedesktop.DBus.Error.InvalidArgs");
+    });
+
+    it("reads, writes and reports properties", async () => {
+        const { service, state } = await exportShapes();
+        const proxy = await shapesProxy(service);
+
+        expect(proxy.Count).toBe(3);
+        expect(proxy.Title).toBe("first");
+        expectTypeOf(proxy.Count).toEqualTypeOf<number | null>();
+        expectTypeOf(proxy).not.toHaveProperty("Secret");
+
+        const changed = once(proxy, "g-properties-changed");
+        await proxy.setRemoteProperty("Title", "second");
+        const [properties] = await changed;
+        const unpacked = properties.deepUnpack<"a{sv}">();
+        expect(Object.keys(unpacked)).toEqual(["Title"]);
+        expect(unpacked.Title?.deepUnpack()).toBe("second");
+        expect(proxy.Title).toBe("second");
+        expect(state.title).toBe("second");
+
+        await proxy.setRemoteProperty("Secret", "hidden");
+        expect(state.secret).toBe("hidden");
+        await expect(remoteErrorOf(proxy.setRemoteProperty("Title", ""))).resolves.toBe(FAILED);
+        expect(proxy.Title).toBe("second");
+    });
+
+    it("replies Failed when a property getter throws", async () => {
+        const { service } = await exportShapes({ count: 1, title: "", secret: "", failRead: true });
+        const client = await connect();
+        const read = client.call(
+            service.getUniqueName(),
+            SHAPES_PATH,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            new GLib.Variant("(ss)", [SHAPES, "Count"]),
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+        );
+
+        await expect(remoteErrorOf(read)).resolves.toBe(FAILED);
+    });
+
+    it("emits signals with packed arguments", async () => {
+        const { service, shapes } = await exportShapes();
+        const proxy = await shapesProxy(service);
+        const moved = once(proxy, "g-signal::Moved");
+
+        shapes.emitSignal("Moved", 4, -2, { speed: new GLib.Variant("d", 0.5) });
+        const [, signalName, parameters] = await moved;
+        const [x, y, details] = parameters.deepUnpack<"(iia{sv})">();
+
+        expect([signalName, x, y, details.speed?.deepUnpack()]).toEqual(["Moved", 4, -2, 0.5]);
+    });
+
+    it("stops waiting for a signal when its AbortSignal aborts", async () => {
+        const { service } = await exportShapes();
+        const proxy = await shapesProxy(service);
+        const controller = new AbortController();
+        const moved = once(proxy, "g-signal::Moved", { signal: controller.signal });
+
+        controller.abort();
+        await expect(moved).rejects.toBe(controller.signal.reason);
+    });
+
+    it("cancels a call through an AbortSignal and ends it at its timeout", async () => {
+        const { service } = await exportShapes();
+        const proxy = await shapesProxy(service);
+        const controller = new AbortController();
+        const pending = proxy.Later(5_000, { cancellable: controller.signal });
+
+        controller.abort();
+        await expect(pending).rejects.toBe(controller.signal.reason);
+        const timedOut = await rejection(proxy.Later(5_000, { timeoutMsec: 20 }));
+        expect(timedOut instanceof GLib.Error && timedOut.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.TIMED_OUT)).toBe(
+            true,
+        );
+        const aborted = AbortSignal.abort();
+        await expect(
+            Gio.createDBusProxy(await connect(), "com.example.Any", SHAPES_PATH, SHAPES_XML, SHAPES, {
+                cancellable: aborted,
+            }),
+        ).rejects.toBe(aborted.reason);
+    });
+
+    it("rejects a reply whose type the XML does not declare", async () => {
+        const { service } = await exportShapes();
+        const proxy = await Gio.createDBusProxy(
+            await connect(),
+            service.getUniqueName() ?? "",
+            SHAPES_PATH,
+            NARROW_XML,
+            SHAPES,
+        );
+        const error = await rejection(proxy.Describe("x"));
+
+        expect(error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.INVALID_ARGUMENT)).toBe(
+            true,
+        );
+    });
+
+    it("follows a well-known name as its owner leaves and returns", async () => {
+        const service = await connect();
+        disposeAfterTest(exportCounter(service));
+        const bus = await Gio.createDBusProxy(
+            service,
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            BUS_XML,
+            "org.freedesktop.DBus",
+            { flags: Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES | Gio.DBusProxyFlags.DO_NOT_CONNECT_SIGNALS },
+        );
+        const name = `com.example.Owned${process.pid}`;
+        const unowned = await Gio.createDBusProxy(await connect(), name, COUNTER_PATH, COUNTER_XML, COUNTER);
+
+        expect([unowned.gNameOwner, unowned.Value]).toEqual([null, null]);
+
+        await expect(bus.RequestName(name, 0)).resolves.toBe(1);
+        const proxy = await Gio.createDBusProxy(await connect(), name, COUNTER_PATH, COUNTER_XML, COUNTER);
+        await expect(proxy.Increment(2)).resolves.toBe(2);
+        expect([proxy.gNameOwner, proxy.Value]).toEqual([service.getUniqueName(), 0]);
+
+        const vanished = once(proxy, "notify::g-name-owner");
+        await bus.ReleaseName(name);
+        await vanished;
+        expect([proxy.gNameOwner, proxy.Value]).toEqual([null, null]);
+        await expect(remoteErrorOf(proxy.Increment(1))).resolves.toBe("org.freedesktop.DBus.Error.ServiceUnknown");
+
+        const returned = once(proxy, "notify::g-name-owner");
+        await bus.RequestName(name, 0);
+        await returned;
+        expect(proxy.gNameOwner).toBe(service.getUniqueName());
+        await expect.poll(() => proxy.Value).toBe(2);
+        await expect(proxy.Increment(1)).resolves.toBe(3);
+    });
+
+    it("serves and calls an object over a peer-to-peer connection", async () => {
+        const server = Gio.DBusServer.newSync(
+            `unix:tmpdir=${GLib.getTmpDir()}`,
+            Gio.DBusServerFlags.NONE,
+            Gio.dbusGenerateGuid(),
+            null,
+            null,
+        );
+        const peers = new Set<Gio.DBusConnection>();
+        server.connect("new-connection", (connection) => {
+            peers.add(connection);
+            disposeAfterTest(exportCounter(connection));
+            return true;
+        });
+        server.start();
+        cleanups.push(() => {
+            server.stop();
+        });
+        const client = await Gio.DBusConnection.newForAddress(
+            server.getClientAddress(),
+            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT,
+            null,
+        );
+        cleanups.push(() => {
+            client.closeSync(null);
+        });
+
+        const proxy = await Gio.createDBusProxy(client, null, COUNTER_PATH, COUNTER_XML, COUNTER);
+
+        expect([proxy.Value, peers.size]).toEqual([0, 1]);
+        await expect(proxy.Increment(3)).resolves.toBe(3);
+    });
+
+    it("keeps an export alive until it is disposed, then releases the implementation", async () => {
+        const service = await connect();
+        const client = await connect();
+        const finalized: string[] = [];
+        const registry = new FinalizationRegistry((label: string) => finalized.push(label));
+        const counterImplementation = (label: string) => {
+            const implementation = { Increment: (step: number) => step, Value: 0 };
+            registry.register(implementation, label);
+            return implementation;
+        };
+        const counterProxy = (path: string) =>
+            Gio.createDBusProxy(client, service.getUniqueName() ?? "", path, COUNTER_XML, COUNTER);
+        const useOnce = async (): Promise<number> => {
+            using _counter = Gio.exportDBusObject(
+                service,
+                COUNTER_PATH,
+                COUNTER_XML,
+                COUNTER,
+                counterImplementation("disposed"),
+            );
+            const proxy = await counterProxy(COUNTER_PATH);
+            const value = await proxy.Increment(1);
+            return value;
+        };
+
+        Gio.exportDBusObject(service, "/com/example/Kept", COUNTER_XML, COUNTER, counterImplementation("kept"));
+        await expect(useOnce()).resolves.toBe(1);
+
+        expect(await collectUntil(() => finalized.includes("disposed"))).toBe(true);
+        expect(finalized).toEqual(["disposed"]);
+        await expect((await counterProxy("/com/example/Kept")).Increment(5)).resolves.toBe(5);
+        const gone = await counterProxy(COUNTER_PATH);
+        await expect(remoteErrorOf(gone.Increment(1))).resolves.toBe("org.freedesktop.DBus.Error.UnknownMethod");
+        disposeAfterTest(exportCounter(service));
+        await expect(gone.Increment(4)).resolves.toBe(4);
+    });
+
+    it("refuses a second export of the interface at the same path", async () => {
+        const service = await connect();
+        disposeAfterTest(exportCounter(service));
+
+        expect(() => exportCounter(service)).toThrow(GLib.Error);
+    });
+
+    it("rejects malformed XML, a missing interface, an invalid path and an incomplete implementation", async () => {
+        const service = await connect();
+        const xml: string = COUNTER_XML;
+        const exportWith = (source: string, name: string, path: string, implementation: object) => () =>
+            Gio.exportDBusObject(service, path, source, name, implementation);
+        const complete = { Increment: (step: number) => step, Value: 0 };
+
+        expect(exportWith("<node><interface", COUNTER, COUNTER_PATH, complete)).toThrow(GLib.Error);
+        expect(exportWith(xml, "com.example.Missing", COUNTER_PATH, complete)).toThrow(Error);
+        expect(exportWith(xml, COUNTER, "relative/path", complete)).toThrow(TypeError);
+        expect(exportWith(xml, COUNTER, COUNTER_PATH, { Value: 0 })).toThrow(TypeError);
+        expect(exportWith(xml, COUNTER, COUNTER_PATH, { Increment: 1, Value: 0 })).toThrow(TypeError);
+        expect(exportWith(xml, COUNTER, COUNTER_PATH, { Increment: (step: number) => step })).toThrow(TypeError);
+        expect(
+            exportWith(SHAPES_XML, SHAPES, SHAPES_PATH, {
+                ...complete,
+                Ping() {},
+                Echo() {},
+                Describe() {},
+                Later() {},
+                Fail() {},
+                Sender() {},
+                Measure() {},
+                Open() {},
+                Count: 0,
+                get Title() {
+                    return "";
+                },
+                Secret: "",
+            }),
+        ).toThrow(TypeError);
+    });
+
+    it("rejects malformed XML, a missing interface, an invalid name or path and a hidden proxy member", async () => {
+        const client = await connect();
+        const xml: string = COUNTER_XML;
+        const create = (source: string, name: string, path: string, interfaceName: string) =>
+            Gio.createDBusProxy(client, name, path, source, interfaceName);
+        const hiding = `<node><interface name="${COUNTER}"><method name="call"/></interface></node>`;
+
+        await expect(create("<node><interface", COUNTER, COUNTER_PATH, COUNTER)).rejects.toThrow(GLib.Error);
+        await expect(create(xml, COUNTER, COUNTER_PATH, "com.example.Missing")).rejects.toThrow(Error);
+        await expect(create(xml, "not a name", COUNTER_PATH, COUNTER)).rejects.toThrow(TypeError);
+        await expect(create(xml, COUNTER, "relative/path", COUNTER)).rejects.toThrow(TypeError);
+        await expect(create(hiding, COUNTER, COUNTER_PATH, COUNTER)).rejects.toThrow(TypeError);
+    });
+
+    it("serves a client in another process", async () => {
+        const service = await connect();
+        let value = 0;
+        const counter = Gio.exportDBusObject(service, COUNTER_PATH, COUNTER_XML, COUNTER, {
+            Increment(step) {
+                value += step;
+                counter.emitPropertyChanged("Value");
+                return value;
+            },
+            get Value() {
+                return value;
+            },
+        });
+        disposeAfterTest(counter);
+
+        const { stdout } = await promisify(execFile)(
+            process.execPath,
+            ["--import", TSX_LOADER, CLIENT_FIXTURE, service.getUniqueName() ?? ""],
+            { timeout: 30_000 },
+        );
+
+        expect(JSON.parse(stdout)).toEqual({ value: 4, cached: 4 });
+    });
+
+    it("types the members of non-literal XML loosely", async () => {
+        const service = await connect();
+        const xml: string = COUNTER_XML;
+        const interfaceName: string = COUNTER;
+        disposeAfterTest(
+            Gio.exportDBusObject(service, COUNTER_PATH, xml, interfaceName, {
+                Increment: (step: number) => step,
+                Value: 0,
+            }),
+        );
+        const proxy = await Gio.createDBusProxy(
+            await connect(),
+            service.getUniqueName() ?? "",
+            COUNTER_PATH,
+            xml,
+            interfaceName,
+        );
+        const increment = proxy.Increment;
+
+        expectTypeOf(increment).toBeUnknown();
+        expect(typeof increment === "function" ? await Reflect.apply(increment, proxy, [3]) : null).toBe(3);
+        expectTypeOf<Gio.DBusInterfaceName<typeof xml>>().toEqualTypeOf<string>();
+        expectTypeOf<Gio.DBusInterfaceName<typeof SHAPES_XML>>().toEqualTypeOf<"com.example.Shapes">();
+        expectTypeOf<{ Value: number }>().not.toExtend<Gio.DBusImplementation<typeof COUNTER_XML, typeof COUNTER>>();
+        expectTypeOf<{ Increment: (step: number) => number; Value: number }>().toExtend<
+            Gio.DBusImplementation<typeof COUNTER_XML, typeof COUNTER>
+        >();
+        expectTypeOf<{ Increment: (step: string) => number; Value: number }>().not.toExtend<
+            Gio.DBusImplementation<typeof COUNTER_XML, typeof COUNTER>
+        >();
+    });
+});
