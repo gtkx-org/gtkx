@@ -83,7 +83,7 @@ A `Gio.Cancellable` still works. Cancelling one rejects the promise with the lib
 
 ### Awaiting a signal
 
-Some operations report their end through a signal rather than a promise. [`once`](/reference/@gtkx/runtime/functions/once) from `@gtkx/runtime` returns a promise of the next emission's arguments, as Node's [`events.once`](https://nodejs.org/api/events.html#eventsonceemitter-name-options) does for an event, and disconnects its handler when that emission arrives. It takes an `AbortSignal` to stop waiting. Check the current state first, because `once` waits only for later emissions:
+Some operations report their end through a signal rather than a promise. [`once`](/reference/@gtkx/runtime/functions/once) from `@gtkx/runtime` returns a promise of the next emission's arguments, as Node's [`events.once`](https://nodejs.org/api/events.html#eventsonceemitter-name-options) does for an event, and disconnects its handlers when the promise settles. It takes an `AbortSignal` to stop waiting. Check the current state first, because `once` waits only for later emissions:
 
 ```ts
 import type * as Gtk from "@gtkx/gi/gtk";
@@ -95,6 +95,23 @@ const prepared = async (stream: Gtk.MediaStream, signal: AbortSignal) => {
     }
 };
 ```
+
+A `filter` waits for the first emission it accepts, and `rejectOn` names another signal of the object that rejects the promise when it comes first, with the first `GLib.Error` among its arguments. Loading a page into a `WebKit.WebView` ends with `load-changed` reporting `FINISHED` or with `load-failed`:
+
+```ts
+import * as WebKit from "@gtkx/gi/webkit";
+import { once } from "@gtkx/runtime";
+
+const load = async (view: WebKit.WebView, html: string) => {
+    view.loadHtml(html, "about:blank");
+    await once(view, "load-changed", {
+        filter: (event) => event === WebKit.LoadEvent.FINISHED,
+        rejectOn: "load-failed",
+    });
+};
+```
+
+The filter runs inside the handler, so it sees every emission, while a loop that awaits `once` again misses an emission that follows another in the same turn. The handlers `once` connects return nothing, so a signal that asks its handlers for an answer gets the default one: after `load-failed`, WebKit still shows its error page. To keep it from showing, connect a handler that returns `true` after calling `once`: returning `true` ends the emission, so a handler connected before `once` would keep `once` from seeing `load-failed`.
 
 ### Callback-only methods and external finish owners
 
