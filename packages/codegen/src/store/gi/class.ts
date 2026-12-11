@@ -167,11 +167,11 @@ const classModifier = (context: ModuleContext, klass: GirClass): string =>
 const declareClass = (context: ModuleContext, options: ClassDeclarationOptions): void => {
     const { klass, className, heritage, body, implemented } = options;
     const localName = privateName(className);
-    const instanceBase = context.qualify("GObject", "TypeInstance");
+    const heritageBase = klass.isInstanceless ? "" : ` extends ${context.qualify("GObject", "TypeInstance")}`;
     const identity = nativeIdentityMember(context, klass.name);
     context.module.appendDeclaration({
         name: localName,
-        code: `interface ${localName} extends ${instanceBase} {\n    ${identity}\n}`,
+        code: `interface ${localName}${heritageBase} {\n    ${identity}\n}`,
         isLocal: true,
     });
     appendInstallMixins(context, localName, implemented);

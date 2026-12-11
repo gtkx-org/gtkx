@@ -4,6 +4,7 @@ import type { CArrayType, HashTableType, ListType, ParseContext, TypeId } from "
 import type { GirType } from "./type.js";
 import { callbackFromNode } from "./callback.js";
 import { inferNamespaceClosures } from "./closure-convention.js";
+import { markInstancelessFundamentals } from "./fundamental-instances.js";
 import { resolveTypelibPath } from "./gir-path.js";
 import { getNamespace, locateGirFile } from "./libraries.js";
 import {
@@ -77,6 +78,7 @@ class Library {
 
         for (const { shell } of discovered) {
             inferNamespaceClosures(library, shell);
+            markInstancelessFundamentals(library, shell);
         }
 
         library.girFilesValue = girFiles;

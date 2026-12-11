@@ -2693,6 +2693,163 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ group: true, stale: "function", destroyed: 1 });
     });
 
+    it("keeps fundamental types without instances as GType holders and omits every member that takes or returns one", async () => {
+        using directory = createProject();
+        const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+        const returns = (body: string) => `<return-value transfer-ownership="none">${body}</return-value>`;
+        const takes = (name: string, body: string) =>
+            `<parameter name="${name}" transfer-ownership="none">${body}</parameter>`;
+        const self = (name: string, cType: string) =>
+            `<instance-parameter name="self" transfer-ownership="none">${type(name, cType)}</instance-parameter>`;
+        const callable = (tag: string, name: string, identifier: string, result: string, ...parameters: string[]) =>
+            `<${tag} name="${name}" c:identifier="${identifier}">${returns(result)}<parameters>${parameters.join("")}</parameters></${tag}>`;
+        const none = type("none", "void");
+        const kind = type("Kind", "KindsKind");
+        const virtual = (name: string, ...parameters: string[]) =>
+            `<virtual-method name="${name}">${returns(none)}<parameters>${self("Element", "KindsElement*")}${parameters.join("")}</parameters></virtual-method>`;
+        writeFileSync(
+            join(directory.path, "Kinds-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Kinds" version="1.0" shared-library="libkinds.so" c:identifier-prefixes="Kinds"
+                 c:symbol-prefixes="kinds">
+                 <alias name="ElementRef" c:type="KindsElementRef">${type("Element", "KindsElement*")}</alias>
+                 <alias name="KindAlias" c:type="KindsKindAlias">${kind}</alias>
+                 <class name="Kind" c:symbol-prefix="kind" glib:type-name="KindsKind"
+                   glib:get-type="kinds_kind_get_type" glib:fundamental="1">
+                   ${callable("method", "name", "kinds_kind_name", type("utf8", "const gchar*"), self("Kind", "KindsKind"))}
+                   ${callable("function", "from_name", "kinds_kind_from_name", kind, takes("name", type("utf8", "const gchar*")))}
+                 </class>
+                 <class name="List" c:type="KindsList" c:symbol-prefix="list" glib:type-name="KindsList"
+                   glib:get-type="kinds_list_get_type" glib:fundamental="1">
+                   ${callable("function", "get_size", "kinds_list_get_size", type("guint", "guint"), takes("value", type("GObject.Value", "const GValue*")))}
+                 </class>
+                 <class name="FlagList" c:symbol-prefix="flag_list" parent="List" glib:type-name="KindsFlagList"
+                   glib:get-type="kinds_flag_list_get_type" glib:fundamental="1"/>
+                 <class name="Node" c:type="KindsNode" c:symbol-prefix="node" glib:type-name="KindsNode"
+                   glib:get-type="kinds_node_get_type" glib:fundamental="1" glib:ref-func="kinds_node_ref"
+                   glib:unref-func="kinds_node_unref">
+                   ${callable("method", "get_depth", "kinds_node_get_depth", type("gint", "gint"), self("Node", "KindsNode*"))}
+                   ${callable("method", "get_kind", "kinds_node_get_kind", kind, self("Node", "KindsNode*"))}
+                 </class>
+                 <class name="Leaf" c:type="KindsLeaf" c:symbol-prefix="leaf" parent="Node" glib:type-name="KindsLeaf"
+                   glib:get-type="kinds_leaf_get_type" glib:fundamental="1">
+                   ${callable("method", "get_weight", "kinds_leaf_get_weight", type("gint", "gint"), self("Leaf", "KindsLeaf*"))}
+                 </class>
+                 <class name="Info" c:symbol-prefix="info" glib:type-name="KindsInfo"
+                   glib:get-type="kinds_info_get_type" glib:fundamental="1">
+                   ${callable("method", "ref", "kinds_info_ref", type("Info", "KindsInfo*"), self("Info", "KindsInfo*"))}
+                   ${callable("method", "unref", "kinds_info_unref", none, self("Info", "KindsInfo*"))}
+                   ${callable("method", "get_name", "kinds_info_get_name", type("utf8", "const gchar*"), self("Info", "KindsInfo*"))}
+                 </class>
+                 <class name="Element" c:symbol-prefix="element" parent="GObject.Object" glib:type-name="KindsElement"
+                   glib:get-type="kinds_element_get_type" glib:type-struct="ElementClass">
+                   ${virtual("refresh")}${virtual("convert", takes("kind", kind))}
+                   ${callable("method", "get_label", "kinds_element_get_label", type("utf8", "const gchar*"), self("Element", "KindsElement*"))}
+                   ${callable("method", "set_kind", "kinds_element_set_kind", none, self("Element", "KindsElement*"), takes("kind", kind))}
+                   <property name="label" writable="1" transfer-ownership="none">${type("utf8", "gchar*")}</property>
+                   <property name="kind" writable="1" transfer-ownership="none">${type("Kind", "")}</property>
+                   <property name="items" writable="1" transfer-ownership="none">${type("List", "")}</property>
+                   <glib:signal name="renamed" when="last">${returns(none)}<parameters>${takes("label", type("utf8", "gchar*"))}</parameters></glib:signal>
+                   <glib:signal name="changed" when="last">${returns(none)}<parameters>${takes("kind", kind)}</parameters></glib:signal>
+                 </class>
+                 <record name="ElementClass" c:type="KindsElementClass" glib:is-gtype-struct-for="Element">
+                   <field name="parent_class">${type("GObject.ObjectClass", "GObjectClass")}</field>
+                   <field name="refresh"><callback name="refresh">${returns(none)}<parameters>${takes("self", type("Element", "KindsElement*"))}</parameters></callback></field>
+                   <field name="convert"><callback name="convert">${returns(none)}<parameters>${takes("self", type("Element", "KindsElement*"))}${takes("kind", kind)}</parameters></callback></field>
+                 </record>
+                 <callback name="KindFunc" c:type="KindsKindFunc">${returns(none)}<parameters>${takes("kind", kind)}</parameters></callback>
+                 <record name="Pair" c:type="KindsPair">
+                   <field name="count" writable="1">${type("gint", "gint")}</field>
+                   <field name="kind" writable="1">${kind}</field>
+                 </record>
+                 ${callable("function", "each_kind", "kinds_each_kind", none, takes("func", type("KindFunc", "KindsKindFunc")))}
+                 ${callable("function", "kind_parent", "kinds_kind_parent", kind, takes("kind", kind))}
+                 ${callable("function", "first_element", "kinds_first_element", type("ElementRef", "KindsElementRef"))}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Kinds-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "kinds")).toEqual([]);
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import * as Kinds from "@gtkx/gi/kinds";
+            export const hold = (kind: Kinds.Kind, list: Kinds.FlagList, node: Kinds.Node, instance: GObject.TypeInstance) => {
+                const value = new GObject.Value();
+                value.init(Kinds.List);
+                value.init(Kinds.FlagList);
+                const size: number = Kinds.List.getSize(value);
+                // @ts-expect-error a kind cannot be constructed
+                void new Kinds.Kind();
+                // @ts-expect-error a kind is not a type instance
+                const asInstance: GObject.TypeInstance = kind;
+                // @ts-expect-error a type instance is not a kind
+                const fromInstance: Kinds.Kind = instance;
+                // @ts-expect-error a fundamental instance is not a kind
+                const fromNode: Kinds.Kind = node;
+                // @ts-expect-error a kind is not a fundamental instance
+                const asNode: Kinds.Node = kind;
+                // @ts-expect-error a flag list is not a list instance either
+                const asInstanceList: GObject.TypeInstance = list;
+                // @ts-expect-error a kind has no instance methods
+                void kind.name;
+                // @ts-expect-error a function returning a kind returns no instance
+                void Kinds.Kind.fromName;
+                return [size, asInstance, fromInstance, fromNode, asNode, asInstanceList];
+            };
+            export const read = (node: Kinds.Node, leaf: Kinds.Leaf, info: Kinds.Info, element: Kinds.Element, pair: Kinds.Pair) => {
+                const kept = [node.getDepth(), leaf.getWeight(), leaf.getDepth(), info.getName(), element.getLabel(), element.label, pair.count];
+                element.on("renamed", (label) => kept.push(label));
+                const first: Kinds.ElementRef | null = Kinds.firstElement();
+                // @ts-expect-error the node's kind is not an instance
+                void node.getKind;
+                // @ts-expect-error the element's kind is not an instance
+                void element.setKind;
+                // @ts-expect-error the kind property holds no instance
+                void element.kind;
+                // @ts-expect-error the list property holds no instance
+                void element.items;
+                // @ts-expect-error the signal passes no instance
+                element.on("changed", () => {});
+                // @ts-expect-error the field holds no instance
+                void pair.kind;
+                return [kept, first];
+            };
+            // @ts-expect-error the callback receives no instance
+            export type KindFunc = Kinds.KindFunc;
+            // @ts-expect-error an alias of a kind has no instances
+            export type KindAlias = Kinds.KindAlias;
+            export abstract class Refreshing extends Kinds.Element {
+                probe(): void {
+                    void super.vfuncRefresh;
+                    // @ts-expect-error the virtual method receives no instance
+                    void super.vfuncConvert;
+                }
+            }
+            // @ts-expect-error the function takes a callback that receives no instance
+            void Kinds.eachKind;
+            // @ts-expect-error the function takes and returns no instance
+            void Kinds.kindParent;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "kinds", "kinds.js"), "utf8").split("\n");
+        expect(module.filter((line) => /"Kinds(Kind|List|FlagList)"/u.test(line))).toEqual(
+            [
+                'registerElementMetadata("KindsKind", {}, {});',
+                'registerElementMetadata("KindsList", {}, {});',
+                'registerElementMetadata("KindsFlagList", {}, {});',
+            ].map((line) => `\t${line}`),
+        );
+        expect(module.filter((line) => line.includes("kinds_kind_get_type"))).toEqual([
+            '\tregisterWrapperClass($Kind, resolveType("libkinds.so", "kinds_kind_get_type"));',
+        ]);
+    });
+
     it("passes a pointer type a library names back to it as an opaque handle", async () => {
         using directory = createProject();
         const returns = (type: string, cType: string) =>
@@ -3251,6 +3408,58 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual({ eos: true, rendered: 5 });
+    });
+
+    it("builds GStreamer values through the GTypes and helpers of types without instances", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import * as Gst from "@gtkx/gi/gst";
+            import { getClassType, typeIsA } from "@gtkx/runtime";
+            Gst.init([]);
+            const list = new GObject.Value();
+            list.init(Gst.ValueList);
+            Gst.ValueList.appendValue(list, 1);
+            Gst.ValueList.appendValue(list, 2);
+            const fraction = new GObject.Value();
+            fraction.init(Gst.Fraction);
+            Gst.valueSetFraction(fraction, 3, 4);
+            const structure = Gst.Structure.newEmpty("probe");
+            structure.setValue("list", list);
+            structure.setValue("fraction", fraction);
+            const throws = (action: () => unknown): boolean => {
+                try {
+                    action();
+                } catch {
+                    return true;
+                }
+                return false;
+            };
+            console.log(JSON.stringify({
+                size: Gst.ValueList.getSize(list),
+                entries: [Gst.ValueList.getValue(list, 0), Gst.ValueList.getValue(list, 1)],
+                fraction: [Gst.valueGetFractionNumerator(fraction), Gst.valueGetFractionDenominator(fraction)],
+                read: [structure.getValue("list"), structure.getValue("fraction")],
+                flagSet: typeIsA(Gst.FlagSet.register(Gst.SeekFlags), getClassType(Gst.FlagSet)),
+                // @ts-expect-error a fraction cannot be constructed
+                constructed: throws(() => new Gst.Fraction()),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            size: 2,
+            entries: [1, 2],
+            fraction: [3, 4],
+            read: ["{ 1, 2 }", "3/4"],
+            flagSet: true,
+            constructed: true,
+        });
     });
 
     it.each([

@@ -33,6 +33,7 @@ type GirClass = {
     glibUnrefFunc: string | undefined;
     fundamental: boolean;
     isAbstract: boolean;
+    isInstanceless: boolean;
     isInterface: boolean;
     introspectable: boolean;
     implements: string[];
@@ -85,6 +86,7 @@ const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContex
     glibUnrefFunc: attr(node, "glib:unref-func"),
     fundamental: isAttrTrue(node, "glib:fundamental"),
     isAbstract: isAttrTrue(node, "abstract"),
+    isInstanceless: false,
     isInterface,
     introspectable: isAttrTrue(node, "introspectable", true),
     implements: getChildren(node, "implements")

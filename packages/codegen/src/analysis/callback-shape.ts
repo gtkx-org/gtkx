@@ -15,7 +15,13 @@ import {
     hasUnsupportedOpaquePointer,
     isOpaquePointer,
 } from "./scalar-pointer.js";
-import { hasScalarPointer, hasTypeMatching, hasUnknownLengthArray, primitiveCategoryFor } from "./type-shape.js";
+import {
+    hasInstancelessClass,
+    hasScalarPointer,
+    hasTypeMatching,
+    hasUnknownLengthArray,
+    primitiveCategoryFor,
+} from "./type-shape.js";
 
 const userDataIndexByName = (library: Library, parameters: GirParameter[]): number | undefined => {
     let userDataIndex: number | undefined;
@@ -59,6 +65,7 @@ const isSupportedCallback = (
         (!isOpaquePointer(library, callback.returnValue.type) &&
             hasScalarPointer(library, callback.returnValue.type, callback.returnValue.cType)) ||
         hasUnknownLengthArray(library, callback.returnValue.type) ||
+        hasInstancelessClass(library, callback.returnValue.type) ||
         hasUnsupportedOpaquePointer(library, callback.returnValue.type, callback.returnValue.transferOwnership) ||
         hasCallbackType(library, callback.returnValue.type) ||
         hasUnsupportedInlineRecordArray(
@@ -85,6 +92,7 @@ const isSupportedCallback = (
                 !hasUnsupportedScalarParameter(library, parameter) &&
                 !hasUnsupportedInputIndirection(library, parameter) &&
                 !hasUnknownLengthArray(library, parameter.type) &&
+                !hasInstancelessClass(library, parameter.type) &&
                 !hasUnsupportedOpaquePointer(library, parameter.type, parameter.transferOwnership) &&
                 !hasUnsupportedHashTableSlot(library, parameter.type) &&
                 !hasCallbackType(library, parameter.type)),

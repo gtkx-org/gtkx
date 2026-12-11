@@ -15,6 +15,7 @@ import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import {
     hasPrimitivePointer,
     hasScalarPointer,
+    hasInstancelessClass,
     hasUnknownLengthArray,
     isByteSequence,
     isUnboundedArray,
@@ -179,6 +180,7 @@ const isPublicField = (context: ModuleContext, field: GirField): field is GirFie
     !hasCallbackType(context.library, field.type) &&
     !hasPrimitivePointer(context.library, field.type) &&
     !hasUnknownLengthArray(context.library, field.type) &&
+    !hasInstancelessClass(context.library, field.type) &&
     !hasScalarPointer(context.library, field.type, field.cType) &&
     !isHandleBehindPointers(context.library, field.type, field.cType);
 
