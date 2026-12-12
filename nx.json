@@ -62,7 +62,7 @@
             "options": {
                 "targetName": "lint-eslint"
             },
-            "exclude": ["tutorial/**", "website/figures/tutorial/**"]
+            "exclude": ["packages/native/**", "tutorial/**", "website/figures/tutorial/**"]
         },
         {
             "plugin": "@nx/vitest",

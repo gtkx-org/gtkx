@@ -122,7 +122,7 @@ jobs:
           - name: Build and typecheck
             args: -t build,typecheck
           - name: Lint
-            args: -t lint
+            args: -t lint,lint-oxlint,lint-eslint,lint-rust,_lint:codescythe,_lint:workflows,_lint:format
           - name: Test
             args: -t test --exclude=@gtkx/cli,@gtkx/codegen
           - name: Test CLI (1/3)

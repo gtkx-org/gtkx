@@ -40,7 +40,7 @@ Examples demonstrate application development; retain example tests only when the
 
 ## CI verification and failure reproduction
 
-Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint`, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, and the [Bun and Deno smoke run](#bun-and-deno). A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
+Rely on the normal CI workflow for verification. CI runs the affected targets as parallel GitHub jobs: `build` with `typecheck`, `lint` with its sub-targets, `test` in separate jobs for the CLI, codegen and the remaining projects, `test-asan` with `e2e`, and the [Bun and Deno smoke run](#bun-and-deno). A manual CI dispatch runs all projects. CI also runs the current Rust advisory audit. The `verify` GitHub job reports the combined result as `Verify workspace`, the only check the `main` branch ruleset requires.
 
 Package `test` targets run integration and unit tests. The `@gtkx/e2e:e2e` target runs the React suite and depends on `@gtkx/native:test-asan`, which runs the sanitized native suite once. Native tests have no ordinary unsanitized test target. Nx prepares prerequisite builds and generated bindings and caches each suite.
 
@@ -54,7 +54,7 @@ Nx and Vitest run with their default concurrency.
 
 ## CI environment
 
-CI uses Nx [affected](https://nx.dev/docs/features/ci-features/affected) to select the tasks whose inputs a change touches. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit. A change selects a task through the task's own inputs or the dependency outputs it reads, not through `dependsOn` alone. A target CI runs therefore also lists the inputs of each dependency whose outputs it does not read, as `@gtkx/website:typecheck` does for `typecheck-figures`.
+CI uses Nx [affected](https://nx.dev/docs/features/ci-features/affected) to select the tasks whose inputs a change touches. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit. A change selects a task through the task's own inputs or the dependency outputs it reads, not through `dependsOn` alone. A target CI runs therefore also lists the inputs of each dependency whose outputs it does not read, as `@gtkx/website:typecheck` does for `typecheck-figures`. The Lint job names the targets that `lint` depends on instead, because listing their inputs would select the root `lint`, and with it the root build, for every change.
 
 On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end job runs as root because WebKit's Bubblewrap sandbox needs to create nested namespaces. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
 
