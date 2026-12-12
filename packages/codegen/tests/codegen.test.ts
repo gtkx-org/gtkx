@@ -594,6 +594,26 @@ describe("generated bindings", () => {
         expect(realpathSync(gi.linkDir)).not.toBe(published);
     });
 
+    it("regenerates the bindings when the required construct props change", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const options = { libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi };
+        await runCodegen(options);
+
+        vi.resetModules();
+        vi.doMock("@gtkx/config/elements", async () => ({
+            ...(await vi.importActual("@gtkx/config/elements")),
+            REQUIRED_CONSTRUCT_PROPS: { GtkxExample: ["name"] },
+        }));
+        onTestFinished(() => {
+            vi.doUnmock("@gtkx/config/elements");
+            vi.resetModules();
+        });
+        const changed = await import("../src/runner.js");
+
+        expect(await changed.runCodegen(options)).toMatchObject({ isRegenerated: true });
+    });
+
     it("adds and removes JSX while preserving published bindings through failed generation", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);

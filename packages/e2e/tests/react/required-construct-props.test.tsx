@@ -1,6 +1,7 @@
 import type {
     AdwLayoutSlotProps,
     AdwPropertyAnimationTargetProps,
+    AdwSpringAnimationProps,
     AdwSwipeTrackerProps,
     AdwTimedAnimationProps,
 } from "@gtkx/jsx/adw";
@@ -43,7 +44,7 @@ import * as GLib from "@gtkx/gi/glib";
 import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gsk from "@gtkx/gi/gsk";
 import type * as Gtk from "@gtkx/gi/gtk";
-import { AdwCarousel, AdwSwipeTracker } from "@gtkx/jsx/adw";
+import { AdwCarousel, AdwSwipeTracker, AdwTimedAnimation } from "@gtkx/jsx/adw";
 import { GBufferedInputStream, GMemoryInputStream, GThemedIcon } from "@gtkx/jsx/gio";
 import { GskGLShader } from "@gtkx/jsx/gsk";
 import { GtkBox, GtkImage } from "@gtkx/jsx/gtk";
@@ -58,11 +59,13 @@ const asRoot = (element: ReactNode) => createPortal(element, rootElement);
 
 const untyped = (typeName: string) => createElementComponent<Record<string, unknown>>(typeName);
 
-describe("construct-only props an object cannot work without", () => {
+describe("props an object must be constructed with", () => {
     it("requires them in the element props", () => {
         expectTypeOf<RequiredProps<AdwLayoutSlotProps>>().toEqualTypeOf<"id">();
         expectTypeOf<RequiredProps<AdwPropertyAnimationTargetProps>>().toEqualTypeOf<"object" | "pspec">();
+        expectTypeOf<RequiredProps<AdwSpringAnimationProps>>().toEqualTypeOf<"springParams" | "target">();
         expectTypeOf<RequiredProps<AdwSwipeTrackerProps>>().toEqualTypeOf<"swipeable">();
+        expectTypeOf<RequiredProps<AdwTimedAnimationProps>>().toEqualTypeOf<"target">();
         expectTypeOf<RequiredProps<GBindingProps>>().toEqualTypeOf<
             "source" | "sourceProperty" | "target" | "targetProperty"
         >();
@@ -96,18 +99,21 @@ describe("construct-only props an object cannot work without", () => {
         expectTypeOf<undefined>().not.toExtend<AdwSwipeTrackerProps["swipeable"]>();
         expectTypeOf<null>().not.toExtend<AdwLayoutSlotProps["id"]>();
         expectTypeOf<undefined>().not.toExtend<AdwLayoutSlotProps["id"]>();
+        expectTypeOf<null>().not.toExtend<AdwTimedAnimationProps["target"]>();
+        expectTypeOf<null>().not.toExtend<AdwSpringAnimationProps["springParams"]>();
     });
 
     it("requires no prop where any one of several will do, or where the object works without it", () => {
         expectTypeOf<RequiredProps<GThemedIconProps>>().toBeNever();
         expectTypeOf<RequiredProps<GskGLShaderProps>>().toBeNever();
-        expectTypeOf<RequiredProps<AdwTimedAnimationProps>>().toBeNever();
         expectTypeOf<RequiredProps<GSimpleActionProps>>().toBeNever();
         expectTypeOf<RequiredProps<GtkLabelProps>>().toBeNever();
     });
 
     it("requires them in the constructor props of the bindings", () => {
         expectTypeOf<RequiredProps<Adw.SwipeTrackerConstructorProps>>().toEqualTypeOf<"swipeable">();
+        expectTypeOf<RequiredProps<Adw.TimedAnimationConstructorProps>>().toEqualTypeOf<"target">();
+        expectTypeOf<RequiredProps<Adw.SpringAnimationConstructorProps>>().toEqualTypeOf<"springParams" | "target">();
         expectTypeOf<RequiredProps<Gio.FilterInputStreamConstructorProps>>().toEqualTypeOf<"baseStream">();
         expectTypeOf<RequiredProps<Gio.BufferedInputStreamConstructorProps>>().toEqualTypeOf<"baseStream">();
         expectTypeOf<RequiredProps<GObject.BindingConstructorProps>>().toEqualTypeOf<
@@ -122,7 +128,9 @@ describe("construct-only props an object cannot work without", () => {
     it.each([
         { name: "AdwLayoutSlot", props: {} },
         { name: "AdwPropertyAnimationTarget", props: {} },
+        { name: "AdwSpringAnimation", props: {} },
         { name: "AdwSwipeTracker", props: {} },
+        { name: "AdwTimedAnimation", props: {} },
         { name: "GBinding", props: {} },
         { name: "GBufferedInputStream", props: {} },
         { name: "GBufferedOutputStream", props: {} },
@@ -164,6 +172,11 @@ describe("construct-only props an object cannot work without", () => {
                 socket: Gio.Socket.new(Gio.SocketFamily.IPV4, Gio.SocketType.STREAM, Gio.SocketProtocol.TCP),
             }),
         },
+        {
+            name: "AdwSpringAnimation",
+            prop: "springParams",
+            props: () => ({ target: Adw.CallbackAnimationTarget.new(() => {}) }),
+        },
     ])("refuses a $name element given everything but $prop", async ({ name, props }) => {
         const Element = untyped(name);
 
@@ -203,6 +216,13 @@ describe("construct-only props an object cannot work without", () => {
         const tracker = createRef<Adw.SwipeTracker>();
         await render(asRoot(<AdwSwipeTracker ref={tracker} swipeable={<AdwCarousel />} />));
         expect(tracker.current?.swipeable).toBeInstanceOf(Adw.Carousel);
+    });
+
+    it("accepts an animation given its target", async () => {
+        const animation = createRef<Adw.TimedAnimation>();
+        const target = Adw.CallbackAnimationTarget.new(() => {});
+        await render(asRoot(<AdwTimedAnimation ref={animation} target={target} />));
+        expect(animation.current?.target).toBe(target);
     });
 
     it("accepts any one of the alternatives", async () => {
