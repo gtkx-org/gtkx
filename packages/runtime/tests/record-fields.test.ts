@@ -7,6 +7,7 @@ import * as Graphene from "@gtkx/gi/graphene";
 import * as Gsk from "@gtkx/gi/gsk";
 import * as Pango from "@gtkx/gi/pango";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
+import { type ReadonlyView, registerClass } from "@gtkx/runtime";
 import { getHandle, t, write } from "@gtkx/runtime/internal";
 import { assert, expect, test } from "vitest";
 
@@ -172,6 +173,33 @@ test("the signature of an image format a library lists refuses field writes", ()
         (signature as GdkPixbuf.PixbufModulePattern).relevance = 0;
     }).toThrow();
     expect(png()?.signature?.relevance).toBe(relevance);
+});
+
+test("a method that only reads takes a record its library lends as const, and one that writes refuses it", () => {
+    const calls: unknown[] = [];
+    const Frames = registerClass(
+        class extends GdkPixbuf.PixbufAnimationIter {
+            protected override vfuncAdvance(currentTime: ReadonlyView<GLib.TimeVal> | null): boolean {
+                assert(currentTime !== null);
+                calls.push(currentTime.toIso8601());
+                expect(() => currentTime.add(1)).toThrow();
+
+                return false;
+            }
+        },
+        { typeName: "GtkxReadingFrames" },
+    );
+    new Frames().advance(new GLib.TimeVal({ tvSec: 86400 }));
+    const first = Gsk.Path.parse("M 0 0 L 10 10");
+    const second = Gsk.Path.parse("M 0 10 L 10 0");
+    assert(first !== null && second !== null);
+    first.foreachIntersection(second, (_path, point) => {
+        calls.push(point.copy().getPosition(first).x);
+
+        return true;
+    });
+
+    expect(calls).toEqual(["1970-01-02T00:00:00Z", 5]);
 });
 
 test("a record the app owns keeps its setters, and its writes reach C", () => {

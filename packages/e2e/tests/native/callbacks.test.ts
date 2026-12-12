@@ -1,4 +1,4 @@
-import type * as GObject from "@gtkx/gi/gobject";
+import * as GObject from "@gtkx/gi/gobject";
 
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 
@@ -7,6 +7,10 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 
 import * as Regress from "@gtkx/gi/regress";
+
+import { registerClass } from "@gtkx/runtime";
+
+import { alloc, getHandle, t, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, test } from "vitest";
 
@@ -365,6 +369,63 @@ test("a boxed lent to a callback reads where C keeps it and refuses field writes
     });
     expect(restored).toBe(base + 2n);
     expect(observed).toEqual([base, base + 2n]);
+});
+
+const messagesCall = (symbol: string, size: number) =>
+    t.fn("libgio-2.0.so.0", symbol, {
+        args: [
+            { type: t.object("borrowed", undefined, "GDatagramBased") },
+            { type: t.struct("borrowed", { size }) },
+            { type: t.uint32 },
+            { type: t.int32 },
+            { type: t.bigint64 },
+            { type: t.object("borrowed", undefined, "GCancellable") },
+        ],
+        returns: t.int32,
+        canThrow: true,
+    });
+const receiveMessages = messagesCall("g_datagram_based_receive_messages", 56);
+const sendMessages = messagesCall("g_datagram_based_send_messages", 40);
+
+test("a virtual method fills the records of an array its caller passes in, until it returns", () => {
+    const kept: Gio.InputMessage[] = [];
+    class Datagrams extends GObject.Object implements Gio.DatagramBasedImpl {
+        vfuncReceiveMessages(messages: Gio.InputMessage[]): number {
+            for (const message of messages) {
+                message.bytesReceived = 5;
+                message.flags = 2;
+                kept.push(message);
+            }
+
+            return messages.length;
+        }
+
+        vfuncSendMessages(messages: Gio.OutputMessage[]): number {
+            for (const message of messages) {
+                message.bytesSent = 3;
+            }
+
+            return messages.length;
+        }
+    }
+    const datagrams = new (registerClass(Datagrams, {
+        typeName: "GtkxFilledDatagrams",
+        implements: [Gio.DatagramBased],
+    }))();
+    const received = alloc(56);
+    const sent = alloc(40);
+
+    expect(receiveMessages(getHandle(datagrams), received, 1, 0, 0n, null)).toBe(1);
+    expect(sendMessages(getHandle(datagrams), sent, 1, 0, 0n, null)).toBe(1);
+    const input = wrapHandle(received, Gio.InputMessage);
+    expect([input.bytesReceived, input.flags, wrapHandle(sent, Gio.OutputMessage).bytesSent]).toEqual([5, 2, 3]);
+    expect(kept).toHaveLength(1);
+    for (const message of kept) {
+        expect(() => {
+            message.flags = 0;
+        }).toThrow();
+    }
+    expect(input.flags).toBe(2);
 });
 
 test("a boxed only lent to a callback is revoked when the callback returns", () => {

@@ -123,6 +123,10 @@ const isOutParameter = (parameter: GirParameter): boolean =>
 const isCallerAllocatedOut = (parameter: GirParameter): boolean =>
     parameter.direction === "out" && parameter.callerAllocates;
 
+/** Whether the caller passes in an array whose records are storage it provides for the callee to fill in place. */
+const isCallerAllocatedIn = (parameter: GirParameter): boolean =>
+    parameter.direction === "in" && parameter.callerAllocates;
+
 const isInoutParameter = (parameter: GirParameter): boolean => parameter.direction === "inout";
 
 const returnValueFromNode = (node: RawNode | undefined, context: ParseContext): GirReturnValue => {
@@ -165,6 +169,7 @@ export {
     transferOwnership,
     parameterFromNode,
     isOutParameter,
+    isCallerAllocatedIn,
     isCallerAllocatedOut,
     isInoutParameter,
     parseCallable,

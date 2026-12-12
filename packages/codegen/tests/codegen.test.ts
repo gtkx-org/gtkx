@@ -4801,6 +4801,54 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("lets an implementation fill the records of an array a virtual method takes to fill in place", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import type { DatagramBasedImpl } from "@gtkx/gi/gio";
+                export const receive: NonNullable<DatagramBasedImpl["vfuncReceiveMessages"]> = (messages) => {
+                    for (const message of messages) {
+                        message.bytesReceived = 0;
+                        message.flags = 0;
+                    }
+                    return messages.length;
+                };
+                export const send: NonNullable<DatagramBasedImpl["vfuncSendMessages"]> = (messages) => {
+                    for (const message of messages) {
+                        message.bytesSent = 0;
+                    }
+                    return messages.length;
+                };`,
+            ),
+        ).toEqual([]);
+    });
+
+    it("lets a method that only reads the record it is called on take one its library lends as const", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0", "Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const instanceArgument = (namespace: string, cIdentifier: string): string => {
+            const module = readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8");
+            const [, call = ""] = module.split(`"${cIdentifier}"`);
+            expect(call).not.toBe("");
+
+            return call.slice(0, call.indexOf("})"));
+        };
+
+        expect(
+            [
+                instanceArgument("glib", "g_time_val_to_iso8601"),
+                instanceArgument("gsk", "gsk_path_point_copy"),
+                instanceArgument("gst", "gst_structure_get_array"),
+                instanceArgument("gst", "gst_structure_get_list"),
+                instanceArgument("glib", "g_time_val_add"),
+            ].map((argument) => argument.includes("isConst: true")),
+        ).toEqual([true, true, true, true, false]);
+    });
+
     it("generates JSX bindings that accept documented props and reject incompatible consumers", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
