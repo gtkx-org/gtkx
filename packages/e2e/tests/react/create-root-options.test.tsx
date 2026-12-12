@@ -5,7 +5,7 @@ import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
 import { createRoot, rootElement } from "@gtkx/react";
 import { act, waitFor } from "@gtkx/testing";
 import { Component, createRef, useId } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 type LabelProps = { labelRef: RefObject<Gtk.Label | null> };
 type BoundaryProps = LabelProps & { children: ReactNode };
@@ -192,5 +192,27 @@ describe("createRoot options", () => {
         await waitFor(() => {
             expect(uncaughtErrorCount).toBe(1);
         });
+    });
+
+    it("hands an error from a write for an element already on screen to the onUncaughtError of its root", async () => {
+        const notText: unknown = 42;
+        const onFirstUncaughtError = vi.fn();
+        const onSecondUncaughtError = vi.fn();
+        const first = createRoot(undefined, { onUncaughtError: onFirstUncaughtError });
+        const second = createRoot(undefined, { onUncaughtError: onSecondUncaughtError });
+        mounted.push(first, second);
+
+        await act(() => {
+            first.render(<GtkLabel label="First" />);
+            second.render(<GtkLabel label="Second" accessibleLabel="Second" />);
+        });
+        await act(() => {
+            second.render(<GtkLabel label="Second" accessibleLabel={notText as string} />);
+        });
+
+        await waitFor(() => {
+            expect(onSecondUncaughtError).toHaveBeenCalledOnce();
+        });
+        expect(onFirstUncaughtError).not.toHaveBeenCalled();
     });
 });

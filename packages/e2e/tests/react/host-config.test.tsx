@@ -2,27 +2,45 @@ import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwCarousel, AdwPreferencesGroup, AdwSwitchRow, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
+import {
+    AdwCarousel,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwSwitchRow,
+    AdwTabPage,
+    AdwTabView,
+    AdwWrapBox,
+} from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkApplication,
     GtkApplicationWindow,
     GtkBox,
     GtkButton,
+    GtkColumnView,
+    GtkColumnViewColumn,
+    GtkEntry,
+    GtkFlowBox,
     GtkFrame,
+    GtkGridLayout,
+    GtkGridLayoutChild,
     GtkLabel,
+    GtkListBox,
+    GtkNotebook,
     GtkPaned,
+    GtkPopover,
     GtkScrolledWindow,
     GtkStack,
     GtkStackPage,
     GtkTextBuffer,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
+import { GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { rootElement } from "@gtkx/react";
 import { getWidgetText, render, screen, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { Component, createRef, useLayoutEffect } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { buildPlainNotebook } from "../helpers/notebook-render.js";
@@ -215,6 +233,174 @@ const expectRebuiltTitles = async (initial: string[], rebuilt: string[]): Promis
     await rerender(rebuilt);
     expect(getRowTitles(ref)).toEqual(rebuilt);
 };
+
+type OrderCheck = (initial: string[], next: string[]) => Promise<string[][]>;
+
+class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
+    }
+}
+
+const LayoutEffect = ({ onLayout }: { onLayout: () => void }): ReactNode => {
+    useLayoutEffect(onLayout);
+
+    return null;
+};
+
+const notText: unknown = 42;
+
+const isPopover = (item: string): boolean => item.startsWith("p");
+
+const withPopovers = (items: string[], child: (item: string) => ReactNode): ReactNode =>
+    items.map((item) => (isPopover(item) ? <GtkPopover key={item} /> : child(item)));
+
+const labelChild = (item: string): ReactNode => <GtkLabel key={item}>{item}</GtkLabel>;
+
+const collectAt = <Item,>(at: (index: number) => Item | null): Item[] => {
+    const items: Item[] = [];
+
+    for (let item = at(0); item !== null; item = at(items.length)) {
+        items.push(item);
+    }
+
+    return items;
+};
+
+const labelsAt = (at: (index: number) => Gtk.Widget | null): string[] =>
+    collectAt(at).map((widget) => getWidgetText(widget) ?? "");
+
+const directLabels = (widget: Gtk.Widget): string[] => {
+    const labels: string[] = [];
+
+    for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
+        if (child instanceof Gtk.Label) {
+            labels.push(child.getLabel());
+        }
+    }
+
+    return labels;
+};
+
+const checkOrder =
+    <Container,>({ build, read }: ReorderCase<Container>): OrderCheck =>
+    async (initial, next) => {
+        const ref = createRef<Container>();
+        const { rerender } = await renderChildren(initial, build(ref));
+        const mounted = read(ref.current as Container);
+        await rerender(next);
+
+        return [mounted, read(ref.current as Container)];
+    };
+
+const POPOVER_CASES: [string, OrderCheck][] = [
+    [
+        "GtkBox",
+        checkOrder<Gtk.Box>({
+            build: (ref) => (items) => <GtkBox ref={ref}>{withPopovers(items, labelChild)}</GtkBox>,
+            read: directLabels,
+        }),
+    ],
+    [
+        "AdwWrapBox",
+        checkOrder<Adw.WrapBox>({
+            build: (ref) => (items) => <AdwWrapBox ref={ref}>{withPopovers(items, labelChild)}</AdwWrapBox>,
+            read: directLabels,
+        }),
+    ],
+    [
+        "GtkListBox",
+        checkOrder<Gtk.ListBox>({
+            build: (ref) => (items) => <GtkListBox ref={ref}>{withPopovers(items, labelChild)}</GtkListBox>,
+            read: (list) => labelsAt((index) => list.getRowAtIndex(index)?.getChild() ?? null),
+        }),
+    ],
+    [
+        "GtkFlowBox",
+        checkOrder<Gtk.FlowBox>({
+            build: (ref) => (items) => <GtkFlowBox ref={ref}>{withPopovers(items, labelChild)}</GtkFlowBox>,
+            read: (flow) => labelsAt((index) => flow.getChildAtIndex(index)?.getChild() ?? null),
+        }),
+    ],
+    [
+        "AdwCarousel",
+        checkOrder<Adw.Carousel>({
+            build: (ref) => (items) => <AdwCarousel ref={ref}>{withPopovers(items, labelChild)}</AdwCarousel>,
+            read: carouselLabels,
+        }),
+    ],
+    [
+        "GtkNotebook",
+        checkOrder<Gtk.Notebook>({
+            build: (ref) => (items) => <GtkNotebook ref={ref}>{withPopovers(items, labelChild)}</GtkNotebook>,
+            read: (notebook) => labelsAt((index) => (index < notebook.getNPages() ? notebook.getNthPage(index) : null)),
+        }),
+    ],
+    [
+        "AdwTabView",
+        checkOrder<Adw.TabView>({
+            build: (ref) => (items) => (
+                <AdwTabView ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <AdwTabPage key={item} title={item}>
+                            <GtkLabel>{item}</GtkLabel>
+                        </AdwTabPage>
+                    ))}
+                </AdwTabView>
+            ),
+            read: tabViewTitles,
+        }),
+    ],
+    [
+        "AdwPreferencesPage",
+        checkOrder<Adw.PreferencesPage>({
+            build: (ref) => (items) => (
+                <AdwPreferencesPage ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <AdwPreferencesGroup key={item} title={item} />
+                    ))}
+                </AdwPreferencesPage>
+            ),
+            read: (page) => collectAt((index) => page.getGroup(index)).map((group) => group.getTitle()),
+        }),
+    ],
+    [
+        "AdwPreferencesGroup",
+        checkOrder<Adw.PreferencesGroup>({
+            build: (ref) => (items) => (
+                <AdwPreferencesGroup ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <AdwSwitchRow key={item} title={item} />
+                    ))}
+                </AdwPreferencesGroup>
+            ),
+            read: (group) =>
+                [...walk(group)].filter((widget) => widget instanceof Adw.PreferencesRow).map((row) => row.getTitle()),
+        }),
+    ],
+    [
+        "GtkColumnView",
+        checkOrder<Gtk.ColumnView>({
+            build: (ref) => (items) => (
+                <GtkColumnView ref={ref}>
+                    {withPopovers(items, (item) => (
+                        <GtkColumnViewColumn key={item} title={item} />
+                    ))}
+                </GtkColumnView>
+            ),
+            read: (view) =>
+                [...view.getColumns()]
+                    .filter((column) => column instanceof Gtk.ColumnViewColumn)
+                    .map((column) => column.getTitle() ?? ""),
+        }),
+    ],
+];
 
 describe("host-config - children", () => {
     describe("adding children", () => {
@@ -623,6 +809,146 @@ describe("reinsert fallback - add/remove container without insert", () => {
 
         expect(getRowTitles(ref)).toEqual(["A", "X", "B", "C", "Y", "D", "E", "Z", "F"]);
         expect(parentNotifications.map((count) => count())).toEqual([0, 2, 2, 2, 2, 2]);
+    });
+});
+
+describe("placement in a slot that several behaviors share", () => {
+    it("keeps a widget anchored before a text view's buffer", async () => {
+        const viewRef = createRef<Gtk.TextView>();
+        const buttonRef = createRef<Gtk.Button>();
+        const view = (anchor: Gtk.TextChildAnchor | null) => (
+            <GtkTextView ref={viewRef}>
+                {anchor && <GtkButton ref={buttonRef} label="Anchored" textChildAnchor={anchor} />}
+                <GtkTextBuffer />
+            </GtkTextView>
+        );
+        const { rerender } = await render(view(null));
+        const buffer = getTextBuffer(viewRef);
+        const anchor = buffer.createChildAnchor(buffer.getEndIter());
+        await rerender(view(anchor));
+
+        expect(anchor.getWidgets()).toEqual([buttonRef.current]);
+    });
+
+    describe.each(POPOVER_CASES)("%s with popovers", (_name, check) => {
+        it.each([
+            [
+                ["A", "p1", "B", "C"],
+                ["p0", "A", "R", "p1", "C", "B", "S"],
+            ],
+            [
+                ["A", "B", "p1", "C"],
+                ["C", "p2", "B", "X", "A", "p1"],
+            ],
+            [
+                ["p1", "A", "p2", "B", "C"],
+                ["B", "p3", "A", "p2", "Y", "p1", "C"],
+            ],
+            [
+                ["A", "p1", "B"],
+                ["A", "p1", "X", "B"],
+            ],
+            [
+                ["p1", "A", "B"],
+                ["p1", "A", "X", "B"],
+            ],
+        ])("keeps the other children in order around popovers: %j then %j", async (initial, next) => {
+            expect(await check(initial, next)).toEqual([
+                initial.filter((item) => !isPopover(item)),
+                next.filter((item) => !isPopover(item)),
+            ]);
+        });
+    });
+});
+
+describe("a write that throws while React commits", () => {
+    it.each<[string, ReactNode, ReactNode]>([
+        ["a prop of an element React updates", <GtkLabel label="Before" />, <GtkLabel label={notText as string} />],
+        [
+            "a handler of an element React updates",
+            <GtkButton label="Before" />,
+            <GtkButton {...{ onNotASignal: vi.fn() }} label="Before" />,
+        ],
+        ["a default prop of an element React inserts", <GtkBox />, <GtkEntry defaultText={notText as string} />],
+        [
+            "a handler of a parent-owned element React inserts",
+            <GtkBox />,
+            <GtkSourceView completion={<GtkSourceCompletion {...{ onNotASignal: vi.fn() }} pageSize={3} />} />,
+        ],
+    ])("reaches the nearest error boundary once for %s", async (_name, before, failing) => {
+        const onCaughtError = vi.fn();
+        const onLayout = vi.fn();
+        const { rerender } = await render(<Boundary>{before}</Boundary>, { onCaughtError });
+        await rerender(
+            <Boundary>
+                {failing}
+                <LayoutEffect onLayout={onLayout} />
+            </Boundary>,
+        );
+
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(onLayout).toHaveBeenCalledOnce();
+
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(screen.getByText("Again")).toBeVisible();
+        expect(onCaughtError).toHaveBeenCalledOnce();
+    });
+
+    it("renders again after a default prop write throws outside an error boundary", async () => {
+        const { rerender } = await render(<GtkBox />);
+
+        await expect(rerender(<GtkEntry defaultText={notText as string} />)).rejects.toThrow(TypeError);
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(screen.getByText("Again")).toBeVisible();
+    });
+
+    it("finishes the commit when a write for an element already on screen throws", async () => {
+        const onLayout = vi.fn();
+        const { rerender } = await render(<GtkLabel label="Label" accessibleLabel="Before" />);
+
+        await expect(
+            rerender(
+                <>
+                    <GtkLabel label="Label" accessibleLabel={notText as string} />
+                    <LayoutEffect onLayout={onLayout} />
+                </>,
+            ),
+        ).rejects.toThrow(TypeError);
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(onLayout).toHaveBeenCalledOnce();
+        expect(screen.getByText("Again")).toBeVisible();
+    });
+});
+
+describe("a ref callback that throws while React commits", () => {
+    it("finishes the commit when the callback for an element already on screen throws", async () => {
+        const onLayout = vi.fn();
+        const seenCells = new Set<Gtk.GridLayoutChild>();
+        const refuseSecondCell = (cell: Gtk.GridLayoutChild | null): void => {
+            if (cell !== null && seenCells.add(cell).size > 1) {
+                throw new Error("The ref refuses a second layout child");
+            }
+        };
+        const build = (layout: string, extra?: ReactNode) => (
+            <>
+                <GtkBox layoutManager={<GtkGridLayout key={layout} />}>
+                    <GtkGridLayoutChild ref={refuseSecondCell} column={1}>
+                        <GtkLabel label="Cell" />
+                    </GtkGridLayoutChild>
+                </GtkBox>
+                {extra}
+            </>
+        );
+        const { rerender } = await render(build("first"));
+
+        await expect(rerender(build("second", <LayoutEffect onLayout={onLayout} />))).rejects.toThrow();
+        await rerender(<GtkLabel label="Again" />);
+
+        expect(onLayout).toHaveBeenCalledOnce();
+        expect(screen.getByText("Again")).toBeVisible();
     });
 });
 

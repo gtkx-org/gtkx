@@ -4,8 +4,9 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { drain, indexBeforeOrEnd } from "@gtkx/utils";
-import type { ContentChild, ContentKind, ElementNode, ParentNode, TextNode } from "./node.js";
+import type { ContentChild, ContentKind, ElementNode, Instance, ParentNode, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
+import { runCommitWork } from "./commit-errors.js";
 import { ELEMENT_KIND, isUncommitted, TEXT_KIND } from "./node.js";
 import { applyMutation, applyWrite } from "./signals.js";
 
@@ -60,6 +61,8 @@ type SharedLine = Pick<Span, "heldFrom" | "heldTo" | "from" | "to"> & { link: Sh
 type Match = { units: number; chars: number };
 
 const dirtyHosts: Set<ElementNode> = new Set();
+const anchorMoveHosts: Set<ElementNode> = new Set();
+const refusedHosts: Set<ElementNode> = new Set();
 const tagTables: WeakMap<object, Gtk.TextTagTable> = new WeakMap();
 const placedAnchors: WeakSet<Gtk.TextChildAnchor> = new WeakSet();
 /**
@@ -318,33 +321,55 @@ const markTextDirty = (host: ElementNode): void => {
 
 const enclosingHost = (node: TextNode): ElementNode | null => mapElementParent(node.parent, getRootHost);
 
-const holdsPlacedAnchor = (node: ContentChild): boolean => {
-    if (node.kind === TEXT_KIND) {
-        return false;
-    }
+/** The anchors that `nodes` hold and that their buffer holds, in content order. */
+const placedAnchorsIn = (nodes: readonly ContentChild[]): Gtk.TextChildAnchor[] =>
+    nodes.flatMap((node) => {
+        if (node.kind === TEXT_KIND) {
+            return [];
+        }
 
-    if (node.contentKind === "tag") {
-        return node.content.some(holdsPlacedAnchor);
-    }
+        if (node.contentKind === "tag") {
+            return placedAnchorsIn(node.content);
+        }
 
-    return node.object instanceof Gtk.TextChildAnchor && placedAnchors.has(node.object);
+        const anchor = node.object;
+
+        return anchor instanceof Gtk.TextChildAnchor && placedAnchors.has(anchor) && !anchor.getDeleted()
+            ? [anchor]
+            : [];
+    });
+
+/** Whether `buffer` holds `anchors` in the order they come in. */
+const isInBufferOrder = (buffer: Gtk.TextBuffer, anchors: readonly Gtk.TextChildAnchor[]): boolean => {
+    const offsets = anchors.map((anchor) => buffer.getIterAtChildAnchor(anchor).getOffset());
+
+    return offsets.every((offset, index) => offset > (offsets[index - 1] ?? -1));
 };
 
-/** Throws when moving `child`, already in `content`, before `before` carries an anchor in the buffer past another. */
-const validateAnchorMove = (content: ContentChild[], child: ContentChild, before: ContentChild | null): void => {
-    if (!holdsPlacedAnchor(child)) {
+const anchorOrderError = (): Error =>
+    new Error(
+        "<GtkTextChildAnchor> cannot move past another anchor in its buffer; " +
+            "give the anchor that moves a new key so it is created anew",
+    );
+
+/**
+ * Throws when the moves of this commit carried an anchor that the content of `host` holds past another, which GTK
+ * cannot do, and keeps the buffer as it is for the rest of the commit. Call it once every child of `host` is in place.
+ */
+const validateAnchorMoves = (host: Instance): void => {
+    if (host.kind !== ELEMENT_KIND || !anchorMoveHosts.delete(host)) {
         return;
     }
 
-    const from = content.indexOf(child);
-    const to = indexBeforeOrEnd(content, before, (item, target) => item === target);
-    const passed = to > from ? content.slice(from + 1, to) : content.slice(to, from);
+    const root = getRootHost(host);
 
-    if (passed.some(holdsPlacedAnchor)) {
-        throw new Error(
-            "<GtkTextChildAnchor> cannot move past another anchor in its buffer; " +
-                "give the anchor that moves a new key so it is created anew",
-        );
+    if (
+        root !== null &&
+        root.object instanceof Gtk.TextBuffer &&
+        !isInBufferOrder(root.object, placedAnchorsIn(host.content))
+    ) {
+        refusedHosts.add(root);
+        throw anchorOrderError();
     }
 };
 
@@ -353,7 +378,10 @@ const addContent = (host: ElementNode, child: ContentChild, before: ContentChild
     const existing = content.indexOf(child);
 
     if (existing !== -1) {
-        validateAnchorMove(content, child, before);
+        if (placedAnchorsIn([child]).length > 0) {
+            anchorMoveHosts.add(host);
+        }
+
         content.splice(existing, 1);
     }
 
@@ -916,6 +944,12 @@ const syncBuffer = (node: ElementNode): void => {
     layOutContent(layout, node.content);
     layout.run.end = layout.offset;
 
+    const placed = layout.runs.flatMap(({ anchor }) => (anchor === null ? [] : [anchor]));
+
+    if (!isInBufferOrder(buffer, placed)) {
+        throw anchorOrderError();
+    }
+
     if (!editedBuffers.has(buffer)) {
         buffer.connect("changed", () => {
             editedBuffers.set(buffer, true);
@@ -959,14 +993,22 @@ const rebuildLabel = (node: ElementNode): void => {
     label.setLabel(node.content.map((child) => (child.kind === TEXT_KIND ? child.text : "")).join(""));
 };
 
+const syncTextHost = (host: ElementNode): void => {
+    if (host.contentKind === "label") {
+        rebuildLabel(host);
+    } else if (host.contentKind === "buffer") {
+        syncBuffer(host);
+    }
+};
+
 const flushTextHosts = (): void => {
     drain(dirtyHosts, (host) => {
-        if (host.contentKind === "label") {
-            rebuildLabel(host);
-        } else if (host.contentKind === "buffer") {
-            syncBuffer(host);
+        if (!refusedHosts.has(host)) {
+            runCommitWork(host, syncTextHost);
         }
     });
+    refusedHosts.clear();
+    anchorMoveHosts.clear();
 };
 
 export {
@@ -988,5 +1030,6 @@ export {
     removeContent,
     releaseTextResource,
     validateContentMix,
+    validateAnchorMoves,
     flushTextHosts,
 };
