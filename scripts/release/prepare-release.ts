@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { releaseChangelog, releaseVersion } from "nx/release";
 import { prerelease } from "semver";
-import { syncTutorialManifests } from "./tutorial-manifests.ts";
+import { syncTutorialManifest } from "./tutorial-manifests.ts";
 
 type VersionArguments = {
     preid?: string;
@@ -95,7 +95,7 @@ const main = async (): Promise<void> => {
     }
 
     if (!isDryRun) {
-        syncTutorialManifests(ROOT, workspaceVersion);
+        syncTutorialManifest(ROOT, workspaceVersion);
     }
 
     await releaseChangelog({

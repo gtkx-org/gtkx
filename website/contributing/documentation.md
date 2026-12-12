@@ -63,7 +63,7 @@ A sample whose result is visual should show the window it renders. Keep the samp
 
 Give the entry a third element, an options object, when the capture needs more than a render: `before` runs before rendering, for example to seed files the sample reads; `prepare` runs after rendering, for example to wait for content or to narrow the window to the pictured state; `after` cleans up. Give pictured samples the margins a real app would use, so content does not touch the window edge.
 
-A tutorial chapter that spans several files should keep them under `website/figures/tutorial/<chapter>/`, laid out like the reader's project (`src/`, `data/`, `tests/`), so their relative imports match. Later chapters show `diff` blocks against these files, so after changing one, check that each later diff still applies at its stated lines.
+A tutorial chapter that spans several files should keep them under `website/figures/tutorial/<chapter>/`, laid out like the reader's project (`src/`, `data/`, `tests/`), so their relative imports match. Later chapters show `diff` blocks against these files, so after changing one, check that each later diff still applies at its stated lines. The packaging chapter's `package.json` is a link to `tutorial/package.json`, so editing either edits both.
 
 Regenerate the images after changing a pictured sample:
 
