@@ -1,7 +1,7 @@
 import { isProcessAlive, type ProcessIdentity, readProcessIdentity } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, fork, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
@@ -52,6 +52,59 @@ const observeChild = (child: ChildProcess) => {
     return { child, output: () => output, waitForExit, waitForFile, stop };
 };
 
+const quittingApplicationSource = (logPath: string): string =>
+    `import * as Gio from "@gtkx/gi/gio";
+    import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+    import { GSimpleAction } from "@gtkx/jsx/gio";
+    import { createRoot, useApplication } from "@gtkx/react";
+    import { appendFileSync } from "node:fs";
+    import { type ReactNode, useEffect, useState } from "react";
+    const useLogged = (name: string) =>
+        useEffect(() => {
+            appendFileSync(${JSON.stringify(logPath)}, name + " effect\\n");
+            return () => appendFileSync(${JSON.stringify(logPath)}, name + " cleanup\\n");
+        }, [name]);
+    const Logged = ({ name, children }: { name: string; children?: ReactNode }) => {
+        useLogged(name);
+        return children;
+    };
+    const Content = () => {
+        const application = useApplication();
+        const [isBroken, setIsBroken] = useState(false);
+        useLogged("content");
+        useEffect(() => {
+            const timer = setTimeout(() => {
+                const way = process.env.QUIT_BY;
+                if (way === "quit") application.quit();
+                if (way === "close") application.getWindows()[0]?.close();
+                if (way === "action") application.activateAction("quit", null);
+                if (way === "error") setIsBroken(true);
+            }, 100);
+            return () => clearTimeout(timer);
+        }, [application]);
+        if (isBroken) throw new Error("Rendering failed");
+        return null;
+    };
+    createRoot().render(
+        <Logged name="root">
+            <AdwApplication
+                applicationId="org.gtkx.example"
+                actions={<GSimpleAction name="quit" onActivate={() => Gio.Application.getDefault()?.quit()} />}
+            >
+                <AdwApplicationWindow><Content /></AdwApplicationWindow>
+            </AdwApplication>
+        </Logged>
+    );
+    createRoot().render(<Logged name="other root" />);`;
+
+const loggedLines = (logPath: string): string[] =>
+    readFileSync(logPath, "utf8")
+        .split("\n")
+        .filter((line) => line.length > 0);
+
+const ALL_EFFECTS = ["root effect", "content effect", "other root effect"];
+const ALL_CLEANUPS = ["content cleanup", "root cleanup", "other root cleanup"];
+
 const withDevProcess = async (
     start: (root: string) => ChildProcess,
     stop: (child: ChildProcess) => void,
@@ -96,6 +149,30 @@ describe("development process shutdown", () => {
                 expect(child.kill(signal)).toBe(true);
             },
         );
+    });
+
+    it.each(["SIGTERM", "SIGINT"] as const)("unmounts every root when stopped by %s", async (signal) => {
+        using project = createProject();
+        const logPath = join(project.root, "cleanup.log");
+        linkWorkspaceBindings(project.root);
+        project.write("cleanup.log", "");
+        project.write("src/index.tsx", quittingApplicationSource(logPath));
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            const running = observeChild(
+                spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
+            );
+            try {
+                await expect.poll(() => loggedLines(logPath)).toEqual(expect.arrayContaining(ALL_EFFECTS));
+                expect(running.child.kill(signal)).toBe(true);
+                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+                expect(loggedLines(logPath).filter((line) => line.endsWith("cleanup"))).toEqual(ALL_CLEANUPS);
+            } finally {
+                await running.stop(undefined);
+            }
+        } finally {
+            stopDisplay();
+        }
     });
 
     it("reports a shutdown only when stopped, not when restarting for a configuration change", async () => {
@@ -319,6 +396,7 @@ describe("development process shutdown", () => {
                 try {
                     expect(await second.waitForExit()).toEqual({ code: 1, signal: null });
                     expect(second.output()).not.toContain("Entry did not mount an application");
+                    expect(second.output()).not.toContain("Application did not start");
                 } finally {
                     await second.stop(undefined);
                 }
@@ -578,6 +656,45 @@ describe("built application shutdown", () => {
                 expect(await running.waitForExit()).toEqual({ code: null, signal });
                 expect(existsSync(cleanupPath)).toBe(true);
             }
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("unmounts every root before the app exits, whichever way it quits", async () => {
+        using project = createProject();
+        const logPath = join(project.root, "cleanup.log");
+        linkWorkspaceBindings(project.root);
+        project.write("src/index.tsx", quittingApplicationSource(logPath));
+        await invoke(["build", "--cwd", project.root]);
+        const cleanups = () => loggedLines(logPath).filter((line) => line.endsWith("cleanup"));
+        const start = async (way: string) => {
+            writeFileSync(logPath, "");
+            const running = observeChild(
+                spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], {
+                    stdio: "pipe",
+                    env: { ...process.env, QUIT_BY: way },
+                }),
+            );
+            await expect.poll(() => loggedLines(logPath)).toEqual(expect.arrayContaining(ALL_EFFECTS));
+            return running;
+        };
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            for (const way of ["quit", "close", "action"]) {
+                const running = await start(way);
+                expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
+                expect(cleanups()).toEqual(ALL_CLEANUPS);
+            }
+            for (const signal of ["SIGTERM", "SIGINT"] as const) {
+                const running = await start(signal);
+                expect(running.child.kill(signal)).toBe(true);
+                expect(await running.waitForExit()).toEqual({ code: null, signal });
+                expect(cleanups()).toEqual(ALL_CLEANUPS);
+            }
+            const failing = await start("error");
+            expect(await failing.waitForExit()).toEqual({ code: 1, signal: null });
+            expect(cleanups()).toEqual(["root cleanup", "content cleanup"]);
         } finally {
             stopDisplay();
         }

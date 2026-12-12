@@ -9,7 +9,7 @@ import {
 import { ApplicationContext } from "../hooks/use-application.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { reconciler } from "../reconciler/host-config.js";
-import { onQuit } from "../reconciler/root.js";
+import { onQuit, quit } from "../reconciler/root.js";
 import { addAppIconSearchPath } from "../utils/app-icons.js";
 import { programName } from "../utils/program-name.js";
 import { createPortaledComponent } from "./portaled.js";
@@ -184,20 +184,26 @@ const useApplicationLifecycle = (
 
             setActivated(lifecycle.activated);
         } else {
-            const onComplete = (): void => {
+            const settle = (): void => {
                 lifecycle.settled = true;
                 lifecycle.activated = false;
                 lifecycle.releaseStartup?.();
 
-                if (lifecycle.isMounted) {
-                    setActivated(false);
-                } else {
+                if (!lifecycle.isMounted) {
                     application.quit();
+                }
+            };
+            const onComplete = (): void => {
+                const hasShutDown = lifecycle.settled;
+                settle();
+
+                if (lifecycle.isMounted || hasShutDown) {
+                    reconciler.flushSyncFromReconciler(quit);
                 }
             };
 
             startApplication(lifecycle, applicationId, onComplete, (cause) => {
-                onComplete();
+                settle();
 
                 if (lifecycle.isMounted) {
                     reconciler.flushSyncFromReconciler(() => setFailure({ error: cause }));

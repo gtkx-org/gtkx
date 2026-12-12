@@ -44,19 +44,24 @@ const DEV_MODE = "development";
 const APPLICATION_POLL_INTERVAL_MS = 50;
 const PENDING_WORK_GRACE_MS = 3000;
 const registeredApplications: WeakSet<object> = new WeakSet();
-let remoteApplicationId: string | null = null;
+const remoteApplications: WeakSet<object> = new WeakSet();
+let startedApplication: Gio.Application | null = null;
 
 const currentApplicationId = (configuredId: string): string | null => {
-    const application = Gio.Application.getDefault();
+    const application = Gio.Application.getDefault() ?? startedApplication;
 
-    return application === null ? remoteApplicationId : (application.applicationId ?? configuredId);
+    return application === null ? null : (application.applicationId ?? configuredId);
 };
 
 const currentApplicationRegistrationState = (): ApplicationState => {
-    const application = Gio.Application.getDefault();
+    const application = Gio.Application.getDefault() ?? startedApplication;
 
     if (application === null) {
-        return remoteApplicationId === null ? "unregistered" : "remote";
+        return "unregistered";
+    }
+
+    if (remoteApplications.has(application)) {
+        return "remote";
     }
 
     if (!application.getIsRegistered()) {
@@ -75,11 +80,12 @@ const watchApplicationRegistration = (): void => {
         const application = values[0]?.getObject();
 
         if (application instanceof Gio.Application) {
+            startedApplication = application;
             const handlerId = application.connect("notify::is-registered", () => {
                 application.disconnect(handlerId);
 
                 if (application.getIsRegistered() && application.getIsRemote()) {
-                    remoteApplicationId = application.applicationId;
+                    remoteApplications.add(application);
                 }
             });
         }
