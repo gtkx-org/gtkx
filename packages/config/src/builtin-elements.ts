@@ -129,6 +129,40 @@ const UNSUPPORTED_PROPS: Record<string, string[]> = {
 };
 
 /**
+ * Construct-only properties without which a type's object fails, keyed by GLib type name: without them, its library
+ * crashes the process or logs a critical when the object is constructed, released or used. Subtypes inherit an entry.
+ * A nested list names alternatives, any one of which will do. Generated props require each property that has no
+ * alternative, and elements throw before constructing an object when a property, or every one of its alternatives, is
+ * missing or `null`.
+ */
+const REQUIRED_CONSTRUCT_PROPS: Record<string, (string | string[])[]> = {
+    AdwLayoutSlot: ["id"],
+    AdwPropertyAnimationTarget: ["object", "pspec"],
+    AdwSwipeTracker: ["swipeable"],
+    GBinding: ["source", "sourceProperty", "target", "targetProperty"],
+    GBytesIcon: ["bytes"],
+    GConverterInputStream: ["converter"],
+    GConverterOutputStream: ["converter"],
+    GDBusObjectManagerServer: ["objectPath"],
+    GEmblem: ["icon"],
+    GEmblemedIcon: ["gicon"],
+    GFileIcon: ["file"],
+    GFilterInputStream: ["baseStream"],
+    GFilterOutputStream: ["baseStream"],
+    GInetSocketAddress: ["address"],
+    GPropertyAction: ["object", "propertyName"],
+    GSimpleIOStream: ["inputStream", "outputStream"],
+    GSocketConnection: ["socket"],
+    GTcpWrapperConnection: ["baseIoStream"],
+    GThemedIcon: [["name", "names"]],
+    GskGLShader: [["source", "resource"]],
+    GtkAlternativeTrigger: ["first", "second"],
+    GtkNamedAction: ["actionName"],
+    GtkPrintJob: ["pageSetup", "printer", "settings"],
+    GtkSignalAction: ["signalName"],
+};
+
+/**
  * Types whose working instances only their library creates, keyed by GLib type name, with what to use instead. An
  * instance constructed from props lacks state that no property sets, so its library crashes or ignores it. Elements of
  * these types throw instead of constructing one; an entry does not cover subtypes.
@@ -144,6 +178,7 @@ const PROVIDED_OBJECTS: Record<string, string> = {
     GFileEnumerator: "only a Gio.File creates a working one, with enumerateChildren().",
     GFileIOStream:
         "only a Gio.File creates a working one, with openReadwrite(), createReadwrite() or replaceReadwrite().",
+    GInetAddress: "only Gio.InetAddress.newFromString(), newAny() and newLoopback() create a working one.",
     GdkDmabufTexture: "only Gdk.DmabufTextureBuilder creates a working one.",
     GdkGLTexture: "only Gdk.GLTextureBuilder creates a working one.",
     GdkMemoryTexture: "only Gdk.MemoryTexture.new() and Gdk.MemoryTextureBuilder create a working one.",
@@ -513,6 +548,7 @@ export {
     MENU_ITEM_ATTRIBUTES,
     BUILTIN_ELEMENTS,
     PROVIDED_OBJECTS,
+    REQUIRED_CONSTRUCT_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
 };

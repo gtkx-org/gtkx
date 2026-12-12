@@ -18,6 +18,7 @@ import {
     CONTROLLED_PROPS,
     type ControlledProp,
     defaultPropName,
+    REQUIRED_CONSTRUCT_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
 } from "@gtkx/config/elements";
@@ -37,6 +38,7 @@ type TypeInfo = {
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     unsupportedProps: Set<string>;
+    requiredProps: string[][];
     showingProps: Set<string>;
     createProps: Set<string>;
     declaredConstructOnly: Set<string>;
@@ -118,6 +120,9 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     Object.assign(info.signals, registeredElementSignals[ancestor] ?? {});
     addAll(info.userEventSignals, userEventSignals[ancestor]);
     addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
+    info.requiredProps.push(
+        ...(REQUIRED_CONSTRUCT_PROPS[ancestor] ?? []).map((entry) => (typeof entry === "string" ? [entry] : entry)),
+    );
     addAll(info.showingProps, WIDGET_SHOWING_PROPS[ancestor]);
 
     for (const [prop, controlled] of Object.entries(controlledPropTable[ancestor] ?? {})) {
@@ -219,6 +224,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         behaviors: [],
         omittedProps: new Set(),
         unsupportedProps: new Set(),
+        requiredProps: [],
         showingProps: new Set(),
         createProps: new Set(),
         declaredConstructOnly: new Set(),

@@ -7,6 +7,7 @@ import {
     GDBusMethodInvocation,
     GFileEnumerator,
     GFileIOStream,
+    GInetAddress,
 } from "@gtkx/jsx/gio";
 import { GtkBox, GtkDragIcon, GtkLabel, GtkStyleContext } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
@@ -51,6 +52,7 @@ describe("elements of objects only their library creates", () => {
         { name: "GDBusMethodInvocation", element: <GDBusMethodInvocation /> },
         { name: "GFileEnumerator", element: <GFileEnumerator /> },
         { name: "GFileIOStream", element: <GFileIOStream /> },
+        { name: "GInetAddress", element: <GInetAddress /> },
         { name: "GdkDmabufTexture", element: <GdkDmabufTexture /> },
         { name: "GdkGLTexture", element: <GdkGLTexture /> },
         { name: "GdkMemoryTexture", element: <GdkMemoryTexture /> },
