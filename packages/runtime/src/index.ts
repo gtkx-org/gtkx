@@ -9,6 +9,7 @@ export { offSignal, once, type OnceOptions, onceSignal, onSignal, type SignalArg
 export { installMixins, type Mixin } from "./mixin.js";
 export type { OpaquePointer } from "./opaque-pointer.js";
 export { promisify, trimFinish } from "./promisify.js";
+export type { ReadonlyView } from "./readonly-view.js";
 export { coerceObjectProperty, getDeclaredPropertyName, isReadableProperty } from "./properties.js";
 export {
     type Interface,

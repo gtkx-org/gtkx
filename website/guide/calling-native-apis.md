@@ -253,11 +253,19 @@ const isRightToLeft = (item: Pango.Item) => item.analysis.level % 2 === 1;
 
 A view reflects later changes to the parent and keeps the parent alive while it is reachable. A view of a value lent to a callback expires with that value when the callback returns. When the embedded record holds pointers, the field is read-only, because copying a whole record would alias pointers the parent already owns.
 
-A field that holds a string or points to an object, an interface or a struct that holds pointers, such as `GdkPixbuf.PixbufFormat.name` or `Pango.Analysis.font`, is read-only as well, because the introspection data does not say whether the record owns what the field points to. Set such a value through the functions of its library.
+A field that holds a string or points to an object, an interface or another record, such as `GdkPixbuf.PixbufFormat.name`, `Pango.Analysis.font` or `Pango.GlyphItem.item`, is read-only as well, because the introspection data does not say whether the record owns what the field points to. Set such a value through the functions of its library, such as `Pango.attrFontDescNew` in place of assigning `Pango.AttrFontDesc.desc`.
 
 Any field that holds a pointer, such as `GObject.ParamSpecString.defaultValue`, reads as `null` while the pointer is `NULL`, and its type includes `null`, because the introspection data does not say which fields are always set.
 
 Every field of a reference-counted record, one with a `ref` method such as `Gio.DBusInterfaceInfo` or `Pango.LayoutLine`, is read-only and takes no value at construction, because every holder shares the instance and the library keeps its reference count among the fields. Fields the library leaves to the caller, such as the timestamps and offsets of `Gst.Buffer`, stay writable and are taken at construction. The count of an array a record points to, such as `Pango.GlyphString.numGlyphs`, is read-only and takes no value at construction, because the library reads that many elements. Change the other fields of such records through the functions of their library.
+
+The fields of a record that a call releases, or fills only when it succeeds, such as `Gst.MapInfo` and `GstVideo.VideoFrame`, are read-only, because the library reads them back when the record is released. The tag of a union, and the tag each of its members starts with, such as `Poppler.Action.type`, are read-only too, because the tag says which member the memory holds.
+
+## Records a library keeps
+
+A struct that GTKX cannot copy, because it holds pointers or its library names no copy function, is read where its library keeps it when a function returns it without handing it over, such as the result of `GObject.enumGetValue` or the elements of `Gst.ElementFactory.getStaticPadTemplates()`, and when a field points to it, such as `GdkPixbuf.PixbufFormat.signature`. A record a callback receives is read where its caller keeps it as well, except a `GLib.Error` or a reference-counted record other than a GStreamer mini object, which the callback receives a copy of or a reference to. Such a record is a view of the library's memory. Assigning a field of a view throws, as does assigning a field of a record the view embeds or points to, or an element of an array it points to, and its type is `ReadonlyView<T>`, which `@gtkx/runtime` exports. Its methods work as they do in C, except that a view its library lends through a pointer to `const` cannot be passed where a function takes the record without `const`. To change such a record, change a copy, such as the one a boxed record's `copy()` returns.
+
+Some records a library lends stay writable, because the library expects the code it calls to fill them: the storage a call allocates for its caller and returns, such as the `GstRtp.RTPBuffer` from `map`, a GStreamer mini object a virtual method borrows, such as a `Gst.Buffer`, and a record a virtual method fills or updates, such as the rectangle of `Gtk.AccessibleText.vfuncGetExtents` or the segment of `GstBase.BaseSrc.vfuncDoSeek`.
 
 ## Iterators
 

@@ -3,7 +3,7 @@ use anyhow::bail;
 use super::Codec;
 use super::prelude::*;
 use crate::ffi::lifecycle::{FunctionResolver, RecordConverter};
-use crate::handle::{BoxedFreeFn, Handle};
+use crate::handle::{Access, BoxedFreeFn, Handle};
 
 const LENT_ONLY: &str = "a plain struct declares no free function and cannot be copied byte for byte, so nothing names the function that would release it: it can only be lent (transfer none), never handed over";
 
@@ -27,10 +27,20 @@ pub struct StructCodec {
     pub free_resolver: Option<FunctionResolver>,
     pub copy_converter: Option<RecordConverter>,
     pub value_safe: bool,
+    /// The access a view of the record gets, which is also the access the parameter accepts.
+    pub view_access: Access,
     pub abi_fields: Option<Vec<Codec>>,
 }
 
 impl Encoder for StructCodec {
+    fn check_argument(&self, handle: &Handle) -> anyhow::Result<()> {
+        if self.view_access == Access::Const {
+            return Ok(());
+        }
+
+        handle.check_mutable()
+    }
+
     fn value_layout(&self) -> Option<(&[Codec], usize)> {
         self.abi_fields.as_deref().zip(self.size)
     }
@@ -140,7 +150,7 @@ impl StructCodec {
         }
 
         Ok(self.copy_size().map_or_else(
-            || Handle::from_glib_borrow(ptr),
+            || Handle::from_glib_borrow(ptr).with_access(self.view_access),
             |size| Handle::owned_struct(unsafe { glib::ffi::g_memdup2(ptr.cast_const(), size) }),
         ))
     }
@@ -224,7 +234,9 @@ impl Decoder for StructCodec {
         let handle = if self.caller_allocated {
             Self::ensure_lent(transfer, CALLER_ALLOCATED_LENT_ONLY)?;
 
-            Handle::from_glib_borrow(ptr).with_declared_layout(self.size, self.value_safe)
+            Handle::from_glib_borrow(ptr)
+                .with_declared_layout(self.size, self.value_safe)
+                .with_access(Access::Writable)
         } else {
             self.acquire(ptr, transfer)?
         };
@@ -244,7 +256,13 @@ impl Decoder for StructCodec {
         self.decode_non_null(env, ptr, |ptr| {
             Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr).with_declared_layout(self.size, self.value_safe),
+                Handle::from_glib_borrow(ptr)
+                    .with_declared_layout(self.size, self.value_safe)
+                    .with_access(if self.caller_allocated {
+                        Access::Writable
+                    } else {
+                        self.view_access
+                    }),
             )?)
         })
     }

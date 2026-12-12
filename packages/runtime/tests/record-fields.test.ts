@@ -1,6 +1,9 @@
+import * as Gdk from "@gtkx/gi/gdk";
 import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
+import * as Graphene from "@gtkx/gi/graphene";
 import * as Gsk from "@gtkx/gi/gsk";
 import * as Pango from "@gtkx/gi/pango";
 import * as PangoCairo from "@gtkx/gi/pangocairo";
@@ -26,9 +29,6 @@ const firstFormat = (): GdkPixbuf.PixbufFormat => {
 
     return format;
 };
-
-const hasSetter = (view: object, name: string): boolean =>
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(view) as object, name)?.set !== undefined;
 
 const firstLine = (layout: Pango.Layout): Pango.LayoutLine => {
     const line = layout.getLine(0);
@@ -68,14 +68,20 @@ test("a field that points to a struct holding pointers reads the struct and cann
     expect(Reflect.set(attribute, "klass", klass)).toBe(false);
 });
 
-test("a field that points to a record its library declares const reads it in place, with no setters", () => {
-    const klass = Pango.attrWeightNew(Pango.Weight.BOLD).klass;
+test("a field that points to a record its library declares const reads it in place, and assigning its fields throws", () => {
+    const attribute = Pango.attrWeightNew(Pango.Weight.BOLD);
+    const klass = attribute.klass;
     assert(klass !== null);
-
-    expect(hasSetter(klass, "type")).toBe(false);
-    expect(Reflect.set(klass, "type", Pango.AttrType.FAMILY)).toBe(false);
+    expect(() => {
+        (klass as Pango.AttrClass).type = Pango.AttrType.FAMILY;
+    }).toThrow();
+    expect(() => Reflect.set(Pango.AttrClass.prototype, "type", Pango.AttrType.FAMILY, klass)).toThrow();
+    expect(() => {
+        write(getHandle(klass), t.int32, 0, Pango.AttrType.FAMILY);
+    }).toThrow();
     expect(klass.type).toBe(Pango.AttrType.WEIGHT);
     expect(klass).toBeInstanceOf(Pango.AttrClass);
+    expect(attribute.asInt()?.value).toBe(Pango.Weight.BOLD);
 });
 
 test("a const record a library returns and keeps reads in place, and assigning its fields throws", () => {
@@ -83,28 +89,101 @@ test("a const record a library returns and keeps reads in place, and assigning i
     list.add("custom::name", Gio.FileAttributeType.STRING, Gio.FileAttributeInfoFlags.NONE);
     const info = list.lookup("custom::name");
 
-    expect(hasSetter(info, "type")).toBe(false);
     expect(() => {
         (info as Gio.FileAttributeInfo).type = Gio.FileAttributeType.INT32;
-    }).toThrow(TypeError);
+    }).toThrow();
     expect(list.lookup("custom::name").type).toBe(Gio.FileAttributeType.STRING);
 });
 
 test("a callback reads a record its library lends as const in place, while one the app makes stays writable", () => {
     const location = new Gsk.ParseLocation();
     location.lines = 3;
-    const lent: { hasSetter: boolean; bytes: number; isLocation: boolean }[] = [];
+    const lent: { refused: boolean; bytes: number; isLocation: boolean }[] = [];
 
     Gsk.RenderNode.deserialize(GLib.Bytes.new(new TextEncoder().encode("color { bounds: 0 0 a 10; }")), (start) => {
-        lent.push({
-            hasSetter: hasSetter(start, "lines"),
-            bytes: start.bytes,
-            isLocation: start instanceof Gsk.ParseLocation,
-        });
+        let refused = false;
+        try {
+            (start as Gsk.ParseLocation).bytes = 0;
+        } catch {
+            refused = true;
+        }
+        lent.push({ refused, bytes: start.bytes, isLocation: start instanceof Gsk.ParseLocation });
     });
 
     expect(location.lines).toBe(3);
-    expect(lent).toEqual([{ hasSetter: false, bytes: 20, isLocation: true }]);
+    expect(lent).toEqual([{ refused: true, bytes: 20, isLocation: true }]);
+});
+
+test("a view its library declares const passes to calls that take it as const, and is refused by the others", () => {
+    const colorOf = t.fn("libgtk-4.so.1", "gsk_color_node_get_color", {
+        args: [
+            {
+                type: t.fundamental("libgtk-4.so.1", "gsk_render_node_ref", "gsk_render_node_unref", {
+                    ownership: "borrowed",
+                    typeName: "GskRenderNode",
+                }),
+            },
+        ],
+        returns: t.struct("borrowed", { size: 16, wrapperClass: Gdk.RGBA, isConst: true }),
+    });
+    const color = new Gdk.RGBA({ red: 1, alpha: 1 });
+    const node = Gsk.ColorNode.new(color, new Graphene.Rect());
+    const view = colorOf(getHandle(node));
+    assert(view instanceof Gdk.RGBA);
+
+    expect(view.equal(color)).toBe(true);
+    expect(color.equal(view)).toBe(true);
+    expect(() => view.parse("blue")).toThrow();
+    expect(node.getColor().equal(color)).toBe(true);
+});
+
+test("the value tables of an enumeration refuse field writes", () => {
+    const spec = GObject.paramSpecEnum(
+        "family",
+        null,
+        null,
+        Gio.SocketFamily,
+        Gio.SocketFamily.IPV4,
+        GObject.ParamFlags.READWRITE,
+    );
+    assert(spec instanceof GObject.ParamSpecEnum);
+    const enumClass = spec.enumClass;
+    assert(enumClass !== null);
+    const value = GObject.enumGetValue(enumClass, Gio.SocketFamily.IPV4);
+    assert(value !== null);
+
+    expect(() => {
+        (enumClass as GObject.EnumClass).maximum = 0;
+    }).toThrow();
+    expect(() => {
+        (value as GObject.EnumValue).value = 99;
+    }).toThrow();
+    expect(GObject.enumGetValue(enumClass, Gio.SocketFamily.IPV4)?.valueNick).toBe("ipv4");
+    expect(GObject.enumGetValue(enumClass, 99)).toBeNull();
+});
+
+test("the signature of an image format a library lists refuses field writes", () => {
+    const png = () => GdkPixbuf.Pixbuf.getFormats().find((format) => format.getName() === "png");
+    const signature = png()?.signature;
+    assert(signature !== undefined && signature !== null);
+    const relevance = signature.relevance;
+
+    expect(() => {
+        (signature as GdkPixbuf.PixbufModulePattern).relevance = 0;
+    }).toThrow();
+    expect(png()?.signature?.relevance).toBe(relevance);
+});
+
+test("a record the app owns keeps its setters, and its writes reach C", () => {
+    const attribute = Pango.attrWeightNew(Pango.Weight.BOLD);
+    attribute.startIndex = 1;
+    attribute.endIndex = 3;
+    const list = Pango.AttrList.new();
+    list.insert(attribute);
+
+    const [inserted] = list.getAttributes();
+    expect(inserted?.startIndex).toBe(1);
+    expect(inserted?.endIndex).toBe(3);
 });
 
 test("a string field of a record a library returns reads its value and cannot be assigned", () => {

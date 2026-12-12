@@ -342,7 +342,7 @@ test("callback return values and out parameters come back from the call", () => 
     expect(GIMarshallingTests.callbackReturnValueAndMultipleOutParameters(() => [1n, 2n, 3n])).toEqual([1n, 2n, 3n]);
 });
 
-test("a boxed lent to a callback is mutable and its changes are visible to C", () => {
+test("a boxed lent to a callback reads where C keeps it and refuses field writes", () => {
     const observed: bigint[] = [];
     const base = GIMarshallingTests.callbackOwnedBoxed((box) => {
         observed.push(box.long);
@@ -351,18 +351,20 @@ test("a boxed lent to a callback is mutable and its changes are visible to C", (
     expect(observed).toEqual([base]);
 
     const seen: (bigint | boolean)[] = [];
-    const bumped = GIMarshallingTests.callbackOwnedBoxed((box) => {
-        seen.push(box instanceof GIMarshallingTests.BoxedStruct, box.long);
-        box.long = 100n;
-    });
+    expect(() =>
+        GIMarshallingTests.callbackOwnedBoxed((box) => {
+            seen.push(box instanceof GIMarshallingTests.BoxedStruct, box.long);
+            const writable: GIMarshallingTests.BoxedStruct = box;
+            writable.long = 100n;
+        }),
+    ).toThrow();
     expect(seen).toEqual([true, base + 1n]);
-    expect(bumped).toBe(100n);
 
     const restored = GIMarshallingTests.callbackOwnedBoxed((box) => {
         observed.push(box.long);
     });
-    expect(restored).toBe(101n);
-    expect(observed).toEqual([base, 101n]);
+    expect(restored).toBe(base + 2n);
+    expect(observed).toEqual([base, base + 2n]);
 });
 
 test("a boxed only lent to a callback is revoked when the callback returns", () => {

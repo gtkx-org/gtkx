@@ -57,6 +57,16 @@ const boundsOutcomes = (handle: ExternalObject<Handle>, size: number): boolean[]
     ];
 };
 
+const readOnlyBoundsOutcomes = (handle: ExternalObject<Handle>, size: number): boolean[] => {
+    const last = readPointerField(handle, t.uint8, size - 1);
+
+    return [
+        refuses(() => readPointerField(handle, t.uint8, size)),
+        refuses(() => readPointerField(handle, t.uint32, size - 3)),
+        refuses(() => writePointerField(handle, t.uint8, size - 1, last)),
+    ];
+};
+
 const valueAccessOutcomes = (handle: ExternalObject<Handle>): boolean[] => {
     const current = readPointerField(handle, t.uint8, 0);
 
@@ -111,18 +121,18 @@ test("a record returned from C is bounded by its layout size", () => {
     expect(boundsOutcomes(getHandle(GIMarshallingTests.BoxedStruct.returnv()), 24)).toEqual([true, true, true, true]);
 });
 
-test("a record lent to a callback is bounded by its layout size", () => {
+test("a record lent to a callback is read up to its layout size and refuses writes", () => {
     const outcomes: boolean[][] = [];
 
     GIMarshallingTests.callbackOwnedBoxed((box) => {
-        outcomes.push(boundsOutcomes(getHandle(box), 24));
+        outcomes.push(readOnlyBoundsOutcomes(getHandle(box), 24));
     });
 
-    expect(outcomes).toEqual([[true, true, true, true]]);
+    expect(outcomes).toEqual([[true, true, true]]);
 });
 
-test("a class structure is bounded by its class size", () => {
-    expect(boundsOutcomes(getTypeClass(typeFromName("GEnum")), 32)).toEqual([true, true, true, true]);
+test("a class structure is read up to its class size and refuses writes", () => {
+    expect(readOnlyBoundsOutcomes(getTypeClass(typeFromName("GEnum")), 32)).toEqual([true, true, true]);
 });
 
 test("a boxed value converted from a GValue is bounded by its record size, or refused without one", () => {

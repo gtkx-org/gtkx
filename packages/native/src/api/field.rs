@@ -77,7 +77,8 @@ pub fn write_value_field<'env>(
 pub struct CountedArray {
     /// The element count the record stores.
     pub length: u32,
-    /// A handle over the `length` elements that keeps the record alive.
+    /// A handle over the `length` elements that keeps the record alive, and whose fields are as
+    /// writable as the record's.
     pub data: External<Handle>,
 }
 
@@ -128,6 +129,10 @@ pub fn read_counted_array(
 
     Ok(CountedArray {
         length,
-        data: External::new(Handle::pointer(data, handle).with_allocated_bytes(bytes)),
+        data: External::new(
+            Handle::pointer(data, handle)
+                .with_allocated_bytes(bytes)
+                .with_access(handle.access()),
+        ),
     })
 }

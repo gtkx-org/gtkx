@@ -131,7 +131,9 @@ impl HashTableEntryCodec {
             Self::BigInt(bigint) if bigint.is_direct_word() => bigint.encode_pointer_word(value),
             Self::BigInt(bigint) => boxed_entry(&bigint.entry_stash(value)?),
             Self::Handle(codec) => {
-                let ptr = codec.checked_handle_ptr(value, "GHashTable entry", |_| Ok(()))?;
+                let ptr = codec.checked_handle_ptr(value, "GHashTable entry", |handle| {
+                    codec.check_argument(handle)
+                })?;
                 unsafe { codec.ref_for_transfer(ptr) }
             }
             Self::PtrArray(item_codec) => {
@@ -148,7 +150,9 @@ impl HashTableEntryCodec {
                             .get(i)?
                             .ok_or_else(|| anyhow::anyhow!("GPtrArray element {i} is missing"))?;
                         let item_ptr =
-                            item_codec.checked_handle_ptr(item, "GPtrArray element", |_| Ok(()))?;
+                            item_codec.checked_handle_ptr(item, "GPtrArray element", |handle| {
+                                item_codec.check_argument(handle)
+                            })?;
                         let item_ptr = if item_ptr.is_null() {
                             item_ptr
                         } else {

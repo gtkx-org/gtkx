@@ -3,6 +3,7 @@ export {
     alloc,
     bindFunction,
     call,
+    checkReleasable,
     compileDescriptor,
     createFunction,
     deferFinalization,

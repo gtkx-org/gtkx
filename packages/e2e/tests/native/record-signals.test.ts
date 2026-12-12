@@ -142,7 +142,7 @@ describe.each([
         expect(readRecord(record)).toEqual([107, 1]);
     });
 
-    test("a JavaScript handler reads and changes the caller's record", () => {
+    test("a JavaScript handler reads the caller's record in place and cannot change it", () => {
         const emitter = new RecordEmitter();
         const seen: number[] = [];
         const handlerId = connectRecordHandler(emitter, signal, type, (received) => {
@@ -151,9 +151,11 @@ describe.each([
         });
         const record = create(1);
 
-        emitRecord(emitter, signal, type, record);
+        expect(() => {
+            emitRecord(emitter, signal, type, record);
+        }).toThrow();
         expect(seen).toEqual([1]);
-        expect(readRecord(record)).toEqual([105, 1]);
+        expect(readRecord(record)).toEqual([101, 1]);
         disconnectSignal(emitter, handlerId);
     });
 });
@@ -175,14 +177,19 @@ test("an emission a handler starts with the boxed record it received changes the
     disconnectSignal(emitter, handlerId);
 });
 
-test("emit hands the handlers of a signal without static scope a copy of a boxed record", () => {
+test("emit hands the handlers of a signal without static scope a read-only copy of a boxed record", () => {
     const emitter = new RecordEmitter();
+    const seen: number[] = [];
     const handlerId = connectRecordHandler(emitter, "copied-record", boxedRecord(), (received) => {
+        seen.push(readRecord(received)[0]);
         writeValue(received, 5);
     });
     const record = newRecord(1);
 
-    emitRecord(emitter, "copied-record", boxedRecord(), record);
+    expect(() => {
+        emitRecord(emitter, "copied-record", boxedRecord(), record);
+    }).toThrow();
+    expect(seen).toEqual([1]);
     expect(readRecord(record)).toEqual([1, 0]);
     disconnectSignal(emitter, handlerId);
 });
@@ -276,7 +283,7 @@ describe("a handler connected by a name no class declares", () => {
         });
     };
 
-    test("reads and changes the caller's record when its signal passes the record by reference", () => {
+    test("reads the caller's record in place and cannot change it when its signal passes the record by reference", () => {
         const emitter = new RecordEmitter();
         const seen: number[] = [];
         connectUndeclared(emitter, "boxed-record", (received) => {
@@ -285,9 +292,9 @@ describe("a handler connected by a name no class declares", () => {
         });
         const record = newRecord(1);
 
-        emitter.emit(GObject.undeclared("boxed-record"), record);
+        expect(() => emitter.emit(GObject.undeclared("boxed-record"), record)).toThrow();
         expect(seen).toEqual([1]);
-        expect(readRecord(record)).toEqual([105, 1]);
+        expect(readRecord(record)).toEqual([101, 1]);
     });
 
     test("gets a copy of the record when its signal passes the record as a copy", () => {

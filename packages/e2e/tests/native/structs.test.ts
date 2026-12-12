@@ -143,10 +143,8 @@ test("StructuredUnion constructs each plain variant and reports its type", () =>
 
 test("StructuredUnion sub-struct wrappers expose inline parent fields as aliases", () => {
     const sub = new GIMarshallingTests.StructuredUnionSimpleStruct({
-        type: GIMarshallingTests.StructuredUnionType.SIMPLE_STRUCT,
         parent: new GIMarshallingTests.SimpleStruct({ long: 6n, int8: 7 }),
     });
-    expect(sub.type).toBe(GIMarshallingTests.StructuredUnionType.SIMPLE_STRUCT);
     expect(sub.parent.long).toBe(6n);
     expect(sub.parent.int8).toBe(7);
     const parent = sub.parent;

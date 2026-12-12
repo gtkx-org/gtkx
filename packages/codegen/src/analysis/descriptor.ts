@@ -119,7 +119,7 @@ const tBoxed = (glibName: string, options: BoxedOptions): string =>
             optionalTrueEntry("isValueSafe", options.isValueSafe),
             optionalTrueEntry("isRefCounted", options.isRefCounted),
             optionalTrueEntry("isWritableWhenUnique", options.isWritableWhenUnique),
-            optionalTrueEntry("isReadonly", options.isReadonly),
+            optionalTrueEntry("isConst", options.isConst),
             options.size === undefined ? undefined : `size: ${String(options.size)}`,
             options.fallbackClass === undefined ? undefined : `fallbackClass: ${options.fallbackClass}`,
         ]),
@@ -138,7 +138,7 @@ const tStruct = (ownership: Ownership, options: StructOptions): string =>
             optionalLiteralEntry("copyFnName", options.copyFnName),
             optionalLiteralEntry("copyStrategy", options.copyStrategy),
             optionalLiteralEntry("freeFnName", options.freeFnName),
-            optionalTrueEntry("isReadonly", options.isReadonly),
+            optionalTrueEntry("isConst", options.isConst),
         ]),
     ]);
 

@@ -1108,15 +1108,12 @@ describe("generated bindings", () => {
             };
             const node = Gio.DBusNodeInfo.newForXml("<node/>");
             const { analysis } = Pango.Item.new();
-            analysis.language = Pango.Language.fromString("en");
-            const language = analysis.language?.toString();
-            analysis.language = null;
             const message: string = GLib.Error.newLiteral(Gio.ioErrorQuark(), 0, "failed").message;
             console.log(JSON.stringify({
                 defaults: [text.defaultValue, variant.defaultValue],
                 path: node.path,
                 font: analysis.font,
-                language: [language, analysis.language],
+                language: analysis.language,
                 message,
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
@@ -1130,7 +1127,7 @@ describe("generated bindings", () => {
             defaults: [null, null],
             path: null,
             font: null,
-            language: ["en", null],
+            language: null,
             message: "failed",
         });
     });
@@ -4216,7 +4213,7 @@ describe("generated bindings", () => {
         );
     });
 
-    it("keeps fields that point to an object or to a struct holding pointers read-only", async () => {
+    it("keeps fields that point to an object or to a record read-only", async () => {
         using directory = createProject();
         const libraries = ["PangoCairo-1.0"];
         const girPath = resolveGirPath(undefined, directory.path);
@@ -4237,6 +4234,7 @@ describe("generated bindings", () => {
                 message.address = address;
                 // @ts-expect-error a field that points to a struct holding pointers is read-only
                 node.next = node;
+                // @ts-expect-error a field that points to a record is read-only
                 glyphs.item = item;
             };
             const setter = (prototype: object, name: string) => Object.getOwnPropertyDescriptor(prototype, name)?.set;
@@ -4248,8 +4246,8 @@ describe("generated bindings", () => {
                     setter(LayoutLine.prototype, "layout"),
                     setter(OutputMessage.prototype, "address"),
                     setter(Node.prototype, "next"),
+                    setter(GlyphItem.prototype, "item"),
                 ].map((set) => set === undefined),
-                copied: typeof setter(GlyphItem.prototype, "item"),
                 assign: typeof assign,
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
@@ -4262,8 +4260,7 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({
             font: true,
             layout: true,
-            readOnly: [true, true, true, true],
-            copied: "function",
+            readOnly: [true, true, true, true, true],
             assign: "function",
         });
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
@@ -4584,6 +4581,222 @@ describe("generated bindings", () => {
                     button.getRgba().red = 1;
                     new ParseLocation().lines = 1;
                 };`,
+            ),
+        ).toEqual([]);
+    });
+
+    it("types records a read-only view embeds, and arrays of them, as read-only too", async () => {
+        using directory = createProject();
+        const field = (name: string, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+        writeFileSync(
+            join(directory.path, "Views-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Views" version="1.0" shared-library="libgobject-2.0.so.0,libglib-2.0.so.0"
+                 c:identifier-prefixes="Views" c:symbol-prefixes="views">
+                 <record name="Point" c:type="ViewsPoint">${field("x", "gint", "gint")}</record>
+                 <record name="Shape" c:type="ViewsShape">
+                   ${field("origin", "Point", "ViewsPoint")}
+                   <field name="corners" writable="1">
+                     <array zero-terminated="0" fixed-size="2" c:type="ViewsPoint"><type name="Point" c:type="ViewsPoint"/></array>
+                   </field>
+                   ${field("sides", "gint", "gint")}
+                 </record>
+                 <callback name="ShapeFunc" c:type="ViewsShapeFunc">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="shape" transfer-ownership="none"><type name="Shape" c:type="const ViewsShape*"/></parameter>
+                     <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1" closure="1">
+                       <type name="gpointer" c:type="gpointer"/>
+                     </parameter>
+                   </parameters>
+                 </callback>
+                 <function name="each" c:identifier="g_list_foreach">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="func" transfer-ownership="none" scope="call" closure="1">
+                       <type name="ShapeFunc" c:type="ViewsShapeFunc"/>
+                     </parameter>
+                     <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1">
+                       <type name="gpointer" c:type="gpointer"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Views-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import { type Point, Shape, type ShapeFunc } from "@gtkx/gi/views";
+                export const read: ShapeFunc = (shape) => {
+                    const origin: Point = shape.origin;
+                    // @ts-expect-error a record a read-only view embeds is read-only
+                    shape.origin.x = 1;
+                    // @ts-expect-error an element of an array a read-only view embeds is read-only
+                    shape.corners[0].x = 1;
+                    // @ts-expect-error a field of a read-only view is read-only
+                    shape.sides = 1;
+                    void origin;
+                };
+                export const write = (shape: Shape): void => {
+                    shape.origin.x = 1;
+                    shape.sides = 1;
+                    new Shape().origin.x = 1;
+                };`,
+            ),
+        ).toEqual([]);
+    });
+
+    it("types the records a library lists without a copy as read-only, such as the pad templates of a factory", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { ElementFactory, init } from "@gtkx/gi/gst";
+            init();
+            const factory = ElementFactory.find("fakesrc");
+            const [template] = factory?.getStaticPadTemplates() ?? [];
+            const write = () => {
+                if (template !== undefined) {
+                    // @ts-expect-error a record its library lists without a copy is read-only
+                    template.direction = 1;
+                }
+            };
+            let refused = false;
+            try {
+                write();
+            } catch {
+                refused = true;
+            }
+            console.log(JSON.stringify({ refused, direction: factory?.getStaticPadTemplates()[0]?.direction }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ refused: true, direction: 1 });
+    });
+
+    it("leaves no setter on a field that points to a record, nor on the fields of a mapping a call releases", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GstVideo-1.0", "Pango-1.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const consumer = `import { MapInfo, MapFlags, type Memory } from "@gtkx/gi/gst";
+            import { VideoFrame, VideoFrameFlags } from "@gtkx/gi/gstvideo";
+            import { AttrFontDesc, GlyphItem, type FontDescription, type Item } from "@gtkx/gi/pango";
+            export const write = (info: MapInfo, frame: VideoFrame, memory: Memory, glyphs: GlyphItem, item: Item,
+                attribute: AttrFontDesc, description: FontDescription): void => {
+                // @ts-expect-error the memory a mapping holds is read-only
+                info.memory = memory;
+                // @ts-expect-error the flags a mapping was made with are read-only
+                info.flags = MapFlags.READ;
+                // @ts-expect-error the flags a frame was mapped with are read-only
+                frame.flags = VideoFrameFlags.NONE;
+                // @ts-expect-error a field that points to a record is read-only
+                glyphs.item = item;
+                // @ts-expect-error a field that points to a record is read-only
+                attribute.desc = description;
+            };
+            const setter = (prototype: object, name: string) => Object.getOwnPropertyDescriptor(prototype, name)?.set;
+            console.log(JSON.stringify([
+                setter(MapInfo.prototype, "memory"),
+                setter(MapInfo.prototype, "flags"),
+                setter(VideoFrame.prototype, "buffer"),
+                setter(GlyphItem.prototype, "item"),
+                setter(AttrFontDesc.prototype, "desc"),
+            ].map((set) => set === undefined)));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([true, true, true, true, true]);
+    });
+
+    it("keeps the tag of a union, and the tag each of its members starts with, read-only", async () => {
+        using directory = createProject();
+        const field = (name: string, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+        writeFileSync(
+            join(directory.path, "Tagged-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Tagged" version="1.0" shared-library="libgobject-2.0.so.0,libglib-2.0.so.0"
+                 c:identifier-prefixes="Tagged" c:symbol-prefixes="tagged">
+                 <enumeration name="Kind" c:type="TaggedKind">
+                   <member name="plain" value="0" c:identifier="TAGGED_KIND_PLAIN"/>
+                   <member name="counted" value="1" c:identifier="TAGGED_KIND_COUNTED"/>
+                 </enumeration>
+                 <record name="Plain" c:type="TaggedPlain">${field("kind", "Kind", "TaggedKind")}${field("flags", "guint", "guint")}</record>
+                 <record name="Counted" c:type="TaggedCounted">${field("kind", "Kind", "TaggedKind")}${field("count", "guint", "guint")}</record>
+                 <union name="Value" c:type="TaggedValue">
+                   ${field("kind", "Kind", "TaggedKind")}${field("plain", "Plain", "TaggedPlain")}${field("counted", "Counted", "TaggedCounted")}
+                 </union>
+                 <function name="describe" c:identifier="g_free">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="value" transfer-ownership="none"><type name="Value" c:type="TaggedValue*"/></parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Tagged-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import { Kind, type Value } from "@gtkx/gi/tagged";
+                export const write = (value: Value): void => {
+                    value.counted.count = 1;
+                    value.plain.flags = 1;
+                    // @ts-expect-error the tag of a union is read-only
+                    value.kind = Kind.COUNTED;
+                    // @ts-expect-error the tag a member of a union starts with is read-only
+                    value.counted.kind = Kind.COUNTED;
+                };`,
+            ),
+        ).toEqual([]);
+    });
+
+    it("lets an implementation fill the records virtual methods take to fill or to update in place", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Gtk-4.0", "GstBase-1.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        expect(
+            diagnostics(
+                directory.path,
+                `import type { Rect } from "@gtkx/gi/graphene";
+                import type { Segment } from "@gtkx/gi/gst";
+                import { BaseSrc } from "@gtkx/gi/gstbase";
+                import type { AccessibleText } from "@gtkx/gi/gtk";
+                export const extents = (text: AccessibleText, rect: Rect): [boolean, Rect] =>
+                    text.vfuncGetExtents(0, 1, rect);
+                export class Source extends BaseSrc {
+                    protected override vfuncDoSeek(segment: Segment): boolean {
+                        segment.position = 0n;
+                        return true;
+                    }
+                }`,
             ),
         ).toEqual([]);
     });

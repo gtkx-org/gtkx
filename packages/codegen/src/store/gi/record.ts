@@ -1,4 +1,4 @@
-import { sanitizeTypeIdentifier } from "@gtkx/utils";
+import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
 import { type GirRecord, isBoxedRecord, isGErrorRecord } from "../../gir/record.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
@@ -14,7 +14,7 @@ import {
     renderRecordConstructor,
     renderRecordConstructorPropsInterface,
 } from "./record-constructor.js";
-import { recordFieldOwner, renderRecordFieldAccessor } from "./record-field-accessor.js";
+import { findEmbeddedRecordName, recordFieldOwner, renderRecordFieldAccessor } from "./record-field-accessor.js";
 import { computeRecordFieldSlots, recordInlineSize } from "./record-layout.js";
 import { appendWrapperClassRegistration } from "./registration.js";
 import { isConstructibleRecord } from "./value-marshalable.js";
@@ -94,7 +94,7 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
     };
 
     generateBindings(context, callables);
-    const members = renderRecordMembers(context, record, className, callables);
+    const { members, embedded } = renderRecordMembers(context, record, className, callables);
     const body = indentMembers(members);
     const heritage = recordHeritage(context, isErrorSubclass);
     const doc = getDoc(context.docLinks, record);
@@ -112,6 +112,14 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
         declareFoldedRecord(context, { record, className, doc, modifier, heritage, body, gtypeExpr });
     }
 
+    if (embedded.length > 0) {
+        context.addRuntimeInternalImport("embeddedRecords");
+        context.declare({
+            name: className,
+            code: `export interface ${className} {\n    readonly [embeddedRecords]?: ${embedded.join(" | ")};\n}`,
+        });
+    }
+
     if (isConstructible) {
         context.declare({
             name: `${className}ConstructorProps`,
@@ -125,7 +133,7 @@ const renderRecordMembers = (
     record: GirRecord,
     className: string,
     callables: Callables,
-): string[] => {
+): { members: string[]; embedded: string[] } => {
     const isErrorSubclass = isGErrorRecord(context.namespace.name, record);
 
     const { members, claimedNames } = renderPlainTypeMembers({
@@ -142,12 +150,19 @@ const renderRecordMembers = (
     }
 
     const { slots } = computeRecordFieldSlots(context, record.fields, record.isUnion);
+    const owner = recordFieldOwner(context, record);
+    const embedded: string[] = [];
 
     for (const slot of slots) {
-        const block = renderRecordFieldAccessor(context, slot, claimedNames, recordFieldOwner(context, record));
+        const block = renderRecordFieldAccessor(context, slot, claimedNames, owner);
+        const accessor = findEmbeddedRecordName(context, slot, claimedNames, owner);
 
         if (block !== undefined) {
             members.push(block);
+        }
+
+        if (accessor !== undefined) {
+            embedded.push(sourceStringLiteral(accessor));
         }
     }
 
@@ -155,7 +170,7 @@ const renderRecordMembers = (
         members.push('get name(): string {\n    return "GLib.Error";\n}');
     }
 
-    return members;
+    return { members, embedded };
 };
 
 export { generateRecord };

@@ -7,6 +7,7 @@ const VALUE_T: BoxedDescriptor = boxedT("GValue", {
     getTypeFnName: "g_value_get_type",
     size: VALUE_SIZE,
 });
+const CONST_VALUE_T: BoxedDescriptor = { ...VALUE_T, isConst: true };
 
 const ERROR_T: BoxedDescriptor = boxedT("GError", {
     ownership: "full",
@@ -25,4 +26,4 @@ const VARIANT_T: FundamentalDescriptor = fundamentalT(LIB, "g_variant_ref", "g_v
     typeName: "GVariant",
 });
 
-export { ERROR_T, LIB, VALUE_SIZE, VALUE_T, PARAM_T, VARIANT_T };
+export { CONST_VALUE_T, ERROR_T, LIB, VALUE_SIZE, VALUE_T, PARAM_T, VARIANT_T };

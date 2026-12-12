@@ -14,7 +14,6 @@ import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
 import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
 import { copyLayerMembers, createMixinLayer, installMixins, type Mixin, type MixinReceiver } from "./mixin.js";
-import { isReadonly, readonlyPrototypeFor } from "./readonly-view.js";
 import {
     TYPE_INVALID,
     TYPE_OBJECT,
@@ -486,7 +485,7 @@ function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: Any
 
     const resolver = wrapperClassResolvers.get(cls);
     const prototype = (resolver === undefined ? cls : resolver(handle)).prototype;
-    const instance = Object.create(isReadonly(handle) ? readonlyPrototypeFor(prototype) : prototype) as object;
+    const instance = Object.create(prototype) as object;
     setHandle(instance, handle);
     initialize(instance);
 

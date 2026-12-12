@@ -73,7 +73,7 @@ type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
     isCallerAllocated?: boolean;
     isInline?: boolean;
     isNewlyCreated?: boolean;
-    isReadonly?: boolean;
+    isConst?: boolean;
 };
 
 type ParamDescriptorOptions = Partial<ArgIndexOptions> & {
@@ -85,14 +85,14 @@ type RecordPlacement = {
     isCallerAllocated?: boolean;
     isInline?: boolean;
     isReceived?: boolean;
-    isReadonly?: boolean;
+    isConst?: boolean;
 };
 
 type RecordLayout = {
     isCallerAllocated: boolean;
     isInline: boolean;
     isReceived: boolean;
-    isReadonly: boolean;
+    isConst: boolean;
 };
 
 /** A value JavaScript receives, with the C type and the transfer its library declares it with. */
@@ -387,12 +387,12 @@ const renderParamDescriptor = (
     options: ParamDescriptorOptions = {},
 ): string => {
     const { isLent = false, ...argIndex } = options;
-    const isReadonly = isLent && isReadonlyArgument(context, { ...parameter, type: ref });
+    const isConst = isConstRecordPosition(context, { ...parameter, type: ref }, isLent);
     const behindRef: RenderDescriptorOptions = {
         ...argIndex,
         hasOutIndirection: true,
         isReceived: true,
-        isReadonly,
+        isConst,
     };
 
     if (isPointerValueParameter(context.library, parameter)) {
@@ -422,7 +422,7 @@ const renderParamDescriptor = (
                 ...argIndex,
                 isCallerAllocated: isCallerAllocatedOut(parameter) || isRecordInout(context, parameter),
                 isReceived: true,
-                isReadonly,
+                isConst,
             }),
         ),
         argIndex,
@@ -670,7 +670,9 @@ const renderSelfDescriptor = (context: ModuleContext, instance: GirParameter): s
     }
 
     if (type.kind === "record") {
-        return recordExpression(context, type, transferOwnership(instance.transferOwnership));
+        return recordExpression(context, type, transferOwnership(instance.transferOwnership), {
+            isConst: isConstRecordPosition(context, instance, false),
+        });
     }
 
     return tObject("borrowed");
@@ -680,7 +682,7 @@ const recordLayout = (placement: RecordPlacement): RecordLayout => ({
     isCallerAllocated: placement.isCallerAllocated ?? false,
     isInline: placement.isInline ?? false,
     isReceived: placement.isReceived === true,
-    isReadonly: placement.isReadonly === true,
+    isConst: placement.isConst === true,
 });
 
 const recordRefPair = (record: ResolvedRecord): { refFunc: string | undefined; unrefFunc: string | undefined } => ({
@@ -720,7 +722,7 @@ const structExpression = (
     context: ModuleContext,
     resolved: Extract<EntityType, { kind: "record" }>,
     ownership: Ownership,
-    options: { isCallerAllocated: boolean; isInline: boolean; isReadonly: boolean },
+    options: { isCallerAllocated: boolean; isInline: boolean; isConst: boolean },
 ): string => {
     const record = resolved.value;
     const wrapperClass = context.qualify(resolved.namespace.name, sanitizeTypeIdentifier(record.name));
@@ -738,7 +740,7 @@ const structExpression = (
         copyStrategy: EXTERNAL_RECORD_COPY_STRATEGIES.get(record.cType ?? ""),
         freeFnName: lib === undefined ? undefined : unrefFunc,
         isValueSafe: isCopyable,
-        isReadonly: options.isReadonly,
+        isConst: options.isConst,
     });
 };
 
@@ -787,10 +789,10 @@ const boxedRecordExpression = (options: {
     isCallerAllocated: boolean;
     isInline: boolean;
     isReceived: boolean;
-    isReadonly: boolean;
+    isConst: boolean;
     typeFnName: string;
 }): string => {
-    const { context, resolved, ownership, isCallerAllocated, isInline, isReadonly, typeFnName } = options;
+    const { context, resolved, ownership, isCallerAllocated, isInline, isConst, typeFnName } = options;
     const record = resolved.value;
     const glibName = record.glibTypeName ?? record.cType ?? record.name;
     const { size } = computeRecordFieldSlots(context, record.fields, record.isUnion);
@@ -806,7 +808,7 @@ const boxedRecordExpression = (options: {
         isValueSafe,
         isRefCounted: isRefCountedRecord(record),
         isWritableWhenUnique: isMiniObjectRecord(context.library, resolved),
-        isReadonly,
+        isConst,
         size: size > 0 ? size : undefined,
         fallbackClass: fallbackClassThunk(context, resolved.namespace.name, record.name, options.isReceived),
     });
@@ -887,46 +889,62 @@ const isReadInPlace = (
     return isLent || !isCopyableStruct(context, resolved);
 };
 
+const isReadInPlaceRecord = (
+    context: ModuleContext,
+    type: GirType | undefined,
+    isLent: boolean,
+): type is Extract<EntityType, { kind: "record" }> =>
+    type?.kind === "record" && !isFundamentalRecord(type) && isReadInPlace(context, type, isLent);
+
+/** Whether a C type points to `const` memory, spelled with `const` or as `gconstpointer`. */
+const isConstCType = (cType: string | undefined): boolean =>
+    cType?.startsWith("const ") === true || cType?.trim() === "gconstpointer";
+
+/**
+ * Whether JavaScript receives a value as a read-only view, or an array of them: a record GTKX reads in place, in
+ * memory its library keeps, so the view refuses every field write. A callback still writes storage its caller provides
+ * for it to fill, and a GStreamer mini object its library lends without `const`, which the callback holds the only
+ * reference to.
+ */
 const isReadonlyView = (context: ModuleContext, value: ReceivedValue, isLent: boolean): boolean => {
-    if (value.cType?.startsWith("const ") !== true || transferOwnership(value.transferOwnership) !== "borrowed") {
+    const type = underlyingType(context.library, value.type);
+
+    if (type?.kind === "carray" || type?.kind === "list") {
+        return (
+            value.transferOwnership !== "full" &&
+            isReadInPlaceRecord(context, underlyingType(context.library, type.element), false)
+        );
+    }
+
+    if (transferOwnership(value.transferOwnership) !== "borrowed" || !isReadInPlaceRecord(context, type, isLent)) {
         return false;
     }
 
-    const type = underlyingType(context.library, value.type);
-
-    return type?.kind === "record" && !isFundamentalRecord(type) && isReadInPlace(context, type, isLent);
+    return !isLent || !isMiniObjectRecord(context.library, type) || isConstCType(value.cType);
 };
 
-/**
- * Whether JavaScript receives a returned value, an output parameter or a field as a read-only view: a record its
- * library keeps behind a pointer to `const`, which GTKX reads in place.
- */
+/** Whether JavaScript receives a returned value, an output parameter or a field as a read-only view. */
 const isReadonlyResult = (context: ModuleContext, value: ReceivedValue): boolean =>
     isReadonlyView(context, value, false);
 
-/**
- * Whether a callback receives an argument as a read-only view: a record its library lends behind a pointer to
- * `const`, which GTKX reads in place.
- */
+/** Whether a callback receives an argument as a read-only view, rather than as storage to fill. */
 const isReadonlyArgument = (context: ModuleContext, parameter: GirParameter): boolean =>
     parameter.direction === "in" && isReadonlyView(context, parameter, true);
 
 /**
- * Whether a record field that points to the type would store the address alone, with no reference or copy that keeps
- * its target alive: a GObject or interface instance, or a plain struct whose layout holds pointers. GIR does not say
- * whether a record owns what such a field points to, so no write can keep that target alive and release it correctly.
+ * Whether a record descriptor says that the library declares the record `const` where it is used. A view read through
+ * the descriptor then refuses every call that takes the record without `const`, and a parameter that declares it
+ * accepts such a view. A reference-counted record is left out, since its library guards writes to a shared instance
+ * itself, save a GStreamer mini object a callback is lent, which GTKX lends writable only without `const`.
  */
-const storesBareAddress = (context: ModuleContext, ref: TypeId): boolean => {
-    const type = underlyingType(context.library, ref);
+const isConstRecordPosition = (context: ModuleContext, value: ReceivedValue, isLent: boolean): boolean => {
+    const type = underlyingType(context.library, value.type);
 
-    if (isClassOrInterface(type)) {
-        return fundamentalAncestor(context, type) === undefined;
+    if (!isConstCType(value.cType) || type?.kind !== "record" || isFundamentalRecord(type)) {
+        return false;
     }
 
-    return (
-        type === undefined ||
-        (type.kind === "record" && isPlainStruct(type) && !isValueMarshalable(context, type.namespace.name, type.value))
-    );
+    return !isRefCountedRecord(type.value) || (isLent && isMiniObjectRecord(context.library, type));
 };
 
 const fundamentalRecordPath = (
@@ -1024,7 +1042,7 @@ const expressionForResolved = (
                 isCallerAllocated: options.isCallerAllocated ?? false,
                 isInline: options.isInline ?? false,
                 isReceived: options.isReceived === true,
-                isReadonly: options.isReadonly === true,
+                isConst: options.isConst === true,
             });
         }
         case "enum": {
@@ -1128,6 +1146,7 @@ const aliasExpression = (
 
 export {
     isEmptyWhenNull,
+    isConstRecordPosition,
     isReadonlyArgument,
     isReadonlyResult,
     isUnownableStruct,
@@ -1146,6 +1165,5 @@ export {
     renderCallbackType,
     recordExpression,
     renderSelfDescriptor,
-    storesBareAddress,
     withStringLengths,
 };

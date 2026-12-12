@@ -53,13 +53,11 @@ test("boxed pointer array constructors expose their live reference count", () =>
 test("single-type unions alias their inline struct members", () => {
     const value = new GIMarshallingTests.StructuredUnionSingleType({});
     value.simpleStruct1 = new GIMarshallingTests.StructuredUnionSimpleStruct({
-        type: GIMarshallingTests.StructuredUnionType.SIMPLE_STRUCT,
         parent: new GIMarshallingTests.SimpleStruct({ long: 42n, int8: 7 }),
     });
     expect(value.simpleStruct2.parent.long).toBe(42n);
     expect(value.simpleStruct1.parent.int8).toBe(7);
     value.simpleStruct2 = new GIMarshallingTests.StructuredUnionSimpleStruct({
-        type: GIMarshallingTests.StructuredUnionType.SIMPLE_STRUCT,
         parent: new GIMarshallingTests.SimpleStruct({ long: -9n, int8: -3 }),
     });
     expect(value.simpleStruct1.parent.long).toBe(-9n);
@@ -100,10 +98,13 @@ test("override fixture records and objects preserve their native constructors an
 
 test("each structured union record preserves its tagged inline and pointer fields", () => {
     const type = GIMarshallingTests.StructuredUnionType;
-    const simple = new GIMarshallingTests.StructuredUnionSimpleStruct({});
-    simple.type = type.SIMPLE_STRUCT;
+    const simple: { type: GIMarshallingTests.StructuredUnionType; parent: GIMarshallingTests.SimpleStruct } =
+        new GIMarshallingTests.StructuredUnionSimpleStruct({});
+    expect(() => {
+        simple.type = type.SIMPLE_STRUCT;
+    }).toThrow();
     simple.parent = new GIMarshallingTests.SimpleStruct({ long: 6n, int8: 7 });
-    expect(simple.type).toBe(type.SIMPLE_STRUCT);
+    expect(simple.type).toBe(type.NONE);
     expect(simple.parent.long).toBe(6n);
     const nested = new GIMarshallingTests.StructuredUnionNestedStruct({});
     nested.type = type.NESTED_STRUCT;
@@ -124,13 +125,16 @@ test("each structured union record preserves its tagged inline and pointer field
     expect([boxed.parent.long, boxed.parent.string]).toEqual([42n, "hello"]);
     boxed.parent.inv();
     const boxedPointer = wrapHandle(
-        getHandle(GIMarshallingTests.StructuredUnion.new(type.NONE)),
+        getHandle(GIMarshallingTests.StructuredUnion.new(type.BOXED_STRUCT_PTR)),
         GIMarshallingTests.StructuredUnionBoxedStructPtr,
     );
     boxedPointer.type = type.BOXED_STRUCT_PTR;
-    boxedPointer.parent = new GIMarshallingTests.BoxedStruct({ long: 18n });
     expect(boxedPointer.type).toBe(type.BOXED_STRUCT_PTR);
-    expect(boxedPointer.parent.long).toBe(18n);
+    expect(boxedPointer.parent?.long).toBe(42n);
+    const pointerField: { parent: GIMarshallingTests.BoxedStruct | null } = boxedPointer;
+    expect(() => {
+        pointerField.parent = new GIMarshallingTests.BoxedStruct({ long: 18n });
+    }).toThrow();
     const union = new GIMarshallingTests.StructuredUnionUnionStruct({});
     union.type = type.SINGLE_UNION;
     union.union = new GIMarshallingTests.Union({ long: -5n });
@@ -139,9 +143,12 @@ test("each structured union record preserves its tagged inline and pointer field
     const single = new GIMarshallingTests.StructuredUnionSingleUnion({});
     single.parent = union;
     expect(single.parent.union.long).toBe(-5n);
-    const singleType = new GIMarshallingTests.StructuredUnionSingleType({});
-    singleType.type = type.SIMPLE_STRUCT;
-    expect(singleType.type).toBe(type.SIMPLE_STRUCT);
+    const singleType: { type: GIMarshallingTests.StructuredUnionType } =
+        new GIMarshallingTests.StructuredUnionSingleType({});
+    expect(() => {
+        singleType.type = type.SIMPLE_STRUCT;
+    }).toThrow();
+    expect(singleType.type).toBe(type.NONE);
     for (const tag of [type.BOXED_STRUCT, type.BOXED_STRUCT_PTR, type.SINGLE_UNION]) {
         expect(GIMarshallingTests.StructuredUnion.new(tag).type()).toBe(tag);
     }

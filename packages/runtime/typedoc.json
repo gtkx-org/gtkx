@@ -5,6 +5,7 @@
         "MixinReceiver",
         "NativeIdentityKeys",
         "PropertySpec",
+        "ReadonlyMember",
         "RegisteredConstructorArgs",
         "RegisteredMembers",
         "RegisteredParts",

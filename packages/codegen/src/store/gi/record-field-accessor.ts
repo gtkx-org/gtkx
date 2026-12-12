@@ -1,7 +1,9 @@
 import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirAnnotations } from "../../gir/annotations.js";
 import type { GirField } from "../../gir/field.js";
-import { namespaceDirectory } from "../../gir/namespace.js";
+import type { GirFunction } from "../../gir/function.js";
+import type { Library } from "../../gir/library.js";
+import { type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import type { PrimitiveCategory } from "../../gir/primitives.js";
 import { type GirRecord, isGErrorRecord, isRefCountedRecord } from "../../gir/record.js";
 import type { FieldSlot } from "../../gir/size.js";
@@ -9,7 +11,7 @@ import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { hasCallbackType } from "../../analysis/callback-shape.js";
-import { isReadonlyResult, renderDescriptor, storesBareAddress } from "../../analysis/descriptor-render.js";
+import { isConstRecordPosition, isReadonlyResult, renderDescriptor } from "../../analysis/descriptor-render.js";
 import { hasUnsupportedHashTableSlot } from "../../analysis/hash-table-admission.js";
 import { isHandleBehindPointers } from "../../analysis/scalar-pointer.js";
 import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
@@ -22,6 +24,7 @@ import {
     isScalarRef,
     isUnboundedArray,
     primitiveCategoryThroughAliases,
+    underlyingType,
 } from "../../analysis/type-shape.js";
 import { indent, renderBlock } from "../../writer/emit.js";
 import { getDoc } from "./doc-spec.js";
@@ -51,7 +54,10 @@ type AdmittedField = {
 type AccessibleField = AdmittedField & {
     isSettable: boolean;
     isNullable: boolean;
-    /** The field points to a record its library declares `const`, which the getter returns as a read-only view. */
+    /**
+     * The getter returns a read-only view: a record the field points to, which GTKX reads in place, in memory its
+     * library keeps. A record embedded by value is as writable as its owner.
+     */
     isReadonly: boolean;
 };
 
@@ -64,6 +70,10 @@ type FieldOwner = {
     writableFields: readonly string[];
     /** The pointer fields the owner's JavaScript base class declares never `null`, such as an `Error`'s `message`. */
     nonNullFields: readonly string[];
+    /** Whether a call releases the owner, or fills it only when it succeeds, as a mapping is unmapped. */
+    isCallState: boolean;
+    /** The field that tells which member of a union the owner is or belongs to. */
+    tagField: string | undefined;
 };
 
 type RecordFieldEntry = {
@@ -134,6 +144,7 @@ type AccessorOptions = {
     fieldType: TypeId;
     isNullable: boolean;
     isReadonly: boolean;
+    isConst: boolean;
 };
 
 type InlineArrayResolution = {
@@ -284,7 +295,23 @@ const isNullTerminatedArrayField = (context: ModuleContext, ref: TypeId): boolea
 const isAccessibleFieldType = (context: ModuleContext, ref: TypeId): boolean =>
     isAccessorEligibleType(context, ref) || isNullTerminatedArrayField(context, ref);
 
-const isStorableFieldType = (context: ModuleContext, ref: TypeId): boolean => {
+/**
+ * Whether a value holds an address: a pointer to a record, or to an object, interface or fundamental instance. GIR
+ * does not say whether a record owns what such a field points to, nor whether its library releases or replaces it, so
+ * no write through or into the field can keep ownership balanced, and GJS refuses such writes too.
+ */
+const holdsAddress = (context: ModuleContext, ref: TypeId, isPointer: boolean): boolean => {
+    const type = underlyingType(context.library, ref);
+
+    return (
+        type === undefined ||
+        type.kind === "class" ||
+        type.kind === "interface" ||
+        (type.kind === "record" && isPointer)
+    );
+};
+
+const isStorableType = (context: ModuleContext, ref: TypeId, isPointer: boolean): boolean => {
     const kind = context.library.typeFor(ref)?.kind;
 
     return (
@@ -292,16 +319,19 @@ const isStorableFieldType = (context: ModuleContext, ref: TypeId): boolean => {
         kind !== "list" &&
         kind !== "hashtable" &&
         primitiveCategoryThroughAliases(context.library, ref) !== "string" &&
-        !storesBareAddress(context, ref)
+        !holdsAddress(context, ref, isPointer)
     );
 };
+
+const isStorableField = (context: ModuleContext, field: GirField & { type: TypeId }): boolean =>
+    isStorableType(context, field.type, field.cType?.endsWith("*") === true);
 
 const hasStorableLeaves = (context: ModuleContext, fields: GirField[]): boolean => {
     let isStorable = true;
 
     visitInlineStructFields(context, fields, 0, {
         leaf: ({ type }) => {
-            isStorable &&= isStorableFieldType(context, type);
+            isStorable &&= isStorableType(context, type, true);
         },
         nested: (_jsName, nested) => {
             isStorable &&= hasStorableLeaves(context, nested);
@@ -320,19 +350,110 @@ const hasStorableElements = (context: ModuleContext, target: StructArrayTarget):
     return elementFields === undefined || hasStorableLeaves(context, elementFields);
 };
 
+const callStateRecordsByLibrary: WeakMap<Library, ReadonlySet<GirRecord>> = new WeakMap();
+
+const getCallables = (namespace: GirNamespace): GirFunction[] => [
+    ...namespace.functions,
+    ...[...namespace.classes, ...namespace.interfaces, ...namespace.records].flatMap((owner) => [
+        ...owner.methods,
+        ...owner.functions,
+    ]),
+];
+
+const collectCallStateRecords = (library: Library): ReadonlySet<GirRecord> => {
+    const records: Set<GirRecord> = new Set();
+
+    for (const namespace of library.namespaces.values()) {
+        for (const callable of getCallables(namespace)) {
+            for (const parameter of [callable.instance, ...callable.parameters]) {
+                const type = parameter === undefined ? undefined : underlyingType(library, parameter.type);
+
+                if (
+                    type?.kind === "record" &&
+                    (parameter?.isReleased === true || parameter?.isReleasedOnFailure === true)
+                ) {
+                    records.add(type.value);
+                }
+            }
+        }
+    }
+
+    return records;
+};
+
+/** The records a call releases, or fills only when it succeeds, as `Gst.Buffer.unmap` releases a `Gst.MapInfo`. */
+const callStateRecordsFor = (library: Library): ReadonlySet<GirRecord> =>
+    callStateRecordsByLibrary.getOrInsertComputed(library, collectCallStateRecords);
+
+const unionTagsByNamespace: WeakMap<GirNamespace, ReadonlyMap<GirRecord, string>> = new WeakMap();
+
+/** The enum field a union starts with, when every member of the union starts with a field of the same enum. */
+const findUnionTag = (context: ModuleContext, union: GirRecord): GirField | undefined => {
+    const [tag, ...members] = union.fields;
+    const tagType = tag?.type === undefined ? undefined : context.library.typeFor(tag.type);
+
+    if (!union.isUnion || tagType?.kind !== "enum" || members.length === 0) {
+        return undefined;
+    }
+
+    const isTagged = members.every((member) => {
+        const [first] = embeddedRecordType(context, member)?.value.fields ?? [];
+        const firstType = first?.type === undefined ? undefined : context.library.typeFor(first.type);
+
+        return firstType?.kind === "enum" && firstType.value === tagType.value;
+    });
+
+    return isTagged ? tag : undefined;
+};
+
+const collectUnionTags = (context: ModuleContext): ReadonlyMap<GirRecord, string> => {
+    const tags: Map<GirRecord, string> = new Map();
+
+    for (const union of context.namespace.records) {
+        const tag = findUnionTag(context, union);
+
+        if (tag === undefined) {
+            continue;
+        }
+
+        tags.set(union, tag.name);
+
+        for (const member of union.fields.slice(1)) {
+            const record = embeddedRecordType(context, member)?.value;
+            const first = record?.fields[0];
+
+            if (record !== undefined && first !== undefined) {
+                tags.set(record, first.name);
+            }
+        }
+    }
+
+    return tags;
+};
+
+/** The field that tells which member of a union a record is, or belongs to as one of the union's members. */
+const unionTagFieldFor = (context: ModuleContext, record: GirRecord): string | undefined =>
+    unionTagsByNamespace.getOrInsertComputed(context.namespace, () => collectUnionTags(context)).get(record);
+
 const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner => ({
     fields: record.fields,
     isRefCounted: isRefCountedRecord(record),
     writableFields: writableSharedFields(namespaceDirectory(context.namespace), record.name),
     nonNullFields: isGErrorRecord(context.namespace.name, record) ? ["message"] : [],
+    isCallState: callStateRecordsFor(context.library).has(record),
+    tagField: unionTagFieldFor(context, record),
 });
 
 /**
- * Whether a field holds bookkeeping that the library relies on and a write could break: every field of a
- * reference-counted instance, which all its holders share and whose count GIR does not locate among its fields, save
- * those its library documents as the caller's to set, and the count of an array the owner points to.
+ * Whether a field holds bookkeeping that the library relies on and a write could break: every field of a record a
+ * call releases or fills only when it succeeds, such as a mapping, which that call reads back; the tag of a union and
+ * of each of its members, which the union's free function trusts; every field of a reference-counted instance, which
+ * all its holders share and whose count GIR does not locate among its fields, save those its library documents as the
+ * caller's to set; and the count of an array the owner points to.
  */
 const isBookkeepingField = (context: ModuleContext, owner: FieldOwner, field: GirField): boolean =>
+    owner.isCallState ||
+    field.name === owner.tagField ||
     (owner.isRefCounted && !owner.writableFields.includes(field.name)) ||
     sizesPointerArray(context, field, owner.fields);
 
@@ -356,9 +477,10 @@ const admitAccessibleField = (
         field.writable &&
         !isEmbeddedPointerRecordField(context, field) &&
         !isBookkeepingField(context, owner, field) &&
-        (hasArray ? hasStorableElements(context, target) : isStorableFieldType(context, field.type));
+        (hasArray ? hasStorableElements(context, target) : isStorableField(context, field));
     const isNullable = !hasArray && isNullableField(context, owner, field);
-    const isReadonly = isReadonlyResult(context, { ...field, transferOwnership: "none" });
+    const isReadonly =
+        !isInlineField(context, field) && isReadonlyResult(context, { ...field, transferOwnership: "none" });
 
     return hasAccessor ? { ...admitted, isSettable, isNullable, isReadonly } : undefined;
 };
@@ -407,11 +529,12 @@ const renderRecordFieldAccessor = (
         return `${doc}${arrayAccessor}`;
     }
 
+    const isConst = isConstRecordPosition(context, { ...field, transferOwnership: "none" }, false);
     const descriptor = context.hoistDescriptor(
         renderDescriptor(context, field.type, "none", {
             isInline: isInlineField(context, field),
             isReceived: true,
-            isReadonly,
+            isConst,
         }),
     );
 
@@ -428,6 +551,7 @@ const renderRecordFieldAccessor = (
         fieldType: field.type,
         isNullable,
         isReadonly,
+        isConst,
     };
 
     const blocks: string[] = [getterBlock(accessorOptions)];
@@ -437,6 +561,30 @@ const renderRecordFieldAccessor = (
     }
 
     return `${doc}${blocks.join("\n\n")}`;
+};
+
+/**
+ * The name of a field's accessor when it reads a record the owner embeds by value, or an array of them, as views of
+ * the owner's memory, which are read-only whenever the owner is.
+ */
+const findEmbeddedRecordName = (
+    context: ModuleContext,
+    slot: RecordFieldSlot,
+    claimedNames: Set<string>,
+    owner: FieldOwner,
+): string | undefined => {
+    const admitted = admitAccessibleField(context, slot, claimedNames, owner);
+
+    if (admitted === undefined) {
+        return undefined;
+    }
+
+    const { field, jsName } = admitted;
+    const inlineArray = resolveInlineArray(context, { field, jsName, slot: slot.slot, siblingFields: owner.fields });
+    const isEmbedded = inlineArray === undefined ? isInlineField(context, field) : field.readable;
+    const element = inlineArray === undefined ? field.type : inlineArray.element;
+
+    return isEmbedded && underlyingType(context.library, element)?.kind === "record" ? jsName : undefined;
 };
 
 const isAccessorEligibleType = (context: ModuleContext, ref: TypeId): boolean => {
@@ -1030,7 +1178,7 @@ const renderStructArrayAccessor = (
 };
 
 const getterBlock = (options: AccessorOptions): string => {
-    const { context, jsName, readType, descriptor, slot, fieldType, isNullable, isReadonly } = options;
+    const { context, jsName, readType, descriptor, slot, fieldType, isNullable, isReadonly, isConst } = options;
     const read = fieldReader(context);
     context.addRuntimeInternalImport("getHandle");
 
@@ -1041,6 +1189,7 @@ const getterBlock = (options: AccessorOptions): string => {
             ref: fieldType,
             isNullable,
             isReadonly,
+            isConst,
             valueExpression,
         });
 
@@ -1069,13 +1218,14 @@ const setterBlock = (options: AccessorOptions): string => {
 
 export {
     type FieldOwner,
+    findEmbeddedRecordName,
     isBookkeepingField,
     isEmbeddedPointerRecordField,
     isEmittableField,
     isInlineField,
     isNullableField,
     isPublicField,
-    isStorableFieldType,
+    isStorableField,
     isVisibleField,
     emitFieldWrite,
     recordFieldOwner,

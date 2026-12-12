@@ -616,7 +616,9 @@ impl ArrayCodec {
             .map(|&v| {
                 let ptr = self
                     .item_codec
-                    .checked_handle_ptr(v, "array element", |_| Ok(()))?;
+                    .checked_handle_ptr(v, "array element", |handle| {
+                        self.item_codec.check_argument(handle)
+                    })?;
                 Ok(crate::handle::Handle::from_glib_borrow(ptr))
             })
             .collect()

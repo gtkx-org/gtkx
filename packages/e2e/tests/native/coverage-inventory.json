@@ -234,12 +234,12 @@
     ],
     "namespaces": {
         "GIMarshallingTests": {
-            "generated": 865,
-            "executed": 858,
+            "generated": 861,
+            "executed": 855,
             "unavailable": [
                 {
                     "reason": "Abstract record with no upstream constructor, factory or function returning an instance.",
-                    "members": ["NotSimpleStruct.get:pointer", "NotSimpleStruct.set:pointer"]
+                    "members": ["NotSimpleStruct.get:pointer"]
                 },
                 {
                     "reason": "Abstract union with no upstream constructor, factory or function returning an instance.",
@@ -255,8 +255,8 @@
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 603,
-            "executed": 602,
+            "generated": 602,
+            "executed": 601,
             "unavailable": [
                 {
                     "reason": "Native reference-count bookkeeping; arbitrary mutation invalidates object lifetime.",

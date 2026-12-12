@@ -14,7 +14,7 @@ use crate::ffi::lifecycle::{
     FunctionResolver, RecordConverter, RecordConverterOptions, TypeResolver,
 };
 use crate::ffi::match_info::MatchInfoPlan;
-use crate::handle::OpaqueName;
+use crate::handle::{Access, OpaqueName};
 
 const MAX_DESCRIPTOR_DEPTH: u32 = 32;
 
@@ -81,6 +81,38 @@ fn byte_capacity(length: Option<i64>) -> Result<Option<usize>> {
             format!("A string length must not be negative, got {length}"),
         )
     })
+}
+
+/// The access a view read through a record descriptor gets, and that the descriptor's parameter
+/// accepts: `const` where the library declares the record so.
+fn view_access(is_const: Option<bool>) -> Access {
+    if is_const.unwrap_or(false) {
+        Access::Const
+    } else {
+        Access::Readonly
+    }
+}
+
+/// How a callback is lent a boxed record: a `GError` and a reference-counted record are copied,
+/// save a mini object, which is borrowed while the callback holds its only reference, and any
+/// other record is borrowed.
+fn boxed_lending(
+    type_name: &str,
+    is_ref_counted: Option<bool>,
+    is_writable_when_unique: Option<bool>,
+    is_const: Option<bool>,
+) -> Lending {
+    if type_name == "GError" {
+        Lending::Copy
+    } else if !is_ref_counted.unwrap_or(false) {
+        Lending::Borrow
+    } else if !is_writable_when_unique.unwrap_or(false) {
+        Lending::Copy
+    } else if is_const.unwrap_or(false) {
+        Lending::BorrowUniqueReadonly
+    } else {
+        Lending::BorrowUnique
+    }
 }
 
 fn record_abi_fields(
@@ -218,6 +250,9 @@ pub enum Descriptor {
         /// `GstMiniObject` is, so a callback borrows one it is lent instead of taking a reference,
         /// even when it is reference counted.
         is_writable_when_unique: Option<bool>,
+        /// The library declares the record `const` where the descriptor is used: a view of it is
+        /// read-only, and a parameter that takes the record without `const` refuses such a view.
+        is_const: Option<bool>,
         /// Native field layout for a record passed by value as a function input.
         #[napi(ts_type = "Array<Descriptor>")]
         abi_fields: Option<Descriptors>,
@@ -235,6 +270,9 @@ pub enum Descriptor {
         free_resolver: Option<FunctionResolver>,
         copy_converter: Option<RecordConverterOptions>,
         is_value_safe: bool,
+        /// The library declares the record `const` where the descriptor is used: a view of it is
+        /// read-only, and a parameter that takes the record without `const` refuses such a view.
+        is_const: Option<bool>,
         /// Native field layout for a record passed by value as a function input.
         #[napi(ts_type = "Array<Descriptor>")]
         abi_fields: Option<Descriptors>,
@@ -418,32 +456,44 @@ impl Descriptor {
                 is_value_safe,
                 is_ref_counted,
                 is_writable_when_unique,
+                is_const,
                 abi_fields,
-            } => Codec::Boxed(BoxedCodec {
-                ownership,
-                lending: if type_name == "GError" {
-                    Lending::Copy
-                } else if !is_ref_counted.unwrap_or(false) {
-                    Lending::Borrow
-                } else if is_writable_when_unique.unwrap_or(false) {
-                    Lending::BorrowUnique
-                } else {
-                    Lending::Copy
-                },
-                type_name,
-                type_resolver,
-                type_source: if has_type_getter {
-                    BoxedTypeSource::TypeGetter
-                } else {
-                    BoxedTypeSource::RegisteredName
-                },
-                free_resolver,
-                caller_allocated: is_caller_allocated,
-                size: size.map(|n| n as usize),
-                inline: is_inline,
-                value_safe: is_value_safe,
-                abi_fields: record_abi_fields(abi_fields, size, ownership, is_caller_allocated)?,
-            }),
+            } => {
+                let lending = boxed_lending(
+                    &type_name,
+                    is_ref_counted,
+                    is_writable_when_unique,
+                    is_const,
+                );
+
+                Codec::Boxed(BoxedCodec {
+                    ownership,
+                    lending,
+                    view_access: if lending == Lending::Borrow {
+                        view_access(is_const)
+                    } else {
+                        Access::Readonly
+                    },
+                    type_name,
+                    type_resolver,
+                    type_source: if has_type_getter {
+                        BoxedTypeSource::TypeGetter
+                    } else {
+                        BoxedTypeSource::RegisteredName
+                    },
+                    free_resolver,
+                    caller_allocated: is_caller_allocated,
+                    size: size.map(|n| n as usize),
+                    inline: is_inline,
+                    value_safe: is_value_safe,
+                    abi_fields: record_abi_fields(
+                        abi_fields,
+                        size,
+                        ownership,
+                        is_caller_allocated,
+                    )?,
+                })
+            }
             Self::Struct {
                 ownership,
                 size,
@@ -453,6 +503,7 @@ impl Descriptor {
                 free_resolver,
                 copy_converter,
                 is_value_safe,
+                is_const,
                 abi_fields,
             } => Codec::Struct(StructCodec {
                 ownership,
@@ -463,6 +514,7 @@ impl Descriptor {
                 free_resolver,
                 copy_converter: copy_converter.map(RecordConverter::new).transpose()?,
                 value_safe: is_value_safe,
+                view_access: view_access(is_const),
                 abi_fields: record_abi_fields(abi_fields, size, ownership, is_caller_allocated)?,
             }),
             Self::Fundamental {

@@ -1,5 +1,5 @@
 import type { BoundCall, ExternalObject, Handle, Ref } from "./native.js";
-import { bind as nativeBind, createFunction, releaseHandle } from "./native.js";
+import { bind as nativeBind, checkReleasable, createFunction, releaseHandle } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
 import { type Arg, isCallerAllocatedArg, isOutputArg, isRefArg, isUnpackedArg, requiresInputArg } from "./arg.js";
@@ -391,6 +391,14 @@ const releasingCallable = (
     }
 
     return (...inputs) => {
+        for (const index of released) {
+            const handle = inputs[index];
+
+            if (handle != null) {
+                checkReleasable(handle as ExternalObject<Handle>);
+            }
+        }
+
         const result = callable(...inputs);
 
         for (const index of released) {
