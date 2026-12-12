@@ -1,11 +1,15 @@
 import type { GirParameter } from "./parameter.js";
 
+/** A direction that replaces the one GIR declares, with whether the caller provides the storage the callee fills. */
+type DirectionOverride = GirParameter["direction"] | "out caller-allocates" | "in caller-allocates";
+
 /**
  * Directions that replace the ones GIR declares, keyed by `<C identifier>:<parameter>` or, for a virtual method,
  * `<class struct C type>.<virtual method>:<parameter>`. `out caller-allocates` marks a record the callee fills in
- * storage the caller provides, as the GIR annotation of the same name does.
+ * storage the caller provides, as the GIR annotation of the same name does, and `in caller-allocates` marks an array
+ * the caller passes in whose records are that storage, which the callee fills in place.
  */
-const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"] | "out caller-allocates"> = new Map([
+const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     /* The caller initializes this GValue to select the requested type, but Gdk metadata describes it as a
      * fresh output.
      */
@@ -128,6 +132,11 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"] | "ou
     ["GstBaseSrcClass.prepare_seek_segment:segment", "inout"],
     ["GtkTreeModelIface.iter_next:iter", "inout"],
     ["GtkTreeModelIface.iter_previous:iter", "inout"],
+    /* GIR leaves these arrays without a direction. The implementation sets the received or sent byte count, and the
+     * flags of a received message, in each record.
+     */
+    ["GDatagramBasedInterface.receive_messages:messages", "in caller-allocates"],
+    ["GDatagramBasedInterface.send_messages:messages", "in caller-allocates"],
 ]);
 
-export { PARAMETER_DIRECTION_OVERRIDES };
+export { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES };

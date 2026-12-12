@@ -11,6 +11,7 @@ import {
     deriveElementTransfer,
     type GirParameter,
     type GirReturnValue,
+    isCallerAllocatedIn,
     isCallerAllocatedOut,
     isInoutParameter,
     isOutParameter,
@@ -67,10 +68,11 @@ type ArgIndexOptions = {
     isReceived: boolean;
 };
 
-type CArrayExpressionOptions = ArgIndexOptions & { isCallerAllocated: boolean };
+type CArrayExpressionOptions = ArgIndexOptions & { isCallerAllocated: boolean; hasCallerAllocatedElements: boolean };
 
 type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
     isCallerAllocated?: boolean;
+    hasCallerAllocatedElements?: boolean;
     isInline?: boolean;
     isNewlyCreated?: boolean;
     isConst?: boolean;
@@ -235,6 +237,7 @@ const renderDescriptor = (
             return arrayExpression(context, type, transfer, {
                 ...indexOptions,
                 isCallerAllocated: options.isCallerAllocated === true,
+                hasCallerAllocatedElements: options.hasCallerAllocatedElements === true,
             });
         }
         case "list": {
@@ -421,6 +424,7 @@ const renderParamDescriptor = (
             renderDescriptor(context, ref, parameter.transferOwnership, {
                 ...argIndex,
                 isCallerAllocated: isCallerAllocatedOut(parameter) || isRecordInout(context, parameter),
+                hasCallerAllocatedElements: isCallerAllocatedIn(parameter),
                 isReceived: true,
                 isConst,
             }),
@@ -929,7 +933,7 @@ const isReadonlyResult = (context: ModuleContext, value: ReceivedValue): boolean
 
 /** Whether a callback receives an argument as a read-only view, rather than as storage to fill. */
 const isReadonlyArgument = (context: ModuleContext, parameter: GirParameter): boolean =>
-    parameter.direction === "in" && isReadonlyView(context, parameter, true);
+    parameter.direction === "in" && !parameter.callerAllocates && isReadonlyView(context, parameter, true);
 
 /**
  * Whether a record descriptor says that the library declares the record `const` where it is used. A view read through
@@ -1064,12 +1068,13 @@ const elementExpression = (
     context: ModuleContext,
     ref: CArrayType,
     transfer: ParameterTransfer,
-    options: ArgIndexOptions,
+    options: CArrayExpressionOptions,
 ): string =>
     renderDescriptor(context, ref.element, deriveElementTransfer(transfer), {
         ...options,
         hasOutIndirection: false,
-        isCallerAllocated: false,
+        isCallerAllocated: options.hasCallerAllocatedElements,
+        hasCallerAllocatedElements: false,
     });
 
 const isZeroTerminatedBeyondLength = (ref: CArrayType): boolean =>
