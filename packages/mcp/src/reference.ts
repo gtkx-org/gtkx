@@ -1,4 +1,6 @@
 import {
+    API_MEMBER_KINDS,
+    API_SYMBOL_KINDS,
     type ApiReference,
     type ApiSymbol,
     loadApiReference,
@@ -83,29 +85,14 @@ const PROJECT_SOURCE_LABELS: Record<ProjectSource, string> = {
     app: "taken from a connected app; pass `projectRoot` to document another project",
 };
 
-const SYMBOL_KIND = z.enum([
-    "element",
-    "class",
-    "interface",
-    "record",
-    "enum",
-    "callback",
-    "alias",
-    "function",
-    "constant",
-    "constructor",
-    "staticMethod",
-    "property",
-    "signal",
-    "method",
-    "field",
-]);
+const SYMBOL_KIND = z.enum([...API_SYMBOL_KINDS, ...API_MEMBER_KINDS]);
 
 const SYMBOL_DESCRIPTION =
     "Qualified symbol name (`Adw.Toast`, `Gtk.Orientation`, `GLib.idleAdd`), JSX element name (`AdwToast`), " +
-    "bare symbol name when unambiguous (`Toast`), or a class, interface or record member named after its owner " +
-    "(`Gio.File.replaceContentsAsync`, `Gtk.Window.close-request`, `Gdk.RGBA.red`) or after the JSX element of " +
-    "its class (`AdwToast.title`), which returns only that member's section. A member a class inherits resolves to the ancestor or interface that documents it.";
+    "bare symbol name when unambiguous (`Toast`), or a class, interface, record or enum member named after its " +
+    "owner (`Gio.File.replaceContentsAsync`, `Gtk.Window.close-request`, `Gdk.RGBA.red`, " +
+    "`Gtk.Orientation.HORIZONTAL`) or after the JSX element of its class (`AdwToast.title`), which returns only " +
+    "that member's section. A member a class inherits resolves to the ancestor or interface that documents it.";
 
 const PROJECT_ROOT_DESCRIPTION =
     "Directory of the GTKX project whose bindings to document, absolute or relative to the working directory. " +
@@ -413,9 +400,10 @@ const searchApiTool = (provider: ReferenceProvider): Tool =>
         kind: "readOnly",
         description:
             "Search the project's generated bindings API by name: classes, interfaces, records, enums, functions " +
-            "and other symbols, and the constructors, static methods, properties, signals, methods and record " +
-            "fields of classes, interfaces and records. Returns the best matches first, with namespace, kind and " +
-            "a one-line summary; a member's name is `Owner.member`. Read one with `gtkx_get_api_docs`.",
+            "and other symbols, the constructors, static methods, properties, signals, methods, fields and " +
+            "virtual methods of classes, interfaces and records, and the values of enums. Returns the best matches " +
+            "first, with namespace, kind and a one-line summary; a member's name is `Owner.member`. Read one with " +
+            "`gtkx_get_api_docs`.",
         inputSchema: searchApiShape,
         handler: (args) => scopedResult(provider, args.projectRoot, (reference) => searchApiResult(reference, args)),
     });

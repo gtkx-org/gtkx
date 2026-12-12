@@ -8,13 +8,16 @@ import { namespaceOverrides } from "../store/gi/overrides.js";
 import { overrideModulePath } from "../store/gi-store.js";
 import { type SignatureEntry, signatureMembers } from "./render.js";
 
-/** A member an override module adds to a generated class, interface, record or enum, or whose declaration it replaces. */
-type OverrideMember = SignatureEntry & { kind: ApiMemberKind };
+/**
+ * A member placed on the page of a class, interface, record or enum by its kind: one an override module adds or
+ * redeclares, or one the bindings declare beyond the GIR entry.
+ */
+type PageMember = SignatureEntry & { kind: ApiMemberKind };
 
 /** The members the overrides declare, keyed by the qualified name of the symbol they belong to, such as `GLib.Variant`. */
-type OverrideMembers = ReadonlyMap<string, OverrideMember[]>;
+type OverrideMembers = ReadonlyMap<string, PageMember[]>;
 
-type DeclaredMember = { owner: string; member: OverrideMember };
+type DeclaredMember = { owner: string; member: PageMember };
 
 const PRINTER = ts.createPrinter({ removeComments: true });
 const STATIC_KINDS: ReadonlySet<ApiMemberKind> = new Set(["constructor", "staticMethod"]);
@@ -185,8 +188,8 @@ const namespaceMembers = (directory: string): DeclaredMember[] =>
         return [...augmentedMembers(source, directory), ...exportedStatics(source, published)];
     });
 
-const mergeOverloads = (members: OverrideMember[]): OverrideMember[] => {
-    const merged: Map<string, OverrideMember> = new Map();
+const mergeOverloads = (members: PageMember[]): PageMember[] => {
+    const merged: Map<string, PageMember> = new Map();
 
     for (const member of members) {
         const key = `${String(isStaticKind(member.kind))}:${member.name}`;
@@ -214,7 +217,7 @@ const mergeOverloads = (members: OverrideMember[]): OverrideMember[] => {
  * keeps the signature and documentation its declaration gives, overloads together.
  */
 const overrideMembers = (namespaces: GirNamespace[]): OverrideMembers => {
-    const byOwner: Map<string, OverrideMember[]> = new Map();
+    const byOwner: Map<string, PageMember[]> = new Map();
 
     for (const namespace of namespaces) {
         for (const { owner, member } of namespaceMembers(namespaceDirectory(namespace))) {
@@ -227,10 +230,10 @@ const overrideMembers = (namespaces: GirNamespace[]): OverrideMembers => {
 };
 
 /** The override members of one generated symbol, empty when the overrides declare none. */
-const overrideMembersFor = (members: OverrideMembers, namespaceName: string, ownerName: string): OverrideMember[] =>
+const overrideMembersFor = (members: OverrideMembers, namespaceName: string, ownerName: string): PageMember[] =>
     members.get(`${namespaceName}.${ownerName}`) ?? [];
 
-const sectionKindFor = (sections: MemberSection[], member: OverrideMember): ApiMemberKind =>
+const sectionKindFor = (sections: MemberSection[], member: PageMember): ApiMemberKind =>
     sections.find(
         (section) =>
             isStaticKind(section.kind) === isStaticKind(member.kind) &&
@@ -238,14 +241,14 @@ const sectionKindFor = (sections: MemberSection[], member: OverrideMember): ApiM
     )?.kind ?? member.kind;
 
 /**
- * Places override members in the sections of a page: a member replaces the generated member of the same name on its
- * side of the class, static or instance, and joins the section of its own kind otherwise. A member whose section the
- * page lacks is left out.
+ * Places members in the sections of a page: a member replaces the member of the same name on its side of the class,
+ * static or instance, and joins the section of its own kind otherwise. A member whose section the page lacks is left
+ * out.
  */
-const withOverrideMembers = (sections: MemberSection[], overrides: OverrideMember[]): MemberSection[] =>
+const withMembers = (sections: MemberSection[], members: PageMember[]): MemberSection[] =>
     sections.map((section) => {
         const replacements = signatureMembers(
-            overrides.filter((member) => sectionKindFor(sections, member) === section.kind),
+            members.filter((member) => sectionKindFor(sections, member) === section.kind),
         );
         const replaced = new Set(replacements.map((member) => member.name));
 
@@ -258,4 +261,4 @@ const withOverrideMembers = (sections: MemberSection[], overrides: OverrideMembe
         };
     });
 
-export { overrideMembers, overrideMembersFor, withOverrideMembers, type OverrideMembers };
+export { overrideMembers, overrideMembersFor, withMembers, type PageMember, type OverrideMembers };

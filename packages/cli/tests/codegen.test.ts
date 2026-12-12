@@ -420,6 +420,17 @@ describe("gtkx codegen", () => {
         );
     });
 
+    it("documents the members the bindings declare on the element reference pages", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
+        await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
+        const object = readFileSync(join(project.root, "reference/gobject/object.md"), "utf8");
+        expect(object).toContain("handler: TypedSignalHandler<TThis, K>, isAfter?: boolean): SignalHandlerId\n");
+        expect(object).toContain("sigName: K, ...args: SignalEmitArguments<TThis, K>):");
+        expect(readFileSync(join(project.root, "reference/gio/application.md"), "utf8")).toContain(
+            "constructor(props?: ApplicationConstructorProps)\n",
+        );
+    });
+
     it("generates bindings that load in a project without a direct @gtkx/cairo dependency", async () => {
         using project = createProject({ codegen: true, libraries: ["Gdk-4.0"] });
         const run = (args: string[]) => promisify(execFile)(process.execPath, args, { cwd: project.root });

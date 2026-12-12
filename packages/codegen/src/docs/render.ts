@@ -26,7 +26,6 @@ import {
     renderStaticSignature,
 } from "../store/gi/callables.js";
 import { annotationSpec, selfHandlerSpec, signalHandlerSpec } from "../store/gi/doc-spec.js";
-import { docLinksFor } from "../store/gi/doc-links.js";
 import { methodExportName } from "../store/gi/method.js";
 import { ModuleContext } from "../writer/context.js";
 import { stripDocMedia } from "../writer/doc-tags.js";
@@ -88,19 +87,15 @@ const DOCS_DEFAULT_VALUES: Record<string, string> = { TRUE: "true", FALSE: "fals
 const DECIMAL_LITERAL = /^-?\d+\.\d+$/;
 const HEADING_LINE = /^#{1,5}\s/;
 const LEADING_NAMESPACES = ["Adw", "Gtk"];
-const DOCS_SIGNATURE_NAMESPACE = "$docs";
 const WHITESPACE_RUN = /\s+/g;
 
+/**
+ * A context for the documented namespace that qualifies the types it names with their namespace, as reference pages
+ * show them.
+ */
 class DocsSignatureContext extends ModuleContext {
-    private readonly documented: GirNamespace;
-
-    constructor(namespace: GirNamespace, library: Library) {
-        super({ ...namespace, name: DOCS_SIGNATURE_NAMESPACE }, library);
-        this.documented = namespace;
-    }
-
-    override get docLinks(): DocLinks {
-        return docLinksFor(this.library, this.documented);
+    override qualify(namespaceName: string, name: string): string {
+        return `${namespaceName}.${name}`;
     }
 
     override qualifyType(namespaceName: string, name: string): string {
@@ -518,7 +513,6 @@ export {
     plainText,
     propertyMetaLine,
     signalTags,
-    signatureBlock,
     sortedMetaBlocks,
     namespaceOrder,
     docsSignatureContext,

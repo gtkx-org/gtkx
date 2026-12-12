@@ -88,10 +88,10 @@ type ApiSymbolKind =
     | "record";
 
 /**
- * What an indexed member of a class, interface or record is, after the section of its owner's page that
- * documents it.
+ * What an indexed member of a class, interface, record or enum is, after the section of its owner's page that
+ * documents it: `vfunc` is a virtual method a subclass overrides, and `value` is a member of an enum.
  */
-type ApiMemberKind = "constructor" | "field" | "method" | "property" | "signal" | "staticMethod";
+type ApiMemberKind = "constructor" | "field" | "method" | "property" | "signal" | "staticMethod" | "value" | "vfunc";
 
 /** An indexed symbol or member, without its reference page. */
 type ApiSymbol = {
@@ -223,8 +223,17 @@ const KIND_SECTION_TITLES: Record<ApiSymbolKind, string> = {
     constant: "Constants",
 };
 
-/** Every kind of class, interface and record member the reference indexes, in page order. */
-const API_MEMBER_KINDS: ApiMemberKind[] = ["constructor", "staticMethod", "property", "signal", "method", "field"];
+/** Every kind of class, interface, record and enum member the reference indexes, in page order. */
+const API_MEMBER_KINDS: ApiMemberKind[] = [
+    "value",
+    "constructor",
+    "staticMethod",
+    "property",
+    "signal",
+    "method",
+    "field",
+    "vfunc",
+];
 
 const MEMBER_KIND_SET: ReadonlySet<string> = new Set(API_MEMBER_KINDS);
 
@@ -877,7 +886,7 @@ class ApiReference {
 
     /**
      * Resolves a name to a single symbol and renders its reference page, or to a single member of a class,
-     * interface or record and renders that member's section. A symbol name may be bare (`Toast`) or
+     * interface, record or enum and renders that member's section. A symbol name may be bare (`Toast`) or
      * qualified (`Adw.Toast`); a member is named after its owner (`Gio.File.replaceContentsAsync`,
      * `File.replaceContentsAsync`, or the JSX element `AdwToast.title` for the class it renders), and a member a
      * class inherits resolves to the ancestor or interface documenting it. Names are matched case-insensitively, and dashes in signal names are optional; a name
@@ -926,7 +935,7 @@ class ApiReference {
     }
 
     /**
-     * Symbols and class, interface and record members whose name matches the query, best first: an exact
+     * Symbols and class, interface, record and enum members whose name matches the query, best first: an exact
      * name beats a prefix, which beats a substring, a symbol beats a member, and shorter names win ties.
      * Members a class takes from an interface are found on the interface. An empty query matches nothing.
      * The first search indexes members, which renders every member section once.
