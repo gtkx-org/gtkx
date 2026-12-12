@@ -27,7 +27,7 @@ import { extractSourceCatalogTo } from "../i18n/source-messages.js";
 import { prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
 import { discoverSourceFilesIn } from "../internal/source-imports.js";
-import { uncoveredLibraries } from "./depends.js";
+import { uncoveredLibraries, unwrittenMinimums } from "./depends.js";
 import { renderDesktopEntry } from "./freedesktop/desktop-entry.js";
 import { extractMetadataMessages, localizeMetadata } from "./freedesktop/localize.js";
 import { renderMetainfo } from "./freedesktop/metainfo.js";
@@ -246,6 +246,20 @@ const warnUncoveredLibraries = (targets: DeployTarget[], settings: DeploySetting
     warn(
         `The ${packager} package depends on no package that provides ${listed}, so ${settings.name} fails to start ` +
             `where those shared libraries are missing. List the packages that ship them in \`deploy.depends.${packager}\`.`,
+    );
+};
+
+const warnUnwrittenMinimums = (targets: DeployTarget[], settings: DeploySettings, packager: NfpmPackager): void => {
+    const unwritten = unwrittenMinimums(settings, packager);
+
+    if (unwritten.length === 0 || targets.every((target) => target.name !== packager)) {
+        return;
+    }
+
+    warn(
+        `The ${packager} package does not require ${unwritten.join(", ")}: GTKX writes ` +
+            "`deploy.minimumLibraryVersions` only for GTK and libadwaita, whose package names it knows. Add the " +
+            `package that ships each of these libraries, with its minimum version, to \`deploy.depends.${packager}\`.`,
     );
 };
 
@@ -627,6 +641,8 @@ const runDeploy = async (options: DeployOptions): Promise<void> => {
     const settings = settingsFor(plan, options, plan.arches[0]);
     warnUncoveredLibraries(plan.targets, settings, "deb");
     warnUncoveredLibraries(plan.targets, settings, "rpm");
+    warnUnwrittenMinimums(plan.targets, settings, "deb");
+    warnUnwrittenMinimums(plan.targets, settings, "rpm");
     const buildOutDir = options.shouldSkipBuild
         ? null
         : resolveBuildOutDir(settings.paths.root, settings.paths.dist, settings.paths.outDir);
