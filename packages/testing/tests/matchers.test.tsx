@@ -1,18 +1,23 @@
 import type { ReactNode } from "react";
+import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
+import { AdwComboRow, AdwPreferencesGroup, AdwSpinRow, AdwSwitchRow, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
     GtkButton,
     GtkCheckButton,
+    GtkColorDialogButton,
+    GtkDropDown,
     GtkEntry,
     GtkExpander,
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
+    GtkMenuButton,
     GtkRevealer,
     GtkScale,
+    GtkStringList,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
 import { render, screen, waitFor, within } from "@gtkx/testing";
@@ -41,6 +46,27 @@ const InvalidField = (): ReactNode => {
                 accessibleErrorMessage={reason ? [reason] : undefined}
             />
         </GtkBox>
+    );
+};
+
+type DescribedEntryProps = {
+    name: string;
+    accessibleDescription?: string;
+    describer: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
+};
+
+const DescribedEntry = ({ name, accessibleDescription, describer }: DescribedEntryProps): ReactNode => {
+    const [target, setTarget] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <VBox>
+            <GtkEntry
+                name={name}
+                accessibleDescription={accessibleDescription}
+                accessibleDescribedBy={target ? [target] : undefined}
+            />
+            {describer(setTarget)}
+        </VBox>
     );
 };
 
@@ -430,6 +456,151 @@ describe("accessible state and property matchers", () => {
         expect(() => {
             expect(box).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_NOW, 5);
         }).toThrow();
+    });
+});
+
+describe("toHaveAccessibleDescription", () => {
+    it("reads the description GTK gives a spin row's spin button from the row's tooltip", async () => {
+        await render(
+            <AdwPreferencesGroup>
+                <AdwSpinRow title="Guests" tooltipText="Invite a guest" adjustment={<GtkAdjustment upper={10} />} />
+            </AdwPreferencesGroup>,
+        );
+
+        expect(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: "Guests" })).toHaveAccessibleDescription(
+            "Invite a guest",
+        );
+    });
+
+    it("reads no description for rows whose only description is a tooltip", async () => {
+        await render(
+            <AdwPreferencesGroup>
+                <AdwSwitchRow title="Accept the terms" tooltipText="Accept the terms to continue" />
+                <AdwComboRow
+                    title="Theme"
+                    tooltipText="Choose a theme"
+                    model={<GtkStringList strings={["None", "Dark"]} />}
+                />
+            </AdwPreferencesGroup>,
+        );
+
+        expect(
+            screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Accept the terms", as: Adw.SwitchRow }),
+        ).not.toHaveAccessibleDescription();
+        expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Theme" })).not.toHaveAccessibleDescription();
+    });
+
+    it("takes from a described-by target its own description or tooltip, not its text", async () => {
+        await render(
+            <VBox>
+                <DescribedEntry name="text" describer={(ref) => <GtkLabel ref={ref} label="Use eight characters" />} />
+                <DescribedEntry
+                    name="tooltip"
+                    describer={(ref) => <GtkLabel ref={ref} label="Label text" tooltipText="Label tooltip" />}
+                />
+                <DescribedEntry
+                    name="description"
+                    describer={(ref) => (
+                        <GtkLabel ref={ref} label="Label text" accessibleDescription="Label description" />
+                    )}
+                />
+                <DescribedEntry
+                    name="hidden"
+                    describer={(ref) => (
+                        <GtkLabel ref={ref} label="Hidden" visible={false} accessibleDescription="Hidden description" />
+                    )}
+                />
+                <DescribedEntry
+                    name="descendant"
+                    describer={(ref) => (
+                        <GtkBox ref={ref}>
+                            <GtkButton label="Go" tooltipText="Child tooltip" />
+                        </GtkBox>
+                    )}
+                />
+            </VBox>,
+        );
+
+        expect(screen.getByName("text")).not.toHaveAccessibleDescription();
+        expect(screen.getByName("tooltip")).toHaveAccessibleDescription("Label tooltip");
+        expect(screen.getByName("description")).toHaveAccessibleDescription("Label description");
+        expect(screen.getByName("hidden")).toHaveAccessibleDescription("Hidden description");
+        expect(screen.getByName("descendant")).toHaveAccessibleDescription("Child tooltip");
+    });
+
+    it("ignores a widget's own description when a described-by relation describes it", async () => {
+        await render(
+            <DescribedEntry
+                name="described"
+                accessibleDescription="Own description"
+                describer={(ref) => <GtkLabel ref={ref} label="Visible text" />}
+            />,
+        );
+
+        expect(screen.getByName("described")).not.toHaveAccessibleDescription();
+    });
+
+    it("reads the tooltip past an empty description", async () => {
+        await render(<GtkEntry accessibleLabel="Code" accessibleDescription="" tooltipText="Entry tooltip" />);
+
+        expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Code" })).toHaveAccessibleDescription(
+            "Entry tooltip",
+        );
+    });
+
+    it("reads the descriptions of a widget's content when its role takes its name from content", async () => {
+        await render(
+            <GtkButton>
+                <GtkLabel label="Go" tooltipText="Proceed" />
+            </GtkButton>,
+        );
+
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Go" })).toHaveAccessibleDescription("Proceed");
+    });
+
+    it("drops a tooltip that repeats the accessible name", async () => {
+        await render(
+            <VBox>
+                <GtkButton label="Save" tooltipText="Save" />
+                <GtkButton iconName="edit-find-symbolic" accessibleLabel="Find" tooltipText="Find" />
+                <GtkEntry tooltipText="Entry tip" placeholderText="Type here" />
+                <GtkButton label="Export" tooltipText="Export the file" />
+            </VBox>,
+        );
+
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })).not.toHaveAccessibleDescription();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Find" })).not.toHaveAccessibleDescription();
+        expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Entry tip" })).not.toHaveAccessibleDescription();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Export" })).toHaveAccessibleDescription(
+            "Export the file",
+        );
+    });
+
+    it("reads no description for a widget whose role takes no name", async () => {
+        await render(
+            <GtkBox name="tooltip-box" tooltipText="Box tooltip">
+                <GtkLabel label="Inside" />
+            </GtkBox>,
+        );
+
+        expect(screen.getByName("tooltip-box")).not.toHaveAccessibleDescription();
+    });
+
+    it("describes the button inside a menu button, drop-down or color button by the outer widget", async () => {
+        await render(
+            <VBox>
+                <GtkMenuButton label="Menu" tooltipText="Open the menu" />
+                <GtkDropDown tooltipText="Pick one" model={<GtkStringList strings={["Apple", "Pear"]} />} />
+                <GtkColorDialogButton tooltipText="Pick a color" accessibleDescription="Brand color" />
+            </VBox>,
+        );
+
+        const menu = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" });
+        const dropDown = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        const color = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a color" });
+        expect(within(menu).getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).toHaveAccessibleDescription("Open the menu");
+        expect(within(dropDown).getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).toHaveAccessibleDescription("Pick one");
+        expect(within(color).getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleDescription("Brand color");
     });
 });
 

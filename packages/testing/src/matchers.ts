@@ -23,9 +23,9 @@ import { type Container, descendants } from "./traversal.js";
 import {
     type CheckedState,
     findHiddenCause,
+    getWidgetAccessibleDescription,
     getWidgetAccessibleName,
     getWidgetCheckedState,
-    getWidgetDescribedByText,
     getWidgetDisplayValue,
     getWidgetErrorMessage,
     getWidgetInvalidState,
@@ -135,8 +135,13 @@ type MatcherImplementations = {
     /** Asserts the widget's accessible name; with no argument, that it has one. */
     toHaveAccessibleName: TextMatcher;
     /**
-     * Asserts the joined accessible names of the widget's `described-by` targets, falling back to its
-     * `description` and then to its tooltip.
+     * Asserts the accessible description GTK gives assistive technologies; with no argument, that it has one.
+     * A widget that is unmapped or whose role takes no name has none. A `described-by` relation, when set, gives the
+     * whole description, even an empty one: each target adds its `description`, or else the descriptions and tooltips
+     * of its content, or else its tooltip, but never its text. Otherwise the description is the widget's `description`,
+     * then the descriptions and tooltips of its content if its role takes its name from content, then its tooltip
+     * unless that is also its accessible name. The button inside a menu button, drop-down, scale button or dialog
+     * button has the outer widget's description.
      */
     toHaveAccessibleDescription: TextMatcher;
     /** Asserts the joined accessible names of the widget's `error-message` targets, read only while it is invalid. */
@@ -266,7 +271,7 @@ const toHaveAccessibleName: TextMatcher = textMatcher(
 const toHaveAccessibleDescription: TextMatcher = textMatcher(
     "toHaveAccessibleDescription",
     asAccessible,
-    getWidgetDescribedByText,
+    getWidgetAccessibleDescription,
     "exact",
 );
 
