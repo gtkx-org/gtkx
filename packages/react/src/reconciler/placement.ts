@@ -9,6 +9,7 @@ import {
     discardAccessible,
     placeDependingProps,
     propChangeError,
+    unsupportedPropError,
     writeNamedChild,
 } from "./apply-props.js";
 import {
@@ -424,13 +425,12 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     return true;
 };
 
-const slotsAccepting = (parent: ElementNode, child: GObject.Object): string[] => [
-    ...new Set(
-        typeInfoFor(parent.typeName).behaviors.flatMap(
-            (behavior) => slotAccepting(behavior, parent.object, child) ?? [],
-        ),
-    ),
-];
+const slotsAccepting = (parent: ElementNode, child: GObject.Object): string[] => {
+    const { behaviors, unsupportedProps } = typeInfoFor(parent.typeName);
+    const slots = behaviors.flatMap((behavior) => slotAccepting(behavior, parent.object, child) ?? []);
+
+    return [...new Set(slots)].filter((name) => !unsupportedProps.has(name));
+};
 
 const refusedSlotReason = (parent: ElementNode, slot: string): string => {
     const accepted = slotChildTypeNames(typeInfoFor(parent.typeName).behaviors, slot);
@@ -477,7 +477,11 @@ const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => 
 
 const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void => {
     const ctx: AttachContext = { parent, entry, index };
-    const behaviors = typeInfoFor(parent.typeName).behaviors;
+    const { behaviors, unsupportedProps } = typeInfoFor(parent.typeName);
+
+    if (unsupportedProps.has(entry.slot)) {
+        throw unsupportedPropError(parent.typeName, entry.slot);
+    }
 
     for (const behavior of behaviors) {
         const claiming =

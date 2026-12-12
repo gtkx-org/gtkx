@@ -55,6 +55,15 @@ const MENU_ITEM_ATTRIBUTES = {
 } as const satisfies Record<string, string>;
 
 /**
+ * Inherited properties that a type's library documents as unsupported and aborts the process on, keyed by GLib type
+ * name. Subtypes inherit an entry. Generated props leave these properties out, and elements refuse them.
+ */
+const UNSUPPORTED_PROPS: Record<string, string[]> = {
+    AdwApplicationWindow: ["child", "titlebar"],
+    AdwWindow: ["child", "titlebar"],
+};
+
+/**
  * Built-in GTK and Adwaita element metadata: base props, component wrappers, omitted properties,
  * and parent-created objects. Contains no behaviors and can be imported without loading GI bindings.
  */
@@ -403,7 +412,13 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
 };
 
-export { SINGLE_CHILD_TYPES, CONTENT_SETTER_TYPES, MENU_ITEM_ATTRIBUTES, BUILTIN_ELEMENTS };
+export {
+    SINGLE_CHILD_TYPES,
+    CONTENT_SETTER_TYPES,
+    MENU_ITEM_ATTRIBUTES,
+    BUILTIN_ELEMENTS,
+    UNSUPPORTED_PROPS,
+};
 
 export { CONTROLLED_PROPS, defaultPropName, type ControlledProp } from "./controlled-props.ts";
 

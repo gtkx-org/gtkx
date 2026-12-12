@@ -89,6 +89,8 @@ Each of those props has a `default*` counterpart, such as `defaultText` or `defa
 
 A prop the element does not have, such as a typo, a C-style name like `margin_top` or a prop from another toolkit, throws an error that names the element and, where it can, the closest prop it does have.
 
+An element also throws for a prop it inherits but its library does not support, such as `titlebar` or `child` on `AdwWindow` and `AdwApplicationWindow`, where libadwaita aborts the process; their props types leave these out. Pass the window's content as `content` or as its children.
+
 ## Objects a parent owns
 
 Some parents create an object themselves and keep it for their whole lifetime, such as an application's style manager or a source view's completion. The read-only property that holds it accepts an element of its class. GTKX adopts the parent's instance instead of constructing one, applies the element's props and handlers to it once React commits the element, and updates them on each render:

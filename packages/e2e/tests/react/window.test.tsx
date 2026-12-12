@@ -1,9 +1,15 @@
-import type { GtkApplicationWindowProps } from "@gtkx/jsx/gtk";
+import type {
+    AdwAboutWindowProps,
+    AdwApplicationWindowProps,
+    AdwPreferencesWindowProps,
+    AdwWindowProps,
+} from "@gtkx/jsx/adw";
+import type { GtkApplicationWindowProps, GtkWindowProps } from "@gtkx/jsx/gtk";
 import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwAlertDialog, AdwApplication, AdwApplicationWindow, AdwWindow } from "@gtkx/jsx/adw";
+import { AdwAlertDialog, AdwApplication, AdwApplicationWindow, AdwPreferencesWindow, AdwWindow } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import {
     GtkApplication,
@@ -18,7 +24,7 @@ import {
 import { rootElement, useApplication, useParentWindow } from "@gtkx/react";
 import { act, render as baseRender, render, screen, waitFor } from "@gtkx/testing";
 import { Activity, createRef, Suspense, use, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
@@ -320,6 +326,41 @@ describe("render - Window", () => {
             await expect(
                 baseRender(<GtkApplicationWindow title="Orphan" />, { container: rootElement }),
             ).rejects.toThrow();
+        });
+    });
+
+    describe("properties libadwaita does not support on its windows", () => {
+        it("offers no titlebar on Adwaita windows", () => {
+            expectTypeOf<GtkWindowProps>().toHaveProperty("titlebar");
+            expectTypeOf<AdwWindowProps>().not.toHaveProperty("titlebar");
+            expectTypeOf<AdwApplicationWindowProps>().not.toHaveProperty("titlebar");
+            expectTypeOf<AdwAboutWindowProps>().not.toHaveProperty("titlebar");
+            expectTypeOf<AdwPreferencesWindowProps>().not.toHaveProperty("titlebar");
+        });
+
+        it.each([
+            { name: "AdwWindow", prop: "titlebar", kind: "element" },
+            { name: "AdwWindow", prop: "titlebar", kind: "widget" },
+            { name: "AdwWindow", prop: "child", kind: "element" },
+            { name: "AdwWindow", prop: "child", kind: "widget" },
+            { name: "AdwApplicationWindow", prop: "titlebar", kind: "element" },
+            { name: "AdwApplicationWindow", prop: "titlebar", kind: "widget" },
+            { name: "AdwApplicationWindow", prop: "child", kind: "element" },
+            { name: "AdwApplicationWindow", prop: "child", kind: "widget" },
+            { name: "AdwPreferencesWindow", prop: "titlebar", kind: "element" },
+            { name: "AdwPreferencesWindow", prop: "child", kind: "widget" },
+        ])("refuses a $kind passed as $prop to <$name> without types", async ({ name, prop, kind }) => {
+            const value = kind === "element" ? <GtkLabel label="Unsupported" /> : new Gtk.Label();
+            const untyped = { [prop]: value };
+            const window =
+                name === "AdwWindow" ? (
+                    <AdwWindow title="Notes" {...untyped} />
+                ) : name === "AdwApplicationWindow" ? (
+                    <AdwApplicationWindow title="Notes" {...untyped} />
+                ) : (
+                    <AdwPreferencesWindow title="Notes" {...untyped} />
+                );
+            await expect(renderAdw(window)).rejects.toThrow();
         });
     });
 
