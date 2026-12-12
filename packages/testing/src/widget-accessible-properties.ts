@@ -530,27 +530,121 @@ const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
     return targets === null || isSelfLabelling(widget, targets) ? null : labelledByText(targets);
 };
 
-const isTooltipUsedAsName = (widget: Gtk.Accessible): boolean =>
-    readAccessibleString(widget, Gtk.AccessibleProperty.LABEL) === null &&
-    readPropertyText(widget) === null &&
-    collectLabels(widget).length === 0;
+/** Where a description walk stands: on the described widget, on a `described-by` target, or inside either's content. */
+type DescriptionSource = "widget" | "reference" | "content";
 
-const getWidgetDescribedByText = (widget: Gtk.Accessible): string | null => {
-    const targets = readAccessibleWidgets(widget, Gtk.AccessibleRelation.DESCRIBED_BY);
-    const texts = targets === null ? [] : collectAccessibleNames(targets);
+const getDescribedByParts = (accessible: Gtk.Accessible, visited: Set<Gtk.Widget>): string[] => {
+    const parts: string[] = [];
 
-    if (texts.length > 0) {
-        return texts.join(" ");
+    for (const target of readAccessibleWidgets(accessible, Gtk.AccessibleRelation.DESCRIBED_BY) ?? []) {
+        if (!visited.has(target)) {
+            visited.add(target);
+            parts.push(...getDescriptionParts(target, visited, "reference"));
+        }
     }
 
-    const description = readAccessibleString(widget, Gtk.AccessibleProperty.DESCRIPTION);
-
-    if (description !== null) {
-        return description;
-    }
-
-    return isTooltipUsedAsName(widget) ? null : callStringGetter(widget, "getTooltipText");
+    return parts;
 };
+
+const isTooltipDescription = (widget: Gtk.Widget, tooltip: string | null): tooltip is string =>
+    tooltip !== null && /\S/.test(tooltip) && tooltip !== getWidgetAccessibleName(widget);
+
+const getDescriptionParts = (
+    accessible: Gtk.Accessible,
+    visited: Set<Gtk.Widget>,
+    source: DescriptionSource,
+): string[] => {
+    if (source !== "reference" && readAccessibleFlag(accessible, Gtk.AccessibleState.HIDDEN) === true) {
+        return [];
+    }
+
+    const role = accessible.getAccessibleRole();
+
+    if (isNameFromAuthor(role)) {
+        if (source !== "reference" && Gtk.testAccessibleHasRelation(accessible, Gtk.AccessibleRelation.DESCRIBED_BY)) {
+            return getDescribedByParts(accessible, visited);
+        }
+
+        const description = readAccessibleString(accessible, Gtk.AccessibleProperty.DESCRIPTION);
+
+        if (description) {
+            return [description];
+        }
+    }
+
+    if (!(accessible instanceof Gtk.Widget)) {
+        return [];
+    }
+
+    if (source !== "widget" || isNameFromContent(role)) {
+        const content = [...children(accessible)].flatMap((child) => getDescriptionParts(child, visited, "content"));
+
+        if (content.length > 0) {
+            return content;
+        }
+    }
+
+    const tooltip = accessible.getTooltipText();
+
+    return isTooltipDescription(accessible, tooltip) ? [tooltip] : [];
+};
+
+const isButtonWrapper = (button: Gtk.Button, parent: Gtk.Widget): boolean =>
+    parent instanceof Gtk.ColorDialogButton ||
+    parent instanceof Gtk.FontDialogButton ||
+    parent instanceof Gtk.ScaleButton ||
+    (button instanceof Gtk.ToggleButton && (parent instanceof Gtk.DropDown || parent instanceof Gtk.MenuButton));
+
+const findButtonWrapper = (accessible: Gtk.Accessible): Gtk.Widget | null => {
+    if (!(accessible instanceof Gtk.Button)) {
+        return null;
+    }
+
+    const parent = accessible.getParent();
+
+    return parent !== null && isButtonWrapper(accessible, parent) ? parent : null;
+};
+
+const getComputedDescription = (accessible: Gtk.Accessible): string | null =>
+    isNameProhibited(accessible.getAccessibleRole())
+        ? null
+        : joinTexts(getDescriptionParts(findButtonWrapper(accessible) ?? accessible, new Set(), "widget"));
+
+const readTextContents = (widget: Gtk.Widget): string | null =>
+    readAccessibleTextContents(widget) ?? (widget instanceof Gtk.Editable ? widget.getText() || null : null);
+
+const getPresentedName = (target: Gtk.Widget): string | null =>
+    (readAccessibleFlag(target, Gtk.AccessibleState.HIDDEN) === true ? null : getWidgetAccessibleName(target)) ||
+    readTextContents(target);
+
+const isPresented = (accessible: Gtk.Accessible): boolean => {
+    const role = accessible.getAccessibleRole();
+
+    return (
+        role !== Gtk.AccessibleRole.NONE &&
+        role !== Gtk.AccessibleRole.PRESENTATION &&
+        readAccessibleFlag(accessible, Gtk.AccessibleState.HIDDEN) !== true
+    );
+};
+
+const getDescribedByNames = (accessible: Gtk.Accessible): string | null => {
+    const names = (readAccessibleWidgets(accessible, Gtk.AccessibleRelation.DESCRIBED_BY) ?? [])
+        .map(getPresentedName)
+        .filter((text): text is string => text !== null);
+    const text = joinTexts(names);
+
+    return text === getWidgetAccessibleName(accessible) ? null : text;
+};
+
+/**
+ * Returns the accessible description a screen reader conveys, or null when it is empty: the description GTK computes,
+ * following GTK rather than the Accessible Name specification where the two differ, or else the names of the
+ * `described-by` targets, as Orca reads them.
+ *
+ * @param accessible The widget or accessible object to describe.
+ */
+const getWidgetAccessibleDescription = (accessible: Gtk.Accessible): string | null =>
+    isPresented(accessible) ? (getComputedDescription(accessible) ?? getDescribedByNames(accessible)) : null;
 
 const isHiddenWithin = (widget: Gtk.Accessible, hiddenWidgets: Map<Gtk.Accessible, boolean>): boolean => {
     const cached = hiddenWidgets.get(widget);
@@ -599,7 +693,7 @@ export {
     findHiddenCause,
     getWidgetRequiredState,
     getWidgetSelection,
-    getWidgetDescribedByText,
+    getWidgetAccessibleDescription,
     getWidgetCheckedState,
     isWidgetChecked,
     getWidgetPressedState,
