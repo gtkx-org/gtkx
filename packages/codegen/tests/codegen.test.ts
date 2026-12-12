@@ -3342,6 +3342,40 @@ describe("generated bindings", () => {
         expect(reference.lookup("PolkitAgent.RegistrationHandle")).toMatchObject({ outcome: "page" });
     });
 
+    it("keeps null out of the setters, properties and props whose library refuses it", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import { GApplication, GSimpleAction } from "@gtkx/jsx/gio";
+            import { createElement } from "react";
+            declare const app: Gio.Application;
+            declare const action: Gio.SimpleAction;
+            declare const notification: Gio.Notification;
+            notification.setBody("Saved");
+            app.version = "1.0";
+            app.applicationId = null;
+            export const kept = [
+                new Gio.Application({ version: "1.0", applicationId: null }),
+                new Gio.SimpleAction({ name: "save", state: null }),
+                createElement(GApplication, { version: "1.0", applicationId: null }),
+            ];
+            // @ts-expect-error GIO refuses a null notification body
+            notification.setBody(null);
+            // @ts-expect-error GIO refuses a null application version
+            app.version = null;
+            // @ts-expect-error GIO refuses a null application version
+            export const constructed = new Gio.Application({ version: null });
+            // @ts-expect-error GIO refuses a null application version
+            export const rendered = createElement(GApplication, { version: null });
+            // @ts-expect-error GIO refuses a null state once the action is constructed
+            action.state = null;
+            // @ts-expect-error GIO refuses a null state once the action is constructed
+            export const stateless = createElement(GSimpleAction, { name: "save", state: null });`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("keeps a count that sizes a pointer array read-only", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

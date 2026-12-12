@@ -24,6 +24,7 @@ import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef, useState } from "react";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { collectCriticals } from "../helpers/criticals.js";
 import { expectDialogModalProp, expectDialogTitleTracksProp } from "../helpers/dialog-button-render.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
@@ -673,6 +674,93 @@ describe("default response", () => {
             expect(dialog.getDefaultResponse()).toBe("save");
         },
     );
+});
+
+describe("heading", () => {
+    type HeadingDialog = Adw.AlertDialog | Adw.MessageDialog;
+
+    const DIALOGS: {
+        name: string;
+        element: (onRef: (dialog: HeadingDialog | null) => void, props: Record<string, unknown>) => ReactElement;
+        create: () => HeadingDialog;
+    }[] = [
+        {
+            name: "AdwAlertDialog",
+            element: (onRef, props) => <AdwAlertDialog ref={onRef} {...props} />,
+            create: () => new Adw.AlertDialog(),
+        },
+        {
+            name: "AdwMessageDialog",
+            element: (onRef, props) => <AdwMessageDialog ref={onRef} {...props} />,
+            create: () => new Adw.MessageDialog(),
+        },
+    ];
+
+    const renderHeld = async (element: (typeof DIALOGS)[number]["element"], heading: string) => {
+        const held: { dialog: HeadingDialog | null } = { dialog: null };
+        const onRef = (instance: HeadingDialog | null): void => {
+            held.dialog ??= instance;
+        };
+        const { rerender } = await render(element(onRef, { heading }), options());
+        onTestFinished(() => {
+            if (held.dialog instanceof Gtk.Window) {
+                held.dialog.destroy();
+            }
+        });
+
+        return { held, rerender: (props: Record<string, unknown>) => rerender(element(onRef, props)) };
+    };
+
+    it("offers no null heading, which libadwaita refuses", () => {
+        expectTypeOf<AdwAlertDialogProps["heading"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<AdwMessageDialogProps["heading"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<Adw.AlertDialog["setHeading"]>().parameter(0).toEqualTypeOf<string>();
+        expectTypeOf<Adw.MessageDialog["setHeading"]>().parameter(0).toEqualTypeOf<string>();
+    });
+
+    it.each(DIALOGS)("rejects a null heading passed to $name without types", async ({ element }) => {
+        const { held, rerender } = await renderHeld(element, "Save changes?");
+        const untyped: Record<string, unknown> = { heading: null };
+
+        const criticals = await collectCriticals(async () => {
+            await expect(rerender(untyped)).rejects.toThrow();
+        });
+
+        expect(criticals).toEqual([]);
+        expect(held.dialog?.getHeading()).toBe("Save changes?");
+    });
+
+    it.each(DIALOGS)("clears the heading of $name when heading is removed", async ({ element }) => {
+        const { held, rerender } = await renderHeld(element, "Save changes?");
+
+        const criticals = await collectCriticals(() => rerender({}));
+
+        expect(criticals).toEqual([]);
+        expect(held.dialog?.getHeading()).toBe("");
+    });
+
+    it.each(DIALOGS)("rejects null passed to setHeading of $name without types", async ({ create }) => {
+        const dialog = create();
+        onTestFinished(() => {
+            if (dialog instanceof Gtk.Window) {
+                dialog.destroy();
+            }
+        });
+        dialog.setHeading("Save changes?");
+
+        const setHeading = (heading: string): void => {
+            dialog.setHeading(heading);
+        };
+
+        const criticals = await collectCriticals(() => {
+            expect(() => {
+                Reflect.apply(setHeading, undefined, [null]);
+            }).toThrow(TypeError);
+        });
+
+        expect(criticals).toEqual([]);
+        expect(dialog.getHeading()).toBe("Save changes?");
+    });
 });
 
 describe("AlertDialog extra child", () => {

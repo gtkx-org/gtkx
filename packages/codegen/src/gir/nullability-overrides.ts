@@ -54,6 +54,63 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      */
     ["adw_alert_dialog_set_default_response:response", false],
     ["adw_message_dialog_set_default_response:response", false],
+    /* Their libraries annotate these nullable, but the setters return early with a critical on NULL.
+     * https://github.com/gtkx-org/gtkx/issues/1892
+     */
+    ["adw_alert_dialog_set_heading:heading", false],
+    ["adw_message_dialog_set_heading:heading", false],
+    ["gdk_memory_texture_builder_set_bytes:bytes", false],
+    ["g_notification_set_body:body", false],
+    /* GIR marks these non-nullable already, but their properties hold NULL by default or are typed nullable, so the
+     * properties and their constructor and JSX props took a NULL that the setters return early on with a critical.
+     * https://github.com/gtkx-org/gtkx/issues/1892
+     */
+    ["adw_animation_set_target:target", false],
+    ["adw_carousel_set_scroll_params:params", false],
+    ["adw_flap_set_reveal_params:params", false],
+    ["adw_leaflet_set_child_transition_params:params", false],
+    ["adw_leaflet_set_visible_child:visible_child", false],
+    ["adw_leaflet_set_visible_child_name:name", false],
+    ["adw_multi_layout_view_set_layout:layout", false],
+    ["adw_preferences_dialog_set_visible_page:page", false],
+    ["adw_preferences_window_set_visible_page:page", false],
+    ["adw_split_button_set_icon_name:icon_name", false],
+    ["adw_split_button_set_label:label", false],
+    ["adw_spring_animation_set_spring_params:spring_params", false],
+    ["adw_tab_view_set_default_icon:default_icon", false],
+    ["adw_view_stack_set_visible_child:child", false],
+    ["gdk_dmabuf_texture_builder_set_display:display", false],
+    ["gdk_gl_texture_builder_set_color_state:color_state", false],
+    ["gdk_memory_texture_builder_set_color_state:color_state", false],
+    ["gdk_toplevel_set_title:title", false],
+    ["g_application_set_version:version", false],
+    ["g_simple_action_set_state:value", false],
+    ["gtk_alert_dialog_set_buttons:labels", false],
+    ["gtk_alert_dialog_set_detail:detail", false],
+    ["gtk_alert_dialog_set_message:message", false],
+    ["gtk_button_set_icon_name:icon_name", false],
+    ["gtk_calendar_set_date:date", false],
+    ["gtk_color_button_set_rgba:rgba", false],
+    ["gtk_color_chooser_set_rgba:color", false],
+    ["gtk_color_dialog_button_set_rgba:color", false],
+    ["gtk_color_dialog_set_title:title", false],
+    ["gtk_editable_set_text:text", false],
+    ["gtk_entry_buffer_set_text:chars", false],
+    ["gtk_file_dialog_set_title:title", false],
+    ["gtk_font_chooser_set_font:fontname", false],
+    ["gtk_font_dialog_button_set_font_desc:font_desc", false],
+    ["gtk_font_dialog_set_title:title", false],
+    ["gtk_link_button_set_uri:uri", false],
+    ["gtk_mount_operation_set_display:display", false],
+    ["gtk_print_dialog_set_accept_label:accept_label", false],
+    ["gtk_print_dialog_set_page_setup:page_setup", false],
+    ["gtk_print_dialog_set_print_settings:print_settings", false],
+    ["gtk_print_dialog_set_title:title", false],
+    ["gtk_print_unix_dialog_set_page_setup:page_setup", false],
+    ["gtk_stack_set_visible_child:child", false],
+    ["gtk_style_context_set_display:display", false],
+    ["gtk_text_buffer_set_text:text", false],
+    ["gtk_window_set_display:display", false],
     /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
      * callee stores a value through them that is never NULL.
      */
@@ -69,4 +126,13 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["GstTagDemuxClass.parse_tag:tags", true],
 ]);
 
-export { PARAMETER_NULLABILITY_OVERRIDES };
+/**
+ * Construct properties, keyed `Namespace.Class:property`, that take NULL while the object is constructed though their
+ * setter refuses it afterwards.
+ */
+const CONSTRUCT_NULLABLE_PROPERTIES: ReadonlySet<string> = new Set([
+    /* A NULL state makes a GSimpleAction stateless. */
+    "Gio.SimpleAction:state",
+]);
+
+export { CONSTRUCT_NULLABLE_PROPERTIES, PARAMETER_NULLABILITY_OVERRIDES };
