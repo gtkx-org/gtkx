@@ -2,6 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
+import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { ancestors } from "../traversal.js";
@@ -679,7 +680,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
                 isConsumed = handle(controller, widget) || isConsumed;
             } else if (
                 event === "motion" &&
-                controller instanceof Gtk.EventControllerMotion &&
+                takesEmulatedMotion(controller, widget) &&
                 receivesEventsFor(widget, controller.getPropagationLimit(), sequence.target)
             ) {
                 const { x, y } = pointIn(widget);
@@ -756,6 +757,36 @@ const pointInWidget = (widget: Gtk.Widget, point: Point, receiver: Gtk.Widget): 
 
     return { x: converted.x, y: converted.y };
 };
+
+/**
+ * Widget types whose own motion controllers read the current event in their `motion` handler and log a critical without
+ * one: GtkScrolledWindow shows its overlay scrollbars, libadwaita's tabs and the containers of a tab bar and a tab
+ * overview check the pointer's input source, and WebKit passes the motion to the web process.
+ */
+const MOTION_EVENT_READER_TYPE_NAMES = [
+    "GtkScrolledWindow",
+    "AdwTab",
+    "AdwTabBox",
+    "AdwTabOverviewScrollable",
+    "WebKitWebViewBase",
+];
+
+const isMotionEventReader = (widget: Gtk.Widget): boolean =>
+    MOTION_EVENT_READER_TYPE_NAMES.some((name) => {
+        const type = typeFromName(name);
+
+        return type !== TYPE_INVALID && typeIsA(getInstanceType(widget), type);
+    });
+
+/**
+ * Whether a controller of the widget receives emulated `motion`, which has no event to read: every motion controller
+ * does, except one with no JavaScript listener on a widget of a type that reads the motion's event.
+ */
+const takesEmulatedMotion = (
+    controller: Gtk.EventController,
+    owner: Gtk.Widget,
+): controller is Gtk.EventControllerMotion =>
+    controller instanceof Gtk.EventControllerMotion && (hasSignalListener(controller) || !isMotionEventReader(owner));
 
 /** The motion controllers GTK runs on the widget for pointer events on `target`. */
 const motionControllersFor = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
@@ -942,7 +973,7 @@ const hoverPhase = (
             continue;
         }
 
-        if (controller instanceof Gtk.EventControllerMotion) {
+        if (takesEmulatedMotion(controller, owner)) {
             runWithEventState(controller, modifiers, () => controller.emit("motion", x, y));
         } else if (
             controller instanceof Gtk.GestureStylus &&

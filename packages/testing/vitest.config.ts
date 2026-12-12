@@ -17,7 +17,7 @@ export default defineConfig({
             project("testing", ["tests/**/*.test.tsx"]),
             project(
                 "testing-pointer-crossings",
-                ["tests/pointer-crossings.test.tsx"],
+                ["tests/pointer-crossings.test.tsx", "tests/motion-event-readers.test.tsx"],
                 "gtkx.pointer-crossings.config.ts",
             ),
         ],
