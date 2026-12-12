@@ -392,6 +392,130 @@ describe("headless Vitest integration", () => {
         }
     });
 
+    it("runs the processes and threads a test starts on its display and bus, and stops them with it", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-children-"));
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default { plugins: [gtkx()], test: { include: ["*.test.mjs"] } };`,
+        );
+        writeFileSync(
+            join(directory.path, "display.mjs"),
+            `const { WAYLAND_DISPLAY, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS } = process.env;
+            const display = { WAYLAND_DISPLAY, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS };
+            if (process.send === undefined) process.stdout.write(JSON.stringify(display));
+            else {
+                process.send(display);
+                setInterval(() => {}, 60_000);
+            }`,
+        );
+        writeFileSync(
+            join(directory.path, "forks.mjs"),
+            `import { fork } from "node:child_process";
+            fork(new URL("./display.mjs", import.meta.url)).once("message", (display) => process.send(display));`,
+        );
+        writeFileSync(
+            join(directory.path, "children.test.mjs"),
+            `import { exec, execFile, execFileSync, execSync, fork, spawn, spawnSync } from "node:child_process";
+            import cluster from "node:cluster";
+            import { once } from "node:events";
+            import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+            import { text } from "node:stream/consumers";
+            import { fileURLToPath } from "node:url";
+            import { promisify } from "node:util";
+            import { Worker } from "node:worker_threads";
+            import { test } from "vitest";
+            import { readProcessIdentity } from ${JSON.stringify(join(workspace, "packages/utils/dist/index.js"))};
+            const script = fileURLToPath(new URL("./display.mjs", import.meta.url));
+            const command = JSON.stringify(process.execPath) + " " + JSON.stringify(script);
+            const reply = async (source) => (await once(source, "message"))[0];
+            const descendants = (pid) =>
+                readdirSync("/proc/" + pid + "/task")
+                    .flatMap((task) => readFileSync("/proc/" + pid + "/task/" + task + "/children", "utf8").split(" "))
+                    .filter(Boolean)
+                    .map(Number)
+                    .flatMap((child) => [child, ...descendants(child)]);
+            test("starts processes and threads", async () => {
+                const thread = new Worker(new URL("data:text/javascript," + encodeURIComponent(
+                    'import { fork } from "node:child_process"; import { parentPort } from "node:worker_threads";' +
+                    'fork(' + JSON.stringify(script) + ').once("message", (display) => parentPort.postMessage(display));',
+                )));
+                cluster.setupPrimary({ exec: script });
+                const children = {
+                    forkedFromThread: await reply(thread),
+                    fork: await reply(fork(script)),
+                    forkedFromFork: await reply(fork(new URL("./forks.mjs", import.meta.url))),
+                    cluster: await reply(cluster.fork()),
+                    spawn: JSON.parse(await text(spawn(process.execPath, [script]).stdout)),
+                    spawnSync: JSON.parse(spawnSync(process.execPath, [script], { encoding: "utf8" }).stdout),
+                    exec: JSON.parse((await promisify(exec)(command)).stdout),
+                    execSync: JSON.parse(execSync(command, { encoding: "utf8" })),
+                    execFile: JSON.parse((await promisify(execFile)(process.execPath, [script])).stdout),
+                    execFileSync: JSON.parse(execFileSync(process.execPath, [script], { encoding: "utf8" })),
+                };
+                const stopped = fork(script);
+                await reply(stopped);
+                stopped.kill();
+                await once(stopped, "exit");
+                const processes = descendants(process.pid).map((pid) => ({
+                    ...readProcessIdentity(pid),
+                    command: readFileSync("/proc/" + pid + "/comm", "utf8").trim(),
+                }));
+                await thread.terminate();
+                const { WAYLAND_DISPLAY, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS } = process.env;
+                const display = { WAYLAND_DISPLAY, XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS };
+                writeFileSync(new URL("./children.json", import.meta.url), JSON.stringify({ display, children, processes }));
+            });`,
+        );
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        const report = JSON.parse(readFileSync(join(directory.path, "children.json"), "utf8")) as {
+            display: Record<string, string>;
+            children: Record<string, Record<string, string>>;
+            processes: (ProcessIdentity & { command: string })[];
+        };
+        const isRunning = (identity: ProcessIdentity) =>
+            readProcessIdentity(identity.pid)?.startTime === identity.startTime;
+        try {
+            expect(report.display["XDG_RUNTIME_DIR"]).toMatch(/[/]gtkx-xdg-[A-Za-z0-9]{6}$/);
+            expect(report.children).toEqual(
+                Object.fromEntries(
+                    [
+                        "forkedFromThread",
+                        "fork",
+                        "forkedFromFork",
+                        "cluster",
+                        "spawn",
+                        "spawnSync",
+                        "exec",
+                        "execSync",
+                        "execFile",
+                        "execFileSync",
+                    ].map((name) => [name, report.display]),
+                ),
+            );
+            const helpers = report.processes.filter(({ command }) => command === "sway" || command === "dbus-daemon");
+            expect(helpers.map(({ command }) => command).toSorted()).toEqual(["dbus-daemon", "sway"]);
+            await expect.poll(() => report.processes.some(isRunning)).toBe(false);
+            await expect.poll(() => existsSync(report.display["XDG_RUNTIME_DIR"] ?? "")).toBe(false);
+        } finally {
+            for (const identity of report.processes.filter(isRunning)) process.kill(identity.pid, "SIGKILL");
+        }
+    });
+
     it("lets a worker with nothing left to run exit and tear down its display", () => {
         const preload = new URL("../dist/worker-preload.js", import.meta.url).href;
         const result = spawnSync(

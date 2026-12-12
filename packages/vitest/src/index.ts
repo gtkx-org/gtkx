@@ -74,6 +74,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * `findNotification` from `@gtkx/testing` reads, and gives way to a notification daemon that requests
  * `org.freedesktop.Notifications` with the replace flag, taking the name back when that daemon leaves.
  *
+ * The processes and threads that a test starts, and those they start in turn, inherit
+ * the worker's display and session bus.
+ *
  * Each worker's compositor, session bus, and private runtime directory are torn
  * down when the worker exits normally, along with processes still running in that
  * runtime, such as GTK's sandboxed image loaders. Creating the plugin reaps orphaned
@@ -119,7 +122,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
             return {
                 test: {
                     globals: true,
-                    execArgv: ["--disable-sigusr1", "--import", headlessPreloadSpecifier(headlessOptions)],
+                    execArgv: ["--disable-sigusr1", `--import=${headlessPreloadSpecifier(headlessOptions)}`],
                     setupFiles: hasConfigFile(viteProjectRoot(config), configFile) ? [ELEMENTS_SETUP_PATH] : [],
                     testTimeout: config.test?.testTimeout ?? DEFAULT_TIMEOUT,
                     hookTimeout: config.test?.hookTimeout ?? DEFAULT_TIMEOUT,

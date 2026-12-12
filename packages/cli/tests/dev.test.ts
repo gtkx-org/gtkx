@@ -696,6 +696,62 @@ describe("gtkx dev", () => {
         expect(result()).toEqual(expected);
     });
 
+    it("shows a forked child's window on the test's display and lets the test call it on its bus", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write(
+            "src/child.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { keepAlive } from "@gtkx/runtime";
+            keepAlive(true);
+            const window = new Gtk.Window();
+            window.setTitle("Forked child");
+            window.present();
+            const announce = () => process.send?.("ready");
+            Gio.busOwnName(Gio.BusType.SESSION, "org.gtkx.ForkedChild", Gio.BusNameOwnerFlags.NONE, null, announce, null);`,
+        );
+        project.write(
+            "tests/child.test.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            import { execFile, fork } from "node:child_process";
+            import { once } from "node:events";
+            import { promisify } from "node:util";
+            import { expect, test } from "vitest";
+            type TreeNode = { pid?: number; name: string | null; nodes: TreeNode[]; floating_nodes: TreeNode[] };
+            const flatten = (node: TreeNode): TreeNode[] => [node, ...[...node.nodes, ...node.floating_nodes].flatMap(flatten)];
+            const windows = async () => {
+                const { stdout } = await promisify(execFile)("swaymsg", ["-t", "get_tree", "-r"]);
+                return flatten(JSON.parse(stdout)).flatMap(({ pid, name }) => (pid === undefined ? [] : [{ pid, name }]));
+            };
+            test("shows the forked child's window and reaches its bus name", async () => {
+                const child = fork(new URL("../src/child.ts", import.meta.url));
+                await once(child, "message");
+                await expect.poll(windows, { timeout: 10_000 }).toContainEqual({ pid: child.pid, name: "Forked child" });
+                const bus = Gio.busGetSync(Gio.BusType.SESSION, null);
+                const reply = bus.callSync("org.gtkx.ForkedChild", "/", "org.freedesktop.DBus.Peer", "Ping", null, null, Gio.DBusCallFlags.NONE, -1, null);
+                expect(reply.getTypeString()).toBe("()");
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("refreshes component state and restarts for import and bundled asset changes", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "resources.json");
