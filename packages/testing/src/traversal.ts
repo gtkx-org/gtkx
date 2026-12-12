@@ -163,9 +163,16 @@ const surroundings = function* (widget: Gtk.Widget): Generator<Gtk.Widget> {
 const relationCandidates = function* (widget: Gtk.Widget): Generator<Gtk.Widget> {
     yield* widget.listMnemonicLabels();
     yield* descendants(widget);
+    const root = widget.getRoot();
 
-    if (widget.getRoot() instanceof Gtk.Widget) {
+    if (root instanceof Gtk.Widget) {
         yield* surroundings(widget);
+    }
+
+    for (const toplevel of Gtk.Window.listToplevels()) {
+        if (toplevel !== root) {
+            yield* traverseWidgetTree(toplevel, isAnyWidget);
+        }
     }
 };
 
@@ -192,12 +199,19 @@ const compareTreeOrder = (first: Gtk.Widget, second: Gtk.Widget): number => {
         return firstBranch === undefined ? -1 : 1;
     }
 
+    if (depth === 0) {
+        const windows = Gtk.Window.listToplevels().toReversed();
+
+        return windows.indexOf(firstBranch) - windows.indexOf(secondBranch);
+    }
+
     return isLaterSibling(secondBranch, firstBranch) ? -1 : 1;
 };
 
 /**
  * Orders relation targets found among {@link relationCandidates}: the widget's mnemonic labels and descendants keep
- * the order they were found in, and the other targets, found nearest first, follow in tree order.
+ * the order they were found in, and the other targets, found nearest first, follow in tree order, with windows in the
+ * order they were created, as the accessibility tree lists them.
  */
 const sortRelationTargets = (widget: Gtk.Widget, targets: Gtk.Widget[]): Gtk.Widget[] => {
     if (targets.length < 2) {

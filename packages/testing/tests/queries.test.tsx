@@ -62,7 +62,7 @@ import {
 import { rootElement } from "@gtkx/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { VBox } from "./widget-fixtures.js";
+import { renderWithTargetIn, TARGET_PLACES, VBox } from "./widget-fixtures.js";
 
 type LabelledRefs = {
     first: Gtk.Entry | null;
@@ -254,6 +254,12 @@ describe("ByRole", () => {
         expect(countVisitsToFindLast(40) / fewRowsVisits).toBeLessThan(8);
     });
 
+    it.each(TARGET_PLACES)("names a widget from a label it is labelled by in %s", async (place) => {
+        await renderWithTargetIn(place, "Search terms", (targets) => <GtkEntry accessibleLabelledBy={targets} />);
+
+        expect(await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Search terms" })).toBeDefined();
+    });
+
     it("names check and radio menu items from their presentation labels, as GTK names model buttons", async () => {
         const { container } = await render(
             <VBox>
@@ -436,6 +442,14 @@ describe("ByLabelText", () => {
         expect(getByLabelText(container, "Email address")).toHaveAccessibleName("Email address");
         expect(getByLabelText(container, "Time remaining")).toHaveTextContent("25:00");
         expect(queryByLabelText(container, "25:00")).toBeNull();
+    });
+
+    it.each(TARGET_PLACES)("matches through accessibleLabelledBy a label in %s", async (place) => {
+        await renderWithTargetIn(place, "Search terms", (targets) => (
+            <GtkEntry name="search" accessibleLabelledBy={targets} />
+        ));
+
+        expect(await screen.findByLabelText("Search terms")).toBe(screen.getByName("search"));
     });
 
     it("throws when no association exists", async () => {
