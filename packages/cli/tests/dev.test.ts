@@ -411,6 +411,38 @@ describe("gtkx dev", () => {
         });
     });
 
+    it("keeps GTK's rendering and debug variables from the shell in headless development", async () => {
+        using project = createProject();
+        const reportPath = join(project.root, "environment.json");
+        const fromShell = {
+            GDK_DEBUG: "misc",
+            GDK_DISABLE: "vulkan,dmabuf",
+            GSK_DEBUG: "renderer",
+            GSK_RENDERER: "gl",
+            GTK_DEBUG: "actions",
+        };
+        for (const [name, value] of Object.entries(fromShell)) {
+            vi.stubEnv(name, value);
+        }
+        project.write(
+            "src/index.ts",
+            `import { renameSync, writeFileSync } from "node:fs";
+            const path = ${JSON.stringify(reportPath)};
+            const names = ${JSON.stringify([...Object.keys(fromShell), "GDK_BACKEND", "GSETTINGS_BACKEND"])};
+            writeFileSync(path + ".tmp", JSON.stringify(Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]))));
+            renameSync(path + ".tmp", path);
+            setInterval(() => {}, 1000);`,
+        );
+        await withSession("dev", project.root, reportPath, () => {
+            expect(JSON.parse(readFileSync(reportPath, "utf8"))).toEqual({
+                ...fromShell,
+                GDK_BACKEND: "wayland",
+                GSETTINGS_BACKEND: "memory",
+            });
+            return Promise.resolve();
+        });
+    });
+
     it("runs workers with asset imports in development, tests and production, restarts for their edits and rejects web worker imports", async () => {
         using project = createProject();
         using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));
