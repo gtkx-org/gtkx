@@ -63,7 +63,7 @@ test.each(["read", "write", "pointer"])(
                 case "write":
                     return writeField(field, slot, 0, source);
                 default:
-                    setValuePointer(getHandle(value), field, source);
+                    setValuePointer(getHandle(value), field, source, false);
                     return source;
             }
         };

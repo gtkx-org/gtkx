@@ -4,6 +4,7 @@ import * as Regress from "@gtkx/gi/regress";
 import { setObjectProperty } from "@gtkx/native";
 import { disconnectSignal, offSignal, onSignal, registerClass } from "@gtkx/runtime";
 import {
+    alloc,
     connectSignal,
     emitSignal,
     getHandle,
@@ -22,7 +23,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-pointer-callbacks-"));
@@ -964,6 +965,70 @@ test("a reference-counted boxed lent to a callback stays shared with its lender 
 
     holder.box = null;
     expect(await didSettle(() => alive() === 0)).toBe(true);
+});
+
+describe("a reference-counted boxed value that is writable only while unique, lent to a callback", () => {
+    const box = t.boxed("GtkxSharedBox", {
+        sharedLibrary: library,
+        getTypeFnName: "gtkx_shared_box_get_type",
+        isRefCounted: true,
+        isWritableWhenUnique: true,
+    });
+    const viewT = t.struct("borrowed", { size: 8, isCallerAllocated: true });
+    const lend = t.bind(
+        library,
+        "gtkx_shared_box_lend",
+        [t.callback([box], t.void, { scope: "call" }), t.int32],
+        t.int32,
+    ) as (callback: (lent: unknown) => void, value: number) => number;
+    const readValue = t.bind(library, "gtkx_shared_box_value", [box], t.int32) as (lent: unknown) => number;
+    const refCount = t.bind(library, "gtkx_shared_box_ref_count", [box], t.int32) as (lent: unknown) => number;
+    const fillView = t.bind(library, "gtkx_shared_box_view", [box, viewT], t.void);
+    const viewValue = t.bind(library, "gtkx_shared_box_view_value", [viewT], t.int32) as (view: unknown) => number;
+    const alive = t.bind(library, "gtkx_shared_boxes_alive", [], t.uint32) as () => number;
+
+    test("is the only reference to it while the callback runs and gains none", async () => {
+        const counts: number[] = [];
+
+        expect(
+            lend((lent) => {
+                counts.push(refCount(lent));
+            }, 7),
+        ).toBe(0);
+        expect(counts).toEqual([1]);
+        expect(await didSettle(() => alive() === 0)).toBe(true);
+    });
+
+    test("cannot be used once the callback returns", () => {
+        const kept: unknown[] = [];
+
+        expect(
+            lend((lent) => {
+                kept.push(lent);
+            }, 7),
+        ).toBe(0);
+        expect(kept).toHaveLength(1);
+        for (const lent of kept) {
+            expect(() => readValue(lent)).toThrow();
+        }
+    });
+
+    test("ends a record filled from it when the callback returns", () => {
+        const views: unknown[] = [];
+        const values: number[] = [];
+
+        lend((lent) => {
+            const view = alloc(8);
+            fillView(lent, view);
+            values.push(viewValue(view));
+            views.push(view);
+        }, 7);
+        expect(values).toEqual([7]);
+        expect(views).toHaveLength(1);
+        for (const view of views) {
+            expect(() => viewValue(view)).toThrow();
+        }
+    });
 });
 
 class SharedBox {}

@@ -46,8 +46,11 @@ pub(crate) fn read_field_at<'e>(
     native_result(
         "field read",
         decode_field(env, field_ptr.cast_const(), field_codec).and_then(|field| {
-            if field_codec.may_borrow_pointers() && field.get_type()? == ValueType::External {
-                value::read_handle(field)?.keep_alive(handle);
+            if field_codec.is_handle_backed() && field.get_type()? == ValueType::External {
+                let decoded = value::read_handle(field)?;
+                if field_codec.may_borrow_pointers() || decoded.is_borrowed() {
+                    decoded.keep_alive(handle);
+                }
             }
             Ok(field)
         }),

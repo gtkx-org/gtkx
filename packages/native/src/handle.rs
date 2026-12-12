@@ -732,17 +732,25 @@ impl Handle {
     /// Keeps the instance `owner` references alive for as long as this handle exists, for memory
     /// that may point into that instance without holding it: through a reference of its own where
     /// `owner` can give one, and otherwise through `owner` itself, which keeps alive what it keeps.
-    /// An instance lent for the length of one call still lives only as long as its lender decides.
+    /// An instance lent for the length of one call still lives only as long as its lender decides,
+    /// so this handle ends with it, unless it is a boxed instance, which holds memory of its own.
     pub fn keep_alive(&self, owner: &Self) {
-        let kept = owner.retain_owned().unwrap_or_else(|_| owner.clone());
+        let kept = owner.retain_owned().unwrap_or_else(|_| {
+            if !matches!(self.inner.kind, HandleKind::Boxed(_)) {
+                owner.memory_owner().track_dependent(self);
+            }
+            owner.clone()
+        });
         self.inner.kept_alive.borrow_mut().push(kept);
     }
 
     /// Keeps `owner` alive as [`Handle::keep_alive`] does, for a record that may point into the
     /// record `owner` lies in, such as one a call filled in storage the caller provided or returned
-    /// without a copy: when that record is released, this handle ends with it.
+    /// without a copy: when that record is released, or ends with the call it was lent for, this
+    /// handle ends with it.
     pub fn keep_alive_within(&self, owner: &Self) {
-        self.keep_alive(owner);
+        let kept = owner.retain_owned().unwrap_or_else(|_| owner.clone());
+        self.inner.kept_alive.borrow_mut().push(kept);
         owner.memory_owner().track_dependent(self);
     }
 
@@ -757,9 +765,9 @@ impl Handle {
         }
     }
 
-    /// Records `dependent` as memory that may point into this record, so that releasing the record
-    /// ends it too. An object is left out: it is never released early. Entries whose memory is gone
-    /// are dropped whenever the list would grow.
+    /// Records `dependent` as memory that may point into this record, so that it ends when this
+    /// record is released or its borrow ends. An object is left out: it is never released early.
+    /// Entries whose memory is gone are dropped whenever the list would grow.
     fn track_dependent(&self, dependent: &Self) {
         if matches!(self.inner.kind, HandleKind::Object { .. }) {
             return;
@@ -850,15 +858,27 @@ impl Handle {
         handle
     }
 
-    /// Ends the handle's reference to its instance, so every later read or write through it, and
-    /// through any field aliasing it, is rejected instead of touching memory whose validity has
-    /// run out. Call it on every handle a [`BorrowScope`] hands back once the lender takes its
-    /// memory away.
+    /// Ends the handle's reference to its instance, so every later read or write through it,
+    /// through any field aliasing it, and through any record that may point into it, other than a
+    /// boxed instance, which holds memory of its own, is rejected instead of touching memory whose
+    /// validity has run out. Call it on every handle a [`BorrowScope`] hands back once the lender
+    /// takes its memory away.
     pub fn invalidate(&self) {
         self.inner.invalidated.set(true);
 
         if let HandleKind::Object { ptr, .. } = &self.inner.kind {
             ptr.set(std::ptr::null_mut());
+        }
+
+        for dependent in self
+            .inner
+            .dependents
+            .take()
+            .into_iter()
+            .filter_map(|dependent| dependent.upgrade())
+            .filter(|dependent| !matches!(dependent.kind, HandleKind::Boxed(_)))
+        {
+            Self { inner: dependent }.invalidate();
         }
     }
 

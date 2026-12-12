@@ -13,9 +13,9 @@ import {
     voidT,
 } from "./descriptors.js";
 import { LIB, VALUE_SIZE, VALUE_T } from "./library.js";
-import { describeValueKind, getClassType, getHandle, getWrapperClass, wrapHandle } from "./registry.js";
+import { describeValueKind, getClassType, getHandle, getRecordDescriptor } from "./registry.js";
 import { resolveBoxedType, typeIsA } from "./type.js";
-import { fromValue, getValueType, intoValue } from "./value.js";
+import { fromValue, getLentBoxedValue, getValueType, intoValue } from "./value.js";
 import { compileDescriptor } from "./scalar-plan.js";
 
 /**
@@ -24,7 +24,9 @@ import { compileDescriptor } from "./scalar-plan.js";
  *
  * A parameter that is itself a `GValue`, such as the target a property binding transform fills in,
  * arrives as the caller's own `GObject.Value` rather than a copy, so writing to it is how the
- * handler produces that parameter's value. It stops being valid once the handler returns.
+ * handler produces that parameter's value. So does a record a signal passes by reference
+ * (`G_SIGNAL_TYPE_STATIC_SCOPE`), unless it is reference counted, and a GStreamer mini object,
+ * however its signal passes it. Each stops being valid once the handler returns.
  */
 type ClosureCallback = (...args: never[]) => unknown;
 type ClosureRelease = () => void;
@@ -60,9 +62,7 @@ const MARSHAL_T = callbackT(
     },
 );
 
-const NESTED_VALUE_T = structT("borrowed", { size: VALUE_SIZE });
 const marshalPlan = compileDescriptor(MARSHAL_T);
-const gValueGetBoxed = bind(LIB, "g_value_get_boxed", [VALUE_T], NESTED_VALUE_T);
 const gValueReset = bind(LIB, "g_value_reset", [VALUE_T], voidT);
 const callbackPlans = new Map<string | CallbackDescriptor, ReturnType<typeof compileDescriptor>>();
 const closureReleaseRegistry: FinalizationRegistry<ClosureRelease> = new FinalizationRegistry((release) => {
@@ -72,16 +72,31 @@ const closureReleaseRegistry: FinalizationRegistry<ClosureRelease> = new Finaliz
 const isClosureInstance = (value: object): boolean =>
     typeIsA(getClassType(value.constructor as AnyClass), resolveBoxedType(CLOSURE_T));
 
-const getNestedValue = (param: ExternalObject<Handle>): object | null =>
-    wrapHandle(gValueGetBoxed(param) as ExternalObject<Handle> | null, getWrapperClass(resolveBoxedType(VALUE_T)));
+const isLentInPlace = (type: bigint, isStaticScope: boolean): boolean => {
+    if (type === resolveBoxedType(VALUE_T)) {
+        return true;
+    }
 
-const fromParamValue = (param: ExternalObject<Handle>): unknown =>
-    getValueType(param) === resolveBoxedType(VALUE_T) ? getNestedValue(param) : fromValue(param);
+    const descriptor = getRecordDescriptor(type);
 
-function marshalFor(callback: ClosureCallback, kind: ClosureKind): (...args: unknown[]) => void {
+    return (
+        descriptor !== undefined &&
+        (descriptor.isWritableWhenUnique === true || (isStaticScope && descriptor.isRefCounted !== true))
+    );
+};
+
+function marshalFor(
+    callback: ClosureCallback,
+    kind: ClosureKind,
+    staticScopes: readonly boolean[],
+): (...args: unknown[]) => void {
     return (_closure: unknown, returnValue: unknown, _count: unknown, paramValues: unknown): void => {
         const values = paramValues as ExternalObject<Handle>[];
-        const args = values.map(fromParamValue);
+        const args = values.map((param, index) =>
+            isLentInPlace(getValueType(param), staticScopes[index - 1] === true)
+                ? getLentBoxedValue(param)
+                : fromValue(param),
+        );
         const result = (callback as (...values: unknown[]) => unknown)(...(args as never[]));
 
         if (returnValue === null) {
@@ -96,8 +111,13 @@ function marshalFor(callback: ClosureCallback, kind: ClosureKind): (...args: unk
     };
 }
 
-function createClosure(callback: ClosureCallback, kind: ClosureKind, release?: ClosureRelease): ExternalObject<Handle> {
-    const marshal = marshalFor(callback, kind);
+function createClosure(
+    callback: ClosureCallback,
+    kind: ClosureKind,
+    staticScopes: readonly boolean[],
+    release?: ClosureRelease,
+): ExternalObject<Handle> {
+    const marshal = marshalFor(callback, kind, staticScopes);
     if (marshalPlan.abi.kind !== "callback") throw new TypeError("A closure requires a callback signature");
     const handle = createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
         kind: "closure",
@@ -112,11 +132,19 @@ function createClosure(callback: ClosureCallback, kind: ClosureKind, release?: C
 }
 
 function newClosure(callback: ClosureCallback, release?: ClosureRelease): ExternalObject<Handle> {
-    return createClosure(callback, "callback", release);
+    return createClosure(callback, "callback", [], release);
 }
 
-function newSignalClosure(callback: ClosureCallback, release?: ClosureRelease): ExternalObject<Handle> {
-    return createClosure(callback, "signal", release);
+/**
+ * Builds the closure of a signal handler that receives its parameters from their `GValue`s. `staticScopes` says, for
+ * each parameter after the emitter, whether the signal passes it by reference.
+ */
+function newSignalClosure(
+    callback: ClosureCallback,
+    staticScopes: readonly boolean[],
+    release?: ClosureRelease,
+): ExternalObject<Handle> {
+    return createClosure(callback, "signal", staticScopes, release);
 }
 
 function newCCallbackClosure(

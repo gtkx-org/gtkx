@@ -10,6 +10,7 @@ import {
     readPointerField,
     registerWrapperClass,
     setHandle,
+    setProperty,
     t,
     writePointerField,
 } from "@gtkx/runtime/internal";
@@ -200,6 +201,138 @@ test.each([
         expect(readRecord(record)).toEqual(expected);
     },
 );
+
+describe("a handler of a signal that passes a record as a pointer", () => {
+    const passOn = (emitter: RecordEmitter, emissions: number): (() => void) => {
+        let depth = 0;
+        const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
+            depth += 1;
+
+            if (depth === 1) {
+                for (let emission = 0; emission < emissions; emission++) {
+                    emitRecord(emitter, "plain-record", plainRecord, received);
+                }
+            }
+        });
+
+        return () => disconnectSignal(emitter, handlerId);
+    };
+
+    test.each([
+        { emissions: 1, expected: [201, 2] },
+        { emissions: 2, expected: [301, 3] },
+    ])("passes the record it received on to $emissions emissions it starts", ({ emissions, expected }) => {
+        const emitter = new RecordEmitter();
+        const disconnect = passOn(emitter, emissions);
+        const record = new PlainRecord(1);
+
+        emitRecord(emitter, "plain-record", plainRecord, record);
+        expect(readRecord(record)).toEqual(expected);
+        disconnect();
+    });
+
+    test("cannot pass on a record it kept once it has returned", () => {
+        const emitter = new RecordEmitter();
+        const kept: object[] = [];
+        const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
+            kept.push(received);
+        });
+        const record = new PlainRecord(1);
+
+        emitRecord(emitter, "plain-record", plainRecord, record);
+        disconnectSignal(emitter, handlerId);
+        expect(kept).toHaveLength(1);
+        for (const received of kept) {
+            expect(() => {
+                emitRecord(emitter, "plain-record", plainRecord, received);
+            }).toThrow();
+        }
+        expect(readRecord(record)).toEqual([101, 1]);
+    });
+
+    test("cannot store the record it received in a pointer property", () => {
+        const emitter = new RecordEmitter();
+        const stored: boolean[] = [];
+        const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
+            try {
+                setProperty(emitter, "record", plainRecord, received);
+                stored.push(true);
+            } catch {
+                stored.push(false);
+            }
+        });
+
+        emitRecord(emitter, "plain-record", plainRecord, new PlainRecord(1));
+        disconnectSignal(emitter, handlerId);
+        expect(stored).toEqual([false]);
+    });
+});
+
+describe("a handler connected by a name no class declares", () => {
+    const connectUndeclared = (emitter: RecordEmitter, signal: string, handler: (record: object) => void): void => {
+        emitter.connect(GObject.undeclared(signal), (received: unknown) => {
+            if (!(received instanceof SignalRecord)) throw new TypeError("The handler received no record");
+            handler(received);
+        });
+    };
+
+    test("reads and changes the caller's record when its signal passes the record by reference", () => {
+        const emitter = new RecordEmitter();
+        const seen: number[] = [];
+        connectUndeclared(emitter, "boxed-record", (received) => {
+            seen.push(readRecord(received)[0]);
+            writeValue(received, 5);
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("boxed-record"), record);
+        expect(seen).toEqual([1]);
+        expect(readRecord(record)).toEqual([105, 1]);
+    });
+
+    test("gets a copy of the record when its signal passes the record as a copy", () => {
+        const emitter = new RecordEmitter();
+        connectUndeclared(emitter, "copied-record", (received) => {
+            writeValue(received, 5);
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("copied-record"), record);
+        expect(readRecord(record)).toEqual([1, 0]);
+    });
+
+    test("changes the caller's record through an emission it starts with the record it received", () => {
+        const emitter = new RecordEmitter();
+        let depth = 0;
+        connectUndeclared(emitter, "boxed-record", (received) => {
+            depth += 1;
+
+            if (depth === 1) {
+                emitter.emit(GObject.undeclared("boxed-record"), received);
+            }
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("boxed-record"), record);
+        expect(readRecord(record)).toEqual([201, 2]);
+    });
+
+    test("cannot use a record its signal passed by reference once it returns", () => {
+        const emitter = new RecordEmitter();
+        const kept: object[] = [];
+        connectUndeclared(emitter, "boxed-record", (received) => {
+            kept.push(received);
+        });
+        const record = newRecord(1);
+
+        emitter.emit(GObject.undeclared("boxed-record"), record);
+        expect(kept).toHaveLength(1);
+        for (const received of kept) {
+            expect(() => readRecord(received)).toThrow();
+        }
+        expect(readRecord(record)).toEqual([101, 1]);
+    });
+});
 
 test("records emitted to a signal with static scope are freed once JavaScript drops them", async () => {
     const emissions = 200;
