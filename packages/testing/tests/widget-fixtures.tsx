@@ -1,6 +1,17 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkAdjustment, GtkBox, GtkButton, GtkEntry, GtkLabel, GtkScale } from "@gtkx/jsx/gtk";
+import { AdwDialog } from "@gtkx/jsx/adw";
+import {
+    GtkAdjustment,
+    GtkBox,
+    GtkButton,
+    GtkEntry,
+    GtkLabel,
+    GtkMenuButton,
+    GtkPopover,
+    GtkScale,
+    GtkWindow,
+} from "@gtkx/jsx/gtk";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { expect } from "vitest";
 
@@ -79,6 +90,66 @@ const renderSlider = async (value: number, upper: number): Promise<Gtk.Scale> =>
     return screen.findByRole(Gtk.AccessibleRole.SLIDER, { as: Gtk.Scale });
 };
 
+type TargetPlace = "another window" | "a hidden window" | "a window never presented" | "a popover" | "a dialog";
+
+const TARGET_PLACES: TargetPlace[] = [
+    "another window",
+    "a hidden window",
+    "a window never presented",
+    "a popover",
+    "a dialog",
+];
+
+const placeTarget = (place: TargetPlace, target: ReactNode, isShown: boolean): ReactNode => {
+    switch (place) {
+        case "another window":
+            return <GtkWindow title="Labels">{target}</GtkWindow>;
+        case "a hidden window":
+            return (
+                <GtkWindow title="Labels" visible={isShown}>
+                    {target}
+                </GtkWindow>
+            );
+        case "a window never presented":
+            return (
+                <GtkWindow title="Labels" visible={false}>
+                    {target}
+                </GtkWindow>
+            );
+        case "a popover":
+            return <GtkMenuButton label="Labels" popover={<GtkPopover>{target}</GtkPopover>} />;
+        case "a dialog":
+            return <AdwDialog title="Labels">{target}</AdwDialog>;
+    }
+};
+
+type PlacedTargetProps = {
+    place: TargetPlace;
+    text: string;
+    isShown: boolean;
+    field: (targets: Gtk.Widget[]) => ReactNode;
+};
+
+const PlacedTarget = ({ place, text, isShown, field }: PlacedTargetProps): ReactNode => {
+    const [target, setTarget] = useState<Gtk.Label | null>(null);
+
+    return (
+        <>
+            {field(target ? [target] : [])}
+            {placeTarget(place, <GtkLabel ref={setTarget} label={text} />, isShown)}
+        </>
+    );
+};
+
+const renderWithTargetIn = async (
+    place: TargetPlace,
+    text: string,
+    field: (targets: Gtk.Widget[]) => ReactNode,
+): Promise<void> => {
+    const { rerender } = await render(<PlacedTarget place={place} text={text} isShown field={field} />);
+    await rerender(<PlacedTarget place={place} text={text} isShown={false} field={field} />);
+};
+
 export {
     renderButton,
     renderEntry,
@@ -86,6 +157,8 @@ export {
     renderNamedBox,
     renderSlider,
     renderStyledButton,
+    renderWithTargetIn,
+    TARGET_PLACES,
     VBox,
     withHostWindow,
     withStolenActivation,

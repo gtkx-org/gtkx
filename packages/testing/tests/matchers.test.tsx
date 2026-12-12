@@ -27,6 +27,7 @@ import {
     GtkScale,
     GtkStringList,
     GtkToggleButton,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { render, screen, waitFor, within } from "@gtkx/testing";
 import { useState } from "react";
@@ -38,6 +39,8 @@ import {
     renderNamedBox,
     renderSlider,
     renderStyledButton,
+    renderWithTargetIn,
+    TARGET_PLACES,
     VBox,
     withStolenActivation,
 } from "./widget-fixtures.js";
@@ -106,6 +109,23 @@ const DoublyDescribedEntry = (): ReactNode => {
             <GtkLabel ref={setFirst} label="First" />
             <GtkLabel ref={setSecond} label="Second" />
         </VBox>
+    );
+};
+
+const SplitLabelledEntry = (): ReactNode => {
+    const [first, setFirst] = useState<Gtk.Widget | null>(null);
+    const [second, setSecond] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <>
+            <GtkEntry name="field" accessibleLabelledBy={first && second ? [first, second] : undefined} />
+            <GtkWindow title="First">
+                <GtkLabel ref={setFirst} label="Search" />
+            </GtkWindow>
+            <GtkWindow title="Second">
+                <GtkLabel ref={setSecond} label="terms" />
+            </GtkWindow>
+        </>
     );
 };
 
@@ -489,6 +509,32 @@ describe("accessible state and property matchers", () => {
         expect(await renderEntry("fine")).not.toHaveAccessibleErrorMessage();
     });
 
+    it.each(TARGET_PLACES)("read the accessible name from a labelled-by target in %s", async (place) => {
+        await renderWithTargetIn(place, "Search terms", (targets) => (
+            <GtkEntry name="field" accessibleLabelledBy={targets} />
+        ));
+
+        expect(screen.getByName("field")).toHaveAccessibleName("Search terms");
+    });
+
+    it("read labelled-by targets in several windows in the order the windows were created", async () => {
+        await render(<SplitLabelledEntry />);
+
+        expect(screen.getByName("field")).toHaveAccessibleName("Search terms");
+    });
+
+    it.each(TARGET_PLACES)("read the error message from a target in %s", async (place) => {
+        await renderWithTargetIn(place, "Name is required", (targets) => (
+            <GtkEntry
+                name="field"
+                accessibleInvalid={Gtk.AccessibleInvalidState.TRUE}
+                accessibleErrorMessage={targets}
+            />
+        ));
+
+        expect(screen.getByName("field")).toHaveAccessibleErrorMessage("Name is required");
+    });
+
     it("throws when a property reading misses the expected value", async () => {
         const box = await renderNamedBox("plain");
 
@@ -712,6 +758,14 @@ describe("toHaveAccessibleDescription", () => {
         expect(within(menu).getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).toHaveAccessibleDescription("Open the menu");
         expect(within(dropDown).getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).toHaveAccessibleDescription("Pick one");
         expect(within(color).getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleDescription("Brand color");
+    });
+
+    it.each(TARGET_PLACES)("reads the text of a described-by target in %s", async (place) => {
+        await renderWithTargetIn(place, "Use eight characters", (targets) => (
+            <GtkEntry name="field" accessibleDescribedBy={targets} />
+        ));
+
+        expect(screen.getByName("field")).toHaveAccessibleDescription("Use eight characters");
     });
 });
 
