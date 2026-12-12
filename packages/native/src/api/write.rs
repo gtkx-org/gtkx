@@ -58,6 +58,7 @@ pub(crate) fn write_field_at<'e>(
         field_size(field_codec, "field write")?,
         "field write",
     )?;
+    native_result("field write", handle.check_writable())?;
     let store = handle.field_store();
     let displaced = store.and_then(|(fields, base)| {
         let offset = base + offset;

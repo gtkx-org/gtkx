@@ -1,5 +1,7 @@
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
+import { registerClass } from "@gtkx/runtime";
 import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { expect, it } from "vitest";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
@@ -12,6 +14,22 @@ const readRegionIter = ({ buffer, iter }: { buffer: GtkSource.Buffer; iter: GtkS
 };
 
 const readBitsetIter = (iter: Gtk.BitsetIter): unknown[] => [iter.next(), iter.getValue(), iter.isValid()];
+
+it("lets a JavaScript tree model advance the caller's iterator in place", () => {
+    class Rows extends GObject.Object implements Gtk.TreeModelImpl {
+        vfuncIterNext(iter: Gtk.TreeIter): boolean {
+            iter.stamp += 1;
+
+            return true;
+        }
+    }
+    const RegisteredRows = registerClass(Rows, { typeName: "GtkxAdvancingRows", implements: [Gtk.TreeModel] });
+    const iter = Gtk.ListStore.new([GObject.TYPE_INT]).append();
+    const stamp = iter.stamp;
+
+    expect(new RegisteredRows().iterNext(iter)).toBe(true);
+    expect(iter.stamp).toBe(stamp + 1);
+});
 
 it("keeps a text buffer alive while an iterator into it is reachable", async () => {
     const { witness, retained } = (() => {

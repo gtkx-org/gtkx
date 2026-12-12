@@ -5,7 +5,7 @@ use glib::{self};
 use super::Codec;
 use super::prelude::*;
 use crate::ffi::lifecycle::{FunctionResolver, TypeResolver};
-use crate::handle::{Boxed, BoxedFreeFn, Handle, HandleClass};
+use crate::handle::{Access, Boxed, BoxedFreeFn, Handle, HandleClass};
 
 const POINTER_TYPE: &str = "it is registered as a plain pointer type rather than a boxed one, so \
                             nothing names the functions that would copy or free it";
@@ -29,6 +29,9 @@ pub enum Lending {
     /// although the type counts references, because the instance is writable only while a single
     /// reference to it exists, as a `GstMiniObject` is.
     BorrowUnique,
+    /// The callback borrows the caller's instance as [`Lending::BorrowUnique`] does, but the
+    /// library lends it as `const`, so the callback only reads it.
+    BorrowUniqueReadonly,
     /// The callback receives a copy of its own, which outlives the call. Copying a
     /// reference-counted record takes another reference to the same instance, and a `GError`,
     /// which callbacks read but never write through, is duplicated, as GJS does.
@@ -47,6 +50,8 @@ pub struct BoxedCodec {
     pub inline: bool,
     pub value_safe: bool,
     pub lending: Lending,
+    /// The access a view of the record gets, which is also the access the parameter accepts.
+    pub view_access: Access,
     pub abi_fields: Option<Vec<Codec>>,
 }
 
@@ -78,6 +83,17 @@ impl BoxedCodec {
         self.type_resolver.get()
     }
 
+    /// The access a callback gets to the instance it is lent: it writes storage the caller
+    /// provides for it to fill, and an instance that is writable while it holds the only
+    /// reference.
+    fn lent_access(&self) -> Access {
+        if self.caller_allocated || self.lending == Lending::BorrowUnique {
+            Access::Writable
+        } else {
+            self.view_access
+        }
+    }
+
     fn free_fn(&self) -> anyhow::Result<Option<BoxedFreeFn>> {
         let Some(resolver) = &self.free_resolver else {
             return Ok(None);
@@ -98,7 +114,7 @@ impl BoxedCodec {
         Ok(Some(if transfer.is_full() {
             Boxed::from_glib_full_with_free_fn(ptr, free_fn).into()
         } else {
-            Handle::from_glib_borrow(ptr)
+            Handle::from_glib_borrow(ptr).with_access(self.view_access)
         }))
     }
 
@@ -142,7 +158,7 @@ impl BoxedCodec {
             return Ok(handle);
         }
         match type_ {
-            Some(_) => Ok(Handle::from_glib_borrow(ptr)),
+            Some(_) => Ok(Handle::from_glib_borrow(ptr).with_access(self.view_access)),
             None => bail!(
                 "Cannot copy boxed type '{}': no type available, so nothing names the function \
                  that would copy it",
@@ -195,6 +211,14 @@ impl Encoder for BoxedCodec {
 
     fn object_ptr_context(&self) -> &'static str {
         "Boxed object"
+    }
+
+    fn check_argument(&self, handle: &Handle) -> anyhow::Result<()> {
+        if self.view_access == Access::Const {
+            return Ok(());
+        }
+
+        handle.check_mutable()
     }
 
     fn check_instance(&self, handle: &Handle) -> anyhow::Result<()> {
@@ -279,7 +303,7 @@ impl Decoder for BoxedCodec {
 
     read_value_non_null!(|self, env, ptr, transfer| {
         let handle = if self.caller_allocated {
-            Handle::from_glib_borrow(ptr)
+            Handle::from_glib_borrow(ptr).with_access(Access::Writable)
         } else if transfer.is_full() {
             self.adopted(ptr)?
         } else {
@@ -309,7 +333,9 @@ impl Decoder for BoxedCodec {
         self.decode_non_null(env, ptr, |ptr| {
             Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr).with_declared_layout(self.size, self.value_safe),
+                Handle::from_glib_borrow(ptr)
+                    .with_declared_layout(self.size, self.value_safe)
+                    .with_access(self.lent_access()),
             )?)
         })
     }

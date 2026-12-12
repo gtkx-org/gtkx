@@ -6,6 +6,7 @@ import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderBlock } from "../../writer/emit.js";
 import {
+    isConstRecordPosition,
     isEmptyWhenNull,
     isReadonlyArgument,
     isReadonlyResult,
@@ -814,7 +815,7 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
             argIndexMap: emittedArgIndices(fn, instanceOffset),
             isNewlyCreated: fn.instance === undefined,
             isReceived: true,
-            isReadonly: isReadonlyResult(context, fn.returnValue),
+            isConst: isConstRecordPosition(context, fn.returnValue, false),
         }),
     );
 
@@ -937,7 +938,7 @@ const planOutParam = (
             ...argIndex,
             hasOutIndirection: true,
             isReceived: true,
-            isReadonly: isReadonlyResult(context, parameter),
+            isConst: isConstRecordPosition(context, parameter, false),
         }),
     );
 
@@ -1053,7 +1054,10 @@ const planInParam = (
         renderByValueRecordDescriptor(
             context,
             parameter,
-            renderDescriptor(context, parameter.type, parameter.transferOwnership, planContext.argIndex),
+            renderDescriptor(context, parameter.type, parameter.transferOwnership, {
+                ...planContext.argIndex,
+                isConst: isConstRecordPosition(context, parameter, false),
+            }),
         );
     const descriptor = isPointerValueParameter(context.library, parameter)
         ? tPointerValue(base)

@@ -25,7 +25,7 @@ use crate::ffi::codec::{
     Encoder as _, PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full, keep_lent_originals,
     lends_javascript_memory, read_bytes,
 };
-use crate::handle::{BorrowScope, Handle};
+use crate::handle::{Access, BorrowScope, Handle};
 use crate::host::callback_error::CallbackErrorScope;
 use crate::host::error_reporter::ReportErr;
 use crate::host::node_env;
@@ -569,7 +569,9 @@ impl ClosureData {
                         }
                         value::handle_to_unknown(
                             env,
-                            Handle::from_glib_borrow(ptr).with_allocated_bytes(size),
+                            Handle::from_glib_borrow(ptr)
+                                .with_allocated_bytes(size)
+                                .with_access(Access::Writable),
                         )?
                     };
                     js_args.push(value);

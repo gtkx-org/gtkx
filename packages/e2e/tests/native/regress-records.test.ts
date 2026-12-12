@@ -85,13 +85,12 @@ test("union record variants alias the same native storage", () => {
     expect(event.any.sendEvent).toBe(2);
     event.expose = expose;
     expect([event.expose.sendEvent, event.expose.count]).toEqual([5, 6]);
-    const rectangle = Regress.FooBRect.new(7, 8);
     expect(new Regress.FooBUnion({ type: 42 }).type).toBe(42);
-    const union = wrapHandle(alloc(8), Regress.FooBUnion);
-    union.rect = rectangle;
-    expect([union.rect.x, union.rect.y]).toEqual([7, 8]);
-    rectangle.x = 99;
-    expect(union.rect.x).toBe(7);
+    const union: { rect: Regress.FooBRect | null } = wrapHandle(alloc(8), Regress.FooBUnion);
+    expect(union.rect).toBeNull();
+    expect(() => {
+        union.rect = Regress.FooBRect.new(7, 8);
+    }).toThrow();
 });
 
 test("foreign records copy their scalar field", () => {

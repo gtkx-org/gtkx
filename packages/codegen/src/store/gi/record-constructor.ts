@@ -31,7 +31,7 @@ import {
     isInlineField,
     isNullableField,
     isPublicField,
-    isStorableFieldType,
+    isStorableField,
     isVisibleField,
     recordFieldOwner,
 } from "./record-field-accessor.js";
@@ -62,7 +62,7 @@ const isWritableFieldSlot = (
     isEmittableField(context, entry.field) &&
     !isEmbeddedPointerRecordField(context, entry.field) &&
     !isBookkeepingField(context, owner, entry.field) &&
-    isStorableFieldType(context, entry.field.type);
+    isStorableField(context, entry.field);
 
 const renderRecordConstructorProp = (
     context: ModuleContext,

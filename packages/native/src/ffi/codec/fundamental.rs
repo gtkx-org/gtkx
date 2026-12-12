@@ -5,7 +5,7 @@ use glib::translate::FromGlib as _;
 use super::prelude::*;
 use crate::api::vtable::query_type;
 use crate::ffi::lifecycle::{FunctionResolver, TypeResolver};
-use crate::handle::{Fundamental, Handle, HandleClass, RefFn, UnrefFn};
+use crate::handle::{Access, Fundamental, Handle, HandleClass, RefFn, UnrefFn};
 
 #[derive(Debug, Clone)]
 pub struct FundamentalCodec {
@@ -161,7 +161,8 @@ impl Decoder for FundamentalCodec {
             return Ok(value::handle_to_unknown(
                 env,
                 Handle::from_glib_borrow(ptr)
-                    .with_declared_layout(self.instance_size()?, self.value_safe),
+                    .with_declared_layout(self.instance_size()?, self.value_safe)
+                    .with_access(Access::Writable),
             )?);
         }
 

@@ -173,6 +173,21 @@ pub enum HandleClass {
     Function,
 }
 
+/// What JavaScript may do with the memory behind a handle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// Memory GTKX owns, such as a block `alloc` made or a copy a codec took, or storage a caller
+    /// lends a callback to fill: its fields can be written.
+    Writable,
+    /// A view of memory a library keeps, returned or lent without a copy: its fields are
+    /// read-only, while a call that takes the record without `const` may still change it, as the
+    /// library allows a C caller to.
+    Readonly,
+    /// A view of memory the library declares `const`: its fields are read-only, and a call that
+    /// takes the record without `const` refuses it, as a C compiler would.
+    Const,
+}
+
 /// Why a handle was released before JavaScript collected it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Release {
@@ -272,6 +287,7 @@ struct HandleInner {
     record_leases: Cell<usize>,
     allocated_bytes: Cell<Option<usize>>,
     value_safe: Cell<bool>,
+    access: Cell<Access>,
     opaque_name: OnceCell<OpaqueName>,
     external_memory: ExternalMemory,
 }
@@ -321,6 +337,7 @@ impl From<HandleKind> for Handle {
                 record_leases: Cell::new(0),
                 allocated_bytes: Cell::new(None),
                 value_safe: Cell::new(false),
+                access: Cell::new(Access::Readonly),
                 opaque_name: OnceCell::new(),
                 external_memory: ExternalMemory::default(),
             }),
@@ -334,7 +351,7 @@ impl From<Boxed> for Handle {
             glib::translate::IntoGlib::into_glib(type_)
                 == unsafe { glib::gobject_ffi::g_value_get_type() }
         });
-        let handle: Self = HandleKind::Boxed(boxed).into();
+        let handle = Self::from(HandleKind::Boxed(boxed)).with_access(Access::Writable);
         if holds_references {
             handle.track_reference_holder();
         }
@@ -462,9 +479,13 @@ impl Handle {
                     offset: *offset,
                 }
                 .into();
-                retained.with_declared_layout(self.allocated_bytes(), self.is_value_safe())
+                retained
+                    .with_declared_layout(self.allocated_bytes(), self.is_value_safe())
+                    .with_access(self.access())
             }
-            HandleKind::Pointer { owner, ptr } => Self::pointer(*ptr, &owner.retain_owned()?),
+            HandleKind::Pointer { owner, ptr } => Self::pointer(*ptr, &owner.retain_owned()?)
+                .with_declared_layout(self.allocated_bytes(), self.is_value_safe())
+                .with_access(self.access()),
             HandleKind::Function {
                 owner,
                 ptr,
@@ -530,11 +551,11 @@ impl Handle {
     /// struct declares no free function of its own.
     #[must_use]
     pub fn owned_struct_with_free_fn(ptr: *mut c_void, free_fn: Option<BoxedFreeFn>) -> Self {
-        HandleKind::Struct {
+        Self::from(HandleKind::Struct {
             ptr: Cell::new(ptr),
             free_fn,
-        }
-        .into()
+        })
+        .with_access(Access::Writable)
     }
 
     pub(crate) fn is_owned_struct(&self) -> bool {
@@ -598,6 +619,55 @@ impl Handle {
     #[must_use]
     pub fn is_value_safe(&self) -> bool {
         self.inner.value_safe.get()
+    }
+
+    /// Records what JavaScript may do with the memory behind the handle.
+    #[must_use]
+    pub fn with_access(self, access: Access) -> Self {
+        self.inner.access.set(access);
+
+        self
+    }
+
+    #[must_use]
+    pub fn access(&self) -> Access {
+        self.inner.access.get()
+    }
+
+    /// Rejects a field write into memory that belongs to a library rather than to GTKX.
+    pub(crate) fn check_writable(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.access() == Access::Writable,
+            "{} is memory a library owns, so its fields are read-only",
+            self.description()
+        );
+
+        Ok(())
+    }
+
+    /// Rejects passing a view of memory the library declares `const` to a parameter that takes the
+    /// record without `const`, through which the callee may write it.
+    pub(crate) fn check_mutable(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.access() != Access::Const,
+            "{} is memory a library lends as `const`, so it cannot be passed where the record is \
+             taken without `const`",
+            self.description()
+        );
+
+        Ok(())
+    }
+
+    /// Rejects releasing the record behind a view of memory a library keeps, which would free
+    /// what the library still uses.
+    pub(crate) fn check_releasable(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.access() == Access::Writable,
+            "{} is memory a library owns, so no call can release it",
+            self.description()
+        );
+
+        Ok(())
     }
 
     /// Records the name of the opaque pointer type a codec decoded the handle as, such as
@@ -727,6 +797,7 @@ impl Handle {
         handle
             .with_allocated_bytes(size)
             .with_value_safety(value_safe)
+            .with_access(owner.access())
     }
 
     /// Keeps the instance `owner` references alive for as long as this handle exists, for memory

@@ -309,6 +309,8 @@ const instanceFieldOwner = (klass: GirClass): FieldOwner => ({
     isRefCounted: true,
     writableFields: [],
     nonNullFields: [],
+    isCallState: false,
+    tagField: undefined,
 });
 
 const appendInstanceMethods = (options: AppendInstanceMethodsOptions): void => {

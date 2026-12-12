@@ -108,11 +108,26 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, GirParameter["direction"] | "ou
     ["GstTagDemuxClass.parse_tag:tags", "out"],
     ["GtkWidgetClass.compute_expand:hexpand_p", "out"],
     ["GtkWidgetClass.compute_expand:vexpand_p", "out"],
+    /* GIR leaves these records without a direction. The implementation fills the record the caller provides. */
+    ["GstVideoAggregatorClass.find_best_format:best_info", "out caller-allocates"],
+    ["GstVideoAggregatorConvertPadClass.create_conversion_info:conversion_info", "out caller-allocates"],
+    ["GtkAccessibleTextInterface.get_extents:extents", "out caller-allocates"],
+    ["GtkRangeClass.get_range_border:border_", "out caller-allocates"],
     /* GIR leaves this pointer without a direction. The callee reads the handler id and clears it. */
     ["g_clear_signal_handler:handler_id_ptr", "inout"],
     /* GIR leaves these pointers to one value without a direction. The callee reads the value and may replace it. */
     ["pseudo_tcp_socket_get_next_clock:timeout", "inout"],
     ["GstTagDemuxClass.parse_tag:tag_size", "inout"],
+    /* GIR leaves these records without a direction. The implementation reads the record and updates it in place. */
+    ["GstAudioRingBufferClass.acquire:spec", "inout"],
+    ["GstAudioSinkClass.prepare:spec", "inout"],
+    ["GstAudioSrcClass.prepare:spec", "inout"],
+    ["GstBaseParseClass.handle_frame:frame", "inout"],
+    ["GstBaseParseClass.pre_push_frame:frame", "inout"],
+    ["GstBaseSrcClass.do_seek:segment", "inout"],
+    ["GstBaseSrcClass.prepare_seek_segment:segment", "inout"],
+    ["GtkTreeModelIface.iter_next:iter", "inout"],
+    ["GtkTreeModelIface.iter_previous:iter", "inout"],
 ]);
 
 export { PARAMETER_DIRECTION_OVERRIDES };

@@ -10,6 +10,7 @@ import type { JsDocSpec } from "../../writer/doc.js";
 import { hasCallbackType, isSupportedCallback } from "../../analysis/callback-shape.js";
 import { isCallerAllocatedContainer } from "../../analysis/caller-allocated.js";
 import {
+    isConstRecordPosition,
     isInlineCallbackRef,
     isReadonlyArgument,
     renderCallbackType,
@@ -718,7 +719,7 @@ const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot
         context,
         callback.returnValue.type,
         callback.returnValue.transferOwnership,
-        { isReceived: true },
+        { isReceived: true, isConst: isConstRecordPosition(context, callback.returnValue, false) },
     );
 
     const lines = [

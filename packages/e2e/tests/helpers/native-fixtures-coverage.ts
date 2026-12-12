@@ -21,7 +21,7 @@ const unavailable = {
     GIMarshallingTests: [
         {
             reason: "Abstract record with no upstream constructor, factory or function returning an instance.",
-            members: ["NotSimpleStruct.get:pointer", "NotSimpleStruct.set:pointer"],
+            members: ["NotSimpleStruct.get:pointer"],
         },
         {
             reason: "Abstract union with no upstream constructor, factory or function returning an instance.",

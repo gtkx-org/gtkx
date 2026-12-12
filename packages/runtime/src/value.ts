@@ -30,7 +30,7 @@ import {
     voidT,
 } from "./descriptors.js";
 import { readPointerField, writePointerField } from "./field.js";
-import { LIB, PARAM_T, VALUE_SIZE, VALUE_T, VARIANT_T } from "./library.js";
+import { CONST_VALUE_T, LIB, PARAM_T, VALUE_SIZE, VALUE_T, VARIANT_T } from "./library.js";
 import { fromNative, toNative } from "./native-value.js";
 import { wrapCallbackValue } from "./callback.js";
 import { compileDescriptor } from "./scalar-plan.js";
@@ -121,8 +121,8 @@ const dupBoxedCache = createBindCache();
 const setInstanceCache = createBindCache();
 const peekPointerCache = createBindCache();
 const gValueInit = bind(LIB, "g_value_init", [VALUE_T, gtypeT], voidT);
-const gValueCopy = bind(LIB, "g_value_copy", [VALUE_T, VALUE_T], voidT);
-const gValueTransform = bind(LIB, "g_value_transform", [VALUE_T, VALUE_T], booleanT);
+const gValueCopy = bind(LIB, "g_value_copy", [CONST_VALUE_T, VALUE_T], voidT);
+const gValueTransform = bind(LIB, "g_value_transform", [CONST_VALUE_T, VALUE_T], booleanT);
 const gValueTypeTransformable = bind(LIB, "g_value_type_transformable", [gtypeT, gtypeT], booleanT);
 const booleanValueType = bindValueType("boolean", booleanT);
 const boundTypeValueType = bindValueType("gtype", gtypeT);
@@ -149,20 +149,20 @@ const enumValueType = bindValueType("enum", int32T);
 const flagsValueType = bindValueType("flags", uint32T);
 const objectValueType: ValueType = {
     set: bind(LIB, "g_value_set_object", [VALUE_T, objectT("borrowed")], voidT),
-    get: bind(LIB, "g_value_dup_object", [VALUE_T], objectT("full")),
+    get: bind(LIB, "g_value_dup_object", [CONST_VALUE_T], objectT("full")),
 };
 const objectValueFundamentals: Set<bigint> = new Set([TYPE_OBJECT, TYPE_INTERFACE]);
 const paramValueType = bindValueType("param", PARAM_T);
 const variantValueType = bindValueType("variant", VARIANT_T);
 const pointerValueType: ValueType = {
     set: bind(LIB, "g_value_set_pointer", [VALUE_T, bufferT], voidT),
-    get: bind(LIB, "g_value_get_pointer", [VALUE_T], structT("borrowed")),
+    get: bind(LIB, "g_value_get_pointer", [CONST_VALUE_T], structT("borrowed")),
 };
 const strvDescriptor = arrayT(stringT("borrowed"));
 const nullableStrvDescriptor = preserveArrayNull(arrayT(stringT("borrowed")));
 const setStrvBoxed = bind(LIB, "g_value_set_boxed", [VALUE_T, strvDescriptor], voidT);
-const getStrvBoxed = bind(LIB, "g_value_get_boxed", [VALUE_T], strvDescriptor);
-const getNullableStrvBoxed = bind(LIB, "g_value_get_boxed", [VALUE_T], nullableStrvDescriptor);
+const getStrvBoxed = bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], strvDescriptor);
+const getNullableStrvBoxed = bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], nullableStrvDescriptor);
 
 const strvValueType: ValueType = {
     set: setStrvValue,
@@ -175,8 +175,13 @@ const nullableStrvValueType: ValueType = {
 };
 
 const setByteArrayBoxed = bind(LIB, "g_value_set_boxed", [VALUE_T, byteArrayT()], voidT);
-const getBytesBoxed = bind(LIB, "g_value_get_boxed", [VALUE_T], preserveArrayNull(byteArrayT()));
-const getByteItemsBoxed = bind(LIB, "g_value_get_boxed", [VALUE_T], preserveArrayNull(arrayT(uint8T, "gbytearray")));
+const getBytesBoxed = bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], preserveArrayNull(byteArrayT()));
+const getByteItemsBoxed = bind(
+    LIB,
+    "g_value_get_boxed",
+    [CONST_VALUE_T],
+    preserveArrayNull(arrayT(uint8T, "gbytearray")),
+);
 
 const PLAIN_VALUE_TYPES: Partial<Record<Descriptor["kind"], ValueType>> = {
     boolean: booleanValueType,
@@ -244,7 +249,7 @@ const newValue = (): ExternalObject<Handle> => alloc(VALUE_SIZE, resolveBoxedTyp
 function bindValueType(symbol: string, descriptor: Descriptor): ValueType {
     return {
         set: bind(LIB, `g_value_set_${symbol}`, [VALUE_T, descriptor], voidT),
-        get: bind(LIB, `g_value_get_${symbol}`, [VALUE_T], descriptor),
+        get: bind(LIB, `g_value_get_${symbol}`, [CONST_VALUE_T], descriptor),
     };
 }
 
@@ -266,7 +271,7 @@ const dupBoxedBind = (type: bigint) => {
     const name = getBoxedTypeName(type);
     const descriptor = getRecordDescriptor(type) ?? boxedT(name, { sharedLibrary: LIB });
 
-    return dupBoxedCache(name, LIB, "g_value_dup_boxed", [VALUE_T], { ...descriptor, ownership: "full" });
+    return dupBoxedCache(name, LIB, "g_value_dup_boxed", [CONST_VALUE_T], { ...descriptor, ownership: "full" });
 };
 
 const boxedValueType = (type: bigint): ValueType => ({
@@ -295,7 +300,7 @@ const setInstanceBind = (fundamental: bigint, descriptor: FundamentalDescriptor)
     setInstanceCache(String(fundamental), LIB, "g_value_set_instance", [VALUE_T, descriptor], voidT);
 
 const peekPointerBind = (fundamental: bigint, descriptor: FundamentalDescriptor) =>
-    peekPointerCache(String(fundamental), LIB, "g_value_peek_pointer", [VALUE_T], descriptor);
+    peekPointerCache(String(fundamental), LIB, "g_value_peek_pointer", [CONST_VALUE_T], descriptor);
 
 const customFundamentalDescriptor = (fundamental: bigint): FundamentalDescriptor | undefined => {
     const name = typeName(fundamental);
@@ -379,18 +384,21 @@ const VALUE_DATA_OFFSET = 8;
 const lentBoxedPlans: Map<bigint, ReturnType<typeof compileDescriptor>> = new Map();
 
 const lentBoxedPlan = (type: bigint): ReturnType<typeof compileDescriptor> =>
-    lentBoxedPlans.getOrInsertComputed(type, () =>
-        compileDescriptor({
-            ...(getRecordDescriptor(type) ?? boxedT(getBoxedTypeName(type), { sharedLibrary: LIB })),
-            ownership: "borrowed",
-            isCallerAllocated: true,
-        }),
-    );
+    lentBoxedPlans.getOrInsertComputed(type, () => {
+        const descriptor = getRecordDescriptor(type) ?? boxedT(getBoxedTypeName(type), { sharedLibrary: LIB });
+
+        return compileDescriptor(
+            descriptor.isWritableWhenUnique === true
+                ? { ...descriptor, ownership: "borrowed", isCallerAllocated: true }
+                : structT("borrowed", descriptor.size === undefined ? {} : { size: descriptor.size }),
+        );
+    });
 
 /**
  * Reads the boxed value held by a GValue its caller lends, in place rather than as a copy, wrapped in the class its
- * GType resolves to. The value ends with the GValue: once the callback that received the GValue returns, every use
- * of it throws.
+ * GType resolves to. Its fields are read-only, save those of a mini object, which is lent writable as a callback
+ * argument is. The value ends with the GValue: once the callback that received the GValue returns, every use of it
+ * throws.
  */
 function getLentBoxedValue(value: ExternalObject<Handle>): object | null {
     const type = getValueType(value);
@@ -464,7 +472,7 @@ function setWrappedBoxedValue(value: ExternalObject<Handle>, type: bigint, boxed
 const stringHashTableDescriptor = hashTableT(stringT("borrowed"), stringT("borrowed"), "borrowed");
 const stringHashTableValueType: ValueType = {
     set: bind(LIB, "g_value_set_boxed", [VALUE_T, stringHashTableDescriptor], voidT),
-    get: bind(LIB, "g_value_get_boxed", [VALUE_T], stringHashTableDescriptor),
+    get: bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], stringHashTableDescriptor),
 };
 
 const scalarGArrayValueTypes: WeakMap<ArrayDescriptor, ValueType> = new WeakMap();
@@ -475,7 +483,7 @@ const scalarGArrayValueType = (descriptor: ArrayDescriptor): ValueType =>
 
         return {
             set: bind(LIB, "g_value_set_boxed", [VALUE_T, borrowed], voidT),
-            get: bind(LIB, "g_value_get_boxed", [VALUE_T], borrowed),
+            get: bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], borrowed),
         };
     });
 
@@ -519,7 +527,7 @@ const objectPtrArrayValueType = (descriptor: ArrayDescriptor & { itemDescriptor:
 
         return {
             set: bind(LIB, "g_value_set_boxed", [VALUE_T, ownedItems], voidT),
-            get: bind(LIB, "g_value_get_boxed", [VALUE_T], borrowed),
+            get: bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], borrowed),
         };
     });
 
@@ -1015,7 +1023,7 @@ const fromValueForDescriptor = (descriptor: Descriptor, value: ExternalObject<Ha
     if (fundamental === TYPE_POINTER && type !== TYPE_GTYPE) {
         if (pointerValueType.get(value) === null) return null;
         if (descriptor.kind === "biguint64") return pointerNumberValueType.get(value);
-        const get = bind(LIB, "g_value_get_pointer", [VALUE_T], borrowDescriptor(descriptor));
+        const get = bind(LIB, "g_value_get_pointer", [CONST_VALUE_T], borrowDescriptor(descriptor));
         return fromNative(descriptor, get(value));
     }
     if (
@@ -1057,7 +1065,7 @@ const fromPropertyValueForDescriptor = (descriptor: Descriptor, value: ExternalO
         typeFundamental(getValueType(value)) === TYPE_BOXED
     ) {
         const get = transferredPropertyGetters.getOrInsertComputed(descriptor, () =>
-            bind(LIB, "g_value_get_boxed", [VALUE_T], {
+            bind(LIB, "g_value_get_boxed", [CONST_VALUE_T], {
                 ...descriptor,
                 keyDescriptor: borrowDescriptor(descriptor.keyDescriptor),
                 valueDescriptor: borrowDescriptor(descriptor.valueDescriptor),

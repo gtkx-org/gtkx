@@ -485,22 +485,25 @@ test("the static scope boxed signal argument decodes to its wrapper", () => {
     expect(boxes).toEqual([[true, 9, 3, 4]]);
 });
 
-test("emit hands the handler the caller's own static scope boxed argument", () => {
+test("a handler reads a static scope boxed argument in place and cannot write it", () => {
     const obj = new Regress.TestObj({});
+    const seen: number[] = [];
     obj.connect("test-with-static-scope-arg", (boxed) => {
-        boxed.someInt = 44;
+        seen.push(boxed.someInt);
+        const writable: Regress.TestSimpleBoxedA = boxed;
+        writable.someInt = 44;
     });
     const boxed = new Regress.TestSimpleBoxedA({ someInt: 42 });
 
-    obj.emit("test-with-static-scope-arg", boxed);
-    expect(boxed.someInt).toBe(44);
+    expect(() => obj.emit("test-with-static-scope-arg", boxed)).toThrow();
+    expect(seen).toEqual([42]);
+    expect(boxed.someInt).toBe(42);
 });
 
-test("a static scope boxed argument kept past its emission throws while the caller's value keeps the change", () => {
+test("a static scope boxed argument kept past its emission throws while the caller's value stays usable", () => {
     const obj = new Regress.TestObj({});
     const kept: Regress.TestSimpleBoxedA[] = [];
     obj.connect("test-with-static-scope-arg", (boxed) => {
-        boxed.someInt = 7;
         kept.push(boxed);
     });
     const boxed = new Regress.TestSimpleBoxedA({ someInt: 1 });
@@ -512,36 +515,40 @@ test("a static scope boxed argument kept past its emission throws while the call
     expect(() => {
         lent.someInt = 8;
     }).toThrow();
-    expect(boxed.someInt).toBe(7);
+    expect(boxed.someInt).toBe(1);
 });
 
-test("a handler that writes a static scope boxed argument after awaiting is rejected", async () => {
+test("a handler that reads a static scope boxed argument after awaiting is rejected", async () => {
     const obj = new Regress.TestObj({});
-    const writes: Promise<void>[] = [];
+    const reads: Promise<number>[] = [];
     obj.connect("test-with-static-scope-arg", (boxed) => {
-        writes.push(
+        reads.push(
             (async () => {
                 await Promise.resolve();
-                boxed.someInt = 9;
+                return boxed.someInt;
             })(),
         );
     });
     const boxed = new Regress.TestSimpleBoxedA({ someInt: 1 });
 
     obj.emit("test-with-static-scope-arg", boxed);
-    await expect(Promise.all(writes)).rejects.toThrow();
+    await expect(Promise.all(reads)).rejects.toThrow();
     expect(boxed.someInt).toBe(1);
 });
 
-test("emit copies a boxed argument the signal does not pass by reference", () => {
+test("a handler reads the copy emit makes of a boxed argument and cannot write it", () => {
     const object = GIMarshallingTests.SignalsObject.new();
+    const seen: bigint[] = [];
     object.connect("some-boxed-struct", (value) => {
-        value.long = 7;
+        seen.push(value.long);
+        const writable: GIMarshallingTests.BoxedStruct = value;
+        writable.long = 7;
     });
     const struct = GIMarshallingTests.BoxedStruct.new();
     struct.long = 1;
 
-    object.emit("some-boxed-struct", struct);
+    expect(() => object.emit("some-boxed-struct", struct)).toThrow();
+    expect(seen).toEqual([1n]);
     expect(struct.long).toBe(1n);
 });
 

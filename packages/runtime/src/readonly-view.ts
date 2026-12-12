@@ -1,48 +1,17 @@
-import type { ExternalObject, Handle } from "./native.js";
+/**
+ * Names the fields of a generated record class that embed another record by value, sharing the record's memory, for
+ * {@link ReadonlyView} to follow. No instance has the property at run time.
+ */
+const embeddedRecords: unique symbol = Symbol("gtkx.embeddedRecords");
 
-const readonlyHandles: WeakSet<ExternalObject<Handle>> = new WeakSet();
-
-const readonlyPrototypes: WeakMap<object, object> = new WeakMap();
-
-/** Marks a handle as a view of memory its library declares `const`, which no wrapper of it writes. */
-const markReadonly = (handle: ExternalObject<Handle>): void => {
-    readonlyHandles.add(handle);
-};
-
-/** Whether a handle is a view of memory its library declares `const`, or of a record embedded in such memory. */
-const isReadonly = (handle: ExternalObject<Handle>): boolean => readonlyHandles.has(handle);
-
-const createReadonlyPrototype = (prototype: object): object => {
-    const view = Object.create(prototype) as object;
-    const seen: Set<PropertyKey> = new Set();
-
-    for (
-        let layer: object | null = prototype;
-        layer !== null && layer !== Object.prototype;
-        layer = Object.getPrototypeOf(layer) as object | null
-    ) {
-        for (const key of Reflect.ownKeys(layer)) {
-            const accessor = Object.getOwnPropertyDescriptor(layer, key);
-
-            if (!seen.has(key) && accessor?.set !== undefined) {
-                const getter: PropertyDescriptor = { ...accessor };
-                delete getter.set;
-                Object.defineProperty(view, key, getter);
-            }
-
-            seen.add(key);
-        }
-    }
-
-    return view;
-};
+type ReadonlyMember<T> = T extends (infer Element)[] ? ReadonlyView<Element>[] : ReadonlyView<T>;
 
 /**
- * The prototype of read-only wrappers of `prototype`'s instances. It inherits from `prototype` and redeclares every
- * accessor along its chain with the getter alone, so assigning a field of such a wrapper throws in strict code and
- * changes nothing otherwise.
+ * A record GTKX reads in place, in memory its library owns. None of its fields can be assigned, nor can those of the
+ * records it embeds by value, which share that memory; assigning one throws.
  */
-const readonlyPrototypeFor = (prototype: object): object =>
-    readonlyPrototypes.getOrInsertComputed(prototype, createReadonlyPrototype);
+type ReadonlyView<T> = T extends { readonly [embeddedRecords]?: infer Embedded extends keyof T }
+    ? Readonly<Omit<T, Embedded>> & { readonly [Field in Embedded]: ReadonlyMember<T[Field]> }
+    : Readonly<T>;
 
-export { isReadonly, markReadonly, readonlyPrototypeFor };
+export { embeddedRecords, type ReadonlyView };

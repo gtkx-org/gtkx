@@ -173,7 +173,9 @@ impl SlotInit {
 #[enum_dispatch]
 pub trait Encoder {
     fn encode(&self, _env: &Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
-        let ptr = self.checked_handle_ptr(value, self.object_ptr_context(), |_| Ok(()))?;
+        let ptr = self.checked_handle_ptr(value, self.object_ptr_context(), |handle| {
+            self.check_argument(handle)
+        })?;
         if let Some((_, size)) = self.value_layout() {
             anyhow::ensure!(!ptr.is_null(), "A record passed by value cannot be null");
             value::handle_ptr_checked(value, "Record value", |handle| handle.check_range(0, size))?;
@@ -203,6 +205,12 @@ pub trait Encoder {
     /// Rejects a handle that does not reference an instance of the type this codec marshals. The
     /// default accepts anything, for a codec whose value carries no type of its own.
     fn check_instance(&self, _handle: &Handle) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    /// Rejects a handle the parameter cannot take, though it references an instance of the right
+    /// type. The default accepts every handle.
+    fn check_argument(&self, _handle: &Handle) -> anyhow::Result<()> {
         Ok(())
     }
 

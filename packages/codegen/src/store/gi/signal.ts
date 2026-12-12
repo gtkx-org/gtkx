@@ -7,6 +7,7 @@ import type { Declaration } from "../../writer/module.js";
 import {
     fallbackReturnOption,
     isCellInout,
+    isReadonlyArgument,
     primaryReturnKind,
     renderDescriptor,
     renderParamDescriptor,
@@ -27,7 +28,7 @@ import {
 } from "../../analysis/param-structure.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { canEmitSignal, isEmittableSignal } from "../../analysis/signal-admission.js";
-import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
+import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 import { resolveInterfaces } from "../../gir/ancestry.js";
 import { isCallerAllocatedOut, isOutParameter } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
@@ -321,8 +322,11 @@ const appendSignalMemberMetadata = (options: SignalMemberMetadataOptions): void 
 
 const renderSignalHandlerType = (context: ModuleContext, signal: GirCallable): string => {
     const handler = signalHandlerCallable(context.library, signal);
-    const params = renderSignalHandlerParameters(context.library, handler, (ref, nullable) =>
-        renderTsType(context, ref, nullable),
+    const params = renderSignalHandlerParameters(context.library, handler, (ref, isNullable, _transfer, parameter) =>
+        renderReceivedTsType(context, ref, {
+            isNullable,
+            isReadonly: isReadonlyArgument(context, receivedSignalParameter(context, parameter)),
+        }),
     );
 
     return `(${params.join(", ")}) => ${renderResultType(context, handler, {
@@ -466,6 +470,7 @@ const renderCallback = (context: ModuleContext, signal: GirCallable): string => 
     const callbackParamDescriptors = params.map((parameter) =>
         renderParamDescriptor(context, receivedSignalParameter(context, parameter), parameter.type, {
             argIndexOffset: 1,
+            isLent: true,
         }),
     );
 
