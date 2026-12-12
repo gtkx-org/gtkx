@@ -143,6 +143,10 @@ const unknownPropError = (target: SignalTarget, info: TypeInfo, name: string, co
     return new Error(`<${target.typeName}> has no prop '${name}'. ${hint}`);
 };
 
+/** The error for a prop that `typeName` inherits but its library does not support. */
+const unsupportedPropError = (typeName: string, name: string): Error =>
+    new Error(`<${typeName}> does not support ${name}: its library aborts the process when the property is set.`);
+
 const assertKnownProp = (
     target: SignalTarget,
     info: TypeInfo,
@@ -151,7 +155,15 @@ const assertKnownProp = (
 ): void => {
     const { name, value } = delta;
 
-    if (value !== null && value !== undefined && !isKnownProp(info, target.object, name) && !isSlotName(info, name)) {
+    if (value === null || value === undefined) {
+        return;
+    }
+
+    if (info.unsupportedProps.has(name)) {
+        throw unsupportedPropError(target.typeName, name);
+    }
+
+    if (!isKnownProp(info, target.object, name) && !isSlotName(info, name)) {
         throw unknownPropError(target, info, name, consumed);
     }
 };
@@ -1331,4 +1343,5 @@ export {
     assertPropsCanChange,
     isSameNativeValue,
     propChangeError,
+    unsupportedPropError,
 };

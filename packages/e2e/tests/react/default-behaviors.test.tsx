@@ -275,6 +275,20 @@ describe("default child adapters", () => {
         expect(warning).not.toContain("defaultWidget");
     });
 
+    it("leaves out props libadwaita does not support when warning about an Adwaita window's hidden child", async () => {
+        const stderr = observeStderr();
+        await render(
+            <AdwWindow title="Advice">
+                <GtkLabel>First</GtkLabel>
+                <GtkLabel>Second</GtkLabel>
+            </AdwWindow>,
+        );
+        expect(stderr).toHaveBeenCalledTimes(1);
+        const warning = String(stderr.mock.calls[0]?.[0]);
+        expect(warning).not.toContain("titlebar");
+        expect(warning).not.toContain("child={");
+    });
+
     it("accepts a scrollable widget and replaces it without retaining the old child", async () => {
         const ref = createRef<Adw.ClampScrollable>();
         const view = (key: string) => (

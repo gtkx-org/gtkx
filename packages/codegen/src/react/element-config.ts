@@ -1,5 +1,5 @@
 import type { ElementConfigOptions } from "@gtkx/config";
-import { BUILTIN_ELEMENTS, type ElementPropsExport, type ModuleExport } from "@gtkx/config/elements";
+import { BUILTIN_ELEMENTS, type ElementPropsExport, type ModuleExport, UNSUPPORTED_PROPS } from "@gtkx/config/elements";
 import type { OmittedProps } from "../store/jsx/omitted-props.js";
 import { PROPS_ORIGIN, resolvePropsModule } from "../docs/props-modules.js";
 
@@ -11,7 +11,7 @@ type BuiltinElements = {
     lazyElements: string[];
     /** Base props interfaces the generated element props extend, keyed by GLib type name. */
     props: Record<string, ElementPropsExport>;
-    /** Props left out of the generated element props, keyed by GLib type name. */
+    /** Props left out of the generated element props, keyed by GLib type name, unsupported properties included. */
     omittedProps: OmittedProps;
 };
 
@@ -38,6 +38,10 @@ const applyBuiltinElement = (target: BuiltinElements, type: string, config: Elem
 const collectBuiltinElements = (target: BuiltinElements, elements: Record<string, ElementConfigOptions>): void => {
     for (const [type, config] of Object.entries(elements)) {
         applyBuiltinElement(target, type, config);
+    }
+
+    for (const [type, names] of Object.entries(UNSUPPORTED_PROPS)) {
+        applyBuiltinElement(target, type, { omittedProps: names });
     }
 };
 

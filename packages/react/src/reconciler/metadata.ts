@@ -14,7 +14,13 @@ import {
     registeredElementProperties,
     registeredElementSignals,
 } from "@gtkx/runtime/internal";
-import { CONTROLLED_PROPS, type ControlledProp, defaultPropName } from "@gtkx/config/elements";
+import {
+    CONTROLLED_PROPS,
+    type ControlledProp,
+    defaultPropName,
+    UNSUPPORTED_PROPS,
+    WIDGET_SHOWING_PROPS,
+} from "@gtkx/config/elements";
 import { future, userEventSignals } from "virtual:gtkx-config";
 import { type ElementBehavior, ELEMENTS } from "./registry.js";
 
@@ -30,6 +36,8 @@ type TypeInfo = {
     anchoredProps: Set<string>;
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
+    unsupportedProps: Set<string>;
+    showingProps: Set<string>;
     createProps: Set<string>;
     declaredConstructOnly: Set<string>;
     isLazy: boolean;
@@ -109,6 +117,8 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     const config = ELEMENTS[ancestor];
     Object.assign(info.signals, registeredElementSignals[ancestor] ?? {});
     addAll(info.userEventSignals, userEventSignals[ancestor]);
+    addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
+    addAll(info.showingProps, WIDGET_SHOWING_PROPS[ancestor]);
 
     for (const [prop, controlled] of Object.entries(controlledPropTable[ancestor] ?? {})) {
         info.controlledProps[prop] ??= controlled;
@@ -208,6 +218,8 @@ const buildTypeInfo = (name: string): TypeInfo => {
         anchoredProps: new Set(),
         behaviors: [],
         omittedProps: new Set(),
+        unsupportedProps: new Set(),
+        showingProps: new Set(),
         createProps: new Set(),
         declaredConstructOnly: new Set(),
         isLazy: false,
@@ -228,6 +240,10 @@ const buildTypeInfo = (name: string): TypeInfo => {
 
     for (const ancestor of chain.toReversed()) {
         Object.assign(info.properties, registeredElementProperties[ancestor] ?? {});
+    }
+
+    for (const name of info.unsupportedProps) {
+        delete info.properties[name];
     }
 
     resolveProperties(info);
@@ -291,6 +307,7 @@ export {
     isKnownProp,
     isReadableProperty,
     isReadOnlyProperty,
+    propertyNameFor,
     typeInfoFor,
     type TypeInfo,
 };

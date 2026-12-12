@@ -4,19 +4,43 @@ import * as Gtk from "@gtkx/gi/gtk";
 import type * as WebKit from "@gtkx/gi/webkit";
 import {
     AdwActionRow,
+    type AdwActionRowProps,
+    AdwBanner,
+    AdwBottomSheet,
     AdwButtonRow,
+    type AdwButtonRowProps,
     AdwEntryRow,
+    type AdwEntryRowProps,
     AdwExpanderRow,
+    type AdwExpanderRowProps,
+    AdwFlap,
     AdwHeaderBar,
+    AdwMessageDialog,
+    AdwNavigationPage,
+    AdwNavigationSplitView,
+    AdwOverlaySplitView,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwPreferencesRow,
+    type AdwPreferencesRowProps,
+    AdwSidebar,
+    AdwSplitButton,
     AdwSwitchRow,
+    AdwTabBar,
+    AdwToast,
     AdwToolbarView,
+    AdwViewSwitcherSidebar,
 } from "@gtkx/jsx/adw";
 import {
     GtkActionBar,
     GtkApplicationWindow,
     GtkBox,
     GtkButton,
+    GtkCenterBox,
+    GtkComboBox,
     GtkEntry,
+    GtkExpander,
+    GtkFrame,
     GtkGestureClick,
     GtkHeaderBar,
     GtkLabel,
@@ -26,15 +50,17 @@ import {
     GtkOverlay,
     GtkPaned,
     GtkPopover,
+    GtkPopoverBin,
     GtkSearchEntry,
     GtkStack,
     GtkStackSwitcher,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { WebKitUserContentManager, WebKitWebView } from "@gtkx/jsx/webkit";
 import { createPortal, useApplication } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 
 const renderApplication = createApplicationRenderer("org.gtkx.portaltest");
@@ -696,6 +722,35 @@ describe("render - ContainerProp", () => {
             }
             expect(labelRefs[1]?.current).toBeNull();
             expect(labelRefs[2]?.current).toBeNull();
+        });
+
+        it("offers prefix and suffix only on the rows that place them", () => {
+            expectTypeOf<AdwActionRowProps>().toHaveProperty("prefix");
+            expectTypeOf<AdwActionRowProps>().toHaveProperty("suffix");
+            expectTypeOf<AdwEntryRowProps>().toHaveProperty("prefix");
+            expectTypeOf<AdwEntryRowProps>().toHaveProperty("suffix");
+            expectTypeOf<AdwExpanderRowProps>().toHaveProperty("prefix");
+            expectTypeOf<AdwExpanderRowProps>().toHaveProperty("suffix");
+            expectTypeOf<AdwPreferencesRowProps>().not.toHaveProperty("prefix");
+            expectTypeOf<AdwPreferencesRowProps>().not.toHaveProperty("suffix");
+            expectTypeOf<AdwButtonRowProps>().not.toHaveProperty("prefix");
+            expectTypeOf<AdwButtonRowProps>().not.toHaveProperty("suffix");
+        });
+
+        it.each([
+            { name: "AdwPreferencesRow", slot: "prefix" },
+            { name: "AdwPreferencesRow", slot: "suffix" },
+            { name: "AdwButtonRow", slot: "prefix" },
+            { name: "AdwButtonRow", slot: "suffix" },
+        ])("rejects a $slot passed to $name without types", async ({ name, slot }) => {
+            const Row = name === "AdwButtonRow" ? AdwButtonRow : AdwPreferencesRow;
+            await expect(
+                render(
+                    <GtkListBox>
+                        <Row title="Autosave" {...{ [slot]: <GtkLabel label="Unplaced" /> }} />
+                    </GtkListBox>,
+                ),
+            ).rejects.toThrow();
         });
 
         it("rejects a default child of AdwButtonRow instead of replacing the row's own content", async () => {
@@ -1432,6 +1487,14 @@ describe("render - ContainerProp", () => {
 });
 
 describe("placement errors", () => {
+    type Props = Record<string, ReactNode>;
+    type ShowingCase = {
+        name: string;
+        props: string[];
+        child?: { name: string; element: ReactNode };
+        host: (props: Props) => ReactNode;
+    };
+
     const placementError = async (ui: ReactNode): Promise<string> => {
         const error: unknown = await render(ui).then(
             () => null,
@@ -1461,6 +1524,103 @@ describe("placement errors", () => {
         },
     ])("does not offer $prop, which only refers to a widget shown elsewhere", async ({ prop, ui }) => {
         expect(await placementError(ui)).not.toContain(`${prop}=`);
+    });
+
+    it.each([
+        { name: "GtkLabel", prop: "mnemonicWidget", host: (props: Props) => <GtkLabel label="Name" {...props} /> },
+        { name: "GtkWindow", prop: "focusWidget", host: (props: Props) => <GtkWindow title="Focus" {...props} /> },
+        { name: "GtkWindow", prop: "defaultWidget", host: (props: Props) => <GtkWindow title="Default" {...props} /> },
+        {
+            name: "AdwActionRow",
+            prop: "activatableWidget",
+            host: (props: Props) => (
+                <GtkListBox>
+                    <AdwActionRow title="Row" {...props} />
+                </GtkListBox>
+            ),
+        },
+    ])("does not offer $prop of $name, which only refers to a widget", async ({ prop, host }) => {
+        expect(await placementError(host({ misplaced: <GtkButton label="Go" /> }))).not.toContain(`${prop}=`);
+    });
+
+    it.each<ShowingCase>([
+        { name: "GtkPaned", props: ["startChild", "endChild"], host: (props: Props) => <GtkPaned {...props} /> },
+        {
+            name: "GtkCenterBox",
+            props: ["startWidget", "centerWidget", "endWidget"],
+            host: (props: Props) => <GtkCenterBox {...props} />,
+        },
+        { name: "GtkHeaderBar", props: ["titleWidget"], host: (props: Props) => <GtkHeaderBar {...props} /> },
+        { name: "AdwHeaderBar", props: ["titleWidget"], host: (props: Props) => <AdwHeaderBar {...props} /> },
+        { name: "GtkFrame", props: ["labelWidget"], host: (props: Props) => <GtkFrame {...props} /> },
+        { name: "GtkExpander", props: ["labelWidget"], host: (props: Props) => <GtkExpander {...props} /> },
+        {
+            name: "AdwBottomSheet",
+            props: ["sheet", "bottomBar"],
+            host: (props: Props) => <AdwBottomSheet {...props} />,
+        },
+        { name: "AdwFlap", props: ["content", "flap", "separator"], host: (props: Props) => <AdwFlap {...props} /> },
+        {
+            name: "AdwMessageDialog",
+            props: ["extraChild"],
+            host: (props: Props) => <AdwMessageDialog heading="Save?" {...props} />,
+        },
+        { name: "AdwOverlaySplitView", props: ["sidebar"], host: (props: Props) => <AdwOverlaySplitView {...props} /> },
+        {
+            name: "AdwNavigationSplitView",
+            props: ["sidebar"],
+            child: { name: "AdwNavigationPage", element: <AdwNavigationPage title="Feeds" /> },
+            host: (props: Props) => <AdwNavigationSplitView {...props} />,
+        },
+        {
+            name: "AdwPreferencesGroup",
+            props: ["headerSuffix"],
+            host: (props: Props) => <AdwPreferencesGroup title="General" {...props} />,
+        },
+        {
+            name: "AdwPreferencesPage",
+            props: ["banner"],
+            child: { name: "AdwBanner", element: <AdwBanner title="Offline" /> },
+            host: (props: Props) => <AdwPreferencesPage {...props} />,
+        },
+        { name: "AdwSidebar", props: ["placeholder"], host: (props: Props) => <AdwSidebar {...props} /> },
+        {
+            name: "AdwViewSwitcherSidebar",
+            props: ["placeholder"],
+            host: (props: Props) => <AdwViewSwitcherSidebar {...props} />,
+        },
+        {
+            name: "AdwTabBar",
+            props: ["startActionWidget", "endActionWidget"],
+            host: (props: Props) => <AdwTabBar {...props} />,
+        },
+        { name: "GtkComboBox", props: ["child"], host: (props: Props) => <GtkComboBox {...props} /> },
+        { name: "GtkWindow", props: ["titlebar"], host: (props: Props) => <GtkWindow title="Notes" {...props} /> },
+        {
+            name: "GtkMenuButton",
+            props: ["popover"],
+            child: { name: "GtkPopover", element: <GtkPopover /> },
+            host: (props: Props) => <GtkMenuButton {...props} />,
+        },
+        {
+            name: "AdwSplitButton",
+            props: ["popover"],
+            child: { name: "GtkPopover", element: <GtkPopover /> },
+            host: (props: Props) => <AdwSplitButton {...props} />,
+        },
+        {
+            name: "GtkPopoverBin",
+            props: ["popover"],
+            child: { name: "GtkPopover", element: <GtkPopover /> },
+            host: (props: Props) => <GtkPopoverBin {...props} />,
+        },
+        { name: "AdwToast", props: ["customTitle"], host: (props: Props) => <AdwToast title="Saved" {...props} /> },
+    ])("names the props of $name that show a widget", async ({ props, child, host }) => {
+        const message = await placementError(host({ misplaced: child?.element ?? <GtkLabel label="Misplaced" /> }));
+
+        for (const prop of props) {
+            expect(message).toContain(`${prop}={<${child?.name ?? "GtkLabel"} />}`);
+        }
     });
 
     it("names what a slot takes when it is given a child of another type", async () => {
