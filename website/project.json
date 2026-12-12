@@ -20,6 +20,14 @@
         "@gtkx/vitest",
         "create-gtkx"
     ],
+    "namedInputs": {
+        "figureSources": [
+            "{projectRoot}/figures/**/*",
+            "{projectRoot}/.vitepress/versioning.ts",
+            "{workspaceRoot}/.oxfmtrc.json",
+            "{workspaceRoot}/tutorial/**/*"
+        ]
+    },
     "targets": {
         "lint": {},
         "build": {
@@ -127,6 +135,8 @@
                 "{projectRoot}/**/*.{ts,vue,json}",
                 "{projectRoot}/.vitepress/**/*.{ts,vue,json}",
                 "{workspaceRoot}/packages/create-gtkx/package.json",
+                "figureSources",
+                "^production",
                 "sharedGlobals",
                 {
                     "externalDependencies": ["vue-tsc", "typescript", "vue", "vitepress"]
@@ -157,14 +167,7 @@
             "command": "tsc -p figures/tsconfig.json && node figures/check-snapshots.ts",
             "cache": true,
             "dependsOn": ["^build", "gtkx:bindings", "codegen-figures"],
-            "inputs": [
-                "{projectRoot}/figures/**/*",
-                "{projectRoot}/.vitepress/versioning.ts",
-                "{workspaceRoot}/.oxfmtrc.json",
-                "{workspaceRoot}/tutorial/**/*",
-                "sharedGlobals",
-                "^production"
-            ],
+            "inputs": ["figureSources", "sharedGlobals", "^production"],
             "outputs": ["{projectRoot}/figures/out-tsc", "{projectRoot}/figures/tsconfig.tsbuildinfo"],
             "options": {
                 "cwd": "{projectRoot}"

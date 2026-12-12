@@ -54,7 +54,7 @@ Nx and Vitest run with their default concurrency.
 
 ## CI environment
 
-CI uses the Nx [affected graph](https://nx.dev/docs/features/ci-features/affected) to select projects. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit.
+CI uses Nx [affected](https://nx.dev/docs/features/ci-features/affected) to select the tasks whose inputs a change touches. Pull requests compare against their merge base, pushes against the last successful run on `main`, and merge queues against the previous merge-group commit. A change selects a task through the task's own inputs or the dependency outputs it reads, not through `dependsOn` alone. A target CI runs therefore also lists the inputs of each dependency whose outputs it does not read, as `@gtkx/website:typecheck` does for `typecheck-figures`.
 
 On trusted checkouts every job runs inside the same Ubuntu 26.04 image built from `.github/ci/Dockerfile`, which also pins Node.js, Bun and Deno; Nx runs directly inside that image. The jobs run as the image's unprivileged user, whose UID matches the runner's so it owns the mounted workspace. The end-to-end job runs as root because WebKit's Bubblewrap sandbox needs to create nested namespaces. Each job builds the prerequisites of its own targets. The CLI suite is divided between three jobs with Vitest's `--shard`, and each runs its test files one at a time: the development-session tests miss their deadlines when several files compete for a runner's four cores.
 
