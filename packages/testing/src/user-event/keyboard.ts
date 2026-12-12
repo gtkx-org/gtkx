@@ -677,7 +677,7 @@ const KeyEventSourceClass = sharedClass(Symbol.for("gtkx.testing.key-event-sourc
 
 /**
  * The key event GDK gives for the action's key, as an input method receives it, or `null` for a character the
- * keyboard layout lacks.
+ * keyboard layout lacks or a widget outside a realized window, such as one whose window the key's press closed.
  *
  * TODO: GTK 4.22 builds the key events it gives an input method with `is_modifier` always false, so the event's
  * `isModifier()` reports the layout's modifier keys as GDK's own events do. Remove once a GTK release that GTKX
@@ -685,6 +685,10 @@ const KeyEventSourceClass = sharedClass(Symbol.for("gtkx.testing.key-event-sourc
  * https://github.com/gtkx-org/gtkx/issues/1843
  */
 const createKeyEvent = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.ModifierType): Gdk.KeyEvent | null => {
+    if (!widget.getRoot()?.getSurface()) {
+        return null;
+    }
+
     const source = new KeyEventSourceClass();
     didInputMethodFilter(source, widget, action, modifiers);
     const { event } = source;
@@ -696,6 +700,29 @@ const createKeyEvent = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.Mo
 
     return event;
 };
+
+/**
+ * The key event for the action's key when it carries the action's keyval and the held modifiers, as a real key's
+ * event does, or `null` when the keyboard layout types the keyval only at another Shift level, as `A` without Shift,
+ * or not at all, or when the widget is outside a realized window.
+ */
+const createHeldKeyEvent = (
+    widget: Gtk.Widget,
+    action: KeyAction,
+    modifiers: Gdk.ModifierType,
+): Gdk.KeyEvent | null => {
+    const event = createKeyEvent(widget, action, modifiers);
+
+    return event?.getKeyval() === action.keyval && event.getModifierState() === modifiers ? event : null;
+};
+
+/** The methods through which a controller reports the event GTK is delivering to it. */
+const currentEventMethods = (event: Gdk.Event) => ({
+    getCurrentEvent: () => event,
+    getCurrentEventDevice: () => event.getDevice(),
+    getCurrentEventState: () => event.getModifierState(),
+    getCurrentEventTime: () => event.getTime(),
+});
 
 /**
  * Runs a legacy controller's `event` handler with the key's event, which the controller reports as its current event
@@ -713,12 +740,7 @@ const didLegacyControllerHandle = (
         return false;
     }
 
-    const restore = patchMethods<Gtk.EventController>(controller, {
-        getCurrentEvent: () => event,
-        getCurrentEventDevice: () => event.getDevice(),
-        getCurrentEventState: () => event.getModifierState(),
-        getCurrentEventTime: () => event.getTime(),
-    });
+    const restore = patchMethods<Gtk.EventController>(controller, currentEventMethods(event));
 
     try {
         return controller.emit("event", event);
@@ -755,16 +777,26 @@ const emitModifiersChange = (controller: Gtk.EventControllerKey, modifiers: Gdk.
 };
 
 /**
- * Runs a key controller as GTK does: its input method first, then `modifiers` when they changed, then the key. A
- * release counts as handled when the controller handled that key's press.
+ * Runs a key controller as GTK does: its input method first, then `modifiers` when they changed, then the key with
+ * its keycode, while the controller reports the key's event as its current event. A key without one has keycode 0
+ * and reports only its modifiers. A release counts as handled when the controller handled that key's press.
  */
 const didKeyControllerHandle = (
     controller: Gtk.EventControllerKey,
     widget: Gtk.Widget,
     action: KeyAction,
     modifiers: Gdk.ModifierType,
-): boolean =>
-    runWithEventState(controller, modifiers, () => {
+): boolean => {
+    const event = createHeldKeyEvent(widget, action, modifiers);
+    const keycode = event?.getKeycode() ?? 0;
+    const restore = patchMethods<Gtk.EventControllerKey>(
+        controller,
+        event === null
+            ? { getCurrentEventState: () => modifiers }
+            : { ...currentEventMethods(event), getGroup: () => event.getLayout() },
+    );
+
+    try {
         if (didInputMethodTake(controller, widget, action, modifiers)) {
             return true;
         }
@@ -772,12 +804,12 @@ const didKeyControllerHandle = (
         emitModifiersChange(controller, modifiers);
 
         if (!action.isPress) {
-            controller.emit("key-released", action.keyval, 0, modifiers);
+            controller.emit("key-released", action.keyval, keycode, modifiers);
 
             return handledPresses.get(controller)?.delete(action.keyval) === true;
         }
 
-        const isHandled = controller.emit("key-pressed", action.keyval, 0, modifiers);
+        const isHandled = controller.emit("key-pressed", action.keyval, keycode, modifiers);
 
         if (isHandled) {
             handledPresses.set(controller, (handledPresses.get(controller) ?? new Set()).add(action.keyval));
@@ -785,7 +817,10 @@ const didKeyControllerHandle = (
         }
 
         return isHandled;
-    });
+    } finally {
+        restore();
+    }
+};
 
 const didKeyOrLegacyControllerHandle = (
     controller: KeyEventController,
