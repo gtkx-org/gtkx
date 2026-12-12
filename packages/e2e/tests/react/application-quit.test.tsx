@@ -6,7 +6,7 @@ import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import { createRoot, rootElement } from "@gtkx/react";
 import { act, userEvent } from "@gtkx/testing";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRef, useEffect } from "react";
@@ -265,7 +265,8 @@ describe("render - Application quit cleanups", () => {
         const seen: unknown[] = [];
         const appRef = createRef<Adw.Application>();
         const rendered: { application: Adw.Application | null } = { application: null };
-        const path = join(tmpdir(), `gtkx-quit-cleanup-${String(process.pid)}`);
+        const directory = mkdtempSync(join(tmpdir(), "gtkx-quit-cleanup-"));
+        const path = join(directory, "saved");
         const onCleanup = (): void => {
             const settings = Gio.Settings.new("org.gtk.gtk4.Settings.FileChooser");
             settings.setBoolean("show-hidden", true);
@@ -305,7 +306,7 @@ describe("render - Application quit cleanups", () => {
         try {
             await quitAndWait(rendered.application);
         } finally {
-            rmSync(path, { force: true });
+            rmSync(directory, { recursive: true, force: true });
         }
 
         expect(seen).toEqual([null, false, true, "saved", "(s)"]);

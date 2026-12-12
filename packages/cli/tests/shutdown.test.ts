@@ -1,7 +1,7 @@
 import { isProcessAlive, type ProcessIdentity, readProcessIdentity } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, fork, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createProject, linkWorkspaceBindings } from "./project.js";
@@ -98,7 +98,7 @@ const quittingApplicationSource = (logPath: string): string =>
     createRoot().render(<Logged name="other root" />);`;
 
 const loggedLines = (logPath: string): string[] =>
-    (statSync(logPath, { throwIfNoEntry: false }) === undefined ? "" : readFileSync(logPath, "utf8"))
+    readFileSync(logPath, "utf8")
         .split("\n")
         .filter((line) => line.length > 0);
 
@@ -155,6 +155,7 @@ describe("development process shutdown", () => {
         using project = createProject();
         const logPath = join(project.root, "cleanup.log");
         linkWorkspaceBindings(project.root);
+        project.write("cleanup.log", "");
         project.write("src/index.tsx", quittingApplicationSource(logPath));
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
         try {
@@ -668,7 +669,7 @@ describe("built application shutdown", () => {
         await invoke(["build", "--cwd", project.root]);
         const cleanups = () => loggedLines(logPath).filter((line) => line.endsWith("cleanup"));
         const start = async (way: string) => {
-            rmSync(logPath, { force: true });
+            writeFileSync(logPath, "");
             const running = observeChild(
                 spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], {
                     stdio: "pipe",
