@@ -159,10 +159,12 @@ const isSetterNonNullable = (declaring: GirClass, property: GirProperty): boolea
 /**
  * The types an optional prop takes beside its property's: `undefined` leaves the prop out, and `null` is written to the
  * property, which a number, boolean or enumeration property refuses, as does an object property whose setter refuses
- * `NULL`.
+ * `NULL` and any property whose setter an override records as refusing it.
  */
 const optionalValueTypes = (library: Library, declaring: GirClass, property: GirProperty): string =>
-    isScalarRef(library, property.type) || (isObjectProp(library, property) && isSetterNonNullable(declaring, property))
+    isScalarRef(library, property.type) ||
+    property.refusesNull ||
+    (isObjectProp(library, property) && isSetterNonNullable(declaring, property))
         ? " | undefined"
         : " | null | undefined";
 

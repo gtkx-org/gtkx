@@ -75,12 +75,16 @@ const isNullablePropertyType = (context: LibraryContext, type: TypeId | undefine
 const isNullableProperty = (context: LibraryContext, property: GirProperty): boolean =>
     property.defaultValue === "NULL" || isNullablePropertyType(context, property.type);
 
+/** Whether `property` takes `null` when written: its type holds `null` and no override records that its setter refuses `NULL`. */
+const isNullablePropertyWrite = (context: LibraryContext, property: GirProperty): boolean =>
+    !property.refusesNull && isNullableProperty(context, property);
+
 const declaredReadType = (context: ModuleContext, property: GirProperty): string =>
     renderTsType(context, property.type, isNullableProperty(context, property));
 
 const declaredWriteType = (context: ModuleContext, property: GirProperty): string =>
     renderParameterTsType(context, property.type, {
-        isNullable: isNullableProperty(context, property),
+        isNullable: isNullablePropertyWrite(context, property),
         isValueWidened: false,
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
@@ -338,7 +342,7 @@ const delegatedSetter = (
 
     return typeKey(context.library, setter.returnValue.type) === "void" &&
         isPropertyTyped(context, property, parameter.type) &&
-        holdsAllValues(context, property, parameter.nullable)
+        (parameter.nullable || !isNullablePropertyWrite(context, property))
         ? setter
         : undefined;
 };
@@ -377,6 +381,7 @@ const delegatedSetBody = (
 export {
     isDescriptorFreeRead,
     isNullableProperty,
+    isNullablePropertyWrite,
     renderPropertyDescriptor,
     resolveAccessor,
     resolvePropertyMetadata,

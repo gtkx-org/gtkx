@@ -1,4 +1,4 @@
-import type { AdwAlertDialogProps } from "@gtkx/jsx/adw";
+import type { AdwAlertDialogProps, AdwMessageDialogProps } from "@gtkx/jsx/adw";
 import type { CreditSection } from "@gtkx/react/internal";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
@@ -7,7 +7,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
-import { AdwAboutDialog, AdwAlertDialog, AdwDialog } from "@gtkx/jsx/adw";
+import { AdwAboutDialog, AdwAlertDialog, AdwDialog, AdwMessageDialog } from "@gtkx/jsx/adw";
 import {
     GtkAboutDialog,
     GtkApplication,
@@ -585,6 +585,94 @@ describe("render - AlertDialog responses", () => {
         expect(ref.current?.hasResponse("middle")).toBe(true);
         expect(ref.current?.hasResponse("last")).toBe(true);
     });
+});
+
+describe("default response", () => {
+    type DefaultResponseDialog = Adw.AlertDialog | Adw.MessageDialog;
+
+    const DIALOGS: {
+        name: string;
+        element: (
+            onRef: (dialog: DefaultResponseDialog | null) => void,
+            props: Record<string, unknown>,
+        ) => ReactElement;
+        create: () => DefaultResponseDialog;
+    }[] = [
+        {
+            name: "AdwAlertDialog",
+            element: (onRef, props) => <AdwAlertDialog ref={onRef} heading="Save changes?" {...props} />,
+            create: () => new Adw.AlertDialog({ heading: "Save changes?" }),
+        },
+        {
+            name: "AdwMessageDialog",
+            element: (onRef, props) => <AdwMessageDialog ref={onRef} heading="Save changes?" {...props} />,
+            create: () => new Adw.MessageDialog({ heading: "Save changes?" }),
+        },
+    ];
+
+    it("offers no null default response, as libadwaita has no way to clear one", () => {
+        expectTypeOf<AdwAlertDialogProps["defaultResponse"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<AdwMessageDialogProps["defaultResponse"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<Adw.AlertDialog["setDefaultResponse"]>().parameter(0).toEqualTypeOf<string>();
+        expectTypeOf<Adw.MessageDialog["setDefaultResponse"]>().parameter(0).toEqualTypeOf<string>();
+    });
+
+    it.each(DIALOGS)("rejects a null defaultResponse passed to $name without types", async ({ element }) => {
+        const held: { dialog: DefaultResponseDialog | null } = { dialog: null };
+        const onRef = (instance: DefaultResponseDialog | null): void => {
+            held.dialog ??= instance;
+        };
+        const untyped: Record<string, unknown> = { defaultResponse: null };
+        const { rerender } = await render(element(onRef, { defaultResponse: "save" }), options());
+
+        await expect(rerender(element(onRef, untyped))).rejects.toThrow();
+        expect(held.dialog?.getDefaultResponse()).toBe("save");
+    });
+
+    it.each(DIALOGS)("keeps the default response of $name when defaultResponse is removed", async ({ element }) => {
+        const held: { dialog: DefaultResponseDialog | null } = { dialog: null };
+        const onRef = (instance: DefaultResponseDialog | null): void => {
+            held.dialog ??= instance;
+        };
+        const { rerender } = await render(element(onRef, { defaultResponse: "save" }), options());
+
+        await rerender(element(onRef, {}));
+
+        expect(held.dialog?.getDefaultResponse()).toBe("save");
+    });
+
+    const WRITES: { via: string; write: (dialog: DefaultResponseDialog, response: string) => void }[] = [
+        {
+            via: "setDefaultResponse",
+            write: (dialog, response) => {
+                dialog.setDefaultResponse(response);
+            },
+        },
+        {
+            via: "the defaultResponse property",
+            write: (dialog, response) => {
+                dialog.defaultResponse = response;
+            },
+        },
+    ];
+
+    it.each(DIALOGS.flatMap(({ name, create }) => WRITES.map(({ via, write }) => ({ name, via, create, write }))))(
+        "rejects null passed to $via of $name without types",
+        ({ create, write }) => {
+            const dialog = create();
+            onTestFinished(() => {
+                if (dialog instanceof Gtk.Window) {
+                    dialog.destroy();
+                }
+            });
+            write(dialog, "save");
+
+            expect(() => {
+                Reflect.apply(write, undefined, [dialog, null]);
+            }).toThrow(TypeError);
+            expect(dialog.getDefaultResponse()).toBe("save");
+        },
+    );
 });
 
 describe("AlertDialog extra child", () => {
