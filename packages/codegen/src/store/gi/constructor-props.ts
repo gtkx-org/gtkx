@@ -9,6 +9,7 @@ import { inputParameters, parameterIdentifier } from "../../analysis/param-struc
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType } from "../../analysis/ts-type.js";
 import { ancestorChain, resolveInterfaces } from "../../gir/ancestry.js";
+import { CONSTRUCT_NULLABLE_PROPERTIES } from "../../gir/nullability-overrides.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { type Callables, staticMembers } from "./callables.js";
@@ -53,6 +54,10 @@ const collectConstructableProps = (context: ModuleContext, klass: GirClass): Gir
     );
 };
 
+const isNullableConstructorProp = (context: ModuleContext, klass: GirClass, property: GirProperty): boolean =>
+    isNullablePropertyWrite(context, property) ||
+    CONSTRUCT_NULLABLE_PROPERTIES.has(`${context.namespace.name}.${klass.name}:${property.name}`);
+
 const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass, className: string): string => {
     const parentRef = parentCompanionRef(context, klass, "ConstructorProps");
     const extendsClause = parentRef === undefined ? "" : ` extends ${parentRef}`;
@@ -66,7 +71,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
         const isRequired = required.has(toCamelIdentifier(property.name));
         const name = `${toCamelIdentifier(property.name)}${isRequired ? "" : "?"}`;
         const type = renderParameterTsType(context, property.type, {
-            isNullable: !isRequired && isNullablePropertyWrite(context, property),
+            isNullable: !isRequired && isNullableConstructorProp(context, klass, property),
             isValueWidened: false,
             canAcceptTypedArrayViews: property.transferOwnership === "none",
         });
