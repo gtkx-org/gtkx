@@ -135,13 +135,15 @@ type MatcherImplementations = {
     /** Asserts the widget's accessible name; with no argument, that it has one. */
     toHaveAccessibleName: TextMatcher;
     /**
-     * Asserts the accessible description GTK gives assistive technologies; with no argument, that it has one.
-     * A widget that is unmapped or whose role takes no name has none. A `described-by` relation, when set, gives the
-     * whole description, even an empty one: each target adds its `description`, or else the descriptions and tooltips
-     * of its content, or else its tooltip, but never its text. Otherwise the description is the widget's `description`,
-     * then the descriptions and tooltips of its content if its role takes its name from content, then its tooltip
-     * unless that is also its accessible name. The button inside a menu button, drop-down, scale button or dialog
-     * button has the outer widget's description.
+     * Asserts the accessible description a screen reader conveys; with no argument, that it has one. A widget that is
+     * unmapped, or whose role is `NONE` or `PRESENTATION`, has none. The description is the one GTK computes, which is
+     * empty for a role that takes no name. With a `described-by` relation, GTK computes it from the targets alone: each
+     * adds its `description`, or else the descriptions and tooltips of its content, or else its tooltip. Otherwise GTK
+     * uses the widget's `description`, then the descriptions and tooltips of its content if its role takes its name
+     * from content, then its tooltip unless that is also its accessible name. The button inside a menu button,
+     * drop-down, scale button or dialog button has the outer widget's description. When GTK's description is empty,
+     * screen readers such as Orca read the names of the `described-by` targets instead, or the text of a target that
+     * has no name, unless that repeats the widget's accessible name.
      */
     toHaveAccessibleDescription: TextMatcher;
     /** Asserts the joined accessible names of the widget's `error-message` targets, read only while it is invalid. */

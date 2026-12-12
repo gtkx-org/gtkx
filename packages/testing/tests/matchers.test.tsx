@@ -1,7 +1,15 @@
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwComboRow, AdwPreferencesGroup, AdwSpinRow, AdwSwitchRow, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
+import {
+    AdwActionRow,
+    AdwComboRow,
+    AdwPreferencesGroup,
+    AdwSpinRow,
+    AdwSwitchRow,
+    AdwToggle,
+    AdwToggleGroup,
+} from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
     GtkBox,
@@ -51,21 +59,52 @@ const InvalidField = (): ReactNode => {
 
 type DescribedEntryProps = {
     name: string;
+    accessibleLabel?: string;
     accessibleDescription?: string;
     describer: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
 };
 
-const DescribedEntry = ({ name, accessibleDescription, describer }: DescribedEntryProps): ReactNode => {
+const DescribedEntry = ({
+    name,
+    accessibleLabel,
+    accessibleDescription,
+    describer,
+}: DescribedEntryProps): ReactNode => {
     const [target, setTarget] = useState<Gtk.Widget | null>(null);
 
     return (
         <VBox>
             <GtkEntry
                 name={name}
+                accessibleLabel={accessibleLabel}
                 accessibleDescription={accessibleDescription}
                 accessibleDescribedBy={target ? [target] : undefined}
             />
             {describer(setTarget)}
+        </VBox>
+    );
+};
+
+const DescribedLabel = ({ labelRef }: { labelRef: (target: Gtk.Widget | null) => void }): ReactNode => {
+    const [target, setTarget] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <VBox>
+            <GtkLabel ref={labelRef} label="First hint" accessibleDescribedBy={target ? [target] : undefined} />
+            <GtkLabel ref={setTarget} label="Nested hint" />
+        </VBox>
+    );
+};
+
+const DoublyDescribedEntry = (): ReactNode => {
+    const [first, setFirst] = useState<Gtk.Widget | null>(null);
+    const [second, setSecond] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <VBox>
+            <GtkEntry name="several" accessibleDescribedBy={first && second ? [first, second] : undefined} />
+            <GtkLabel ref={setFirst} label="First" />
+            <GtkLabel ref={setSecond} label="Second" />
         </VBox>
     );
 };
@@ -472,6 +511,42 @@ describe("toHaveAccessibleDescription", () => {
         );
     });
 
+    it("reads a spin row's text for its spin button when the row has no tooltip", async () => {
+        await render(
+            <AdwPreferencesGroup>
+                <AdwSpinRow title="Seats" adjustment={<GtkAdjustment upper={10} />} />
+            </AdwPreferencesGroup>,
+        );
+
+        expect(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: "Seats" })).toHaveAccessibleDescription("0");
+    });
+
+    it("reads a row's subtitle", async () => {
+        await render(
+            <AdwPreferencesGroup>
+                <AdwActionRow title="Account" subtitle="Signed in" />
+                <AdwActionRow title="Plain row" />
+                <AdwSwitchRow title="Sync" subtitle="Keeps devices in step" />
+                <AdwComboRow
+                    title="Theme"
+                    subtitle="Applies everywhere"
+                    model={<GtkStringList strings={["None", "Dark"]} />}
+                />
+            </AdwPreferencesGroup>,
+        );
+
+        expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Account" })).toHaveAccessibleDescription(
+            "Signed in",
+        );
+        expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Plain row" })).not.toHaveAccessibleDescription();
+        expect(
+            screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Sync", as: Adw.SwitchRow }),
+        ).toHaveAccessibleDescription("Keeps devices in step");
+        expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Theme" })).toHaveAccessibleDescription(
+            "Applies everywhere",
+        );
+    });
+
     it("reads no description for rows whose only description is a tooltip", async () => {
         await render(
             <AdwPreferencesGroup>
@@ -490,7 +565,7 @@ describe("toHaveAccessibleDescription", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Theme" })).not.toHaveAccessibleDescription();
     });
 
-    it("takes from a described-by target its own description or tooltip, not its text", async () => {
+    it("takes from a described-by target its own description or tooltip, or else its name", async () => {
         await render(
             <VBox>
                 <DescribedEntry name="text" describer={(ref) => <GtkLabel ref={ref} label="Use eight characters" />} />
@@ -521,7 +596,7 @@ describe("toHaveAccessibleDescription", () => {
             </VBox>,
         );
 
-        expect(screen.getByName("text")).not.toHaveAccessibleDescription();
+        expect(screen.getByName("text")).toHaveAccessibleDescription("Use eight characters");
         expect(screen.getByName("tooltip")).toHaveAccessibleDescription("Label tooltip");
         expect(screen.getByName("description")).toHaveAccessibleDescription("Label description");
         expect(screen.getByName("hidden")).toHaveAccessibleDescription("Hidden description");
@@ -537,7 +612,43 @@ describe("toHaveAccessibleDescription", () => {
             />,
         );
 
-        expect(screen.getByName("described")).not.toHaveAccessibleDescription();
+        expect(screen.getByName("described")).toHaveAccessibleDescription("Visible text");
+    });
+
+    it("reads the names, or else the text, of described-by targets as screen readers do", async () => {
+        await render(
+            <VBox>
+                <DescribedEntry
+                    name="hidden-label"
+                    describer={(ref) => <GtkLabel ref={ref} label="Hidden hint" visible={false} />}
+                />
+                <DescribedEntry
+                    name="hidden-button"
+                    describer={(ref) => <GtkButton ref={ref} label="Help" visible={false} />}
+                />
+                <DescribedEntry name="entry" describer={(ref) => <GtkEntry ref={ref} text="Typed hint" />} />
+                <DescribedEntry name="described" describer={(ref) => <DescribedLabel labelRef={ref} />} />
+                <DoublyDescribedEntry />
+            </VBox>,
+        );
+
+        expect(screen.getByName("hidden-label")).toHaveAccessibleDescription("Hidden hint");
+        expect(screen.getByName("hidden-button")).not.toHaveAccessibleDescription();
+        expect(screen.getByName("entry")).toHaveAccessibleDescription("Typed hint");
+        expect(screen.getByName("described")).toHaveAccessibleDescription("First hint");
+        expect(screen.getByName("several")).toHaveAccessibleDescription("First Second");
+    });
+
+    it("drops described-by names that repeat the accessible name", async () => {
+        await render(
+            <DescribedEntry
+                name="repeated"
+                accessibleLabel="Password"
+                describer={(ref) => <GtkLabel ref={ref} label="Password" />}
+            />,
+        );
+
+        expect(screen.getByName("repeated")).not.toHaveAccessibleDescription();
     });
 
     it("reads the tooltip past an empty description", async () => {

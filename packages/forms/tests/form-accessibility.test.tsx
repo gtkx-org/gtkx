@@ -110,7 +110,7 @@ describe("forms - accessibility", () => {
         await waitFor(() => {
             expect(name).not.toHaveAccessibleDescription();
             expect(password).not.toHaveAccessibleDescription();
-            expect(guests).not.toHaveAccessibleDescription();
+            expect(guests).toHaveAccessibleDescription("2");
         });
     });
 
