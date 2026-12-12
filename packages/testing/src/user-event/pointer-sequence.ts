@@ -2,6 +2,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
+import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { emitSignalByName, hasSignalListener } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { ancestors } from "../traversal.js";
@@ -560,6 +561,9 @@ type PointerTool = Pick<PointerSequence, "tool" | "axes">;
 
 const MOUSE: PointerTool = { tool: null, axes: new Map() };
 
+/** A point of a native widget just outside it, where `unhover` moves a pointer with a button held. */
+const OFF_WINDOW: Point = { x: -1, y: -1 };
+
 /**
  * Reads an axis of the current event as `gdk_event_get_axis` does: X and Y are the pointer's position in its window's
  * surface, and a tablet tool reports every other axis, while a mouse reports none of them.
@@ -679,7 +683,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
                 isConsumed = handle(controller, widget) || isConsumed;
             } else if (
                 event === "motion" &&
-                controller instanceof Gtk.EventControllerMotion &&
+                takesEmulatedMotion(controller, widget) &&
                 receivesEventsFor(widget, controller.getPropagationLimit(), sequence.target)
             ) {
                 const { x, y } = pointIn(widget);
@@ -757,6 +761,36 @@ const pointInWidget = (widget: Gtk.Widget, point: Point, receiver: Gtk.Widget): 
     return { x: converted.x, y: converted.y };
 };
 
+/**
+ * Widget types whose own motion controllers read the current event in their `motion` handler and log a critical without
+ * one: GtkScrolledWindow shows its overlay scrollbars, libadwaita's tabs and the containers of a tab bar and a tab
+ * overview check the pointer's input source, and WebKit passes the motion to the web process.
+ */
+const MOTION_EVENT_READER_TYPE_NAMES = [
+    "GtkScrolledWindow",
+    "AdwTab",
+    "AdwTabBox",
+    "AdwTabOverviewScrollable",
+    "WebKitWebViewBase",
+];
+
+const isMotionEventReader = (widget: Gtk.Widget): boolean =>
+    MOTION_EVENT_READER_TYPE_NAMES.some((name) => {
+        const type = typeFromName(name);
+
+        return type !== TYPE_INVALID && typeIsA(getInstanceType(widget), type);
+    });
+
+/**
+ * Whether a controller of the widget receives emulated `motion`, which has no event to read: every motion controller
+ * does, except one with no JavaScript listener on a widget of a type that reads the motion's event.
+ */
+const takesEmulatedMotion = (
+    controller: Gtk.EventController,
+    owner: Gtk.Widget,
+): controller is Gtk.EventControllerMotion =>
+    controller instanceof Gtk.EventControllerMotion && (hasSignalListener(controller) || !isMotionEventReader(owner));
+
 /** The motion controllers GTK runs on the widget for pointer events on `target`. */
 const motionControllersFor = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
     queryAllControllers(widget, Gtk.EventControllerMotion).filter((controller) => runsFor(controller, widget, target));
@@ -833,6 +867,8 @@ const dropUnrooted = (state: UserEventState): void => {
 const forgetPointer = (state: UserEventState): void => {
     keepHovered(state, () => false);
     state.position = null;
+    state.unwatchTarget?.();
+    state.unwatchTarget = null;
 };
 
 /**
@@ -903,6 +939,46 @@ const crossPointer = (state: UserEventState, location: PressLocation | null): vo
         location === null
             ? null
             : { native: location.native, point: pointInWidget(location.widget, location.point, location.native) };
+
+    if (future.v3PointerCrossings) {
+        watchTarget(state);
+    }
+};
+
+/**
+ * Re-picks the pointer when the widget it is over unmaps, as GTK's `gtk_window_update_pointer_focus_on_state_change`
+ * does when a widget under the pointer is hidden or removed: the pointer crosses from it onto the widget GTK now picks
+ * at the same point, with no motion. When the native it is over unmaps, it leaves the native's widgets.
+ */
+const watchTarget = (state: UserEventState): void => {
+    state.unwatchTarget?.();
+    state.unwatchTarget = null;
+    const [target] = state.hovered;
+
+    if (target === undefined) {
+        return;
+    }
+
+    const handlerId = target.connect("unmap", () => {
+        repickPointer(state);
+    });
+    state.unwatchTarget = () => {
+        target.disconnect(handlerId);
+    };
+};
+
+const repickPointer = (state: UserEventState): void => {
+    const { position } = state;
+
+    if (position === null || !position.native.getMapped()) {
+        crossPointer(state, null);
+
+        return;
+    }
+
+    const { native, point } = position;
+    const target = native.pick(point.x, point.y, Gtk.PickFlags.DEFAULT) ?? native;
+    crossPointer(state, { widget: native, point, native, target });
 };
 
 /** Whether the pointer is at the location: over its target, at the same point of the same native. */
@@ -942,7 +1018,7 @@ const hoverPhase = (
             continue;
         }
 
-        if (controller instanceof Gtk.EventControllerMotion) {
+        if (takesEmulatedMotion(controller, owner)) {
             runWithEventState(controller, modifiers, () => controller.emit("motion", x, y));
         } else if (
             controller instanceof Gtk.GestureStylus &&
@@ -981,8 +1057,20 @@ const hoverAt = (state: UserEventState, location: PressLocation, pointer: Pointe
     );
 };
 
-/** Moves a mouse pointer, with no button pressed, onto a point of the widget, or its center. */
+/**
+ * Moves a mouse pointer onto a point of the widget, or its center. Under `future.v3PointerCrossings`, a pointer with a
+ * button held moves as GTK's implicit grab has it: the motion reaches the widget that took the press, and the pointer
+ * crosses onto the widget under it only at the release.
+ */
 const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOptions): void => {
+    if (future.v3PointerCrossings && state.heldButtons.size > 0) {
+        for (const held of state.heldButtons.values()) {
+            movePointerOnto(held, widget, at);
+        }
+
+        return;
+    }
+
     const location = locatePress(widget, at);
 
     if (location !== null) {
@@ -993,9 +1081,23 @@ const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOpt
 /**
  * Moves the pointer off the window. When the pointer is over the widget, it leaves the widgets it is over; otherwise
  * the motion controllers of the widget GTK picks at the widget's center and of its ancestors receive `leave`,
- * innermost first.
+ * innermost first. Under `future.v3PointerCrossings`, a pointer with a button held in the widget's window moves off it
+ * as GTK's implicit grab has it: the motion reaches the widget that took the press, and the pointer leaves the
+ * window's widgets only at the release.
  */
 const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
+    if (future.v3PointerCrossings && state.heldButtons.size > 0) {
+        for (const held of state.heldButtons.values()) {
+            const native = getNativeWidget(held.target);
+
+            if (native !== null && native.getRoot() === widget.getRoot()) {
+                movePointerOnto(held, native, OFF_WINDOW);
+            }
+        }
+
+        return;
+    }
+
     dropUnrooted(state);
 
     if (state.hovered.includes(widget)) {
@@ -1124,10 +1226,15 @@ const holdPointer = (sequence: PointerSequence): void => {
 
 /**
  * Moves the pressed pointer onto a point of the widget, or its center, unless it is there already. The motion reaches
- * the path of the widget it was pressed on, as GTK sends motion during the press.
+ * the path of the widget it was pressed on, as GTK sends motion during the press. A widget in another window is off
+ * the native the pointer was pressed in, so the pointer moves just outside that native.
  */
 const movePointerOnto = (sequence: PointerSequence, widget: Gtk.Widget, at: PointerOptions = {}): void => {
-    const { x, y } = pointInWidget(widget, pointerPoint(widget, at), sequence.widget);
+    const native = getNativeWidget(sequence.target);
+    const { x, y } =
+        native !== null && native.getRoot() !== widget.getRoot()
+            ? pointInWidget(native, OFF_WINDOW, sequence.widget)
+            : pointInWidget(widget, pointerPoint(widget, at), sequence.widget);
     const offset = { x: x - sequence.at.x, y: y - sequence.at.y };
 
     if (offset.x !== sequence.offset.x || offset.y !== sequence.offset.y) {

@@ -16,7 +16,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { leaveWindows, openDisplayPointer, reach, renderChildren, setButton } from "@gtkx/testing/internal";
+import { closeDisplayPointer, openDisplayPointer, reach, renderChildren, setButton } from "@gtkx/testing/internal";
 import { Component, createRef, useImperativeHandle, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
@@ -1545,7 +1545,7 @@ describe("render - TextView - pointer selection", () => {
                 expect([hasSelection, start.getOffset(), end.getOffset()]).toEqual([true, 11, 30]);
             });
         } finally {
-            await leaveWindows(pointer, display);
+            await closeDisplayPointer(pointer, display);
         }
     });
 });

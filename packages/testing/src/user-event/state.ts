@@ -9,7 +9,9 @@ type UserEventState = {
     /** The motion controllers that hold the pointer, each with what restores its `containsPointer` and `isPointer`. */
     pointerFocus: Map<Gtk.EventControllerMotion, () => void>;
     /** Where the pointer is over `hovered`: a point of a native widget, in that widget's coordinates. */
-    position: { native: Gtk.Widget; point: Point } | null;
+    position: { native: Gtk.Native & Gtk.Widget; point: Point } | null;
+    /** Stops re-picking the pointer when the widget it is over unmaps. */
+    unwatchTarget: (() => void) | null;
 };
 
 const createInitialState = (): UserEventState => ({
@@ -18,6 +20,7 @@ const createInitialState = (): UserEventState => ({
     hovered: [],
     pointerFocus: new Map(),
     position: null,
+    unwatchTarget: null,
 });
 
 /** The state of `userEvent` itself, rather than of an instance `userEvent.setup()` creates. */

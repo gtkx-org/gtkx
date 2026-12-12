@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gtk from "@gtkx/gi/gtk";
-import { connectWayland, once, type WaylandClient } from "@gtkx/utils";
+import { connectWayland, type WaylandClient } from "@gtkx/utils";
 import { isAbsolute, join } from "node:path";
 import { getConfig } from "../config.js";
 import { scheduleNextFrames } from "../frame-sync.js";
@@ -41,7 +41,8 @@ const compositorSocketPath = (): string => {
     return isAbsolute(name) ? name : join(process.env.XDG_RUNTIME_DIR ?? "", name);
 };
 
-const connectPointer = async (): Promise<DisplayPointer> => {
+/** Adds a pointer to the headless display for one helper, which removes it with `closeDisplayPointer`. */
+const openDisplayPointer = async (): Promise<DisplayPointer> => {
     const client = await connectWayland(compositorSocketPath(), () => Promise.resolve(noHeadlessDisplay()));
 
     try {
@@ -57,9 +58,6 @@ const connectPointer = async (): Promise<DisplayPointer> => {
         throw noHeadlessDisplay(error);
     }
 };
-
-/** The pointer this process moves on the headless display, added the first time a helper needs it. */
-const openDisplayPointer: () => Promise<DisplayPointer> = once(connectPointer);
 
 const getPointerDevice = (display: Gdk.Display): Gdk.Device => {
     const device = display.getDefaultSeat()?.getPointer() ?? null;
@@ -253,10 +251,11 @@ const getCorners = (display: Gdk.Display): Point[] => {
 };
 
 /**
- * Moves the pointer off the app's windows, to the first corner of the display no window covers, and releases the
- * button there if it is still pressed, which ends a drag without a drop.
+ * Moves the pointer off the app's windows, to the first corner of the display no window covers, releases the button
+ * there if it is still pressed, which ends a drag without a drop, and removes the pointer from the display, so that no
+ * window that opens later finds it resting there.
  */
-const leaveWindows = async (pointer: DisplayPointer, display: Gdk.Display): Promise<void> => {
+const closeDisplayPointer = async (pointer: DisplayPointer, display: Gdk.Display): Promise<void> => {
     const device = getPointerDevice(display);
 
     for (const corner of getCorners(display)) {
@@ -270,11 +269,13 @@ const leaveWindows = async (pointer: DisplayPointer, display: Gdk.Display): Prom
     if (pointer.isPressed) {
         await setButton(pointer, display, false);
     }
+
+    pointer.client.close();
 };
 
 export {
     estimateDisplayPoint,
-    leaveWindows,
+    closeDisplayPointer,
     moveTo,
     openDisplayPointer,
     getPointerDevice,

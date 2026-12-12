@@ -1,8 +1,8 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import { GtkEventControllerLegacy, GtkLabel } from "@gtkx/jsx/gtk";
-import { render, waitFor } from "@gtkx/testing";
+import { render, screen, waitFor } from "@gtkx/testing";
+import { closeDisplayPointer, openDisplayPointer, reach } from "@gtkx/testing/internal";
 import { describe, expect, it } from "vitest";
-import { movePointer } from "../helpers/pointer.js";
 
 describe("real input events", () => {
     it("passes pointer events to a GtkEventControllerLegacy handler", async () => {
@@ -18,10 +18,19 @@ describe("real input events", () => {
             return false;
         };
         await render(<GtkLabel label="Pointer" vexpand controllers={<GtkEventControllerLegacy onEvent={onEvent} />} />);
+        const label = screen.getByText("Pointer");
+        const pointer = await openDisplayPointer();
 
-        for (const step of [0, 1, 2]) {
-            movePointer(step * 10, step * 5);
-            await waitFor(() => expect(offsets).toHaveLength(step));
+        try {
+            for (const step of [0, 1, 2]) {
+                await reach(pointer, label, {
+                    x: label.getWidth() / 2 + step * 10,
+                    y: label.getHeight() / 2 + step * 5,
+                });
+                await waitFor(() => expect(offsets).toHaveLength(step));
+            }
+        } finally {
+            await closeDisplayPointer(pointer, label.getDisplay());
         }
 
         expect(offsets).toEqual([

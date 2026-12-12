@@ -411,10 +411,13 @@ type FutureOptions = {
      * point, and only then does the helper press or scroll there. A helper skips the move when the pointer is at that
      * point already, so `hover` followed by `click` on the same widget gives one `enter`. A pointer that moves while
      * pressed, as in `drag`, crosses from the widget it was pressed on onto the widget under it at the release, and a
-     * release token of `pointer` first moves the held pointer onto the widget it names. The pointer stays where the
-     * last helper left it: the widgets under it keep the `:hover` state, and their motion controllers'
-     * `containsPointer` returns `true`. `drop` and `dragAndDrop`, which move the display's pointer instead, first move
-     * the pointer off the window. The pointer tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     * release token of `pointer` first moves the held pointer onto the widget it names. `hover` and `unhover` with a
+     * button held send only motion to the widget that took the press, and the crossing waits for the release. The
+     * pointer stays where the last helper left it: the widgets under it keep the `:hover` state, and their motion
+     * controllers' `containsPointer` returns `true`. When the widget under it is hidden or removed, the pointer leaves
+     * it at once and enters the widget now under it. `drop` and `dragAndDrop`, which move the display's pointer
+     * instead, first move the pointer off the window. The pointer tools of the MCP server that `gtkx dev` runs follow
+     * the app's flag.
      *
      * @defaultValue `false`: the helpers other than `hover` and `unhover` press or scroll where they are asked without
      * moving the pointer first, and `hover` gives no widget the `:hover` state.

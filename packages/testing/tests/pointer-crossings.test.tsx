@@ -17,10 +17,12 @@ import {
     GtkGestureSwipe,
     GtkLabel,
     GtkMenuButton,
+    GtkOverlay,
     GtkPopover,
 } from "@gtkx/jsx/gtk";
-import { queryAllControllers, render, screen, userEvent, within } from "@gtkx/testing";
+import { queryAllControllers, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { withHostWindow } from "./widget-fixtures.js";
 
@@ -87,6 +89,41 @@ const renderPads = async () => {
 
     return { events, pad: await findByName("pad"), other: await findByName("other") };
 };
+
+type LayersProps = { events: string[]; isOverVisible?: boolean; isParentVisible?: boolean; isParentShown?: boolean };
+
+const Layers = ({ events, isOverVisible = true, isParentVisible = true, isParentShown = true }: LayersProps) => (
+    <GtkBox controllers={tracked(events, "board")}>
+        <GtkOverlay
+            overlay={
+                isParentShown ? (
+                    <GtkBox visible={isParentVisible}>
+                        <GtkDrawingArea
+                            name="over"
+                            visible={isOverVisible}
+                            contentWidth={120}
+                            contentHeight={80}
+                            controllers={tracked(events, "over")}
+                        />
+                    </GtkBox>
+                ) : undefined
+            }
+        >
+            <GtkDrawingArea name="under" contentWidth={120} contentHeight={80} controllers={tracked(events, "under")} />
+        </GtkOverlay>
+    </GtkBox>
+);
+
+const withElsewhere = (body: (elsewhere: Gtk.Widget) => Promise<void>): Promise<void> =>
+    withHostWindow(async (host, content) => {
+        const elsewhere = new Gtk.Button({ label: "Elsewhere" });
+        content.append(elsewhere);
+        host.present();
+        await waitFor(() => {
+            expect(elsewhere.getMapped()).toBe(true);
+        });
+        await body(elsewhere);
+    });
 
 describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3PointerCrossings", () => {
     const helperEvents: string[] = [];
@@ -346,6 +383,112 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
 
         expect(helperEvents[0]).toBe("canvas enter");
         expect(helperEvents.indexOf("canvas motion")).toBeLessThan(helperEvents.indexOf(signal));
+    });
+
+    it("moves a held pointer onto the widget hover names without crossing until the release", async () => {
+        const { events, pad, other } = await renderPads();
+
+        await userEvent.pointer(pad, "[MouseLeft>]");
+        events.length = 0;
+        await userEvent.hover(other);
+
+        expect(events).toEqual(["pad motion", "board motion"]);
+        expect(hoverStateFor(other)).toEqual({ hasHoverState: false, containsPointer: false });
+
+        await userEvent.pointer(other, "[/MouseLeft]");
+
+        expect(events).toEqual(["pad motion", "board motion", "pad leave", "other enter", "pad drag-end 120,0"]);
+    });
+
+    it("moves a held pointer off the window on unhover without leaving the widget that took the press", async () => {
+        const { events, pad, other } = await renderPads();
+
+        await userEvent.pointer(pad, "[MouseLeft>]");
+        events.length = 0;
+        await userEvent.unhover(pad);
+
+        expect(events).toEqual(["pad motion", "board motion"]);
+        expect(hoverStateFor(pad)).toEqual({ hasHoverState: true, containsPointer: true });
+
+        await userEvent.pointer(other, "[/MouseLeft]");
+
+        expect(events.slice(2)).toEqual([
+            "pad motion",
+            "board motion",
+            "pad leave",
+            "other enter",
+            "pad drag-end 120,0",
+        ]);
+    });
+
+    it("moves a held pointer just off its window when hover names a widget in another window", async () => {
+        const { events, pad } = await renderPads();
+
+        await withElsewhere(async (elsewhere) => {
+            await userEvent.pointer(pad, "[MouseLeft>]");
+            events.length = 0;
+
+            await userEvent.hover(elsewhere);
+            await userEvent.pointer(elsewhere, "[/MouseLeft]");
+
+            expect(events.slice(0, 4)).toEqual(["pad motion", "board motion", "pad leave", "board leave"]);
+        });
+    });
+
+    it("leaves a held pointer where it is when unhover names a widget in another window", async () => {
+        const { events, pad } = await renderPads();
+
+        await withElsewhere(async (elsewhere) => {
+            await userEvent.pointer(pad, "[MouseLeft>]");
+            events.length = 0;
+
+            await userEvent.unhover(elsewhere);
+
+            expect(events).toEqual([]);
+        });
+    });
+
+    it.each([
+        { change: "is hidden", props: { isOverVisible: false }, expected: ["over leave"] },
+        {
+            change: "is hidden with its parent",
+            props: { isParentVisible: false },
+            expected: ["over leave", "under enter"],
+        },
+        { change: "is removed with its parent", props: { isParentShown: false }, expected: ["under enter"] },
+    ])("re-picks the pointer at once when the widget under it $change", async ({ props, expected }) => {
+        const events: string[] = [];
+        const { rerender } = await render(<Layers events={events} />);
+        const under = screen.getByName("under");
+        await userEvent.hover(screen.getByName("over"));
+        events.length = 0;
+
+        await rerender(<Layers events={events} {...props} />);
+
+        expect(events).toEqual(expected);
+        expect(hoverStateFor(under).containsPointer).toBe(expected.includes("under enter"));
+    });
+
+    it("leaves the widgets of a popover that closes under the pointer", async () => {
+        const events: string[] = [];
+        const popover = createRef<Gtk.Popover>();
+        await render(
+            <GtkMenuButton
+                label="Menu"
+                popover={
+                    <GtkPopover ref={popover} autohide={false} controllers={tracked(events, "popover")}>
+                        <GtkButton label="Item" controllers={tracked(events, "item")} />
+                    </GtkPopover>
+                }
+            />,
+        );
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        await userEvent.hover(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Item" }));
+        events.length = 0;
+
+        popover.current?.popdown();
+
+        expect(events).toEqual(["item leave", "popover leave"]);
     });
 
     it("takes the pointer off the widget hover moved it onto before drop moves the display's pointer", async () => {

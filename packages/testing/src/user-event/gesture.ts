@@ -13,7 +13,7 @@ import { type ControllerConstructor, findControllerOwner, queryAllControllers, r
 import {
     type DisplayPointer,
     estimateDisplayPoint,
-    leaveWindows,
+    closeDisplayPointer,
     moveTo,
     openDisplayPointer,
     getPointerDevice,
@@ -584,7 +584,7 @@ const drop = async (
     } finally {
         await runInAct(async () => {
             native?.removeController(claim);
-            await leaveWindows(pointer, display);
+            await closeDisplayPointer(pointer, display);
             drag?.dropDone(outcome === true);
         });
     }
@@ -643,7 +643,7 @@ const dragAndDrop = async (
     } finally {
         restoreContent();
         await runInAct(async () => {
-            await leaveWindows(pointer, display);
+            await closeDisplayPointer(pointer, display);
             await waitUntil(() => active === null || active.getDrag() === null, "The drag did not end");
         });
     }
