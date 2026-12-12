@@ -82,7 +82,7 @@ const explicitControls = (
             continue;
         }
 
-        controls[argument] = { ...annotation, control: control !== false && (annotation?.control ?? control) };
+        controls[argument] = annotation;
     }
 
     return controls;
