@@ -235,7 +235,7 @@ const parameterAnnotation = (
               })
             : renderReceivedTsType(context, parameter.type, {
                   isNullable,
-                  isReadonly: isReadonlyArgument(context, parameter),
+                  isReadonly: isReadonlyArgument(context, parameter, "callback"),
               });
 
     return requiresClosureAnnotation(context, fn, parameter)
@@ -815,7 +815,7 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
             argIndexMap: emittedArgIndices(fn, instanceOffset),
             isNewlyCreated: fn.instance === undefined,
             isReceived: true,
-            isConst: isConstRecordPosition(context, fn.returnValue, false),
+            isConst: isConstRecordPosition(context, fn.returnValue),
         }),
     );
 
@@ -938,7 +938,7 @@ const planOutParam = (
             ...argIndex,
             hasOutIndirection: true,
             isReceived: true,
-            isConst: isConstRecordPosition(context, parameter, false),
+            isConst: isConstRecordPosition(context, parameter),
         }),
     );
 
@@ -1056,7 +1056,7 @@ const planInParam = (
             parameter,
             renderDescriptor(context, parameter.type, parameter.transferOwnership, {
                 ...planContext.argIndex,
-                isConst: isConstRecordPosition(context, parameter, false),
+                isConst: isConstRecordPosition(context, parameter),
             }),
         );
     const descriptor = isPointerValueParameter(context.library, parameter)

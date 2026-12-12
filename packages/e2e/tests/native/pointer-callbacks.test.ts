@@ -967,7 +967,7 @@ test("a reference-counted boxed lent to a callback stays shared with its lender 
     expect(await didSettle(() => alive() === 0)).toBe(true);
 });
 
-describe("a reference-counted boxed value that is writable only while unique, lent to a callback", () => {
+describe("a reference-counted boxed value lent to a callback whose descriptor borrows it while unique", () => {
     const box = t.boxed("GtkxSharedBox", {
         sharedLibrary: library,
         getTypeFnName: "gtkx_shared_box_get_type",

@@ -3791,39 +3791,61 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ refcounts: [1, 1], parsedSizes: [8], keptReads: ["threw"] });
     });
 
-    it("lends the buffer a plugin element's undeclared signal passes by reference without a reference", async () => {
+    it("gives callbacks of every scope a reference to each GStreamer mini object they receive, so they can keep it", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
-        const consumer = `import * as GObject from "@gtkx/gi/gobject";
-            import * as Gst from "@gtkx/gi/gst";
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
             Gst.init([]);
-            const pipeline = Gst.parseLaunch(
-                "fakesrc num-buffers=3 sizetype=fixed sizemax=8 ! identity name=identity signal-handoffs=true ! fakesink sync=false",
-            );
+            const read = (use: () => unknown): unknown => {
+                try {
+                    return use();
+                } catch {
+                    return "threw";
+                }
+            };
+            const lists: { nTags(): number }[] = [];
+            Gst.TagList.newFromString("taglist, title=kept")?.foreach((list) => {
+                lists.push(list);
+            });
+            const promises: Gst.Promise[] = [];
+            Gst.Promise.newWithChangeFunc((promise) => {
+                promises.push(promise);
+            }).reply(Gst.Structure.newEmpty("replied"));
+            const bus = new Gst.Bus();
+            const synced: Gst.Message[] = [];
+            bus.setSyncHandler((_bus, message) => {
+                synced.push(message);
+                return Gst.BusSyncReply.PASS;
+            });
+            bus.post(Gst.Message.newApplication(null, Gst.Structure.newEmpty("posted")));
+            bus.setSyncHandler(null);
+            const watched: Gst.Message[] = [];
+            bus.addWatch(0, (_bus, message) => {
+                watched.push(message);
+                return false;
+            });
+            const pipeline = Gst.parseLaunch("fakesrc num-buffers=3 sizetype=fixed sizemax=8 name=src ! fakesink sync=false");
             if (!(pipeline instanceof Gst.Bin)) throw new TypeError("not a bin");
-            const identity = pipeline.getByName("identity");
-            if (identity === null) throw new TypeError("no identity");
-            const refcounts: number[] = [];
-            const kept: Gst.Buffer[] = [];
-            identity.connect(GObject.undeclared("handoff"), (buffer: unknown) => {
-                if (!(buffer instanceof Gst.Buffer)) throw new TypeError("not a buffer");
-                refcounts.push(buffer.miniObject.refcount);
-                kept.push(buffer);
+            const probed: (Gst.Buffer | null)[] = [];
+            pipeline.getByName("src")?.getStaticPad("src")?.addProbe(Gst.PadProbeType.BUFFER, (_pad, info) => {
+                probed.push(info.getBuffer());
+                return Gst.PadProbeReturn.OK;
             });
             pipeline.setState(Gst.State.PLAYING);
             const poll = setInterval(() => {
-                if (refcounts.length < 3) return;
+                if (watched.length === 0 || probed.length < 3) return;
                 clearInterval(poll);
                 pipeline.setState(Gst.State.NULL);
-                const keptReads = kept.map((buffer) => {
-                    try {
-                        return Number(buffer.getSize());
-                    } catch {
-                        return "threw";
-                    }
-                });
-                console.log(JSON.stringify({ refcounts, keptReads }));
+                console.log(
+                    JSON.stringify({
+                        lists: lists.map((list) => read(() => list.nTags())),
+                        promises: promises.map((promise) => read(() => promise.getReply()?.getName())),
+                        synced: synced.map((message) => read(() => message.getStructure()?.getName())),
+                        watched: watched.map((message) => read(() => message.getStructure()?.getName())),
+                        probed: probed.map((buffer) => read(() => Number(buffer?.getSize()))),
+                    }),
+                );
             }, 20);`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -3832,7 +3854,128 @@ describe("generated bindings", () => {
             stdio: "pipe",
             timeout: 20_000,
         });
-        expect(JSON.parse(output)).toEqual({ refcounts: [1, 1, 1], keptReads: ["threw", "threw", "threw"] });
+        expect(JSON.parse(output)).toEqual({
+            lists: [1],
+            promises: ["replied"],
+            synced: ["posted"],
+            watched: ["posted"],
+            probed: [8, 8, 8],
+        });
+    });
+
+    it("gives signal handlers, declared or not, a reference to each GStreamer mini object they receive, so they can keep it", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import * as Gst from "@gtkx/gi/gst";
+            Gst.init([]);
+            const read = (use: () => unknown): unknown => {
+                try {
+                    return use();
+                } catch {
+                    return "threw";
+                }
+            };
+            const bus = new Gst.Bus();
+            const synced: Gst.Message[] = [];
+            bus.enableSyncMessageEmission();
+            bus.connect("sync-message", (message) => {
+                synced.push(message);
+            });
+            const awaited: unknown[] = [];
+            bus.addSignalWatch();
+            bus.connect("message", async (message) => {
+                await Promise.resolve();
+                awaited.push(read(() => message.getStructure()?.getName()));
+            });
+            bus.post(Gst.Message.newApplication(null, Gst.Structure.newEmpty("posted")));
+            const pipeline = Gst.parseLaunch(
+                "fakesrc num-buffers=3 sizetype=fixed sizemax=8 ! identity name=identity signal-handoffs=true ! fakesink sync=false",
+            );
+            if (!(pipeline instanceof Gst.Bin)) throw new TypeError("not a bin");
+            const identity = pipeline.getByName("identity");
+            if (identity === null) throw new TypeError("no identity");
+            const refcounts: number[] = [];
+            const handedOff: Gst.Buffer[] = [];
+            identity.connect(GObject.undeclared("handoff"), (buffer: unknown) => {
+                if (!(buffer instanceof Gst.Buffer)) throw new TypeError("not a buffer");
+                refcounts.push(buffer.miniObject.refcount);
+                handedOff.push(buffer);
+            });
+            pipeline.setState(Gst.State.PLAYING);
+            const poll = setInterval(() => {
+                if (awaited.length === 0 || handedOff.length < 3) return;
+                clearInterval(poll);
+                pipeline.setState(Gst.State.NULL);
+                console.log(
+                    JSON.stringify({
+                        synced: synced.map((message) => read(() => message.getStructure()?.getName())),
+                        awaited,
+                        refcounts,
+                        handedOff: handedOff.map((buffer) => read(() => Number(buffer.getSize()))),
+                    }),
+                );
+            }, 20);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            synced: ["posted"],
+            awaited: ["posted"],
+            refcounts: [2, 2, 2],
+            handedOff: [8, 8, 8],
+        });
+    });
+
+    it("keeps a GStreamer mini object a callback keeps alive until its wrapper is collected, then releases it", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as Gst from "@gtkx/gi/gst";
+            Gst.init([]);
+            const collectGarbage = (globalThis as { gc?: () => void }).gc;
+            const quark = GLib.quarkFromString("gtkx-kept-message");
+            const bus = new Gst.Bus();
+            let finalized = 0;
+            let kept: Gst.Message[] = [];
+            bus.setSyncHandler((_bus, message) => {
+                message.miniObject.setQdata(quark, () => {
+                    finalized += 1;
+                });
+                kept.push(message);
+                return Gst.BusSyncReply.PASS;
+            });
+            for (let index = 0; index < 4; index += 1) {
+                bus.post(Gst.Message.newApplication(null, Gst.Structure.newEmpty("kept")));
+            }
+            bus.setFlushing(true);
+            let finalizedWhileKept = -1;
+            let rounds = 0;
+            const collect = setInterval(() => {
+                collectGarbage?.();
+                rounds += 1;
+                if (rounds === 20) {
+                    finalizedWhileKept = finalized;
+                    kept = [];
+                }
+                if (rounds <= 20 || (finalized < 4 && rounds < 150)) return;
+                clearInterval(collect);
+                console.log(JSON.stringify({ finalizedWhileKept, finalized }));
+            }, 20);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["--expose-gc", "consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ finalizedWhileKept: 0, finalized: 4 });
     });
 
     it("builds GStreamer values through the GTypes and helpers of types without instances", async () => {
