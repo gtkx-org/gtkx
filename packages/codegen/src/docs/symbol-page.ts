@@ -48,7 +48,8 @@ import { type FieldOwner, recordFieldOwner, resolveRecordFieldEntry } from "../s
 import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/record-layout.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
-import { type OverrideMembers, overrideMembersFor, withOverrideMembers } from "./override-members.js";
+import { type BindingMemberOwner, bindingMembersFor } from "./binding-members.js";
+import { type OverrideMembers, overrideMembersFor, withMembers } from "./override-members.js";
 import {
     annotationNotes,
     callableDocMarkdown,
@@ -71,7 +72,6 @@ import {
     renderDocsSignalHandlerType,
     renderDocsType,
     signalTags,
-    signatureBlock,
     sectionBlocks,
     type SignatureEntry,
     signatureMembers,
@@ -123,7 +123,7 @@ type ClassPageSymbol = ClassSymbol & { kind: "class" | "interface" };
 type RecordPageSymbol = GiSymbolBase & { kind: "record"; record: GirRecord };
 type EnumPageSymbol = GiSymbolBase & { kind: "enum"; enumeration: GirEnum };
 
-/** One kind of member on a class, interface or record page, with its heading, intro and rendered members. */
+/** One kind of member on a class, interface, record or enum page, with its heading, intro and rendered members. */
 type MemberSection = PageSection & { kind: ApiMemberKind };
 
 type SymbolPageOptions = {
@@ -286,20 +286,18 @@ const classImplementingIntro = (entry: ClassSymbol): string => {
 const implementingIntro = (entry: ClassPageSymbol): string =>
     entry.kind === "interface" ? interfaceImplementingIntro(entry) : classImplementingIntro(entry);
 
-const implementingSection = (entry: ClassPageSymbol, library: Library): string[] => {
-    const context = docsSignatureContext(entry.namespace, library);
-    const entries = vfuncEntries(context, entry.namespace.name, entry.klass);
-
-    if (entries.length === 0) {
-        return [];
-    }
-
-    const blocks = sortStringsBy(entries, (item) => item.name).map((item) =>
-        signatureBlock(item.name, item.signature, [docMarkdown(context.docLinks, item.doc)]),
-    );
-
-    return ["## Implementing", implementingIntro(entry), ...blocks];
-};
+const implementingSection = (entry: ClassPageSymbol, context: ModuleContext): MemberSection => ({
+    kind: "vfunc",
+    title: "## Implementing",
+    intro: implementingIntro(entry),
+    members: signatureMembers(
+        vfuncEntries(context, entry.namespace.name, entry.klass).map((item) => ({
+            name: item.name,
+            signature: item.signature,
+            doc: docMarkdown(context.docLinks, item.doc),
+        })),
+    ),
+});
 
 const memberOwners = (entry: ClassSymbol, library: Library): MemberOwner[] => [
     { klass: entry.klass, namespace: entry.namespace, origin: undefined },
@@ -491,18 +489,23 @@ type StaticSectionsOptions = {
 const staticSections = (options: StaticSectionsOptions): MemberSection[] => {
     const qualified = qualifiedName(options.entry);
     const siblings = [...options.constructors, ...options.functions];
+    const constructors = staticSection({
+        title: "## Constructors",
+        intro: options.constructorsIntro,
+        context: options.context,
+        callables: options.constructors,
+        siblings,
+        returnTypeOverride: options.entry.name,
+    });
 
     return [
         {
             kind: "constructor",
-            ...staticSection({
-                title: "## Constructors",
-                intro: options.constructorsIntro,
-                context: options.context,
-                callables: options.constructors,
-                siblings,
-                returnTypeOverride: qualified,
-            }),
+            ...constructors,
+            intro:
+                constructors.members.length === 0
+                    ? `\`new ${qualified}(...)\` runs \`constructor\`.`
+                    : options.constructorsIntro,
         },
         {
             kind: "staticMethod",
@@ -539,6 +542,7 @@ const classMemberSections = (entry: ClassPageSymbol, library: Library): MemberSe
         ),
         signalsSection(entry, library),
         methods,
+        implementingSection(entry, context),
     ];
 };
 
@@ -550,7 +554,6 @@ const classPage = (entry: ClassPageSymbol, options: SymbolPageOptions): string =
         ...elementNote(entry, options),
         ...(entry.kind === "interface" ? prerequisitesLine(entry, library) : hierarchySection(entry, library)),
         ...memberSections(entry, options).flatMap(sectionBlocks),
-        ...implementingSection(entry, library),
     ]);
 };
 
@@ -561,19 +564,33 @@ const MEMBER_KIND_LABELS: Record<ApiMemberKind, string> = {
     signal: "signal",
     method: "method",
     field: "field",
+    vfunc: "virtual method",
+    value: "value",
 };
+
+const withBindingMembers = (
+    entry: GiSymbolBase & BindingMemberOwner,
+    library: Library,
+    sections: MemberSection[],
+): MemberSection[] => withMembers(sections, bindingMembersFor(docsSignatureContext(entry.namespace, library), entry));
 
 const generatedMemberSections = (entry: GiSymbolEntry, library: Library): MemberSection[] => {
     switch (entry.kind) {
         case "class":
         case "interface": {
-            return classMemberSections(entry, library);
+            return withBindingMembers(entry, library, classMemberSections(entry, library));
         }
         case "record": {
-            return recordMemberSections(entry, library);
+            return withBindingMembers(entry, library, recordMemberSections(entry, library));
         }
         case "enum": {
-            return [enumStaticSection(entry)];
+            return [
+                enumValueSection(entry, library),
+                enumStaticSection(
+                    entry,
+                    signatureMembers(enumStaticEntries(entry, docsSignatureContext(entry.namespace, library))),
+                ),
+            ];
         }
         default: {
             return [];
@@ -586,7 +603,7 @@ const generatedMemberSections = (entry: GiSymbolEntry, library: Library): Member
  * on it, and empty for any other kind.
  */
 const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] =>
-    withOverrideMembers(
+    withMembers(
         generatedMemberSections(entry, options.library),
         overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name),
     );
@@ -695,6 +712,12 @@ const recordMemberSections = (entry: RecordPageSymbol, library: Library): Member
             functions: entry.record.functions,
             constructorsIntro,
         }),
+        {
+            kind: "property",
+            title: "## Properties",
+            intro: "Properties are read as instance fields.",
+            members: [],
+        },
         fieldsSection(
             docsContext,
             {
@@ -783,25 +806,29 @@ const enumFunctionSections = (
 const enumKindLabel = (entry: EnumPageSymbol): string =>
     entry.enumeration.errorDomain === undefined ? entry.enumeration.kind : "error domain";
 
-const enumStaticSection = (entry: EnumPageSymbol): MemberSection => ({
+const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): SignatureEntry[] =>
+    enumStaticFunctions(context, entry.enumeration.name).map(({ name, fn }) => {
+        const siblings = entry.namespace.functions;
+        const finishFn = matchStaticFinishFunction(context, fn, siblings);
+
+        return {
+            name,
+            signature: functionSignature({ context, name, fn, siblings, keyword: "" }),
+            doc: callableDocMarkdown(context.docLinks, fn.doc, callableNote(context, fn, finishFn)),
+            tags: callableSpec(context, fn, { finishFn }),
+        };
+    });
+
+const enumStaticSection = (entry: EnumPageSymbol, members: SectionMember[]): MemberSection => ({
     kind: "staticMethod",
     title: "## Static methods",
     intro: `Static methods are called on the ${enumKindLabel(entry)}: \`${qualifiedName(entry)}.<method>(...)\`.`,
-    members: [],
+    members,
 });
 
-const enumPage = (entry: EnumPageSymbol, options: SymbolPageOptions): string => {
+const enumUsage = (entry: EnumPageSymbol): string => {
     const { enumeration } = entry;
-    const { library } = options;
-    const statics = enumStaticFunctions(docsSignatureContext(entry.namespace, library), enumeration.name);
-    const kindLabel = enumKindLabel(entry);
     const qualified = qualifiedName(entry);
-
-    const rows = enumeration.members.map(
-        (member) =>
-            `| \`${enumMemberKey(member.name)}\` | \`${member.value}\` | ` +
-            `${memberDescription(member, docLinksFor(library, entry.namespace))} |`,
-    );
 
     const usage =
         enumeration.errorDomain === undefined
@@ -814,15 +841,53 @@ const enumPage = (entry: EnumPageSymbol, options: SymbolPageOptions): string => 
             ? ""
             : ` \`${qualified}.__type__\` is its GType, and \`${qualified}\` itself can be passed wherever a GType is taken.`;
 
-    const table = ["| Member | Value | Description |", "| --- | --- | --- |", ...rows].join("\n");
+    return `${usage}${gtype}`;
+};
+
+/** The members of an enum, which its page shows as a table and lookups and the member index read one at a time. */
+const enumValueSection = (entry: EnumPageSymbol, library: Library): MemberSection => {
+    const links = docLinksFor(library, entry.namespace);
+
+    return {
+        kind: "value",
+        title: "## Members",
+        intro: enumUsage(entry),
+        members: metaMembers(
+            entry.enumeration.members.map((member) => ({
+                name: enumMemberKey(member.name),
+                meta: [`\`${member.value}\``, ...deprecationMeta(member.annotations)].join(" · "),
+                doc: docMarkdown(links, member.doc),
+            })),
+        ),
+    };
+};
+
+const enumValueTable = (entry: EnumPageSymbol, library: Library): string[] => {
+    const rows = entry.enumeration.members.map(
+        (member) =>
+            `| \`${enumMemberKey(member.name)}\` | \`${member.value}\` | ` +
+            `${memberDescription(member, docLinksFor(library, entry.namespace))} |`,
+    );
+
+    return [
+        "## Members",
+        enumUsage(entry),
+        ["| Member | Value | Description |", "| --- | --- | --- |", ...rows].join("\n"),
+    ];
+};
+
+const enumPage = (entry: EnumPageSymbol, options: SymbolPageOptions): string => {
+    const { library } = options;
+    const statics = enumStaticFunctions(docsSignatureContext(entry.namespace, library), entry.enumeration.name);
 
     return joinSections([
-        ...pageHeader(entry, kindLabel, library),
-        "## Members",
-        `${usage}${gtype}`,
-        table,
-        ...enumFunctionSections(entry, qualified, statics),
-        ...memberSections(entry, options).flatMap(sectionBlocks),
+        ...pageHeader(entry, enumKindLabel(entry), library),
+        ...enumValueTable(entry, library),
+        ...enumFunctionSections(entry, qualifiedName(entry), statics),
+        ...withMembers(
+            [enumStaticSection(entry, [])],
+            overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name),
+        ).flatMap(sectionBlocks),
     ]);
 };
 
@@ -846,28 +911,42 @@ const aliasPage = (entry: GiSymbolBase & { kind: "alias"; alias: GirAlias }, lib
     return joinSections([...pageHeader(entry, "alias", library), `\`\`\`ts\ntype ${entry.name} = ${target}\n\`\`\``]);
 };
 
-const functionSignature = (context: ModuleContext, name: string, fn: GirFunction, siblings: GirFunction[]): string => {
+type FunctionSignatureOptions = {
+    context: ModuleContext;
+    name: string;
+    fn: GirFunction;
+    siblings: GirFunction[];
+    keyword: "" | "function ";
+};
+
+const functionSignature = ({ context, name, fn, siblings, keyword }: FunctionSignatureOptions): string => {
     const finishFn = matchStaticFinishFunction(context, fn, siblings);
 
     if (finishFn !== undefined) {
         const promisified = renderPromisifiedSignature(context, fn, finishFn);
-        const generic = `${name}${resultClassTypeParameters(context, fn, finishFn)}`;
-        const promised = `function ${generic}(${promisified.signature}): ${promisified.returnType}`;
+        const generic = `${keyword}${name}${resultClassTypeParameters(context, fn, finishFn)}`;
+        const promised = `${generic}(${promisified.signature}): ${promisified.returnType}`;
 
         return promisified.callbackSignature === undefined
             ? promised
-            : `${promised}\n${READY_CALLBACK_DEPRECATION}function ${generic}(${promisified.callbackSignature}): void`;
+            : `${promised}\n${READY_CALLBACK_DEPRECATION}${generic}(${promisified.callbackSignature}): void`;
     }
 
-    const generic = `${name}${resultClassTypeParameters(context, fn)}`;
+    const generic = `${keyword}${name}${resultClassTypeParameters(context, fn)}`;
 
-    return `function ${generic}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;
+    return `${generic}(${renderMethodSignature(context, fn)}): ${renderMethodReturnType(context, fn)}`;
 };
 
 const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction }, library: Library): string => {
     const docsContext = docsSignatureContext(entry.namespace, library);
     const siblings = entry.namespace.functions;
-    const signature = functionSignature(docsContext, entry.name, entry.fn, siblings);
+    const signature = functionSignature({
+        context: docsContext,
+        name: entry.name,
+        fn: entry.fn,
+        siblings,
+        keyword: "function ",
+    });
     const finishFn = matchStaticFinishFunction(docsContext, entry.fn, siblings);
     const spec = callableSpec(docsContext, entry.fn, { finishFn });
     const note = callableNote(docsContext, entry.fn, finishFn) ?? "";

@@ -5165,6 +5165,104 @@ describe("generated bindings", () => {
         ]);
     });
 
+    it("documents the members the bindings declare beyond the GIR entries", () => {
+        const reference = loadApiReference({
+            libraries: ["Gtk-4.0"],
+            girPath: resolveGirPath(undefined, workspace),
+            resolveFrom: workspace,
+        });
+        const member = (query: string) => {
+            const result = reference.lookup(query);
+            return result.outcome === "page"
+                ? { kind: result.symbol.kind, markdown: result.markdown }
+                : { kind: result.outcome, markdown: "" };
+        };
+        const expectMember = (query: string, kind: string, ...excerpts: string[]) => {
+            const found = member(query);
+            expect(found.kind).toBe(kind);
+            for (const excerpt of excerpts) {
+                expect(found.markdown).toContain(excerpt);
+            }
+        };
+        expectMember(
+            "GObject.Object.connect",
+            "method",
+            "connect<TThis extends object, K extends SignalName<TThis>>(this: TThis & " +
+                'SignalMethodReceiver<TThis, "connect">, signal: K, handler: TypedSignalHandler<TThis, K>, ' +
+                "isAfter?: boolean): SignalHandlerId\n",
+            "The handler receives the arguments the signal lists, without the emitting instance first",
+        );
+        expectMember("GObject.Object.emit", "method", "sigName: K, ...args: SignalEmitArguments<TThis, K>):");
+        expectMember("Gtk.Button.connect", "method", "`Gtk.Button` inherits it from `GObject.Object`.");
+        expectMember("GObject.ParamSpec.name", "field", "`string | null` · read-only\n\nname of this parameter");
+        expectMember(
+            "GObject.ParamSpecInt.minimum",
+            "field",
+            "`number` · read-only\n\nminimum value for the property specified",
+        );
+        expectMember("GLib.Error.name", "property", 'get name(): string\n```\n\nAlways `"GLib.Error"`');
+        expectMember("Gtk.Widget.vfuncSnapshot", "vfunc", "vfuncSnapshot(snapshot: Gtk.Snapshot): void\n");
+        expectMember(
+            "Gio.ListModel.vfuncGetItem",
+            "vfunc",
+            "vfuncGetItem(position: number): NativeInstance<GObject.Object> | null\n",
+        );
+        expectMember(
+            "Gtk.Button.constructor",
+            "constructor",
+            "constructor(props?: ButtonConstructorProps)\n```\n\n`new Gtk.Button(props)` creates an instance and sets the properties",
+        );
+        expectMember(
+            "GObject.ParamSpecInt.constructor",
+            "constructor",
+            "constructor()\n```\n\n`new GObject.ParamSpecInt()` throws an `Error`: Cannot construct GObject.ParamSpecInt with new",
+        );
+        expectMember(
+            "Gio.ListModel.constructor",
+            "constructor",
+            "`new Gio.ListModel()` throws an `Error`: Cannot construct Gio.ListModel with new",
+        );
+        expectMember(
+            "Gdk.RGBA.constructor",
+            "constructor",
+            "constructor(props?: RGBAConstructorProps)\n```\n\n`new Gdk.RGBA(props)` creates an instance and sets the fields",
+        );
+        expectMember(
+            "GLib.MainLoop.constructor",
+            "constructor",
+            "constructor(context: GLib.MainContext | null, isRunning: boolean)\n```\n\n" +
+                "`new GLib.MainLoop(...)` calls `GLib.MainLoop.new(...)` with the same arguments.\n\n" +
+                "Creates a new `GLib.MainLoop` structure.",
+        );
+        expectMember("GObject.ParamSpec.__type__", "property", "__type__: Type\n");
+        expectMember("Gdk.RGBA.__type__", "property", "__type__: bigint\n");
+        expectMember("Gio.ListModel.__type__", "property", "__type__: bigint\n");
+        expectMember(
+            "Gtk.Orientation.HORIZONTAL",
+            "value",
+            "### `HORIZONTAL`\n\n`0`\n\nThe element is in horizontal orientation.",
+        );
+        expectMember("Gio.DBusError.FAILED", "value", "### `FAILED`\n\n`0`\n");
+        expectMember(
+            "Gio.DBusError.getRemoteError",
+            "staticMethod",
+            "getRemoteError(error: GLib.Error): string | null\n",
+        );
+        expect(reference.search({ query: "Widget.vfuncSnap", kinds: ["vfunc"] })).toEqual([
+            expect.objectContaining({ name: "Widget.vfuncSnapshot", kind: "vfunc" }),
+        ]);
+        expect(reference.search({ query: "Orientation.VERT", kinds: ["value"] })).toEqual([
+            expect.objectContaining({ name: "Orientation.VERTICAL", kind: "value" }),
+        ]);
+        expect(reference.search({ query: "Object.connect", namespace: "GObject" })).toEqual(
+            expect.arrayContaining([expect.objectContaining({ name: "Object.connect", kind: "method" })]),
+        );
+        const domain = reference.lookup("Gio.DBusError");
+        const domainPage = domain.outcome === "page" ? domain.markdown : "";
+        expect(domainPage).toContain("| `Gio.DBusError.getRemoteError()` | `Gio.dbusErrorGetRemoteError()` |");
+        expect(domainPage).not.toContain("### `getRemoteError`");
+    });
+
     it("omits signals that pass a native address in any slot", async () => {
         using directory = createProject();
         const pointer = '<type name="gpointer" c:type="gpointer"/>';

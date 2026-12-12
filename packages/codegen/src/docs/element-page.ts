@@ -61,7 +61,8 @@ import {
     sortedMetaBlocks,
     staticSection,
 } from "./render.js";
-import { type OverrideMembers, overrideMembersFor, withOverrideMembers } from "./override-members.js";
+import { bindingMembersFor } from "./binding-members.js";
+import { type OverrideMembers, overrideMembersFor, withMembers } from "./override-members.js";
 
 type ElementPageContext = {
     library: Library;
@@ -519,8 +520,14 @@ const signalsSection = (entry: GlibNamedClass, context: ElementPageContext, self
 };
 
 const memberSectionBlocks = (entry: GlibNamedClass, context: ElementPageContext, sections: MemberSection[]): string[] =>
-    withOverrideMembers(
-        sections,
+    withMembers(
+        withMembers(
+            sections,
+            bindingMembersFor(docsSignatureContext(entry.namespace, context.library), {
+                kind: "class",
+                klass: entry.klass,
+            }),
+        ),
         overrideMembersFor(context.overrideMembers, entry.namespace.name, sanitizeTypeIdentifier(entry.klass.name)),
     ).flatMap(sectionBlocks);
 
@@ -551,7 +558,7 @@ const staticMethodsSection = (entry: GlibNamedClass, context: ElementPageContext
                 context: signatureContext,
                 callables: entry.klass.constructors,
                 siblings,
-                returnTypeOverride: selfType,
+                returnTypeOverride: sanitizeTypeIdentifier(entry.klass.name),
             }),
         },
         {

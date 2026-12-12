@@ -402,6 +402,38 @@ describe("MCP server", () => {
         }
     });
 
+    it("documents the members the bindings declare beyond the GIR entries", async () => {
+        await using session = await openServer();
+        writeFileSync(join(session.root, "gtkx.config.mjs"), "export default {};");
+        const docs = (symbol: string) => textResult(session.client, "gtkx_get_api_docs", { symbol });
+        const search = (query: string, kind: string) => textResult(session.client, "gtkx_search_api", { query, kind });
+        const connect = await docs("GObject.Object.connect");
+        expect(connect).toContain("handler: TypedSignalHandler<TThis, K>, isAfter?: boolean): SignalHandlerId\n");
+        expect(connect).toContain("without the emitting instance first");
+        expect(await docs("GObject.Object.emit")).toContain("sigName: K, ...args: SignalEmitArguments<TThis, K>):");
+        expect(await docs("Gtk.Button.connect")).toContain("`Gtk.Button` inherits it from `GObject.Object`.");
+        expect(await docs("GObject.ParamSpecInt.minimum")).toContain(
+            "`number` · read-only\n\nminimum value for the property specified",
+        );
+        expect(await docs("GLib.Error.name")).toContain("get name(): string\n");
+        expect(await docs("Gtk.Widget.vfuncSnapshot")).toContain("vfuncSnapshot(snapshot: Gtk.Snapshot): void\n");
+        expect(await docs("Gtk.Button.constructor")).toContain("constructor(props?: ButtonConstructorProps)\n");
+        expect(await docs("Gio.ListModel.constructor")).toContain(
+            "`new Gio.ListModel()` throws an `Error`: Cannot construct Gio.ListModel with new",
+        );
+        expect(await docs("GObject.ParamSpec.__type__")).toContain("__type__: Type\n");
+        expect(await docs("Gtk.Orientation.HORIZONTAL")).toContain("### `HORIZONTAL`\n\n`0`\n");
+        expect(await docs("Gio.DBusError.getRemoteError")).toContain(
+            "getRemoteError(error: GLib.Error): string | null\n",
+        );
+        expect(await search("Widget.vfuncSnap", "vfunc")).toContain(
+            '"name": "Widget.vfuncSnapshot",\n    "kind": "vfunc"',
+        );
+        expect(await search("Orientation.HORIZ", "value")).toContain(
+            '"name": "Orientation.HORIZONTAL",\n    "kind": "value"',
+        );
+    });
+
     it("documents the members overrides declare on generated classes with their published signatures", async () => {
         await using session = await openServer();
         writeFileSync(join(session.root, "gtkx.config.mjs"), 'export default { libraries: ["GtkSource-5"] };');

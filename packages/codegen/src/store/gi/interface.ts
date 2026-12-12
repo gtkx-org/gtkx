@@ -525,4 +525,4 @@ const renderInterfaceInstanceMembers = (context: ModuleContext, iface: GirClass,
     ...renderSignalMembers(context, iface),
 ];
 
-export { generateInterface };
+export { generateInterface, renderInterfaceGuard };
