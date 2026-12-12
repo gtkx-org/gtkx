@@ -94,6 +94,20 @@ const uncoveredLibraries = (settings: DeploySettings, packager: NfpmPackager): U
         .filter((uncovered) => uncovered.sharedLibraries.length > 0);
 };
 
+const unwrittenMinimums = (settings: DeploySettings, packager: NfpmPackager): string[] => {
+    if ((settings.deploy.depends?.[packager] ?? []).length > 0) {
+        return [];
+    }
+
+    return settings.libraries
+        .filter((library) => DEPENDS_BY_LIBRARY[library] === undefined)
+        .flatMap((library) => {
+            const minimum = settings.minimumLibraryVersions[library];
+
+            return minimum === undefined ? [] : [`${library} >= ${minimum}`];
+        });
+};
+
 const glibcDepends = (glibcMinimum: string | null): Relations =>
     glibcMinimum === null
         ? { deb: [], rpm: [] }
@@ -124,4 +138,4 @@ const resolveDepends = (settings: DeploySettings, glibcMinimum: string | null): 
     };
 };
 
-export { resolveDepends, uncoveredLibraries };
+export { resolveDepends, uncoveredLibraries, unwrittenMinimums };

@@ -1146,7 +1146,9 @@ type DeployOptions = {
      */
     extraFiles?: Record<string, string | DeployExtraFileOptions> | undefined;
     /**
-     * Minimum runtime library versions keyed by GIR library ID, used when deriving package dependencies.
+     * Minimum runtime library versions keyed by GIR library ID. GTKX writes the minimums of `Gtk-4.0` and `Adw-1`
+     * into the Debian and RPM package dependencies. For any other library a deployment warns, and the package that
+     * ships it belongs in `deploy.depends` with its version.
      *
      * @defaultValue `{}`: library dependencies carry no version constraint
      * @example

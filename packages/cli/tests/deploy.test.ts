@@ -363,6 +363,54 @@ describe("gtkx deploy", () => {
         expect(covered).not.toContain("`deploy.depends.deb`");
     });
 
+    it("names the library minimums a deb or RPM package cannot carry", async () => {
+        const deploy = {
+            name: "CLI Example",
+            summary: "Exercises the deployment command",
+            categories: ["Utility"],
+            description: ["An example application used to exercise real deployment output."],
+            developer: { name: "GTKX", email: "hello@gtkx.dev" },
+            license: "MIT",
+            minimumLibraryVersions: { "Gtk-4.0": "4.20", "GtkSource-5": "5.14" },
+        };
+        const config = { codegen: true, applicationIcon: "icon.svg", libraries: ["GtkSource-5"] };
+        using project = createProject({ ...config, deploy });
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write(
+            "icon.svg",
+            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
+        );
+        const depends = (packager: string) =>
+            (
+                parse(
+                    readFileSync(join(project.root, "build", process.arch, "targets", packager, "nfpm.yaml"), "utf8"),
+                ) as {
+                    depends: string[];
+                }
+            ).depends;
+        const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+        expect(depends("rpm")).toContain("gtk4 >= 4.20");
+        expect(depends("deb")).toContain("libgtk-4-1 (>= 4.20)");
+        expect(output).toContain("GtkSource-5 >= 5.14");
+        expect(output).not.toContain("Gtk-4.0 >= 4.20");
+        project.write(
+            "gtkx.config.ts",
+            `export default ${JSON.stringify({
+                applicationId: "org.gtkx.example",
+                agents: { reference: false, rules: false },
+                ...config,
+                deploy: {
+                    ...deploy,
+                    depends: { deb: ["libgtksourceview-5-0 (>= 5.14)"], rpm: ["gtksourceview5 >= 5.14"] },
+                },
+            })};`,
+        );
+        const covered = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+        expect(depends("deb")).toContain("libgtksourceview-5-0 (>= 5.14)");
+        expect(depends("rpm")).toContain("gtksourceview5 >= 5.14");
+        expect(covered).not.toContain("GtkSource-5 >= 5.14");
+    });
+
     it("requires a library named by a path in a system library directory by the soname its file declares", async () => {
         const depends = await packageDepends({
             Path: installedLibrary("libglib-2.0.so.0"),

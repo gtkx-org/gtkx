@@ -152,10 +152,16 @@ or by one missing on the build machine, so list its package in `deploy.depends.r
 `deploy.depends.deb` or `deploy.depends.rpm` is empty, a deployment of that package warns and names the shared
 libraries it must cover. Declare other system packages through `deploy.depends` as well.
 
-The opening example sets the GTKX baseline in `deploy.minimumLibraryVersions`. GTKX writes these minimums into
-Debian and RPM package dependencies but does not infer them from your code, so raise them when your app uses newer
-APIs, for example `{ "Gtk-4.0": "4.22", "Adw-1": "1.8" }`. Publish the same requirements alongside an AppImage, and
-check prebuilt Flatpaks against the selected GNOME runtime.
+The opening example sets the GTKX baseline in `deploy.minimumLibraryVersions`. GTKX writes the minimums of GTK and
+libadwaita into Debian and RPM package dependencies but does not infer them from your code, so raise them when your
+app uses newer APIs, for example `{ "Gtk-4.0": "4.22", "Adw-1": "1.8" }`. Publish the same requirements alongside
+an AppImage, and check prebuilt Flatpaks against the selected GNOME runtime.
+
+GTKX knows the package names of GTK and libadwaita only. A minimum for any other library, such as
+`{ "GtkSource-5": "5.14" }`, reaches no package: while `deploy.depends.deb` or `deploy.depends.rpm` is empty, a
+deployment of that package warns and names the minimum. Add the distribution's package with that version yourself,
+for example `"libgtksourceview-5-0 (>= 5.14)"` in `deploy.depends.deb` and `"gtksourceview5 >= 5.14"` in
+`deploy.depends.rpm`.
 
 ### Settings schemas
 
