@@ -48,6 +48,12 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     /* Unregistering reads through the registration handle, but GIR marks every gpointer parameter nullable.
      */
     ["polkit_agent_listener_unregister:registration_handle", false],
+    /* libadwaita annotates these nullable, but once a default response is set it looks NULL up in a string hash table,
+     * which crashes, and it has no other way to clear the default response.
+     * https://github.com/gtkx-org/gtkx/issues/1888
+     */
+    ["adw_alert_dialog_set_default_response:response", false],
+    ["adw_message_dialog_set_default_response:response", false],
     /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
      * callee stores a value through them that is never NULL.
      */

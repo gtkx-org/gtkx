@@ -75,33 +75,39 @@ const signalsFromNode = (node: RawNode, context: ParseContext): GirSignal[] =>
 const instanceFieldsFromNode = (node: RawNode, context: ParseContext): GirField[] =>
     collectFields(node, context, attr(node, "c:type")).map((field) => ({ ...field, writable: false }));
 
-const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContext): GirClass => ({
-    ...documentedFromNode(node),
-    cType: attr(node, "c:type"),
-    parent: attr(node, "parent"),
-    glibTypeName: attr(node, "glib:type-name"),
-    glibGetType: attr(node, "glib:get-type"),
-    glibTypeStruct: attr(node, "glib:type-struct"),
-    glibRefFunc: attr(node, "glib:ref-func"),
-    glibUnrefFunc: attr(node, "glib:unref-func"),
-    fundamental: isAttrTrue(node, "glib:fundamental"),
-    isAbstract: isAttrTrue(node, "abstract"),
-    isInstanceless: false,
-    isInterface,
-    introspectable: isAttrTrue(node, "introspectable", true),
-    implements: getChildren(node, "implements")
-        .map((implement) => attr(implement, "name"))
-        .filter((name): name is string => name !== undefined),
-    prerequisites: getChildren(node, "prerequisite")
-        .map((prerequisite) => attr(prerequisite, "name"))
-        .filter((name): name is string => name !== undefined),
-    fields: instanceFieldsFromNode(node, context),
-    methods: getChildren(node, "method").map((method) => methodFromNode(method, attr(node, "name") ?? "", context)),
-    constructors: getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
-    functions: getChildren(node, "function").map((fn) => functionFromNode(fn, context)),
-    properties: getChildren(node, "property").map((property) => propertyFromNode(property, context)),
-    signals: signalsFromNode(node, context),
-    vfuncs: virtualMethodsFromNode(node, context),
-});
+const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContext): GirClass => {
+    const methods = getChildren(node, "method").map((method) =>
+        methodFromNode(method, attr(node, "name") ?? "", context),
+    );
+
+    return {
+        ...documentedFromNode(node),
+        cType: attr(node, "c:type"),
+        parent: attr(node, "parent"),
+        glibTypeName: attr(node, "glib:type-name"),
+        glibGetType: attr(node, "glib:get-type"),
+        glibTypeStruct: attr(node, "glib:type-struct"),
+        glibRefFunc: attr(node, "glib:ref-func"),
+        glibUnrefFunc: attr(node, "glib:unref-func"),
+        fundamental: isAttrTrue(node, "glib:fundamental"),
+        isAbstract: isAttrTrue(node, "abstract"),
+        isInstanceless: false,
+        isInterface,
+        introspectable: isAttrTrue(node, "introspectable", true),
+        implements: getChildren(node, "implements")
+            .map((implement) => attr(implement, "name"))
+            .filter((name): name is string => name !== undefined),
+        prerequisites: getChildren(node, "prerequisite")
+            .map((prerequisite) => attr(prerequisite, "name"))
+            .filter((name): name is string => name !== undefined),
+        fields: instanceFieldsFromNode(node, context),
+        methods,
+        constructors: getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
+        functions: getChildren(node, "function").map((fn) => functionFromNode(fn, context)),
+        properties: getChildren(node, "property").map((property) => propertyFromNode(property, context, methods)),
+        signals: signalsFromNode(node, context),
+        vfuncs: virtualMethodsFromNode(node, context),
+    };
+};
 
 export { classFromNode, type GirClass, type GirSignal, type GirVirtualMethod };

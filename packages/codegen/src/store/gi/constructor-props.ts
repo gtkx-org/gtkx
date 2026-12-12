@@ -14,7 +14,7 @@ import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../
 import { type Callables, staticMembers } from "./callables.js";
 import { parentCompanionRef } from "./companion.js";
 import { getDoc } from "./doc-spec.js";
-import { isNullableProperty } from "./property-accessor.js";
+import { isNullablePropertyWrite } from "./property-accessor.js";
 
 type ClassConstructorSpec = {
     klass: GirClass;
@@ -66,7 +66,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
         const isRequired = required.has(property.name);
         const name = `${toCamelIdentifier(property.name)}${isRequired ? "" : "?"}`;
         const type = renderParameterTsType(context, property.type, {
-            isNullable: !isRequired && isNullableProperty(context, property),
+            isNullable: !isRequired && isNullablePropertyWrite(context, property),
             isValueWidened: false,
             canAcceptTypedArrayViews: property.transferOwnership === "none",
         });

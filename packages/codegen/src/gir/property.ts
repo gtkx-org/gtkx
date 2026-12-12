@@ -1,5 +1,7 @@
+import type { GirFunction } from "./function.js";
 import type { ParseContext, TypeId } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
+import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { type ParameterTransfer, transferOwnership } from "./parameter.js";
 import { attr, isAttrTrue, type RawNode } from "./parse.js";
 import { typeRefFromNode } from "./type-ref.js";
@@ -18,12 +20,25 @@ type GirProperty = {
     getter: string | undefined;
     setter: string | undefined;
     defaultValue: string | undefined;
+    /** Whether a nullability override records that the property's setter refuses NULL, which a NULL write reaches. */
+    refusesNull: boolean;
 };
 
 const isConstructableProperty = (property: GirProperty): boolean =>
     property.writable || property.construct || property.constructOnly;
 
-const propertyFromNode = (node: RawNode, context: ParseContext): GirProperty => ({
+const isSetterOverriddenNonNullable = (methods: GirFunction[], setterName: string | undefined): boolean => {
+    const setter = methods.find((method) => method.name === setterName);
+    const [value] = setter?.parameters ?? [];
+
+    return (
+        setter?.cIdentifier !== undefined &&
+        value !== undefined &&
+        PARAMETER_NULLABILITY_OVERRIDES.get(`${setter.cIdentifier}:${value.name}`) === false
+    );
+};
+
+const propertyFromNode = (node: RawNode, context: ParseContext, methods: GirFunction[]): GirProperty => ({
     ...documentedFromNode(node),
     type: typeRefFromNode(node, context),
     readable: isAttrTrue(node, "readable", true),
@@ -35,6 +50,7 @@ const propertyFromNode = (node: RawNode, context: ParseContext): GirProperty => 
     getter: attr(node, "getter"),
     setter: attr(node, "setter"),
     defaultValue: attr(node, "default-value"),
+    refusesNull: isSetterOverriddenNonNullable(methods, attr(node, "setter")),
 });
 
 export { isConstructableProperty, propertyFromNode, type GirProperty };
