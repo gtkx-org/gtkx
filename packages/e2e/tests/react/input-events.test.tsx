@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import { GtkEventControllerLegacy, GtkLabel } from "@gtkx/jsx/gtk";
 import { render, screen, waitFor } from "@gtkx/testing";
-import { leaveWindows, openDisplayPointer, reach } from "@gtkx/testing/internal";
+import { closeDisplayPointer, openDisplayPointer, reach } from "@gtkx/testing/internal";
 import { describe, expect, it } from "vitest";
 
 describe("real input events", () => {
@@ -30,7 +30,7 @@ describe("real input events", () => {
                 await waitFor(() => expect(offsets).toHaveLength(step));
             }
         } finally {
-            await leaveWindows(pointer, label.getDisplay());
+            await closeDisplayPointer(pointer, label.getDisplay());
         }
 
         expect(offsets).toEqual([
