@@ -38,8 +38,12 @@ const numberDigits = (value: number): number => {
     return Math.min(20, digits);
 };
 
-const UnsupportedControl = ({ title, description }: { title: string; description: string }): ReactNode => (
-    <AdwActionRow title={markupEscapeText(title, -1)} subtitle={markupEscapeText(description, -1)} sensitive={false} />
+const NoControl = ({ title, description }: { title: string; description?: string }): ReactNode => (
+    <AdwActionRow
+        title={markupEscapeText(title, -1)}
+        subtitle={description === undefined ? undefined : markupEscapeText(description, -1)}
+        sensitive={false}
+    />
 );
 
 const NumberControl = ({
@@ -65,7 +69,7 @@ const NumberControl = ({
         min > max ||
         !isWithinBoundsOrAbsent(value, min, max)
     ) {
-        return <UnsupportedControl title={title} description="Provide a finite number and valid bounds." />;
+        return <NoControl title={title} description="Provide a finite number and valid bounds." />;
     }
 
     const currentValue = typeof value === "number" ? value : Math.max(min, Math.min(0, max));
@@ -110,7 +114,7 @@ const SelectControl = (props: Omit<ControlProps, "type">): ReactNode => {
                 typeof option !== "boolean",
         )
     ) {
-        return <UnsupportedControl title={title} description="Provide a list of text, number, or boolean options." />;
+        return <NoControl title={title} description="Provide a list of text, number, or boolean options." />;
     }
 
     const values: unknown[] = options;
@@ -150,7 +154,11 @@ const SelectControl = (props: Omit<ControlProps, "type">): ReactNode => {
 };
 
 const Control = (props: ControlProps): ReactNode => {
-    const { argument, title, value, type, isDisabled, onChange } = props;
+    const { argument, title, value, type, settings, isDisabled, onChange } = props;
+
+    if (settings.disable === true) {
+        return <NoControl title={title} />;
+    }
 
     switch (type) {
         case "boolean": {
@@ -193,7 +201,7 @@ const Control = (props: ControlProps): ReactNode => {
             return <SelectControl {...props} />;
         }
         default: {
-            return <UnsupportedControl title={title} description={`Unsupported control: ${type}`} />;
+            return <NoControl title={title} description={`Unsupported control: ${type}`} />;
         }
     }
 };
@@ -206,7 +214,6 @@ const Controls = ({ argTypes, args, globals, onChange }: ControlsProps): ReactNo
 
             if (
                 control === undefined ||
-                control === false ||
                 table.disable === true ||
                 !isConditionalArgIncluded(annotation ?? {}, args, globals)
             ) {
@@ -225,7 +232,7 @@ const Controls = ({ argTypes, args, globals, onChange }: ControlsProps): ReactNo
                     type={typeof type === "string" ? type : "unknown"}
                     settings={settings}
                     options={annotation?.options}
-                    isDisabled={settings.disable === true || table.readonly === true}
+                    isDisabled={table.readonly === true}
                     onChange={onChange}
                 />
             );

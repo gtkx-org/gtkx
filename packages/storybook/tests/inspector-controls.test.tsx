@@ -106,26 +106,48 @@ describe("native story controls", () => {
         }
     });
 
-    it("hides excluded controls and keeps disabled controls out of editing", async () => {
+    it.each([
+        { control: { disable: true } },
+        { control: false },
+        { control: { type: "text", disable: true } },
+    ] as const)("keeps the row of an argument with $control but shows no control for it", async ({ control }) => {
         await showInspector({
-            default: {
-                ...controlMeta,
-                argTypes: {
-                    text: { control: { type: "text", disable: true } },
-                    enabled: { control: false },
-                    quantity: { control: "number", table: { disable: true } },
-                    choice: {},
-                },
-            },
+            default: { ...controlMeta, argTypes: { ...controlMeta.argTypes, text: { control } } },
             Default: {},
         });
 
-        expect(screen.getByName("storybook-control-text")).toBeDisabled();
-        expect(screen.queryByName("storybook-control-enabled")).toBeNull();
-        expect(screen.queryByName("storybook-control-quantity")).toBeNull();
-        expect(screen.queryByName("storybook-control-choice")).toBeNull();
-        await userEvent.click(screen.getByText("Increment local state"));
-        expect(screen.getByName("inspector-clicks")).toHaveTextContent(/^1$/);
+        expect(screen.queryByName("storybook-control-text")).toBeNull();
+        expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "text" })).toBeDisabled();
+        expect(screen.getByName("inspector-text")).toHaveTextContent(/^Initial$/);
+        await userEvent.click(screen.getByName("storybook-control-enabled"));
+        expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^true$/);
+    });
+
+    it.each([
+        { form: "table.disable", annotation: { control: "text", table: { disable: true } } },
+        { form: "no control", annotation: { description: "Shown text" } },
+    ] as const)("leaves an argument with $form out of the controls", async ({ annotation }) => {
+        await showInspector({
+            default: { ...controlMeta, argTypes: { ...controlMeta.argTypes, text: annotation } },
+            Default: {},
+        });
+
+        expect(screen.queryByName("storybook-control-text")).toBeNull();
+        expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "text" })).toBeNull();
+        expect(screen.getByName("inspector-text")).toHaveTextContent(/^Initial$/);
+        await userEvent.click(screen.getByName("storybook-control-enabled"));
+        expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^true$/);
+    });
+
+    it("keeps a control editable when it sets readOnly, which Storybook 11 does not read", async () => {
+        await showInspector({
+            default: { ...controlMeta, argTypes: { ...controlMeta.argTypes, text: { control: { readOnly: true } } } },
+            Default: {},
+        });
+
+        expect(screen.getByName("storybook-control-text")).toBeEnabled();
+        await replaceControl("text", "Edited");
+        expect(screen.getByName("inspector-text")).toHaveTextContent(/^Edited$/);
     });
 
     it("keeps read-only story arguments visible without allowing edits", async () => {

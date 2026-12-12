@@ -63,6 +63,8 @@ and its stories in `src/button.stories.tsx`:
     <figcaption>The explorer showing these stories, captured after clicking <strong>Save</strong> in the preview. The controls come from <code>argTypes</code>, and the click is recorded under <strong>Actions</strong>.</figcaption>
 </figure>
 
+[`ArgTypes`](/reference/@gtkx/storybook/index/type-aliases/ArgTypes) describes which `argTypes` entries give an argument a row under **Controls**, and which keep the row without a control.
+
 An `action` entry in `argTypes` records each call under **Actions** and still calls the handler the story passes in `args`. The component receives whatever that handler returns or throws, so a story can show the component's error state with a handler that rejects.
 
 Shared preview configuration belongs in `.storybook/preview.tsx`, exported as an object satisfying `Preview` from `@gtkx/storybook`.
