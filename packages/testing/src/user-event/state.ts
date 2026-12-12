@@ -1,5 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import type { PointerSequence } from "./pointer-sequence.js";
+import type { Point, PointerSequence } from "./pointer-sequence.js";
 
 type UserEventState = {
     modifierState: number;
@@ -8,6 +8,8 @@ type UserEventState = {
     hovered: Gtk.Widget[];
     /** The motion controllers that hold the pointer, each with what restores its `containsPointer` and `isPointer`. */
     pointerFocus: Map<Gtk.EventControllerMotion, () => void>;
+    /** Where the pointer is over `hovered`: a point of a native widget, in that widget's coordinates. */
+    position: { native: Gtk.Widget; point: Point } | null;
 };
 
 const createInitialState = (): UserEventState => ({
@@ -15,6 +17,7 @@ const createInitialState = (): UserEventState => ({
     heldButtons: new Map(),
     hovered: [],
     pointerFocus: new Map(),
+    position: null,
 });
 
 /** The state of `userEvent` itself, rather than of an instance `userEvent.setup()` creates. */

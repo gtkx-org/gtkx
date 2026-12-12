@@ -37,6 +37,7 @@
         "packages/e2e/gtkx.style-manager-element-errors.config.ts",
         "packages/components/gtkx.controlled-restore.config.ts",
         "packages/components/gtkx.toast-show-errors.config.ts",
+        "packages/testing/gtkx.pointer-crossings.config.ts",
         "examples/hello-world/gtkx.untouched-environment.config.ts",
         "examples/hello-world/src/asset-check.tsx",
         "examples/hello-world/src/fork-check.ts",

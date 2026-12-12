@@ -5,6 +5,9 @@ import type { UserEventState } from "./state.js";
 import { createClickSequence, finishClick } from "./click.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
+    approachPress,
+    crossingSteps,
+    movePointerOnto,
     type PointerOptions,
     type PointerSequence,
     pressPointer,
@@ -89,16 +92,20 @@ const pointerSteps = (
 ): (() => void)[] => {
     const held = state.heldButtons.get(button);
     const sequence = createClickSequence(state, widget, button, options);
+    const approach = crossingSteps(() => {
+        approachPress(sequence);
+    });
     const press = (): void => {
         pressPointer(sequence);
     };
 
     if (action === "click") {
-        return [press, ...releaseSteps(state, sequence, button)];
+        return [...approach, press, ...releaseSteps(state, sequence, button)];
     }
 
     if (action === "press" && held === undefined) {
         return [
+            ...approach,
             () => {
                 state.heldButtons.set(button, sequence);
                 press();
@@ -106,7 +113,16 @@ const pointerSteps = (
         ];
     }
 
-    return action === "release" && held !== undefined ? releaseSteps(state, held, button) : [];
+    if (action !== "release" || held === undefined) {
+        return [];
+    }
+
+    return [
+        ...crossingSteps(() => {
+            movePointerOnto(held, widget, options);
+        }),
+        ...releaseSteps(state, held, button),
+    ];
 };
 
 const pointer = (

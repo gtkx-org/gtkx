@@ -406,6 +406,21 @@ type FutureOptions = {
      */
     v3UntouchedEnvironment?: boolean | undefined;
     /**
+     * Whether every pointer helper of `@gtkx/testing` moves the pointer onto its target first, as `userEvent.hover`
+     * does: the widgets the pointer leaves get `leave`, the target and its ancestors get `enter` and a motion to the
+     * point, and only then does the helper press or scroll there. A helper skips the move when the pointer is at that
+     * point already, so `hover` followed by `click` on the same widget gives one `enter`. A pointer that moves while
+     * pressed, as in `drag`, crosses from the widget it was pressed on onto the widget under it at the release, and a
+     * release token of `pointer` first moves the held pointer onto the widget it names. The pointer stays where the
+     * last helper left it: the widgets under it keep the `:hover` state, and their motion controllers'
+     * `containsPointer` returns `true`. `drop` and `dragAndDrop`, which move the display's pointer instead, first move
+     * the pointer off the window. The pointer tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     *
+     * @defaultValue `false`: the helpers other than `hover` and `unhover` press or scroll where they are asked without
+     * moving the pointer first, and `hover` gives no widget the `:hover` state.
+     */
+    v3PointerCrossings?: boolean | undefined;
+    /**
      * Whether a signal handler receives an array without the separate argument that holds its length, as methods and
      * callbacks do, and what a `GObject.Value` argument holds rather than the value object, as methods return it. An
      * `open` handler on `Gio.Application` then receives `(files, hint)`, and the `onDrop` handler of a
@@ -480,6 +495,7 @@ type ResolvedConfig = {
         v3StyleManagerElementErrors: boolean;
         v3CollectWrappers: boolean;
         v3UntouchedEnvironment: boolean;
+        v3PointerCrossings: boolean;
         v3SignalHandlerArguments: boolean;
         v3InterfaceMethodPrecedence: boolean;
         v3NullArrayReturns: boolean;
@@ -598,6 +614,7 @@ const futureSchema = z.strictObject({
     v3StyleManagerElementErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
+    v3PointerCrossings: z.boolean({ error: "must be a boolean" }).optional(),
     v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
     v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
@@ -755,6 +772,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3StyleManagerElementErrors: config.future?.v3StyleManagerElementErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
+        v3PointerCrossings: config.future?.v3PointerCrossings === true,
         v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
         v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
