@@ -65,13 +65,13 @@ A GTK application runs while it has a window or a [`hold()`](https://docs.gtk.or
 - Closing the last window ends the app. A window without an `onCloseRequest` handler closes when the user closes it. Under [`future.v3ControlledRestore`](/guide/controlled-props#windows-popovers-and-menus), a window rendered with `visible` stays open instead, and hiding it with `visible={false}` keeps the app running.
 - `quit()` from `@gtkx/react` unmounts every root and quits each application it unmounts, even one that holds itself.
 - A first render that shows no window ends the app at once, and `gtkx dev` reports `Application quit`. An app that waits for saved data before rendering anything quits before the data arrives. Render the window first and show a placeholder inside it; see [Restoring state](/guide/navigation#restoring-state) for React Navigation's state persistence.
-- `root.unmount()` and `root.render(null)` remove the windows. The application then ends unless something holds it.
+- `root.unmount()` and `root.render(null)` remove the windows. The application then ends unless something holds it, and other roots stay mounted.
 
 To keep a windowless app running for background work, call `hold()` on the application and `release()` when the work finishes. Each `hold()` needs one `release()`; an extra `release()` throws a `RangeError`.
 
 ## Ending work on unmount
 
-When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. A pending `fetch`, a pending GTKX promise such as a GIO read, or a running timer keeps the process alive after its window has closed. Abort requests and native operations through an `AbortSignal`, and clear timers in the cleanup of the effect that started them, and start timers in effects rather than at module level:
+When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. The application element's children unmount while the application shuts down. Once its run has ended, GTKX unmounts every root, as `quit()` does, so the components above the application element and those of other roots run their effect cleanups too. A pending `fetch`, a pending GTKX promise such as a GIO read, or a running timer keeps the process alive after its window has closed. Abort requests and native operations through an `AbortSignal`, and clear timers in the cleanup of the effect that started them, and start timers in effects rather than at module level:
 
 ```tsx
 import { useEffect, useState } from "react";
@@ -105,9 +105,15 @@ export const useFeed = (url: string, intervalMs: number): string | null => {
 
 `gtkx dev` waits a few seconds after the application quits. If the process is still running then, it prints a warning naming the kinds of pending work, such as `Timeout` for a timer or `TCPSocketWrap` for an open connection, and stops. Run the built bundle to see the same work keep a production process alive.
 
+### Cleanups while the app quits
+
+Cleanups inside the application element run while the application is still registered: it is still the default application and its D-Bus connection is open, but its windows have already left it. Cleanups above the application element run after its run has ended, when the application is no longer registered and its windows are destroyed. Settings, files and synchronous D-Bus calls work in both.
+
+Save state synchronously in a cleanup. Asynchronous work that a cleanup starts finishes before the process exits when the app quits by itself, but a termination signal ends the process as soon as the tree is unmounted. A cleanup that throws does not stop the others, and its error reaches the root's `onUncaughtError`. An [uncaught exception](/guide/error-handling#uncaught-exceptions) ends the process without running the remaining cleanups.
+
 ## Handling termination signals
 
-Listen for `SIGINT` and `SIGTERM` with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events), not `GLibUnix.signalAdd`. GTKX quits the application on `SIGINT`, `SIGTERM` and `SIGHUP` while no other listener handles the signal, then ends the process with that signal. A listener you add takes over, so finish your cleanup and call `quit()`:
+Listen for `SIGINT` and `SIGTERM` with Node's [`process.on`](https://nodejs.org/api/process.html#signal-events), not `GLibUnix.signalAdd`. GTKX quits the application on `SIGINT`, `SIGTERM` and `SIGHUP` while no other listener handles the signal, unmounts the tree, then ends the process with that signal. A listener you add takes over, so finish your cleanup and call `quit()`:
 
 ```tsx
 import { quit } from "@gtkx/react";

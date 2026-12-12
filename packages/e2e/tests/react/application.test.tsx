@@ -358,7 +358,7 @@ const renderApplicationWithId = async (applicationId: string): Promise<Gtk.Appli
             <GtkApplication
                 applicationId={applicationId}
                 ref={(application) => {
-                    captured.application = application;
+                    captured.application ??= application;
                 }}
             >
                 <GtkApplicationWindow defaultWidth={100} defaultHeight={100} />
@@ -550,10 +550,7 @@ describe("render - Application main options", () => {
             });
 
             expect(process.exitCode).toBe(7);
-            expect(ref.current?.getWindows()).toHaveLength(0);
-
-            await act(() => root.unmount());
-
+            expect(ref.current).toBeNull();
             expect(Gio.Application.getDefault()).toBeNull();
         } finally {
             process.exitCode = previousExitCode;
@@ -902,11 +899,11 @@ describe("render - Application lifecycle", () => {
             );
         });
 
-        expect(appRef.current?.getWindows()).toHaveLength(0);
+        expect(appRef.current).toBeNull();
         expect(Gio.Application.getDefault()).toBeNull();
     });
 
-    it.each(["after shutdown", "immediately"])("renders again when the application restarts %s", async (timing) => {
+    it("renders again when the application restarts before its run ends", async () => {
         const appRef = createRef<Adw.Application>();
         const root = createRoot({ ...rootElement });
         mounted.push(root);
@@ -920,14 +917,8 @@ describe("render - Application lifecycle", () => {
         });
         const application = requireWidget(appRef.current, "Application");
 
-        if (timing === "after shutdown") {
-            await act(() => application.quit());
-        }
-
         const { completion } = await act(() => {
-            if (timing === "immediately") {
-                application.quit();
-            }
+            application.quit();
 
             return { completion: application.runAsync(["react-restart"]) };
         });
