@@ -92,6 +92,12 @@ A prop the element does not have, such as a typo, a C-style name like `margin_to
 
 An element also throws for a prop it inherits but its library does not support, such as `titlebar` or `child` on `AdwWindow` and `AdwApplicationWindow`, where libadwaita aborts the process; their props types leave these out. Pass the window's content as `content` or as its children.
 
+## Required props
+
+An element throws when it lacks a prop its object cannot be created without, such as `swipeable` on `AdwSwipeTracker` or `baseStream` on `GDataInputStream`, and its props type requires that prop. Where any one of several props will do, such as `name` or `names` on `GThemedIcon`, the types keep each optional and the element throws when all are missing.
+
+An element of an object that only its library creates, such as `GtkDragIcon` or `GtkStyleContext`, throws as well, with an error that says where the object comes from.
+
 ## Objects a parent owns
 
 Some parents create an object themselves and keep it for their whole lifetime, such as an application's style manager or a source view's completion. The read-only property that holds it accepts an element of its class. GTKX adopts the parent's instance instead of constructing one, applies the element's props and handlers to it once React commits the element, and updates them on each render:
