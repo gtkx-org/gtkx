@@ -1,3 +1,4 @@
+import { PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
 import { TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { constructFitted, getExactWrapperClass } from "@gtkx/runtime/internal";
@@ -82,12 +83,11 @@ const STYLE_MANAGER_MESSAGE =
     "<AdwStyleManager> constructs a style manager of its own, which libadwaita does not support beside the one it " +
     "keeps for the display. Pass it as the styleManager prop of <AdwApplication> instead, which configures that one";
 
-const refuseDisplayObject = (typeName: string): void => {
-    if (typeName === "GtkSettings") {
-        throw new Error(
-            "<GtkSettings> cannot be rendered: GTK reads only the settings object it creates for the display. " +
-                "Set the properties of Gtk.Settings.getDefault() in an effect instead.",
-        );
+const refuseProvidedObject = (typeName: string): void => {
+    const instead = PROVIDED_OBJECTS[typeName];
+
+    if (instead !== undefined) {
+        throw new Error(`<${typeName}> cannot be rendered: ${instead}`);
     }
 
     if (typeName !== "AdwStyleManager") {
@@ -118,7 +118,7 @@ const resolveElementNode = (
         return createLazyNode(typeName, props, dispatch, isParentOwned);
     }
 
-    refuseDisplayObject(typeName);
+    refuseProvidedObject(typeName);
 
     const type = typeFromName(typeName);
     const { object, initialized } = createObject(typeName, type, constructInput(info, { ...props, ...routedObjects }));

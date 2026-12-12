@@ -129,6 +129,36 @@ const UNSUPPORTED_PROPS: Record<string, string[]> = {
 };
 
 /**
+ * Types whose working instances only their library creates, keyed by GLib type name, with what to use instead. An
+ * instance constructed from props lacks state that no property sets, so its library crashes or ignores it. Elements of
+ * these types throw instead of constructing one; an entry does not cover subtypes.
+ */
+const PROVIDED_OBJECTS: Record<string, string> = {
+    GAppInfoMonitor:
+        "GIO supports only the monitor Gio.AppInfoMonitor.get() returns. Connect to its changed signal with useSignal " +
+        "instead.",
+    GDBusActionGroup: "only Gio.DBusActionGroup.get() creates a working one.",
+    GDBusMenuModel: "only Gio.DBusMenuModel.get() creates a working one.",
+    GDBusMethodInvocation:
+        "GDBus creates one for each incoming call and passes it to the methods you export with Gio.exportDBusObject().",
+    GFileEnumerator: "only a Gio.File creates a working one, with enumerateChildren().",
+    GFileIOStream:
+        "only a Gio.File creates a working one, with openReadwrite(), createReadwrite() or replaceReadwrite().",
+    GdkDmabufTexture: "only Gdk.DmabufTextureBuilder creates a working one.",
+    GdkGLTexture: "only Gdk.GLTextureBuilder creates a working one.",
+    GdkMemoryTexture: "only Gdk.MemoryTexture.new() and Gdk.MemoryTextureBuilder create a working one.",
+    GdkPixbufSimpleAnimIter: "only getIter() on a GdkPixbuf.PixbufSimpleAnim creates a working one.",
+    GtkDragIcon:
+        "GTK shows only the drag icon it creates for a drag. Give the drag an image with the icon prop of " +
+        "<GtkDragSource>, or portal a widget into Gtk.DragIcon.getForDrag(drag) when the drag begins.",
+    GtkSettings:
+        "GTK reads only the settings object it creates for the display. Set the properties of " +
+        "Gtk.Settings.getDefault() in an effect instead.",
+    GtkStyleContext:
+        "GTK creates the style context of each widget itself. Style a widget with its cssClasses or style prop instead.",
+};
+
+/**
  * Built-in GTK and Adwaita element metadata: base props, component wrappers, omitted properties,
  * and parent-created objects. Contains no behaviors and can be imported without loading GI bindings.
  */
@@ -482,6 +512,7 @@ export {
     CONTENT_SETTER_TYPES,
     MENU_ITEM_ATTRIBUTES,
     BUILTIN_ELEMENTS,
+    PROVIDED_OBJECTS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
 };
