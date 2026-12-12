@@ -63,7 +63,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
             return `${toCamelIdentifier(property.name)}?: never;`;
         }
 
-        const isRequired = required.has(property.name);
+        const isRequired = required.has(toCamelIdentifier(property.name));
         const name = `${toCamelIdentifier(property.name)}${isRequired ? "" : "?"}`;
         const type = renderParameterTsType(context, property.type, {
             isNullable: !isRequired && isNullablePropertyWrite(context, property),

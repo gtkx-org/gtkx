@@ -105,6 +105,22 @@ const refuseProvidedObject = (typeName: string): void => {
     }
 };
 
+const isMissing = (input: Props, name: string): boolean => input[name] === undefined || input[name] === null;
+
+const findMissingProps = (info: TypeInfo, input: Props): string[] | undefined =>
+    info.requiredProps.find((names) => names.every((name) => isMissing(input, name)));
+
+const refuseMissingProps = (typeName: string, info: TypeInfo, input: Props): void => {
+    const missing = findMissingProps(info, input);
+
+    if (missing !== undefined) {
+        throw new Error(
+            `<${typeName}> requires the ${missing.join(" or ")} prop, without which its library cannot create a working ` +
+                "object.",
+        );
+    }
+};
+
 const resolveElementNode = (
     typeName: string,
     props: Props,
@@ -120,8 +136,11 @@ const resolveElementNode = (
 
     refuseProvidedObject(typeName);
 
+    const input = constructInput(info, { ...props, ...routedObjects });
+    refuseMissingProps(typeName, info, input);
+
     const type = typeFromName(typeName);
-    const { object, initialized } = createObject(typeName, type, constructInput(info, { ...props, ...routedObjects }));
+    const { object, initialized } = createObject(typeName, type, input);
     const node = createElementNode(typeName, object, dispatch, contentKindFor(type));
     node.props = initialized;
 

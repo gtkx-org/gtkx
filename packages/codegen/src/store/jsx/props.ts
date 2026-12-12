@@ -183,7 +183,7 @@ const appendPropertyLines = (
     });
     const spec = annotationSpec(docLinksFor(state.owner.library, state.owner.namespace), property.annotations);
     const doc = renderJsDoc(property.doc, undefined, spec);
-    const isRequired = state.requiredProps.has(property.name);
+    const isRequired = state.requiredProps.has(jsName);
     const name = `${jsName}${isRequired ? "" : "?"}`;
     const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, declaring, property);
 
