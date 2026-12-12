@@ -1,34 +1,12 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkButton, GtkDropTarget, GtkEventControllerMotion, GtkLabel, GtkMenuButton, GtkPopover } from "@gtkx/jsx/gtk";
+import { GtkDropTarget, GtkLabel } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { describe, expect, it, vi } from "vitest";
 import { withHostWindow } from "./widget-fixtures.js";
 
-describe("widgets the pointer never moved onto", () => {
-    it("opens a popover without the pointer entering it or its widgets", async () => {
-        const onEnter = vi.fn<(name: string) => void>();
-        await render(
-            <GtkMenuButton
-                label="Menu"
-                popover={
-                    <GtkPopover controllers={<GtkEventControllerMotion onEnter={() => onEnter("popover")} />}>
-                        <GtkButton
-                            label="Item"
-                            controllers={<GtkEventControllerMotion onEnter={() => onEnter("item")} />}
-                        />
-                    </GtkPopover>
-                }
-            />,
-        );
-
-        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
-        await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Item" });
-
-        expect(onEnter).not.toHaveBeenCalled();
-    });
-
+describe("windows the pointer never moved onto", () => {
     it.each([
         { case: "", isDroppedFirst: false },
         { case: " after a drop moved the display's pointer", isDroppedFirst: true },

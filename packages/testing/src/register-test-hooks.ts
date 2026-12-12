@@ -1,7 +1,6 @@
 import { quit } from "@gtkx/runtime";
 import { getIsReactActEnvironment, setIsReactActEnvironment } from "./act.js";
 import { registerMatchers } from "./matchers.js";
-import { ignorePopoverGrabCrossings } from "./popover-grab-crossing.js";
 import { widgetSnapshotSerializer } from "./pretty-widget.js";
 import { cleanup } from "./render.js";
 
@@ -39,7 +38,6 @@ const registerSnapshotSerializer = (): void => {
 
 const registerTestRuntimeHooks = (): void => {
     registerActEnvironment();
-    callRunnerHook("beforeAll", ignorePopoverGrabCrossings);
     callRunnerHook("afterEach", cleanup);
     callRunnerHook("afterAll", quit);
     registerMatchers();
