@@ -1,10 +1,11 @@
 import { defaultPropName } from "@gtkx/config/elements";
-import { toCamelIdentifier, upperFirst } from "@gtkx/utils";
+import { sanitizeTypeIdentifier, toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { GirClass } from "../gir/class.js";
 import type { Library } from "../gir/library.js";
 import type { ModuleContext } from "../writer/context.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
 import type { HandwrittenProp, PropTypeShape } from "./handwritten-props.js";
+import type { MemberSection } from "./symbol-page.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isEmittableProperty } from "../analysis/property-admission.js";
 import { isEmittableSignal } from "../analysis/signal-admission.js";
@@ -48,23 +49,26 @@ import {
     implementsLine,
     joinSections,
     type MetaDocEntry,
-    methodsSectionBlocks,
     originSignatureBlocks,
     type OriginSignatureEntry,
     propertyMetaLine,
     qualifiedClassName,
     renderDocsSignalSignature,
     renderDocsType,
+    sectionBlocks,
     signalTags,
+    signatureMembers,
     sortedMetaBlocks,
-    staticSectionBlocks,
+    staticSection,
 } from "./render.js";
+import { type OverrideMembers, overrideMembersFor, withOverrideMembers } from "./override-members.js";
 
 type ElementPageContext = {
     library: Library;
     linkFor: (glibName: string) => string | undefined;
     handwrittenProps: ReadonlyMap<string, HandwrittenProp[]>;
     lazyOmittedProps: ReadonlyMap<string, string[]>;
+    overrideMembers: OverrideMembers;
 };
 
 type MemberOwner = {
@@ -514,6 +518,12 @@ const signalsSection = (entry: GlibNamedClass, context: ElementPageContext, self
     return ["## Signals", ...originSignatureBlocks(entries)];
 };
 
+const memberSectionBlocks = (entry: GlibNamedClass, context: ElementPageContext, sections: MemberSection[]): string[] =>
+    withOverrideMembers(
+        sections,
+        overrideMembersFor(context.overrideMembers, entry.namespace.name, sanitizeTypeIdentifier(entry.klass.name)),
+    ).flatMap(sectionBlocks);
+
 const methodsSection = (entry: GlibNamedClass, context: ElementPageContext, selfType: string): string[] => {
     const entries = classMethodEntries(context.library, entry.namespace, entry.klass);
     const importPath = `@gtkx/gi/${namespaceDirectory(entry.namespace)}`;
@@ -522,7 +532,9 @@ const methodsSection = (entry: GlibNamedClass, context: ElementPageContext, self
         `Methods are called on the \`${selfType}\` instance, obtained with the \`ref\` prop or ` +
         `imported from \`${importPath}\`. Methods inherited from ancestors are documented on their own pages.`;
 
-    return methodsSectionBlocks(entries, intro);
+    return memberSectionBlocks(entry, context, [
+        { kind: "method", title: "## Methods", intro, members: signatureMembers(entries) },
+    ]);
 };
 
 const staticMethodsSection = (entry: GlibNamedClass, context: ElementPageContext, selfType: string): string[] => {
@@ -530,23 +542,29 @@ const staticMethodsSection = (entry: GlibNamedClass, context: ElementPageContext
     const siblings = [...entry.klass.constructors, ...entry.klass.functions];
     const signatureContext = docsSignatureContext(entry.namespace, context.library);
 
-    return [
-        ...staticSectionBlocks({
-            title: "## Constructors",
-            intro: `Constructors are called on \`${selfType}\`, imported from \`${importPath}\`.`,
-            context: signatureContext,
-            callables: entry.klass.constructors,
-            siblings,
-            returnTypeOverride: selfType,
-        }),
-        ...staticSectionBlocks({
-            title: "## Static methods",
-            intro: `Static methods are called on \`${selfType}\`, imported from \`${importPath}\`.`,
-            context: signatureContext,
-            callables: entry.klass.functions,
-            siblings,
-        }),
-    ];
+    return memberSectionBlocks(entry, context, [
+        {
+            kind: "constructor",
+            ...staticSection({
+                title: "## Constructors",
+                intro: `Constructors are called on \`${selfType}\`, imported from \`${importPath}\`.`,
+                context: signatureContext,
+                callables: entry.klass.constructors,
+                siblings,
+                returnTypeOverride: selfType,
+            }),
+        },
+        {
+            kind: "staticMethod",
+            ...staticSection({
+                title: "## Static methods",
+                intro: `Static methods are called on \`${selfType}\`, imported from \`${importPath}\`.`,
+                context: signatureContext,
+                callables: entry.klass.functions,
+                siblings,
+            }),
+        },
+    ]);
 };
 
 const gtkxNotes = (entry: GlibNamedClass): string[] => {

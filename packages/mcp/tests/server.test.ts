@@ -402,6 +402,31 @@ describe("MCP server", () => {
         }
     });
 
+    it("documents the members overrides declare on generated classes with their published signatures", async () => {
+        await using session = await openServer();
+        writeFileSync(join(session.root, "gtkx.config.mjs"), 'export default { libraries: ["GtkSource-5"] };');
+        const docs = (symbol: string) => textResult(session.client, "gtkx_get_api_docs", { symbol });
+        expect(await textResult(session.client, "gtkx_search_api", { query: "deepUnpack" })).toContain(
+            '"name": "Variant.deepUnpack",\n    "kind": "method"',
+        );
+        const deepUnpack = await docs("GLib.Variant.deepUnpack");
+        expect(deepUnpack).toContain("deepUnpack<Type extends string = S>(): VariantValue<Type>\n");
+        expect(deepUnpack).toContain("Unpacks containers recursively");
+        expect(await docs("GLib.Variant.parse")).toContain("parse(type: VariantType | null, text: string): Variant\n");
+        expect(await docs("Gtk.RecentManager.addFull")).toContain(
+            "addFull(uri: string, recentData: RecentData | RecentDataObj): boolean\n",
+        );
+        expect(await docs("Gio.Application.runAsync")).toContain("runAsync(argv: string[] | null): Promise<number>\n");
+        expect(await docs("GApplication")).toContain("runAsync(argv: string[] | null): Promise<number>\n");
+        expect(await docs("Gio.File.loadContentsAsync")).toContain(
+            "): Promise<[Uint8Array<ArrayBuffer>, string | null]>\n",
+        );
+        expect(await docs("GtkSource.Buffer.on")).toContain("`GtkSource.Buffer` inherits it from `GObject.Object`.");
+        expect(
+            await session.client.callTool({ name: "gtkx_get_api_docs", arguments: { symbol: "GLib.Variant.getData" } }),
+        ).toMatchObject({ isError: true });
+    });
+
     it("starts beside another server or an unrelated file at its socket path, and takes the socket over once it is free", async () => {
         await using owner = await openServer();
         await using contender = await openServer({ socketPath: owner.socketPath });
