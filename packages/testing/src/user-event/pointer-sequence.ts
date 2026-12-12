@@ -562,7 +562,7 @@ type PointerTool = Pick<PointerSequence, "tool" | "axes">;
 const MOUSE: PointerTool = { tool: null, axes: new Map() };
 
 /** A point of a native widget just outside it, where `unhover` moves a pointer with a button held. */
-const OFF_WINDOW: PointerOptions = { x: -1, y: -1 };
+const OFF_WINDOW: Point = { x: -1, y: -1 };
 
 /**
  * Reads an axis of the current event as `gdk_event_get_axis` does: X and Y are the pointer's position in its window's
@@ -1081,16 +1081,16 @@ const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOpt
 /**
  * Moves the pointer off the window. When the pointer is over the widget, it leaves the widgets it is over; otherwise
  * the motion controllers of the widget GTK picks at the widget's center and of its ancestors receive `leave`,
- * innermost first. Under `future.v3PointerCrossings`, a pointer with a button held moves off the window as GTK's
- * implicit grab has it: the motion reaches the widget that took the press, and the pointer leaves the window's widgets
- * only at the release.
+ * innermost first. Under `future.v3PointerCrossings`, a pointer with a button held in the widget's window moves off it
+ * as GTK's implicit grab has it: the motion reaches the widget that took the press, and the pointer leaves the
+ * window's widgets only at the release.
  */
 const unhoverPointer = (state: UserEventState, widget: Gtk.Widget): void => {
     if (future.v3PointerCrossings && state.heldButtons.size > 0) {
         for (const held of state.heldButtons.values()) {
             const native = getNativeWidget(held.target);
 
-            if (native !== null) {
+            if (native !== null && native.getRoot() === widget.getRoot()) {
                 movePointerOnto(held, native, OFF_WINDOW);
             }
         }
@@ -1226,10 +1226,15 @@ const holdPointer = (sequence: PointerSequence): void => {
 
 /**
  * Moves the pressed pointer onto a point of the widget, or its center, unless it is there already. The motion reaches
- * the path of the widget it was pressed on, as GTK sends motion during the press.
+ * the path of the widget it was pressed on, as GTK sends motion during the press. A widget in another window is off
+ * the native the pointer was pressed in, so the pointer moves just outside that native.
  */
 const movePointerOnto = (sequence: PointerSequence, widget: Gtk.Widget, at: PointerOptions = {}): void => {
-    const { x, y } = pointInWidget(widget, pointerPoint(widget, at), sequence.widget);
+    const native = getNativeWidget(sequence.target);
+    const { x, y } =
+        native !== null && native.getRoot() !== widget.getRoot()
+            ? pointInWidget(native, OFF_WINDOW, sequence.widget)
+            : pointInWidget(widget, pointerPoint(widget, at), sequence.widget);
     const offset = { x: x - sequence.at.x, y: y - sequence.at.y };
 
     if (offset.x !== sequence.offset.x || offset.y !== sequence.offset.y) {

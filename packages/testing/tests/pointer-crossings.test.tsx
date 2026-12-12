@@ -20,7 +20,7 @@ import {
     GtkOverlay,
     GtkPopover,
 } from "@gtkx/jsx/gtk";
-import { queryAllControllers, render, screen, userEvent, within } from "@gtkx/testing";
+import { queryAllControllers, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -113,6 +113,17 @@ const Layers = ({ events, isOverVisible = true, isParentVisible = true, isParent
         </GtkOverlay>
     </GtkBox>
 );
+
+const withElsewhere = (body: (elsewhere: Gtk.Widget) => Promise<void>): Promise<void> =>
+    withHostWindow(async (host, content) => {
+        const elsewhere = new Gtk.Button({ label: "Elsewhere" });
+        content.append(elsewhere);
+        host.present();
+        await waitFor(() => {
+            expect(elsewhere.getMapped()).toBe(true);
+        });
+        await body(elsewhere);
+    });
 
 describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3PointerCrossings", () => {
     const helperEvents: string[] = [];
@@ -414,6 +425,33 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
             "other enter",
             "pad drag-end 120,0",
         ]);
+    });
+
+    it("moves a held pointer just off its window when hover names a widget in another window", async () => {
+        const { events, pad } = await renderPads();
+
+        await withElsewhere(async (elsewhere) => {
+            await userEvent.pointer(pad, "[MouseLeft>]");
+            events.length = 0;
+
+            await userEvent.hover(elsewhere);
+            await userEvent.pointer(elsewhere, "[/MouseLeft]");
+
+            expect(events.slice(0, 4)).toEqual(["pad motion", "board motion", "pad leave", "board leave"]);
+        });
+    });
+
+    it("leaves a held pointer where it is when unhover names a widget in another window", async () => {
+        const { events, pad } = await renderPads();
+
+        await withElsewhere(async (elsewhere) => {
+            await userEvent.pointer(pad, "[MouseLeft>]");
+            events.length = 0;
+
+            await userEvent.unhover(elsewhere);
+
+            expect(events).toEqual([]);
+        });
     });
 
     it.each([
