@@ -200,7 +200,11 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
                     controllers={tracked(events, "menu")}
                     popover={
                         <GtkPopover>
-                            <GtkButton label="Item" onClicked={() => events.push("item clicked")} />
+                            <GtkButton
+                                label="Item"
+                                onClicked={() => events.push("item clicked")}
+                                controllers={tracked(events, "item")}
+                            />
                         </GtkPopover>
                     }
                 />
@@ -218,6 +222,8 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
             "board motion",
             "menu leave",
             "board leave",
+            "item enter",
+            "item motion",
             "item clicked",
         ]);
         expect(hoverStateFor(item).hasHoverState).toBe(true);
