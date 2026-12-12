@@ -34,6 +34,8 @@ import {
     DEFAULT_SLOT,
     type ElementNode,
     isUncommitted,
+    type LazyNode,
+    lazyTarget,
     markCommitted,
     markUncommitted,
     type PlacedChild,
@@ -218,22 +220,27 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
     });
 };
 
-const paramSpecDefault = (object: GObject.Object, name: string): unknown => {
+/**
+ * Whether an element routed to `name` fills it on `node`: the host no longer sees the prop, but it is still passed and
+ * not to be reset.
+ */
+const isRoutedSlot = (node: ElementNode, name: string): boolean => (node.placements.get(name)?.length ?? 0) > 0;
+
+/** The default the property behind `name` declares on `object` in its param spec, `undefined` without one. */
+const declaredDefault = (object: GObject.Object, name: string): unknown => {
     const property = getPropertyName(object, name);
 
-    return property === undefined ? null : getObjectPropertyDefault(object, property);
+    return property === undefined ? undefined : getObjectPropertyDefault(object, property);
 };
 
+/**
+ * Gives a removed prop the default its property declares, `null` included. A property that never holds null keeps its
+ * last value instead of a `null` default.
+ */
 const resetPlain = (object: GObject.Object, info: TypeInfo, name: string): void => {
-    if (Object.hasOwn(info.defaults, name)) {
-        writeValue(object, name, info.defaults[name]);
+    const value = declaredDefault(object, name);
 
-        return;
-    }
-
-    const value = paramSpecDefault(object, name);
-
-    if (value !== null) {
+    if (value !== undefined && (value !== null || !info.neverNull.has(name))) {
         writeValue(object, name, value);
     }
 };
@@ -507,7 +514,7 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
 
     assertKnownProp(node, info, delta, consumed);
 
-    if (value === null && prevValue === undefined) {
+    if ((value === null && prevValue === undefined) || (value === undefined && isRoutedSlot(node, name))) {
         return;
     }
 
@@ -623,12 +630,12 @@ const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange
     });
 };
 
-const restoreActionableSensitivity = (node: ElementNode, info: TypeInfo, prev: Props, next: Props): void => {
+const restoreActionableSensitivity = (node: ElementNode, prev: Props, next: Props): void => {
     if (prev.actionName === undefined || next.actionName !== undefined) {
         return;
     }
 
-    const desired = "sensitive" in next ? next.sensitive : info.defaults.sensitive;
+    const desired = "sensitive" in next ? next.sensitive : declaredDefault(node.object, "sensitive");
 
     if (typeof desired === "boolean") {
         applyWrite("sensitive", () => {
@@ -833,7 +840,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     }
 
     applyValueEntries(node, info, { prev, next }, consumed);
-    restoreActionableSensitivity(node, info, prev, next);
+    restoreActionableSensitivity(node, prev, next);
 
     if (initialized !== undefined) {
         applyHandlers(node, info, prev, next);
@@ -851,9 +858,15 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
  * Applies `next` to the object a lazy node adopted, connecting the handlers before the writes on an update and after
  * them when `isAdopting`, as {@link applyElementProps} does for an element.
  */
-const applyAdoptedProps = (target: SignalTarget, prev: Props, next: Props, isAdopting = false): void => {
-    const { object, typeName } = target;
-    const info = typeInfoFor(typeName);
+const applyAdoptedProps = (
+    node: LazyNode,
+    object: GObject.Object,
+    prev: Props,
+    next: Props,
+    isAdopting = false,
+): void => {
+    const target = lazyTarget(node, object);
+    const info = typeInfoFor(node.typeName);
 
     if (!isAdopting) {
         applyHandlers(target, info, prev, next);
@@ -867,7 +880,10 @@ const applyAdoptedProps = (target: SignalTarget, prev: Props, next: Props, isAdo
         }
 
         assertKnownProp(target, info, { name, value: next[name] }, consumed);
-        setOrReset(object, info, name, next[name]);
+
+        if (next[name] !== undefined || node.propertyHost === null || !isRoutedSlot(node.propertyHost, name)) {
+            setOrReset(object, info, name, next[name]);
+        }
     });
 
     applyAccessible(object, info, isAdopting ? null : prev, next);
