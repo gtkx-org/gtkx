@@ -19,6 +19,7 @@ import {
     type ControlledProp,
     defaultPropName,
     UNSUPPORTED_PROPS,
+    WIDGET_SHOWING_PROPS,
 } from "@gtkx/config/elements";
 import { future, userEventSignals } from "virtual:gtkx-config";
 import { type ElementBehavior, ELEMENTS } from "./registry.js";
@@ -36,6 +37,7 @@ type TypeInfo = {
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     unsupportedProps: Set<string>;
+    showingProps: Set<string>;
     createProps: Set<string>;
     declaredConstructOnly: Set<string>;
     isLazy: boolean;
@@ -116,6 +118,7 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     Object.assign(info.signals, registeredElementSignals[ancestor] ?? {});
     addAll(info.userEventSignals, userEventSignals[ancestor]);
     addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
+    addAll(info.showingProps, WIDGET_SHOWING_PROPS[ancestor]);
 
     for (const [prop, controlled] of Object.entries(controlledPropTable[ancestor] ?? {})) {
         info.controlledProps[prop] ??= controlled;
@@ -216,6 +219,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         behaviors: [],
         omittedProps: new Set(),
         unsupportedProps: new Set(),
+        showingProps: new Set(),
         createProps: new Set(),
         declaredConstructOnly: new Set(),
         isLazy: false,
@@ -303,6 +307,7 @@ export {
     isKnownProp,
     isReadableProperty,
     isReadOnlyProperty,
+    propertyNameFor,
     typeInfoFor,
     type TypeInfo,
 };

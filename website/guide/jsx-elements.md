@@ -70,6 +70,7 @@ When React removes a widget, its `onUnmap` and `onUnrealize` run while GTK takes
 
 - Elements that show one child, such as `GtkScrolledWindow`, `AdwClamp`, window content or `AdwToolbarView` content, show the last one passed. Development builds warn when such an element holds more than one visible child; wrap them in a `GtkBox`.
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
+- A child that no slot of its parent takes throws an error that suggests the props showing a widget of its type, such as `startChild` and `endChild` on a `GtkPaned`. Props that only refer to a widget shown elsewhere, such as `mnemonicWidget` or `focusWidget`, are never suggested.
 
 ## Refs
 

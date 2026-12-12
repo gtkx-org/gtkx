@@ -1,7 +1,7 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runtime";
-import { getObjectProperty } from "@gtkx/runtime/internal";
+import { getObjectProperty, propertyValueType } from "@gtkx/runtime/internal";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import {
@@ -22,7 +22,7 @@ import {
 } from "./behaviors.js";
 import { runCommitWork } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
-import { isKnownProp, typeInfoFor } from "./metadata.js";
+import { isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
 import {
     DEFAULT_SLOT,
     createElementNode,
@@ -425,11 +425,33 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     return true;
 };
 
+/**
+ * The props of `parent` that show a widget and take `child`, leaving out those it omits, such as the one its
+ * `children` fill.
+ */
+const showingPropsAccepting = (parent: ElementNode, child: GObject.Object): string[] => {
+    const info = typeInfoFor(parent.typeName);
+    const parentType = getInstanceType(parent.object);
+    const childType = getInstanceType(child);
+
+    return [...info.showingProps].filter((name) => {
+        const property = propertyNameFor(info, name);
+
+        return (
+            property !== undefined &&
+            !info.omittedProps.has(name) &&
+            typeIsA(childType, propertyValueType(parentType, property))
+        );
+    });
+};
+
 const slotsAccepting = (parent: ElementNode, child: GObject.Object): string[] => {
     const { behaviors, unsupportedProps } = typeInfoFor(parent.typeName);
     const slots = behaviors.flatMap((behavior) => slotAccepting(behavior, parent.object, child) ?? []);
 
-    return [...new Set(slots)].filter((name) => !unsupportedProps.has(name));
+    return [...new Set([...slots, ...showingPropsAccepting(parent, child)])].filter(
+        (name) => !unsupportedProps.has(name),
+    );
 };
 
 const refusedSlotReason = (parent: ElementNode, slot: string): string => {

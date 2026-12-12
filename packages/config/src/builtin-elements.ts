@@ -55,6 +55,71 @@ const MENU_ITEM_ATTRIBUTES = {
 } as const satisfies Record<string, string>;
 
 /**
+ * Widget-valued properties that show the widget they hold, keyed by the GLib type name declaring them: those GTK's and
+ * libadwaita's GtkBuilder support set in place of a child type, and those the library documents as a widget it
+ * displays. Subtypes inherit an entry. Child placement messages suggest these properties; a property that only refers
+ * to a widget shown elsewhere, such as `focusWidget` or `stack`, is not one of them.
+ */
+const WIDGET_SHOWING_PROPS: Record<string, string[]> = {
+    AdwAlertDialog: ["extraChild"],
+    AdwApplicationWindow: ["content"],
+    AdwBin: ["child"],
+    AdwBottomSheet: ["bottomBar", "content", "sheet"],
+    AdwBreakpointBin: ["child"],
+    AdwClamp: ["child"],
+    AdwClampScrollable: ["child"],
+    AdwDialog: ["child"],
+    AdwFlap: ["content", "flap", "separator"],
+    AdwHeaderBar: ["titleWidget"],
+    AdwMessageDialog: ["extraChild"],
+    AdwNavigationPage: ["child"],
+    AdwNavigationSplitView: ["content", "sidebar"],
+    AdwOverlaySplitView: ["content", "sidebar"],
+    AdwPreferencesGroup: ["headerSuffix"],
+    AdwPreferencesPage: ["banner"],
+    AdwSidebar: ["placeholder"],
+    AdwSidebarItem: ["suffix"],
+    AdwSplitButton: ["child", "popover"],
+    AdwStatusPage: ["child"],
+    AdwTabBar: ["endActionWidget", "startActionWidget"],
+    AdwTabOverview: ["child"],
+    AdwToast: ["customTitle"],
+    AdwToastOverlay: ["child"],
+    AdwToggle: ["child"],
+    AdwToolbarView: ["content"],
+    AdwViewSwitcherSidebar: ["placeholder"],
+    AdwWindow: ["content"],
+    GtkAspectFrame: ["child"],
+    GtkButton: ["child"],
+    GtkCenterBox: ["centerWidget", "endWidget", "startWidget"],
+    GtkCheckButton: ["child"],
+    GtkColumnViewCell: ["child"],
+    GtkComboBox: ["child"],
+    GtkDragIcon: ["child"],
+    GtkExpander: ["child", "labelWidget"],
+    GtkFlowBoxChild: ["child"],
+    GtkFrame: ["child", "labelWidget"],
+    GtkGraphicsOffload: ["child"],
+    GtkHeaderBar: ["titleWidget"],
+    GtkListBoxRow: ["child"],
+    GtkListHeader: ["child"],
+    GtkListItem: ["child"],
+    GtkMenuButton: ["child", "popover"],
+    GtkOverlay: ["child"],
+    GtkPaned: ["endChild", "startChild"],
+    GtkPopover: ["child"],
+    GtkPopoverBin: ["child", "popover"],
+    GtkRevealer: ["child"],
+    GtkScrolledWindow: ["child"],
+    GtkSearchBar: ["child"],
+    GtkTreeExpander: ["child"],
+    GtkTreeViewColumn: ["widget"],
+    GtkViewport: ["child"],
+    GtkWindow: ["child", "titlebar"],
+    GtkWindowHandle: ["child"],
+};
+
+/**
  * Inherited properties that a type's library documents as unsupported and aborts the process on, keyed by GLib type
  * name. Subtypes inherit an entry. Generated props leave these properties out, and elements refuse them.
  */
@@ -418,6 +483,7 @@ export {
     MENU_ITEM_ATTRIBUTES,
     BUILTIN_ELEMENTS,
     UNSUPPORTED_PROPS,
+    WIDGET_SHOWING_PROPS,
 };
 
 export { CONTROLLED_PROPS, defaultPropName, type ControlledProp } from "./controlled-props.ts";
