@@ -4,10 +4,16 @@ import * as Gtk from "@gtkx/gi/gtk";
 import type * as WebKit from "@gtkx/gi/webkit";
 import {
     AdwActionRow,
+    type AdwActionRowProps,
     AdwButtonRow,
+    type AdwButtonRowProps,
     AdwEntryRow,
+    type AdwEntryRowProps,
     AdwExpanderRow,
+    type AdwExpanderRowProps,
     AdwHeaderBar,
+    AdwPreferencesRow,
+    type AdwPreferencesRowProps,
     AdwSwitchRow,
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
@@ -34,7 +40,7 @@ import { WebKitUserContentManager, WebKitWebView } from "@gtkx/jsx/webkit";
 import { createPortal, useApplication } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 
 const renderApplication = createApplicationRenderer("org.gtkx.portaltest");
@@ -696,6 +702,35 @@ describe("render - ContainerProp", () => {
             }
             expect(labelRefs[1]?.current).toBeNull();
             expect(labelRefs[2]?.current).toBeNull();
+        });
+
+        it("offers prefix and suffix only on the rows that place them", () => {
+            expectTypeOf<AdwActionRowProps>().toHaveProperty("prefix");
+            expectTypeOf<AdwActionRowProps>().toHaveProperty("suffix");
+            expectTypeOf<AdwEntryRowProps>().toHaveProperty("prefix");
+            expectTypeOf<AdwEntryRowProps>().toHaveProperty("suffix");
+            expectTypeOf<AdwExpanderRowProps>().toHaveProperty("prefix");
+            expectTypeOf<AdwExpanderRowProps>().toHaveProperty("suffix");
+            expectTypeOf<AdwPreferencesRowProps>().not.toHaveProperty("prefix");
+            expectTypeOf<AdwPreferencesRowProps>().not.toHaveProperty("suffix");
+            expectTypeOf<AdwButtonRowProps>().not.toHaveProperty("prefix");
+            expectTypeOf<AdwButtonRowProps>().not.toHaveProperty("suffix");
+        });
+
+        it.each([
+            { name: "AdwPreferencesRow", slot: "prefix" },
+            { name: "AdwPreferencesRow", slot: "suffix" },
+            { name: "AdwButtonRow", slot: "prefix" },
+            { name: "AdwButtonRow", slot: "suffix" },
+        ])("rejects a $slot passed to $name without types", async ({ name, slot }) => {
+            const Row = name === "AdwButtonRow" ? AdwButtonRow : AdwPreferencesRow;
+            await expect(
+                render(
+                    <GtkListBox>
+                        <Row title="Autosave" {...{ [slot]: <GtkLabel label="Unplaced" /> }} />
+                    </GtkListBox>,
+                ),
+            ).rejects.toThrow();
         });
 
         it("rejects a default child of AdwButtonRow instead of replacing the row's own content", async () => {

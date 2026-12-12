@@ -770,8 +770,8 @@ type AdwAlertDialogProps = {
     children?: ReactNode;
 };
 
-/** Props of an `Adw.PreferencesRow` element. */
-type AdwPreferencesRowProps = {
+/** Props of the rows that place prefix and suffix widgets: `Adw.ActionRow`, `Adw.EntryRow` and `Adw.ExpanderRow`. */
+type AdwPrefixSuffixRowProps = {
     /** Widgets added at the start of the row, before its title. */
     prefix?: ReactNode | null | undefined;
     /**
@@ -785,7 +785,7 @@ type AdwPreferencesRowProps = {
 type AdwExpanderRowProps = {
     /** Widgets added to the area the row reveals when it expands. */
     children?: ReactNode;
-} & AdwPreferencesRowProps;
+} & AdwPrefixSuffixRowProps;
 
 /** Props of an `Adw.ToolbarView` element, whose `children` is the content the bars surround. */
 type AdwToolbarViewProps = {
@@ -872,7 +872,7 @@ export {
     type GtkDragSourceProps,
     type AlertDialogResponse,
     type AdwAlertDialogProps,
-    type AdwPreferencesRowProps,
+    type AdwPrefixSuffixRowProps,
     type AdwExpanderRowProps,
     type AdwToolbarViewProps,
     type AdwBreakpointsProps,

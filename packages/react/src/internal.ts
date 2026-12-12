@@ -85,7 +85,7 @@ export type {
     GListStoreProps,
     GtkDragSourceProps,
     AdwAlertDialogProps,
-    AdwPreferencesRowProps,
+    AdwPrefixSuffixRowProps,
     AdwExpanderRowProps,
     AdwToolbarViewProps,
     AdwBreakpointsProps,

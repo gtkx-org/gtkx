@@ -313,9 +313,6 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("AdwMultiLayoutViewProps"),
         component: internal("createMultiLayoutViewComponent"),
     },
-    AdwPreferencesRow: {
-        props: internal("AdwPreferencesRowProps"),
-    },
     AdwDialog: {
         props: internal("AdwBreakpointsProps"),
         component: internal("createDialogComponent"),
@@ -334,10 +331,10 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         omittedProps: ["child"],
     },
     AdwActionRow: {
-        props: internal("AdwPreferencesRowProps"),
+        props: internal("AdwPrefixSuffixRowProps"),
     },
     AdwEntryRow: {
-        props: internal("AdwPreferencesRowProps"),
+        props: internal("AdwPrefixSuffixRowProps"),
     },
     AdwExpanderRow: {
         props: internal("AdwExpanderRowProps"),
