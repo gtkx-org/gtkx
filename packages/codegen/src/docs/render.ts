@@ -431,8 +431,6 @@ const staticSection = (options: StaticSectionOptions): PageSection => {
     return { title: options.title, intro: options.intro, members: signatureMembers(entries) };
 };
 
-const staticSectionBlocks = (options: StaticSectionOptions): string[] => sectionBlocks(staticSection(options));
-
 const namespaceOrder = (name: string): string => {
     const index = LEADING_NAMESPACES.indexOf(name);
 
@@ -460,9 +458,6 @@ const classMethodEntries = (library: Library, namespace: GirNamespace, klass: Gi
 
     return instanceMethodEntries(signatureContext, klass);
 };
-
-const methodsSectionBlocks = (entries: SignatureEntry[], intro: string): string[] =>
-    entries.length === 0 ? [] : ["## Methods", intro, ...entries.map((item) => signatureEntryBlock(item))];
 
 const instanceMethodEntries = (signatureContext: ModuleContext, klass: GirClass): SignatureEntry[] => {
     const deduped = dedupeCallables(klass.methods);
@@ -524,13 +519,11 @@ export {
     propertyMetaLine,
     signalTags,
     signatureBlock,
-    staticSectionBlocks,
     sortedMetaBlocks,
     namespaceOrder,
     docsSignatureContext,
     originSignatureBlocks,
     classMethodEntries,
-    methodsSectionBlocks,
     qualifiedClassName,
     tagNotes,
     type MetaDocEntry,

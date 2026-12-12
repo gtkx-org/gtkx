@@ -48,6 +48,7 @@ import { type FieldOwner, recordFieldOwner, resolveRecordFieldEntry } from "../s
 import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/record-layout.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
+import { type OverrideMembers, overrideMembersFor, withOverrideMembers } from "./override-members.js";
 import {
     annotationNotes,
     callableDocMarkdown,
@@ -120,6 +121,7 @@ type OverrideSymbolEntry = GiSymbolBase & { kind: "alias" | "constant" | "functi
 type ClassSymbol = GiSymbolBase & { klass: GirClass };
 type ClassPageSymbol = ClassSymbol & { kind: "class" | "interface" };
 type RecordPageSymbol = GiSymbolBase & { kind: "record"; record: GirRecord };
+type EnumPageSymbol = GiSymbolBase & { kind: "enum"; enumeration: GirEnum };
 
 /** One kind of member on a class, interface or record page, with its heading, intro and rendered members. */
 type MemberSection = PageSection & { kind: ApiMemberKind };
@@ -127,6 +129,7 @@ type MemberSection = PageSection & { kind: ApiMemberKind };
 type SymbolPageOptions = {
     library: Library;
     elementNameFor: (namespaceName: string, className: string) => string | undefined;
+    overrideMembers: OverrideMembers;
 };
 
 type MemberOwner = {
@@ -546,7 +549,7 @@ const classPage = (entry: ClassPageSymbol, options: SymbolPageOptions): string =
         ...pageHeader(entry, entry.kind, library),
         ...elementNote(entry, options),
         ...(entry.kind === "interface" ? prerequisitesLine(entry, library) : hierarchySection(entry, library)),
-        ...classMemberSections(entry, library).flatMap(sectionBlocks),
+        ...memberSections(entry, options).flatMap(sectionBlocks),
         ...implementingSection(entry, library),
     ]);
 };
@@ -560,8 +563,7 @@ const MEMBER_KIND_LABELS: Record<ApiMemberKind, string> = {
     field: "field",
 };
 
-/** The member sections of a class, interface or record page in page order, empty for any other kind. */
-const memberSections = (entry: GiSymbolEntry, library: Library): MemberSection[] => {
+const generatedMemberSections = (entry: GiSymbolEntry, library: Library): MemberSection[] => {
     switch (entry.kind) {
         case "class":
         case "interface": {
@@ -570,14 +572,38 @@ const memberSections = (entry: GiSymbolEntry, library: Library): MemberSection[]
         case "record": {
             return recordMemberSections(entry, library);
         }
+        case "enum": {
+            return [enumStaticSection(entry)];
+        }
         default: {
             return [];
         }
     }
 };
 
-const ownerKindLabel = (entry: GiSymbolEntry): string =>
-    entry.kind === "record" ? recordKindLabel(entry) : entry.kind;
+/**
+ * The member sections of a class, interface, record or enum page in page order, with the members the overrides declare
+ * on it, and empty for any other kind.
+ */
+const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] =>
+    withOverrideMembers(
+        generatedMemberSections(entry, options.library),
+        overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name),
+    );
+
+const ownerKindLabel = (entry: GiSymbolEntry): string => {
+    switch (entry.kind) {
+        case "record": {
+            return recordKindLabel(entry);
+        }
+        case "enum": {
+            return enumKindLabel(entry);
+        }
+        default: {
+            return entry.kind;
+        }
+    }
+};
 
 /** Which member of which page to render on its own, and the subclass it was requested through, if any. */
 type MemberPageOptions = {
@@ -609,10 +635,10 @@ const renderSymbolPage = (entry: GiSymbolEntry, options: SymbolPageOptions): str
             return classPage(entry, options);
         }
         case "record": {
-            return recordPage(entry, options.library);
+            return recordPage(entry, options);
         }
         case "enum": {
-            return enumPage(entry, options.library);
+            return enumPage(entry, options);
         }
         case "callback": {
             return callbackPage(entry, options.library);
@@ -688,10 +714,10 @@ const recordMemberSections = (entry: RecordPageSymbol, library: Library): Member
 
 const recordKindLabel = (entry: RecordPageSymbol): string => (entry.record.isUnion ? "union" : "record");
 
-const recordPage = (entry: RecordPageSymbol, library: Library): string =>
+const recordPage = (entry: RecordPageSymbol, options: SymbolPageOptions): string =>
     joinSections([
-        ...pageHeader(entry, recordKindLabel(entry), library),
-        ...recordMemberSections(entry, library).flatMap(sectionBlocks),
+        ...pageHeader(entry, recordKindLabel(entry), options.library),
+        ...memberSections(entry, options).flatMap(sectionBlocks),
     ]);
 
 const fieldMeta = (field: ResolvedRecordField): string =>
@@ -754,10 +780,21 @@ const enumFunctionSections = (
     ];
 };
 
-const enumPage = (entry: GiSymbolBase & { kind: "enum"; enumeration: GirEnum }, library: Library): string => {
+const enumKindLabel = (entry: EnumPageSymbol): string =>
+    entry.enumeration.errorDomain === undefined ? entry.enumeration.kind : "error domain";
+
+const enumStaticSection = (entry: EnumPageSymbol): MemberSection => ({
+    kind: "staticMethod",
+    title: "## Static methods",
+    intro: `Static methods are called on the ${enumKindLabel(entry)}: \`${qualifiedName(entry)}.<method>(...)\`.`,
+    members: [],
+});
+
+const enumPage = (entry: EnumPageSymbol, options: SymbolPageOptions): string => {
     const { enumeration } = entry;
+    const { library } = options;
     const statics = enumStaticFunctions(docsSignatureContext(entry.namespace, library), enumeration.name);
-    const kindLabel = enumeration.errorDomain === undefined ? enumeration.kind : "error domain";
+    const kindLabel = enumKindLabel(entry);
     const qualified = qualifiedName(entry);
 
     const rows = enumeration.members.map(
@@ -785,6 +822,7 @@ const enumPage = (entry: GiSymbolBase & { kind: "enum"; enumeration: GirEnum }, 
         `${usage}${gtype}`,
         table,
         ...enumFunctionSections(entry, qualified, statics),
+        ...memberSections(entry, options).flatMap(sectionBlocks),
     ]);
 };
 

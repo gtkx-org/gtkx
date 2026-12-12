@@ -31,6 +31,7 @@ import { type OmittedProps, setOmittedProps } from "../store/jsx/omitted-props.j
 import { type ElementPageContext, renderElementPage } from "./element-page.js";
 import { createPropsCatalog, type PropsCatalog } from "./handwritten-props.js";
 import { overrideExports } from "./override-exports.js";
+import { type OverrideMembers, overrideMembers } from "./override-members.js";
 import { hasFreshPropsDependencies } from "./props-dependencies.js";
 import { freshDeclarationDir } from "./props-program.js";
 import { docsSignatureContext, firstSentence, namespaceOrder, type SectionMember } from "./render.js";
@@ -105,7 +106,7 @@ type ApiSymbol = {
     kind: ApiSymbolKind | ApiMemberKind;
     /**
      * First sentence of the symbol's documentation, elided past 220 characters and empty when it has none: its GIR
-     * documentation, or the JSDoc of a name the overrides add.
+     * documentation, or the JSDoc of a name or member the overrides declare.
      */
     summary: string;
 };
@@ -169,7 +170,8 @@ type ElementEntry = {
 
 type SymbolEntry = GiSymbolEntry | ElementEntry | OverrideSymbolEntry;
 
-type MemberOwnerEntry = Extract<GiSymbolEntry, { kind: "class" | "interface" | "record" }>;
+type MemberOwnerEntry = Extract<GiSymbolEntry, { kind: "class" | "enum" | "interface" | "record" }>;
+type ClassOwnerEntry = Extract<MemberOwnerEntry, { kind: "class" | "interface" }>;
 
 type MemberEntry = {
     kind: ApiMemberKind;
@@ -232,8 +234,11 @@ const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMember
 
 const isOverrideEntry = (entry: SymbolEntry): entry is OverrideSymbolEntry => "declaration" in entry;
 
+const isClassOwner = (entry: SymbolEntry): entry is ClassOwnerEntry =>
+    entry.kind === "class" || entry.kind === "interface";
+
 const isMemberOwner = (entry: SymbolEntry): entry is MemberOwnerEntry =>
-    entry.kind === "class" || entry.kind === "interface" || entry.kind === "record";
+    isClassOwner(entry) || entry.kind === "enum" || entry.kind === "record";
 
 const memberKey = (name: string): string => name.replaceAll(/[-_]/g, "").toLowerCase();
 
@@ -270,9 +275,9 @@ const compareApiSymbols = (a: ApiSymbol, b: ApiSymbol): number => {
 
 /**
  * Loads the GIR data for the given libraries and indexes every symbol and JSX element in it, together with the
- * names a namespace's overrides add to its `@gtkx/gi` module, such as `GObject.TYPE_STRING`. The result is
- * a read-only view: it generates no store and needs none, so a tool can explore the bindings a project would
- * get without running codegen.
+ * names a namespace's overrides add to its `@gtkx/gi` module, such as `GObject.TYPE_STRING`, and the members they add
+ * to its classes or redeclare, such as `GLib.Variant.deepUnpack`. The result is a read-only view: it generates no
+ * store and needs none, so a tool can explore the bindings a project would get without running codegen.
  *
  * @param options Which libraries to index, where to find them, and the project's element config.
  * @returns The indexed reference.
@@ -426,8 +431,12 @@ const searchScore = (name: string, qualified: string[], query: string): number =
     return 0;
 };
 
-const memberEntries = (owner: MemberOwnerEntry, library: Library, elementName: string | undefined): MemberEntry[] =>
-    memberSections(owner, library).flatMap((section) =>
+const memberEntries = (
+    owner: MemberOwnerEntry,
+    options: SymbolPageOptions,
+    elementName: string | undefined,
+): MemberEntry[] =>
+    memberSections(owner, options).flatMap((section) =>
         section.members
             .filter((member) => member.origin === undefined)
             .map((member) => {
@@ -451,13 +460,13 @@ const memberEntries = (owner: MemberOwnerEntry, library: Library, elementName: s
 
 const findOwnMembers = (
     owner: MemberOwnerEntry,
-    library: Library,
+    options: SymbolPageOptions,
     name: string,
     kind: ApiMemberKind | undefined,
 ): MemberMatch[] => {
     const key = memberKey(name);
 
-    return memberSections(owner, library)
+    return memberSections(owner, options)
         .filter((section) => kind === undefined || section.kind === kind)
         .flatMap((section) =>
             section.members
@@ -465,6 +474,9 @@ const findOwnMembers = (
                 .map((member) => ({ owner, section, member, requestedOwner: undefined })),
         );
 };
+
+const memberSeparator = (query: string): number =>
+    query.lastIndexOf(".", query.endsWith("]") ? query.lastIndexOf("[") : undefined);
 
 const memberSymbol = (member: Pick<MemberEntry, "kind" | "owner" | "name" | "summary">): ApiSymbol => ({
     namespace: member.owner.namespace.name,
@@ -497,6 +509,7 @@ class ApiReference {
     private byNamespace: Map<string, SymbolEntry[]> = new Map();
     private elementsByClass: Map<string, string> = new Map();
     private members: MemberEntry[] | undefined;
+    private overrideMembers: OverrideMembers = new Map();
 
     private props: ElementProps;
     private propsCatalog: PropsCatalog;
@@ -534,6 +547,7 @@ class ApiReference {
             linkFor: (): string | undefined => undefined,
             handwrittenProps: this.propsCatalog.byType,
             lazyOmittedProps: lazyOmittedProps(buildGirIndex(this.library), options.lazyElements ?? []),
+            overrideMembers: this.overrideMembers,
         };
     }
 
@@ -567,6 +581,8 @@ class ApiReference {
             this.byNamespace.set(namespace.name, []);
             this.indexNamespace(namespace);
         }
+
+        this.overrideMembers = overrideMembers(namespaces);
 
         for (const entry of overrideExports(namespaces)) {
             if (!this.byQualified.has(`${entry.namespace.name}.${entry.name}`.toLowerCase())) {
@@ -632,6 +648,7 @@ class ApiReference {
         return {
             library: this.library,
             elementNameFor: (namespaceName, className) => this.elementsByClass.get(`${namespaceName}.${className}`),
+            overrideMembers: this.overrideMembers,
         };
     }
 
@@ -674,15 +691,17 @@ class ApiReference {
     }
 
     private elementNameFor(owner: MemberOwnerEntry): string | undefined {
-        return owner.kind === "record"
-            ? undefined
-            : this.elementsByClass.get(`${owner.namespace.name}.${owner.klass.name}`);
+        return isClassOwner(owner)
+            ? this.elementsByClass.get(`${owner.namespace.name}.${owner.klass.name}`)
+            : undefined;
     }
 
     private memberIndex(): MemberEntry[] {
+        const options = this.symbolPageOptions();
+
         this.members ??= this.entries
             .filter(isMemberOwner)
-            .flatMap((owner) => memberEntries(owner, this.library, this.elementNameFor(owner)));
+            .flatMap((owner) => memberEntries(owner, options, this.elementNameFor(owner)));
 
         return this.members;
     }
@@ -756,16 +775,14 @@ class ApiReference {
         return scored;
     }
 
-    private ownerEntry(namespaceName: string, className: string): MemberOwnerEntry | undefined {
+    private ownerEntry(namespaceName: string, className: string): ClassOwnerEntry | undefined {
         const key = `${namespaceName}.${sanitizeTypeIdentifier(className)}`.toLowerCase();
 
-        return this.byQualified
-            .get(key)
-            ?.find((entry): entry is MemberOwnerEntry => entry.kind === "class" || entry.kind === "interface");
+        return this.byQualified.get(key)?.find(isClassOwner);
     }
 
     private ancestorOwners(owner: MemberOwnerEntry): MemberOwnerEntry[] {
-        if (owner.kind === "record") {
+        if (!isClassOwner(owner)) {
             return [];
         }
 
@@ -780,14 +797,15 @@ class ApiReference {
     }
 
     private findMembers(owner: MemberOwnerEntry, name: string, kind: ApiMemberKind | undefined): MemberMatch[] {
-        const own = findOwnMembers(owner, this.library, name, kind);
+        const options = this.symbolPageOptions();
+        const own = findOwnMembers(owner, options, name, kind);
 
         if (own.length > 0) {
             return own;
         }
 
         for (const ancestor of this.ancestorOwners(owner)) {
-            const inherited = findOwnMembers(ancestor, this.library, name, kind).filter(
+            const inherited = findOwnMembers(ancestor, options, name, kind).filter(
                 (match) => match.member.origin === undefined,
             );
 
@@ -803,7 +821,7 @@ class ApiReference {
     }
 
     private lookupMember(trimmed: string, kind: ApiMemberKind | undefined): ApiLookupResult {
-        const separator = trimmed.lastIndexOf(".");
+        const separator = memberSeparator(trimmed);
 
         if (separator <= 0 || separator === trimmed.length - 1) {
             return { outcome: "notFound" };

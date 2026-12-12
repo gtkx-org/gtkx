@@ -107,7 +107,7 @@ The [Storybook explorer](/guide/storybook) registers under the project's applica
 
 ## Look up generated bindings
 
-The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` modules. They use the same GIR files as code generation and work without a running app.
+The reference tools document the project's `@gtkx/gi/*` and `@gtkx/jsx/*` modules. They use the same GIR files and GTKX overrides as code generation, so members GTKX adds, such as `GLib.Variant.deepUnpack`, appear with the signatures the bindings declare. They work without a running app.
 
 Use `gtkx_search_api` to find a symbol or member, then `gtkx_get_api_docs` to read it. [`gtkx docs`](/guide/jsx-elements#element-reference) writes static reference pages from the same bindings.
 

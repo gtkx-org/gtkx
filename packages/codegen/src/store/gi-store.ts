@@ -33,12 +33,13 @@ type GiStoreRecords = {
 const OVERRIDES_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "overrides");
 const STORE_SIDE_EFFECTS = ["**/bootstrap.js", "**/overrides/*.js", "**/index.js"];
 
+/** Path of the TypeScript source of one of a namespace's override modules, such as `glib/overrides/variant.ts`. */
+const overrideModulePath = (directory: string, module: string): string =>
+    join(OVERRIDES_ROOT, directory, "overrides", `${module}.ts`);
+
 const overrideFiles = (directory: string): SourceModule[] =>
     namespaceOverrides(directory).map(({ module }) =>
-        overrideModule(
-            `${directory}/overrides/${module}.ts`,
-            join(OVERRIDES_ROOT, directory, "overrides", `${module}.ts`),
-        ),
+        overrideModule(`${directory}/overrides/${module}.ts`, overrideModulePath(directory, module)),
     );
 
 const overrideModule = (fileName: string, overridePath: string): SourceModule => ({
@@ -119,4 +120,11 @@ const writeGiStore = (
     });
 };
 
-export { barrelSource, collectStoreSources, overrideIndexPath, writeGiStore, type GiNamespaceInput };
+export {
+    barrelSource,
+    collectStoreSources,
+    overrideIndexPath,
+    overrideModulePath,
+    writeGiStore,
+    type GiNamespaceInput,
+};

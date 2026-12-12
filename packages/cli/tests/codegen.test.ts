@@ -412,6 +412,14 @@ describe("gtkx codegen", () => {
         expect(existsSync(join(project.root, ".gtkx/reference"))).toBe(false);
     });
 
+    it("documents the methods overrides declare on the element reference pages", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
+        await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
+        expect(readFileSync(join(project.root, "reference/gio/application.md"), "utf8")).toContain(
+            "runAsync(argv: string[] | null): Promise<number>\n",
+        );
+    });
+
     it("generates bindings that load in a project without a direct @gtkx/cairo dependency", async () => {
         using project = createProject({ codegen: true, libraries: ["Gdk-4.0"] });
         const run = (args: string[]) => promisify(execFile)(process.execPath, args, { cwd: project.root });

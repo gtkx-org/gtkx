@@ -23,6 +23,7 @@ import { collectIntrinsicElementClasses, type GlibNamedClass } from "../store/js
 import { type OmittedProps, setOmittedProps } from "../store/jsx/omitted-props.js";
 import { type ElementPageContext, renderElementPage } from "./element-page.js";
 import { createPropsCatalog, type PropsCatalog } from "./handwritten-props.js";
+import { overrideMembers } from "./override-members.js";
 import { freshDeclarationDir } from "./props-program.js";
 import { elementSlug, firstSentence, namespaceOrder } from "./render.js";
 
@@ -309,6 +310,7 @@ const generatePages = (input: {
         linkFor: (glibName) => linkByGlibName.get(glibName),
         handwrittenProps: props.byType,
         lazyOmittedProps: lazyOmittedProps(buildGirIndex(library), lazyElements),
+        overrideMembers: overrideMembers([...library.namespaces.values()]),
     };
     const pages: Page[] = [];
     const namespaces: DocsNamespace[] = [];
