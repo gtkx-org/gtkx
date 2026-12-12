@@ -87,6 +87,10 @@ function isValueSafeRecord(scope: Scope, namespaceName: string, record: GirRecor
 const isValueMarshalable = (context: ValueMarshalContext, namespaceName: string, record: GirRecord): boolean =>
     isValueSafeRecord({ context, seen: new Set<string>(), requiresWritableFields: false }, namespaceName, record);
 
+/** Whether every bit pattern of a field is a value of its type, so that reading the field follows no pointer. */
+const holdsOnlyValues = (context: ValueMarshalContext, field: GirField): boolean =>
+    isValueSafeField({ context, seen: new Set<string>(), requiresWritableFields: false }, field);
+
 const isFieldInitializable = (context: ValueMarshalContext, namespaceName: string, record: GirRecord): boolean =>
     isValueSafeRecord({ context, seen: new Set<string>(), requiresWritableFields: true }, namespaceName, record);
 
@@ -144,6 +148,7 @@ export {
     defaultRecordConstructor,
     hasBoxedZeroInitialization,
     hasOwnCopySemantics,
+    holdsOnlyValues,
     isConstructibleRecord,
     isValueMarshalable,
 };

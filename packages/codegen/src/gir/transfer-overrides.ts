@@ -24,6 +24,11 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      * it.
      */
     ["g_value_set_string_take_ownership:v_string", "full"],
+    /* These take ownership of the new value, as the other GStreamer take functions do, but their metadata only lends
+     * it.
+     */
+    ["gst_mini_object_take:newdata", "full"],
+    ["gst_rtcp_buffer_new_take_data:data", "full"],
     /* Unregistering frees the registration handle, but its metadata only lends it.
      */
     ["polkit_agent_listener_unregister:registration_handle", "full"],

@@ -311,6 +311,7 @@ const instanceFieldOwner = (klass: GirClass): FieldOwner => ({
     nonNullFields: [],
     isCallState: false,
     tagField: undefined,
+    readableMembers: undefined,
 });
 
 const appendInstanceMethods = (options: AppendInstanceMethodsOptions): void => {
