@@ -22,10 +22,13 @@ import {
 } from "./display-pointer.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
 import {
+    approachPress,
     createPointerSequence,
+    crossingSteps,
     emitToHandlers,
     holdPointer,
     hoverPointer,
+    leavePointer,
     movePointer,
     patchMethods,
     type PointerOptions,
@@ -220,6 +223,10 @@ const runPointerSequence = (
 ): Promise<void> =>
     wrapPointerEvent(
         widget,
+        ...crossingSteps(() => {
+            findControllerOwner(widget, type);
+            approachPress(sequence);
+        }),
         () => {
             findControllerOwner(widget, type);
             pressPointer(sequence);
@@ -235,7 +242,7 @@ const runPointerSequence = (
 
 /** Swipes a widget's gestures. */
 const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, velocityY: number): Promise<void> => {
-    const sequence = createPointerSequence(widget, {
+    const sequence = createPointerSequence(state, widget, {
         modifiers: state.modifierState,
         velocity: { x: velocityX, y: velocityY },
     });
@@ -249,7 +256,7 @@ const swipe = (state: UserEventState, widget: Gtk.Widget, velocityX: number, vel
 
 /** Long-presses a widget. */
 const longPress = (state: UserEventState, widget: Gtk.Widget, x = 0, y = 0): Promise<void> => {
-    const sequence = createPointerSequence(widget, { modifiers: state.modifierState, point: { x, y } });
+    const sequence = createPointerSequence(state, widget, { modifiers: state.modifierState, point: { x, y } });
 
     return runPointerSequence(widget, Gtk.GestureLongPress, sequence, [
         () => {
@@ -291,7 +298,7 @@ const drag = async (
         );
     }
 
-    const sequence = createPointerSequence(widget, {
+    const sequence = createPointerSequence(state, widget, {
         button: options.button,
         modifiers: state.modifierState,
         point: { x: options.startX ?? 0, y: options.startY ?? 0 },
@@ -344,7 +351,7 @@ const stylus = async (
         throw usageError(new TypeError("A stylus stroke needs at least one sample"));
     }
 
-    const sequence = createPointerSequence(widget, {
+    const sequence = createPointerSequence(state, widget, {
         modifiers: state.modifierState,
         point: first,
         tool: createStrokeTool(samples, options),
@@ -514,7 +521,12 @@ const beginDrag = async (
  * Drops content on a widget: the pointer presses at the drop point on the widget's surface, a press no widget
  * receives, a drag of the content begins there and the button is released at the same point.
  */
-const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptions = {}): Promise<void> => {
+const drop = async (
+    state: UserEventState,
+    widget: Gtk.Widget,
+    content: DropContent,
+    options: DropOptions = {},
+): Promise<void> => {
     const pointer = await openDisplayPointer();
     const display = widget.getDisplay();
     const point = pointerPoint(widget, options);
@@ -527,36 +539,43 @@ const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptio
     let outcome: boolean | null = null;
 
     try {
-        await wrapPointerEvent(widget, async () => {
-            requireDropTarget(widget);
-            await reach(pointer, widget, point);
-            native = widget.getNative();
-            native?.addController(claim);
-            await setButton(pointer, display, true);
-            const surface = native?.getSurface() ?? null;
-            drag =
-                surface === null
-                    ? null
-                    : Gdk.Drag.begin(
-                          surface,
-                          getPointerDevice(display),
-                          createDropProvider(content),
-                          DROP_ACTIONS,
-                          0,
-                          0,
-                      );
+        await wrapPointerEvent(
+            widget,
+            ...crossingSteps(() => {
+                requireDropTarget(widget);
+                leavePointer(state);
+            }),
+            async () => {
+                requireDropTarget(widget);
+                await reach(pointer, widget, point);
+                native = widget.getNative();
+                native?.addController(claim);
+                await setButton(pointer, display, true);
+                const surface = native?.getSurface() ?? null;
+                drag =
+                    surface === null
+                        ? null
+                        : Gdk.Drag.begin(
+                              surface,
+                              getPointerDevice(display),
+                              createDropProvider(content),
+                              DROP_ACTIONS,
+                              0,
+                              0,
+                          );
 
-            if (drag === null) {
-                throw usageError(new Error("The display refused to begin the drag"));
-            }
+                if (drag === null) {
+                    throw usageError(new Error("The display refused to begin the drag"));
+                }
 
-            drag.connect("dnd-finished", () => {
-                outcome = true;
-            });
-            drag.connect("cancel", () => {
-                outcome = false;
-            });
-        });
+                drag.connect("dnd-finished", () => {
+                    outcome = true;
+                });
+                drag.connect("cancel", () => {
+                    outcome = false;
+                });
+            },
+        );
         await runInAct(async () => {
             await reach(pointer, widget, point);
             await setButton(pointer, display, false);
@@ -576,6 +595,7 @@ const drop = async (widget: Gtk.Widget, content: DropContent, options: DropOptio
  * reports when the drop finishes, rather than refusing it.
  */
 const dragAndDrop = async (
+    state: UserEventState,
     source: Gtk.Widget,
     target: Gtk.Widget,
     content?: DropContent,
@@ -591,12 +611,18 @@ const dragAndDrop = async (
     let pressedAt: DragOffset = { x: 0, y: 0 };
 
     try {
-        await wrapPointerEvent(source, async () => {
-            sources = findControllerOwner(source, Gtk.DragSource).controllers;
-            restoreContent = offerContent(sources, content);
-            pressedAt = await reach(pointer, source, pointerPoint(source, {}));
-            await setButton(pointer, display, true);
-        });
+        await wrapPointerEvent(
+            source,
+            ...crossingSteps(() => {
+                leavePointer(state);
+            }),
+            async () => {
+                sources = findControllerOwner(source, Gtk.DragSource).controllers;
+                restoreContent = offerContent(sources, content);
+                pressedAt = await reach(pointer, source, pointerPoint(source, {}));
+                await setButton(pointer, display, true);
+            },
+        );
         await runInAct(async () => {
             const begun = await beginDrag(pointer, sources, display, pressedAt, estimateDisplayPoint(target, point));
             active = begun.source;

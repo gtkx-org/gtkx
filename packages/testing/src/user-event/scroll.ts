@@ -5,7 +5,7 @@ import { scheduleNextFrame } from "../frame-sync.js";
 import { usageError } from "../usage-error.js";
 import { queryAllControllers, runsFor } from "./controller.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { mappedPath, patchMethods, pressTargetFor } from "./pointer-sequence.js";
+import { approachPointer, crossingSteps, mappedPath, patchMethods, pressTargetFor } from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
 
 /** A scroll along each axis, in wheel notches for scroll controllers and in pixels for a scrolled window. */
@@ -216,14 +216,20 @@ const deliverScroll = (target: Gtk.Widget, scroll: Scroll): boolean => {
 const scroll = async (state: UserEventState, widget: Gtk.Widget, delta: ScrollDelta): Promise<boolean> => {
     let isHandled = false;
 
-    await wrapPointerEvent(widget, async () => {
-        isHandled = deliverScroll(pressTargetFor(widget), {
-            x: delta.x ?? 0,
-            y: delta.y ?? 0,
-            modifiers: state.modifierState,
-        });
-        await scheduleNextFrame(widget);
-    });
+    await wrapPointerEvent(
+        widget,
+        ...crossingSteps(() => {
+            approachPointer(state, widget);
+        }),
+        async () => {
+            isHandled = deliverScroll(pressTargetFor(widget), {
+                x: delta.x ?? 0,
+                y: delta.y ?? 0,
+                modifiers: state.modifierState,
+            });
+            await scheduleNextFrame(widget);
+        },
+    );
 
     return isHandled;
 };

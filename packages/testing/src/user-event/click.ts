@@ -9,7 +9,9 @@ import { selectContainerChild, unselectOtherChildren } from "./indexed-children.
 import { labelClickGesture } from "./label-click.js";
 import { isClickTransparent, type NativeClick, nativeClickFor } from "./native-click.js";
 import {
+    approachPress,
     createPointerSequence,
+    crossingSteps,
     isPointerHandled,
     type NativeGesture,
     type NativeStop,
@@ -411,7 +413,7 @@ const createClickSequence = (
     button: number,
     point: PointerOptions,
 ): PointerSequence =>
-    createPointerSequence(widget, {
+    createPointerSequence(state, widget, {
         button,
         modifiers: state.modifierState,
         point,
@@ -452,6 +454,9 @@ const deliverClick = async (
 
     await wrapPointerEvent(
         widget,
+        ...crossingSteps(() => {
+            approachPress(sequence);
+        }),
         ...presses.flat(),
         () => {
             finishClick(sequence);

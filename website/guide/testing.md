@@ -179,6 +179,12 @@ await user.click(saveButton);
 
 Pointer helpers other than `drop` and `dragAndDrop` give legacy controllers no events, because GDK has no public constructor for pointer events; `keyboard` gives them its keys.
 
+### Hover and the pointer
+
+`hover(widget)` moves the pointer onto a widget: the widgets the pointer leaves get `leave`, and the widget under it and its ancestors get `enter` and a motion. The other pointer helpers press, scroll or drop where you ask without moving the pointer, so hover handlers run only in a test that calls `hover` first.
+
+Turn on the [`v3PointerCrossings`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3pointercrossings) future flag to make every pointer helper move the pointer onto its target first, as a user's pointer does. `click(button)` then runs the button's hover handlers before it presses, `hover` followed by `click` on the same widget gives one `enter`, and a `drag` that ends over another widget leaves the dragged widget and enters the other one at the release. The pointer stays where the last helper left it, so the widgets under it keep the `:hover` state and their motion controllers' `containsPointer()` returns `true`.
+
 ### Sliders and drag and drop
 
 Use `slide(range, value)` for a slider. `drag` drives application-defined drag gestures and cannot drive a range's native slider, and `stylus` draws a pen stroke whose samples carry pressure and tilt to a `GtkGestureStylus`. The [interaction reference](/reference/@gtkx/testing/) covers the available helpers.
