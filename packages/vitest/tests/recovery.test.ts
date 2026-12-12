@@ -117,8 +117,10 @@ const writeCompositorWithDescendant = (directory: string): void => {
     const descendant = `import ctypes, json, os, signal
 assert ctypes.CDLL(None).prctl(4, 0, 0, 0, 0) == 0
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
-with open(os.environ["GTKX_DESCENDANT_REPORT"], "w") as report:
+path = os.environ["GTKX_DESCENDANT_REPORT"]
+with open(path + ".tmp", "w") as report:
     json.dump({"pid": os.getpid(), "leader": os.getsid(0)}, report)
+os.rename(path + ".tmp", path)
 signal.pause()
 `;
     writeFileSync(
