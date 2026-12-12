@@ -171,7 +171,7 @@ const applyLazyProps = (entry: PlacedChild): void => {
     }
 
     replaceAdopted(entry.node, entry.adopted);
-    applyAdoptedProps(lazyTarget(entry.node, entry.adopted), {}, entry.node.props, true);
+    applyAdoptedProps(entry.node, entry.adopted, {}, entry.node.props, true);
     notifyAdoption(entry.node);
 };
 

@@ -47,7 +47,7 @@ type TypeInfo = {
     isRebuilt: boolean;
     constructOnly: Set<string>;
     construct: Set<string>;
-    defaults: Record<string, unknown>;
+    neverNull: Set<string>;
 };
 
 const READABLE = 1;
@@ -56,7 +56,7 @@ const CONSTRUCT = 4;
 const CONSTRUCT_ONLY = 8;
 const NAME = 0;
 const FLAGS = 1;
-const DEFAULT_VALUE = 2;
+const NEVER_NULL = 2;
 const ACCESSIBLE_TYPE = "GtkAccessible";
 const controlledPropTable: Record<string, Record<string, ControlledProp>> = future.v3ControlledRestore
     ? CONTROLLED_PROPS
@@ -163,8 +163,8 @@ const resolveProperty = (info: TypeInfo, name: string, entry: ElementPropertyEnt
         info.construct.add(name);
     }
 
-    if (entry.length > DEFAULT_VALUE) {
-        info.defaults[name] = entry[DEFAULT_VALUE];
+    if (entry[NEVER_NULL] === true) {
+        info.neverNull.add(name);
     }
 };
 
@@ -233,7 +233,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         isRebuilt: false,
         constructOnly: new Set(),
         construct: new Set(),
-        defaults: {},
+        neverNull: new Set(),
     };
 
     for (const ancestor of chain) {

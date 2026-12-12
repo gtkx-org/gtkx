@@ -458,7 +458,7 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
         instance.props = next;
 
         if (instance.adopted !== null) {
-            applyAdoptedProps(lazyTarget(instance, instance.adopted), prev, next);
+            applyAdoptedProps(instance, instance.adopted, prev, next);
         }
     }
 };
