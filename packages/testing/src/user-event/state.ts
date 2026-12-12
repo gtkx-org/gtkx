@@ -3,6 +3,8 @@ import type { Point, PointerSequence } from "./pointer-sequence.js";
 
 type UserEventState = {
     modifierState: number;
+    /** The keys pressed with a Shift press of their own, because the keyboard layout types them only with Shift. */
+    shiftedKeys: Set<number>;
     heldButtons: Map<number, PointerSequence>;
     /** The widgets the pointer is over after a `hover`, innermost first: the widget GTK picked there, then its ancestors. */
     hovered: Gtk.Widget[];
@@ -16,6 +18,7 @@ type UserEventState = {
 
 const createInitialState = (): UserEventState => ({
     modifierState: 0,
+    shiftedKeys: new Set(),
     heldButtons: new Map(),
     hovered: [],
     pointerFocus: new Map(),

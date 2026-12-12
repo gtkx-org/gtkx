@@ -510,6 +510,42 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("says MCP keys GTK handled were pressed under future.v3RealKeyEvents", async () => {
+        using project = createProject({ future: { v3RealKeyEvents: true } });
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkButton, GtkLabel, GtkSearchEntry } from "@gtkx/jsx/gtk";
+            import { useState } from "react";
+            export const Content = () => {
+                const [query, setQuery] = useState("");
+                const capture = (search: Gtk.SearchEntry | null) => {
+                    const page = search?.getParent();
+                    if (search && page) search.setKeyCaptureWidget(page);
+                };
+                return (
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                        <GtkSearchEntry ref={capture} onSearchChanged={(self) => setQuery(self.getText())} />
+                        <GtkButton label="Other" />
+                        <GtkLabel label={"Query: " + query} />
+                    </GtkBox>
+                );
+            };`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [other] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Other" } });
+
+                expect((await callTool(client, "gtkx_press_keys", { widgetId: other?.id, keys: "x" })).text).toBe(
+                    "Pressed keys",
+                );
+                expect(await queryWidgets(client, { by: "text", value: "Query: x" })).toHaveLength(1);
+            });
+        });
+    });
+
     it("says an MCP click on the label of a check button or menu item was handled", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

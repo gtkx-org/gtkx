@@ -424,6 +424,22 @@ type FutureOptions = {
      */
     v3PointerCrossings?: boolean | undefined;
     /**
+     * Whether `userEvent.keyboard` and the keys `userEvent.type` names in braces reach GTK as real keys: GDK builds each
+     * key's `Gdk.KeyEvent` from the key of the keyboard layout that types it, and the window's surface emits it as GDK
+     * emits a key from the compositor, so GTK runs its own propagation, input methods, bindings, shortcuts, mnemonics,
+     * default activation and focus moves. GTK translates a key pressed with Shift held, so `{Shift>}a` arrives as `A`,
+     * and a key that the layout types only with Shift, such as `A`, gets a Shift press before it and a Shift release
+     * after it while Shift is up, as a typist presses them. A character that the layout lacks, or types only at an
+     * AltGr level, is committed to the focus widget's input method, as an input method commits it, so no key
+     * controller receives a key for it. Any other key that the layout lacks, such as `{F13}` on a US layout, throws
+     * before any key is sent. The keys never leave the process, so they need no compositor and reach no other client.
+     * The key tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     *
+     * @defaultValue `false`: `keyboard` finds the controllers a key would reach and calls them, and reproduces what
+     * GTK would do with the key afterwards.
+     */
+    v3RealKeyEvents?: boolean | undefined;
+    /**
      * Whether a signal handler receives an array without the separate argument that holds its length, as methods and
      * callbacks do, and what a `GObject.Value` argument holds rather than the value object, as methods return it. An
      * `open` handler on `Gio.Application` then receives `(files, hint)`, and the `onDrop` handler of a
@@ -499,6 +515,7 @@ type ResolvedConfig = {
         v3CollectWrappers: boolean;
         v3UntouchedEnvironment: boolean;
         v3PointerCrossings: boolean;
+        v3RealKeyEvents: boolean;
         v3SignalHandlerArguments: boolean;
         v3InterfaceMethodPrecedence: boolean;
         v3NullArrayReturns: boolean;
@@ -618,6 +635,7 @@ const futureSchema = z.strictObject({
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
     v3PointerCrossings: z.boolean({ error: "must be a boolean" }).optional(),
+    v3RealKeyEvents: z.boolean({ error: "must be a boolean" }).optional(),
     v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
     v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
@@ -776,6 +794,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
         v3PointerCrossings: config.future?.v3PointerCrossings === true,
+        v3RealKeyEvents: config.future?.v3RealKeyEvents === true,
         v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
         v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,

@@ -1,3 +1,4 @@
+/// <reference types="@gtkx/react/env" />
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
@@ -37,6 +38,7 @@ import { WebKitWebView } from "@gtkx/jsx/webkit";
 import { rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render, screen, userEvent } from "@gtkx/testing";
+import { future } from "virtual:gtkx-config";
 import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "./criticals.js";
@@ -176,33 +178,35 @@ const describeKeyEvent = (controller: Gtk.EventControllerKey): string => {
 };
 
 describe("Unicode keyboard input", () => {
-    it.each(["a", "é", "λ", "🚀", "Aλ🚀Z"])("delivers each character of %s once", async (input) => {
-        const pressed: number[] = [];
-        const released: number[] = [];
+    describe.skipIf(future.v3RealKeyEvents)("without future.v3RealKeyEvents", () => {
+        it.each(["a", "é", "λ", "🚀", "Aλ🚀Z"])("delivers each character of %s once", async (input) => {
+            const pressed: number[] = [];
+            const released: number[] = [];
 
-        await render(
-            <GtkBox
-                name="keys"
-                focusable
-                controllers={
-                    <GtkEventControllerKey
-                        onKeyPressed={(keyval) => {
-                            pressed.push(Gdk.keyvalToUnicode(keyval));
+            await render(
+                <GtkBox
+                    name="keys"
+                    focusable
+                    controllers={
+                        <GtkEventControllerKey
+                            onKeyPressed={(keyval) => {
+                                pressed.push(Gdk.keyvalToUnicode(keyval));
 
-                            return Gdk.EVENT_STOP;
-                        }}
-                        onKeyReleased={(keyval) => {
-                            released.push(Gdk.keyvalToUnicode(keyval));
-                        }}
-                    />
-                }
-            />,
-        );
+                                return Gdk.EVENT_STOP;
+                            }}
+                            onKeyReleased={(keyval) => {
+                                released.push(Gdk.keyvalToUnicode(keyval));
+                            }}
+                        />
+                    }
+                />,
+            );
 
-        await userEvent.keyboard(screen.getByName("keys"), input);
-        const expected = Array.from(input, (character) => character.codePointAt(0));
-        expect(pressed).toEqual(expected);
-        expect(released).toEqual(expected);
+            await userEvent.keyboard(screen.getByName("keys"), input);
+            const expected = Array.from(input, (character) => character.codePointAt(0));
+            expect(pressed).toEqual(expected);
+            expect(released).toEqual(expected);
+        });
     });
 
     it("presses and holds a character key named in braces", async () => {
@@ -684,82 +688,84 @@ describe("keyboard event delivery", () => {
         expect(controller.current?.getCurrentEventDevice()).toBeNull();
     });
 
-    it("gives key controllers keycode 0 and no event for a key the layout does not type with the held modifiers", async () => {
-        const events: string[] = [];
+    describe.skipIf(future.v3RealKeyEvents)("without future.v3RealKeyEvents", () => {
+        it("gives key controllers keycode 0 and no event for a key the layout does not type with the held modifiers", async () => {
+            const events: string[] = [];
 
-        await render(
-            <GtkDrawingArea
-                name="area"
-                focusable
-                controllers={
-                    <GtkEventControllerKey
-                        onKeyPressed={(keyval, keycode, state, self) => {
-                            events.push(
-                                `${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${state} ${describeKeyEvent(self)}`,
-                            );
+            await render(
+                <GtkDrawingArea
+                    name="area"
+                    focusable
+                    controllers={
+                        <GtkEventControllerKey
+                            onKeyPressed={(keyval, keycode, state, self) => {
+                                events.push(
+                                    `${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${state} ${describeKeyEvent(self)}`,
+                                );
 
-                            return false;
-                        }}
-                    />
-                }
-            />,
-        );
+                                return false;
+                            }}
+                        />
+                    }
+                />,
+            );
 
-        await userEvent.keyboard(screen.getByName("area"), "{Shift>}A{/Shift}A{Shift>}a{/Shift}λ");
-        expect(events).toEqual([
-            "Shift_L 50 0 press Shift_L 50 0 modifier keyboard state 0 group 0",
-            "A 38 1 press A 38 1 key keyboard state 1 group 0",
-            "A 0 0 no event",
-            "Shift_L 50 0 press Shift_L 50 0 modifier keyboard state 0 group 0",
-            "a 0 1 no event",
-            "Greek_lambda 0 0 no event",
-        ]);
-    });
-
-    it("gives controllers no key event for a release after the press closed their dialog", async () => {
-        const events: string[] = [];
-        const key = new Gtk.EventControllerKey();
-        key.on("key-pressed", (keyval, keycode) => {
-            events.push(`pressed ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
-
-            return false;
+            await userEvent.keyboard(screen.getByName("area"), "{Shift>}A{/Shift}A{Shift>}a{/Shift}λ");
+            expect(events).toEqual([
+                "Shift_L 50 0 press Shift_L 50 0 modifier keyboard state 0 group 0",
+                "A 38 1 press A 38 1 key keyboard state 1 group 0",
+                "A 0 0 no event",
+                "Shift_L 50 0 press Shift_L 50 0 modifier keyboard state 0 group 0",
+                "a 0 1 no event",
+                "Greek_lambda 0 0 no event",
+            ]);
         });
-        key.on("key-released", (keyval, keycode) => {
-            events.push(`released ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
+
+        it("gives controllers no key event for a release after the press closed their dialog", async () => {
+            const events: string[] = [];
+            const key = new Gtk.EventControllerKey();
+            key.on("key-pressed", (keyval, keycode) => {
+                events.push(`pressed ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
+
+                return false;
+            });
+            key.on("key-released", (keyval, keycode) => {
+                events.push(`released ${Gdk.keyvalName(keyval) ?? ""} ${keycode} ${describeKeyEvent(key)}`);
+            });
+            const legacy = new Gtk.EventControllerLegacy();
+            legacy.on("event", (event) => {
+                const type = event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release";
+                events.push(`legacy ${type} ${event instanceof Gdk.KeyEvent ? event.getKeycode() : 0}`);
+
+                return false;
+            });
+            const ClosingDialog = () => {
+                const [isOpen, setIsOpen] = useState(true);
+
+                return isOpen ? (
+                    <AdwDialog title="Edit" onClosed={() => setIsOpen(false)}>
+                        <GtkButton
+                            name="inside"
+                            label="Inside"
+                            ref={(button) => {
+                                button?.addController(key);
+                                button?.addController(legacy);
+                            }}
+                        />
+                    </AdwDialog>
+                ) : null;
+            };
+
+            await render(<ClosingDialog />);
+            const inside = await screen.findByName("inside");
+            await userEvent.keyboard(inside, "{Escape}");
+            expect(inside).not.toBeRooted();
+            expect(events).toEqual([
+                "legacy press 9",
+                "pressed Escape 9 press Escape 9 0 key keyboard state 0 group 0",
+                "released Escape 0 no event",
+            ]);
         });
-        const legacy = new Gtk.EventControllerLegacy();
-        legacy.on("event", (event) => {
-            const type = event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release";
-            events.push(`legacy ${type} ${event instanceof Gdk.KeyEvent ? event.getKeycode() : 0}`);
-
-            return false;
-        });
-        const ClosingDialog = () => {
-            const [isOpen, setIsOpen] = useState(true);
-
-            return isOpen ? (
-                <AdwDialog title="Edit" onClosed={() => setIsOpen(false)}>
-                    <GtkButton
-                        name="inside"
-                        label="Inside"
-                        ref={(button) => {
-                            button?.addController(key);
-                            button?.addController(legacy);
-                        }}
-                    />
-                </AdwDialog>
-            ) : null;
-        };
-
-        await render(<ClosingDialog />);
-        const inside = await screen.findByName("inside");
-        await userEvent.keyboard(inside, "{Escape}");
-        expect(inside).not.toBeRooted();
-        expect(events).toEqual([
-            "legacy press 9",
-            "pressed Escape 9 press Escape 9 0 key keyboard state 0 group 0",
-            "released Escape 0 no event",
-        ]);
     });
 
     it("stops a key at a shortcut controller before key controllers it precedes", async () => {
@@ -947,16 +953,7 @@ describe("keyboard event delivery", () => {
 });
 
 describe("keyboard key names", () => {
-    it.each([
-        ["{Super>}t{/Super}", Gdk.KEY_t, Gdk.ModifierType.SUPER_MASK],
-        ["{Hyper>}{F13}{/Hyper}", Gdk.KEY_F13, Gdk.ModifierType.HYPER_MASK],
-        ["{Print}", Gdk.KEY_Print, 0],
-        ["{PrintScreen}", Gdk.KEY_Print, 0],
-        ["{Insert}", Gdk.KEY_Insert, 0],
-        ["{ContextMenu}", Gdk.KEY_Menu, 0],
-        ["{CapsLock}", Gdk.KEY_Caps_Lock, 0],
-        ["{XF86AudioMute}", Gdk.KEY_AudioMute, 0],
-    ])("presses %s", async (input, keyval, modifiers) => {
+    const lastKeyPressedBy = async (input: string): Promise<[number, number] | undefined> => {
         const pressed: [number, number][] = [];
 
         await render(
@@ -976,7 +973,29 @@ describe("keyboard key names", () => {
         );
 
         await userEvent.keyboard(screen.getByName("capture"), input);
-        expect(pressed.at(-1)).toEqual([keyval, modifiers]);
+
+        return pressed.at(-1);
+    };
+
+    it.each([
+        ["{Super>}t{/Super}", Gdk.KEY_t, Gdk.ModifierType.SUPER_MASK],
+        ["{Print}", Gdk.KEY_Print, 0],
+        ["{PrintScreen}", Gdk.KEY_Print, 0],
+        ["{Insert}", Gdk.KEY_Insert, 0],
+        ["{ContextMenu}", Gdk.KEY_Menu, 0],
+        ["{CapsLock}", Gdk.KEY_Caps_Lock, 0],
+        ["{XF86AudioMute}", Gdk.KEY_AudioMute, 0],
+    ])("presses %s", async (input, keyval, modifiers) => {
+        expect(await lastKeyPressedBy(input)).toEqual([keyval, modifiers]);
+    });
+
+    describe.skipIf(future.v3RealKeyEvents)("without future.v3RealKeyEvents", () => {
+        it.each([["{Hyper>}{F13}{/Hyper}", Gdk.KEY_F13, Gdk.ModifierType.HYPER_MASK]])(
+            "presses %s",
+            async (input, keyval, modifiers) => {
+                expect(await lastKeyPressedBy(input)).toEqual([keyval, modifiers]);
+            },
+        );
     });
 
     it("presses a character typed while Super is held as a key", async () => {
@@ -1176,63 +1195,65 @@ describe("keyboard focus movement", () => {
         expect(activated).toEqual(["second"]);
     });
 
-    it("sends keys without a target to the window when its focus widget is not mapped", async () => {
-        let created = 0;
-        let hiddenPresses = 0;
-        const closedRef = createRef<Gtk.Button>();
+    describe.skipIf(future.v3RealKeyEvents)("without future.v3RealKeyEvents", () => {
+        it("sends keys without a target to the window when its focus widget is not mapped", async () => {
+            let created = 0;
+            let hiddenPresses = 0;
+            const closedRef = createRef<Gtk.Button>();
 
-        await render(
-            <GtkBox
-                controllers={
-                    <GtkShortcutController
-                        scope={Gtk.ShortcutScope.MANAGED}
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={Gtk.ShortcutTrigger.parseString("<Control>n")}
-                                action={
-                                    <GtkCallbackAction
-                                        callback={() => {
-                                            created++;
+            await render(
+                <GtkBox
+                    controllers={
+                        <GtkShortcutController
+                            scope={Gtk.ShortcutScope.MANAGED}
+                            shortcuts={
+                                <GtkShortcut
+                                    trigger={Gtk.ShortcutTrigger.parseString("<Control>n")}
+                                    action={
+                                        <GtkCallbackAction
+                                            callback={() => {
+                                                created++;
+
+                                                return true;
+                                            }}
+                                        />
+                                    }
+                                />
+                            }
+                        />
+                    }
+                >
+                    <GtkStack>
+                        <GtkStackPage name="shown">
+                            <GtkButton label="Shown" />
+                        </GtkStackPage>
+                        <GtkStackPage name="closed">
+                            <GtkButton
+                                ref={closedRef}
+                                label="Closed"
+                                controllers={
+                                    <GtkEventControllerKey
+                                        onKeyPressed={() => {
+                                            hiddenPresses++;
 
                                             return true;
                                         }}
                                     />
                                 }
                             />
-                        }
-                    />
-                }
-            >
-                <GtkStack>
-                    <GtkStackPage name="shown">
-                        <GtkButton label="Shown" />
-                    </GtkStackPage>
-                    <GtkStackPage name="closed">
-                        <GtkButton
-                            ref={closedRef}
-                            label="Closed"
-                            controllers={
-                                <GtkEventControllerKey
-                                    onKeyPressed={() => {
-                                        hiddenPresses++;
+                        </GtkStackPage>
+                    </GtkStack>
+                </GtkBox>,
+            );
 
-                                        return true;
-                                    }}
-                                />
-                            }
-                        />
-                    </GtkStackPage>
-                </GtkStack>
-            </GtkBox>,
-        );
-
-        const closed = closedRef.current;
-        const window = closed?.getRoot();
-        expect(window).toBeInstanceOf(Gtk.Window);
-        if (window instanceof Gtk.Window) window.setFocus(closed ?? null);
-        await userEvent.keyboard("{Control>}n{/Control}");
-        expect(created).toBe(1);
-        expect(hiddenPresses).toBe(0);
+            const closed = closedRef.current;
+            const window = closed?.getRoot();
+            expect(window).toBeInstanceOf(Gtk.Window);
+            if (window instanceof Gtk.Window) window.setFocus(closed ?? null);
+            await userEvent.keyboard("{Control>}n{/Control}");
+            expect(created).toBe(1);
+            expect(hiddenPresses).toBe(0);
+        });
     });
 
     it("sends later keys of one sequence to the widget focus moved to outside the target", async () => {

@@ -1,3 +1,4 @@
+/// <reference types="@gtkx/react/env" />
 import type { ComponentProps, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
@@ -83,6 +84,7 @@ import {
     waitFor,
     within,
 } from "@gtkx/testing";
+import { future } from "virtual:gtkx-config";
 import { createRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import {
@@ -3637,79 +3639,81 @@ describe("userEvent.keyboard: shortcuts", () => {
         expect(bubble.count).toBe(0);
     });
 
-    it("does not continue an Enter press into a newly focused default button", async () => {
-        const sidebarRef = createRef<Adw.Sidebar>();
-        const buttonRef = createRef<Gtk.Button>();
-        let activations = 0;
-        let defaultActivations = 0;
-        let clicks = 0;
-        const onClicked = () => {
-            clicks += 1;
-        };
-        const enter = Gtk.ShortcutTrigger.parseString("Return");
-        const handleDefault = () => {
-            defaultActivations += 1;
-            const button = buttonRef.current;
+    describe.skipIf(future.v3RealKeyEvents)("without future.v3RealKeyEvents", () => {
+        it("does not continue an Enter press into a newly focused default button", async () => {
+            const sidebarRef = createRef<Adw.Sidebar>();
+            const buttonRef = createRef<Gtk.Button>();
+            let activations = 0;
+            let defaultActivations = 0;
+            let clicks = 0;
+            const onClicked = () => {
+                clicks += 1;
+            };
+            const enter = Gtk.ShortcutTrigger.parseString("Return");
+            const handleDefault = () => {
+                defaultActivations += 1;
+                const button = buttonRef.current;
 
-            if (button === null) {
-                return false;
-            }
-
-            button.emit("clicked");
-
-            return true;
-        };
-        const activateDefault = Gtk.CallbackAction.new(handleDefault);
-        const onActivated = () => {
-            activations += 1;
-            const button = buttonRef.current;
-            const root = button?.getRoot();
-            sidebarRef.current?.setVisible(false);
-
-            if (button !== null && root instanceof Gtk.Window) {
-                root.setDefaultWidget(button);
-                button.grabFocus();
-            }
-        };
-
-        await render(
-            <GtkBox
-                orientation={Gtk.Orientation.VERTICAL}
-                controllers={
-                    <GtkShortcutController shortcuts={<GtkShortcut trigger={enter} action={activateDefault} />} />
-                }
-            >
-                <AdwSidebar ref={sidebarRef} mode={Adw.SidebarMode.PAGE} selected={0} onActivated={onActivated}>
-                    <AdwSidebarSection>
-                        <AdwSidebarItem title="Navigate" />
-                    </AdwSidebarSection>
-                </AdwSidebar>
-                <GtkButton ref={buttonRef} label="Run" onClicked={onClicked} />
-            </GtkBox>,
-        );
-
-        const row = await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
-            name: "Navigate",
-            as: Gtk.ListBoxRow,
-        });
-        const shortcutController = new Gtk.ShortcutController();
-        shortcutController.addShortcut(
-            Gtk.Shortcut.new(
-                Gtk.ShortcutTrigger.parseString("Return"),
-                Gtk.CallbackAction.new(() => {
-                    onActivated();
-
+                if (button === null) {
                     return false;
-                }),
-            ),
-        );
-        row.addController(shortcutController);
+                }
 
-        row.grabFocus();
-        await userEvent.keyboard(row, "{Enter}");
-        expect(activations).toBe(1);
-        expect(defaultActivations).toBe(0);
-        expect(clicks).toBe(0);
+                button.emit("clicked");
+
+                return true;
+            };
+            const activateDefault = Gtk.CallbackAction.new(handleDefault);
+            const onActivated = () => {
+                activations += 1;
+                const button = buttonRef.current;
+                const root = button?.getRoot();
+                sidebarRef.current?.setVisible(false);
+
+                if (button !== null && root instanceof Gtk.Window) {
+                    root.setDefaultWidget(button);
+                    button.grabFocus();
+                }
+            };
+
+            await render(
+                <GtkBox
+                    orientation={Gtk.Orientation.VERTICAL}
+                    controllers={
+                        <GtkShortcutController shortcuts={<GtkShortcut trigger={enter} action={activateDefault} />} />
+                    }
+                >
+                    <AdwSidebar ref={sidebarRef} mode={Adw.SidebarMode.PAGE} selected={0} onActivated={onActivated}>
+                        <AdwSidebarSection>
+                            <AdwSidebarItem title="Navigate" />
+                        </AdwSidebarSection>
+                    </AdwSidebar>
+                    <GtkButton ref={buttonRef} label="Run" onClicked={onClicked} />
+                </GtkBox>,
+            );
+
+            const row = await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
+                name: "Navigate",
+                as: Gtk.ListBoxRow,
+            });
+            const shortcutController = new Gtk.ShortcutController();
+            shortcutController.addShortcut(
+                Gtk.Shortcut.new(
+                    Gtk.ShortcutTrigger.parseString("Return"),
+                    Gtk.CallbackAction.new(() => {
+                        onActivated();
+
+                        return false;
+                    }),
+                ),
+            );
+            row.addController(shortcutController);
+
+            row.grabFocus();
+            await userEvent.keyboard(row, "{Enter}");
+            expect(activations).toBe(1);
+            expect(defaultActivations).toBe(0);
+            expect(clicks).toBe(0);
+        });
     });
 });
 
