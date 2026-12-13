@@ -235,9 +235,13 @@ const declaredDefault = (object: GObject.Object, name: string): unknown => {
 
 /**
  * Gives a removed prop the default its property declares, `null` included. A property that never holds null keeps its
- * last value instead of a `null` default.
+ * last value instead of a `null` default, and one whose setter refuses its default keeps its last value.
  */
 const resetPlain = (object: GObject.Object, info: TypeInfo, name: string): void => {
+    if (info.unresettableProps.has(name)) {
+        return;
+    }
+
     const value = declaredDefault(object, name);
 
     if (value !== undefined && (value !== null || !info.neverNull.has(name))) {

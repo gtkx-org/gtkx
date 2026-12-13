@@ -1103,3 +1103,16 @@ describe("Gtk.DialogError.isDismissal", () => {
         }
     });
 });
+
+describe("the content of a message dialog", () => {
+    it.each([
+        { kind: "element", child: () => <GtkLabel label="Body" /> },
+        { kind: "widget", child: () => new Gtk.Label({ label: "Body" }) },
+    ])("refuses a $kind passed as child without types", async ({ child }) => {
+        const untyped: Record<string, unknown> = { child: child() };
+
+        await expect(
+            render(<AdwMessageDialog heading="Save changes?" {...untyped} />, { container: rootElement }),
+        ).rejects.toThrow();
+    });
+});
