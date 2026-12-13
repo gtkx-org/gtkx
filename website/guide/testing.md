@@ -179,6 +179,12 @@ await user.click(saveButton);
 
 Pointer helpers other than `drop` and `dragAndDrop` give legacy controllers no events, because GDK has no public constructor for pointer events; `keyboard` gives them its keys.
 
+### Keys
+
+`keyboard` finds the key controllers, shortcuts and input methods a key would reach and calls them, then does what GTK would do with the key afterwards, such as moving the focus on `{Tab}`. GTK's own handlers that read the event it is delivering do not run, such as a search entry's key capture and GtkSourceView's auto-indent; the [`keyboard` reference](/reference/@gtkx/testing/variables/userEvent) lists them.
+
+Turn on the [`v3RealKeyEvents`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3realkeyevents) future flag to hand each key to GTK as the compositor does, so GTK runs all of its own key handling. `{Shift>}a` then types `A`, as on a real keyboard, and `A` gets a Shift press and release around it. A character that the keyboard layout lacks is committed to the input method, so key controllers receive no key for it. Keys on the AltGr levels cannot be pressed: a character there is committed, and any other key that the layout lacks, such as `{F13}` on a US layout, throws.
+
 ### Hover and the pointer
 
 `hover(widget)` moves the pointer onto a widget: the widgets the pointer leaves get `leave`, and the widget under it and its ancestors get `enter` and a motion. The other pointer helpers press, scroll or drop where you ask without moving the pointer, so hover handlers run only in a test that calls `hover` first. A helper is the only thing that moves the pointer. GTK itself, though, enters a widget of an autohide popover when the popover opens, in an app as in a test.

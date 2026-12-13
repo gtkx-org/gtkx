@@ -2,13 +2,15 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, registerClass, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { hasSignalListener, keepWrapper, sharedClass } from "@gtkx/runtime/internal";
+import { future } from "virtual:gtkx-config";
 import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { fireEvent } from "../fire-event.js";
 import { ancestors, children, descendants, findAll } from "../traversal.js";
-import { controllersOn, receivesEventsFor } from "./controller.js";
+import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
 import { patchMethods, runWithEventState } from "./pointer-sequence.js";
+import { now } from "../timers.js";
 import { usageError } from "../usage-error.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { activeToplevel, mappedToplevels } from "../window-state.js";
@@ -141,6 +143,21 @@ const namedKeyval = (keyName: string): number | undefined => {
     return keyval === Gdk.KEY_VoidSymbol ? undefined : keyval;
 };
 
+/** The key of the keyboard layout that types the keyval at its first or shifted level, if any. */
+const findLayoutKey = (display: Gdk.Display, keyval: number): Gdk.KeymapKey | undefined =>
+    display.mapKeyval(keyval)[1].find((candidate) => candidate.level < LEVEL_MODIFIERS.length);
+
+/** Whether the keyval is a character an input method can commit, rather than a key such as `F13`. */
+const isCharacter = (keyval: number): boolean =>
+    !CONTROL_CHARACTER.test(String.fromCodePoint(Gdk.keyvalToUnicode(keyval)));
+
+/** Whether a user can enter the keyval: a key of the keyboard layout types it, or an input method commits it. */
+const isTypeable = (keyval: number): boolean => {
+    const display = Gdk.Display.getDefault();
+
+    return isCharacter(keyval) || (display !== null && findLayoutKey(display, keyval) !== undefined);
+};
+
 const parseKeyToken = (token: string): { keyval: number; isPress: boolean; isRelease: boolean } => {
     let keyName = token;
     let isPress = true;
@@ -160,12 +177,20 @@ const parseKeyToken = (token: string): { keyval: number; isPress: boolean; isRel
         throw usageError(new Error(`Unknown key: {${keyName}}`));
     }
 
+    if (future.v3RealKeyEvents && !isTypeable(keyval)) {
+        throw usageError(new Error(`No key of the keyboard layout types {${keyName}}`));
+    }
+
     return { keyval, isPress, isRelease };
 };
 
 const parseCharAt = (input: string, i: number): ParseStep => {
     const character = input.codePointAt(i) ?? 0;
     const keyval = Gdk.unicodeToKeyval(character);
+
+    if (future.v3RealKeyEvents && !isTypeable(keyval)) {
+        throw usageError(new Error(`No key of the keyboard layout types ${keyLabel(keyval)}`));
+    }
 
     return {
         actions: [
@@ -636,11 +661,9 @@ const didInputMethodFilter = (
     widget: Gtk.Widget,
     action: KeyAction,
     modifiers: Gdk.ModifierType,
+    time: number = Gdk.CURRENT_TIME,
 ): boolean => {
-    const key = widget
-        .getDisplay()
-        .mapKeyval(action.keyval)[1]
-        .find((candidate) => candidate.level < LEVEL_MODIFIERS.length);
+    const key = findLayoutKey(widget.getDisplay(), action.keyval);
 
     if (key === undefined) {
         return action.isPress && didCommitCharacter(inputMethod, action.keyval, modifiers);
@@ -653,7 +676,7 @@ const didInputMethodFilter = (
         action.isPress,
         surface,
         keyboard,
-        Gdk.CURRENT_TIME,
+        time,
         key.keycode,
         modifiers | levelModifiers,
         key.group,
@@ -684,13 +707,18 @@ const KeyEventSourceClass = sharedClass(Symbol.for("gtkx.testing.key-event-sourc
  * supports sets `is_modifier` in `gtk_im_context_filter_key()`.
  * https://github.com/gtkx-org/gtkx/issues/1843
  */
-const createKeyEvent = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.ModifierType): Gdk.KeyEvent | null => {
+const createKeyEvent = (
+    widget: Gtk.Widget,
+    action: KeyAction,
+    modifiers: Gdk.ModifierType,
+    time?: number,
+): Gdk.KeyEvent | null => {
     if (!widget.getRoot()?.getSurface()) {
         return null;
     }
 
     const source = new KeyEventSourceClass();
-    didInputMethodFilter(source, widget, action, modifiers);
+    didInputMethodFilter(source, widget, action, modifiers, time);
     const { event } = source;
 
     if (event !== null) {
@@ -916,8 +944,98 @@ const applyKeyPress = async (widget: Gtk.Widget, keyval: number, modifiers: Gdk.
     return false;
 };
 
+/**
+ * The window a key goes to: the widget's window while it is on screen, or else the window the compositor focuses, the
+ * newest when it has not focused one yet, as after the key closed the widget's window.
+ */
+const findKeyWindow = (widget: Gtk.Widget): Gtk.Root | null => {
+    const root = widget.getRoot();
+
+    return root?.getMapped() ? root : (activeToplevel() ?? mappedToplevels()[0] ?? null);
+};
+
+/** Commits the character of a key the keyboard layout lacks to the focus widget's input method, as an input method does. */
+const didCommitToFocus = (window: Gtk.Root, keyval: number, modifiers: Gdk.ModifierType): boolean => {
+    const focus = window.getFocus();
+    const inputMethod =
+        focus === null
+            ? null
+            : (queryAllControllers(focus, Gtk.EventControllerKey)
+                  .find((controller) => controller.getImContext() !== null)
+                  ?.getImContext() ?? null);
+
+    return inputMethod !== null && didCommitCharacter(inputMethod, keyval, modifiers);
+};
+
+/**
+ * Hands the key to GTK as GDK hands it a key from the compositor: the surface of the window the key goes to emits the
+ * key event, and GTK runs its own propagation, input methods, bindings and shortcuts. Returns whether GTK handled it.
+ */
+const didGtkHandleKey = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.ModifierType): boolean => {
+    const window = findKeyWindow(widget);
+    const surface = window?.getSurface();
+
+    if (!window || !surface) {
+        return false;
+    }
+
+    const event = createKeyEvent(window, action, modifiers, Math.trunc(now()));
+
+    if (event === null) {
+        return action.isPress && didCommitToFocus(window, action.keyval, modifiers);
+    }
+
+    return surface.emit("event", event) === true;
+};
+
+/** Hands the key action to GTK with the modifiers held before it, and returns whether GTK handled it. */
+const didGtkHandleAction = (widget: Gtk.Widget, state: UserEventState, action: KeyAction): boolean => {
+    const modifiers = state.modifierState;
+    updateModifierState(state, action);
+
+    return didGtkHandleKey(widget, action, modifiers);
+};
+
+/** Whether a typist presses Shift for the key: Shift is up, and the keyboard layout types the key only with Shift. */
+const needsShift = (widget: Gtk.Widget, state: UserEventState, keyval: number): boolean => {
+    const key = findLayoutKey(widget.getDisplay(), keyval);
+
+    return (
+        key !== undefined &&
+        LEVEL_MODIFIERS[key.level] === Gdk.ModifierType.SHIFT_MASK &&
+        (state.modifierState & Gdk.ModifierType.SHIFT_MASK) === 0 &&
+        MODIFIER_KEYVAL_TO_MASK[keyval] === undefined
+    );
+};
+
+/**
+ * Hands the key action to GTK as a typist presses the key, with a Shift press before the press and a Shift release
+ * after the release of a key that needs Shift, unless a Shift key is pressed or released in between, and returns
+ * whether it is a press, other than a modifier's, that GTK left unhandled.
+ */
+const isUnhandledGtkPress = (widget: Gtk.Widget, state: UserEventState, action: KeyAction): boolean => {
+    if (MODIFIER_KEYVAL_TO_MASK[action.keyval] === Gdk.ModifierType.SHIFT_MASK) {
+        state.shiftedKeys.clear();
+    } else if (action.isPress && needsShift(widget, state, action.keyval)) {
+        state.shiftedKeys.add(action.keyval);
+        didGtkHandleAction(widget, state, { keyval: Gdk.KEY_Shift_L, isPress: true });
+    }
+
+    const isHandled = didGtkHandleAction(widget, state, action);
+
+    if (!action.isPress && state.shiftedKeys.delete(action.keyval)) {
+        didGtkHandleAction(widget, state, { keyval: Gdk.KEY_Shift_L, isPress: false });
+    }
+
+    return action.isPress && !isHandled && MODIFIER_KEYVAL_TO_MASK[action.keyval] === undefined;
+};
+
 /** Applies the key action with the modifiers held before it, as GTK's key events carry them. */
 const isUnhandledPress = async (widget: Gtk.Widget, state: UserEventState, action: KeyAction): Promise<boolean> => {
+    if (future.v3RealKeyEvents) {
+        return isUnhandledGtkPress(widget, state, action);
+    }
+
     const modifiers = state.modifierState;
     updateModifierState(state, action);
 

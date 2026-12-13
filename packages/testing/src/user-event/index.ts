@@ -257,6 +257,15 @@ type UserEvent = {
      * - A file chooser's key forwarding.
      * - The interactive search of the deprecated `GtkTreeView`.
      * - A WebKit web view.
+     *
+     * With `future.v3RealKeyEvents`, the window's surface emits each key as GDK emits a key from the compositor, and
+     * GTK handles it as a real key: the handlers listed above receive it, every controller's `getCurrentEvent()` is
+     * the key's event, with its time, and a key controller's `forward()` works. A key to a focus widget that is not on
+     * screen stops there, a press continues through the widgets it started on after a handler moves the focus, and a
+     * release goes to the window that holds the focus when it happens. `{Shift>}a` arrives as `A`, and a key that the
+     * layout types only with Shift, such as `A`, gets a Shift press and release around it while Shift is up. A
+     * character that the layout lacks or types only at an AltGr level reaches no key controller, and any other key
+     * that the layout lacks, such as `{F13}` on a US layout, throws before any key is sent.
      */
     keyboard: {
         (input: string): Promise<void>;
@@ -380,6 +389,7 @@ const userEventReports = {
  */
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
+    defaultState.shiftedKeys.clear();
     defaultState.heldButtons.clear();
     forgetPointer(defaultState);
 };
