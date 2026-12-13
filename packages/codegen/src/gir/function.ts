@@ -45,8 +45,7 @@ const applyReturnOverrides = (fn: GirFunction): GirFunction => {
         fn.returnValue.transferOwnership = transfer;
     }
 
-    fn.returnValue.nullable =
-        NULLABILITY_OVERRIDES.get(`${fn.cIdentifier ?? ""}:return`) ?? fn.returnValue.nullable;
+    fn.returnValue.nullable = NULLABILITY_OVERRIDES.get(`${fn.cIdentifier ?? ""}:return`) ?? fn.returnValue.nullable;
 
     return fn;
 };
