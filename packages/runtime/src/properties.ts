@@ -1114,14 +1114,10 @@ function buildPropertyDispatch(source: PropertyDispatchSource): PropertyDispatch
     const declared = buildAccessors(source);
 
     const elementProperties = Object.fromEntries(
-        declared.map((accessor) => {
-            const entry: ElementPropertyEntry = [accessor.propertyName, accessor.flags];
-            if (isParamWritable(accessor.flags) && !isParamConstructOnly(accessor.flags)) {
-                entry.push(fromValue(defaultValueFor(accessor.handle)));
-            }
-
-            return [accessor.memberName, entry];
-        }),
+        declared.map((accessor): [string, ElementPropertyEntry] => [
+            accessor.memberName,
+            [accessor.propertyName, accessor.flags],
+        ]),
     );
 
     return {
