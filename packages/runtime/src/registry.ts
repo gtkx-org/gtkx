@@ -940,7 +940,6 @@ export {
     getClassType,
     getInstanceType,
     getRecordDescriptor,
-    getTypeClassHandle,
     markDerivedClass,
     peekTypeClass,
     registerClassStruct,

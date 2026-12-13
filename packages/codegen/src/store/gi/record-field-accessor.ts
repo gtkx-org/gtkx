@@ -89,6 +89,11 @@ type FieldOwner = {
     nonNullFields: readonly string[];
     /** Whether a call releases the owner, or fills it only when it succeeds, as a mapping is unmapped. */
     isCallState: boolean;
+    /**
+     * Whether the owner is the class struct of a class, whose fields a subclass sets in its `classInit`, as C sets
+     * `GstTagDemuxClass.min_start_size` in `class_init`, though GIR marks none writable.
+     */
+    isClassStruct: boolean;
     /** The field that tells which member of a union the owner is or belongs to. */
     tagField: string | undefined;
     /**
@@ -542,6 +547,7 @@ const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner
     writableFields: writableSharedFields(namespaceDirectory(context.namespace), record.name),
     nonNullFields: isGErrorRecord(context.namespace.name, record) ? ["message"] : [],
     isCallState: callStateRecordsFor(context.library).has(record),
+    isClassStruct: context.namespace.classes.some((klass) => klass.glibTypeStruct === record.name),
     tagField: unionTagFieldFor(context, record),
     readableMembers: record.isUnion ? readableMembersFor(context, record) : undefined,
 });
@@ -561,7 +567,7 @@ const memberSelectionFor = (context: ModuleContext, owner: FieldOwner, field: Gi
  * call releases or fills only when it succeeds, such as a mapping, which that call reads back; the tag of a union and
  * of each of its members, which the union's free function trusts; every field of a reference-counted instance, which
  * all its holders share and whose count GIR does not locate among its fields, save those its library documents as the
- * caller's to set; and the count of an array the owner points to.
+ * caller's to set; and the count of an array or list the owner points to, such as `GstElementClass.numpadtemplates`.
  */
 const isBookkeepingField = (context: ModuleContext, owner: FieldOwner, field: GirField): boolean =>
     owner.isCallState ||
@@ -587,7 +593,7 @@ const admitAccessibleField = (
     const hasArray = hasArrayAccessor(context, target);
     const hasAccessor = hasArray || isAccessibleFieldType(context, field.type);
     const isSettable =
-        field.writable &&
+        (field.writable || owner.isClassStruct) &&
         !isEmbeddedPointerRecordField(context, field) &&
         !isBookkeepingField(context, owner, field) &&
         (hasArray ? hasStorableElements(context, target) : isStorableField(context, field));
@@ -876,7 +882,7 @@ const arrayLengthField = (
         ? siblingFields.filter((field) => !field.private)[arrayRef.lengthParameterIndex]
         : undefined;
 
-const COUNT_FIELD_NAME = /^(?:n|num)_(?<counted>.+)$/u;
+const COUNT_FIELD_NAME = /^(?:n_|num_?)(?<counted>.+)$/u;
 
 const sizesPointerArray = (context: ModuleContext, field: GirField, siblingFields: GirField[]): boolean => {
     const counted = COUNT_FIELD_NAME.exec(field.name)?.groups?.counted;

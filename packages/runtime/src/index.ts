@@ -12,6 +12,7 @@ export { promisify, trimFinish } from "./promisify.js";
 export type { ReadonlyView } from "./readonly-view.js";
 export { coerceObjectProperty, getDeclaredPropertyName, isReadableProperty } from "./properties.js";
 export {
+    type ClassStruct,
     type Interface,
     registerClass,
     type RegisterClassOptions,

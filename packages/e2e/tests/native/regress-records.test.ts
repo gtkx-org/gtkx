@@ -1,7 +1,7 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import * as Utility from "@gtkx/gi/utility";
-import { getClassType } from "@gtkx/runtime";
+import { getClassType, registerClass } from "@gtkx/runtime";
 import { alloc, getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, expectTypeOf, test } from "vitest";
 
@@ -199,4 +199,23 @@ test("class records come from registered native types", () => {
         Regress.TestFundamentalObjectClass,
     );
     expect(fundamentalClass.typeClass).toBeInstanceOf(GObject.TypeClass);
+});
+
+test("classInit sets the fields of the new type's class struct", () => {
+    const plain = GObject.signalLookup("test", Regress.TestObj);
+    const staticScope = GObject.signalLookup("test-with-static-scope-arg", Regress.TestObj);
+    let written: number[] = [];
+    const Swapped = registerClass(class extends Regress.TestObj {}, {
+        typeName: "GtkxRegressSwappedSignalsObj",
+        classInit: (klass) => {
+            klass.testSignal = staticScope;
+            klass.testSignalWithStaticScopeArg = plain;
+            written = [klass.testSignal, klass.testSignalWithStaticScopeArg];
+        },
+    });
+    const own = wrapHandle(getHandle(GObject.ObjectClass.peek(Swapped)), Regress.TestObjClass);
+    const parent = wrapHandle(getHandle(GObject.ObjectClass.peek(Regress.TestObj)), Regress.TestObjClass);
+    expect(written).toEqual([staticScope, plain]);
+    expect([own.testSignal, own.testSignalWithStaticScopeArg]).toEqual([staticScope, plain]);
+    expect([parent.testSignal, parent.testSignalWithStaticScopeArg]).toEqual([plain, staticScope]);
 });

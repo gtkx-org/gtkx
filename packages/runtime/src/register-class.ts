@@ -1,5 +1,7 @@
 import {
     bindFunction,
+    type ExternalObject,
+    type Handle,
     registerClass as nativeRegisterClass,
     type RegisterClassInterface as NativeRegisterClassInterface,
     type RegisterClassOptions as NativeRegisterClassOptions,
@@ -36,7 +38,6 @@ import {
     getClassStructClass,
     getClassType,
     getExactWrapperClass,
-    getTypeClassHandle,
     interfaceMembersFor,
     isCallScopedWrapper,
     isDerivedType,
@@ -357,6 +358,15 @@ type SignalSpec = {
     accumulator?: "first-wins" | "true-handled";
 };
 
+/**
+ * The class struct `classInit` receives for a subclass of the class whose instances are `TInstance`: the generated
+ * class-struct wrapper of that class, such as `GstTag.TagDemuxClass`, with the members of its ancestors' class
+ * structs, or `object` for a class whose ancestors register none.
+ */
+type ClassStruct<TInstance> = TInstance extends { __classStruct__?: infer TStruct }
+    ? NonNullable<TStruct> & object
+    : object;
+
 /** What {@link registerClass} adds to the new GType beyond the vtable slots it discovers on the class. */
 type RegisterClassOptions<
     TInstance extends object,
@@ -371,11 +381,13 @@ type RegisterClassOptions<
     /** CSS node name for a `Gtk.Widget` subclass. */
     cssName?: string;
     /**
-     * Runs once after registration with the generated class-struct wrapper of the nearest ancestor that has one,
-     * such as `Gtk.WidgetClass`, once the declared properties, signals and virtual functions are installed. An
-     * exception propagates after the static GType has already been registered and cannot be undone.
+     * Runs once after registration with the new type's class struct, once the declared properties, signals and
+     * virtual functions are installed. It is typed as the generated class-struct wrapper of the class it extends,
+     * such as `GstTag.TagDemuxClass`, with the members of its ancestors' class structs, such as `Gst.ElementClass`,
+     * and sets the fields a C subclass sets in `class_init`, such as `minStartSize`. An exception propagates after
+     * the static GType has already been registered and cannot be undone.
      */
-    classInit?(typeStruct: object): void;
+    classInit?(typeStruct: ClassStruct<TInstance>): void;
     /**
      * Interfaces implemented through matching `vfunc` methods. To connect to or emit an interface's own signals
      * inside the class body, declare its signal maps there, as in `declare __signals__?: Gio.NetworkMonitorSignals;`
@@ -556,7 +568,9 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     const installSignals = prepareClassSignals(signals.native, parentType, declaredTypes);
     const initializeClassOptions = prepareClassOptions(klass, { cssName: options.cssName });
     const nativeOptions = toNativeOptions(klass, classVfuncs, interfaceBindings, options);
+    let classStruct: ExternalObject<Handle> | undefined;
     nativeOptions.initialize = (handle, type) => {
+        classStruct = handle;
         initializeClassOptions(handle);
         installSignals(type);
         installClassProperties(handle, properties, adoptedTypes);
@@ -570,12 +584,16 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     applyInterfaceMixins(klass, adoptedTypes, inheritedNames);
     installDeclaredSignalMethods(klass, signals.table);
     registerElementMetadata(name, {}, dispatch.elementProperties);
-    invokeClassInit(options, newType);
+    invokeClassInit(options, newType, classStruct);
 
     return klass;
 }
 
-function invokeClassInit(options: AnyRegisterClassOptions, newType: bigint): void {
+function invokeClassInit(
+    options: AnyRegisterClassOptions,
+    newType: bigint,
+    classStruct: ExternalObject<Handle> | undefined,
+): void {
     if (options.classInit === undefined) {
         return;
     }
@@ -586,7 +604,11 @@ function invokeClassInit(options: AnyRegisterClassOptions, newType: bigint): voi
         throw new Error("registerClass: no ancestor of the new type registers a class struct wrapper");
     }
 
-    options.classInit(wrapHandle(getTypeClassHandle(newType), structClass));
+    if (classStruct === undefined) {
+        throw new Error("registerClass: GLib did not initialize the class struct of the new type");
+    }
+
+    options.classInit(wrapHandle(classStruct, structClass));
 }
 
 function resolveTypeName(klass: AnyClass, options: AnyRegisterClassOptions): string {
@@ -1188,6 +1210,7 @@ function sharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
 }
 
 export {
+    type ClassStruct,
     type Interface,
     registerClass,
     type RegisterClassOptions,

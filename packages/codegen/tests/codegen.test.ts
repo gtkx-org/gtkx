@@ -95,6 +95,7 @@ const sourceDiagnostics = (giStoreDir: string, directory = "") => {
 };
 
 const TYPE_ONLY_MEMBERS = new Set([
+    "__classStruct__",
     "__properties__",
     "__writableProperties__",
     "__signals__",
@@ -4256,6 +4257,67 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ refcounts: [1, 1], parsedSizes: [8], keptReads: ["threw"] });
     });
 
+    it("sets the class struct fields a C subclass sets in class_init, such as a tag demuxer's minimum start size", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstTag-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            import * as GstTag from "@gtkx/gi/gsttag";
+            import { registerClass } from "@gtkx/runtime";
+            Gst.init([]);
+            const identified: number[] = [];
+            let minStartSize = 0;
+            const NoteDemux = registerClass(
+                class extends GstTag.TagDemux {
+                    protected override vfuncIdentifyTag(buffer: Gst.Buffer, startTag: boolean): [boolean, number] {
+                        identified.push(Number(buffer.getSize()));
+                        return [startTag, 8];
+                    }
+                    protected override vfuncParseTag(
+                        _buffer: Gst.Buffer,
+                        _startTag: boolean,
+                        tagSize: number,
+                    ): [GstTag.TagDemuxResult, number, Gst.TagList | null] {
+                        return [GstTag.TagDemuxResult.OK, tagSize, Gst.TagList.newEmpty()];
+                    }
+                },
+                {
+                    typeName: "GtkxNoteDemux",
+                    classInit: (klass) => {
+                        klass.minStartSize = 8;
+                        minStartSize = klass.minStartSize;
+                        klass.setMetadata("Note", "Codec/Demuxer/Metadata", "Note", "GTKX");
+                        for (const [name, direction, presence] of [
+                            ["sink", Gst.PadDirection.SINK, Gst.PadPresence.ALWAYS],
+                            ["src", Gst.PadDirection.SRC, Gst.PadPresence.SOMETIMES],
+                        ] as const) {
+                            const template = Gst.PadTemplate.new(name, direction, presence, Gst.Caps.newAny());
+                            if (template !== null) klass.addPadTemplate(template);
+                        }
+                    },
+                },
+            );
+            Gst.Element.register(null, "gtkxnotedemux", Gst.Rank.NONE, NoteDemux);
+            const pipeline = Gst.parseLaunch("filesrc location=tagged.bin ! gtkxnotedemux ! fakesink");
+            pipeline.setState(Gst.State.PAUSED);
+            const started = Date.now();
+            const poll = setInterval(() => {
+                if (identified.length === 0 && Date.now() - started < 5000) return;
+                clearInterval(poll);
+                pipeline.setState(Gst.State.NULL);
+                console.log(JSON.stringify({ minStartSize, identified }));
+            }, 20);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        writeFileSync(join(directory.path, "tagged.bin"), new Uint8Array(64));
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ minStartSize: 8, identified: [64] });
+    });
+
     it("types a GStreamer mini object without a ref method as a read-only view where a virtual method receives it", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -6037,7 +6099,7 @@ describe("generated bindings", () => {
         expect(reference.search({ query: "listProperties" })).toEqual(
             expect.arrayContaining([expect.objectContaining({ name: "ObjectClass.listProperties", kind: "method" })]),
         );
-        expect(reference.lookup("Gio.ApplicationClass")).toMatchObject({ outcome: "notFound" });
+        expect(reference.lookup("Gio.ApplicationClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
         expect(reference.lookup("GSimpleAction.enabled")).toMatchObject({
             outcome: "page",
             symbol: { name: "SimpleAction.enabled", kind: "property" },
