@@ -1,0 +1,49 @@
+import * as Gtk from "@gtkx/gi/gtk";
+import {
+    GtkDrawingArea,
+    GtkEventControllerScroll,
+    GtkGestureClick,
+} from "@gtkx/jsx/gtk";
+import { useState } from "react";
+
+type Dot = { x: number; y: number };
+
+export function Canvas() {
+    const [dots, setDots] = useState<Dot[]>([]);
+    const [zoom, setZoom] = useState(1);
+
+    return (
+        <GtkDrawingArea
+            contentWidth={400}
+            contentHeight={300}
+            drawFunc={(_area, cr) => {
+                cr.scale(zoom, zoom);
+                for (const { x, y } of dots) {
+                    cr.arc(x, y, 4, 0, 2 * Math.PI);
+                    cr.fill();
+                }
+            }}
+            controllers={
+                <>
+                    <GtkGestureClick
+                        onPressed={(_count, x, y) =>
+                            setDots((current) => [
+                                ...current,
+                                { x: x / zoom, y: y / zoom },
+                            ])
+                        }
+                    />
+                    <GtkEventControllerScroll
+                        flags={Gtk.EventControllerScrollFlags.VERTICAL}
+                        onScroll={(_dx, dy) => {
+                            setZoom(
+                                (current) => current * (dy < 0 ? 1.25 : 0.8),
+                            );
+                            return true;
+                        }}
+                    />
+                </>
+            }
+        />
+    );
+}

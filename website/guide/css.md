@@ -76,6 +76,8 @@ injectGlobal`
 `;
 ```
 
+Global rules suit styles that stay the same while the app runs. To switch a value at run time, such as a theme color, set it as a custom property in the window's `style` prop instead.
+
 ### Import a stylesheet
 
 A plain `.css` import also works: the GTKX CLI turns it into an `injectGlobal` call. Global rules remain installed for the application's lifetime.
@@ -108,7 +110,7 @@ GTK resolves `url()` values in that file against its resource path, so `url("pap
 
 ## Follow appearance preferences
 
-Media queries in `css`, `injectGlobal` and imported `.css` files follow the color scheme resolved by [Adw.StyleManager](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.StyleManager.html), including an application override. It also follows the system's contrast preference and, on GTK 4.22 or later, reduced-motion preference.
+Media queries in `css`, `injectGlobal` and imported `.css` files follow the display's [`Gtk.Settings`](https://docs.gtk.org/gtk4/class.Settings.html): its color scheme, its contrast preference and, on GTK 4.22 or later, its reduced-motion preference. In a libadwaita app, [Adw.StyleManager](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.StyleManager.html) sets the color scheme from the system's preference and the application's override.
 
 Use theme variables in custom styles so their colors follow the active appearance. When a rule needs to change by preference, place its `@media` block inside `css`:
 
@@ -125,7 +127,25 @@ const card = css`
 `;
 ```
 
-See [Add Preferences](/tutorial/preferences-and-theming#read-and-bind-settings) for an application preference that switches the scheme.
+See [Add Preferences](/tutorial/preferences-and-theming#read-and-bind-settings) for an application preference that switches the scheme. An app without libadwaita sets the color scheme on the display's settings itself:
+
+```tsx
+import * as Gtk from "@gtkx/gi/gtk";
+import { useEffect } from "react";
+
+export const useDarkStyle = (dark: boolean): void => {
+    useEffect(() => {
+        const settings = Gtk.Settings.getDefault();
+        if (settings) {
+            settings.gtkInterfaceColorScheme = dark
+                ? Gtk.InterfaceColorScheme.DARK
+                : Gtk.InterfaceColorScheme.LIGHT;
+        }
+    }, [dark]);
+};
+```
+
+To see a libadwaita app in the dark style or in high contrast without changing the desktop's settings, start `gtkx dev` or the tests with the `ADW_DEBUG_COLOR_SCHEME=prefer-dark` and `ADW_DEBUG_HIGH_CONTRAST=1` environment variables.
 
 ## Use a bundled font
 

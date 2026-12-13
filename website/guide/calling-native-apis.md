@@ -43,14 +43,15 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
         try {
             onFile(await fileDialog.open(parentWindow, controller.signal));
         } catch (error) {
-            if (controller.signal.aborted || Gtk.DialogError.isDismissal(error)) {
-                return;
-            }
+            const isExpected =
+                controller.signal.aborted || Gtk.DialogError.isDismissal(error);
 
-            onError(error);
-        } finally {
-            setOpening(null);
+            if (!isExpected) {
+                onError(error);
+            }
         }
+
+        setOpening(null);
     };
 
     return (
@@ -80,6 +81,14 @@ Dismissing this dialog rejects with `Gtk.DialogError.DISMISSED`. `Gtk.DialogErro
 <span id="cancellation-with-gio-cancellable"></span>Pass an `AbortSignal` where a promisified method takes its `Gio.Cancellable`, as you would pass one to `fetch`. Aborting the signal cancels the native operation, and the promise rejects with the signal's `reason`: a `DOMException` named `AbortError`, unless you passed `abort()` a reason of your own. In an effect, abort the controller in the cleanup, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows for `fetch`.
 
 A `Gio.Cancellable` still works. Cancelling one rejects the promise with the library's own error: GIO operations report `Gio.IOErrorEnum.CANCELLED`, and GTK dialogs `Gtk.DialogError.CANCELLED`. A cancelled instance stays cancelled, so an operation needs a fresh one.
+
+### Loading images
+
+A `GtkPicture` or `GtkImage` decodes the file in its `file` prop on the main thread while React commits, so the window cannot draw while a scrolling list or grid decodes the images of the rows it binds. Decode the image in a GIO worker thread instead, at the size you show it:
+
+<<< @/figures/guide/calling-native-apis-thumbnail.ts [src/use-thumbnail.ts]
+
+Pass the texture to a `GtkPicture` as `paintable={useThumbnail(path, 160)}`, and keep loaded textures in a cache keyed by path and size if the same rows are bound again.
 
 ### Awaiting a signal
 
@@ -157,7 +166,7 @@ const prepareDrag = () => Gdk.ContentProvider.newForValue("Copied text");
 
 `Gtk.Accessible`'s `updateState`, `updateProperty` and `updateRelation` take each payload's type from its attribute instead, so `true` for `SELECTED` and an array of widgets for `LABELLED_BY` need no hand-built value.
 
-When the operation needs a type inference cannot select, such as an enumeration or an interface, initialize a `GObject.Value` yourself. Clipboards and drop targets match content by GType, and a file passed directly is offered as its implementation class, `GLocalFile`, rather than `GFile`:
+When the operation needs a type inference cannot select, such as an enumeration, an interface or a parent class, initialize a `GObject.Value` yourself. Clipboards and drop targets match content by GType, and GTK offers other apps a file or a texture only in a value of type `GFile` or `GdkTexture`. A file passed directly is offered as its implementation class, `GLocalFile`, and a texture as its own class, such as `GdkMemoryTexture`, so no other app can paste or receive either. Declare the type instead, here `Gio.File`, or `Gdk.Texture` for a texture:
 
 ```ts
 import * as Gdk from "@gtkx/gi/gdk";
@@ -173,7 +182,7 @@ const fileProvider = (file: Gio.File) => {
 };
 ```
 
-A binding that fills a value, such as `Gdk.ContentProvider.getValue`, takes a `GObject.Value` you create; its documentation says whether to initialize it first. A content deserializer registered with `Gdk.contentRegisterDeserializer` stores the object it read with `setValue` before it calls `returnSuccess`. Signal handlers receive the value object rather than its payload, or the payload under the [`v3SignalHandlerArguments`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3signalhandlerarguments) future flag.
+A binding that fills a value, such as `Gdk.ContentProvider.getValue`, takes a `GObject.Value` you create; its documentation says whether to initialize it first. A content deserializer registered with `Gdk.contentRegisterDeserializer` stores the object it read with `setValue` before it calls `returnSuccess`. A content serializer registered with `Gdk.contentRegisterSerializer`, and a `Gdk.ContentProvider` subclass in `vfuncWriteMimeTypeAsync`, must close the stream once it has written the data: the stream stays open until JavaScript collects its object, and the app that reads the data waits until then. Signal handlers receive the value object rather than its payload, or the payload under the [`v3SignalHandlerArguments`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3signalhandlerarguments) future flag.
 
 For nullable value parameters, `null` means no value object. To represent a typed null payload, create a value with the required type and set its payload to null.
 

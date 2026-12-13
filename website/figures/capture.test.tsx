@@ -36,6 +36,7 @@ import { SourceTypePicker } from "./guide/components-drop-down.js";
 import { AppMenu } from "./guide/components-menu-widget.js";
 import { Circle } from "./guide/cairo-circle.js";
 import { NameGrid } from "./guide/components-grid.js";
+import { ShoppingList } from "./guide/jsx-elements-text-tags.js";
 import { ColorArea } from "./guide/opengl-color-area.js";
 import { AccentOverride } from "./guide/css-accent.js";
 import { DueLabel } from "./guide/css-overdue.js";
@@ -851,6 +852,12 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         "guide-components-grid",
         <SampleWindow title="GtkGrid">
             <NameGrid />
+        </SampleWindow>,
+    ],
+    [
+        "guide-jsx-elements-text-tags",
+        <SampleWindow title="GtkTextView" height={200}>
+            <ShoppingList />
         </SampleWindow>,
     ],
     [
