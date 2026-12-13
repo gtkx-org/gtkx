@@ -21,7 +21,8 @@ type Runtime = { name: string; executable: string; args: string[] };
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
 type Run = { child: ChildProcess; exited: Promise<Exit>; output: () => string };
 
-const GLIB_EVENTS = "idle,microtask,chained microtask,next idle,timeout,late idle,idle behind redraw\n";
+const GLIB_EVENTS =
+    "idle,microtask,chained microtask,next idle,timeout,late idle,idle behind redraw,redraw on busy turns\n";
 const ASSETS_FOUND = '{"icon":true,"font":true}\n';
 const FORKED_REPLY = '"beach.png"\n';
 const WINDOW_TIMEOUT_MS = 30_000;
