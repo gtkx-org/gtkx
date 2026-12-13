@@ -432,6 +432,22 @@ test("a GLib.Error constructed with new and thrown from a vfunc reaches the C ca
     expect([error.code, error.message]).toEqual([Gio.IOErrorEnum.PERMISSION_DENIED, "denied"]);
 });
 
+test("a vfunc that returns a count and throws reports failure to a C caller that checks the count", async () => {
+    class Refusing extends Gio.OutputStream {
+        protected override vfuncWriteFn(): number {
+            throw new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "denied");
+        }
+    }
+
+    const Registered = registerClass(Refusing, { typeName: uniqueName("GtkxRefusingStream") });
+    const error: unknown = await new Registered()
+        .writeAsync(new Uint8Array([1, 2, 3]), GLib.PRIORITY_DEFAULT)
+        .catch((thrown: unknown) => thrown);
+
+    assert(error instanceof Gio.IOErrorEnum);
+    expect(error.code).toBe(Gio.IOErrorEnum.PERMISSION_DENIED);
+});
+
 test("object returning vfuncs report the ref counts their transfer annotations imply", async () => {
     const holder: Holder<GIMarshallingTests.Object> = { value: null };
 

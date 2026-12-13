@@ -69,6 +69,17 @@ impl BigIntCodec {
         }
     }
 
+    /// The 64-bit word a callback returns `value` in, once it fits this integer type.
+    pub fn return_word(self, value: i128) -> anyhow::Result<u64> {
+        let mut word = 0u64;
+        // SAFETY: `word` is a live `u64`, the width of every stash this codec makes.
+        unsafe {
+            self.checked_to_stash(value)?
+                .write_scalar_to_ptr((&raw mut word).cast())
+        }?;
+        Ok(word)
+    }
+
     /// Encodes a value the way [`Encoder::encode`] does, for a caller that needs the 64-bit word
     /// itself rather than a libffi argument.
     pub(super) fn entry_stash(self, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {

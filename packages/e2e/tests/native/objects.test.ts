@@ -161,6 +161,22 @@ test("object arguments reject values of the wrong type", () => {
     expect(() => new GIMarshallingTests.Object({ int: "nope" })).toThrow();
 });
 
+test("an object argument that is not optional rejects null itself rather than failing to read a property of it", () => {
+    const missing: unknown = null;
+    const failure = (action: () => unknown): string => {
+        try {
+            action();
+        } catch (error) {
+            return String(error);
+        }
+        throw new Error("Expected the call to throw");
+    };
+    const construct = () => Regress.TestObj.new(missing as Regress.TestObj);
+
+    expect(construct).toThrow(TypeError);
+    expect(failure(construct)).not.toBe(failure(() => (missing as { constructor: unknown }).constructor));
+});
+
 test("an object argument still accepts null, subclasses and interface implementers", () => {
     Regress.funcObjNullIn(null);
     Regress.funcObjNullIn(new Regress.TestObj({}));

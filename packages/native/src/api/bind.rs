@@ -33,6 +33,8 @@ pub struct FunctionPlan {
     pub(crate) can_throw: bool,
     /// The return word of a callback call that cannot run JavaScript.
     pub(crate) fallback_return: u64,
+    /// The return word a callback that can throw reports failure with, when not zero.
+    pub(crate) error_return: Option<u64>,
     pub(crate) match_info: Option<MatchInfoPlan>,
     pub(crate) view_access: Option<ViewAccess>,
     /// Whether a record the call fills or returns can point into an instance the call receives,
@@ -99,6 +101,8 @@ pub struct CallbackOptions {
     /// The integer a call returns when it is skipped instead of running JavaScript, zero when
     /// absent.
     pub fallback_return: Option<f64>,
+    /// The integer a call that can throw returns when its JavaScript throws, zero when absent.
+    pub error_return: Option<i32>,
 }
 
 /// The native argument positions of the values encoded by the descriptors, including callback
@@ -146,6 +150,25 @@ fn validate_argument_order(layout: CallLayout, count: usize) -> Result<Vec<usize
     Ok(order)
 }
 
+/// The return word a callback reports a thrown error with, when its options give one.
+fn error_return_word(
+    callback: Option<&CallbackOptions>,
+    return_codec: &Codec,
+) -> Result<Option<u64>> {
+    match (
+        callback.and_then(|options| options.error_return),
+        return_codec,
+    ) {
+        (None, _) => Ok(None),
+        (Some(value), Codec::Integer(kind)) => kind.return_word(f64::from(value)).map(Some),
+        (Some(value), Codec::BigInt(kind)) => kind.return_word(i128::from(value)).map(Some),
+        (Some(_), _) => Err(anyhow::anyhow!(
+            "A callback error return requires an integer return type"
+        )),
+    }
+    .map_err(|error| Error::from_reason(error.to_string()))
+}
+
 pub(crate) fn prepare(
     label: String,
     arg_codecs: Vec<Codec>,
@@ -177,6 +200,7 @@ pub(crate) fn prepare(
             ));
         }
     };
+    let error_return = error_return_word(callback.as_ref(), &return_codec)?;
     if user_data_index.is_some_and(|index| index >= arg_codecs.len()) {
         return Err(Error::from_reason(
             "Callback user data index exceeds its argument descriptors",
@@ -241,6 +265,7 @@ pub(crate) fn prepare(
         user_data_index,
         can_throw,
         fallback_return,
+        error_return,
         match_info,
         view_access,
         keeps_received_alive,

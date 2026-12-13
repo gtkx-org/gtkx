@@ -8,6 +8,7 @@ use crate::value::wrapper;
 /// run, and tears down the `GLib` main loop integration installed by `init`.
 #[napi(catch_unwind)]
 pub fn quit() -> napi::Result<()> {
+    crate::handle::begin_quit();
     if node_env::try_env().is_some() {
         node_env::run_dispatch_scope(wrapper::release_unowned);
     }

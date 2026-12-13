@@ -38,6 +38,8 @@ pub const OBJECT_RELEASED_AT_EXIT: &str = "the object was released because the a
 
 pub const VALUE_RELEASED_AT_EXIT: &str = "the value was released because the application is quitting, so nothing remains to reach through it";
 
+pub const COLLECTED_OBJECT: &str = "the object was finalized after its wrapper was collected, since a handle keeps its object alive only through the wrapper";
+
 pub const NULL_HANDLE: &str =
     "the handle points at nothing, so there is no memory to reach through it";
 
@@ -47,6 +49,13 @@ thread_local! {
     static REFERENCE_HOLDERS: RefCell<HashMap<usize, std::rc::Weak<HandleInner>>> =
         RefCell::new(HashMap::new());
     static OPAQUE_NAMES: RefCell<HashSet<Rc<str>>> = RefCell::new(HashSet::new());
+    static QUITTING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Records that the application has begun quitting, so an object that ends from now on ended
+/// because `quit` released it.
+pub(crate) fn begin_quit() {
+    QUITTING.set(true);
 }
 
 /// The name a library gives an opaque pointer type, such as `Gst.ClockID`. Names are interned, so
@@ -994,8 +1003,8 @@ impl Handle {
     /// Why an ended handle can no longer be used: it was released on request or as the application
     /// quit, its borrow is over, its single call was made, or its object was released as the
     /// application quit. A wrapper JavaScript still reaches keeps its object alive until `quit`
-    /// releases it, so that is the only time an object handle that is not lent ends while
-    /// JavaScript can still use it.
+    /// releases it, so before then an object handle that is not lent ends only once its wrapper
+    /// was collected, while JavaScript kept the handle alone.
     #[must_use]
     pub fn ended_reason(&self) -> &'static str {
         match self.inner.released.get() {
@@ -1012,7 +1021,8 @@ impl Handle {
                 owner: Some(owner), ..
             } => owner.ended_reason(),
             HandleKind::Object { lent: true, .. } => LENT_INSTANCE,
-            HandleKind::Object { lent: false, .. } => OBJECT_RELEASED_AT_EXIT,
+            HandleKind::Object { lent: false, .. } if QUITTING.get() => OBJECT_RELEASED_AT_EXIT,
+            HandleKind::Object { lent: false, .. } => COLLECTED_OBJECT,
             _ => LENT_MEMORY,
         }
     }

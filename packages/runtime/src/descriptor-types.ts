@@ -120,6 +120,8 @@ type Descriptor =
               canThrow?: boolean;
               /** Integer a call returns when GTKX skips it instead of running JavaScript; zero by default. */
               fallbackReturn?: number;
+              /** Integer a call that can throw returns when its JavaScript throws; zero by default. */
+              errorReturn?: number;
               userDataArgIndex?: number;
               destroyArgIndex?: number;
           })

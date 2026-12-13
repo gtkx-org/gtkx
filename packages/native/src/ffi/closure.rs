@@ -655,6 +655,10 @@ impl ClosureData {
             Err(CallbackError::Thrown(error)) => {
                 // SAFETY: `args` is the argument array of the invocation being dispatched.
                 unsafe { self.write_return(&env, args, result, &Err(())) };
+                if let Some(word) = self.error_return {
+                    // SAFETY: an integer result is a full `u64` word, as `closure_entry` writes it.
+                    unsafe { result.cast::<u64>().write(word) };
+                }
                 unsafe { self.deliver_thrown(&env, error, args) };
             }
             Err(CallbackError::Infrastructure(e)) => {
