@@ -35,9 +35,11 @@ import {
 import {
     getClassStructClass,
     getClassType,
+    getExactWrapperClass,
     getInterfaceMixin,
     getTypeClassHandle,
     isCallScopedWrapper,
+    isDerivedType,
     markDerivedClass,
     registerClassType,
     type VfuncDescriptor,
@@ -69,11 +71,13 @@ import {
     TYPE_NONE,
     type TypedClass,
     type TypedEnum,
+    typeFromName,
     typeFundamental,
     typeInterfacePrerequisites,
     typeInterfaces,
     typeIsA,
     typeName,
+    typeParent,
 } from "./type.js";
 import { findClassVfuncDescriptor, findInterfaceVfuncDescriptor } from "./vfunc.js";
 import { callParent } from "./vfunc-call.js";
@@ -505,8 +509,10 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * @param klass The wrapper subclass to register.
  * @param options Additional GType configuration.
  * @returns The registered class with declared properties and signals in its type.
- * @throws For invalid parents, names, interfaces, vfuncs, properties, signals, or widget options.
- * A `classInit` exception propagates after the static type has been registered and cannot be undone.
+ * @throws For invalid parents, names, interfaces, vfuncs, properties, signals, or widget options, and with a
+ * `TypeError` naming the class that took it first when the GType name is already registered, as when two installed
+ * versions of one package both register it. A `classInit` exception propagates after the static type has been
+ * registered and cannot be undone.
  */
 function registerClass<
     T extends AnyClass,
@@ -526,6 +532,7 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     }
 
     const name = resolveTypeName(klass, options);
+    assertTypeNameAvailable(klass, name, parentType);
     const declaredTypes = resolveInterfaceTypes(klass, options.implements ?? []);
     assertInterfacePrerequisites(klass, parentType, declaredTypes);
     sortInterfaceTypes(parentType, declaredTypes);
@@ -597,6 +604,27 @@ function resolveTypeName(klass: AnyClass, options: AnyRegisterClassOptions): str
     }
 
     return name;
+}
+
+const describeClass = (klass: AnyClass, parentType: bigint): string =>
+    `${klass.name === "" ? "an anonymous class" : `class ${klass.name}`} extending ${typeName(parentType)}`;
+
+function assertTypeNameAvailable(klass: AnyClass, name: string, parentType: bigint): void {
+    const registered = typeFromName(name);
+
+    if (registered === TYPE_INVALID) {
+        return;
+    }
+
+    const owner = isDerivedType(registered)
+        ? describeClass(getExactWrapperClass(registered), typeParent(registered))
+        : "a native library";
+
+    throw new TypeError(
+        `registerClass: the GType name '${name}' is already registered by ${owner}, so ` +
+            `${describeClass(klass, parentType)} cannot use it. When two installed versions of one package both ` +
+            "register the name, install a single version of that package; otherwise choose another typeName.",
+    );
 }
 
 function resolveInterfaceType(klass: AnyClass, entry: AnyClass): bigint {
