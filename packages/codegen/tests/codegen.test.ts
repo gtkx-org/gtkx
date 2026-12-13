@@ -296,6 +296,18 @@ const compileTypelib = (gir: string, directory: string, sharedLibrary?: string):
     return typelib;
 };
 
+const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
+
+const installedLibrary = (soname: string): string => {
+    const path = LIBRARY_DIRECTORIES.map((directory) => join(directory, soname)).find(existsSync);
+
+    if (path === undefined) {
+        throw new Error(`${soname} is not installed in a system library directory`);
+    }
+
+    return realpathSync(path);
+};
+
 const runUnbound = (cwd: string): unknown =>
     JSON.parse(
         execFileSync(
@@ -5622,6 +5634,22 @@ describe("generated bindings", () => {
         expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
             "Unbound-1.0": ["libgio-2.0.so.0"],
         });
+    });
+
+    it("binds a library its typelib names by a path in a system library directory through its soname", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        const installed = installedLibrary("libgio-2.0.so.0");
+        const local = join(directory.path, "libgtkx-local.so.1");
+        const absent = join(dirname(installed), "libgtkx-absent.so.0");
+        cpSync(installed, local);
+        compileTypelib(gir, join(directory.path, "lib/girepository-1.0"), [installed, local, absent].join(","));
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi });
+        expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
+            "Unbound-1.0": ["libgio-2.0.so.0", local, absent],
+        });
+        expect(runUnbound(directory.path)).toEqual([0, true]);
     });
 
     it("regenerates bindings when the typelib that names their shared library changes", async () => {
