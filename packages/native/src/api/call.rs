@@ -376,6 +376,20 @@ fn keep_received_alive(
     Ok(())
 }
 
+/// Hands the release of a struct the callee filled in storage the caller allocated to the struct's
+/// free function, which also frees what the callee stored in it, as `gst_rtsp_transport_parse`
+/// stores copies of strings.
+fn release_filled_storage(codec: &Codec, value: Unknown<'_>) -> anyhow::Result<()> {
+    if let Codec::Struct(codec) = codec
+        && let Some(free_fn) = codec.free_fn()?
+        && value.get_type()? == ValueType::External
+    {
+        crate::value::read_handle(value)?.release_struct_with(free_fn);
+    }
+
+    Ok(())
+}
+
 /// Stores the value each non-null reference cell received in `outputs`, and returns the instances
 /// the call received once every record it filled or wrote out keeps them alive.
 fn decode_outputs<'env>(
@@ -407,7 +421,8 @@ fn decode_outputs<'env>(
                         None => Ok(()),
                     })
             }
-            _ if codec.is_caller_allocated() => keep_received_alive(codec, value, &received),
+            _ if codec.is_caller_allocated() => release_filled_storage(codec, value)
+                .and_then(|()| keep_received_alive(codec, value, &received)),
             _ => Ok(()),
         };
         if let Err(error) = decoded

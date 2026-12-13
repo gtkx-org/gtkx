@@ -2397,6 +2397,45 @@ describe("generated bindings", () => {
         });
     });
 
+    it("releases an SDP media a call fills, also once a message has taken its contents", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GstSdp from "@gtkx/gi/gstsdp";
+            const collectGarbage = (globalThis as { gc?: () => void }).gc;
+            const fill = () => {
+                const [, media] = GstSdp.SDPMedia.init();
+                media.setMedia("audio");
+                media.setProto("RTP/AVP");
+                media.addFormat("96");
+                media.addAttribute("rtpmap", "96 opus/48000/2");
+                return media;
+            };
+            const kept = fill();
+            const [, message] = GstSdp.SDPMessage.new();
+            message.addMedia(fill());
+            const result = {
+                kept: [kept.getFormat(0), kept.getAttributeVal("rtpmap")],
+                added: message.asText().includes("m=audio 0 RTP/AVP 96"),
+            };
+            let rounds = 0;
+            const collect = setInterval(() => {
+                collectGarbage?.();
+                rounds += 1;
+                if (rounds < 10) return;
+                clearInterval(collect);
+                console.log(JSON.stringify(result));
+            }, 10);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["--expose-gc", "consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ kept: ["96", "96 opus/48000/2"], added: true });
+    });
+
     it("takes the capacity of a caller-allocated array whose in-out count GIR declares as an output", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

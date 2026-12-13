@@ -167,6 +167,15 @@ GtkxBorrowHolder *gtkx_borrow_holder_new(const gchar *name, gint value)
     return holder;
 }
 
+/* Fills `holder`, which the caller allocates, with a new entry it owns, as a parser fills the record
+ * it is given. */
+void gtkx_borrow_holder_fill(const gchar *name, gint value, GtkxBorrowHolder *holder)
+{
+    holder->entry = g_new(GtkxBorrowEntry, 1);
+    holder->entry->name = g_strdup(name);
+    holder->entry->value = value;
+}
+
 void gtkx_borrow_holder_free(GtkxBorrowHolder *holder)
 {
     g_free(holder->entry->name);

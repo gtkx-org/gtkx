@@ -81,7 +81,7 @@ impl StructCodec {
         }))
     }
 
-    fn free_fn(&self) -> anyhow::Result<Option<BoxedFreeFn>> {
+    pub(crate) fn free_fn(&self) -> anyhow::Result<Option<BoxedFreeFn>> {
         self.free_resolver
             .as_ref()
             .map(|resolver| unsafe { resolver.get::<BoxedFreeFn>() })

@@ -112,6 +112,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "glibtop_get_proclist",
     "glibtop_get_proclist_l",
     "glibtop_get_proclist_s",
+    "gst_audio_resampler_new",
     "gst_bit_reader_init",
     "gst_byte_reader_init",
     "gst_byte_writer_init_with_data",
