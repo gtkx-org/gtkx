@@ -11,7 +11,9 @@ description: "Use GTKX's OpenGL bindings inside a GtkGLArea."
 npm install @gtkx/gl
 ```
 
-<span id="use-the-bindings"></span>Use the [Khronos OpenGL reference](https://registry.khronos.org/OpenGL-Refpages/gl4/) for the rendering API and the [GTKX GL reference](/reference/@gtkx/gl/) for how its names and types map to the bindings, as in `gl.compileShader` and `gl.TRIANGLES`.
+<span id="use-the-bindings"></span>Use the Khronos [OpenGL ES](https://registry.khronos.org/OpenGL-Refpages/es3/) and [OpenGL](https://registry.khronos.org/OpenGL-Refpages/gl4/) references for the rendering API and the [GTKX GL reference](/reference/@gtkx/gl/) for how its names and types map to the bindings, as in `gl.compileShader` and `gl.TRIANGLES`.
+
+GTK gives a `GtkGLArea` an OpenGL ES context when the driver supports one, unless its `allowedApis` asks for desktop OpenGL. In that context a `#version 330 core` shader does not compile, and commands that only desktop OpenGL has, such as `polygonMode`, only record `INVALID_OPERATION`. Write shaders in GLSL ES, as in `#version 300 es`, or pass `allowedApis={Gdk.GLAPI.GL}` for desktop OpenGL.
 
 ## Draw in a widget
 
@@ -67,6 +69,8 @@ export const BufferArea = () => {
 `onRender` and `onResize` already run with the context current. Call `makeCurrent()` before issuing GL commands from other handlers. GTK sets the viewport when the area resizes; use `onResize` for other size-dependent state, such as a camera's aspect ratio. GTK calls `onRender` right after `onResize`, before React commits, so keep that state in a ref or set it inside [`flushSync`](/reference/@gtkx/react/index/functions/flushSync).
 
 Configure the context through JSX before realization. Use `area.getApi()` to choose rendering code compatible with the context that was created. A realized area keeps its context: GTK rejects a later `allowedApis` change with a critical, including one made by editing the prop while `gtkx dev` runs. To switch APIs, give the area a React `key` that changes with `allowedApis`, so React replaces it with a new area. See [GTK's GLArea documentation](https://docs.gtk.org/gtk4/class.GLArea.html) for the native lifecycle and context options.
+
+Fast Refresh keeps a realized area, so after you edit the code that `onRealize` runs, or a shader source it compiles, the area keeps drawing with the objects it built before. Add a `// @refresh reset` comment to the module that renders the area. Each edit to that module, or to a module it imports, then replaces the area, which runs `onUnrealize` and `onRealize` again and resets the state of the module's components.
 
 ## Request another frame
 

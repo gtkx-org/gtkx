@@ -105,7 +105,7 @@ Apps created with `create-gtkx` already depend on the packages they need to run 
 | [`@gtkx/animated`](packages/animated)     | React Spring animations for GTK widgets in GTKX.                         |
 | [`@gtkx/i18n`](packages/i18n)             | Gettext localization for GTK apps through react-i18next.                 |
 | [`@gtkx/cairo`](packages/cairo)           | Cairo drawing for GTK apps built with GTKX.                              |
-| [`@gtkx/gl`](packages/gl)                 | OpenGL 4.6 core bindings for GTK GL areas in GTKX.                       |
+| [`@gtkx/gl`](packages/gl)                 | OpenGL and OpenGL ES bindings for GTK GL areas in GTKX.                  |
 | **Testing and tools**                     |                                                                          |
 | [`@gtkx/testing`](packages/testing)       | Test GTKX apps against real GTK widgets.                                 |
 | [`@gtkx/vitest`](packages/vitest)         | Vitest plugin that runs GTK tests in isolated headless displays.         |

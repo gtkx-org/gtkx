@@ -145,6 +145,7 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 - Editing a module that exports only components refreshes it in place.
 - Editing any other module, such as a custom hook or shared styles, refreshes the component modules that import it, directly or through other modules.
 - A component whose hook calls change remounts, which resets its state and the state of the components inside it.
+- A widget keeps what its `onRealize` handler built, such as a GL area's shaders and buffers; [Manage context resources](/guide/opengl#manage-context-resources) shows how to rebuild them on each edit.
 - Editing an imported stylesheet replaces its rules. Editing a module's `injectGlobal` rules adds the edited rules, while the earlier ones stay until the app restarts.
 
 These changes restart the app and reset its state. The terminal usually names the cause first, such as `Module imports changed: <path>`.
