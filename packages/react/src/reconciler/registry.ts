@@ -43,12 +43,13 @@ type DetachInfo = {
 type ProjectElementConfig = NonNullable<NonNullable<Config["elements"]>["config"]>[string];
 
 /**
- * Hooks that customize how elements of one GLib type are built, place their children and apply their props.
+ * Hooks that customize how elements of one GLib type are built, place their children, apply their props and act after
+ * a commit.
  *
  * @typeParam T The GObject class the hooks receive, such as `Gtk.Window`.
- * @typeParam P The element's props, such as `GtkWindowProps`. It types the props `create` and `update` receive, and
- * the prop names `update` returns and `constructOnly` lists. A prop that `P` does not declare still reads as
- * `unknown`.
+ * @typeParam P The element's props, such as `GtkWindowProps`. It types the props `create`, `update` and `committed`
+ * receive, and the prop names `update` returns and `constructOnly` lists. A prop that `P` does not declare still reads
+ * as `unknown`.
  */
 type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object = Props> = {
     /**
@@ -74,6 +75,14 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
      * A prop that no behavior consumes and that is not a property of the element throws.
      */
     update?: (object: T, prev: P & Props, next: P & Props) => Iterable<keyof P & string> | undefined;
+    /**
+     * Runs once per React commit for each element that the commit created or updated, or whose children it attached,
+     * detached or moved, and receives the element's current props. Every call comes after the commit has written the
+     * props and placed the children of all its elements, and before its layout effects run. A removed element gets no
+     * call. To apply the changes of many elements at once, as GES's `Timeline.commit` does, record what changed in
+     * `attach`, `detach` and `update`, and apply it in the first call that finds a change recorded.
+     */
+    committed?: (object: T, props: P & Props) => void;
     /**
      * Props the behavior can only apply while the element is being built, because the library exposes no
      * counterpart to whatever applied them. Changing one after it has been applied throws instead of

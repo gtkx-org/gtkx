@@ -9,6 +9,7 @@ import {
     discardAccessible,
     placeDependingProps,
     propChangeError,
+    queueCommittedHooks,
     unsupportedPropError,
     writeNamedChild,
 } from "./apply-props.js";
@@ -898,6 +899,8 @@ const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, befo
         placeNew(parent, entry, entries, index);
     }
 
+    queueCommittedHooks(parent, typeInfoFor(parent.typeName));
+
     if (process.env.NODE_ENV !== "production" && !isUncommitted(parent)) {
         pendingSlotChecks.add(parent);
     }
@@ -921,6 +924,7 @@ const unplaceChild = (parent: ElementNode, slot: string, node: PlaceableNode): v
 
     if (entry !== undefined) {
         detachEntry(parent, entry, index, () => entries, false);
+        queueCommittedHooks(parent, typeInfoFor(parent.typeName));
     }
 };
 

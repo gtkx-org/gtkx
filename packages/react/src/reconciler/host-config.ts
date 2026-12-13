@@ -16,6 +16,7 @@ import {
     commitElement,
     discardAccessible,
     flushAccessible,
+    flushCommittedHooks,
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
@@ -189,6 +190,7 @@ const hostConfig = {
 
             flushDefaultProps();
             flushControlledProps();
+            flushCommittedHooks();
             scheduleQueuedNotifies();
         });
     },

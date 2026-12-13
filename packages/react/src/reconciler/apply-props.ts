@@ -101,6 +101,7 @@ const changedControlled: Set<ElementNode> = new Set();
 const pendingOpenings: WeakMap<ElementNode, Opening> = new WeakMap();
 const waitingDefaults: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const placedPositions: Map<ElementNode, Set<string>> = new Map();
+const changedElements: Set<ElementNode> = new Set();
 
 const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
 const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
@@ -623,6 +624,28 @@ const runBehaviorUpdates = (target: SignalTarget, info: TypeInfo, prev: Props, n
     return consumed;
 };
 
+/**
+ * Queues `node`, which the commit changed, for {@link flushCommittedHooks} when a behavior of its type has `committed`.
+ */
+const queueCommittedHooks = (node: ElementNode, info: TypeInfo): void => {
+    if (info.hasCommittedHook && !isUncommitted(node)) {
+        changedElements.add(node);
+    }
+};
+
+const runCommittedHooks = (node: ElementNode): void => {
+    for (const behavior of typeInfoFor(node.typeName).behaviors) {
+        behavior.committed?.(node.object, node.props);
+    }
+};
+
+/** Runs the `committed` hooks of the elements the commit changed, once each, after the rest of the commit's work. */
+const flushCommittedHooks = (): void => {
+    drain(changedElements, (node) => {
+        runCommitWork(node, runCommittedHooks);
+    });
+};
+
 const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange, consumed: Set<string>): void => {
     eachChangedName(change.prev, change.next, (name) => {
         if (
@@ -728,6 +751,7 @@ const discardAccessible = (node: ElementNode): void => {
     dependentValuesBefore.delete(node);
     committedControlled.delete(node);
     changedControlled.delete(node);
+    changedElements.delete(node);
 };
 
 const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
@@ -854,6 +878,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     }
 
     markAccessible(node, prev);
+    queueCommittedHooks(node, info);
     node.props = next;
 
     if (process.env.NODE_ENV !== "production" && initialized === undefined) {
@@ -962,8 +987,9 @@ const restoreDependentProps = (node: ElementNode): void => {
 /**
  * Queues for the end of the commit the work for `node`, which React commits for the first time by inserting it or an
  * element above it: restoring every construct prop that construction or its children left at another value, writing
- * its `default*` props, settling its controlled props, applying its accessibility props and setting the text its text
- * children give. The property notifications held for it until then are delivered after the commit.
+ * its `default*` props, settling its controlled props, applying its accessibility props, setting the text its text
+ * children give and running the `committed` hooks of its behaviors. The property notifications held for it until then
+ * are delivered after the commit.
  */
 const commitElement = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
@@ -971,6 +997,7 @@ const commitElement = (node: ElementNode): void => {
     releaseNotifies(node);
     insertedElements.add(node);
     markAccessible(node, null);
+    queueCommittedHooks(node, info);
 
     if (node.content.length > 0) {
         markTextDirty(node);
@@ -1357,6 +1384,8 @@ export {
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
+    flushCommittedHooks,
+    queueCommittedHooks,
     hasControlledChanges,
     restoreControlledProps,
     placeDependingProps,

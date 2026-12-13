@@ -49,6 +49,7 @@ type TypeInfo = {
     isLazy: boolean;
     isAccessible: boolean;
     isRebuilt: boolean;
+    hasCommittedHook: boolean;
     constructOnly: Set<string>;
     construct: Set<string>;
     neverNull: Set<string>;
@@ -239,6 +240,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         isLazy: false,
         isAccessible: chain.includes(ACCESSIBLE_TYPE),
         isRebuilt: false,
+        hasCommittedHook: false,
         constructOnly: new Set(),
         construct: new Set(),
         neverNull: new Set(),
@@ -250,6 +252,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
 
     resolveBehaviorFlags(info);
     resolveCreateProps(info);
+    info.hasCommittedHook = info.behaviors.some((behavior) => behavior.committed !== undefined);
     info.isLazy = chain.some((ancestor) => ELEMENTS[ancestor]?.isLazy === true);
 
     for (const ancestor of chain.toReversed()) {

@@ -235,7 +235,7 @@ export default defineConfig({
 });
 ```
 
-Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class and the element's props as type arguments. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks.
+Wrap each behavior with `defineBehavior` from `@gtkx/react/config`, supplying its GI class and the element's props as type arguments. The [ElementBehavior reference](/reference/@gtkx/react/config/type-aliases/ElementBehavior) describes the hooks. Apply props in `update`; work that needs the whole commit in place, such as committing a GES timeline once its clips have moved, belongs in `committed`.
 
 To add a prop, declare it on the props interface of the namespace module that owns the type. This module adds `cursorName` to every widget:
 
