@@ -4528,8 +4528,11 @@ describe("generated bindings", () => {
             bin.getProperty("name", value);
             // @ts-expect-error Gst.Bin keeps the getProperty of GObject.Object
             export const proxy: ChildProxy = bin;
-            console.log(JSON.stringify([value.getString()]));`,
-            printed: ["outer"],
+            // @ts-expect-error the prototype of Gst.ChildProxy carries only its own methods
+            void ChildProxy.prototype.notify;
+            const size = ChildProxy.prototype.getProperty.call(bin, "inner::max-size-buffers");
+            console.log(JSON.stringify([value.getString(), size]));`,
+            printed: ["outer", 200],
         },
         {
             mode: "to the interface under future.v3InterfaceMethodPrecedence",
@@ -4547,7 +4550,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath, gi, future: { v3InterfaceMethodPrecedence } });
         const consumer = `import { typeFromName, Value } from "@gtkx/gi/gobject";
-            import { Bin, type ChildProxy, ElementFactory, init } from "@gtkx/gi/gst";
+            import { Bin, ChildProxy, ElementFactory, init } from "@gtkx/gi/gst";
             init();
             const bin = new Bin({ name: "outer" });
             const queue = ElementFactory.make("queue", "inner");

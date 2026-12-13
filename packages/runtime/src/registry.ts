@@ -13,7 +13,7 @@ import { markAsUncloneable } from "node:worker_threads";
 import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
 import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
-import { copyLayerMembers, createMixinLayer, installMixins, type Mixin, type MixinReceiver } from "./mixin.js";
+import { copyLayerMembers, createMixinLayer, createMixinMembers, type Mixin } from "./mixin.js";
 import {
     TYPE_INVALID,
     TYPE_OBJECT,
@@ -144,7 +144,7 @@ const classRegistry: Map<bigint, AnyClass> = new Map();
 const walkedClasses: Map<bigint, AnyClass | null> = new Map();
 const classStructRegistry: Map<bigint, AnyClass> = new Map();
 const composedClassStructRegistry: Map<bigint, AnyClass> = new Map();
-const interfaceMixinRegistry: Map<bigint, Mixin> = new Map();
+const interfaceMemberRegistry: Map<bigint, object> = new Map();
 const composedClassRegistry: Map<bigint, AnyClass> = new Map();
 const handleMap: WeakMap<object, ExternalObject<Handle>> = new WeakMap();
 const boundWrappers: WeakMap<ExternalObject<Handle>, WeakRef<object>> = new WeakMap();
@@ -406,9 +406,34 @@ function resolveWrapperType(instance: object): bigint {
     return walkClassChain(cls, resolveAncestorType) ?? TYPE_INVALID;
 }
 
+function defineInterfaceMethods(cls: AnyClass, type: bigint, members: object): void {
+    for (const key of Reflect.ownKeys(members)) {
+        const method: unknown = Object.getOwnPropertyDescriptor(members, key)?.value;
+
+        if (key === "constructor" || typeof method !== "function") {
+            continue;
+        }
+
+        const guarded = function (this: unknown, ...args: unknown[]): unknown {
+            if (!valueIsA(this, type)) {
+                throw new TypeError(
+                    `${cls.name}.prototype.${String(key)} was called on an object that does not implement ${cls.name}`,
+                );
+            }
+
+            return Reflect.apply(method, this, args);
+        };
+
+        Object.defineProperty(cls.prototype, key, { value: guarded, writable: true, configurable: true });
+    }
+}
+
 /**
- * Registers a GInterface, associating its GType with a mixin used to compose the
- * interface onto wrapper classes and, when introspection describes its vtable, that layout.
+ * Registers a GInterface: creates its members once from `mixin`, for the classes that adopt the
+ * interface to share, and defines each of its methods on `cls.prototype`, so
+ * `Interface.prototype.method.call(instance, …)` reaches the interface's method on any instance that
+ * implements it, even one whose class has a method of the same name. Such a call throws a `TypeError`
+ * on an object that does not implement the interface.
  * @param cls Class carrying the interface's GType tag.
  * @param type GType of the interface.
  * @param mixin Mixin that applies the interface to a wrapper class.
@@ -427,7 +452,9 @@ function registerInterface(cls: AnyClass, type: bigint, mixin: Mixin, layout?: I
     }
 
     setClassType(cls, type);
-    interfaceMixinRegistry.set(type, mixin);
+    const members = createMixinMembers(mixin);
+    interfaceMemberRegistry.set(type, members);
+    defineInterfaceMethods(cls, type, members);
 
     if (layout) {
         interfaceLayoutRegistry.set(type, layout);
@@ -435,7 +462,7 @@ function registerInterface(cls: AnyClass, type: bigint, mixin: Mixin, layout?: I
 }
 
 /**
- * Copies registered interface mixins onto a wrapper class, in the supplied order.
+ * Copies the members of registered interfaces onto a wrapper class, in the supplied order.
  * Interfaces must already be registered through `registerInterface`; generated code declares
  * them before their implementing classes.
  *
@@ -444,17 +471,17 @@ function registerInterface(cls: AnyClass, type: bigint, mixin: Mixin, layout?: I
  * @throws If an entry is not a registered interface.
  */
 function installInterfaces(cls: AnyClass, interfaces: AnyClass[], inheritedOverrides: string[] = []): void {
-    const mixins = interfaces.map((iface) => {
-        const mixin = getInterfaceMixin(getClassType(iface));
+    const overrides = new Set(inheritedOverrides);
 
-        if (mixin === undefined) {
+    for (const iface of interfaces) {
+        const members = interfaceMembersFor(getClassType(iface));
+
+        if (members === undefined) {
             throw new Error(`installInterfaces: ${iface.name} is not a registered interface`);
         }
 
-        return mixin;
-    });
-
-    installMixins(cls, mixins, inheritedOverrides);
+        copyLayerMembers(cls, members, overrides);
+    }
 }
 
 /**
@@ -617,8 +644,8 @@ function walkWrapperClass(type: bigint): AnyClass | null {
     return null;
 }
 
-function getInterfaceMixin(type: bigint): Mixin | undefined {
-    return interfaceMixinRegistry.get(type);
+function interfaceMembersFor(type: bigint): object | undefined {
+    return interfaceMemberRegistry.get(type);
 }
 
 function applyInterfaceMixin(cls: AnyClass, type: bigint, baseType: bigint, applied: Set<bigint>): AnyClass {
@@ -626,15 +653,15 @@ function applyInterfaceMixin(cls: AnyClass, type: bigint, baseType: bigint, appl
         return cls;
     }
 
-    const mixin = getInterfaceMixin(type);
+    const members = interfaceMembersFor(type);
 
-    if (mixin === undefined) {
+    if (members === undefined) {
         return cls;
     }
 
     applied.add(type);
 
-    return createMixinLayer(cls as AnyClass<MixinReceiver>, mixin, new Set());
+    return createMixinLayer(cls, members, new Set());
 }
 
 function createComposedClass(base: AnyClass, runtimeType: bigint): AnyClass {
@@ -930,7 +957,7 @@ export {
     getHandle,
     setHandle,
     getVfuncRegistry,
-    getInterfaceMixin,
+    interfaceMembersFor,
     getInterfaceProperties,
     getOrCreateWrapper,
     getInterfaceVfuncRegistry,

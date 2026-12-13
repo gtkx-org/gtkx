@@ -13,8 +13,9 @@ type MixinReceiver = {
 };
 
 /**
- * A factory that, given a base class, returns a subclass adding extra members to
- * be merged onto a target prototype.
+ * A factory that, given a base class, returns a subclass whose own prototype members are copied onto
+ * target prototypes. Only those members are copied: `super` in them refers to the base the factory was
+ * given, and fields, private members and static members do not reach the target.
  */
 type Mixin = (base: AnyClass<MixinReceiver>) => AnyClass;
 
@@ -85,6 +86,20 @@ function copyLayerMembers(
     }
 }
 
+const emptyReceiver: AnyClass<MixinReceiver> = class {
+    connect(): SignalHandlerId {
+        return 0n;
+    }
+
+    emit(): unknown {
+        return undefined;
+    }
+};
+
+function createMixinMembers(mixin: Mixin): object {
+    return mixin(emptyReceiver).prototype;
+}
+
 /**
  * Copies each mixin's prototype members onto the target class prototype, skipping
  * any member already defined anywhere in the target's class chain.
@@ -94,45 +109,35 @@ function copyLayerMembers(
  */
 function installMixins(target: AnyClass, mixins: Mixin[], inheritedOverrideNames: Iterable<string> = []): void {
     const inheritedOverrides = new Set(inheritedOverrideNames);
-    const empty: AnyClass<MixinReceiver> = class {
-        connect(): SignalHandlerId {
-            return 0n;
-        }
-
-        emit(): unknown {
-            return undefined;
-        }
-    };
 
     for (const mixin of mixins) {
-        copyLayerMembers(target, mixin(empty).prototype, inheritedOverrides);
+        copyLayerMembers(target, createMixinMembers(mixin), inheritedOverrides);
     }
 }
 
-function dropLayerMembers(layer: AnyClass, names: Set<string>): void {
-    for (const name of names) {
-        Reflect.deleteProperty(layer.prototype, name);
-    }
+function isProtectedLayerMember(parent: AnyClass, key: string | symbol, inheritedNames: ReadonlySet<string>): boolean {
+    return (
+        typeof key === "string" &&
+        (key === "constructor" || inheritedNames.has(key) || isNaturalInClassChain(parent.prototype, key))
+    );
 }
 
-function createMixinLayer(parent: AnyClass<MixinReceiver>, mixin: Mixin, inheritedNames: Set<string>): AnyClass {
-    const layer = mixin(parent);
-    const protectedNames = new Set(inheritedNames);
+function createMixinLayer(parent: AnyClass, members: object, inheritedNames: ReadonlySet<string>): AnyClass {
+    const layer: AnyClass = class extends parent {};
 
-    for (const key of Object.getOwnPropertyNames(layer.prototype)) {
-        if (key !== "constructor" && isNaturalInClassChain(parent.prototype, key)) {
-            protectedNames.add(key);
+    for (const key of Reflect.ownKeys(members)) {
+        const descriptor = Object.getOwnPropertyDescriptor(members, key);
+
+        if (descriptor !== undefined && !isProtectedLayerMember(parent, key, inheritedNames)) {
+            Object.defineProperty(layer.prototype, key, descriptor);
         }
     }
-
-    dropLayerMembers(layer, protectedNames);
 
     return layer;
 }
 
-function insertMixinLayer(target: AnyClass, mixin: Mixin, inheritedNames: Set<string>): void {
-    const parent = getParentClass(target) as AnyClass<MixinReceiver>;
-    const layer = createMixinLayer(parent, mixin, inheritedNames);
+function insertMixinLayer(target: AnyClass, members: object, inheritedNames: ReadonlySet<string>): void {
+    const layer = createMixinLayer(getParentClass(target) as AnyClass, members, inheritedNames);
     Object.setPrototypeOf(target.prototype, layer.prototype);
     Object.setPrototypeOf(target, layer);
 }
@@ -140,9 +145,9 @@ function insertMixinLayer(target: AnyClass, mixin: Mixin, inheritedNames: Set<st
 export {
     copyLayerMembers,
     createMixinLayer,
+    createMixinMembers,
     insertMixinLayer,
     installMixins,
     markSyntheticSignalMembers,
-    type MixinReceiver,
     type Mixin,
 };

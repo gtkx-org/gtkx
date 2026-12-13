@@ -36,8 +36,8 @@ import {
     getClassStructClass,
     getClassType,
     getExactWrapperClass,
-    getInterfaceMixin,
     getTypeClassHandle,
+    interfaceMembersFor,
     isCallScopedWrapper,
     isDerivedType,
     markDerivedClass,
@@ -658,10 +658,10 @@ function checkAsyncInitable(klass: AnyClass, adoptedTypes: bigint[], methods: Me
 
 function applyInterfaceMixins(klass: AnyClass, adoptedTypes: bigint[], inheritedNames: Set<string>): void {
     for (const gtype of adoptedTypes) {
-        const mixin = getInterfaceMixin(gtype);
+        const members = interfaceMembersFor(gtype);
 
-        if (mixin !== undefined) {
-            insertMixinLayer(klass, mixin, inheritedNames);
+        if (members !== undefined) {
+            insertMixinLayer(klass, members, inheritedNames);
         }
     }
 }

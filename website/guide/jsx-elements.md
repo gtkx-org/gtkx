@@ -162,7 +162,7 @@ To switch pages from state instead, set `visibleChildName` to a page's `name`, a
 
 ## Member names
 
-Native methods keep their generated camelCase names, even when a name overlaps a GTKX signal or property helper. For example, `Gio.Socket.connect` connects the socket; use `GObject.signalConnect` to connect one of its signals. When a method has the same name as a property, read and write the property with `GObject.getProperty` and `GObject.setProperty` from `@gtkx/gi/gobject`.
+Native methods keep their generated camelCase names, even when a name overlaps a GTKX signal or property helper. For example, `Gio.Socket.connect` connects the socket; use `GObject.signalConnect` to connect one of its signals. When a method has the same name as a property, read and write the property with `GObject.getProperty` and `GObject.setProperty` from `@gtkx/gi/gobject`. When a class inherits a method with the same name as a method of an interface it implements, the inherited method keeps the name: call the interface's method through the interface's prototype, as in `Gio.ActionGroup.prototype.activateAction.call(applicationWindow, "save", null)`.
 
 ## Element reference
 

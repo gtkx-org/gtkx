@@ -469,8 +469,8 @@ type FutureOptions = {
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.
      *
-     * @defaultValue `false`: the inherited method keeps the name, so the interface's method cannot be called on such
-     * a class, as with `Gst.ChildProxy.getProperty` on a `Gst.Bin`
+     * @defaultValue `false`: the inherited method keeps the name, and the interface's method is called through the
+     * interface's prototype, as in `Gst.ChildProxy.prototype.getProperty.call(bin, "sink::sync")`
      */
     v3InterfaceMethodPrecedence?: boolean | undefined;
     /**
