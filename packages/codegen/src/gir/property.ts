@@ -1,7 +1,7 @@
 import type { GirFunction } from "./function.js";
 import type { ParseContext, TypeId } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
-import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
+import { NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { type ParameterTransfer, transferOwnership } from "./parameter.js";
 import { attr, isAttrTrue, type RawNode } from "./parse.js";
 import { typeRefFromNode } from "./type-ref.js";
@@ -38,7 +38,7 @@ const isSetterOverriddenNonNullable = (methods: GirFunction[], setterName: strin
     return (
         setter?.cIdentifier !== undefined &&
         value !== undefined &&
-        PARAMETER_NULLABILITY_OVERRIDES.get(`${setter.cIdentifier}:${value.name}`) === false
+        NULLABILITY_OVERRIDES.get(`${setter.cIdentifier}:${value.name}`) === false
     );
 };
 

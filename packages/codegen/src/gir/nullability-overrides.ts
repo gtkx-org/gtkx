@@ -2,7 +2,7 @@
  * Whether a parameter, keyed `<function>:<parameter>`, takes NULL, or a return value, keyed `<function>:return`, can be
  * NULL, in place of what its library's GIR records.
  */
-const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
+const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     /* TODO: Accept NULL, which removes the action widget, until GTK annotates this parameter as nullable.
      * Remove once every GTK release GTKX supports carries the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1085
@@ -165,4 +165,4 @@ const CONSTRUCT_NULLABILITY_OVERRIDES: ReadonlyMap<string, boolean> = new Map([
     ["Gtk.TextView:buffer", false],
 ]);
 
-export { CONSTRUCT_NULLABILITY_OVERRIDES, PARAMETER_NULLABILITY_OVERRIDES };
+export { CONSTRUCT_NULLABILITY_OVERRIDES, NULLABILITY_OVERRIDES };
