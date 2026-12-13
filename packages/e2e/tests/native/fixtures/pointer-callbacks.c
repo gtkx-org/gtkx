@@ -361,3 +361,67 @@ void gtkx_shared_box_list_clear(void)
         g_clear_pointer(&shared_box_list[index], gtkx_shared_box_unref);
     }
 }
+
+typedef struct {
+    gint value;
+    const gchar *label;
+} GtkxListMeta;
+
+typedef gboolean (*GtkxListMetaVisitor)(GtkxSharedBox *owner, GtkxListMeta **meta, guint index);
+
+static GtkxListMeta *meta_list[3];
+
+void gtkx_meta_list_fill(void)
+{
+    for (guint index = 0; index < G_N_ELEMENTS(meta_list); index++) {
+        meta_list[index] = g_new0(GtkxListMeta, 1);
+        meta_list[index]->value = (gint)index;
+        meta_list[index]->label = "meta";
+    }
+}
+
+gboolean gtkx_meta_list_visit(GtkxSharedBox *owner, GtkxListMetaVisitor visit)
+{
+    for (guint index = 0; index < G_N_ELEMENTS(meta_list); index++) {
+        GtkxListMeta *meta = meta_list[index];
+        gboolean more;
+
+        if (meta == NULL) {
+            continue;
+        }
+
+        more = visit(owner, &meta, index);
+        if (meta == NULL) {
+            if (owner->ref_count != 1) {
+                return FALSE;
+            }
+            g_clear_pointer(&meta_list[index], g_free);
+        }
+        if (!more) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+GtkxListMeta *gtkx_meta_list_get(guint index)
+{
+    return meta_list[index];
+}
+
+gint gtkx_meta_value(GtkxListMeta *meta)
+{
+    return meta->value;
+}
+
+gint gtkx_meta_list_value(guint index)
+{
+    return meta_list[index] == NULL ? -1 : meta_list[index]->value;
+}
+
+void gtkx_meta_list_clear(void)
+{
+    for (guint index = 0; index < G_N_ELEMENTS(meta_list); index++) {
+        g_clear_pointer(&meta_list[index], g_free);
+    }
+}

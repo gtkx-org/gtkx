@@ -29,6 +29,10 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
      */
     ["gst_mini_object_take:newdata", "full"],
     ["gst_rtcp_buffer_new_take_data:data", "full"],
+    /* gst_buffer_foreach_meta lends the callback each meta its buffer keeps, and frees the one the callback clears
+     * itself, but its metadata hands the meta over.
+     */
+    ["GstBufferForeachMetaFunc:meta", "none"],
     /* Unregistering frees the registration handle, but its metadata only lends it.
      */
     ["polkit_agent_listener_unregister:registration_handle", "full"],

@@ -130,7 +130,9 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
     shell.interfaces = getChildren(namespaceNode, "interface").map((iface) => classFromNode(iface, true, context));
     shell.records = collectRecords(namespaceNode, context);
     shell.enums = collectEnums(namespaceNode);
-    shell.callbacks = getChildren(namespaceNode, "callback").map((callback) => callbackFromNode(callback, context));
+    shell.callbacks = getChildren(namespaceNode, "callback").map((callback) =>
+        callbackFromNode(callback, context, attr(callback, "c:type")),
+    );
     shell.functions = getChildren(namespaceNode, "function").map((fn) => functionFromNode(fn, context));
 
     shell.constants = getChildren(namespaceNode, "constant")

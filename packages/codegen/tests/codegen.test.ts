@@ -4402,6 +4402,144 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ finalizedWhileKept: 0, finalized: 4 });
     });
 
+    it("lends Buffer.foreachMeta each meta its buffer keeps, and refuses another meta in its place", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            Gst.init([]);
+            const reference = Gst.Caps.fromString("timestamp/x-example");
+            if (reference === null) throw new Error("caps did not parse");
+            const api = Gst.referenceTimestampMetaApiGetType();
+            const tagged = (): Gst.Buffer => {
+                const buffer = Gst.Buffer.newWrapped([0]);
+                buffer.addReferenceTimestampMeta(reference, Gst.SECOND, 0n);
+                buffer.addReferenceTimestampMeta(reference, 2n * Gst.SECOND, 0n);
+                return buffer;
+            };
+            const read = (use: () => unknown): unknown => {
+                try {
+                    return use();
+                } catch {
+                    return "threw";
+                }
+            };
+            const buffer = tagged();
+            const walk = (): unknown[] => {
+                const metas: unknown[] = [];
+                buffer.foreachMeta((_buffer, meta) => {
+                    metas.push(meta ? [Number(meta.getSeqnum()), meta.info?.api === api] : null);
+                    return [true, meta ?? null];
+                });
+                return metas;
+            };
+            const walked = walk();
+            let kept: Gst.Meta | null = null;
+            buffer.foreachMeta((_buffer, meta) => {
+                kept = meta ?? null;
+                return [false, meta ?? null];
+            });
+            const other = tagged().getMeta(api);
+            console.log(
+                JSON.stringify({
+                    walked,
+                    keptRead: read(() => kept?.getSeqnum()),
+                    otherWriteBack: read(() => buffer.foreachMeta(() => [true, other])),
+                    keptWriteBack: read(() => buffer.foreachMeta(() => [true, kept])),
+                    walkedAgain: walk(),
+                }),
+            );`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            walked: [
+                [0, true],
+                [1, true],
+            ],
+            keptRead: "threw",
+            otherWriteBack: "threw",
+            keptWriteBack: "threw",
+            walkedAgain: [
+                [0, true],
+                [1, true],
+            ],
+        });
+    });
+
+    it("lets a Buffer.foreachMeta callback remove metas, borrowing the buffer it walks until it returns", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            Gst.init([]);
+            const reference = Gst.Caps.fromString("timestamp/x-example");
+            if (reference === null) throw new Error("caps did not parse");
+            const api = Gst.referenceTimestampMetaApiGetType();
+            const tagged = (): Gst.Buffer => {
+                const buffer = Gst.Buffer.newWrapped([0]);
+                buffer.addReferenceTimestampMeta(reference, Gst.SECOND, 0n);
+                buffer.addReferenceTimestampMeta(reference, 2n * Gst.SECOND, 0n);
+                return buffer;
+            };
+            const emptied = tagged();
+            const refcounts: number[] = [];
+            const emptiedResult = emptied.foreachMeta((walked) => {
+                refcounts.push(walked.miniObject.refcount);
+                return [true, null];
+            });
+            const trimmed = tagged();
+            let visited = 0;
+            trimmed.foreachMeta((_buffer, meta) => [true, visited++ === 0 ? null : (meta ?? null)]);
+            const caller = tagged();
+            let kept: Gst.Buffer | null = null;
+            caller.foreachMeta((walked, meta) => {
+                kept = walked;
+                return [false, meta ?? null];
+            });
+            const read = (use: () => unknown): unknown => {
+                try {
+                    return use();
+                } catch {
+                    return "threw";
+                }
+            };
+            console.log(
+                JSON.stringify({
+                    refcounts,
+                    emptiedResult,
+                    emptiedMetas: emptied.getNMeta(api),
+                    trimmedMetas: trimmed.getNMeta(api),
+                    trimmedTimestamp: String(trimmed.getReferenceTimestampMeta(reference)?.timestamp),
+                    keptRead: read(() => kept?.getSize()),
+                    callerSize: Number(caller.getSize()),
+                    callerMetas: caller.getNMeta(api),
+                }),
+            );`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            env: { ...process.env, G_DEBUG: "fatal-criticals" },
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            refcounts: [1, 1],
+            emptiedResult: true,
+            emptiedMetas: 0,
+            trimmedMetas: 1,
+            trimmedTimestamp: "2000000000",
+            keptRead: "threw",
+            callerSize: 1,
+            callerMetas: 2,
+        });
+    });
+
     it("builds GStreamer values through the GTypes and helpers of types without instances", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

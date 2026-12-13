@@ -1,5 +1,6 @@
 import { applyCallableOverrides, type GirFunction } from "./function.js";
 import type { ParseContext } from "./type-id.js";
+import { BORROWED_PARAMETERS } from "./borrowed-parameters.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import type { RawNode } from "./parse.js";
 
@@ -10,6 +11,10 @@ const callbackFromNode = (node: RawNode, context: ParseContext, owner?: string):
 
     if (owner !== undefined) {
         applyCallableOverrides(owner, callback, node, context);
+
+        for (const parameter of callback.parameters) {
+            parameter.isBorrowed = BORROWED_PARAMETERS.has(`${owner}:${parameter.name}`);
+        }
     }
 
     return callback;

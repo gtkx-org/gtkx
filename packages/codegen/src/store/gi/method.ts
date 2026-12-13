@@ -6,6 +6,7 @@ import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderBlock } from "../../writer/emit.js";
 import {
+    callbackBorrower,
     isConstRecordPosition,
     isEmptyWhenNull,
     isReadonlyArgument,
@@ -235,7 +236,7 @@ const parameterAnnotation = (
               })
             : renderReceivedTsType(context, parameter.type, {
                   isNullable,
-                  isReadonly: isReadonlyArgument(context, parameter, "callback"),
+                  isReadonly: isReadonlyArgument(context, parameter, callbackBorrower(parameter)),
               });
 
     return requiresClosureAnnotation(context, fn, parameter)
