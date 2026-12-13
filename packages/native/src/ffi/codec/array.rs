@@ -247,121 +247,104 @@ impl ArrayCodec {
         &self,
         old_extent: Option<usize>,
     ) -> anyhow::Result<impl FnOnce(*mut c_void) + '_> {
-        let release = self.container.release_kind();
-        let release = match (&*self.item_codec, release) {
+        let release = self.owned_release_plan()?;
+        anyhow::ensure!(
+            old_extent.is_some()
+                || release.elements.is_none()
+                || !matches!(
+                    self.container,
+                    ArrayContainerCodec::Sized(_) | ArrayContainerCodec::Fixed(_)
+                ),
+            "Replacing an owned sized-array field needs its original length"
+        );
+        Ok(move |ptr| self.release_owned(ptr, release, old_extent))
+    }
+
+    /// How to release an array this codec describes once its holder owns it: the container, and
+    /// each element too when the array owns its elements. It resolves the element type's release
+    /// on this thread, so that [`Self::release_owned`] can run on any thread.
+    pub(crate) fn owned_release_plan(&self) -> anyhow::Result<ArrayRelease> {
+        let container = match (&*self.item_codec, self.container.release_kind()) {
             (Codec::Bytes(item), ffi::ReleaseKind::GFree)
                 if item.ownership.is_full()
                     && matches!(self.container, ArrayContainerCodec::NullTerminated(_)) =>
             {
                 ffi::ReleaseKind::StrFreeV
             }
-            _ => release,
+            (_, release) => release,
         };
-        let list_elements = match &self.container {
-            ArrayContainerCodec::List(list) => {
-                self.item_codec.owned_release()?.map(|item| (list, item))
+        let separate = self.inline_element_size().is_none();
+        let walks_elements = match &self.container {
+            ArrayContainerCodec::List(_) => true,
+            ArrayContainerCodec::NullTerminated(_) => {
+                separate && self.item_codec.is_handle_backed()
             }
-            _ => None,
+            ArrayContainerCodec::Sized(_) | ArrayContainerCodec::Fixed(_) => separate,
+            ArrayContainerCodec::PtrArray(_) | ArrayContainerCodec::GArray(_) => {
+                separate && self.element_ownership == ElementOwnership::Separate
+            }
+            ArrayContainerCodec::Input(_)
+            | ArrayContainerCodec::Cursor(_)
+            | ArrayContainerCodec::ByteArray(_) => false,
         };
-
-        let terminated_elements =
-            if matches!(self.container, ArrayContainerCodec::NullTerminated(_))
-                && self.inline_element_size().is_none()
-                && self.item_codec.is_handle_backed()
-            {
+        Ok(ArrayRelease {
+            container,
+            elements: if walks_elements {
                 self.item_codec.owned_release()?
             } else {
                 None
-            };
-
-        let contiguous_elements = if self.inline_element_size().is_none()
-            && matches!(
-                self.container,
-                ArrayContainerCodec::Sized(_) | ArrayContainerCodec::Fixed(_)
-            ) {
-            self.item_codec
-                .owned_release()?
-                .map(|item| {
-                    old_extent.map(|length| (length, item)).ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "Replacing an owned sized-array field needs its original length"
-                        )
-                    })
-                })
-                .transpose()?
-        } else {
-            None
-        };
-
-        let separate_elements = if self.element_ownership == ElementOwnership::Separate
-            && self.inline_element_size().is_none()
-            && matches!(
-                self.container,
-                ArrayContainerCodec::PtrArray(_) | ArrayContainerCodec::GArray(_)
-            ) {
-            self.item_codec.owned_release()?
-        } else {
-            None
-        };
-
-        Ok(move |ptr| {
-            self.release_container_value(
-                ptr,
-                release,
-                contiguous_elements,
-                terminated_elements,
-                list_elements,
-                separate_elements,
-            );
+            },
         })
     }
 
-    fn release_container_value(
+    /// Releases `ptr`, an array this codec describes that its holder owns, as `release` says.
+    /// `extent` is its element count, which a length-bounded array that owns its elements needs.
+    pub(crate) fn release_owned(
         &self,
         ptr: *mut c_void,
-        release: ffi::ReleaseKind,
-        contiguous_elements: Option<(usize, ffi::ReleaseKind)>,
-        terminated_elements: Option<ffi::ReleaseKind>,
-        list_elements: Option<(&list::ListArrayCodec, ffi::ReleaseKind)>,
-        separate_elements: Option<ffi::ReleaseKind>,
+        release: ArrayRelease,
+        extent: Option<usize>,
     ) {
-        let container = ffi::PendingTransfer::new(ptr, release);
-        if let Some((length, item)) = contiguous_elements {
-            for index in 0..length {
-                let ptr = unsafe {
-                    ptr.cast::<u8>()
-                        .add(index * size_of::<*mut c_void>())
-                        .cast::<*mut c_void>()
-                        .read_unaligned()
-                };
-                drop(ffi::PendingTransfer::new(ptr, item));
-            }
-        }
-        if let Some(item) = terminated_elements {
-            for ptr in terminated_ptrs(ptr) {
-                drop(ffi::PendingTransfer::new(ptr, item));
-            }
-        }
-        if let Some((list, item)) = list_elements {
-            list.release_items(ptr, item);
-        }
-        if let Some(item) = separate_elements {
-            match &self.container {
-                ArrayContainerCodec::PtrArray(_) => {
-                    for ptr in ptr_array::GPtrArrayCodec::items(ptr) {
-                        drop(ffi::PendingTransfer::new(ptr, item));
-                    }
+        let container = ffi::PendingTransfer::new(ptr, release.container);
+        let Some(item) = release.elements else {
+            return;
+        };
+        let release_element = |element| drop(ffi::PendingTransfer::new(element, item));
+        match &self.container {
+            ArrayContainerCodec::Sized(_) | ArrayContainerCodec::Fixed(_) => {
+                if let Some(length) = extent {
+                    (0..length)
+                        // SAFETY: a length-bounded array of separately owned elements holds
+                        // `length` pointers, one per element.
+                        .map(|index| unsafe {
+                            ptr.cast::<*mut c_void>().add(index).read_unaligned()
+                        })
+                        .for_each(release_element);
                 }
-                ArrayContainerCodec::GArray(_) => {
-                    for ptr in garray::GArrayCodec::items(ptr) {
-                        drop(ffi::PendingTransfer::new(ptr, item));
-                    }
-                }
-                _ => {}
             }
+            ArrayContainerCodec::NullTerminated(_) => {
+                terminated_ptrs(ptr).for_each(release_element);
+            }
+            ArrayContainerCodec::List(list) => list.release_items(ptr, item),
+            ArrayContainerCodec::PtrArray(_) => {
+                ptr_array::GPtrArrayCodec::items(ptr).for_each(release_element);
+            }
+            ArrayContainerCodec::GArray(_) => {
+                garray::GArrayCodec::items(ptr).for_each(release_element);
+            }
+            ArrayContainerCodec::Input(_)
+            | ArrayContainerCodec::Cursor(_)
+            | ArrayContainerCodec::ByteArray(_) => {}
         }
         drop(container);
     }
+}
+
+/// What releasing an owned array frees, as [`ArrayCodec::owned_release_plan`] resolves it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ArrayRelease {
+    container: ffi::ReleaseKind,
+    elements: Option<ffi::ReleaseKind>,
 }
 
 pub(super) fn build_js_array<'e>(

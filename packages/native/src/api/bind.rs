@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -6,6 +7,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::api::descriptor::CompiledDescriptor;
+use crate::ffi::closure::HandedArg;
 use crate::ffi::codec::{
     ArrayCount, Codec, Encoder as _, StringLength, ViewAccess, validate_call_signature,
     validate_callback_signature,
@@ -46,6 +48,9 @@ pub struct FunctionPlan {
     pub(crate) callback_counts: Vec<ArrayCount>,
     /// The string arguments a call checks lengths against, with the arguments holding those lengths.
     pub(crate) string_lengths: Vec<(usize, StringLength)>,
+    /// The arguments whose values a callback's C caller hands over, which
+    /// [`FunctionSignature::ensure_callback`] resolves.
+    pub(crate) handed_args: OnceCell<Vec<HandedArg>>,
     call_error: Option<String>,
     callback_error: Option<String>,
 }
@@ -67,11 +72,14 @@ impl FunctionSignature {
         }
     }
 
+    /// Checks that the signature can be a callback's, and resolves what the C caller of such a
+    /// callback hands over with its arguments.
     pub(crate) fn ensure_callback(&self) -> Result<()> {
-        match &self.callback_error {
-            Some(error) => Err(Error::from_reason(error.clone())),
-            None => Ok(()),
+        if let Some(error) = &self.callback_error {
+            return Err(Error::from_reason(error.clone()));
         }
+        self.handed_args.get_or_init(|| HandedArg::resolve(self));
+        Ok(())
     }
 }
 
@@ -272,6 +280,7 @@ pub(crate) fn prepare(
         call_counts,
         callback_counts,
         string_lengths,
+        handed_args: OnceCell::new(),
         call_error,
         callback_error,
     })))
