@@ -1058,8 +1058,7 @@ describe("gtkx dev", () => {
         );
         const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { version: number };
         const session = startDevSession(project.root);
-        await expect.poll(() => existsSync(readyPath)).toBe(true);
-        expect(observation().version).toBe(1);
+        await expect.poll(() => observation().version).toBe(1);
         project.write("src/app.tsx", app(2));
         await expect.poll(() => observation().version).toBe(2);
         await session.stop();

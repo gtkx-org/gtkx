@@ -638,7 +638,7 @@ describe("gtkx dev sessions", () => {
             };`,
         );
         const session = startDevSession(project.root);
-        await expect.poll(() => existsSync(pidPath)).toBe(true);
+        await expect.poll(() => readFileSync(pidPath, "utf8")).not.toBe("");
         const initial = readFileSync(pidPath, "utf8");
         project.write("src/plot.ts", plot(2));
         await expect.poll(() => readFileSync(pidPath, "utf8")).not.toBe(initial);
