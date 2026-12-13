@@ -77,22 +77,7 @@ A link to another note, such as `[kickoff](<Meeting notes.md>)` in Website relau
 
 `npm run dev` applies each saved component to the open window with Fast Refresh: React state, such as the open note, and the widgets the edit didn't change stay as they were, and the refreshed components' effects run again. [The app restarts instead of refreshing](/guide/troubleshooting#the-app-restarts-instead-of-refreshing) lists the edits that restart the app.
 
-Open a note with a quote and a code block. If your folder has none, save this as `Meeting notes.md` in it:
-
-````md
-# Meeting notes
-
-Kickoff with design and docs, Tuesday 10:00.
-
-> Launch when the content is ready, not before.
-
-Preview the new site locally:
-
-```sh
-npm install
-npm run docs:dev
-```
-````
+Open Meeting notes, one of the [sample notes](/tutorial/the-notes-folder), which has a quote and a code block.
 
 The preview renders the quote as dimmed text and the code block as a plain monospace label. Change `CodeBlock` and `QuoteBlock` in `src/preview/markdown-preview.tsx`, saving after each:
 

@@ -76,16 +76,33 @@ The notes screen reads the notes with `useNotes`, so it renders only once the fo
 
 The app opens the notes folder and shows the screen, inside `FolderBoundary`, in place of the status page:
 
-<<< @/figures/tutorial/the-notes-folder/src/app.tsx{9-13,17-20,30-34} [src/app.tsx]
+<<< @/figures/tutorial/the-notes-folder/src/app.tsx{9-13,17-20,26-27,32-36} [src/app.tsx]
 
-The effect returns the function `open` returned, so React closes the folder when the app unmounts; see [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects).
+- The effect returns the function `open` returned, so React closes the folder when the app unmounts; see [Synchronizing with Effects](https://react.dev/learn/synchronizing-with-effects).
+- `defaultWidth` and `defaultHeight` open the window at 360 by 480. Without them, the window would open at the size of the spinner it shows first, too short for the empty state.
 
 ## Run it
 
-Save the files. The new imports restart the app, which creates the notes folder if it is missing and shows the empty state. Add a few `.md` files to the folder, `~/Documents/Notes` on most desktops, then close the window and run `npm run dev` again: the app reads the folder only when it starts until [Save and Watch Files](/tutorial/saving-and-watching) watches it. The window lists the notes, newest first. If `Notes` is a file, or a folder you can't read, the window says Can’t Open Folder instead, with the reason under it.
+Save the files. The new imports restart the app, which creates the notes folder if it is missing and shows the empty state. Create the sample notes below in the folder, `~/Documents/Notes` on most desktops, in the order shown: the checks and figures of later chapters use them.
+
+::: details The sample notes
+
+<<< @/figures/tutorial/fixtures/Recipes.md [Recipes.md]
+
+<<< @/figures/tutorial/fixtures/Book club.md [Book club.md]
+
+<<< @/figures/tutorial/fixtures/Trip to Lisbon.md [Trip to Lisbon.md]
+
+<<< @/figures/tutorial/fixtures/Meeting notes.md [Meeting notes.md]
+
+<<< @/figures/tutorial/fixtures/Website relaunch.md [Website relaunch.md]
+
+:::
+
+Close the window and run `npm run dev` again: the app reads the folder only when it starts until [Save and Watch Files](/tutorial/saving-and-watching) watches it. The window lists the notes, newest first. If `Notes` is a file, or a folder you can't read, the window says Can’t Open Folder instead, with the reason under it.
 
 <figure class="result">
-    <img class="result-light" src="/figures/tutorial-the-notes-folder-light.png" width="360" height="294" loading="lazy" alt="The Notes window listing five notes, newest first: Website relaunch, Meeting notes, Trip to Lisbon, Book club and Recipes, each name above its first line of text in dimmed type." />
-    <img class="result-dark" src="/figures/tutorial-the-notes-folder-dark.png" width="360" height="294" loading="lazy" alt="The Notes window listing five notes, newest first: Website relaunch, Meeting notes, Trip to Lisbon, Book club and Recipes, each name above its first line of text in dimmed type." />
+    <img class="result-light" src="/figures/tutorial-the-notes-folder-light.png" width="360" height="480" loading="lazy" alt="The Notes window listing five notes, newest first: Website relaunch, Meeting notes, Trip to Lisbon, Book club and Recipes, each name above its first line of text in dimmed type." />
+    <img class="result-dark" src="/figures/tutorial-the-notes-folder-dark.png" width="360" height="480" loading="lazy" alt="The Notes window listing five notes, newest first: Website relaunch, Meeting notes, Trip to Lisbon, Book club and Recipes, each name above its first line of text in dimmed type." />
     <figcaption>Captured from <a href="#list-the-notes"><code>src/app.tsx</code></a> above.</figcaption>
 </figure>

@@ -1,53 +1,25 @@
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+    mkdirSync,
+    readFileSync,
+    rmSync,
+    utimesSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 type NoteFile = [name: string, text: string];
 
 const notes: NoteFile[] = [
-    [
-        "Recipes",
-        "# Recipes\n\nWeeknight dinners that take under half an hour.\n",
-    ],
-    ["Book club", "# Book club\n\nNext up: *Piranesi* by Susanna Clarke.\n"],
-    [
-        "Trip to Lisbon",
-        "# Trip to Lisbon\n\nTram 28 early, before the crowds.\n",
-    ],
-    [
-        "Meeting notes",
-        [
-            "# Meeting notes",
-            "",
-            "Kickoff with design and docs, Tuesday 10:00.",
-            "",
-            "> Launch when the content is ready, not before.",
-            "",
-            "Preview the new site locally:",
-            "",
-            "```sh",
-            "npm install",
-            "npm run docs:dev",
-            "```",
-            "",
-        ].join("\n"),
-    ],
-    [
-        "Website relaunch",
-        [
-            "# Website relaunch",
-            "",
-            "Goals for the **new site**, agreed at the [kickoff](<Meeting notes.md>).",
-            "",
-            "## Milestones",
-            "",
-            "1. Content audit by *Friday*",
-            "2. New landing page",
-            "3. Launch on `docs.example.org`",
-            "",
-        ].join("\n"),
-    ],
-];
+    "Recipes",
+    "Book club",
+    "Trip to Lisbon",
+    "Meeting notes",
+    "Website relaunch",
+].map((name) => [
+    name,
+    readFileSync(new URL(`fixtures/${name}.md`, import.meta.url), "utf8"),
+]);
 
 const tags = new Map([
     ["Recipes", "home"],
