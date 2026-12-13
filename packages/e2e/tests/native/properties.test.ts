@@ -8,7 +8,7 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { registerClass } from "@gtkx/runtime";
+import { type JsValue, registerClass } from "@gtkx/runtime";
 import { constructFitted, toClosure, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, expectTypeOf, test } from "vitest";
@@ -219,6 +219,132 @@ test("nullable properties accept null and clear their value", () => {
     expect(po.someGvalue.getInt()).toBe(1);
     po.someGvalue = null;
     expect(po.someGvalue).toBeNull();
+});
+
+const Holder = registerClass(
+    class NativePropertyHolder extends GObject.Object {
+        declare menu: Gio.MenuModel | null;
+        declare model: Gio.ListModel | null;
+        declare spec: GObject.ParamSpec | null;
+    },
+    {
+        typeName: `GtkxNativePropertyHolder${String(process.pid)}`,
+        properties: {
+            menu: GObject.paramSpecObject("menu", null, null, Gio.MenuModel, GObject.ParamFlags.READWRITE),
+            model: GObject.paramSpecObject("model", null, null, Gio.ListModel, GObject.ParamFlags.READWRITE),
+            spec: GObject.paramSpecParam("spec", null, null, GObject.TYPE_PARAM, GObject.ParamFlags.READWRITE),
+        },
+    },
+);
+
+test("setProperty clears every property kind that holds null", () => {
+    const po = new GIMarshallingTests.PropertiesObject({
+        someString: "s",
+        someStrv: ["a"],
+        someBoxedStruct: new GIMarshallingTests.BoxedStruct({ long: 1n }),
+        someVariant: GLib.Variant.newString("v"),
+        someObject: new GObject.Object({}),
+        someByteArray: new Uint8Array([1]),
+        someGvalue: intGvalue(1),
+    });
+    const holder = new Holder({
+        menu: new Gio.Menu(),
+        model: Gio.ListStore.new(GObject.Object),
+        spec: GObject.paramSpecBoolean("flag", null, null, false, GObject.ParamFlags.READWRITE),
+    });
+    for (const name of [
+        "some-string",
+        "some-strv",
+        "some-boxed-struct",
+        "some-variant",
+        "some-object",
+        "some-byte-array",
+        "some-gvalue",
+    ]) {
+        po.setProperty(name, null);
+    }
+    for (const name of ["menu", "model", "spec"]) {
+        holder.setProperty(name, null);
+    }
+    for (const value of [
+        po.someString,
+        po.someStrv,
+        po.someBoxedStruct,
+        po.someVariant,
+        po.someObject,
+        po.someByteArray,
+        po.someGvalue,
+        holder.menu,
+        holder.model,
+        holder.spec,
+    ]) {
+        expect(value).toBeNull();
+    }
+});
+
+test("setProperty builds a value of the property's own type", () => {
+    const po = new GIMarshallingTests.PropertiesObject({});
+    const holder = new Holder({});
+    const model = Gio.ListStore.new(GObject.Object);
+    po.setProperty("some-double", 2);
+    po.setProperty("some-enum", GIMarshallingTests.GEnum.VALUE3);
+    po.setProperty("some-strv", ["a", "b"]);
+    holder.setProperty("model", model);
+    expect([po.someDouble, po.someEnum, po.someStrv, holder.model]).toEqual([
+        2,
+        GIMarshallingTests.GEnum.VALUE3,
+        ["a", "b"],
+        model,
+    ]);
+});
+
+test("setProperty refuses a value the property's type cannot hold", () => {
+    const po = new GIMarshallingTests.PropertiesObject({ someBoolean: true, someString: "s" });
+    const menu = new Gio.Menu();
+    const holder = new Holder({ menu });
+    const writes: [GObject.Object, string, JsValue][] = [
+        [po, "some-object", 42],
+        [po, "some-int", new GObject.Object({})],
+        [po, "some-boolean", "yes"],
+        [po, "some-string", 5],
+        [po, "some-variant", 3],
+        [po, "some-boxed-struct", "x"],
+        [po, "some-int", null],
+        [holder, "menu", new Gio.SimpleAction({ name: "a" })],
+        [holder, "model", new GObject.Object({})],
+        [holder, "spec", new GObject.Object({})],
+    ];
+    for (const [object, name, value] of writes) {
+        expect(() => {
+            object.setProperty(name, value);
+        }).toThrow(TypeError);
+    }
+    expect([po.someObject, po.someInt, po.someBoolean, po.someString, holder.menu]).toEqual([null, 0, true, "s", menu]);
+});
+
+test("setProperty converts a GObject.Value to the property's type or refuses it", () => {
+    const po = new GIMarshallingTests.PropertiesObject({});
+    const text = new GObject.Value();
+    text.init(GObject.typeFromName("gchararray"));
+    text.setString("x");
+    po.setProperty("some-double", intGvalue(4));
+    expect(po.someDouble).toBe(4);
+    expect(() => {
+        po.setProperty("some-int", text);
+    }).toThrow(TypeError);
+    expect(po.someInt).toBe(0);
+});
+
+test("object property writes refuse an instance of another type", () => {
+    const po = new GIMarshallingTests.PropertiesObject({});
+    const boxed = new GIMarshallingTests.BoxedStruct({ long: 1n });
+    expect(() => {
+        Reflect.set(po, "someObject", boxed);
+    }).toThrow(TypeError);
+    expect(() => {
+        Reflect.construct(GIMarshallingTests.PropertiesObject, [{ someObject: boxed }]);
+    }).toThrow(TypeError);
+    expect(po.someObject).toBeNull();
 });
 
 test("notify fires for the changed property and disconnect stops it", () => {

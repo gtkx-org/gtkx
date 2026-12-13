@@ -11,6 +11,7 @@ import {
     fromValue,
     getHandle,
     intoValue,
+    setObjectProperty,
     type TypedSignalHandler,
     type SignalMethodReceiver,
     type SignalName,
@@ -167,6 +168,10 @@ BindingGroup.prototype.bindFull = function (
         transformClosure(transformTo),
         transformClosure(transformFrom),
     );
+};
+
+GObject.prototype.setProperty = function (propertyName, value): void {
+    setObjectProperty(this, propertyName, value);
 };
 
 GObject.prototype.disconnect = function <TThis extends object>(this: TThis, handlerId: SignalHandlerId): void {

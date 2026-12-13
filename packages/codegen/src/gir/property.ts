@@ -1,7 +1,7 @@
 import type { GirFunction } from "./function.js";
 import type { ParseContext, TypeId } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
-import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
+import { NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { type ParameterTransfer, transferOwnership } from "./parameter.js";
 import { attr, isAttrTrue, type RawNode } from "./parse.js";
 import { typeRefFromNode } from "./type-ref.js";
@@ -24,6 +24,8 @@ type GirProperty = {
     refusesNull: boolean;
     /** Whether the property's setter takes NULL, as GIR or a nullability override records; `undefined` without one. */
     isSetterNullable: boolean | undefined;
+    /** Whether the property's getter can return NULL, as GIR or a nullability override records; `undefined` without one. */
+    isGetterNullable: boolean | undefined;
 };
 
 const isConstructableProperty = (property: GirProperty): boolean =>
@@ -36,12 +38,15 @@ const isSetterOverriddenNonNullable = (methods: GirFunction[], setterName: strin
     return (
         setter?.cIdentifier !== undefined &&
         value !== undefined &&
-        PARAMETER_NULLABILITY_OVERRIDES.get(`${setter.cIdentifier}:${value.name}`) === false
+        NULLABILITY_OVERRIDES.get(`${setter.cIdentifier}:${value.name}`) === false
     );
 };
 
 const isSetterNullable = (methods: GirFunction[], setterName: string | undefined): boolean | undefined =>
     methods.find((method) => method.name === setterName)?.parameters[0]?.nullable;
+
+const isGetterNullable = (methods: GirFunction[], getterName: string | undefined): boolean | undefined =>
+    methods.find((method) => method.name === getterName)?.returnValue.nullable;
 
 const propertyFromNode = (node: RawNode, context: ParseContext, methods: GirFunction[]): GirProperty => ({
     ...documentedFromNode(node),
@@ -57,6 +62,7 @@ const propertyFromNode = (node: RawNode, context: ParseContext, methods: GirFunc
     defaultValue: attr(node, "default-value"),
     refusesNull: isSetterOverriddenNonNullable(methods, attr(node, "setter")),
     isSetterNullable: isSetterNullable(methods, attr(node, "setter")),
+    isGetterNullable: isGetterNullable(methods, attr(node, "getter")),
 });
 
 export { isConstructableProperty, propertyFromNode, type GirProperty };

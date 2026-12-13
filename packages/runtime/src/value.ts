@@ -657,7 +657,21 @@ function setPointerValue(value: ExternalObject<Handle>, nativeValue: unknown): v
 
 function handleSetter(target: ValueType): ValueType["set"] {
     return (value, nativeValue) => {
-        target.set(value, nativeValue == null ? null : getHandle(nativeValue));
+        if (nativeValue == null) {
+            target.set(value, null);
+
+            return;
+        }
+
+        const type = getValueType(value);
+
+        if (!typeIsA(resolveGtype(nativeValue), type)) {
+            throw new ValueMarshalError(
+                `Cannot marshal ${describeValueKind(nativeValue)} into a '${typeName(type) ?? String(type)}' value`,
+            );
+        }
+
+        target.set(value, getHandle(nativeValue));
     };
 }
 
@@ -811,6 +825,17 @@ function toValueHandle(jsValue: unknown): ExternalObject<Handle> {
 
     return value;
 }
+
+/** Whether `jsValue` is a `GObject.Value`. */
+const isValueInstance = (jsValue: unknown): jsValue is object =>
+    typeIsA(wrapperGType(jsValue), resolveBoxedType(VALUE_T));
+
+/**
+ * Converts what `source` holds into `dest`, copying between compatible types and otherwise through the transform GLib
+ * registers between them, and returns whether that was possible: never for a `source` that holds no type.
+ */
+const transformValue = (source: ExternalObject<Handle>, dest: ExternalObject<Handle>): boolean =>
+    getValueType(source) !== TYPE_INVALID && (gValueTransform(source, dest) as boolean);
 
 /** Same as {@link toValueHandle}, but passes a null or undefined value through as no value at all. */
 const tryToValueHandle = (jsValue: unknown): ExternalObject<Handle> | undefined =>
@@ -1128,7 +1153,9 @@ export {
     toValue,
     toValueForType,
     toValueHandle,
+    transformValue,
     tryToValueHandle,
+    isValueInstance,
     ValueMarshalError,
     fromValue,
     unpackValueHandle,

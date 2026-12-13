@@ -136,6 +136,62 @@ describe("setters whose library refuses null", () => {
     });
 });
 
+describe("properties written from a GObject.Value or undefined", () => {
+    it("writes a GObject.Value of the fundamental type the property holds", () => {
+        const dropDown = new Gtk.DropDown();
+        const expression = Gtk.PropertyExpression.new(Gtk.StringObject, null, "string");
+        const value = new GObject.Value();
+        value.init(GObject.typeFromName("GtkExpression"));
+        Gtk.valueSetExpression(value, expression);
+
+        dropDown.setProperty("expression", value);
+
+        expect(dropDown.expression).toBe(expression);
+    });
+
+    it("rejects an uninitialized GObject.Value", async () => {
+        const buffer = new Gtk.EntryBuffer({ text: "Draft" });
+
+        const criticals = await collectCriticals(() => {
+            expect(() => {
+                buffer.setProperty("text", new GObject.Value());
+            }).toThrow(TypeError);
+        });
+
+        expect(criticals).toEqual([]);
+        expect(buffer.text).toBe("Draft");
+    });
+
+    it("rejects null in any form written to a property whose write refuses it", async () => {
+        const buffer = new Gtk.EntryBuffer({ text: "Draft" });
+        const noText = new GObject.Value();
+        noText.init(GObject.typeFromName("gchararray"));
+        const writes: (() => void)[] = [
+            () => {
+                buffer.setProperty("text", null);
+            },
+            () => {
+                buffer.setProperty("text", noText);
+            },
+            () => {
+                Reflect.apply(GObject.setProperty, undefined, [buffer, "text", undefined]);
+            },
+            () => {
+                Reflect.set(buffer, "text", undefined);
+            },
+        ];
+
+        const criticals = await collectCriticals(() => {
+            for (const write of writes) {
+                expect(write).toThrow(TypeError);
+            }
+        });
+
+        expect(criticals).toEqual([]);
+        expect(buffer.text).toBe("Draft");
+    });
+});
+
 describe("properties whose setter refuses null", () => {
     it("take no null in constructor props where the setter refuses it", () => {
         expectTypeOf<Gtk.ButtonConstructorProps["iconName"]>().toEqualTypeOf<string | undefined>();
@@ -440,6 +496,33 @@ describe("properties whose setter refuses null", () => {
 
         expect(criticals).toEqual([]);
         expect(comparable(Reflect.get(object, property))).toEqual(comparable(written));
+    });
+});
+
+describe("properties whose getter returns null", () => {
+    it("read as nullable where GIR marks the getter nullable", () => {
+        const row = new Adw.ActionRow();
+        const page = new Adw.PreferencesPage();
+
+        expectTypeOf(row.iconName).toEqualTypeOf<string | null>();
+        expectTypeOf(page.iconName).toEqualTypeOf<string | null>();
+        expectTypeOf(GObject.getProperty(page, "iconName")).toEqualTypeOf<string | null>();
+        expectTypeOf<Gtk.FontChooserWidget["font"]>().toEqualTypeOf<string | null>();
+        expectTypeOf<Parameters<NonNullable<AdwActionRowProps["onNotifyIconName"]>>[0]>().toEqualTypeOf<
+            string | null
+        >();
+        expect(row.iconName).toBeNull();
+        expect(page.iconName).toBeNull();
+        expect(new Gtk.FontChooserWidget().font).toBeNull();
+    });
+
+    it("read as strings where libadwaita's nullable getter never returns null", () => {
+        const row = new Adw.ActionRow();
+
+        expectTypeOf(row.subtitle).toEqualTypeOf<string>();
+        expectTypeOf(row.getSubtitle()).toEqualTypeOf<string>();
+        expectTypeOf<Adw.AlertDialog["heading"]>().toEqualTypeOf<string>();
+        expect(row.subtitle).toBe("");
     });
 });
 

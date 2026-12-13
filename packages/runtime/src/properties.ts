@@ -33,14 +33,17 @@ import {
     TYPE_INVALID,
     TYPE_OBJECT,
     TYPE_POINTER,
+    resolveBoxedType,
     typeFundamental,
     typeIsA,
     typeName,
 } from "./type.js";
 import {
     fromValue,
+    isValueInstance,
     newValueForType,
     toValueForType,
+    transformValue,
     valueGuardOverrideFor,
     type ValueNarrower,
     valueNarrowerFor,
@@ -392,6 +395,18 @@ function checkedValueFor(instance: object, check: PropertyCheck, value: unknown)
     return gValue;
 }
 
+function transformedValueFor(instance: object, check: PropertyCheck, value: object): ExternalObject<Handle> {
+    const gValue = newValueForType(check.valueType);
+
+    if (!transformValue(getHandle(value), gValue)) {
+        throw holdingRefusal(instance, check, value);
+    }
+
+    assertValueValidates(instance, check, value, gValue);
+
+    return gValue;
+}
+
 function assertValueAccepted(instance: object, check: PropertyCheck, value: unknown): void {
     checkedValueFor(instance, check, value);
 }
@@ -561,6 +576,9 @@ function writableObjectPropertyFor(
 ): ConstructProperty {
     const check = objectPropertyCheckFor(instance, name);
     assertMutable(instance, check, value);
+    if (isValueInstance(value) && check.valueType !== resolveBoxedType(VALUE_T)) {
+        return { name: check.propertyName, value: transformedValueFor(instance, check, value) };
+    }
     const requiresDescriptor =
         descriptor !== undefined &&
         (descriptor.kind === "array" ||

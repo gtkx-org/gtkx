@@ -6,7 +6,7 @@ import type { ParseContext } from "./type-id.js";
 import { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
-import { PARAMETER_NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
+import { NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import {
     type GirCallable,
@@ -38,12 +38,14 @@ type GirFunction = {
 
 const DECLARED_FUNCTION_NAMES: WeakMap<GirFunction, string> = new WeakMap();
 
-const applyReturnTransfer = (fn: GirFunction): GirFunction => {
+const applyReturnOverrides = (fn: GirFunction): GirFunction => {
     const transfer = fn.cIdentifier === undefined ? undefined : RETURN_TRANSFER_OVERRIDES.get(fn.cIdentifier);
 
     if (transfer !== undefined) {
         fn.returnValue.transferOwnership = transfer;
     }
+
+    fn.returnValue.nullable = NULLABILITY_OVERRIDES.get(`${fn.cIdentifier ?? ""}:return`) ?? fn.returnValue.nullable;
 
     return fn;
 };
@@ -64,7 +66,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
         const direction = PARAMETER_DIRECTION_OVERRIDES.get(key);
         parameter.direction = direction === undefined ? parameter.direction : OVERRIDDEN_DIRECTIONS[direction];
         parameter.callerAllocates ||= direction?.endsWith(" caller-allocates") === true;
-        parameter.nullable = PARAMETER_NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
+        parameter.nullable = NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
     }
 };
 
@@ -229,7 +231,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     applyCallableOverrides(cIdentifier ?? "", fn, node, context);
     applyParameterOverrides(cIdentifier ?? "", fn.instance === undefined ? [] : [fn.instance]);
 
-    return applyReturnTransfer(fn);
+    return applyReturnOverrides(fn);
 };
 
 /** GIR regenerated from a typelib by `g-ir-generate` omits `<instance-parameter>`, but every method takes its owner as receiver. */
