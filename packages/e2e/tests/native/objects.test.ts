@@ -161,6 +161,27 @@ test("object arguments reject values of the wrong type", () => {
     expect(() => new GIMarshallingTests.Object({ int: "nope" })).toThrow();
 });
 
+test("an object argument of another class throws a TypeError", () => {
+    const other = GIMarshallingTests.Object.new(0);
+    const boxed = new GIMarshallingTests.BoxedStruct({ long: 1n });
+    const obj = new Regress.TestObj({});
+
+    expect(() => {
+        Reflect.apply(Regress.funcObjNullIn, undefined, [other]);
+    }).toThrow(TypeError);
+    expect(() => {
+        Reflect.apply(Regress.TestObj.new, undefined, [other]);
+    }).toThrow(TypeError);
+    expect(() => Regress.TestObj.prototype.instanceMethod.call(other)).toThrow(TypeError);
+    expect(() => {
+        Reflect.apply(Regress.funcObjNullIn, undefined, [boxed]);
+    }).toThrow(TypeError);
+    expect(() => {
+        Reflect.set(obj, "bare", boxed);
+    }).toThrow(TypeError);
+    expect(obj.bare).toBeNull();
+});
+
 test("an object argument that is not optional rejects null itself rather than failing to read a property of it", () => {
     const missing: unknown = null;
     const failure = (action: () => unknown): string => {

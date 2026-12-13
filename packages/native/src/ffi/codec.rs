@@ -67,6 +67,19 @@ impl std::fmt::Display for ArgumentRangeError {
 
 impl std::error::Error for ArgumentRangeError {}
 
+/// A value refused because it is not of the type its parameter or field takes, such as an instance
+/// of another class or `null` where a value is required, thrown to JavaScript as a `TypeError`.
+#[derive(Debug)]
+pub(crate) struct ArgumentTypeError(pub(crate) String);
+
+impl std::fmt::Display for ArgumentTypeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ArgumentTypeError {}
+
 /// Ownership transfer mode for a marshalled value: `borrowed` leaves the native side owning it,
 /// `full` transfers ownership (and the responsibility to free it) across the FFI boundary.
 #[napi(string_enum = "lowercase")]
@@ -177,7 +190,10 @@ pub trait Encoder {
             self.check_argument(handle)
         })?;
         if let Some((_, size)) = self.value_layout() {
-            anyhow::ensure!(!ptr.is_null(), "A record passed by value cannot be null");
+            anyhow::ensure!(
+                !ptr.is_null(),
+                ArgumentTypeError("A record passed by value cannot be null".to_owned())
+            );
             value::handle_ptr_checked(value, "Record value", |handle| handle.check_range(0, size))?;
             return Ok(ffi::Stash::Inline(ptr));
         }

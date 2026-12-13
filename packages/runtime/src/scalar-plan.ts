@@ -415,7 +415,8 @@ const ownedResultEncoder = (owner: string | undefined, encodeResults: ResultEnco
             return encodeResults(returned, values, decoded);
         } catch (error) {
             const reason = error instanceof Error ? error.message : String(error);
-            throw new TypeError(`${owner} returned a value its native caller cannot take: ${reason}`, {
+            const Rejection = error instanceof RangeError ? RangeError : TypeError;
+            throw new Rejection(`${owner} returned a value its native caller cannot take: ${reason}`, {
                 cause: error,
             });
         }

@@ -55,6 +55,10 @@ const reportMissingNote = (callback: Gio.AsyncReadyCallback) => {
 };
 ```
 
+## Values of the wrong type
+
+A value that a binding cannot convert throws before it reaches the library: a `TypeError` for a value of the wrong type or class, such as a `Gio.Menu` passed where a widget is expected, and a `RangeError` for a number its type cannot hold, such as a fraction for an integer. Arguments, signal arguments, property writes and record fields follow the same rule.
+
 ## GLib criticals and warnings
 
 Some native functions report misuse by logging a `CRITICAL` or `WARNING` instead of returning a `GError`. GTKX leaves these messages to GLib, as C and GJS applications do: GLib prints them to standard error, the binding call returns normally, and the application keeps running.

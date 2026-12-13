@@ -291,15 +291,15 @@ test("a boxed argument rejects a value of an unrelated boxed type", () => {
     expect(() => {
         // @ts-expect-error a BoxedStruct is not a TestBoxed
         Regress.testBoxedsNotAMethod(new GIMarshallingTests.BoxedStruct({ long: 42n }));
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a TestBoxedB is not a TestBoxed
         Regress.testBoxedsNotAMethod(Regress.TestBoxedB.new(1, 2n));
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a TestObj is not a TestBoxed
         Regress.testBoxedsNotAMethod(new Regress.TestObj({}));
-    }).toThrow();
+    }).toThrow(TypeError);
 });
 
 test("a boxed field rejects a value of an unrelated boxed type", () => {
@@ -310,7 +310,7 @@ test("a boxed field rejects a value of an unrelated boxed type", () => {
     expect(() => {
         // @ts-expect-error a BoxedStruct is not a TestSimpleBoxedA
         boxed.nestedA = new GIMarshallingTests.BoxedStruct({ long: 42n });
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(boxed.nestedA.someInt).toBe(4);
 });
 

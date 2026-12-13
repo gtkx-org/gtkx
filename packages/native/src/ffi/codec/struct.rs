@@ -181,7 +181,9 @@ impl StructCodec {
             handle.check_range(0, size)
         })?;
         if src_ptr.is_null() {
-            bail!("Cannot write null into an inline struct field")
+            bail!(ArgumentTypeError(
+                "Cannot write null into an inline struct field".to_owned()
+            ))
         }
         if is_slot_its_own_source(slot, src_ptr) {
             return Ok(None);
