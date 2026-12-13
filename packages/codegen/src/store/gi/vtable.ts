@@ -228,7 +228,10 @@ const renderSlotParamDescriptor = (context: ModuleContext, parameter: GirParamet
         }
     }
 
-    return renderParamDescriptor(context, parameter, parameter.type, { argIndexMap: plan.argIndexMap, isLent: true });
+    return renderParamDescriptor(context, parameter, parameter.type, {
+        argIndexMap: plan.argIndexMap,
+        borrower: "vfunc",
+    });
 };
 
 const vtableSlotEntry = (
@@ -617,7 +620,7 @@ const vfuncSlotSignature = (context: ModuleContext, slot: VtableSlot, isOptional
     const renderType = (parameter: GirParameter): string =>
         renderReceivedTsType(context, parameter.type, {
             isNullable: parameter.nullable,
-            isReadonly: isReadonlyArgument(context, parameter),
+            isReadonly: isReadonlyArgument(context, parameter, "vfunc"),
         });
 
     const signature = vfuncInputParameters(context, slot)
@@ -719,7 +722,7 @@ const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot
         context,
         callback.returnValue.type,
         callback.returnValue.transferOwnership,
-        { isReceived: true, isConst: isConstRecordPosition(context, callback.returnValue, false) },
+        { isReceived: true, isConst: isConstRecordPosition(context, callback.returnValue) },
     );
 
     const lines = [

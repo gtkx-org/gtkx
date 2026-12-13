@@ -76,11 +76,18 @@ type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
     isInline?: boolean;
     isNewlyCreated?: boolean;
     isConst?: boolean;
+    isWritableWhenUnique?: boolean;
 };
 
+/**
+ * What GTKX lends a value to for the duration of a call: a callback or signal handler, or a virtual method, which also
+ * borrows a GStreamer mini object rather than taking a reference to it, so that its caller can still write to it.
+ */
+type Borrower = "callback" | "vfunc";
+
 type ParamDescriptorOptions = Partial<ArgIndexOptions> & {
-    /** The parameter belongs to a callback, which GTKX lends its arguments for the duration of the call. */
-    isLent?: boolean;
+    /** What the parameter belongs to, when GTKX lends it for the duration of the call. */
+    borrower?: Borrower;
 };
 
 type RecordPlacement = {
@@ -88,6 +95,7 @@ type RecordPlacement = {
     isInline?: boolean;
     isReceived?: boolean;
     isConst?: boolean;
+    isWritableWhenUnique?: boolean;
 };
 
 type RecordLayout = {
@@ -95,6 +103,7 @@ type RecordLayout = {
     isInline: boolean;
     isReceived: boolean;
     isConst: boolean;
+    isWritableWhenUnique: boolean;
 };
 
 /** A value JavaScript receives, with the C type and the transfer its library declares it with. */
@@ -389,13 +398,15 @@ const renderParamDescriptor = (
     ref: TypeId | undefined,
     options: ParamDescriptorOptions = {},
 ): string => {
-    const { isLent = false, ...argIndex } = options;
-    const isConst = isConstRecordPosition(context, { ...parameter, type: ref }, isLent);
+    const { borrower, ...argIndex } = options;
+    const isConst = isConstRecordPosition(context, { ...parameter, type: ref }, borrower);
+    const isWritableWhenUnique = isBorrowedMiniObject(context, underlyingType(context.library, ref), borrower);
     const behindRef: RenderDescriptorOptions = {
         ...argIndex,
         hasOutIndirection: true,
         isReceived: true,
         isConst,
+        isWritableWhenUnique,
     };
 
     if (isPointerValueParameter(context.library, parameter)) {
@@ -427,6 +438,7 @@ const renderParamDescriptor = (
                 hasCallerAllocatedElements: isCallerAllocatedIn(parameter),
                 isReceived: true,
                 isConst,
+                isWritableWhenUnique,
             }),
         ),
         argIndex,
@@ -484,7 +496,8 @@ const callbackDescriptor = (
 ): string => {
     const argTypes = callback.parameters.map(
         (parameter, index) =>
-            argOverrides?.get(index) ?? renderParamDescriptor(context, parameter, parameter.type, { isLent: true }),
+            argOverrides?.get(index) ??
+            renderParamDescriptor(context, parameter, parameter.type, { borrower: "callback" }),
     );
     const { returnValue } = callback;
     const returns = renderDescriptor(context, returnValue.type, returnValue.transferOwnership, { isReceived: true });
@@ -675,7 +688,7 @@ const renderSelfDescriptor = (context: ModuleContext, instance: GirParameter): s
 
     if (type.kind === "record") {
         return recordExpression(context, type, transferOwnership(instance.transferOwnership), {
-            isConst: isConstRecordPosition(context, instance, false),
+            isConst: isConstRecordPosition(context, instance),
         });
     }
 
@@ -687,6 +700,7 @@ const recordLayout = (placement: RecordPlacement): RecordLayout => ({
     isInline: placement.isInline ?? false,
     isReceived: placement.isReceived === true,
     isConst: placement.isConst === true,
+    isWritableWhenUnique: placement.isWritableWhenUnique === true,
 });
 
 const recordRefPair = (record: ResolvedRecord): { refFunc: string | undefined; unrefFunc: string | undefined } => ({
@@ -786,6 +800,13 @@ const isMiniObjectRecord = (library: Library, resolved: Extract<EntityType, { ki
     return type?.kind === "record" && isMiniObjectRecord(library, type);
 };
 
+/** Whether `borrower` borrows a value of `type` as a GStreamer mini object, which only a virtual method does. */
+const isBorrowedMiniObject = (
+    context: ModuleContext,
+    type: GirType | undefined,
+    borrower: Borrower | undefined,
+): boolean => borrower === "vfunc" && type?.kind === "record" && isMiniObjectRecord(context.library, type);
+
 const boxedRecordExpression = (options: {
     context: ModuleContext;
     resolved: Extract<EntityType, { kind: "record" }>;
@@ -794,9 +815,11 @@ const boxedRecordExpression = (options: {
     isInline: boolean;
     isReceived: boolean;
     isConst: boolean;
+    isWritableWhenUnique: boolean;
     typeFnName: string;
 }): string => {
-    const { context, resolved, ownership, isCallerAllocated, isInline, isConst, typeFnName } = options;
+    const { context, resolved, ownership, isCallerAllocated, isInline, isConst, isWritableWhenUnique, typeFnName } =
+        options;
     const record = resolved.value;
     const glibName = record.glibTypeName ?? record.cType ?? record.name;
     const { size } = computeRecordFieldSlots(context, record.fields, record.isUnion);
@@ -811,7 +834,7 @@ const boxedRecordExpression = (options: {
         isInline,
         isValueSafe,
         isRefCounted: isRefCountedRecord(record),
-        isWritableWhenUnique: isMiniObjectRecord(context.library, resolved),
+        isWritableWhenUnique,
         isConst,
         size: size > 0 ? size : undefined,
         fallbackClass: fallbackClassThunk(context, resolved.namespace.name, record.name, options.isReceived),
@@ -873,32 +896,33 @@ const isCopyableStruct = (context: ModuleContext, resolved: Extract<EntityType, 
 
 /**
  * Whether GTKX reads a record its library keeps in place rather than copying it. A callback is lent each plain struct,
- * each GStreamer mini object, and each other boxed value that is neither reference counted nor a `GError`, in place.
- * Anywhere else GTKX copies a boxed value, unless its GType is a pointer type, and a plain struct it can copy.
+ * and each boxed value that is neither reference counted nor a `GError`, in place, and a virtual method each GStreamer
+ * mini object as well. Anywhere else GTKX copies a boxed value, unless its GType is a pointer type, and a plain struct
+ * it can copy.
  */
 const isReadInPlace = (
     context: ModuleContext,
     resolved: Extract<EntityType, { kind: "record" }>,
-    isLent: boolean,
+    borrower?: Borrower,
 ): boolean => {
     const record = resolved.value;
 
     if (isBoxedRecord(record)) {
-        return isLent
-            ? (!isRefCountedRecord(record) || isMiniObjectRecord(context.library, resolved)) &&
+        return borrower !== undefined
+            ? (!isRefCountedRecord(record) || isBorrowedMiniObject(context, resolved, borrower)) &&
                   !isGErrorRecord(resolved.namespace.name, record)
             : POINTER_TYPE_RECORDS.has(record.cType ?? "");
     }
 
-    return isLent || !isCopyableStruct(context, resolved);
+    return borrower !== undefined || !isCopyableStruct(context, resolved);
 };
 
 const isReadInPlaceRecord = (
     context: ModuleContext,
     type: GirType | undefined,
-    isLent: boolean,
+    borrower?: Borrower,
 ): type is Extract<EntityType, { kind: "record" }> =>
-    type?.kind === "record" && !isFundamentalRecord(type) && isReadInPlace(context, type, isLent);
+    type?.kind === "record" && !isFundamentalRecord(type) && isReadInPlace(context, type, borrower);
 
 /** Whether a C type points to `const` memory, spelled with `const` or as `gconstpointer`. */
 const isConstCType = (cType: string | undefined): boolean =>
@@ -907,48 +931,47 @@ const isConstCType = (cType: string | undefined): boolean =>
 /**
  * Whether JavaScript receives a value as a read-only view, or an array of them: a record GTKX reads in place, in
  * memory its library keeps, so the view refuses every field write. A callback still writes storage its caller provides
- * for it to fill, and a GStreamer mini object its library lends without `const`, which the callback holds the only
- * reference to.
+ * for it to fill, and a virtual method a GStreamer mini object its library lends without `const`, which the virtual
+ * method holds the only reference to.
  */
-const isReadonlyView = (context: ModuleContext, value: ReceivedValue, isLent: boolean): boolean => {
+const isReadonlyView = (context: ModuleContext, value: ReceivedValue, borrower?: Borrower): boolean => {
     const type = underlyingType(context.library, value.type);
 
     if (type?.kind === "carray" || type?.kind === "list") {
         return (
             value.transferOwnership !== "full" &&
-            isReadInPlaceRecord(context, underlyingType(context.library, type.element), false)
+            isReadInPlaceRecord(context, underlyingType(context.library, type.element))
         );
     }
 
-    if (transferOwnership(value.transferOwnership) !== "borrowed" || !isReadInPlaceRecord(context, type, isLent)) {
+    if (transferOwnership(value.transferOwnership) !== "borrowed" || !isReadInPlaceRecord(context, type, borrower)) {
         return false;
     }
 
-    return !isLent || !isMiniObjectRecord(context.library, type) || isConstCType(value.cType);
+    return !isBorrowedMiniObject(context, type, borrower) || isConstCType(value.cType);
 };
 
 /** Whether JavaScript receives a returned value, an output parameter or a field as a read-only view. */
-const isReadonlyResult = (context: ModuleContext, value: ReceivedValue): boolean =>
-    isReadonlyView(context, value, false);
+const isReadonlyResult = (context: ModuleContext, value: ReceivedValue): boolean => isReadonlyView(context, value);
 
-/** Whether a callback receives an argument as a read-only view, rather than as storage to fill. */
-const isReadonlyArgument = (context: ModuleContext, parameter: GirParameter): boolean =>
-    parameter.direction === "in" && !parameter.callerAllocates && isReadonlyView(context, parameter, true);
+/** Whether a callback or virtual method receives an argument as a read-only view, rather than as storage to fill. */
+const isReadonlyArgument = (context: ModuleContext, parameter: GirParameter, borrower: Borrower): boolean =>
+    parameter.direction === "in" && !parameter.callerAllocates && isReadonlyView(context, parameter, borrower);
 
 /**
  * Whether a record descriptor says that the library declares the record `const` where it is used. A view read through
  * the descriptor then refuses every call that takes the record without `const`, and a parameter that declares it
  * accepts such a view. A reference-counted record is left out, since its library guards writes to a shared instance
- * itself, save a GStreamer mini object a callback is lent, which GTKX lends writable only without `const`.
+ * itself, save a GStreamer mini object a virtual method borrows, which GTKX lends writable only without `const`.
  */
-const isConstRecordPosition = (context: ModuleContext, value: ReceivedValue, isLent: boolean): boolean => {
+const isConstRecordPosition = (context: ModuleContext, value: ReceivedValue, borrower?: Borrower): boolean => {
     const type = underlyingType(context.library, value.type);
 
     if (!isConstCType(value.cType) || type?.kind !== "record" || isFundamentalRecord(type)) {
         return false;
     }
 
-    return !isRefCountedRecord(type.value) || (isLent && isMiniObjectRecord(context.library, type));
+    return !isRefCountedRecord(type.value) || isBorrowedMiniObject(context, type, borrower);
 };
 
 const fundamentalRecordPath = (
@@ -1047,6 +1070,7 @@ const expressionForResolved = (
                 isInline: options.isInline ?? false,
                 isReceived: options.isReceived === true,
                 isConst: options.isConst === true,
+                isWritableWhenUnique: options.isWritableWhenUnique === true,
             });
         }
         case "enum": {

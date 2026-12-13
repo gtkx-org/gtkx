@@ -385,20 +385,15 @@ const lentBoxedPlans: Map<bigint, ReturnType<typeof compileDescriptor>> = new Ma
 
 const lentBoxedPlan = (type: bigint): ReturnType<typeof compileDescriptor> =>
     lentBoxedPlans.getOrInsertComputed(type, () => {
-        const descriptor = getRecordDescriptor(type) ?? boxedT(getBoxedTypeName(type), { sharedLibrary: LIB });
+        const size = getRecordDescriptor(type)?.size;
 
-        return compileDescriptor(
-            descriptor.isWritableWhenUnique === true
-                ? { ...descriptor, ownership: "borrowed", isCallerAllocated: true }
-                : structT("borrowed", descriptor.size === undefined ? {} : { size: descriptor.size }),
-        );
+        return compileDescriptor(structT("borrowed", size === undefined ? {} : { size }));
     });
 
 /**
  * Reads the boxed value held by a GValue its caller lends, in place rather than as a copy, wrapped in the class its
- * GType resolves to. Its fields are read-only, save those of a mini object, which is lent writable as a callback
- * argument is. The value ends with the GValue: once the callback that received the GValue returns, every use of it
- * throws.
+ * GType resolves to. Its fields are read-only. The value ends with the GValue: once the callback that received the
+ * GValue returns, every use of it throws.
  */
 function getLentBoxedValue(value: ExternalObject<Handle>): object | null {
     const type = getValueType(value);

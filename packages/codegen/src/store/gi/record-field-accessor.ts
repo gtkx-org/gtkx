@@ -529,7 +529,7 @@ const renderRecordFieldAccessor = (
         return `${doc}${arrayAccessor}`;
     }
 
-    const isConst = isConstRecordPosition(context, { ...field, transferOwnership: "none" }, false);
+    const isConst = isConstRecordPosition(context, { ...field, transferOwnership: "none" });
     const descriptor = context.hoistDescriptor(
         renderDescriptor(context, field.type, "none", {
             isInline: isInlineField(context, field),

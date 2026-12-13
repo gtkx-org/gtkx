@@ -325,7 +325,7 @@ const renderSignalHandlerType = (context: ModuleContext, signal: GirCallable): s
     const params = renderSignalHandlerParameters(context.library, handler, (ref, isNullable, _transfer, parameter) =>
         renderReceivedTsType(context, ref, {
             isNullable,
-            isReadonly: isReadonlyArgument(context, receivedSignalParameter(context, parameter)),
+            isReadonly: isReadonlyArgument(context, receivedSignalParameter(context, parameter), "callback"),
         }),
     );
 
@@ -470,7 +470,7 @@ const renderCallback = (context: ModuleContext, signal: GirCallable): string => 
     const callbackParamDescriptors = params.map((parameter) =>
         renderParamDescriptor(context, receivedSignalParameter(context, parameter), parameter.type, {
             argIndexOffset: 1,
-            isLent: true,
+            borrower: "callback",
         }),
     );
 
