@@ -378,6 +378,18 @@ type FutureOptions = {
      */
     v3StyleManagerElementErrors?: boolean | undefined;
     /**
+     * Whether an element throws when its library does not support the place it is given among the children of its
+     * parent, instead of rendering with GTK criticals or without its own props. The flag covers a `GtkListBoxRow`,
+     * such as an `AdwActionRow`, that is neither the child of a `GtkListBox` nor of a widget that places it in one; an
+     * `AdwButtonContent` with no `GtkButton` above it; a layout child element, such as `GtkGridLayoutChild`, under a
+     * parent whose layout manager makes no layout children of its type; and a page element, such as `GtkStackPage`
+     * or `AdwTabPage`, under a parent that does not create its page.
+     *
+     * @defaultValue `false`: such an element renders as it does without the flag, with GTK's criticals or without its
+     * own props, and GTKX logs a warning in development
+     */
+    v3ChildPlacementErrors?: boolean | undefined;
+    /**
      * Whether the garbage collector frees the JavaScript object of a GObject that native code still holds, once
      * JavaScript no longer references it and no JavaScript state is stored on it, as GJS does. The GObject gets a new
      * JavaScript object when it reaches JavaScript again, so a `WeakMap`, `WeakSet`, `WeakRef` or
@@ -513,6 +525,7 @@ type ResolvedConfig = {
         v3SettingWriteErrors: boolean;
         v3ToastShowErrors: boolean;
         v3StyleManagerElementErrors: boolean;
+        v3ChildPlacementErrors: boolean;
         v3CollectWrappers: boolean;
         v3UntouchedEnvironment: boolean;
         v3PointerCrossings: boolean;
@@ -633,6 +646,7 @@ const futureSchema = z.strictObject({
     v3SettingWriteErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3ToastShowErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3StyleManagerElementErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ChildPlacementErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3CollectWrappers: z.boolean({ error: "must be a boolean" }).optional(),
     v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
     v3PointerCrossings: z.boolean({ error: "must be a boolean" }).optional(),
@@ -792,6 +806,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
         v3ToastShowErrors: config.future?.v3ToastShowErrors === true,
         v3StyleManagerElementErrors: config.future?.v3StyleManagerElementErrors === true,
+        v3ChildPlacementErrors: config.future?.v3ChildPlacementErrors === true,
         v3CollectWrappers: config.future?.v3CollectWrappers === true,
         v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
         v3PointerCrossings: config.future?.v3PointerCrossings === true,

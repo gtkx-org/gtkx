@@ -150,6 +150,28 @@ const REQUIRED_PARENTS: Record<string, string[]> = {
 };
 
 /**
+ * Widgets that their library supports only as the child of a widget of certain types but that render elsewhere with
+ * GTK criticals, keyed by GLib type name, with those types. Subtypes inherit an entry, and a subtype of one of those
+ * types will do. The parent is the widget that holds the widget once it is placed, such as the list box an
+ * `AdwPreferencesGroup` holds. When that parent is of none of the types, elements throw under
+ * `future.v3ChildPlacementErrors`, and render with a warning in development otherwise.
+ */
+const EXPECTED_PARENTS: Record<string, string[]> = {
+    GtkListBoxRow: ["GtkListBox"],
+};
+
+/**
+ * Widgets that their library supports only inside a widget of certain types but that render elsewhere with GTK
+ * criticals, keyed by GLib type name, with those types. Subtypes inherit an entry, and a subtype of one of those
+ * types will do. Any widget above the widget will do, such as the button inside a `GtkMenuButton`. At the end of the
+ * commit that places the widget, once the widgets above it exist, elements with none of the types above them throw
+ * under `future.v3ChildPlacementErrors`, and render with a warning in development otherwise.
+ */
+const EXPECTED_ANCESTORS: Record<string, string[]> = {
+    AdwButtonContent: ["GtkButton"],
+};
+
+/**
  * Props that keep their value when removed, keyed by GLib type name: their setter refuses the default the property
  * declares, so the library has no way back to it. Subtypes inherit an entry.
  */
@@ -581,6 +603,8 @@ export {
     CONTENT_SETTER_TYPES,
     MENU_ITEM_ATTRIBUTES,
     BUILTIN_ELEMENTS,
+    EXPECTED_ANCESTORS,
+    EXPECTED_PARENTS,
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,

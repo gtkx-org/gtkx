@@ -18,6 +18,8 @@ const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
 
 const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
 
+const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
+
 const project = (name: string, include: string[], configFile?: string, exclude: string[] = []) =>
     mergeConfig(
         sourceResolveConfig,
@@ -48,6 +50,11 @@ export default defineConfig({
                 "react-e2e-style-manager-element-errors",
                 [DISPLAY_OBJECTS_TEST],
                 "gtkx.style-manager-element-errors.config.ts",
+            ),
+            project(
+                "react-e2e-child-placement-errors",
+                [MISPLACED_ELEMENTS_TEST],
+                "gtkx.child-placement-errors.config.ts",
             ),
             project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
         ],

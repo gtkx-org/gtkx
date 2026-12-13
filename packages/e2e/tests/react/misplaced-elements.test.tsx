@@ -6,23 +6,50 @@ import type {
 } from "@gtkx/jsx/gtk";
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwActionRow } from "@gtkx/jsx/adw";
+import {
+    AdwActionRow,
+    AdwButtonContent,
+    AdwExpanderRow,
+    AdwLayout,
+    AdwMultiLayoutView,
+    AdwPreferencesGroup,
+    AdwSplitButton,
+    AdwTabPage,
+    AdwTabView,
+    AdwViewStack,
+    AdwViewStackPage,
+} from "@gtkx/jsx/adw";
 import {
     GtkBox,
     GtkButton,
     GtkComboBox,
     GtkEmojiChooser,
+    GtkFixed,
+    GtkFixedLayout,
+    GtkFixedLayoutChild,
     GtkFlowBox,
     GtkFlowBoxChild,
+    GtkGrid,
+    GtkGridLayout,
+    GtkGridLayoutChild,
     GtkLabel,
+    GtkListBox,
     GtkListBoxRow,
+    GtkMenuButton,
+    GtkNotebook,
+    GtkNotebookPage,
+    GtkPaned,
     GtkPopoverMenu,
     GtkShortcutsWindow,
+    GtkStack,
+    GtkStackPage,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
-import { rootElement } from "@gtkx/react";
+import { createPortal, rootElement } from "@gtkx/react";
 import { render, screen } from "@gtkx/testing";
-import { Component } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { Component, createRef } from "react";
+import { future } from "virtual:gtkx-config";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../helpers/criticals.js";
 
 class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
@@ -38,6 +65,15 @@ class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }
 }
 
 const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
+
+const observeStderr = () => {
+    const write = vi.spyOn(process.stderr, "write");
+    onTestFinished(() => {
+        write.mockRestore();
+    });
+
+    return write;
+};
 
 const focusEveryWidget = (): void => {
     for (const window of Gtk.Window.listToplevels()) {
@@ -71,21 +107,6 @@ describe("a widget its library supports only in certain parents", () => {
 
         expect(criticals).toEqual([]);
         expect(screen.getByText("Plain child")).toBeVisible();
-    });
-
-    it("renders a list box row and an action row in a box", async () => {
-        await render(
-            <GtkBox>
-                <GtkButton label="Focused first" />
-                <GtkListBoxRow>
-                    <GtkLabel label="Plain row" />
-                </GtkListBoxRow>
-                <AdwActionRow title="Action row" />
-            </GtkBox>,
-        );
-
-        expect(screen.getByText("Plain row")).toBeVisible();
-        expect(screen.getByText("Action row")).toBeVisible();
     });
 });
 
@@ -165,3 +186,355 @@ describe("a refused element added to a mounted tree", () => {
         expect(screen.getByText("Kept")).toBeVisible();
     });
 });
+
+const MISPLACED = [
+    {
+        name: "a list box row outside a list box",
+        tree: () => (
+            <GtkBox>
+                <GtkButton label="Focused first" />
+                <GtkListBoxRow>
+                    <GtkLabel label="Shown" />
+                </GtkListBoxRow>
+            </GtkBox>
+        ),
+    },
+    {
+        name: "an action row outside a list box",
+        tree: () => (
+            <GtkBox>
+                <GtkButton label="Focused first" />
+                <AdwActionRow title="Shown" />
+            </GtkBox>
+        ),
+    },
+    {
+        name: "button content with no button above it",
+        tree: () => (
+            <GtkBox>
+                <AdwButtonContent label="Shown" />
+            </GtkBox>
+        ),
+    },
+    {
+        name: "a grid layout child in a box, whose layout manager makes none",
+        tree: () => (
+            <GtkBox>
+                <GtkGridLayoutChild column={1}>
+                    <GtkLabel label="Shown" />
+                </GtkGridLayoutChild>
+            </GtkBox>
+        ),
+    },
+    {
+        name: "a grid layout child in a fixed, whose layout manager makes others",
+        tree: () => (
+            <GtkFixed>
+                <GtkGridLayoutChild column={1}>
+                    <GtkLabel label="Shown" />
+                </GtkGridLayoutChild>
+            </GtkFixed>
+        ),
+    },
+    {
+        name: "a grid layout child in a window, which has no layout manager",
+        tree: () =>
+            createPortal(
+                <GtkWindow>
+                    <GtkGridLayoutChild column={1}>
+                        <GtkLabel label="Shown" />
+                    </GtkGridLayoutChild>
+                </GtkWindow>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a stack page in a box",
+        tree: () => (
+            <GtkBox>
+                <GtkStackPage title="Title" name="name">
+                    <GtkLabel label="Shown" />
+                </GtkStackPage>
+            </GtkBox>
+        ),
+    },
+    {
+        name: "a stack page as the start child of a paned",
+        tree: () => (
+            <GtkPaned
+                startChild={
+                    <GtkStackPage title="Title" name="name">
+                        <GtkLabel label="Shown" />
+                    </GtkStackPage>
+                }
+            />
+        ),
+    },
+    {
+        name: "a stack page in a view stack",
+        tree: () => (
+            <AdwViewStack>
+                <GtkStackPage title="Title" name="name">
+                    <GtkLabel label="Shown" />
+                </GtkStackPage>
+            </AdwViewStack>
+        ),
+    },
+    {
+        name: "a notebook page in a box",
+        tree: () => (
+            <GtkBox>
+                <GtkNotebookPage tabLabel="Title">
+                    <GtkLabel label="Shown" />
+                </GtkNotebookPage>
+            </GtkBox>
+        ),
+    },
+    {
+        name: "a view stack page in a box",
+        tree: () => (
+            <GtkBox>
+                <AdwViewStackPage title="Title" name="name">
+                    <GtkLabel label="Shown" />
+                </AdwViewStackPage>
+            </GtkBox>
+        ),
+    },
+    {
+        name: "a tab page in a box",
+        tree: () => (
+            <GtkBox>
+                <AdwTabPage title="Title">
+                    <GtkLabel label="Shown" />
+                </AdwTabPage>
+            </GtkBox>
+        ),
+    },
+    {
+        name: "a layout in a box",
+        tree: () => (
+            <GtkBox>
+                <AdwLayout name="name">
+                    <GtkLabel label="Shown" />
+                </AdwLayout>
+            </GtkBox>
+        ),
+    },
+];
+
+describe("an element whose library supports the place it is given", () => {
+    it.each([
+        {
+            name: "rows in a preferences group",
+            tree: () => (
+                <AdwPreferencesGroup>
+                    <AdwActionRow title="Shown" />
+                    <GtkListBoxRow />
+                </AdwPreferencesGroup>
+            ),
+        },
+        {
+            name: "rows in an expander row",
+            tree: () => (
+                <GtkListBox>
+                    <AdwExpanderRow title="Expander" expanded>
+                        <AdwActionRow title="Shown" />
+                        <GtkListBoxRow />
+                    </AdwExpanderRow>
+                </GtkListBox>
+            ),
+        },
+        {
+            name: "a list box row and a plain child in a list box",
+            tree: () => (
+                <GtkListBox>
+                    <GtkLabel label="Shown" />
+                    <GtkListBoxRow />
+                </GtkListBox>
+            ),
+        },
+        {
+            name: "button content in a button",
+            tree: () => (
+                <GtkButton>
+                    <AdwButtonContent label="Shown" />
+                </GtkButton>
+            ),
+        },
+        {
+            name: "button content in a menu button",
+            tree: () => (
+                <GtkMenuButton>
+                    <AdwButtonContent label="Shown" />
+                </GtkMenuButton>
+            ),
+        },
+        {
+            name: "button content in a split button",
+            tree: () => (
+                <AdwSplitButton>
+                    <AdwButtonContent label="Shown" />
+                </AdwSplitButton>
+            ),
+        },
+        {
+            name: "button content in a box inside a button",
+            tree: () => (
+                <GtkButton>
+                    <GtkBox>
+                        <AdwButtonContent label="Shown" />
+                        <GtkLabel label="Beside" />
+                    </GtkBox>
+                </GtkButton>
+            ),
+        },
+        {
+            name: "a grid layout child in a grid",
+            tree: () => (
+                <GtkGrid>
+                    <GtkGridLayoutChild column={1}>
+                        <GtkLabel label="Shown" />
+                    </GtkGridLayoutChild>
+                </GtkGrid>
+            ),
+        },
+        {
+            name: "a stack page in a stack",
+            tree: () => (
+                <GtkStack>
+                    <GtkStackPage title="Title" name="name">
+                        <GtkLabel label="Shown" />
+                    </GtkStackPage>
+                </GtkStack>
+            ),
+        },
+        {
+            name: "a notebook page in a notebook",
+            tree: () => (
+                <GtkNotebook>
+                    <GtkNotebookPage tabLabel="Title">
+                        <GtkLabel label="Shown" />
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            ),
+        },
+        {
+            name: "a view stack page in a view stack",
+            tree: () => (
+                <AdwViewStack>
+                    <AdwViewStackPage title="Title" name="name">
+                        <GtkLabel label="Shown" />
+                    </AdwViewStackPage>
+                </AdwViewStack>
+            ),
+        },
+        {
+            name: "a tab page in a tab view",
+            tree: () => (
+                <AdwTabView>
+                    <AdwTabPage title="Title">
+                        <GtkLabel label="Shown" />
+                    </AdwTabPage>
+                </AdwTabView>
+            ),
+        },
+        {
+            name: "a layout in the layouts of a multi-layout view",
+            tree: () => (
+                <AdwMultiLayoutView
+                    layouts={
+                        <AdwLayout name="name">
+                            <GtkLabel label="Shown" />
+                        </AdwLayout>
+                    }
+                />
+            ),
+        },
+    ])("renders $name without a critical or a warning", async ({ tree }) => {
+        const stderr = observeStderr();
+        const criticals = await collectCriticals(async () => {
+            await render(tree());
+            focusEveryWidget();
+        });
+
+        expect(criticals).toEqual([]);
+        expect(stderr).not.toHaveBeenCalled();
+        expect(screen.getAllByText("Shown").length).toBeGreaterThan(0);
+    });
+
+    it("follows a layout manager that changes together with its layout child elements", async () => {
+        const gridCell = createRef<Gtk.GridLayoutChild>();
+        const fixedCell = createRef<Gtk.FixedLayoutChild>();
+        const app = (isGrid: boolean) => (
+            <GtkBox layoutManager={isGrid ? <GtkGridLayout /> : <GtkFixedLayout />}>
+                {isGrid ? (
+                    <GtkGridLayoutChild key="grid" ref={gridCell} column={2}>
+                        <GtkLabel label="Cell" />
+                    </GtkGridLayoutChild>
+                ) : (
+                    <GtkFixedLayoutChild key="fixed" ref={fixedCell}>
+                        <GtkLabel label="Cell" />
+                    </GtkFixedLayoutChild>
+                )}
+            </GtkBox>
+        );
+        const { rerender } = await render(app(true));
+
+        await rerender(app(false));
+        expect(fixedCell.current).toBeInstanceOf(Gtk.FixedLayoutChild);
+        await rerender(app(true));
+        expect(gridCell.current).toHaveObjectProperty("column", 2);
+    });
+});
+
+describe.skipIf(future.v3ChildPlacementErrors)(
+    "an element whose library does not support the place it is given",
+    () => {
+        it.each(MISPLACED)("renders $name with a warning", async ({ tree }) => {
+            const stderr = observeStderr();
+            await render(tree());
+
+            expect(screen.getByText("Shown")).toBeVisible();
+            expect(stderr).toHaveBeenCalled();
+        });
+
+        it("renders the child of a stack page in a box and gives the page element no page", async () => {
+            const page = createRef<Gtk.StackPage>();
+            await render(
+                <GtkBox>
+                    <GtkStackPage ref={page} title="Title" name="name">
+                        <GtkLabel label="Shown" />
+                    </GtkStackPage>
+                </GtkBox>,
+            );
+
+            expect(screen.getByText("Shown")).toBeVisible();
+            expect(page.current).toBeNull();
+        });
+    },
+);
+
+describe.runIf(future.v3ChildPlacementErrors)(
+    "an element whose library does not support the place it is given (future.v3ChildPlacementErrors)",
+    () => {
+        it.each(MISPLACED)("refuses $name", async ({ tree }) => {
+            await expect(render(tree())).rejects.toThrow();
+        });
+
+        it.each(MISPLACED)("reaches the nearest error boundary as $name added to a mounted tree", async ({ tree }) => {
+            const app = (isShown: boolean) => (
+                <GtkBox>
+                    <GtkLabel label="Kept" />
+                    <Boundary>{isShown ? tree() : null}</Boundary>
+                </GtkBox>
+            );
+            const { rerender } = await render(app(false));
+
+            await rerender(app(true));
+            await rerender(app(false));
+
+            expect(screen.getByText("Recovered")).toBeVisible();
+            expect(screen.getByText("Kept")).toBeVisible();
+        });
+    },
+);
