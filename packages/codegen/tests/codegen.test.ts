@@ -3818,6 +3818,43 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ numGlyphs: 3, glyphs: 3, setter: true, stale: "function" });
     });
 
+    it("reads an array of values a record points to with the count it stores, such as a signal's parameter types", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            Gio.ListStore.new(GObject.Object);
+            const changed = GObject.signalQuery(GObject.signalLookup("items-changed", Gio.ListStore));
+            const notify = GObject.signalQuery(GObject.signalLookup("notify", GObject.Object));
+            const paramTypes: GObject.Type[] = changed.paramTypes;
+            const assign = () => {
+                // @ts-expect-error the parameter types are read-only
+                changed.paramTypes = paramTypes;
+            };
+            console.log(JSON.stringify({
+                nParams: changed.nParams,
+                paramTypes: paramTypes.map((type) => GObject.typeName(type)),
+                notify: notify.paramTypes.map((type) => GObject.typeName(type)),
+                setter: Object.getOwnPropertyDescriptor(GObject.SignalQuery.prototype, "paramTypes")?.set === undefined,
+                assign: typeof assign,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            nParams: 3,
+            paramTypes: ["guint", "guint", "guint"],
+            notify: ["GParam"],
+            setter: true,
+            assign: "function",
+        });
+    });
+
     it("passes no length that JavaScript reads from an array to any call", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
