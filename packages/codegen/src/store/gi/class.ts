@@ -45,6 +45,7 @@ import {
     isAbstractClass,
     isFundamentalClass,
     renderClassConstructor,
+    renderClassConstructorDoc,
     renderConstructorPropsInterface,
 } from "./constructor-props.js";
 import { getDoc } from "./doc-spec.js";
@@ -194,6 +195,7 @@ const declareClass = (context: ModuleContext, options: ClassDeclarationOptions):
         localDeclaration: `${classModifier(context, klass)}class ${localName}${heritage} {\n${body}\n}`,
         registrations,
         hasInstanceInterface: true,
+        constructorDoc: renderClassConstructorDoc(context, klass, className),
     });
 };
 

@@ -247,8 +247,14 @@ const wrapApplicationConstructor = <C extends AnyClass<Application>>(base: C): C
 };
 
 /** The application class, with GJS-compatible construction and asynchronous execution. */
-const Application: WrapperClass<typeof GeneratedApplication, Application> =
-    wrapApplicationConstructor(GeneratedApplication);
+const Application: WrapperClass<
+    typeof GeneratedApplication,
+    Application,
+    {
+        /** `new Gio.Application(props)` creates an instance and sets the properties that `props` gives. */
+        new (...args: ConstructorParameters<typeof GeneratedApplication>): Application;
+    }
+> = wrapApplicationConstructor(GeneratedApplication);
 
 const releaseDefaultApplication = (application: Application): void => {
     if (Application.getDefault() === application) {

@@ -167,6 +167,18 @@ const wrapSettingsConstructor = <C extends WrapperClass<typeof GeneratedSettings
 };
 
 /** The settings class, with GJS-compatible checks that throw where GLib would abort the process. */
-const Settings: WrapperClass<typeof GeneratedSettings, Settings> = wrapSettingsConstructor(GeneratedSettings);
+const Settings: WrapperClass<
+    typeof GeneratedSettings,
+    Settings,
+    {
+        /**
+         * `new Gio.Settings(props)` creates an instance and sets the properties that `props` gives.
+         *
+         * @throws when `props` names no installed schema, omits the path that a relocatable schema needs, or gives
+         * a path other than the schema's own
+         */
+        new (...args: ConstructorParameters<typeof GeneratedSettings>): Settings;
+    }
+> = wrapSettingsConstructor(GeneratedSettings);
 
 export { Settings };

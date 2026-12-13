@@ -254,6 +254,25 @@ const renderFundamentalGuard = (context: ModuleContext, spec: ClassConstructorSp
 const rejectsClassConstruction = (context: ModuleContext, klass: GirClass): boolean =>
     isFundamentalClass(context, klass) || requiresFactoryInitialization(context, klass);
 
+/**
+ * The JSDoc of the construct signature a class's exported constant declares: the props constructor's, which a class
+ * without constructable props inherits, or the shared instance a singleton's `new` returns. An abstract class has none.
+ */
+const renderClassConstructorDoc = (context: ModuleContext, klass: GirClass, className: string): string | undefined => {
+    if (isAbstractClass(context, klass)) {
+        return undefined;
+    }
+
+    if (!SINGLETON_ACTIONS.has(`${context.namespace.name}.${klass.name}`)) {
+        return renderPropsConstructorDoc(context, className, "properties");
+    }
+
+    const qualified = `${context.namespace.name}.${className}`;
+    const summary = `\`new ${qualified}()\` returns the shared instance, as \`${qualified}.get()\` does.`;
+
+    return renderJsDoc(undefined, summary, { links: context.docLinks });
+};
+
 const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSpec): string | undefined => {
     const { klass, className, hasParent } = spec;
 
@@ -367,6 +386,7 @@ export {
     renderConstructorPropsDoc,
     renderConstructorPropsInterface,
     renderClassConstructor,
+    renderClassConstructorDoc,
     renderPropsConstructorDoc,
     renderRejectingConstructorDoc,
 };

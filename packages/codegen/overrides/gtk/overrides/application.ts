@@ -6,8 +6,14 @@ import { Application as GeneratedApplication } from "../gtk.js";
 interface Application extends GeneratedApplication {}
 
 /** The GTK application class, with GJS-compatible construction and asynchronous execution. */
-const Application: WrapperClass<typeof GeneratedApplication, Application> =
-    wrapApplicationConstructor(GeneratedApplication);
+const Application: WrapperClass<
+    typeof GeneratedApplication,
+    Application,
+    {
+        /** `new Gtk.Application(props)` creates an instance and sets the properties that `props` gives. */
+        new (...args: ConstructorParameters<typeof GeneratedApplication>): Application;
+    }
+> = wrapApplicationConstructor(GeneratedApplication);
 
 const observedApplications: WeakSet<Application> = new WeakSet();
 

@@ -197,7 +197,7 @@ const interfaceBlocks = (context: ModuleContext, iface: GirClass): string[] => [
 
 const recordBlocks = (context: ModuleContext, record: GirRecord): string[] => {
     const isErrorSubclass = isGErrorRecord(context.namespace.name, record);
-    const constructorBlock = renderRecordConstructor(context, {
+    const { doc, member } = renderRecordConstructor(context, {
         record,
         className: sanitizeTypeIdentifier(record.name),
         callables: callablesFor(record),
@@ -206,7 +206,7 @@ const recordBlocks = (context: ModuleContext, record: GirRecord): string[] => {
 
     return [
         ...(record.glibGetType === undefined ? [] : [gtypeMemberDeclaration(context)]),
-        constructorBlock,
+        `${doc}${member}`,
         ...(isErrorSubclass ? [ERROR_NAME_GETTER] : []),
     ];
 };
