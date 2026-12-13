@@ -241,6 +241,8 @@ Add it as `controllers={<SearchShortcut onToggleSearch={toggleSearch} />}` on th
 
 The items describe shortcuts; they do not register them. Render the dialog from state that a `win.shortcuts` action sets, and clear that state in `onClosed`, as [Dialogs](/guide/modals-and-portals#dialogs) shows.
 
+Sections and items are fixed once the dialog is mounted: libadwaita can add them but not remove or move them. To change them, give the dialog a `key` that changes with its sections, so React builds a new dialog.
+
 ## Actions in a registered class
 
 In a [registered class](/guide/subclassing) that builds its own action group, such as a widget with a context menu, add a table of actions with `addActionEntries`:

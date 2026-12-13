@@ -56,6 +56,7 @@ import {
 } from "./reconciler/registry.js";
 import { focusWithin } from "./reconciler/focus.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
+import { reportUnsupportedPlacement } from "./reconciler/placement.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { charLength } from "./reconciler/text.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
@@ -167,39 +168,88 @@ const menuButtonChild = holdingOneChild(
     }),
 );
 
+type ShortcutsLibrary = {
+    name: string;
+    keyAdvice: string;
+    refuse: (error: Error) => void;
+};
+
+/** GTK's shortcuts window, whose elements throw on a change GTK cannot make. */
+const GTK_SHORTCUTS: ShortcutsLibrary = {
+    name: "GTK",
+    keyAdvice: "the shortcuts window, or the outermost shortcuts element, a key that changes with its content",
+    refuse: (error) => {
+        throw error;
+    },
+};
+
 /**
- * A slot for the children of the shortcuts element `elementName` that `add` appends. GTK has no way to remove or move
- * one, so the slot throws when a child is added before another, moved, or removed while its parent stays.
+ * libadwaita's shortcuts dialog, whose elements throw on a change libadwaita cannot make under
+ * `future.v3ChildPlacementErrors`, and log a warning in development otherwise.
  */
-const shortcutsSlot = <P extends Gtk.Widget, C extends Gtk.Widget>(
-    elementName: string,
+const ADW_SHORTCUTS: ShortcutsLibrary = {
+    name: "libadwaita",
+    keyAdvice: "the shortcuts dialog a key that changes with its sections and items",
+    refuse: reportUnsupportedPlacement,
+};
+
+/**
+ * A slot for the children of a shortcuts element that `add` appends. Its library has no way to remove or move one, so
+ * the slot hands the library's `refuse` an error when a child is added before another, moved, or removed while its
+ * parent stays. A change that `refuse` lets through leaves the children the library holds as they are, an added one
+ * last.
+ */
+const shortcutsSlot = <P extends GObject.Object, C extends GObject.Object>(
+    library: ShortcutsLibrary,
     childClass: abstract new (...args: never[]) => C,
     add: (parent: P, child: C) => void,
 ): ElementBehavior => {
-    const refuse = (): never => {
-        throw new Error(
-            `<${elementName}> can only add a child after the others: GTK has no way to remove or move one. Give the ` +
-                "shortcuts window, or the outermost shortcuts element, a key that changes with its content, so React " +
-                "builds a new one.",
+    const refuse = (parent: P): void => {
+        library.refuse(
+            new Error(
+                `<${getTypeName(parent)}> can only add a child after the others: ${library.name} has no way to ` +
+                    `remove or move one. Give ${library.keyAdvice}, so React builds a new one.`,
+            ),
         );
     };
 
     return slot<P, C>("children", childClass, {
         attach: (parent, child, info) => {
             if (info.children.at(-1) !== child) {
-                refuse();
+                refuse(parent);
             }
 
             add(parent, child);
         },
         reorder: refuse,
-        detach: (_parent, _child, info) => {
+        detach: (parent, _child, info) => {
             if (!info.isParentRemoved) {
-                refuse();
+                refuse(parent);
             }
         },
     });
 };
+
+/**
+ * A slot for a child of a shortcuts dialog that is not a section. libadwaita shows it in place of the dialog's
+ * sections, as an `AdwDialog` shows its child, so the slot reports it as a place its library does not support.
+ */
+const shortcutsDialogChild = holdingOneChild(
+    slot<Adw.ShortcutsDialog, Gtk.Widget>("children", Gtk.Widget, {
+        attach: (dialog, child) => {
+            reportUnsupportedPlacement(
+                new Error(
+                    `<${getTypeName(child)}> cannot be a child of <${getTypeName(dialog)}>: the dialog takes only ` +
+                        "AdwShortcutsSection children, and libadwaita shows any other child in place of its sections.",
+                ),
+            );
+            dialog.setChild(child);
+        },
+        detach: (dialog, _child, info) => {
+            dialog.setChild(info.remaining.at(-1) ?? null);
+        },
+    }),
+);
 
 const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     const child = page.getChild();
@@ -909,7 +959,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkShortcutsWindow: {
         behaviors: [
             shortcutsSlot<Gtk.ShortcutsWindow, Gtk.ShortcutsSection>(
-                "GtkShortcutsWindow",
+                GTK_SHORTCUTS,
                 Gtk.ShortcutsSection,
                 (window, section) => window.addSection(section),
             ),
@@ -918,7 +968,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkShortcutsSection: {
         behaviors: [
             shortcutsSlot<Gtk.ShortcutsSection, Gtk.ShortcutsGroup>(
-                "GtkShortcutsSection",
+                GTK_SHORTCUTS,
                 Gtk.ShortcutsGroup,
                 (section, group) => section.addGroup(group),
             ),
@@ -927,7 +977,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GtkShortcutsGroup: {
         behaviors: [
             shortcutsSlot<Gtk.ShortcutsGroup, Gtk.ShortcutsShortcut>(
-                "GtkShortcutsGroup",
+                GTK_SHORTCUTS,
                 Gtk.ShortcutsShortcut,
                 (group, shortcut) => group.addShortcut(shortcut),
             ),
@@ -1609,10 +1659,21 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: barPacking,
     },
     AdwShortcutsDialog: {
-        behaviors: [methodSlot<Adw.ShortcutsDialog, Adw.ShortcutsSection>("children", Adw.ShortcutsSection, "add")],
+        behaviors: [
+            shortcutsSlot<Adw.ShortcutsDialog, Adw.ShortcutsSection>(
+                ADW_SHORTCUTS,
+                Adw.ShortcutsSection,
+                (dialog, section) => dialog.add(section),
+            ),
+            shortcutsDialogChild,
+        ],
     },
     AdwShortcutsSection: {
-        behaviors: [methodSlot<Adw.ShortcutsSection, Adw.ShortcutsItem>("children", Adw.ShortcutsItem, "add")],
+        behaviors: [
+            shortcutsSlot<Adw.ShortcutsSection, Adw.ShortcutsItem>(ADW_SHORTCUTS, Adw.ShortcutsItem, (section, item) =>
+                section.add(item),
+            ),
+        ],
     },
     AdwToggleGroup: {
         behaviors: [methodSlot<Adw.ToggleGroup, Adw.Toggle>("children", Adw.Toggle, "add", "remove")],
