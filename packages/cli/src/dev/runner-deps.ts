@@ -246,7 +246,7 @@ const warnAboutPendingWork = (runnerResources: readonly string[]): void => {
 
     warn(
         `The application quit ${PENDING_WORK_GRACE_MS / 1000} s ago, but pending work still keeps the process running${holders}. ` +
-            "A built application would keep running without a window until that work ends; clear timers and abort requests when components unmount, and avoid module-level timers.",
+            "A built application would keep running without a window until that work ends; clear timers, abort requests and kill child processes when components unmount, and avoid module-level timers.",
     );
 };
 

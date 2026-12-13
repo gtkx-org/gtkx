@@ -29,6 +29,8 @@ Draw only inside this callback: do not update widget properties or React state f
 
 If drawing data changes without replacing the callback, call `queueDraw()` on the area obtained through its `ref`. Use the callback's dimensions when drawing; `contentWidth` and `contentHeight` request a size, which can differ from the allocated space.
 
+[Event controllers](/guide/jsx-elements#event-controllers) shows a drawing area that responds to clicks and scrolling.
+
 ## Draw text
 
 Use Pango for application text. Inside `drawFunc`, create the layout with the widget's `createPangoLayout(text)`, which uses the widget's font, and draw it with PangoCairo:
