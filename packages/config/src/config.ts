@@ -453,6 +453,22 @@ type FutureOptions = {
      */
     v3RealKeyEvents?: boolean | undefined;
     /**
+     * Whether `@gtkx/testing` names a widget as screen readers such as Orca speak it: by the name GTK exposes to them,
+     * or, when that is empty, by the names of its `labelled-by` targets, taking the text of a target that has none.
+     * Role queries with `name`, `getByLabelText`, `toHaveAccessibleName`, `toHaveAccessibleDescription`,
+     * `toHaveAccessibleErrorMessage`, the roles that errors and `prettyRoles` print, and the widget tree of the MCP
+     * server that `gtkx dev` runs all follow it. A button is then named by all of its content, so an expanded
+     * `GtkExpander` is named by its title and its content. The button inside a menu, scale or dialog button has the
+     * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value. A font dialog
+     * button's font, a drop-down's `accessibleLabel`, which GTK replaces with the selected item, an
+     * `AdwPreferencesPage` title, the outer row of an `AdwExpanderRow` and presentation labels name nothing, and a
+     * widget that is unmapped or hidden from the accessibility tree has no name.
+     *
+     * @defaultValue `false`: `@gtkx/testing` computes names itself, and can name a widget that GTK leaves unnamed
+     * from its label property, `title` or the labels inside it.
+     */
+    v3SpokenNames?: boolean | undefined;
+    /**
      * Whether a signal handler receives an array without the separate argument that holds its length, as methods and
      * callbacks do, and what a `GObject.Value` argument holds rather than the value object, as methods return it. An
      * `open` handler on `Gio.Application` then receives `(files, hint)`, and the `onDrop` handler of a
@@ -530,6 +546,7 @@ type ResolvedConfig = {
         v3UntouchedEnvironment: boolean;
         v3PointerCrossings: boolean;
         v3RealKeyEvents: boolean;
+        v3SpokenNames: boolean;
         v3SignalHandlerArguments: boolean;
         v3InterfaceMethodPrecedence: boolean;
         v3NullArrayReturns: boolean;
@@ -651,6 +668,7 @@ const futureSchema = z.strictObject({
     v3UntouchedEnvironment: z.boolean({ error: "must be a boolean" }).optional(),
     v3PointerCrossings: z.boolean({ error: "must be a boolean" }).optional(),
     v3RealKeyEvents: z.boolean({ error: "must be a boolean" }).optional(),
+    v3SpokenNames: z.boolean({ error: "must be a boolean" }).optional(),
     v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
     v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
@@ -811,6 +829,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
         v3PointerCrossings: config.future?.v3PointerCrossings === true,
         v3RealKeyEvents: config.future?.v3RealKeyEvents === true,
+        v3SpokenNames: config.future?.v3SpokenNames === true,
         v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
         v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,

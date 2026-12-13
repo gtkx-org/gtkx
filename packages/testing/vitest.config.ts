@@ -40,6 +40,19 @@ export default defineConfig({
                 ],
                 "gtkx.real-key-events.config.ts",
             ),
+            project(
+                "testing-spoken-names",
+                [
+                    "tests/queries.test.tsx",
+                    "tests/matchers.test.tsx",
+                    "tests/role-helpers.test.tsx",
+                    "tests/query-mapping.test.tsx",
+                    "tests/text-queries.test.tsx",
+                    "tests/accessible-objects.test.tsx",
+                    "tests/application-queries.test.tsx",
+                ],
+                "gtkx.spoken-names.config.ts",
+            ),
         ],
     },
 });

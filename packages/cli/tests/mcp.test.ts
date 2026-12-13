@@ -546,6 +546,32 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("names widgets as screen readers speak them under future.v3SpokenNames", async () => {
+        using project = createProject({ future: { v3SpokenNames: true } });
+        const readyPath = join(project.root, "ready.txt");
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkExpander, GtkLabel } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkExpander label="Advanced" expanded>
+                    <GtkLabel label="Proxy settings" />
+                </GtkExpander>
+            );`,
+        );
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                expect(
+                    await queryWidgets(client, {
+                        by: "role",
+                        value: "button",
+                        options: { name: "Advanced Proxy settings" },
+                    }),
+                ).toEqual([expect.objectContaining({ type: "Expander", name: "Advanced Proxy settings" })]);
+            });
+        });
+    });
+
     it("says an MCP click on the label of a check button or menu item was handled", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

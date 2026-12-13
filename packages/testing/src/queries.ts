@@ -493,6 +493,8 @@ const collectLabelMatches = (
 /**
  * Finds every widget associated with a label whose text matches: a Gtk.Label mnemonic target, the
  * widget's own accessible label, or its labelled-by relation. Widgets that are not mapped are never matched.
+ * Under `future.v3SpokenNames` a labelled-by target gives the name GTK computes for it, or its text when that is
+ * empty, as screen readers read it.
  * @param container Widget subtree to search.
  * @param text Matcher for the label text.
  * @param options Text matching options.

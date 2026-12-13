@@ -23,6 +23,7 @@ import { type Container, descendants } from "./traversal.js";
 import {
     type CheckedState,
     findHiddenCause,
+    getTargetName,
     getWidgetAccessibleDescription,
     getWidgetAccessibleName,
     getWidgetCheckedState,
@@ -132,7 +133,13 @@ type MatcherImplementations = {
     toHaveDisplayValue: TextMatcher;
     /** Asserts the widget's own text, or its descendants' when it has none, contains or matches the expectation. */
     toHaveTextContent: TextContentMatcher;
-    /** Asserts the widget's accessible name; with no argument, that it has one. */
+    /**
+     * Asserts the widget's accessible name; with no argument, that it has one. Under `future.v3SpokenNames` the name
+     * is the one screen readers such as Orca speak: the name GTK gives them, or, when that is empty, the names of the
+     * widget's `labelled-by` targets, taking the text of a target that has none. A widget that is unmapped, or whose
+     * role is `NONE` or `PRESENTATION`, then has no name. Without the flag, a widget that GTK leaves unnamed may still
+     * be named from its label property, `title` or the labels inside it.
+     */
     toHaveAccessibleName: TextMatcher;
     /**
      * Asserts the accessible description a screen reader conveys; with no argument, that it has one. A widget that is
@@ -146,7 +153,10 @@ type MatcherImplementations = {
      * has no name, unless that repeats the widget's accessible name.
      */
     toHaveAccessibleDescription: TextMatcher;
-    /** Asserts the joined accessible names of the widget's `error-message` targets, read only while it is invalid. */
+    /**
+     * Asserts the joined accessible names of the widget's `error-message` targets, read only while it is invalid.
+     * Under `future.v3SpokenNames` a target gives the name GTK computes for it, or its text when that is empty.
+     */
     toHaveAccessibleErrorMessage: TextMatcher;
     /** Asserts the text currently selected in an editable widget. */
     toHaveSelection: TextMatcher;
@@ -616,7 +626,7 @@ function readErrorMessageText(widget: Gtk.Accessible): string | null {
         return null;
     }
 
-    const texts = targets.map(getWidgetAccessibleName).filter((text) => text !== null);
+    const texts = targets.map(getTargetName).filter((text) => text !== null);
 
     return texts.length > 0 ? texts.join(" ") : null;
 }
