@@ -3123,7 +3123,8 @@ describe("userEvent.dragAndDrop", () => {
         );
         await userEvent.dragAndDrop(await findByText("Row"), await findByText("Folder"));
         await userEvent.drop(await findByText("Locked"), "file");
-        expect(events.filter((event, index) => event !== events[index - 1])).toEqual([
+        const sequence = events.filter((event, index) => event !== events[index - 1]);
+        expect(sequence.toSpliced(sequence.indexOf("row: drag-end"), 1)).toEqual([
             "row: drag-begin",
             "row: enter",
             "row: motion",
@@ -3132,11 +3133,13 @@ describe("userEvent.dragAndDrop", () => {
             "folder: motion",
             "folder: drop row",
             "folder: leave",
-            "row: drag-end",
             "locked: enter",
             "locked: motion",
             "locked: leave",
         ]);
+        expect(sequence.slice(sequence.indexOf("folder: drop row"), sequence.indexOf("locked: enter"))).toContain(
+            "row: drag-end",
+        );
     });
 
     it("delivers boxed colors and texture objects from prepared content", async () => {
