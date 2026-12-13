@@ -19,8 +19,27 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
 const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     /* The caller provides these arrays and the callee only fills them, but their metadata transfers them.
      */
+    ["gst_av1_bit_writer_frame_header_obu:data", "none"],
+    ["gst_av1_bit_writer_frame_header_obu_with_offsets:data", "none"],
+    ["gst_av1_bit_writer_metadata_obu:data", "none"],
+    ["gst_av1_bit_writer_sequence_header_obu:data", "none"],
+    ["gst_av1_bit_writer_temporal_delimiter_obu:data", "none"],
+    ["gst_h264_bit_writer_aud:data", "none"],
+    ["gst_h264_bit_writer_filler:data", "none"],
+    ["gst_h264_bit_writer_pps:data", "none"],
+    ["gst_h264_bit_writer_sei:data", "none"],
+    ["gst_h264_bit_writer_slice_hdr:data", "none"],
+    ["gst_h264_bit_writer_sps:data", "none"],
+    ["gst_jpeg_bit_writer_frame_header:data", "none"],
+    ["gst_jpeg_bit_writer_huffman_table:data", "none"],
+    ["gst_jpeg_bit_writer_quantization_table:data", "none"],
+    ["gst_jpeg_bit_writer_restart_interval:data", "none"],
+    ["gst_jpeg_bit_writer_scan_header:data", "none"],
     ["gst_jpeg_bit_writer_segment_with_data:data", "none"],
+    ["hb_ot_tags_from_script_and_language:language_tags", "none"],
+    ["hb_ot_tags_from_script_and_language:script_tags", "none"],
     ["hb_ot_var_normalize_coords:normalized_coords", "none"],
+    ["nm_utils_base64secret_decode:out_key", "none"],
     /* This constructor copies the array and takes each element, but its metadata transfers the array too.
      */
     ["gdk_content_provider_new_union:providers", "elements"],

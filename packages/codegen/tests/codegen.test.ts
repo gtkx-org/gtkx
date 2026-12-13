@@ -2503,6 +2503,103 @@ describe("generated bindings", () => {
         });
     });
 
+    it("binds the buffers that bit writers and tag lookups fill as arrays of the capacity the caller passes", async () => {
+        using directory = createProject();
+        const scalar = (name: string, type: string) =>
+            `<parameter name="${name}" transfer-ownership="none"><type name="${type}" c:type="${type}"/></parameter>`;
+        const writer = (name: string, dataDirection: string, ...parameters: string[]) => `
+            <function name="${name}" c:identifier="gst_${name}">
+              <return-value transfer-ownership="none"><type name="gint" c:type="gint"/></return-value>
+              <parameters>
+                ${parameters.join("")}
+                <parameter name="data" direction="${dataDirection}" caller-allocates="0" transfer-ownership="full">
+                  <type name="guint8" c:type="guint8*"/>
+                </parameter>
+                <parameter name="size" direction="inout" caller-allocates="0" transfer-ownership="full">
+                  <type name="guint" c:type="guint*"/>
+                </parameter>
+              </parameters>
+            </function>`;
+        writeFileSync(
+            join(directory.path, "GstCodecParsers-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <namespace name="GstCodecParsers" version="1.0" shared-library="libgstcodecparsers-1.0.so.0"
+                 c:identifier-prefixes="Gst" c:symbol-prefixes="gst">
+                 ${writer("jpeg_bit_writer_restart_interval", "out", scalar("interval", "guint16"))}
+                 ${writer("h264_bit_writer_filler", "inout", scalar("start_code", "gboolean"), scalar("num", "guint"))}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GstCodecParsers-1.0", "HarfBuzz-0.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+        });
+        const consumer = `import * as GstCodecParsers from "@gtkx/gi/gstcodecparsers";
+            import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            const written = ([result, data, size]: [number, Uint8Array, number]) => [result, [...data], size];
+            const tag = (value: number) => new TextDecoder().decode(HarfBuzz.tagToString(value));
+            const marathi = HarfBuzz.languageFromString([...new TextEncoder().encode("mr")]);
+            const devanagari = HarfBuzz.script_t.B_SCRIPT_DEVANAGARI;
+            const [scriptCount, scriptTags, languageCount, languageTags] =
+                HarfBuzz.otTagsFromScriptAndLanguage(devanagari, marathi, 2, 4);
+            const [, unsizedScripts, , unsizedLanguages] = HarfBuzz.otTagsFromScriptAndLanguage(devanagari, marathi);
+            console.log(JSON.stringify({
+                restart: written(GstCodecParsers.jpegBitWriterRestartInterval(0x0102, 64)),
+                short: written(GstCodecParsers.jpegBitWriterRestartInterval(8, 5)),
+                filler: written(GstCodecParsers.h264BitWriterFiller(false, 2, 64)),
+                tags: [scriptCount, scriptTags.map(tag), languageCount, languageTags.map(tag)],
+                unsized: [unsizedScripts.length, unsizedLanguages.length],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            restart: [0, [0xff, 0xdd, 0x00, 0x04, 0x01, 0x02], 6],
+            short: [2, [], 0],
+            filler: [0, [0x0c, 0xff, 0xff, 0x80], 4],
+            tags: [2, ["dev3", "dev2"], 1, ["MAR "]],
+            unsized: [0, 0],
+        });
+    });
+
+    it("omits functions that fill an output array of a fixed extent no parameter states", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GstVideo-1.0", "HarfBuzz-0.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const consumer = `import * as GstVideo from "@gtkx/gi/gstvideo";
+            import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            // @ts-expect-error listed as not generated
+            void GstVideo.VideoInfo.prototype.alignFull;
+            // @ts-expect-error listed as not generated
+            void HarfBuzz.unicodeDecomposeCompatibility;
+            console.log(JSON.stringify([
+                "alignFull" in GstVideo.VideoInfo.prototype,
+                "align" in GstVideo.VideoInfo.prototype,
+                "unicodeDecomposeCompatibility" in HarfBuzz,
+                "unicodeDecompose" in HarfBuzz,
+            ]));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([false, true, false, true]);
+    });
+
     it("omits functions that take an array of undeclared extent or one value behind two pointers", async () => {
         using directory = createProject();
         const parameter = (name: string, type: string) =>
