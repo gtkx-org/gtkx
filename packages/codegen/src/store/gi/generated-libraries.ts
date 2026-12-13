@@ -2,6 +2,7 @@ import { isRecord, sortStrings } from "@gtkx/utils";
 import { join } from "node:path";
 import type { GirNamespace } from "../../gir/namespace.js";
 import { getNamespace } from "../../gir/libraries.js";
+import { SHARED_LIBRARY_SEPARATOR } from "../../gir/typelib.js";
 import { arrayGuard, hasFields, isString } from "../../guards.js";
 import { readJsonFile } from "../../json.js";
 
@@ -11,14 +12,13 @@ type GeneratedLibraries = {
     libraries: string[];
     /**
      * Shared libraries each bound GIR library loads, keyed by GIR identifier, from the `shared-library` attribute of
-     * its GIR or, without one, from its typelib, such as `libgtk-4.so.1` for `Gtk-4.0`. Absent from stores generated
-     * before GTKX recorded them.
+     * its GIR or, without one, from its typelib, such as `libgtk-4.so.1` for `Gtk-4.0`. A path to a file in a system
+     * library directory is recorded as the file's soname. Absent from stores generated before GTKX recorded them.
      */
     sharedLibraries?: Record<string, string[]> | undefined;
 };
 
 const LIBRARIES_FILENAME = "libraries.json";
-const SHARED_LIBRARY_SEPARATOR = ",";
 
 const getSharedLibraries = (namespace: GirNamespace | undefined): string[] =>
     (namespace?.sharedLibrary ?? "")

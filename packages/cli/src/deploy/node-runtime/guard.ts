@@ -1,4 +1,4 @@
-import type { ElfInfo } from "./elf.js";
+import type { ElfInfo } from "@gtkx/utils";
 import { RUNTIME_SONAMES } from "./sonames.js";
 
 const DOWNLOAD_REMEDY =

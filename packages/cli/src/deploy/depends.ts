@@ -1,4 +1,4 @@
-import type { DeploySettings, DeploySharedLibrary } from "./types.js";
+import type { DeploySettings } from "./types.js";
 import type { NfpmPackager } from "./nfpm/config.js";
 import { PACKAGED_SONAMES, type PackagedSoname } from "./node-runtime/sonames.js";
 
@@ -52,8 +52,10 @@ const debRelation = (name: string, minimum: string | undefined): string =>
 const rpmRelation = (name: string, minimum: string | undefined): string =>
     minimum === undefined ? name : `${name} >= ${minimum}`;
 
-const sharedLibrariesFor = (settings: DeploySettings, library: string): DeploySharedLibrary[] =>
+const sharedLibrariesFor = (settings: DeploySettings, library: string): string[] =>
     settings.sharedLibraries[library] ?? [];
+
+const isSoname = (sharedLibrary: string): boolean => !sharedLibrary.includes("/");
 
 const libraryDepends = (settings: DeploySettings): Relations => {
     const deb: string[] = [];
@@ -69,9 +71,9 @@ const libraryDepends = (settings: DeploySettings): Relations => {
         }
 
         rpm.push(
-            ...sharedLibrariesFor(settings, library).flatMap(({ soname }) =>
-                soname === null ? [] : [`${soname}${SONAME_SUFFIX}`],
-            ),
+            ...sharedLibrariesFor(settings, library)
+                .filter(isSoname)
+                .map((soname) => `${soname}${SONAME_SUFFIX}`),
         );
     }
 
@@ -87,9 +89,9 @@ const uncoveredLibraries = (settings: DeploySettings, packager: NfpmPackager): U
         .filter((library) => DEPENDS_BY_LIBRARY[library] === undefined)
         .map((library) => ({
             library,
-            sharedLibraries: sharedLibrariesFor(settings, library)
-                .filter(({ soname }) => packager === "deb" || soname === null)
-                .map(({ name }) => name),
+            sharedLibraries: sharedLibrariesFor(settings, library).filter(
+                (sharedLibrary) => packager === "deb" || !isSoname(sharedLibrary),
+            ),
         }))
         .filter((uncovered) => uncovered.sharedLibraries.length > 0);
 };

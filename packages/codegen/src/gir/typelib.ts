@@ -1,3 +1,4 @@
+import { readElfInfo } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
 import { endianness } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -14,6 +15,18 @@ const SHARED_LIBRARY_OFFSET = 52;
 const GIR_DIRECTORY = "gir-1.0";
 const TYPELIB_DIRECTORY = "girepository-1.0";
 const PREFIX_LIBRARY_DIRECTORIES = ["lib64", "lib"];
+const SHARED_LIBRARY_SEPARATOR = ",";
+const SYSTEM_LIBRARY_DIRECTORIES = new Set([
+    "/app/lib",
+    "/lib",
+    "/lib64",
+    "/lib/aarch64-linux-gnu",
+    "/lib/x86_64-linux-gnu",
+    "/usr/lib",
+    "/usr/lib64",
+    "/usr/lib/aarch64-linux-gnu",
+    "/usr/lib/x86_64-linux-gnu",
+]);
 
 /**
  * Reads the shared library list a typelib records, in the form of a GIR `shared-library` attribute, following the
@@ -89,16 +102,26 @@ const typelibCandidates = (identifier: string, girFile: string, typelibPath: str
 const locateTypelib = (identifier: string, girFile: string, typelibPath: string[]): string | undefined =>
     typelibCandidates(identifier, girFile, typelibPath).find(existsSync);
 
+const getLoaderName = (sharedLibrary: string): string =>
+    SYSTEM_LIBRARY_DIRECTORIES.has(dirname(sharedLibrary)) && existsSync(sharedLibrary)
+        ? (readElfInfo(sharedLibrary).soname ?? basename(sharedLibrary))
+        : sharedLibrary;
+
+const getLoaderNames = (sharedLibrary: string | undefined): string | undefined =>
+    sharedLibrary?.split(SHARED_LIBRARY_SEPARATOR).map(getLoaderName).join(SHARED_LIBRARY_SEPARATOR);
+
 /**
  * Settles where a namespace's bindings load its functions from: the `shared-library` attribute of its GIR, or, when
- * the GIR has none, the list its typelib records, as GJS reads it. The typelib is found as `locateTypelib` finds it,
- * and its path is returned with the library.
+ * the GIR has none, the list its typelib records, as GJS reads it. A path to a file in a system library directory, one
+ * the dynamic loader searches by default, is replaced by the file's soname, so the app asks the loader for the library
+ * wherever it runs. The typelib is found as `locateTypelib` finds it, and its path is returned with the library.
  *
  * @param identifier GIR identifier of the namespace, such as `AstalBluetooth-0.1`.
  * @param girFile Path of the GIR file the namespace was read from.
  * @param attribute Value of the GIR's `shared-library` attribute.
  * @param typelibPath Resolves the system directories to search for typelibs.
- * @throws If the typelib found is not a usable typelib.
+ * @throws If the typelib found is not a usable typelib, or a path in a system library directory names a file that is
+ * not a little-endian 64-bit ELF file.
  */
 const resolveNamespaceLibrary = (
     identifier: string,
@@ -107,7 +130,7 @@ const resolveNamespaceLibrary = (
     typelibPath: () => string[],
 ): NamespaceLibrary => {
     if (attribute !== undefined) {
-        return { sharedLibrary: attribute, searchedTypelibs: undefined, typelibFile: undefined };
+        return { sharedLibrary: getLoaderNames(attribute), searchedTypelibs: undefined, typelibFile: undefined };
     }
 
     const candidates = typelibCandidates(identifier, girFile, typelibPath());
@@ -115,7 +138,11 @@ const resolveNamespaceLibrary = (
 
     return typelibFile === undefined
         ? { sharedLibrary: undefined, searchedTypelibs: candidates, typelibFile }
-        : { sharedLibrary: readTypelibSharedLibrary(typelibFile), searchedTypelibs: undefined, typelibFile };
+        : {
+              sharedLibrary: getLoaderNames(readTypelibSharedLibrary(typelibFile)),
+              searchedTypelibs: undefined,
+              typelibFile,
+          };
 };
 
-export { locateTypelib, resolveNamespaceLibrary };
+export { SHARED_LIBRARY_SEPARATOR, locateTypelib, resolveNamespaceLibrary };

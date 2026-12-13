@@ -1,5 +1,5 @@
 import { DEFAULT_NODE_VERSION, MINIMUM_NODE_VERSION } from "@gtkx/config/internal";
-import { info, tryResolveExecutable, warn } from "@gtkx/utils";
+import { type ElfInfo, info, readElfInfo, readOptionalElfInfo, tryResolveExecutable, warn } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -8,7 +8,6 @@ import type { DeployConfig, DeploySettings, NodeRuntime } from "../types.js";
 import { runCliTool } from "../../internal/run-cli-tool.js";
 import { elfMachineFor, hostArchName } from "../settings/arch.js";
 import { downloadNode } from "./download.js";
-import { type ElfInfo, readElfInfo, readOptionalElfInfo } from "./elf.js";
 import { assertPortableNode } from "./guard.js";
 import { licenseBesideNode } from "./license.js";
 
