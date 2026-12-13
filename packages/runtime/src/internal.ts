@@ -28,6 +28,7 @@ export { toClosure, tryToClosure } from "./closure.js";
 export type { Descriptor } from "./descriptor-types.js";
 export { opaquePointerT, preserveArrayNull } from "./descriptors.js";
 export { registerGeneratedClasses } from "./dropped-classes.js";
+export { registerGeneratedBindings } from "./generated-bindings.js";
 /** @internal */
 export { registerElementMetadata } from "./element-metadata.js";
 export {

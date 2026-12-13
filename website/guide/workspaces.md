@@ -86,7 +86,7 @@ export default defineConfig({
 
 `gtkx codegen`, `gtkx storybook` and the Vitest plugin work in such a package, with or without the file, while `gtkx dev`, `gtkx build` and `gtkx deploy` stop because they need an `applicationId`.
 
-List `@gtkx/react` and `react` as peer dependencies in the library's `package.json`, with any other GTKX package its components import at runtime, such as `@gtkx/css` or `@gtkx/cairo`, so that it uses the app's copies. Do not make it depend on `@gtkx/gi` or `@gtkx/jsx`: each app generates those for the libraries it declares, so an app that uses the package must list in `libraries` every GIR library the package imports beyond Adwaita and GTK. A `.css` file the library imports needs no `@gtkx/css` dependency, and its rules [rank below the app's](/guide/css#import-a-stylesheet).
+List `@gtkx/react` and `react` as peer dependencies in the library's `package.json`, with any other GTKX package its components import at runtime, such as `@gtkx/css` or `@gtkx/cairo`, so that it uses the app's copies. Do not make it depend on `@gtkx/gi` or `@gtkx/jsx`: each app generates those for the libraries it declares, so an app that uses the package must list in `libraries` every GIR library the package imports beyond Adwaita and GTK. If you bundle the library, leave `@gtkx/gi` external: a copy of the bindings inside the library would load beside the app's, and GTKX stops with an error naming both. A `.css` file the library imports needs no `@gtkx/css` dependency, and its rules [rank below the app's](/guide/css#import-a-stylesheet).
 
 For building and testing, add the peer packages, `@gtkx/cairo`, `@gtkx/cli`, `@gtkx/config`, `@gtkx/runtime`, `@gtkx/testing`, `@types/node`, `@types/react`, `typescript` and `vitest` as development dependencies. The generated bindings import the package's own `@gtkx/runtime` and `@gtkx/cairo`, so where the package manager does not hoist them, as pnpm does not, `gtkx codegen` stops with "Cannot resolve @gtkx/runtime" without the first and the tests fail with "Cannot find package '@gtkx/cairo'" without the second.
 
@@ -131,6 +131,8 @@ Build it with `tsc` into JavaScript and declarations. `tsc` copies no other file
 To try a library checkout in an app, install the packed library, such as the file `npm pack` writes, or make both packages of one [monorepo](#monorepos). A checkout with its own `node_modules` that the app links through `npm link`, a `link:` dependency or a relative import resolves its own copy of GTKX, and GTKX stops with an error naming both copies.
 
 A library whose registered classes take props through element behaviors exports those behaviors for each app to include, and names the same module in `elements.behaviors` of its own `gtkx.config.ts` for its tests. [Behaviors from a component library](/guide/jsx-elements#behaviors-from-a-component-library) shows both sides.
+
+A GType name belongs to one class in a process, so an app can load only one version of a library that registers classes, and `registerClass` throws on the second. A library that builds on such a library should list it as a peer dependency, so that the app installs a single copy.
 
 Test the components with `@gtkx/testing` and the Vitest plugin, as in an app:
 

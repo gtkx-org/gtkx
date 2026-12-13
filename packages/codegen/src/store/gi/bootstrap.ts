@@ -93,14 +93,18 @@ const renderBootstrapModule = (context: ModuleContext): string => {
     return `${lines.join("\n")}\n`;
 };
 
+const renderStringArray = (values: string[]): string => `[${values.map(sourceStringLiteral).join(", ")}]`;
+
 /**
- * The store's own bootstrap, which every namespace bootstrap imports first. It opens the shared libraries of the
- * libraries a project lists, in their order, before any namespace opens GTK.
+ * The store's own bootstrap, which every namespace bootstrap imports first. It registers the store's namespaces and
+ * location, so a second copy of a namespace fails before it registers a class, then opens the shared libraries of
+ * the libraries a project lists, in their order, before any namespace opens GTK.
  */
-const renderStoreBootstrapModule = (sharedLibraries: string[]): string =>
+const renderStoreBootstrapModule = (directories: string[], sharedLibraries: string[]): string =>
     [
-        'import { openLibraries } from "@gtkx/runtime/internal";',
-        `openLibraries([${sharedLibraries.map(sourceStringLiteral).join(", ")}]);`,
+        'import { openLibraries, registerGeneratedBindings } from "@gtkx/runtime/internal";',
+        `registerGeneratedBindings(import.meta, ${renderStringArray(sortStrings(directories))});`,
+        `openLibraries(${renderStringArray(sharedLibraries)});`,
         "",
     ].join("\n");
 

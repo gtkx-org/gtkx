@@ -104,7 +104,16 @@ const writeGiStore = (
         storeDir: options.storeDir,
         linkDir: options.linkDir,
         shouldKeepSources: options.shouldKeepSources,
-        files: [...collected, { fileName: "bootstrap.ts", source: renderStoreBootstrapModule(listedSharedLibraries) }],
+        files: [
+            ...collected,
+            {
+                fileName: "bootstrap.ts",
+                source: renderStoreBootstrapModule(
+                    namespaces.map(({ directory }) => directory),
+                    listedSharedLibraries,
+                ),
+            },
+        ],
         manifest: buildManifest({
             name: "@gtkx/gi",
             version: options.version,
