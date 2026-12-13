@@ -1494,6 +1494,57 @@ describe("generated bindings", () => {
         expect(reference.lookup("Gtk.distributeNaturalAllocation").outcome).toBe("notFound");
     });
 
+    it("omits calls that take an array of records JavaScript can neither create nor obtain", async () => {
+        using directory = createProject();
+        const libraries = ["Gtk-4.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = `import type { ReadonlyView } from "@gtkx/runtime";
+            import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gio from "@gtkx/gi/gio";
+            import type * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as Gtk from "@gtkx/gi/gtk";
+            export class ForwardingStream extends Gio.OutputStream {
+                declare target: Gio.OutputStream;
+                protected override vfuncWritevFn(vectors: ReadonlyView<Gio.OutputVector>[], cancellable: Gio.Cancellable | null) {
+                    return this.target.writev(vectors, cancellable);
+                }
+            }
+            export const calls = (glib: typeof GLib, controller: Gtk.PadController, chooser: Gtk.ColorChooser) => [
+                // @ts-expect-error no application can create or obtain a GLib.LogField
+                glib.logStructuredArray,
+                // @ts-expect-error no application can create or obtain a GLib.LogField
+                glib.logWriterFormatFields,
+                // @ts-expect-error no application can create or obtain a GLib.DebugKey
+                glib.parseDebugString,
+                // @ts-expect-error no application can create or obtain a Gio.DBusErrorEntry
+                Gio.dbusErrorRegisterErrorDomain,
+                // @ts-expect-error no application can create or obtain a Gtk.PadActionEntry
+                controller.setActionEntries,
+                chooser.addPalette(Gtk.Orientation.HORIZONTAL, 1, [new Gdk.RGBA({ red: 1, alpha: 1 })]),
+                GObject.Object.newv(Gtk.Label, []),
+                Gio.initableNewv,
+            ];`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const modules = ["glib", "gio", "gtk"].map((namespace) =>
+            readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8"),
+        );
+        for (const symbol of [
+            "g_log_structured_array",
+            "g_log_writer_format_fields",
+            "g_parse_debug_string",
+            "g_dbus_error_register_error_domain",
+            "gtk_pad_controller_set_action_entries",
+        ]) {
+            expect(modules.some((module) => module.includes(`"${symbol}"`))).toBe(false);
+        }
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(reference.lookup("GLib.parseDebugString").outcome).toBe("notFound");
+        expect(reference.lookup("Gio.OutputStream.writev").outcome).toBe("page");
+    });
+
     it("types the result of a call from the class it is given, as a tag name types querySelector", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
