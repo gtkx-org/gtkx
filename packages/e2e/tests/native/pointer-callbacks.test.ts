@@ -7,6 +7,7 @@ import {
     alloc,
     connectSignal,
     emitSignal,
+    fromNative,
     getHandle,
     getProperty,
     getVfuncRegistry,
@@ -1136,6 +1137,114 @@ test("an inout object callback keeps, replaces or removes the object it is hande
     } finally {
         release();
     }
+});
+
+describe("a callback lent the box it walks and each struct the box keeps", () => {
+    class ListMeta {}
+
+    const lentOwner = t.boxed("GtkxSharedBox", {
+        sharedLibrary: library,
+        getTypeFnName: "gtkx_shared_box_get_type",
+        isRefCounted: true,
+        isWritableWhenUnique: true,
+        fallbackClass: () => SharedBox,
+    });
+    const listMeta = t.struct("borrowed", { size: 16, wrapperClass: ListMeta });
+    const fillMetaList = t.bind(library, "gtkx_meta_list_fill", [], t.void);
+    const visitMetaList = t.fn(library, "gtkx_meta_list_visit", {
+        args: [
+            { type: lentSharedBox },
+            { type: t.callback([lentOwner, t.ref(listMeta, true), t.uint32], t.boolean, { scope: "call" }) },
+        ],
+        returns: t.boolean,
+    }) as (
+        owner: unknown,
+        visit: (owner: SharedBox, meta: ListMeta | null, index: number) => [boolean, unknown],
+    ) => boolean;
+    const metaListGet = t.fn(library, "gtkx_meta_list_get", { args: [{ type: t.uint32 }], returns: listMeta }) as (
+        index: number,
+    ) => ListMeta;
+    const metaValue = t.bind(library, "gtkx_meta_value", [listMeta], t.int32);
+    const metaListValue = t.bind(library, "gtkx_meta_list_value", [t.uint32], t.int32) as (index: number) => number;
+    const clearMetaList = t.bind(library, "gtkx_meta_list_clear", [], t.void);
+    const boxRefCount = t.bind(library, "gtkx_shared_box_ref_count", [lentSharedBox], t.int32) as (
+        box: unknown,
+    ) => number;
+    const metaListValues = (): number[] => [metaListValue(0), metaListValue(1), metaListValue(2)];
+    const newOwner = newSharedBox as (value: number) => SharedBox;
+
+    test.each([
+        { action: "keeps", writeBack: (meta: ListMeta) => meta, expected: [0, 1, 2] },
+        {
+            action: "removes",
+            writeBack: (meta: ListMeta, index: number) => (index === 1 ? null : meta),
+            expected: [0, -1, 2],
+        },
+    ])("$action the struct it is handed while the box has no other reference", ({ writeBack, expected }) => {
+        const box = newOwner(7);
+        const counts: number[] = [];
+        const seen: unknown[] = [];
+        fillMetaList();
+
+        try {
+            expect(
+                visitMetaList(getHandle(box), (owner, meta, index) => {
+                    counts.push(boxRefCount(getHandle(owner)));
+                    seen.push(meta === null ? null : metaValue(getHandle(meta)));
+                    return [true, meta === null ? null : writeBack(meta, index)];
+                }),
+            ).toBe(true);
+            expect(counts).toEqual([1, 1, 1]);
+            expect(seen).toEqual([0, 1, 2]);
+            expect(metaListValues()).toEqual(expected);
+        } finally {
+            clearMetaList();
+        }
+    });
+
+    test.each([
+        { source: "another struct its list keeps", other: () => metaListGet(2) },
+        { source: "a struct JavaScript owns", other: () => fromNative(listMeta, alloc(16)) },
+    ])("refuses $source in place of the struct it is handed", ({ other }) => {
+        const box = newOwner(7);
+        fillMetaList();
+
+        try {
+            expect(() =>
+                visitMetaList(getHandle(box), (_owner, meta, index) => [true, index === 1 ? other() : meta]),
+            ).toThrow();
+            expect(metaListValues()).toEqual([0, 1, 2]);
+        } finally {
+            clearMetaList();
+        }
+    });
+
+    test("cannot use the box or the struct once the callback returns, and the caller's box still works", () => {
+        const box = newOwner(7);
+        const owners: SharedBox[] = [];
+        const metas: ListMeta[] = [];
+        fillMetaList();
+
+        try {
+            visitMetaList(getHandle(box), (owner, meta) => {
+                owners.push(owner);
+                if (meta !== null) metas.push(meta);
+                return [false, meta];
+            });
+            expect(owners).toHaveLength(1);
+            expect(metas).toHaveLength(1);
+            for (const owner of owners) {
+                expect(() => boxRefCount(getHandle(owner))).toThrow();
+            }
+            for (const meta of metas) {
+                expect(() => metaValue(getHandle(meta))).toThrow();
+            }
+            expect(sharedBoxValue(getHandle(box))).toBe(7);
+            expect(boxRefCount(getHandle(box))).toBe(1);
+        } finally {
+            clearMetaList();
+        }
+    });
 });
 
 test("signals that pass a native address are not generated and refuse one", () => {

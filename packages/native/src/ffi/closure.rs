@@ -22,8 +22,8 @@ use smallvec::SmallVec;
 use crate::ffi::Stash;
 use crate::ffi::codec::{
     ArrayCodec, ArrayRelease, CallbackCodec, CallbackScope, Codec, CountedArray, Decoder as _,
-    DestroyNotifyKind, Encoder as _, PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full,
-    keep_lent_originals, lends_javascript_memory, read_bytes,
+    DestroyNotifyKind, Encoder as _, PtrWriter as _, ReadCtx, SlotInit, StructCodec,
+    bytes_to_glib_full, keep_lent_originals, lends_javascript_memory, read_bytes,
 };
 use crate::handle::{Access, BorrowScope, Handle};
 use crate::host::callback_error::CallbackErrorScope;
@@ -948,6 +948,9 @@ impl ClosureData {
                         written.push((CountedArray::Argument(slot.index), extent));
                         transfer
                     }),
+                Codec::Struct(_) if slot.init.is_initialized() => {
+                    StructCodec::write_lent_back(target, new_value).map(|()| None)
+                }
                 codec => codec.write_value_to_ptr(env, target, new_value, slot.init),
             };
             match transfer {
@@ -1216,7 +1219,8 @@ unsafe fn read_callback_arg<'e>(
 
 /// Reads the value an inout slot holds when the callback starts. An object, boxed or fundamental
 /// instance arrives as a reference of its own, so the slot keeps the one its caller handed over
-/// until the write-back replaces it, and a callback that throws leaves the slot as it was.
+/// until the write-back replaces it, and a callback that throws leaves the slot as it was. A plain
+/// struct arrives as its caller's own, lent until the callback returns.
 fn seed_ref<'e>(
     env: &'e Env,
     inner_ptr: *mut c_void,
@@ -1231,6 +1235,18 @@ fn seed_ref<'e>(
             // SAFETY: the C caller lends `inner_ptr` for the length of the call, and the slot
             // holds null or an instance of the type the inner codec describes.
             return unsafe { inner_codec.read(env, ReadCtx::slot(inner_ptr, "ref seed")) };
+        }
+        Codec::Struct(_) => {
+            // SAFETY: the C caller lends `inner_ptr` and the struct it points to for the length of
+            // the call, and the slot holds null or a struct of the layout the inner codec describes.
+            return unsafe {
+                inner_codec.read(
+                    env,
+                    ReadCtx::slot(inner_ptr, "ref seed")
+                        .with_transfer(inner_codec.transfer())
+                        .lent(),
+                )
+            };
         }
         Codec::Bytes(bytes_codec) if bytes_codec.length.is_none() => {
             unsafe { bytes_codec.read(env, ReadCtx::slot(inner_ptr, "ref seed")) }

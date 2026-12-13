@@ -13,6 +13,8 @@ const CALLER_ALLOCATED_LENT_ONLY: &str = "a caller-allocated plain struct is fil
 
 const SLOT_LENT_ONLY: &str = "a plain struct written into a pointer slot is stored in place, and nothing would release what the slot held, so it cannot be handed over";
 
+const LENT_SLOT_KEEPS_ITS_STRUCT: &str = "a plain struct lent to a callback through an inout pointer stays with the caller that lent it, so the callback can write back only that struct or null";
+
 /// A struct's declared copy function, which duplicates an instance. A refcounted record spells the
 /// same slot as its ref function, which returns the very pointer it was handed.
 type StructCopyFn = unsafe extern "C" fn(*const c_void) -> *mut c_void;
@@ -186,6 +188,23 @@ impl StructCodec {
         }
         copy_into_slot(slot, src_ptr, size);
         Ok(None)
+    }
+
+    /// Writes back what a callback left in the inout slot that lent it a struct. The struct stays
+    /// with its lender, so writing back the same struct leaves the slot as it is and null clears
+    /// it; any other struct would hand the lender memory it does not own.
+    pub fn write_lent_back(slot: ffi::Slot, value: Unknown<'_>) -> anyhow::Result<()> {
+        let ptr = value::handle_ptr(value, "Struct write-back")?;
+        if ptr.is_null() {
+            // SAFETY: the slot is the inout pointer the C caller lends for the length of the call.
+            unsafe { slot.store(ptr) };
+            return Ok(());
+        }
+        // SAFETY: as above.
+        let lent = unsafe { slot.load() };
+        anyhow::ensure!(std::ptr::eq(ptr, lent), "{LENT_SLOT_KEEPS_ITS_STRUCT}");
+
+        Ok(())
     }
 
     fn write_pointer_slot(

@@ -49,6 +49,8 @@ type GirParameter = {
     isReleased: boolean;
     /** For a caller-allocated record, whether the call fills it only when it returns true, so it ends otherwise. */
     isReleasedOnFailure: boolean;
+    /** For a callback's mini object, whether it is borrowed as a virtual method's is, so its caller can write to it. */
+    isBorrowed: boolean;
 };
 
 type GirReturnValue = {
@@ -115,6 +117,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     stringLengths: [],
     isReleased: false,
     isReleasedOnFailure: false,
+    isBorrowed: false,
 });
 
 const isOutParameter = (parameter: GirParameter): boolean =>
