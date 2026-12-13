@@ -90,6 +90,21 @@ describe("removing a prop", () => {
         expect(box.current?.measure(Gtk.Orientation.HORIZONTAL, -1)).toEqual(laidOut);
     });
 
+    it.each([
+        { prop: "idColumn", read: (combo: Gtk.ComboBox) => combo.getIdColumn() },
+        { prop: "entryTextColumn", read: (combo: Gtk.ComboBox) => combo.getEntryTextColumn() },
+    ])("keeps a combo box's $prop when it is removed, as GTK refuses to unset it", async ({ prop, read }) => {
+        const combo = createRef<Gtk.ComboBox>();
+        const { rerender } = await render(<GtkComboBox ref={combo} {...{ [prop]: 1 }} />);
+
+        const criticals = await collectCriticals(async () => {
+            await rerender(<GtkComboBox ref={combo} />);
+        });
+
+        expect(criticals).toEqual([]);
+        expect(combo.current === null ? undefined : read(combo.current)).toBe(1);
+    });
+
     it("logs no critical when a combo box's child is removed", async () => {
         const { rerender } = await render(<GtkComboBox child={new Gtk.Label({ label: "Pick" })} />);
 

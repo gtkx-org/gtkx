@@ -120,12 +120,21 @@ const WIDGET_SHOWING_PROPS: Record<string, string[]> = {
 };
 
 /**
- * Inherited properties that a type's library documents as unsupported and aborts the process on, keyed by GLib type
+ * Inherited properties that a type's library does not support and crashes or aborts the process on, keyed by GLib type
  * name. Subtypes inherit an entry. Generated props leave these properties out, and elements refuse them.
  */
 const UNSUPPORTED_PROPS: Record<string, string[]> = {
     AdwApplicationWindow: ["child", "titlebar"],
+    AdwMessageDialog: ["child"],
     AdwWindow: ["child", "titlebar"],
+};
+
+/**
+ * Props that keep their value when removed, keyed by GLib type name: their setter refuses the default the property
+ * declares, so the library has no way back to it. Subtypes inherit an entry.
+ */
+const UNRESETTABLE_PROPS: Record<string, string[]> = {
+    GtkComboBox: ["entryTextColumn", "idColumn"],
 };
 
 /**
@@ -551,6 +560,7 @@ export {
     BUILTIN_ELEMENTS,
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
+    UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
 };
