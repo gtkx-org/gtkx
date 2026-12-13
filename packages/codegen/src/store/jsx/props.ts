@@ -16,13 +16,12 @@ import {
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { isEmittableSignal } from "../../analysis/signal-admission.js";
 import { isNativeInstanceType, recordTypeTarget, renderBaseType, type TsTypeTarget } from "../../analysis/ts-type.js";
-import { isScalarRef } from "../../analysis/type-shape.js";
 import { ancestorChain } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { docLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, selfHandlerSpec } from "../gi/doc-spec.js";
-import { isNullableProperty } from "../gi/property-accessor.js";
+import { isNullableProperty, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
 import { isOmittedProp } from "./omitted-props.js";
 
@@ -152,21 +151,12 @@ const renderObjectPropType = (
     return `${tsType} | ReactElement`;
 };
 
-/** Whether the setter GIR names for `property` refuses `NULL`, as `gtk_stack_set_visible_child` does. */
-const isSetterNonNullable = (declaring: GirClass, property: GirProperty): boolean =>
-    declaring.methods.find((method) => method.name === property.setter)?.parameters[0]?.nullable === false;
-
 /**
  * The types an optional prop takes beside its property's: `undefined` leaves the prop out, and `null` is written to the
- * property, which a number, boolean or enumeration property refuses, as does an object property whose setter refuses
- * `NULL` and any property whose setter an override records as refusing it.
+ * property, so it is accepted where the property takes `null` when written.
  */
-const optionalValueTypes = (library: Library, declaring: GirClass, property: GirProperty): string =>
-    isScalarRef(library, property.type) ||
-    property.refusesNull ||
-    (isObjectProp(library, property) && isSetterNonNullable(declaring, property))
-        ? " | undefined"
-        : " | null | undefined";
+const optionalValueTypes = (library: Library, property: GirProperty): string =>
+    isNullablePropertyWrite({ library }, property) ? " | null | undefined" : " | undefined";
 
 const appendPropertyLines = (
     state: PropCollectorState,
@@ -185,7 +175,7 @@ const appendPropertyLines = (
     const doc = renderJsDoc(property.doc, undefined, spec);
     const isRequired = state.requiredProps.has(jsName);
     const name = `${jsName}${isRequired ? "" : "?"}`;
-    const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, declaring, property);
+    const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);
 
     if (isObjectProp(state.owner.library, property)) {
         const objectType = renderObjectPropType(state, property, jsName, writeType);

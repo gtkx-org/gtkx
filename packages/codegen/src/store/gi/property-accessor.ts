@@ -6,7 +6,12 @@ import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
 import { typeKey } from "../../analysis/type-key.js";
-import { isUnboundedArray, primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
+import {
+    isUnboundedArray,
+    primitiveCategoryFor,
+    primitiveCategoryThroughAliases,
+    underlyingType,
+} from "../../analysis/type-shape.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderBlock } from "../../writer/emit.js";
 import { getDoc } from "./doc-spec.js";
@@ -75,9 +80,15 @@ const isNullablePropertyType = (context: LibraryContext, type: TypeId | undefine
 const isNullableProperty = (context: LibraryContext, property: GirProperty): boolean =>
     property.defaultValue === "NULL" || isNullablePropertyType(context, property.type);
 
-/** Whether `property` takes `null` when written: its type holds `null` and no override records that its setter refuses `NULL`. */
+/**
+ * Whether `property` takes `null` when written: no override records that its setter refuses `NULL`, and its type holds
+ * `null`, or it holds a string that it has no setter for or whose setter GIR marks nullable.
+ */
 const isNullablePropertyWrite = (context: LibraryContext, property: GirProperty): boolean =>
-    !property.refusesNull && isNullableProperty(context, property);
+    !property.refusesNull &&
+    (isNullableProperty(context, property) ||
+        (property.isSetterNullable !== false &&
+            primitiveCategoryThroughAliases(context.library, property.type) === "string"));
 
 const declaredReadType = (context: ModuleContext, property: GirProperty): string =>
     renderTsType(context, property.type, isNullableProperty(context, property));

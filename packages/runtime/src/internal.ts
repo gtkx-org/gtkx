@@ -57,6 +57,7 @@ export {
     getProperty,
     getPropertyByName,
     newObjectWithProperties,
+    refusesNullWrite,
     registerConstructFactory,
     registerConstructProperties,
     registerReadOnlyProperties,

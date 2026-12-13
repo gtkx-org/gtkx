@@ -22,6 +22,8 @@ type GirProperty = {
     defaultValue: string | undefined;
     /** Whether a nullability override records that the property's setter refuses NULL, which a NULL write reaches. */
     refusesNull: boolean;
+    /** Whether the property's setter takes NULL, as GIR or a nullability override records; `undefined` without one. */
+    isSetterNullable: boolean | undefined;
 };
 
 const isConstructableProperty = (property: GirProperty): boolean =>
@@ -38,6 +40,9 @@ const isSetterOverriddenNonNullable = (methods: GirFunction[], setterName: strin
     );
 };
 
+const isSetterNullable = (methods: GirFunction[], setterName: string | undefined): boolean | undefined =>
+    methods.find((method) => method.name === setterName)?.parameters[0]?.nullable;
+
 const propertyFromNode = (node: RawNode, context: ParseContext, methods: GirFunction[]): GirProperty => ({
     ...documentedFromNode(node),
     type: typeRefFromNode(node, context),
@@ -51,6 +56,7 @@ const propertyFromNode = (node: RawNode, context: ParseContext, methods: GirFunc
     setter: attr(node, "setter"),
     defaultValue: attr(node, "default-value"),
     refusesNull: isSetterOverriddenNonNullable(methods, attr(node, "setter")),
+    isSetterNullable: isSetterNullable(methods, attr(node, "setter")),
 });
 
 export { isConstructableProperty, propertyFromNode, type GirProperty };

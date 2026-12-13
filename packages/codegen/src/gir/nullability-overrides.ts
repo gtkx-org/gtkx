@@ -62,7 +62,7 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["gdk_memory_texture_builder_set_bytes:bytes", false],
     ["g_notification_set_body:body", false],
     /* GIR marks these non-nullable already, but their properties hold NULL by default or are typed nullable, so the
-     * properties and their constructor and JSX props took a NULL that the setters return early on with a critical.
+     * properties and their constructor and JSX props took a NULL that the setters refuse with a critical.
      * https://github.com/gtkx-org/gtkx/issues/1892
      */
     ["adw_animation_set_target:target", false],
@@ -78,13 +78,21 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["adw_split_button_set_label:label", false],
     ["adw_spring_animation_set_spring_params:spring_params", false],
     ["adw_tab_view_set_default_icon:default_icon", false],
+    ["adw_tab_view_set_selected_page:selected_page", false],
+    ["adw_view_stack_pages_set_selected_page:page", false],
     ["adw_view_stack_set_visible_child:child", false],
+    ["cloud_providers_account_exporter_set_action_group:action_group", false],
+    ["cloud_providers_account_exporter_set_icon:icon", false],
+    ["cloud_providers_account_exporter_set_menu_model:menu_model", false],
     ["gdk_dmabuf_texture_builder_set_display:display", false],
     ["gdk_gl_texture_builder_set_color_state:color_state", false],
     ["gdk_memory_texture_builder_set_color_state:color_state", false],
     ["gdk_toplevel_set_title:title", false],
+    ["geocode_forward_set_search_area:box", false],
+    ["ges_pipeline_set_timeline:timeline", false],
     ["g_application_set_version:version", false],
     ["g_simple_action_set_state:value", false],
+    ["gst_object_set_parent:parent", false],
     ["gtk_alert_dialog_set_buttons:labels", false],
     ["gtk_alert_dialog_set_detail:detail", false],
     ["gtk_alert_dialog_set_message:message", false],
@@ -111,6 +119,8 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["gtk_style_context_set_display:display", false],
     ["gtk_text_buffer_set_text:text", false],
     ["gtk_window_set_display:display", false],
+    ["panel_frame_set_visible_child:widget", false],
+    ["shumate_vector_renderer_set_sprite_sheet:sprites", false],
     /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
      * callee stores a value through them that is never NULL.
      */
@@ -127,12 +137,17 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
 ]);
 
 /**
- * Construct properties, keyed `Namespace.Class:property`, that take NULL while the object is constructed though their
- * setter refuses it afterwards.
+ * Construct properties, keyed `Namespace.Class:property`, whose constructor props take NULL where a write of the
+ * property does not (`true`), or refuse it where a write takes it (`false`).
  */
-const CONSTRUCT_NULLABLE_PROPERTIES: ReadonlySet<string> = new Set([
+const CONSTRUCT_NULLABILITY_OVERRIDES: ReadonlyMap<string, boolean> = new Map([
     /* A NULL state makes a GSimpleAction stateless. */
-    "Gio.SimpleAction:state",
+    ["Gio.SimpleAction:state", true],
+    /* Constructing a text view builds its default buffer, and a NULL buffer given at construction drops it, so the
+     * view's layout validates without a buffer: GTK 4 logs criticals and GTK 3 crashes. A NULL buffer written later
+     * gets a new default buffer from GTKX's text view override (#725).
+     */
+    ["Gtk.TextView:buffer", false],
 ]);
 
-export { CONSTRUCT_NULLABLE_PROPERTIES, PARAMETER_NULLABILITY_OVERRIDES };
+export { CONSTRUCT_NULLABILITY_OVERRIDES, PARAMETER_NULLABILITY_OVERRIDES };
