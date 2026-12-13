@@ -4,14 +4,19 @@ pub(super) use std::ffi::c_void;
 pub(super) use napi::bindgen_prelude::*;
 pub(super) use napi::{Env, Status, ValueType};
 
-pub(super) use super::{Decoder, Encoder, Ownership, PtrWriter, ReadCtx, ReadSource, SlotInit};
+pub(super) use super::{
+    ArgumentTypeError, Decoder, Encoder, Ownership, PtrWriter, ReadCtx, ReadSource, SlotInit,
+};
 use crate::handle::Handle;
 use crate::host::error_reporter::ReportErr as _;
 pub(super) use crate::{ffi, value};
 
 macro_rules! bail_expected {
     ($expected:expr, $label:expr) => {
-        ::anyhow::bail!("Expected {} for {} codec", $expected, $label)
+        ::anyhow::bail!($crate::ffi::codec::ArgumentTypeError(format!(
+            "Expected {} for {} codec",
+            $expected, $label
+        )))
     };
 }
 pub(super) use bail_expected;

@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use napi::Env;
 use napi::bindgen_prelude::*;
 
-use crate::api::{field_size, handle_memory_range, native_result};
+use crate::api::{argument_native_result, field_size, handle_memory_range, native_result};
 use crate::ffi::codec::{Codec, PtrWriter as _, SlotInit};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
@@ -73,7 +73,8 @@ pub(crate) fn write_field_at<'e>(
     } else {
         SlotInit::Initialized
     };
-    let transfer = native_result(
+    let transfer = argument_native_result(
+        *env,
         "field write",
         encode_field(env, field_ptr, field_codec, value, init),
     )?;

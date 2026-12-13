@@ -163,7 +163,9 @@ impl Encoder for ObjectCodec {
         let Some(gobject_ptr) = handle.as_gobject_ptr() else {
             anyhow::ensure!(
                 handle.class() == HandleClass::Opaque,
-                "Expected an instance of {expected}, got a handle over something that is not a GObject"
+                ArgumentTypeError(format!(
+                    "Expected an instance of {expected}, got a handle over something that is not a GObject"
+                ))
             );
 
             return Ok(());
@@ -172,9 +174,13 @@ impl Encoder for ObjectCodec {
         let is_a = unsafe {
             glib::gobject_ffi::g_type_check_instance_is_a(instance, expected.into_glib())
         } != 0;
-        anyhow::ensure!(is_a, "Expected an instance of {expected}, got {}", unsafe {
-            lossy_c_string(glib::gobject_ffi::g_type_name_from_instance(instance))
-        });
+        anyhow::ensure!(
+            is_a,
+            ArgumentTypeError(format!(
+                "Expected an instance of {expected}, got {}",
+                unsafe { lossy_c_string(glib::gobject_ffi::g_type_name_from_instance(instance)) }
+            ))
+        );
 
         Ok(())
     }

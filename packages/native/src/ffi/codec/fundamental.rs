@@ -99,9 +99,11 @@ impl Encoder for FundamentalCodec {
                 handle.class(),
                 HandleClass::Fundamental | HandleClass::Opaque
             ),
-            "Expected an instance of the fundamental type released by {}, got a {:?} handle",
-            self.unref_label,
-            handle.class()
+            ArgumentTypeError(format!(
+                "Expected an instance of the fundamental type released by {}, got a {:?} handle",
+                self.unref_label,
+                handle.class()
+            ))
         );
 
         let (Some(expected), Some(actual)) = (self.lookup_fns()?.1, handle.fundamental_unref_fn())
@@ -110,8 +112,10 @@ impl Encoder for FundamentalCodec {
         };
         anyhow::ensure!(
             std::ptr::fn_addr_eq(expected, actual),
-            "Expected an instance of the fundamental type released by {}, got one released by a different function",
-            self.unref_label
+            ArgumentTypeError(format!(
+                "Expected an instance of the fundamental type released by {}, got one released by a different function",
+                self.unref_label
+            ))
         );
 
         Ok(())

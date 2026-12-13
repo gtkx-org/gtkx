@@ -1,3 +1,4 @@
+import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkEntry } from "@gtkx/jsx/gtk";
@@ -97,5 +98,35 @@ describe("property writes the ParamSpec rejects", () => {
 
         expect(criticals).toEqual([]);
         expect([button.opacity, ref.current?.xalign]).toEqual([1, 1]);
+    });
+});
+
+describe("property writes of an instance of another class", () => {
+    it("throw a TypeError through every write path", async () => {
+        const label: GObject.Object = new Gtk.Label();
+        const menu = new Gio.Menu();
+        const writes = [
+            () => {
+                Reflect.set(label, "mnemonicWidget", menu);
+            },
+            () => {
+                Reflect.apply(GObject.setProperty, undefined, [label, "mnemonicWidget", menu]);
+            },
+            () => {
+                label.setProperty("mnemonicWidget", menu);
+            },
+            () => {
+                Reflect.construct(Gtk.Label, [{ mnemonicWidget: menu }]);
+            },
+        ];
+
+        const criticals = await collectCriticals(() => {
+            for (const write of writes) {
+                expect(write).toThrow(TypeError);
+            }
+        });
+
+        expect(criticals).toEqual([]);
+        expect(Reflect.get(label, "mnemonicWidget")).toBeNull();
     });
 });

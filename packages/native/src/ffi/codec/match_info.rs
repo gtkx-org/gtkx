@@ -12,7 +12,7 @@ impl Encoder for MatchInfoCodec {
     fn check_instance(&self, handle: &Handle) -> anyhow::Result<()> {
         anyhow::ensure!(
             handle.boxed_type() == Some(match_info::type_()),
-            "Expected a boxed GtkxMatchInfo handle"
+            ArgumentTypeError("Expected a boxed GtkxMatchInfo handle".to_owned())
         );
         Ok(())
     }

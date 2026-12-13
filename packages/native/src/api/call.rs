@@ -7,8 +7,8 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use smallvec::SmallVec;
 
+use super::argument_native_result;
 use super::bind::FunctionSignature;
-use super::ranged_native_result;
 use super::reference::ReferenceRequest;
 use crate::ffi::closure::ClosureData;
 use crate::ffi::codec::{BytesCodec, CallbackScope, Codec, Decoder as _, Encoder as _, ViewScope};
@@ -452,7 +452,7 @@ pub fn call<'env>(
     let signature: &FunctionSignature = crate::value::read_external(signature)?;
     let target = crate::value::read_handle(target)?;
     signature.ensure_callable()?;
-    ranged_native_result(
+    argument_native_result(
         *env,
         "FFI call",
         execute_call(

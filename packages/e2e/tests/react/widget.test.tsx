@@ -494,3 +494,18 @@ it("computes expansion through an overridden compute_expand that chains up", () 
     child.setHexpand(false);
     expect(expansion()).toEqual([true, true]);
 });
+
+const UNDECLARED_MODE: number = 99;
+
+const UndeclaredModeWidget = registerClass(
+    class extends Gtk.Widget {
+        protected override vfuncGetRequestMode(): Gtk.SizeRequestMode {
+            return UNDECLARED_MODE;
+        }
+    },
+    { typeName: "GtkxUndeclaredModeWidget" },
+);
+
+it("throws a RangeError for a number a virtual function returns that its type cannot hold", () => {
+    expect(() => new UndeclaredModeWidget().getRequestMode()).toThrow(RangeError);
+});

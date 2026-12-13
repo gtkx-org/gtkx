@@ -3,6 +3,7 @@ use std::ffi::c_void;
 use napi::bindgen_prelude::*;
 use napi::{Env, ValueType};
 
+use crate::ffi::codec::ArgumentTypeError;
 use crate::handle::{Handle, HandleClass};
 
 mod closure;
@@ -59,7 +60,9 @@ pub fn handle_ptr_checked(
     extract_handle_ptr(value, type_name, |handle| {
         anyhow::ensure!(
             handle.class() != HandleClass::Function,
-            "The {type_name} handle references a function instead of data memory"
+            ArgumentTypeError(format!(
+                "The {type_name} handle references a function instead of data memory"
+            ))
         );
         check(handle)
     })
@@ -87,7 +90,9 @@ fn extract_handle_ptr(
             Ok(external.as_ptr())
         }
         ValueType::Null | ValueType::Undefined => Ok(std::ptr::null_mut()),
-        other => anyhow::bail!("Expected a native handle for {type_name} type, got {other:?}"),
+        other => anyhow::bail!(ArgumentTypeError(format!(
+            "Expected a native handle for {type_name} type, got {other:?}"
+        ))),
     }
 }
 

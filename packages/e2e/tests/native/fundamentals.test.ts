@@ -225,14 +225,16 @@ test("a fundamental argument rejects a handle from another family", () => {
 
     expect(() => {
         Reflect.apply(Regress.testFundamentalArgumentIn, undefined, [new Regress.TestObj({})]);
-    }).toThrow();
+    }).toThrow(TypeError);
     // @ts-expect-error a BoxedStruct is not a TestFundamentalObject
-    expect(() => Regress.testFundamentalArgumentIn(new GIMarshallingTests.BoxedStruct({ long: 1n }))).toThrow();
+    expect(() => Regress.testFundamentalArgumentIn(new GIMarshallingTests.BoxedStruct({ long: 1n }))).toThrow(
+        TypeError,
+    );
     expect(() => {
         Reflect.apply(Regress.testFundamentalArgumentIn, undefined, [
             GObject.paramSpecInt("count", null, null, 0, 10, 5, GObject.ParamFlags.READABLE),
         ]);
-    }).toThrow();
+    }).toThrow(TypeError);
 });
 
 test("fundamental arguments reject values that carry no native handle", () => {
@@ -264,12 +266,12 @@ test("fundamental arrays reject elements that carry no native handle", () => {
 test("fundamental arrays reject other native families and recover", () => {
     expect(() => {
         Reflect.apply(Regress.testArrayOfFundamentalObjectsIn, Regress, [[new Regress.TestObj({})]]);
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         Reflect.apply(Regress.testArrayOfFundamentalObjectsIn, Regress, [
             [new GIMarshallingTests.BoxedStruct({ long: 1n })],
         ]);
-    }).toThrow();
+    }).toThrow(TypeError);
 
     const valid = Regress.TestFundamentalSubObject.new("valid-after-rejection");
     expect(Regress.testArrayOfFundamentalObjectsIn([valid])).toBe(true);

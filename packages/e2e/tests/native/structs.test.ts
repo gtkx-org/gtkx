@@ -266,12 +266,12 @@ test("plain object literals are rejected where a struct is expected", () => {
 test("null is rejected for inline struct fields", () => {
     expect(() => {
         Reflect.construct(GIMarshallingTests.NestedStruct, [{ simpleStruct: null }]);
-    }).toThrow();
+    }).toThrow(TypeError);
     const nested = new GIMarshallingTests.NestedStruct({});
     expect(() => {
         // @ts-expect-error an inline struct field is not nullable
         nested.simpleStruct = null;
-    }).toThrow();
+    }).toThrow(TypeError);
 });
 
 test("struct field writes reject out-of-range and mistyped values", () => {

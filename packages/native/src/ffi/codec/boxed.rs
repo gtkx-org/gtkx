@@ -183,10 +183,10 @@ impl BoxedCodec {
             handle.check_range(0, size)
         })?;
         if src_ptr.is_null() {
-            bail!(
+            bail!(ArgumentTypeError(format!(
                 "Cannot write null into the inline boxed field '{}'",
                 self.type_name
-            )
+            )))
         }
         if is_slot_its_own_source(slot, src_ptr) {
             return Ok(None);
@@ -227,9 +227,11 @@ impl Encoder for BoxedCodec {
                 handle.class(),
                 HandleClass::Object | HandleClass::Fundamental
             ),
-            "Expected a boxed value of type {}, got a {:?} handle",
-            self.type_name,
-            handle.class()
+            ArgumentTypeError(format!(
+                "Expected a boxed value of type {}, got a {:?} handle",
+                self.type_name,
+                handle.class()
+            ))
         );
 
         let (Some(expected), Some(actual)) = (self.type_()?, handle.boxed_type()) else {
@@ -237,7 +239,9 @@ impl Encoder for BoxedCodec {
         };
         anyhow::ensure!(
             actual.is_a(expected),
-            "Expected a boxed value of type {expected}, got {actual}"
+            ArgumentTypeError(format!(
+                "Expected a boxed value of type {expected}, got {actual}"
+            ))
         );
 
         Ok(())
