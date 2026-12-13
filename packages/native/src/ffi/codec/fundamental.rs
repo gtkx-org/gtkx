@@ -98,11 +98,11 @@ impl Encoder for FundamentalCodec {
             matches!(
                 handle.class(),
                 HandleClass::Fundamental | HandleClass::Opaque
-            ),
+            ) && handle.declared_type().is_none(),
             ArgumentTypeError(format!(
-                "Expected an instance of the fundamental type released by {}, got a {:?} handle",
+                "Expected an instance of the fundamental type released by {}, got {}",
                 self.unref_label,
-                handle.class()
+                handle.type_description()
             ))
         );
 

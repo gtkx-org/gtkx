@@ -98,6 +98,12 @@ const variantValue = (v: GLib.Variant): GObject.Value =>
         value.setVariant(v);
     });
 
+test("a boxed value refuses a record of another type", () => {
+    expect(() => boxedValue(new Regress.TestStructA({}))).toThrow(TypeError);
+    expect(() => boxedValue(new Regress.TestSimpleBoxedA({}))).toThrow(TypeError);
+    expect(boxedValue(new Regress.TestBoxed({})).getBoxed()).toBeInstanceOf(Regress.TestBoxed);
+});
+
 const objectValue = (o: GObject.Object): GObject.Value =>
     buildValue(GIMarshallingTests.Object, (value) => {
         value.setObject(o);

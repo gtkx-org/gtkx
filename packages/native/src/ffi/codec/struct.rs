@@ -3,7 +3,7 @@ use anyhow::bail;
 use super::Codec;
 use super::prelude::*;
 use crate::ffi::lifecycle::{FunctionResolver, RecordConverter};
-use crate::handle::{Access, BoxedFreeFn, Handle};
+use crate::handle::{Access, BoxedFreeFn, DeclaredType, Handle, HandleClass, TypeName};
 
 const LENT_ONLY: &str = "a plain struct declares no free function and cannot be copied byte for byte, so nothing names the function that would release it: it can only be lent (transfer none), never handed over";
 
@@ -15,6 +15,9 @@ const SLOT_LENT_ONLY: &str = "a plain struct written into a pointer slot is stor
 
 const LENT_SLOT_KEEPS_ITS_STRUCT: &str = "a plain struct lent to a callback through an inout pointer stays with the caller that lent it, so the callback can write back only that struct or null";
 
+/// The record every typed instance begins with, which an object or fundamental instance passes for.
+const TYPE_INSTANCE: &str = "GTypeInstance";
+
 /// A struct's declared copy function, which duplicates an instance. A refcounted record spells the
 /// same slot as its ref function, which returns the very pointer it was handed.
 type StructCopyFn = unsafe extern "C" fn(*const c_void) -> *mut c_void;
@@ -22,6 +25,9 @@ type StructCopyFn = unsafe extern "C" fn(*const c_void) -> *mut c_void;
 #[derive(Debug, Clone)]
 pub struct StructCodec {
     pub ownership: Ownership,
+    /// The name the library gives the record. A handle decoded through the codec carries it, and a
+    /// handle that declares another type does not encode. A struct without one takes any handle.
+    pub type_name: Option<TypeName>,
     pub size: Option<usize>,
     pub caller_allocated: bool,
     pub inline: bool,
@@ -35,6 +41,30 @@ pub struct StructCodec {
 }
 
 impl Encoder for StructCodec {
+    fn check_instance(&self, handle: &Handle) -> anyhow::Result<()> {
+        let Some(expected) = &self.type_name else {
+            return Ok(());
+        };
+        let accepted = match (handle.declared_type(), handle.class()) {
+            (Some(DeclaredType::Record(actual)), _) => actual == expected,
+            (Some(DeclaredType::Pointer(_) | DeclaredType::Boxed(_)), _) => false,
+            (None, HandleClass::Boxed) => handle.boxed_type().is_none(),
+            (None, HandleClass::Object | HandleClass::Fundamental) => {
+                expected.as_str() == TYPE_INSTANCE
+            }
+            (None, _) => true,
+        };
+        anyhow::ensure!(
+            accepted,
+            ArgumentTypeError(format!(
+                "Expected a {expected} record, got {}",
+                handle.type_description()
+            ))
+        );
+
+        Ok(())
+    }
+
     fn check_argument(&self, handle: &Handle) -> anyhow::Result<()> {
         if self.view_access == Access::Const {
             return Ok(());
@@ -68,6 +98,18 @@ impl Encoder for StructCodec {
 }
 
 impl StructCodec {
+    /// The type a handle the codec decodes declares.
+    pub(crate) fn declared_type(&self) -> Option<DeclaredType> {
+        self.type_name.clone().map(DeclaredType::Record)
+    }
+
+    /// Records on a handle the codec decoded the record's layout and name.
+    fn declared(&self, handle: Handle) -> Handle {
+        handle
+            .with_declared_layout(self.size, self.value_safe)
+            .with_declared_type(self.declared_type())
+    }
+
     /// The declared copy and free functions, resolved together: a copy is only usable when
     /// something also names how to release what it returns.
     fn lifecycle_fns(&self) -> anyhow::Result<Option<(StructCopyFn, BoxedFreeFn)>> {
@@ -166,7 +208,7 @@ impl StructCodec {
             self.borrow_or_copy(ptr)?
         };
 
-        Ok(handle.with_declared_layout(self.size, self.value_safe))
+        Ok(self.declared(handle))
     }
 
     fn write_inline(
@@ -177,7 +219,7 @@ impl StructCodec {
         let Some(size) = self.size else {
             bail!("Cannot write an inline struct field whose size is unknown")
         };
-        let src_ptr = value::handle_ptr_checked(value, "Struct field write", |handle| {
+        let src_ptr = self.checked_handle_ptr(value, "Struct field write", |handle| {
             handle.check_range(0, size)
         })?;
         if src_ptr.is_null() {
@@ -210,12 +252,13 @@ impl StructCodec {
     }
 
     fn write_pointer_slot(
+        &self,
         slot: ffi::Slot,
         value: Unknown<'_>,
         init: SlotInit,
         size: usize,
     ) -> anyhow::Result<Option<ffi::PendingTransfer>> {
-        let src_ptr = value::handle_ptr_checked(value, "Struct field write", |handle| {
+        let src_ptr = self.checked_handle_ptr(value, "Struct field write", |handle| {
             handle.check_range(0, size)
         })?;
         if src_ptr.is_null() {
@@ -255,8 +298,7 @@ impl Decoder for StructCodec {
         let handle = if self.caller_allocated {
             Self::ensure_lent(transfer, CALLER_ALLOCATED_LENT_ONLY)?;
 
-            Handle::from_glib_borrow(ptr)
-                .with_declared_layout(self.size, self.value_safe)
+            self.declared(Handle::from_glib_borrow(ptr))
                 .with_access(Access::Writable)
         } else {
             self.acquire(ptr, transfer)?
@@ -277,13 +319,13 @@ impl Decoder for StructCodec {
         self.decode_non_null(env, ptr, |ptr| {
             Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr)
-                    .with_declared_layout(self.size, self.value_safe)
-                    .with_access(if self.caller_allocated {
+                self.declared(Handle::from_glib_borrow(ptr)).with_access(
+                    if self.caller_allocated {
                         Access::Writable
                     } else {
                         self.view_access
-                    }),
+                    },
+                ),
             )?)
         })
     }
@@ -316,7 +358,7 @@ impl PtrWriter for StructCodec {
         Self::ensure_lent(self.ownership, SLOT_LENT_ONLY)?;
 
         match self.copy_size() {
-            Some(size) => Self::write_pointer_slot(slot, value, init, size),
+            Some(size) => self.write_pointer_slot(slot, value, init, size),
             None => write_object_ptr(slot, value, "Struct field write", |handle| {
                 Encoder::check_instance(self, handle)
             }),

@@ -85,10 +85,18 @@ const isRefCountedRecord = (record: GirRecord): boolean => record.methods.some((
 const isGErrorRecord = (namespaceName: string, record: GirRecord): boolean =>
     namespaceName === "GLib" && record.glibGetType === "g_error_get_type";
 
+/**
+ * The name a plain record's values carry, by which a parameter of another record refuses them: its C type, or its
+ * qualified name when GIR gives none.
+ */
+const plainRecordTypeName = (namespaceName: string, record: GirRecord): string =>
+    record.cType ?? `${namespaceName}.${record.name}`;
+
 export {
     recordFromNode,
     isVtableRecord,
     isBoxedRecord,
+    plainRecordTypeName,
     isGErrorRecord,
     isInternRecord,
     isRefCountedRecord,

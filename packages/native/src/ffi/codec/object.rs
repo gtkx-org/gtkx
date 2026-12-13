@@ -157,6 +157,11 @@ impl Encoder for ObjectCodec {
     }
 
     fn check_instance(&self, handle: &Handle) -> anyhow::Result<()> {
+        if let Some(declared) = handle.declared_type() {
+            anyhow::bail!(ArgumentTypeError(format!(
+                "Expected a GObject instance, got a {declared} value"
+            )));
+        }
         let Some(expected) = self.expected_type()? else {
             return Ok(());
         };

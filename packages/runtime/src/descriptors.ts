@@ -112,6 +112,7 @@ type BoxedOptions = {
 /** Callback result, closure ownership, and lifetime options. */
 type CallbackOptions = Pick<
     CallbackDescriptor,
+    | "name"
     | "hasDestroy"
     | "hasUserData"
     | "userDataIndex"
@@ -174,6 +175,8 @@ type FundamentalLifecycle = {
 
 /** How a plain C struct is stored and wrapped. */
 type StructOptions = {
+    /** Name the library gives the struct; a value allocated for or decoded as another record does not pass for it. */
+    typeName?: string;
     /** The caller owns the storage the callee fills, so a decoded value is borrowed instead of copied. */
     isCallerAllocated?: boolean;
     /** The value is embedded in the containing struct rather than reached through a pointer. */
@@ -462,6 +465,10 @@ const applyStructLifecycle = (result: StructDescriptor, options: StructOptions):
 const structT = (ownership: Ownership = "borrowed", options: StructOptions = {}): StructDescriptor => {
     const result: StructDescriptor = { kind: "struct", ownership };
 
+    if (options.typeName !== undefined) {
+        result.typeName = options.typeName;
+    }
+
     if (options.size !== undefined) {
         result.size = options.size;
     }
@@ -672,6 +679,10 @@ const applyClosureLifetimeOptions = (result: CallbackDescriptor, options: Callba
 
 const applyClosureOptions = (result: CallbackDescriptor, options: CallbackOptions): void => {
     applyClosureLifetimeOptions(result, options);
+
+    if (options.name !== undefined) {
+        result.name = options.name;
+    }
 
     if (options.hasUserData !== undefined) {
         result.hasUserData = options.hasUserData;

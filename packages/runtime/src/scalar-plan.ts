@@ -47,8 +47,8 @@ type CallbackShape = {
     returnDescriptor: Descriptor;
     userDataIndex?: number;
     canThrow?: boolean;
-    /** Names the callback, such as `Class.vfuncName`, in errors for results its native caller cannot take. */
-    resultOwner?: string;
+    /** Names the callback, such as `Class.vfuncName` or its callback type, in errors for results its native caller cannot take. */
+    name?: string;
 };
 type EnumDescriptor = Extract<Descriptor, { kind: "enum" | "flags" }>;
 
@@ -438,7 +438,7 @@ const adaptCallback = (
 
         return encodedReturn;
     };
-    const encode = ownedResultEncoder(shape.resultOwner, encodeResults);
+    const encode = ownedResultEncoder(shape.name, encodeResults);
 
     const invoke: Callback = (...values) => {
         const decoded = args.map((plan, index) => plan.decode(values[index]));
@@ -543,7 +543,7 @@ const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
                     signature: bindFunction(
                         plans.args.map((argument) => argument.compiled),
                         plans.returns.compiled,
-                        "callback",
+                        descriptor.name ?? "callback",
                         callLayout(descriptor.argDescriptors),
                         {
                             canThrow: descriptor.canThrow ?? false,

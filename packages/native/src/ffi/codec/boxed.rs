@@ -5,7 +5,7 @@ use glib::{self};
 use super::Codec;
 use super::prelude::*;
 use crate::ffi::lifecycle::{FunctionResolver, TypeResolver};
-use crate::handle::{Access, Boxed, BoxedFreeFn, Handle, HandleClass};
+use crate::handle::{Access, Boxed, BoxedFreeFn, DeclaredType, Handle, HandleClass};
 
 const POINTER_TYPE: &str = "it is registered as a plain pointer type rather than a boxed one, so \
                             nothing names the functions that would copy or free it";
@@ -41,6 +41,8 @@ pub enum Lending {
 #[derive(Debug, Clone)]
 pub struct BoxedCodec {
     pub ownership: Ownership,
+    /// The name of the boxed type. A codec that resolves no `GType` for it, as for a record a
+    /// library registers none for, takes a plain record of that C type name.
     pub type_name: String,
     pub type_resolver: TypeResolver,
     pub type_source: BoxedTypeSource,
@@ -81,6 +83,18 @@ unsafe fn write_inline_value(
 impl BoxedCodec {
     pub fn type_(&self) -> anyhow::Result<Option<glib::Type>> {
         self.type_resolver.get()
+    }
+
+    /// The type a handle the codec decodes declares.
+    pub(crate) fn declared_type(&self) -> anyhow::Result<Option<DeclaredType>> {
+        Ok(self.type_()?.map(DeclaredType::Boxed))
+    }
+
+    /// Records on a handle the codec decoded the record's layout and `GType`.
+    fn declared(&self, handle: Handle) -> anyhow::Result<Handle> {
+        Ok(handle
+            .with_declared_layout(self.size, self.value_safe)
+            .with_declared_type(self.declared_type()?))
     }
 
     /// The access a callback gets to the instance it is lent: it writes storage the caller
@@ -234,7 +248,24 @@ impl Encoder for BoxedCodec {
             ))
         );
 
-        let (Some(expected), Some(actual)) = (self.type_()?, handle.boxed_type()) else {
+        let expected = self.type_()?;
+        let actual = match handle.declared_type() {
+            Some(DeclaredType::Record(name))
+                if expected.is_none() && name.as_str() == self.type_name =>
+            {
+                return Ok(());
+            }
+            Some(DeclaredType::Pointer(_) | DeclaredType::Record(_)) => {
+                bail!(ArgumentTypeError(format!(
+                    "Expected a boxed value of type {}, got {}",
+                    self.type_name,
+                    handle.type_description()
+                )))
+            }
+            Some(DeclaredType::Boxed(declared)) => Some(*declared),
+            None => handle.boxed_type(),
+        };
+        let (Some(expected), Some(actual)) = (expected, actual) else {
             return Ok(());
         };
         anyhow::ensure!(
@@ -298,10 +329,7 @@ impl Decoder for BoxedCodec {
                 Ownership::Borrowed => self.copied(ptr)?,
             };
 
-            Ok(value::handle_to_unknown(
-                env,
-                handle.with_declared_layout(self.size, self.value_safe),
-            )?)
+            Ok(value::handle_to_unknown(env, self.declared(handle)?)?)
         })
     }
 
@@ -313,10 +341,7 @@ impl Decoder for BoxedCodec {
         } else {
             self.copied(ptr)?
         };
-        Ok(value::handle_to_unknown(
-            env,
-            handle.with_declared_layout(self.size, self.value_safe),
-        )?)
+        Ok(value::handle_to_unknown(env, self.declared(handle)?)?)
     });
 
     unsafe fn read_lent_value<'e>(
@@ -337,8 +362,7 @@ impl Decoder for BoxedCodec {
         self.decode_non_null(env, ptr, |ptr| {
             Ok(value::handle_to_unknown(
                 env,
-                Handle::from_glib_borrow(ptr)
-                    .with_declared_layout(self.size, self.value_safe)
+                self.declared(Handle::from_glib_borrow(ptr))?
                     .with_access(self.lent_access()),
             )?)
         })

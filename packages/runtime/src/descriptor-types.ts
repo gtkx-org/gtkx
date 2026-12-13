@@ -116,6 +116,8 @@ type Descriptor =
           Partial<Pick<NativeCallbackDescriptor, CallbackDefaults>> & {
               argDescriptors: Descriptor[];
               returnDescriptor: Descriptor;
+              /** Names the callback type, such as `Gtk.TreeListModelCreateModelFunc`, in errors for results its native caller cannot take. */
+              name?: string;
               userDataIndex?: number;
               canThrow?: boolean;
               /** Integer a call returns when GTKX skips it instead of running JavaScript; zero by default. */

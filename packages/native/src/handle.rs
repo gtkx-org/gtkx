@@ -48,7 +48,7 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
     static REFERENCE_HOLDERS: RefCell<HashMap<usize, std::rc::Weak<HandleInner>>> =
         RefCell::new(HashMap::new());
-    static OPAQUE_NAMES: RefCell<HashSet<Rc<str>>> = RefCell::new(HashSet::new());
+    static TYPE_NAMES: RefCell<HashSet<Rc<str>>> = RefCell::new(HashSet::new());
     static QUITTING: Cell<bool> = const { Cell::new(false) };
 }
 
@@ -58,15 +58,16 @@ pub(crate) fn begin_quit() {
     QUITTING.set(true);
 }
 
-/// The name a library gives an opaque pointer type, such as `Gst.ClockID`. Names are interned, so
-/// comparing two compares one address.
+/// The name a library gives a type that has no `GType`: an opaque pointer type, such as
+/// `Gst.ClockID`, or a plain record, such as `PangoRectangle`. Names are interned, so comparing two
+/// compares one address.
 #[derive(Debug, Clone)]
-pub struct OpaqueName(Rc<str>);
+pub struct TypeName(Rc<str>);
 
-impl OpaqueName {
+impl TypeName {
     #[must_use]
     pub fn intern(name: &str) -> Self {
-        OPAQUE_NAMES.with_borrow_mut(|names| {
+        TYPE_NAMES.with_borrow_mut(|names| {
             if let Some(interned) = names.get(name) {
                 return Self(Rc::clone(interned));
             }
@@ -77,19 +78,45 @@ impl OpaqueName {
             Self(interned)
         })
     }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
-impl PartialEq for OpaqueName {
+impl PartialEq for TypeName {
     fn eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
-impl Eq for OpaqueName {}
+impl Eq for TypeName {}
 
-impl std::fmt::Display for OpaqueName {
+impl std::fmt::Display for TypeName {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
+    }
+}
+
+/// The type a handle's memory was allocated for or decoded as, which a codec expecting another type
+/// refuses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeclaredType {
+    /// A pointer type a library names, such as `Gst.ClockID`, by that name.
+    Pointer(TypeName),
+    /// A record without a `GType`, by the name its library gives it.
+    Record(TypeName),
+    /// A boxed record, by its `GType`.
+    Boxed(glib::Type),
+}
+
+impl std::fmt::Display for DeclaredType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Pointer(name) | Self::Record(name) => name.fmt(f),
+            Self::Boxed(type_) => type_.fmt(f),
+        }
     }
 }
 
@@ -297,7 +324,7 @@ struct HandleInner {
     allocated_bytes: Cell<Option<usize>>,
     value_safe: Cell<bool>,
     access: Cell<Access>,
-    opaque_name: OnceCell<OpaqueName>,
+    declared_type: OnceCell<DeclaredType>,
     external_memory: ExternalMemory,
 }
 
@@ -347,7 +374,7 @@ impl From<HandleKind> for Handle {
                 allocated_bytes: Cell::new(None),
                 value_safe: Cell::new(false),
                 access: Cell::new(Access::Readonly),
-                opaque_name: OnceCell::new(),
+                declared_type: OnceCell::new(),
                 external_memory: ExternalMemory::default(),
             }),
         }
@@ -490,10 +517,12 @@ impl Handle {
                 .into();
                 retained
                     .with_declared_layout(self.allocated_bytes(), self.is_value_safe())
+                    .with_declared_type(self.declared_type().cloned())
                     .with_access(self.access())
             }
             HandleKind::Pointer { owner, ptr } => Self::pointer(*ptr, &owner.retain_owned()?)
                 .with_declared_layout(self.allocated_bytes(), self.is_value_safe())
+                .with_declared_type(self.declared_type().cloned())
                 .with_access(self.access()),
             HandleKind::Function {
                 owner,
@@ -688,23 +717,23 @@ impl Handle {
         Ok(())
     }
 
-    /// Records the name of the opaque pointer type a codec decoded the handle as, such as
-    /// `Gst.ClockID`, so that only a call that expects that name accepts it.
+    /// Records the type the handle's memory was allocated for or a codec decoded it as, such as
+    /// `Gst.ClockID` or a record's, so that a call expecting another type refuses it.
     #[must_use]
-    pub fn with_opaque_name(self, name: Option<OpaqueName>) -> Self {
-        if let Some(name) = name {
+    pub fn with_declared_type(self, type_: Option<DeclaredType>) -> Self {
+        if let Some(type_) = type_ {
             self.inner
-                .opaque_name
-                .set(name)
-                .expect("a handle is named once, when a codec decodes it");
+                .declared_type
+                .set(type_)
+                .expect("a handle declares its type once, when it is built");
         }
 
         self
     }
 
     #[must_use]
-    pub fn opaque_name(&self) -> Option<&OpaqueName> {
-        self.inner.opaque_name.get()
+    pub fn declared_type(&self) -> Option<&DeclaredType> {
+        self.inner.declared_type.get()
     }
 
     /// Rejects a handle whose memory may hold a pointer or a `GType`, where a value read could
@@ -791,6 +820,14 @@ impl Handle {
             HandleKind::Function { .. } => "a native function".to_owned(),
             HandleKind::Field { owner, .. } => format!("a field of {}", owner.description()),
         }
+    }
+
+    /// Names what the handle references, by its declared type when it has one, for an error that
+    /// refuses it as a value of the wrong type.
+    #[must_use]
+    pub fn type_description(&self) -> String {
+        self.declared_type()
+            .map_or_else(|| self.description(), |type_| format!("a {type_} value"))
     }
 
     /// A handle over memory that stays alive for the rest of the process, such as a registered

@@ -12,8 +12,8 @@ use glib::gobject_ffi;
 use glib::prelude::StaticType as _;
 use glib::translate::IntoGlib as _;
 use napi::bindgen_prelude::{
-    Either, External, Function, JsObjectValue, JsValue, JsValuesTupleIntoVec, Null, Object,
-    ToNapiValue as _, Unknown,
+    Either, External, Function, JsObjectValue, JsRangeError, JsTypeError, JsValue,
+    JsValuesTupleIntoVec, Null, Object, ToNapiValue as _, Unknown,
 };
 use napi::{Env, Property, PropertyAttributes, Status, ValueType};
 use napi_derive::napi;
@@ -21,9 +21,10 @@ use smallvec::SmallVec;
 
 use crate::ffi::Stash;
 use crate::ffi::codec::{
-    ArrayCodec, ArrayRelease, CallbackCodec, CallbackScope, Codec, CountedArray, Decoder as _,
-    DestroyNotifyKind, Encoder as _, PtrWriter as _, ReadCtx, SlotInit, StructCodec,
-    bytes_to_glib_full, keep_lent_originals, lends_javascript_memory, read_bytes,
+    ArgumentRangeError, ArgumentTypeError, ArrayCodec, ArrayRelease, CallbackCodec, CallbackScope,
+    Codec, CountedArray, Decoder as _, DestroyNotifyKind, Encoder as _, PtrWriter as _, ReadCtx,
+    SlotInit, StructCodec, bytes_to_glib_full, keep_lent_originals, lends_javascript_memory,
+    read_bytes,
 };
 use crate::handle::{Access, BorrowScope, Handle};
 use crate::host::callback_error::CallbackErrorScope;
@@ -753,6 +754,9 @@ impl ClosureData {
                 CallbackError::Infrastructure(anyhow::anyhow!("callback environment has ended"))
             })?;
             let return_value = call_js_function(&env, js_fn, &js_args)?;
+            if capture_result {
+                self.check_result(env, return_value)?;
+            }
             let mut written = self.flush_refs(&env, &ref_slots)?;
             let ret = if capture_result {
                 Ok(return_value)
@@ -792,6 +796,47 @@ impl ClosureData {
         }
 
         state_ptr
+    }
+
+    /// Refuses a value the callback returned that is not an instance of the type its native caller
+    /// expects, or an array holding one, before anything is written for that caller.
+    fn check_result(&self, env: Env, value: Unknown<'_>) -> Result<(), CallbackError> {
+        let checked = match &self.return_codec {
+            Codec::Array(array) => array.check_handle_items(value),
+            codec if codec.holds_handles() => codec
+                .checked_handle_ptr(value, "callback result", |_| Ok(()))
+                .map(drop),
+            _ => return Ok(()),
+        };
+        match checked {
+            Err(error) if error.downcast_ref::<ArgumentTypeError>().is_some() => {
+                Err(self.rejected_result(env, error))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Turns a value the callback returned or wrote to an output argument that its native caller
+    /// cannot take into the exception the callback would have thrown, naming the callback, so the
+    /// caller receives what a callback that throws leaves it. Any other failure stays a failure of
+    /// the call itself.
+    fn rejected_result(&self, env: Env, error: anyhow::Error) -> CallbackError {
+        let message = format!(
+            "{} returned a value its native caller cannot take: {error:#}",
+            self.label
+        );
+        let rejection = napi::Error::new(Status::InvalidArg, message);
+        let thrown = if error.downcast_ref::<ArgumentTypeError>().is_some() {
+            JsTypeError::from(rejection).into_unknown(env)
+        } else if error.downcast_ref::<ArgumentRangeError>().is_some() {
+            JsRangeError::from(rejection).into_unknown(env)
+        } else {
+            return CallbackError::Infrastructure(
+                error.context("callback: failed to write out-parameter"),
+            );
+        };
+
+        CallbackError::Thrown(napi::Error::from_unknown_without_coercion(thrown))
     }
 
     unsafe fn deliver_thrown(&self, env: &Env, error: napi::Error, args: *const *const c_void) {
@@ -956,11 +1001,7 @@ impl ClosureData {
             match transfer {
                 Ok(Some(transfer)) => self.retain_transfer(transfer),
                 Ok(None) => {}
-                Err(error) => {
-                    return Err(CallbackError::Infrastructure(
-                        error.context("callback: failed to write out-parameter"),
-                    ));
-                }
+                Err(error) => return Err(self.rejected_result(*env, error)),
             }
         }
 
