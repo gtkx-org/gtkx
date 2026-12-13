@@ -1,10 +1,4 @@
-import {
-    type ExternalObject,
-    getObjectProperty as readObjectProperty,
-    type Handle,
-    newObject,
-    setObjectProperty as writeObjectProperty,
-} from "./native.js";
+import { type ExternalObject, getObjectProperty as readObjectProperty, type Handle, newObject } from "./native.js";
 import { type AnyClass, getParentClass, toCamelIdentifier } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import type { ReadableProperties, WritableProperties } from "./property-types.js";
@@ -20,6 +14,7 @@ import {
     readableObjectPropertyFor,
     propertyValueType,
     writableObjectPropertyFor,
+    writePropertyValue,
 } from "./properties.js";
 import { propertyWriteComplete } from "./property-brand.js";
 import { getHandle, getInstanceType, registerWrapper } from "./registry.js";
@@ -356,7 +351,7 @@ function setObjectProperty(obj: object, propertyName: string, jsValue: unknown):
         throw nullRefusal(obj, property.name);
     }
 
-    writeObjectProperty(getHandle(obj), property.name, property.value);
+    writePropertyValue(obj, property.name, jsValue, property.value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(property.name);
 }
 
@@ -402,7 +397,8 @@ const refusesNullWrite = (obj: object, propertyName: string): boolean =>
  * @param propertyName The GLib or camelCase property name.
  * @param descriptor Describes the property's type.
  * @param jsValue The value to set.
- * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range.
+ * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range, or the
+ * property's `GObject.ParamSpec` rejects the value, such as an enum value its type does not declare.
  * @throws {TypeError} When the property cannot hold the value's type, or `jsValue` is `null` and the property's
  * construct binding records that a write refuses it.
  */
@@ -415,7 +411,7 @@ function setProperty(obj: object, propertyName: string, descriptor: Descriptor, 
     const value = convertPropertyValue(obj, gtype, propertyName, jsValue, () =>
         toValueForType(descriptor, jsValue, propertyValueType(gtype, propertyName)),
     );
-    writeObjectProperty(getHandle(obj), propertyName, value);
+    writePropertyValue(obj, propertyName, jsValue, value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(propertyName);
 }
 

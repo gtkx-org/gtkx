@@ -29,7 +29,7 @@ See [`packages/native/main.d.ts`](https://github.com/gtkx-org/gtkx/blob/main/pac
 
 ## Properties and wrapper dependencies
 
-Runtime keeps property names, flags, value guards, JavaScript accessors, notification policy, and class/interface registration policy. Its `GParamSpec` field offsets and layout probes remain JavaScript ABI knowledge. Probe values, class references, and default-interface references use handles with native release operations instead of paired JavaScript ref/unref calls.
+Runtime keeps property names, flags, value guards, JavaScript accessors, notification policy, and class/interface registration policy. Its `GParamSpec` field offsets and layout probes remain JavaScript ABI knowledge. Native `setObjectProperty` checks the value against the `GParamSpec` it already looks up, and returns `false` without writing when GObject would refuse the value with a critical; runtime then throws a `RangeError`. Checking in the runtime would cost each write a second native call. Runtime still checks construction properties and the properties a registered class stores in JavaScript, which no native write reaches. Probe values, class references, and default-interface references use handles with native release operations instead of paired JavaScript ref/unref calls.
 
 Property validation uses a fresh GC-owned `GValue` for each operation. A class-level scratch `GValue` would retain its last object or boxed payload after the instance that owned the property had been collected. Metadata caches retain metadata, not the last assigned value.
 

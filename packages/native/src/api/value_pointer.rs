@@ -540,19 +540,23 @@ pub(crate) fn retain_property_value<'e>(
     reconcile_property_callbacks(env, object, name, &candidates)
 }
 
+/// Checks that the property can be written from `value`, and reports whether its `GParamSpec` accepts the value as
+/// it is, which `g_object_set_property` requires before it writes without a critical. A property with
+/// `G_PARAM_LAX_VALIDATION` accepts every value, since `GLib` then writes the value its `GParamSpec` adjusts.
 fn validate_property_write(
     object: *mut glib::gobject_ffi::GObject,
     name: &CStr,
-    value: *const glib::gobject_ffi::GValue,
-) -> Result<()> {
-    let property = unsafe {
+    value: *mut glib::gobject_ffi::GValue,
+) -> Result<bool> {
+    let pspec = unsafe {
         glib::gobject_ffi::g_object_class_find_property(
             (*object).g_type_instance.g_class.cast(),
             name.as_ptr(),
         )
-        .as_ref()
-    }
-    .ok_or_else(|| Error::from_reason(format!("Unknown property '{}'", name.to_string_lossy())))?;
+    };
+    let property = unsafe { pspec.as_ref() }.ok_or_else(|| {
+        Error::from_reason(format!("Unknown property '{}'", name.to_string_lossy()))
+    })?;
     if property.flags & glib::gobject_ffi::G_PARAM_WRITABLE == 0
         || property.flags & glib::gobject_ffi::G_PARAM_CONSTRUCT_ONLY != 0
     {
@@ -569,10 +573,17 @@ fn validate_property_write(
             name.to_string_lossy()
         )));
     }
-    Ok(())
+    if property.flags & glib::gobject_ffi::G_PARAM_LAX_VALIDATION != 0 {
+        return Ok(true);
+    }
+    // SAFETY: `pspec` is the live, non-null `GParamSpec` the object's class installs under `name`, and `value` is
+    // a `GValue` of a type compatible with it, which `g_param_value_validate` may replace in place.
+    Ok(unsafe { glib::gobject_ffi::g_param_value_validate(pspec, value) } == 0)
 }
 
-/// Sets a property from a compatible `GValue` and adopts callback backing storage for its lifetime.
+/// Sets a property from a compatible `GValue` and adopts callback backing storage for its lifetime. Returns `false`
+/// without writing when the property's `GParamSpec` rejects the value, leaving in `value` what `GLib` would put in its
+/// place.
 #[allow(clippy::needless_pass_by_value)]
 #[napi(catch_unwind)]
 pub fn set_object_property<'e>(
@@ -580,7 +591,7 @@ pub fn set_object_property<'e>(
     object: &External<Handle>,
     name: String,
     #[napi(ts_arg_type = "ExternalObject<Handle>")] value: Unknown<'e>,
-) -> Result<()> {
+) -> Result<bool> {
     let _errors = CallbackErrorScope::open(*env);
     let _leases = LeaseScope::open();
     let _lease = native_result("set_object_property", object.acquire_lease())?;
@@ -591,7 +602,9 @@ pub fn set_object_property<'e>(
     let value_ptr = value_ptr(handle)?;
     let name_c =
         CString::new(name.as_str()).map_err(|error| Error::from_reason(error.to_string()))?;
-    validate_property_write(object, &name_c, value_ptr)?;
+    if !validate_property_write(object, &name_c, value_ptr)? {
+        return Ok(false);
+    }
     let previous = property_callbacks(env, object, &name)?;
     let mut candidates = previous.values;
     if let Some(storage) = handle.pointer_storage() {
@@ -605,5 +618,6 @@ pub fn set_object_property<'e>(
         store_property_callbacks(env, object, &name, &candidates)?;
     }
     unsafe { glib::gobject_ffi::g_object_set_property(object, name_c.as_ptr(), value_ptr) };
-    reconcile_property_callbacks(env, object, &name, &candidates)
+    reconcile_property_callbacks(env, object, &name, &candidates)?;
+    Ok(true)
 }
