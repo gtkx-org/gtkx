@@ -449,6 +449,50 @@ test("property writes reject out-of-range integers", () => {
     expect(po.someInt).toBe(0);
 });
 
+test.each([
+    { name: "an enum value its type does not declare", key: "someEnum", value: 99 },
+    { name: "flags outside its type's mask", key: "someFlags", value: 8 },
+    { name: "NaN", key: "someDouble", value: Number.NaN },
+    { name: "a number above its ParamSpec's maximum", key: "someDouble", value: Number.POSITIVE_INFINITY },
+])("every write path rejects $name, which the property's ParamSpec rejects: $key", ({ key, value }) => {
+    const po = new GIMarshallingTests.PropertiesObject({});
+    const before: unknown = Reflect.get(po, key);
+    const writes = [
+        () => {
+            Reflect.set(po, key, value);
+        },
+        () => {
+            Reflect.apply(GObject.setProperty, undefined, [po, key, value]);
+        },
+        () => {
+            po.setProperty(key, value);
+        },
+        () => {
+            Reflect.construct(GIMarshallingTests.PropertiesObject, [{ [key]: value }]);
+        },
+    ];
+
+    const criticals: string[] = [];
+    const handler = GLib.logSetHandler(
+        "GLib-GObject",
+        GLib.LogLevelFlags.LEVEL_CRITICAL,
+        (_domain, _level, message) => {
+            criticals.push(message);
+        },
+    );
+
+    try {
+        for (const write of writes) {
+            expect(write).toThrow(RangeError);
+        }
+    } finally {
+        GLib.logRemoveHandler("GLib-GObject", handler);
+    }
+
+    expect(criticals).toEqual([]);
+    expect(Reflect.get(po, key)).toEqual(before);
+});
+
 test("integer property writes reject fractional numbers", () => {
     const po = new GIMarshallingTests.PropertiesObject({});
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();

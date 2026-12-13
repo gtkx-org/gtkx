@@ -329,6 +329,20 @@ function assertValueServes(instance: object, check: PropertyCheck, value: unknow
     throw new TypeError(propertyMessage(instance, check, serveTail(check, value)));
 }
 
+/** The error for `value`, which the property's ParamSpec replaced in `gValue` with the value it accepts. */
+function paramSpecRefusal(
+    instance: object,
+    check: PropertyCheck,
+    value: unknown,
+    gValue: ExternalObject<Handle>,
+): RangeError {
+    const reason =
+        `the value is invalid or out of range for type '${typeLabel(check.valueType)}', ` +
+        `and the property's ParamSpec would replace it with ${describeValue(fromValue(gValue))}`;
+
+    return new RangeError(propertyMessage(instance, check, refusalTail(check, value, reason)));
+}
+
 function assertValueValidates(
     instance: object,
     check: PropertyCheck,
@@ -339,11 +353,7 @@ function assertValueValidates(
         return;
     }
 
-    const reason =
-        `the value is invalid or out of range for type '${typeLabel(check.valueType)}', ` +
-        `and GObject would put ${describeValue(fromValue(gValue))} in its place`;
-
-    throw new RangeError(propertyMessage(instance, check, refusalTail(check, value, reason)));
+    throw paramSpecRefusal(instance, check, value, gValue);
 }
 
 function assertWritable(instance: object, check: PropertyCheck, value: unknown): void {
@@ -377,20 +387,17 @@ function writeHeld(check: PropertyCheck, gValue: ExternalObject<Handle>, value: 
     check.write(gValue, check.narrowValue(value));
 }
 
-function fillCheckedValue(
-    instance: object,
-    check: PropertyCheck,
-    gValue: ExternalObject<Handle>,
-    value: unknown,
-): void {
+function heldValueFor(instance: object, check: PropertyCheck, value: unknown): ExternalObject<Handle> {
     assertValueFits(instance, check, value);
+    const gValue = newValueForType(check.valueType);
     writeHeld(check, gValue, value);
-    assertValueValidates(instance, check, value, gValue);
+
+    return gValue;
 }
 
 function checkedValueFor(instance: object, check: PropertyCheck, value: unknown): ExternalObject<Handle> {
-    const gValue = newValueForType(check.valueType);
-    fillCheckedValue(instance, check, gValue, value);
+    const gValue = heldValueFor(instance, check, value);
+    assertValueValidates(instance, check, value, gValue);
 
     return gValue;
 }
@@ -401,8 +408,6 @@ function transformedValueFor(instance: object, check: PropertyCheck, value: obje
     if (!transformValue(getHandle(value), gValue)) {
         throw holdingRefusal(instance, check, value);
     }
-
-    assertValueValidates(instance, check, value, gValue);
 
     return gValue;
 }
@@ -585,11 +590,21 @@ function writableObjectPropertyFor(
             descriptor.kind === "hashtable" ||
             (typeFundamental(check.valueType) === TYPE_POINTER && check.valueType !== TYPE_GTYPE));
     if (!requiresDescriptor) {
-        return { name: check.propertyName, value: checkedValueFor(instance, check, value) };
+        return { name: check.propertyName, value: heldValueFor(instance, check, value) };
     }
-    const gValue = toValueForType(descriptor, check.narrowValue(value), check.valueType);
-    assertValueValidates(instance, check, value, gValue);
-    return { name: check.propertyName, value: gValue };
+    return { name: check.propertyName, value: toValueForType(descriptor, check.narrowValue(value), check.valueType) };
+}
+
+/**
+ * Writes a property value built from `value`, refusing it when the property's ParamSpec would replace it, where
+ * GObject would log a critical and leave the property unchanged.
+ *
+ * @throws {RangeError} When the property's ParamSpec rejects the value.
+ */
+function writePropertyValue(instance: object, name: string, value: unknown, gValue: ExternalObject<Handle>): void {
+    if (!setObjectProperty(getHandle(instance), name, gValue)) {
+        throw paramSpecRefusal(instance, objectPropertyCheckFor(instance, name), value, gValue);
+    }
 }
 
 function truncateToWhole(check: PropertyCheck, value: number): number {
@@ -908,7 +923,7 @@ function writeTarget(
 ): void {
     const object = requireTarget(instance, accessor, target);
     const property = writableObjectPropertyFor(object, accessor.propertyName, value);
-    setObjectProperty(getHandle(object), property.name, property.value);
+    writePropertyValue(object, property.name, value, property.value);
 }
 
 function readCurrent(instance: object, accessor: PropertyAccessor): unknown {
@@ -1222,6 +1237,7 @@ export {
     installClassProperties,
     installPropertyDispatch,
     writableObjectPropertyFor,
+    writePropertyValue,
     type ConstructProperty,
     type PropertyDispatch,
     type PropertySpec,
