@@ -1,3 +1,7 @@
+/**
+ * Whether a parameter, keyed `<function>:<parameter>`, takes NULL, or a return value, keyed `<function>:return`, can be
+ * NULL, in place of what its library's GIR records.
+ */
 const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     /* TODO: Accept NULL, which removes the action widget, until GTK annotates this parameter as nullable.
      * Remove once every GTK release GTKX supports carries the annotation.
@@ -121,6 +125,17 @@ const PARAMETER_NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["gtk_window_set_display:display", false],
     ["panel_frame_set_visible_child:widget", false],
     ["shumate_vector_renderer_set_sprite_sheet:sprites", false],
+    /* libadwaita annotates these getters nullable, but they never return NULL: each property starts as an empty
+     * string, and its setter stores NULL as an empty string or refuses it, so the properties read no NULL.
+     * https://github.com/gtkx-org/gtkx/issues/1960
+     */
+    ["adw_action_row_get_subtitle:return", false],
+    ["adw_alert_dialog_get_heading:return", false],
+    ["adw_avatar_get_text:return", false],
+    ["adw_message_dialog_get_heading:return", false],
+    ["adw_preferences_group_get_description:return", false],
+    ["adw_status_page_get_description:return", false],
+    ["adw_tab_page_get_tooltip:return", false],
     /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
      * callee stores a value through them that is never NULL.
      */

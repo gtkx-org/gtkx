@@ -21,7 +21,7 @@ import { type GirProperty, isConstructableProperty } from "../../gir/property.js
 import { renderJsDoc } from "../../writer/doc.js";
 import { docLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, selfHandlerSpec } from "../gi/doc-spec.js";
-import { isNullableProperty, isNullablePropertyWrite } from "../gi/property-accessor.js";
+import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isLazyElement } from "./element-prop-types.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
 import { isOmittedProp } from "./omitted-props.js";
@@ -166,7 +166,7 @@ const appendPropertyLines = (
     declaring: GirClass,
 ): void => {
     const readType = renderReactPropType(state.types, property.type, {
-        isNullable: isNullableProperty(state.types, property),
+        isNullable: isNullablePropertyRead(state.types, property),
     });
     const writeType = renderReactPropType(state.types, property.type, {
         isInput: true,

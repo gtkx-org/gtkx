@@ -38,12 +38,15 @@ type GirFunction = {
 
 const DECLARED_FUNCTION_NAMES: WeakMap<GirFunction, string> = new WeakMap();
 
-const applyReturnTransfer = (fn: GirFunction): GirFunction => {
+const applyReturnOverrides = (fn: GirFunction): GirFunction => {
     const transfer = fn.cIdentifier === undefined ? undefined : RETURN_TRANSFER_OVERRIDES.get(fn.cIdentifier);
 
     if (transfer !== undefined) {
         fn.returnValue.transferOwnership = transfer;
     }
+
+    fn.returnValue.nullable =
+        PARAMETER_NULLABILITY_OVERRIDES.get(`${fn.cIdentifier ?? ""}:return`) ?? fn.returnValue.nullable;
 
     return fn;
 };
@@ -229,7 +232,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     applyCallableOverrides(cIdentifier ?? "", fn, node, context);
     applyParameterOverrides(cIdentifier ?? "", fn.instance === undefined ? [] : [fn.instance]);
 
-    return applyReturnTransfer(fn);
+    return applyReturnOverrides(fn);
 };
 
 /** GIR regenerated from a typelib by `g-ir-generate` omits `<instance-parameter>`, but every method takes its owner as receiver. */

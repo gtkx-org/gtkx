@@ -90,8 +90,12 @@ const isNullablePropertyWrite = (context: LibraryContext, property: GirProperty)
         (property.isSetterNullable !== false &&
             primitiveCategoryThroughAliases(context.library, property.type) === "string"));
 
+/** Whether reading `property` can give `null`: its type holds `null`, or GIR marks its getter's return nullable. */
+const isNullablePropertyRead = (context: LibraryContext, property: GirProperty): boolean =>
+    isNullableProperty(context, property) || property.isGetterNullable === true;
+
 const declaredReadType = (context: ModuleContext, property: GirProperty): string =>
-    renderTsType(context, property.type, isNullableProperty(context, property));
+    renderTsType(context, property.type, isNullablePropertyRead(context, property));
 
 const declaredWriteType = (context: ModuleContext, property: GirProperty): string =>
     renderParameterTsType(context, property.type, {
@@ -392,6 +396,7 @@ const delegatedSetBody = (
 export {
     isDescriptorFreeRead,
     isNullableProperty,
+    isNullablePropertyRead,
     isNullablePropertyWrite,
     renderPropertyDescriptor,
     resolveAccessor,

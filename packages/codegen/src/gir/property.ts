@@ -24,6 +24,8 @@ type GirProperty = {
     refusesNull: boolean;
     /** Whether the property's setter takes NULL, as GIR or a nullability override records; `undefined` without one. */
     isSetterNullable: boolean | undefined;
+    /** Whether the property's getter can return NULL, as GIR or a nullability override records; `undefined` without one. */
+    isGetterNullable: boolean | undefined;
 };
 
 const isConstructableProperty = (property: GirProperty): boolean =>
@@ -43,6 +45,9 @@ const isSetterOverriddenNonNullable = (methods: GirFunction[], setterName: strin
 const isSetterNullable = (methods: GirFunction[], setterName: string | undefined): boolean | undefined =>
     methods.find((method) => method.name === setterName)?.parameters[0]?.nullable;
 
+const isGetterNullable = (methods: GirFunction[], getterName: string | undefined): boolean | undefined =>
+    methods.find((method) => method.name === getterName)?.returnValue.nullable;
+
 const propertyFromNode = (node: RawNode, context: ParseContext, methods: GirFunction[]): GirProperty => ({
     ...documentedFromNode(node),
     type: typeRefFromNode(node, context),
@@ -57,6 +62,7 @@ const propertyFromNode = (node: RawNode, context: ParseContext, methods: GirFunc
     defaultValue: attr(node, "default-value"),
     refusesNull: isSetterOverriddenNonNullable(methods, attr(node, "setter")),
     isSetterNullable: isSetterNullable(methods, attr(node, "setter")),
+    isGetterNullable: isGetterNullable(methods, attr(node, "getter")),
 });
 
 export { isConstructableProperty, propertyFromNode, type GirProperty };

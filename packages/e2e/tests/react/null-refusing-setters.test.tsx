@@ -499,6 +499,33 @@ describe("properties whose setter refuses null", () => {
     });
 });
 
+describe("properties whose getter returns null", () => {
+    it("read as nullable where GIR marks the getter nullable", () => {
+        const row = new Adw.ActionRow();
+        const page = new Adw.PreferencesPage();
+
+        expectTypeOf(row.iconName).toEqualTypeOf<string | null>();
+        expectTypeOf(page.iconName).toEqualTypeOf<string | null>();
+        expectTypeOf(GObject.getProperty(page, "iconName")).toEqualTypeOf<string | null>();
+        expectTypeOf<Gtk.FontChooserWidget["font"]>().toEqualTypeOf<string | null>();
+        expectTypeOf<Parameters<NonNullable<AdwActionRowProps["onNotifyIconName"]>>[0]>().toEqualTypeOf<
+            string | null
+        >();
+        expect(row.iconName).toBeNull();
+        expect(page.iconName).toBeNull();
+        expect(new Gtk.FontChooserWidget().font).toBeNull();
+    });
+
+    it("read as strings where libadwaita's nullable getter never returns null", () => {
+        const row = new Adw.ActionRow();
+
+        expectTypeOf(row.subtitle).toEqualTypeOf<string>();
+        expectTypeOf(row.getSubtitle()).toEqualTypeOf<string>();
+        expectTypeOf<Adw.AlertDialog["heading"]>().toEqualTypeOf<string>();
+        expect(row.subtitle).toBe("");
+    });
+});
+
 describe("JSX props whose setter refuses null", () => {
     it("take no null where the setter refuses it", () => {
         expectTypeOf<AdwCarouselProps["scrollParams"]>().toEqualTypeOf<Adw.SpringParams | undefined>();
