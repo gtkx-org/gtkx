@@ -19,6 +19,7 @@ import {
     type ControlledProp,
     defaultPropName,
     REQUIRED_CONSTRUCT_PROPS,
+    REQUIRED_PARENTS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
@@ -41,6 +42,7 @@ type TypeInfo = {
     unsupportedProps: Set<string>;
     unresettableProps: Set<string>;
     requiredProps: string[][];
+    requiredParents: Set<string>;
     showingProps: Set<string>;
     createProps: Set<string>;
     declaredConstructOnly: Set<string>;
@@ -126,6 +128,7 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     info.requiredProps.push(
         ...(REQUIRED_CONSTRUCT_PROPS[ancestor] ?? []).map((entry) => (typeof entry === "string" ? [entry] : entry)),
     );
+    addAll(info.requiredParents, REQUIRED_PARENTS[ancestor]);
     addAll(info.showingProps, WIDGET_SHOWING_PROPS[ancestor]);
 
     for (const [prop, controlled] of Object.entries(controlledPropTable[ancestor] ?? {})) {
@@ -229,6 +232,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
         unsupportedProps: new Set(),
         unresettableProps: new Set(),
         requiredProps: [],
+        requiredParents: new Set(),
         showingProps: new Set(),
         createProps: new Set(),
         declaredConstructOnly: new Set(),
