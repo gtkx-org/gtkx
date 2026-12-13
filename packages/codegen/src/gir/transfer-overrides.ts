@@ -17,6 +17,10 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
 ]);
 
 const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
+    /* The caller provides these arrays and the callee only fills them, but their metadata transfers them.
+     */
+    ["gst_jpeg_bit_writer_segment_with_data:data", "none"],
+    ["hb_ot_var_normalize_coords:normalized_coords", "none"],
     /* This constructor copies the array and takes each element, but its metadata transfers the array too.
      */
     ["gdk_content_provider_new_union:providers", "elements"],

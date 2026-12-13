@@ -2165,18 +2165,17 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
         const consumer = `import * as GLib from "@gtkx/gi/glib";
-            // @ts-expect-error the seed is an array of undeclared length
-            void GLib.Rand.newWithSeedArray;
-            // @ts-expect-error the seed is an array of undeclared length
-            void GLib.Rand.prototype.setSeedArray;
+            // @ts-expect-error the reference count is an address the caller shares
+            void GLib.atomicRefCountInc;
+            // @ts-expect-error the reference count is an address the caller shares
+            void GLib.refCountCompare;
             const encoder = new TextEncoder();
             const key = encoder.encode("key");
             const data = encoder.encode("The quick brown fox jumps over the lazy dog");
             const rand = GLib.Rand.newWithSeed(7);
             rand.setSeed(7);
             console.log(JSON.stringify({
-                removed: ["newWithSeedArray" in GLib.Rand, "setSeedArray" in GLib.Rand.prototype].filter(Boolean)
-                    .length,
+                removed: ["atomicRefCountInc" in GLib, "refCountCompare" in GLib].filter(Boolean).length,
                 hmac: [
                     GLib.computeHmacForData(GLib.ChecksumType.SHA256, key, data),
                     GLib.computeHmacForBytes(GLib.ChecksumType.SHA256, key, data),
@@ -2435,6 +2434,38 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual({ kept: ["96", "96 opus/48000/2"], added: true });
+    });
+
+    it("binds the functions whose undirected pointers the override tables give a direction or a length", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GLib-2.0", "HarfBuzz-0.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const declarations = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            export const script = (face: HarfBuzz.face_t): [HarfBuzz.bool_t, number | null, HarfBuzz.tag_t | null] =>
+                HarfBuzz.otLayoutTableSelectScript(face, 0x47535542, [0x6c61746e]);
+            export const normalized = (face: HarfBuzz.face_t): number[] => HarfBuzz.otVarNormalizeCoords(face, [400]);`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            const first = (seed: number[]) => GLib.Rand.newWithSeedArray(seed).int();
+            const reseeded = GLib.Rand.newWithSeed(7);
+            reseeded.setSeedArray([4, 5, 6]);
+            console.log(JSON.stringify({
+                repeats: first([1, 2, 3]) === first([1, 2, 3]),
+                differs: first([1, 2, 3]) !== first([4, 5, 6]),
+                reseeds: reseeded.int() === first([4, 5, 6]),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ repeats: true, differs: true, reseeds: true });
     });
 
     it("takes the capacity of a caller-allocated array whose in-out count GIR declares as an output", async () => {

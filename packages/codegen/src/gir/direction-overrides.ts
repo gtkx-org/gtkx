@@ -20,18 +20,38 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["gst_sdp_media_add_media_from_structure:media", "inout"],
     ["gst_sdp_media_set_media_from_caps:media", "inout"],
     /* GIR leaves these records without a direction. The callee fills the record the caller provides. */
+    ["gnome_bg_get_rgba:primary", "out caller-allocates"],
+    ["gnome_bg_get_rgba:secondary", "out caller-allocates"],
     ["gst_rtcp_buffer_add_packet:packet", "out caller-allocates"],
     ["gst_rtcp_buffer_get_first_packet:packet", "out caller-allocates"],
     ["gst_rtcp_buffer_map:rtcp", "out caller-allocates"],
+    /* GIR leaves these arrays without a direction, or as a value the callee returns. The callee fills the array the
+     * caller provides, as many elements as its length parameter says.
+     */
+    ["ch_device_write_command:buffer_out", "out caller-allocates"],
+    ["gst_jpeg_bit_writer_segment_with_data:data", "out caller-allocates"],
+    ["hb_ot_var_normalize_coords:normalized_coords", "out caller-allocates"],
     /* GIR leaves these pointers to one value without a direction. The callee only writes through them. */
     ["cd_spectrum_get_wavelength_cal:c1", "out"],
     ["cd_spectrum_get_wavelength_cal:c2", "out"],
     ["cd_spectrum_get_wavelength_cal:c3", "out"],
+    ["ch_device_get_ccd_calibration:c0", "out"],
+    ["ch_device_get_ccd_calibration:c1", "out"],
+    ["ch_device_get_ccd_calibration:c2", "out"],
+    ["ch_device_get_ccd_calibration:nm_start", "out"],
     ["flatpak_installation_update_appstream_full_sync:out_changed", "out"],
     ["flatpak_installation_update_appstream_sync:out_changed", "out"],
     ["g_io_channel_read_line_string:terminator_pos", "out"],
     ["gnome_bg_get_image_size:height", "out"],
     ["gnome_bg_get_image_size:width", "out"],
+    ["gnome_bg_get_rgba:type", "out"],
+    ["gnome_rr_crtc_get_gamma:size", "out"],
+    ["gst_egl_image_export_dmabuf:fd", "out"],
+    ["gst_egl_image_export_dmabuf:offset", "out"],
+    ["gst_egl_image_export_dmabuf:stride", "out"],
+    ["gst_mpegts_descriptor_parse_metadata_std:metadata_buffer_size", "out"],
+    ["gst_mpegts_descriptor_parse_metadata_std:metadata_input_leak_rate", "out"],
+    ["gst_mpegts_descriptor_parse_metadata_std:metadata_output_leak_rate", "out"],
     ["gst_rtcp_packet_sdes_copy_entry:type", "out"],
     ["gst_rtcp_packet_sdes_get_entry:type", "out"],
     ["gst_rtcp_packet_xr_get_dlrr_block:delay", "out"],
@@ -120,6 +140,10 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     /* GIR leaves this pointer without a direction. The callee reads the handler id and clears it. */
     ["g_clear_signal_handler:handler_id_ptr", "inout"],
     /* GIR leaves these pointers to one value without a direction. The callee reads the value and may replace it. */
+    ["atk_editable_text_insert_text:position", "inout"],
+    ["gst_nonstream_audio_decoder_get_downstream_info:format", "inout"],
+    ["gst_nonstream_audio_decoder_get_downstream_info:num_channels", "inout"],
+    ["gst_nonstream_audio_decoder_get_downstream_info:sample_rate", "inout"],
     ["pseudo_tcp_socket_get_next_clock:timeout", "inout"],
     ["GstTagDemuxClass.parse_tag:tag_size", "inout"],
     /* GIR leaves these records without a direction. The implementation reads the record and updates it in place. */
