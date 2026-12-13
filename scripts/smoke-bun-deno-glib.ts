@@ -2,8 +2,9 @@
  * Run by Bun and Deno from `smoke-bun-deno.ts`: dispatches two idle sources, the first of which
  * queues a chain of microtasks that must run before the second, and a timeout source, then an idle
  * a JavaScript timer attaches while GLib waits. An idle source must then still run while a timeout
- * above idle priority calls JavaScript and a JavaScript task keeps the event loop busy. Prints the
- * events in order and exits on its own.
+ * above idle priority calls JavaScript and a JavaScript task keeps the event loop busy, and with only
+ * that timeout left, GLib must dispatch it on most turns of the busy task. Prints the events in order
+ * and exits on its own.
  */
 import { quit } from "@gtkx/runtime";
 import { keepAlive, t } from "@gtkx/runtime/internal";
@@ -17,14 +18,11 @@ const watchdog = setTimeout(() => {
     throw new Error(`GLib stopped dispatching after: ${events.join(", ")}`);
 }, 10_000);
 
-const idleBehindRedraw = (): void => {
+const keepBusy = (): (() => number) => {
     let busy = true;
-    const redraw = timeout(120, 10, () => true);
-    const work = idle(200, () => {
-        if (!events.includes("idle behind redraw")) events.push("idle behind redraw");
-        return true;
-    });
+    let turns = 0;
     const turn = (): void => {
+        turns += 1;
         let now = performance.now();
         const end = now + 20;
         while (now < end) {
@@ -33,14 +31,42 @@ const idleBehindRedraw = (): void => {
         if (busy) setImmediate(turn);
     };
     setImmediate(turn);
-    setTimeout(() => {
+    return () => {
         busy = false;
+        return turns;
+    };
+};
+
+const redrawOnBusyTurns = (): void => {
+    let redraws = 0;
+    const redraw = timeout(120, 5, () => {
+        redraws += 1;
+        return true;
+    });
+    const stop = keepBusy();
+    setTimeout(() => {
+        const turns = stop();
         remove(redraw);
-        remove(work);
+        if (redraws > turns * 0.75) events.push("redraw on busy turns");
         clearTimeout(watchdog);
         keepAlive(false);
         quit();
         process.stdout.write(`${events.join(",")}\n`);
+    }, 600);
+};
+
+const idleBehindRedraw = (): void => {
+    const redraw = timeout(120, 10, () => true);
+    const work = idle(200, () => {
+        if (!events.includes("idle behind redraw")) events.push("idle behind redraw");
+        return true;
+    });
+    const stop = keepBusy();
+    setTimeout(() => {
+        stop();
+        remove(redraw);
+        remove(work);
+        redrawOnBusyTurns();
     }, 600);
 };
 

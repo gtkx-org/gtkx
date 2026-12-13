@@ -2,17 +2,20 @@
 //!
 //! A helper thread waits on the descriptors and deadline `GLib` reports and wakes the owning thread
 //! through an unreferenced threadsafe function, which wakes a host blocked in its poll but does not
-//! keep it alive. The wake schedules a dispatch round with `setImmediate`, and the round tells the
-//! helper what to wait for next, or to wake the owning thread again at once when a source is still
-//! ready. Hosts run threadsafe function calls that arrive while one runs within the same turn, so
-//! rounds only run from immediates, which give the host's timers and I/O a turn between them as
-//! libuv's zero timer does. A round dispatches as the libuv backend's prepare callback does. It
-//! runs inside a task, and these hosts run microtasks only between tasks, so after an iteration
-//! that called JavaScript the round queues a microtask that queues a `process.nextTick` callback to
-//! continue it. Hosts run that callback once their microtask queue is empty and before their next
-//! task, so the microtasks the iteration queued run before the next iteration, as on the libuv
-//! backend, and the host's other tasks still wait for the round to end. The helper only waits:
-//! `GLib` never runs there, so every dispatch stays on the owning thread.
+//! keep it alive. The wake dispatches a round at once and schedules the next one with
+//! `setImmediate`, and that round tells the helper what to wait for next, or to wake the owning
+//! thread again at once when a source is still ready. An immediate queued at the wake would run
+//! behind the one a busy app already queued for its next turn, so `GLib` would get a round only
+//! every other turn. Hosts run threadsafe function calls that arrive while one runs within the same
+//! turn, so until the scheduled round runs, wakes are dropped and rounds leave the helper idle: the
+//! host's timers and I/O get a turn between the rounds the helper starts, as with libuv's zero
+//! timer. A round dispatches as the libuv backend's prepare callback does. It runs inside a task,
+//! and these hosts run microtasks only between tasks, so after an iteration that called JavaScript
+//! the round queues a microtask that queues a `process.nextTick` callback to continue it. Hosts run
+//! that callback once their microtask queue is empty and before their next task, so the microtasks
+//! the iteration queued run before the next iteration, as on the libuv backend, and the host's
+//! other tasks still wait for the round to end. The helper only waits: `GLib` never runs there, so
+//! every dispatch stays on the owning thread.
 //!
 //! The helper waits on a fresh copy of the descriptors after every dispatch and never registers
 //! them anywhere, so a descriptor `GLib` closes or reuses in the meantime can at most wake the
@@ -202,14 +205,17 @@ fn wait_for_glib(mailbox: &Mailbox, wake: &Wake) {
     }
 }
 
+/// Dispatches a round at once and schedules the next one, unless a round is scheduled already.
 unsafe extern "C" fn on_wake(
     env: sys::napi_env,
     _callback: sys::napi_value,
     _context: *mut c_void,
     _data: *mut c_void,
 ) {
-    if !env.is_null() {
+    if !env.is_null() && !ROUND_SCHEDULED.get() {
         schedule_round(env);
+        WAITING.set(false);
+        dispatch_round(env, Round::start());
     }
 }
 
@@ -255,11 +261,9 @@ fn call_global(env: sys::napi_env, path: &[&CStr], callback: NativeCallback) -> 
     }
 }
 
-/// Runs the next dispatch round from a `setImmediate`, unless one is scheduled.
+/// Runs the next dispatch round from a `setImmediate`.
 fn schedule_round(env: sys::napi_env) {
-    if ROUND_SCHEDULED.replace(true) {
-        return;
-    }
+    ROUND_SCHEDULED.set(true);
     if let Err(error) = call_global(env, &[c"setImmediate"], on_round) {
         ROUND_SCHEDULED.set(false);
         error_reporter::report_str(&format!("Failed to schedule a GLib dispatch: {error}"));
@@ -336,8 +340,12 @@ fn continue_round(env: sys::napi_env, path: &[&CStr], callback: NativeCallback) 
     }
 }
 
+/// Tells the helper what to wait for next, unless a scheduled round will.
 fn end_round() {
     PAUSED_ROUND.set(None);
+    if ROUND_SCHEDULED.get() {
+        return;
+    }
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
             state.arm();

@@ -64,6 +64,15 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         expect(progress.idleCalls).toBeGreaterThan(Number(progress.turns));
     });
 
+    test("gives GLib a dispatch round on each turn while a JavaScript loop keeps the event loop busy", async () => {
+        const progress: unknown = JSON.parse(await runFixture("busy-rounds"));
+        if (typeof progress !== "object" || progress === null || !("redraws" in progress) || !("turns" in progress)) {
+            throw new Error("The scheduler fixture did not return progress counts");
+        }
+
+        expect(progress.redraws).toBeGreaterThan(Number(progress.turns) * 0.75);
+    });
+
     test.each([
         {
             mode: "timeout",
