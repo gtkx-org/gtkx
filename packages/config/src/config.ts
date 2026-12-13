@@ -92,7 +92,8 @@ type Config = {
      * The compiler compiles the app's sources and those of the
      * [workspace packages](https://gtkx.dev/v2/guide/workspaces#workspace-sources) it uses, but not packages installed
      * from a registry. The Vitest plugin leaves test files uncompiled. `gtkx dev`, `gtkx build` and the Vitest plugin
-     * warn once about each function the compiler skips, with its file, line and reason.
+     * warn once about each function the compiler skips, with its file, line and reason. It skips a function that
+     * contains a bigint literal such as `0n`; write the literal as a module-level constant or call `BigInt()` instead.
      *
      * @defaultValue `true`
      * @example
