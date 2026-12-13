@@ -53,6 +53,8 @@ import {
 } from "./node.js";
 import {
     flushAdoptions,
+    flushAncestorChecks,
+    flushLayoutChildren,
     flushSlotChecks,
     commitAttaches,
     commitLazy,
@@ -174,6 +176,8 @@ const hostConfig = {
         settleCommit(containerInfo, () => {
             flushReattaches();
             flushSlotClears();
+            flushLayoutChildren();
+            flushAncestorChecks();
             countCommit();
             flushDependentProps();
             flushParentOwned();

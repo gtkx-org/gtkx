@@ -1,9 +1,11 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runtime";
-import { getObjectProperty, propertyValueType, refusesNullWrite } from "@gtkx/runtime/internal";
+import { getClassType, getInstanceType, typeFromName, typeIsA, typeName } from "@gtkx/runtime";
+import { getObjectProperty, peekTypeClass, propertyValueType, refusesNullWrite } from "@gtkx/runtime/internal";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
+import { future } from "virtual:gtkx-config";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
+import { getTypeName } from "../utils/dismissal.js";
 import {
     applyAdoptedProps,
     discardAccessible,
@@ -44,6 +46,8 @@ import { markTextDirty } from "./text.js";
 type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number };
 
 const pendingAdoptions: Set<LazyNode> = new Set();
+const pendingLayoutChildren: Map<PlacedChild, ElementNode> = new Map();
+const pendingAncestorChecks: Map<PlacedChild, ElementNode> = new Map();
 const pendingParentOwned: WeakMap<LazyNode, PlacedChild> = new WeakMap();
 const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
 const committedParentOwned: Set<LazyNode> = new Set();
@@ -137,6 +141,68 @@ const placeInfo = (parent: ElementNode, entry: PlacedChild, index: number, behav
 const isLayoutChildNode = (node: PlaceableNode): node is LazyNode =>
     node.kind === LAZY_KIND && typeIsA(typeFromName(node.typeName), getClassType(Gtk.LayoutChild));
 
+const getLayoutChildType = (manager: Gtk.LayoutManager): bigint =>
+    (peekTypeClass(getInstanceType(manager), Gtk.LayoutManager) as Gtk.LayoutManagerClass).layoutChildType;
+
+/**
+ * Whether `manager` makes layout children, through the layout child type of its class, as the GTK inspector checks, or
+ * through its own `vfuncCreateLayoutChild`.
+ */
+const makesLayoutChildren = (manager: Gtk.LayoutManager): boolean =>
+    typeName(getLayoutChildType(manager)) !== null ||
+    Reflect.get(manager, "vfuncCreateLayoutChild") !==
+        Reflect.get(Gtk.LayoutManager.prototype, "vfuncCreateLayoutChild");
+
+const layoutChildError = (parent: ElementNode, node: LazyNode, reason: string): Error =>
+    new Error(
+        `<${node.typeName}> cannot be a child of <${parent.typeName}>: ${reason}; it needs a parent whose layout ` +
+            `manager makes ${node.typeName} layout children.`,
+    );
+
+/**
+ * Throws `error`, which describes an element its library does not support where it is placed, under
+ * `future.v3ChildPlacementErrors`, and logs it as a warning in development otherwise.
+ */
+const reportUnsupportedPlacement = (error: Error): void => {
+    if (future.v3ChildPlacementErrors) {
+        throw error;
+    }
+
+    if (process.env.NODE_ENV !== "production") {
+        log.warn(`${error.message} GTKX 3 will throw here; set future.v3ChildPlacementErrors to throw now.`);
+    }
+};
+
+/**
+ * The layout child that the layout manager of the widget's parent keeps for it, whichever container placed it, as
+ * GtkBuilder's `<layout>` element finds it, or the error for `node`, the layout child element of `child` among the
+ * children of `parent`, when that layout manager makes no layout child of its type.
+ */
+const findLayoutChild = (parent: ElementNode, node: LazyNode, child: GObject.Object): Gtk.LayoutChild | Error => {
+    const widget = child instanceof Gtk.Widget ? child : null;
+    const manager = widget?.getParent()?.getLayoutManager() ?? null;
+
+    if (widget === null || manager === null) {
+        return layoutChildError(parent, node, `<${parent.typeName}> has no layout manager`);
+    }
+
+    const managerName = getTypeName(manager);
+
+    if (!makesLayoutChildren(manager)) {
+        return layoutChildError(parent, node, `its layout manager, ${managerName}, makes no layout children`);
+    }
+
+    const layoutChild = manager.getLayoutChild(widget);
+
+    if (!typeIsA(getInstanceType(layoutChild), typeFromName(node.typeName))) {
+        const made = getTypeName(layoutChild);
+
+        return layoutChildError(parent, node, `its layout manager, ${managerName}, makes ${made} layout children`);
+    }
+
+    return layoutChild;
+};
+
 /**
  * The layout child that the layout manager of the widget's parent keeps for it, whichever container placed it, as
  * GtkBuilder's `<layout>` element finds it.
@@ -144,9 +210,27 @@ const isLayoutChildNode = (node: PlaceableNode): node is LazyNode =>
 const getLayoutChild = (child: GObject.Object): Gtk.LayoutChild | null =>
     child instanceof Gtk.Widget ? (child.getParent()?.getLayoutManager()?.getLayoutChild(child) ?? null) : null;
 
+/**
+ * Sets the layout child of `entry` that the layout manager of its widget's parent keeps. When that manager makes no
+ * layout child of the element's type, {@link flushLayoutChildren} looks again at the end of the commit, which may give
+ * the parent a new layout manager, and `entry` keeps no layout child under `future.v3ChildPlacementErrors`.
+ */
+const adoptLayoutChild = (parent: ElementNode, entry: PlacedChild, node: LazyNode): void => {
+    const found = findLayoutChild(parent, node, entry.object);
+
+    if (!(found instanceof Error)) {
+        entry.adopted = found;
+
+        return;
+    }
+
+    pendingLayoutChildren.set(entry, parent);
+    entry.adopted = future.v3ChildPlacementErrors ? null : getLayoutChild(entry.object);
+};
+
 const adoptedFrom = (parent: ElementNode, entry: PlacedChild, behavior: ElementBehavior, claim: unknown): void => {
     if (isLayoutChildNode(entry.node)) {
-        entry.adopted = getLayoutChild(entry.object);
+        adoptLayoutChild(parent, entry, entry.node);
 
         return;
     }
@@ -229,7 +313,7 @@ const readoptLayoutChildren = (parent: ElementNode): void => {
                 continue;
             }
 
-            entry.adopted = getLayoutChild(entry.object);
+            adoptLayoutChild(parent, entry, entry.node);
 
             if (entry.adopted === null) {
                 replaceAdopted(entry.node, null);
@@ -237,6 +321,27 @@ const readoptLayoutChildren = (parent: ElementNode): void => {
             } else {
                 applyLazyProps(entry);
             }
+        }
+    }
+};
+
+/**
+ * Reports, at the end of the commit, each layout child element whose parent's layout manager still makes no layout
+ * child of its type, as when the element was placed.
+ */
+const flushLayoutChildren = (): void => {
+    for (const [entry, parent] of pendingLayoutChildren) {
+        pendingLayoutChildren.delete(entry);
+        const { node } = entry;
+
+        if (placedEntries.get(node) === entry && isLayoutChildNode(node) && !isUncommitted(node)) {
+            runCommitWork(node, () => {
+                const found = findLayoutChild(parent, node, entry.object);
+
+                if (found instanceof Error) {
+                    reportUnsupportedPlacement(found);
+                }
+            });
         }
     }
 };
@@ -413,27 +518,82 @@ const setObjectSlot = (parent: ElementNode, entry: PlacedChild): void => {
 const isOfType = (widget: Gtk.Widget | null, names: Set<string>): boolean =>
     widget !== null && names.values().some((name) => typeIsA(getInstanceType(widget), typeFromName(name)));
 
-const unsupportedParentError = (parent: ElementNode, entry: PlacedChild, types: Set<string>): Error => {
+const hasAncestorOfType = (object: GObject.Object, names: Set<string>): boolean =>
+    object instanceof Gtk.Widget && names.values().some((name) => object.getAncestor(typeFromName(name)) !== null);
+
+const isPageNode = (node: PlaceableNode): node is LazyNode => node.kind === LAZY_KIND && !isLayoutChildNode(node);
+
+const placementError = (parent: ElementNode, entry: PlacedChild, element: string, reason: string): Error => {
     const placement =
         entry.slot === DEFAULT_SLOT
             ? `cannot be a child of <${parent.typeName}>`
             : `cannot be passed as ${entry.slot} of <${parent.typeName}>`;
 
-    return new Error(
-        `<${entry.typeName}> ${placement}: its library supports it only as the child of a ${[...types].join(" or ")}, ` +
-            "or of a widget that places it in one.",
-    );
+    return new Error(`<${element}> ${placement}: ${reason}.`);
 };
 
-/** Throws when the widget of `entry`, which `parent` has placed, has a parent its library does not support it in. */
-const refuseUnsupportedParent = (parent: ElementNode, entry: PlacedChild): void => {
-    const { requiredParents } = typeInfoFor(entry.typeName);
+const parentTypesError = (parent: ElementNode, entry: PlacedChild, types: Set<string>): Error =>
+    placementError(
+        parent,
+        entry,
+        entry.typeName,
+        `its library supports it only as the child of a ${[...types].join(" or ")}, or of a widget that places it in one`,
+    );
 
-    if (
-        requiredParents.size > 0 &&
-        !isOfType(entry.object instanceof Gtk.Widget ? entry.object.getParent() : null, requiredParents)
-    ) {
-        throw unsupportedParentError(parent, entry, requiredParents);
+/**
+ * Throws when the widget of `entry`, which `parent` has placed, has a parent its library does not support it in.
+ * Reports it when its library expects a parent of another type, or when `entry` is a page element and `parent`
+ * created no page of its type for it, and queues it for {@link flushAncestorChecks} when its library expects an
+ * ancestor of a type: the widgets above it may not be placed yet.
+ */
+const refuseUnsupportedParent = (parent: ElementNode, entry: PlacedChild): void => {
+    const { requiredParents, expectedParents, expectedAncestors } = typeInfoFor(entry.typeName);
+    const getWidgetParent = () => (entry.object instanceof Gtk.Widget ? entry.object.getParent() : null);
+
+    if (requiredParents.size > 0 && !isOfType(getWidgetParent(), requiredParents)) {
+        throw parentTypesError(parent, entry, requiredParents);
+    }
+
+    if (expectedParents.size > 0 && !isOfType(getWidgetParent(), expectedParents)) {
+        reportUnsupportedPlacement(parentTypesError(parent, entry, expectedParents));
+    }
+
+    if (expectedAncestors.size > 0) {
+        pendingAncestorChecks.set(entry, parent);
+    }
+
+    const { node, adopted } = entry;
+
+    if (isPageNode(node) && (adopted === null || !typeIsA(getInstanceType(adopted), typeFromName(node.typeName)))) {
+        const reason =
+            `it configures the ${node.typeName} that its container creates for its child, and ` +
+            `<${parent.typeName}> creates no ${node.typeName}`;
+
+        reportUnsupportedPlacement(placementError(parent, entry, node.typeName, reason));
+    }
+};
+
+/**
+ * Reports, at the end of the commit, once the widgets above each placed widget exist, each one with no ancestor of a
+ * type its library expects.
+ */
+const flushAncestorChecks = (): void => {
+    for (const [entry, parent] of pendingAncestorChecks) {
+        pendingAncestorChecks.delete(entry);
+        const { node } = entry;
+        const { expectedAncestors } = typeInfoFor(entry.typeName);
+
+        if (
+            placedEntries.get(node) === entry &&
+            !isUncommitted(node) &&
+            !hasAncestorOfType(entry.object, expectedAncestors)
+        ) {
+            runCommitWork(node, () => {
+                const reason = `its library supports it only inside a ${[...expectedAncestors].join(" or ")}`;
+
+                reportUnsupportedPlacement(placementError(parent, entry, entry.typeName, reason));
+            });
+        }
     }
 };
 
@@ -451,8 +611,8 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     }
 
     ctx.entry.behavior = behavior;
-    refuseUnsupportedParent(ctx.parent, ctx.entry);
     adoptedFrom(ctx.parent, ctx.entry, behavior, claim);
+    refuseUnsupportedParent(ctx.parent, ctx.entry);
     applyLazyProps(ctx.entry);
 
     return true;
@@ -948,6 +1108,8 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
 
 export {
     flushAdoptions,
+    flushAncestorChecks,
+    flushLayoutChildren,
     commitAttaches,
     commitLazy,
     flushSlotChecks,
