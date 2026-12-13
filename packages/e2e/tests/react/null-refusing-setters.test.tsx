@@ -1,9 +1,13 @@
 import type {
+    AdwAboutDialogProps,
+    AdwActionRowProps,
     AdwCarouselProps,
     AdwFlapProps,
     AdwLeafletProps,
     AdwSplitButtonProps,
     AdwSpringAnimationProps,
+    AdwTabViewProps,
+    AdwWindowTitleProps,
 } from "@gtkx/jsx/adw";
 import type { GdkGLTextureBuilderProps, GdkMemoryTextureBuilderProps } from "@gtkx/jsx/gdk";
 import type { GApplicationProps, GSimpleActionProps } from "@gtkx/jsx/gio";
@@ -16,13 +20,18 @@ import type {
     GtkColorDialogProps,
     GtkEntryBufferProps,
     GtkEntryProps,
+    GtkFileChooserWidgetProps,
     GtkFileDialogProps,
     GtkFontButtonProps,
     GtkFontDialogButtonProps,
+    GtkFontChooserWidgetProps,
     GtkFontDialogProps,
+    GtkLabelProps,
     GtkLinkButtonProps,
+    GtkLockButtonProps,
     GtkPrintDialogProps,
     GtkTextBufferProps,
+    GtkTreeViewColumnProps,
 } from "@gtkx/jsx/gtk";
 import type { NativeInstance } from "@gtkx/runtime";
 import type { ReactElement } from "react";
@@ -33,7 +42,7 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
-import { AdwSplitButton } from "@gtkx/jsx/adw";
+import { AdwPreferencesDialog, AdwPreferencesPage, AdwSplitButton, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
 import {
     GtkAlertDialog,
     GtkButton,
@@ -41,8 +50,12 @@ import {
     GtkColorDialogButton,
     GtkEntry,
     GtkEntryBuffer,
+    GtkFileChooserWidget,
     GtkFontButton,
+    GtkFontChooserWidget,
+    GtkLabel,
     GtkLinkButton,
+    GtkStack,
     GtkTextBuffer,
     GtkTextView,
     GtkWindow,
@@ -135,6 +148,69 @@ describe("properties whose setter refuses null", () => {
         expectTypeOf<Gio.ApplicationConstructorProps["version"]>().toEqualTypeOf<string | undefined>();
     });
 
+    it("take null in string constructor props that have no setter or whose setter takes it", () => {
+        expectTypeOf<Adw.ActionRowConstructorProps["iconName"]>().toEqualTypeOf<string | null | undefined>();
+        expectTypeOf<Gtk.LockButtonConstructorProps["textLock"]>().toEqualTypeOf<string | null | undefined>();
+    });
+
+    it("take no selected page of null, which libadwaita refuses while it has pages to select", () => {
+        expectTypeOf<Adw.TabViewWritableProperties["selectedPage"]>().toEqualTypeOf<NativeInstance<Adw.TabPage>>();
+        expectTypeOf<Adw.ViewStackPagesWritableProperties["selectedPage"]>().toEqualTypeOf<
+            NativeInstance<Adw.ViewStackPage>
+        >();
+    });
+
+    const CONSTRUCTOR_PROPS: { name: string; type: new (props: never) => GObject.Object }[] = [
+        { name: "Adw.PreferencesDialog.visiblePage", type: Adw.PreferencesDialog },
+        { name: "Gtk.Button.iconName", type: Gtk.Button },
+        { name: "Gtk.EntryBuffer.text", type: Gtk.EntryBuffer },
+        { name: "Gtk.FontChooserWidget.previewText", type: Gtk.FontChooserWidget },
+    ];
+
+    it.each(CONSTRUCTOR_PROPS)("rejects a null $name constructor prop without types", async ({ name, type }) => {
+        const property = name.slice(name.lastIndexOf(".") + 1);
+
+        const criticals = await collectCriticals(() => {
+            expect(() => {
+                Reflect.construct(type, [{ [property]: null }]);
+            }).toThrow(TypeError);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("rejects null written by name to a property whose write refuses it", async () => {
+        const buffer = new Gtk.EntryBuffer({ text: "Draft" });
+
+        const criticals = await collectCriticals(() => {
+            expect(() => {
+                Reflect.apply(GObject.setProperty, undefined, [buffer, "text", null]);
+            }).toThrow(TypeError);
+        });
+
+        expect(criticals).toEqual([]);
+        expect(buffer.text).toBe("Draft");
+    });
+
+    it("constructs no text view from a null buffer, which a later write replaces with a new buffer", async () => {
+        expectTypeOf<Gtk.TextViewConstructorProps["buffer"]>().toEqualTypeOf<
+            NativeInstance<Gtk.TextBuffer> | undefined
+        >();
+
+        const criticals = await collectCriticals(() => {
+            expect(() => {
+                Reflect.construct(Gtk.TextView, [{ buffer: null }]);
+            }).toThrow(TypeError);
+        });
+        const view = new Gtk.TextView();
+        const buffer = view.buffer;
+        view.buffer = null;
+
+        expect(criticals).toEqual([]);
+        expect(view.buffer).toBeInstanceOf(Gtk.TextBuffer);
+        expect(view.buffer).not.toBe(buffer);
+    });
+
     it("constructs a stateless action from a null state, which its setter refuses afterwards", async () => {
         expectTypeOf<Gio.SimpleActionConstructorProps["state"]>().toEqualTypeOf<GLib.Variant | null | undefined>();
 
@@ -224,12 +300,38 @@ describe("properties whose setter refuses null", () => {
                 return layout;
             },
         },
+        {
+            name: "Adw.PreferencesDialog.visiblePage",
+            create: () => new Adw.PreferencesDialog(),
+            value: (dialog) => {
+                const page = new Adw.PreferencesPage();
+                if (dialog instanceof Adw.PreferencesDialog) {
+                    dialog.add(new Adw.PreferencesPage());
+                    dialog.add(page);
+                }
+
+                return page;
+            },
+        },
         { name: "Adw.SplitButton.iconName", create: () => new Adw.SplitButton(), value: () => "edit-copy-symbolic" },
         { name: "Adw.SplitButton.label", create: () => new Adw.SplitButton(), value: () => "Copy" },
         {
             name: "Adw.TabView.defaultIcon",
             create: () => new Adw.TabView(),
             value: () => Gio.ThemedIcon.new("document-new-symbolic"),
+        },
+        {
+            name: "Adw.TabView.selectedPage",
+            create: () => new Adw.TabView(),
+            value: (view) => {
+                if (view instanceof Adw.TabView) {
+                    view.append(new Gtk.Label());
+
+                    return view.append(new Gtk.Label());
+                }
+
+                return undefined;
+            },
         },
         {
             name: "Adw.ViewStack.visibleChild",
@@ -243,6 +345,17 @@ describe("properties whose setter refuses null", () => {
 
                 return child;
             },
+        },
+        {
+            name: "Adw.ViewStackPages.selectedPage",
+            create: () => {
+                const stack = new Adw.ViewStack();
+                stack.addNamed(new Gtk.Label(), "first");
+                stack.addNamed(new Gtk.Label(), "second");
+
+                return stack.getPages();
+            },
+            value: (pages) => (pages instanceof Adw.ViewStackPages ? pages.getItem(1) : undefined),
         },
         { name: "Gdk.DmabufTextureBuilder.display", create: () => new Gdk.DmabufTextureBuilder(), value: display },
         {
@@ -267,9 +380,13 @@ describe("properties whose setter refuses null", () => {
             value: () => GLib.DateTime.newLocal(2001, 2, 3, 0, 0, 0),
             read: (value) => (value instanceof GLib.DateTime ? value.format("%F") : value),
         },
+        { name: "Gtk.ColorChooserWidget.rgba", create: () => new Gtk.ColorChooserWidget(), value: red, read: rgbaText },
         { name: "Gtk.ColorDialog.title", create: () => new Gtk.ColorDialog(), value: () => "Pick" },
         { name: "Gtk.ColorDialogButton.rgba", create: () => new Gtk.ColorDialogButton(), value: red, read: rgbaText },
+        { name: "Gtk.Entry.text", create: () => new Gtk.Entry(), value: () => "Draft" },
+        { name: "Gtk.EntryBuffer.text", create: () => new Gtk.EntryBuffer(), value: () => "Draft" },
         { name: "Gtk.FileDialog.title", create: () => new Gtk.FileDialog(), value: () => "Open" },
+        { name: "Gtk.FontChooserWidget.previewText", create: () => new Gtk.FontChooserWidget(), value: () => "Sample" },
         { name: "Gtk.FontDialog.title", create: () => new Gtk.FontDialog(), value: () => "Pick" },
         {
             name: "Gtk.FontDialogButton.fontDesc",
@@ -306,6 +423,7 @@ describe("properties whose setter refuses null", () => {
             },
         },
         { name: "Gtk.StyleContext.display", create: () => new Gtk.Label().getStyleContext(), value: display },
+        { name: "Gtk.TextBuffer.text", create: () => new Gtk.TextBuffer(), value: () => "Draft" },
         { name: "Gtk.Window.display", create: () => destroyed(new Gtk.Window()), value: display },
     ];
 
@@ -334,6 +452,9 @@ describe("JSX props whose setter refuses null", () => {
         expectTypeOf<AdwSplitButtonProps["iconName"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<AdwSplitButtonProps["label"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<AdwSpringAnimationProps["springParams"]>().toEqualTypeOf<Adw.SpringParams>();
+        expectTypeOf<AdwTabViewProps["selectedPage"]>().toEqualTypeOf<
+            NativeInstance<Adw.TabPage> | ReactElement | undefined
+        >();
         expectTypeOf<GdkGLTextureBuilderProps["colorState"]>().toEqualTypeOf<Gdk.ColorState | undefined>();
         expectTypeOf<GdkMemoryTextureBuilderProps["bytes"]>().toEqualTypeOf<GLib.Bytes | undefined>();
         expectTypeOf<GdkMemoryTextureBuilderProps["colorState"]>().toEqualTypeOf<Gdk.ColorState | undefined>();
@@ -357,6 +478,101 @@ describe("JSX props whose setter refuses null", () => {
         expectTypeOf<GtkPrintDialogProps["acceptLabel"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<GtkPrintDialogProps["title"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<GtkTextBufferProps["text"]>().toEqualTypeOf<string | undefined>();
+    });
+
+    it("take no null in string props whose write refuses it, and keep it where the write takes it", () => {
+        expectTypeOf<GtkLabelProps["label"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<GtkFontChooserWidgetProps["previewText"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<GtkTreeViewColumnProps["title"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<AdwAboutDialogProps["applicationName"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<AdwActionRowProps["subtitle"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<AdwWindowTitleProps["title"]>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<AdwActionRowProps["iconName"]>().toEqualTypeOf<string | null | undefined>();
+        expectTypeOf<GtkLockButtonProps["textLock"]>().toEqualTypeOf<string | null | undefined>();
+    });
+
+    it("rejects a null previewText passed to a font chooser without types", async () => {
+        const held: { chooser: Gtk.FontChooserWidget | null } = { chooser: null };
+        const onRef = (chooser: Gtk.FontChooserWidget | null): void => {
+            held.chooser ??= chooser;
+        };
+        const untyped: Record<string, unknown> = { previewText: null };
+        const { rerender } = await render(<GtkFontChooserWidget ref={onRef} previewText="Sample" />);
+
+        const criticals = await collectCriticals(async () => {
+            await expect(rerender(<GtkFontChooserWidget ref={onRef} {...untyped} />)).rejects.toThrow();
+        });
+
+        expect(criticals).toEqual([]);
+        expect(held.chooser?.getPreviewText()).toBe("Sample");
+    });
+
+    it("take null in object props whose write takes it, which clears a file chooser's filter", async () => {
+        expectTypeOf<GtkFileChooserWidgetProps["filter"]>().toEqualTypeOf<
+            NativeInstance<Gtk.FileFilter> | ReactElement | null | undefined
+        >();
+
+        const filter = new Gtk.FileFilter();
+        const held: { chooser: Gtk.FileChooserWidget | null } = { chooser: null };
+        const onRef = (chooser: Gtk.FileChooserWidget | null): void => {
+            held.chooser ??= chooser;
+        };
+        const { rerender } = await render(<GtkFileChooserWidget ref={onRef} filter={filter} />);
+
+        const criticals = await collectCriticals(() => rerender(<GtkFileChooserWidget ref={onRef} filter={null} />));
+
+        expect(criticals).toEqual([]);
+        expect(held.chooser?.getFilter()).toBeNull();
+    });
+
+    it("keeps the selected page of an AdwTabView when the prop is removed", async () => {
+        const held: { view: Adw.TabView | null } = { view: null };
+        const onRef = (view: Adw.TabView | null): void => {
+            held.view ??= view;
+        };
+        const element = (selectedPage?: Adw.TabPage) => (
+            <AdwTabView ref={onRef} selectedPage={selectedPage}>
+                <AdwTabPage title="General">
+                    <GtkLabel label="General" />
+                </AdwTabPage>
+                <AdwTabPage title="Advanced">
+                    <GtkLabel label="Advanced" />
+                </AdwTabPage>
+            </AdwTabView>
+        );
+        const { rerender } = await render(element());
+        const page = held.view?.getNthPage(1);
+        await rerender(element(page));
+
+        const criticals = await collectCriticals(() => rerender(element()));
+
+        expect(criticals).toEqual([]);
+        expect(held.view?.selectedPage).toBe(page);
+    });
+
+    const SLOT_REMOVALS: {
+        name: string;
+        element: (slot: ReactElement | undefined) => ReactElement;
+        slot: () => ReactElement;
+    }[] = [
+        {
+            name: "visibleChild of a GtkStack",
+            element: (slot) => <GtkStack visibleChild={slot} />,
+            slot: () => <GtkLabel label="Page" />,
+        },
+        {
+            name: "visiblePage of an AdwPreferencesDialog",
+            element: (slot) => <AdwPreferencesDialog visiblePage={slot} />,
+            slot: () => <AdwPreferencesPage title="General" />,
+        },
+    ];
+
+    it.each(SLOT_REMOVALS)("removes the element in the $name slot", async ({ element, slot }) => {
+        const { rerender } = await render(element(slot()));
+
+        const criticals = await collectCriticals(() => rerender(element(undefined)));
+
+        expect(criticals).toEqual([]);
     });
 
     it("rejects a null iconName passed to a button without types", async () => {

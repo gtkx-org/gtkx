@@ -16,6 +16,7 @@ import {
     constructPropertyFor,
     constructValueForDescriptor,
     convertPropertyValue,
+    nullRefusal,
     readableObjectPropertyFor,
     propertyValueType,
     writableObjectPropertyFor,
@@ -27,10 +28,15 @@ import type { UndeclaredName } from "./undeclared.js";
 import { fromObjectPropertyValue, fromPropertyValueForDescriptor, newValueForType, toValueForType } from "./value.js";
 
 /**
- * One construct property a wrapper class accepts: the canonical `GObject` name it is set under,
- * and the descriptor its value is marshalled through.
+ * One construct property a wrapper class accepts: the canonical `GObject` name it is set under, the descriptor its
+ * value is marshalled through, whether a write of the property refuses `null`, and whether its constructor prop does.
  */
-type ConstructBinding = [name: string, descriptor: Descriptor];
+type ConstructBinding = [
+    name: string,
+    descriptor: Descriptor,
+    writeRefusesNull?: boolean,
+    constructorRefusesNull?: boolean,
+];
 /** The construct properties a wrapper class accepts, keyed by the camelCased name callers give them. */
 type ConstructBindings = Record<string, ConstructBinding>;
 type ResolvedBindings = { generation: number; bindings: ConstructBindings };
@@ -91,7 +97,9 @@ function constructBindingsFor(cls: AnyClass | undefined): ConstructBindings {
 /**
  * Declares the construct properties a wrapper class accepts, so `newObjectWithProperties`
  * marshals each one through its descriptor rather than resolving it from the
- * `GObject.ParamSpec` the type installs. A class inherits the declarations of its ancestors.
+ * `GObject.ParamSpec` the type installs, and refuses `null` where a binding says the constructor
+ * prop does. Writes through `setProperty` and `GObject.setProperty` refuse `null` where a binding
+ * says a write does. A class inherits the declarations of its ancestors.
  * Registering takes effect immediately, including for classes already constructed from and for
  * subclasses that already inherited an earlier declaration.
  *
@@ -145,6 +153,10 @@ function constructPropertyForEntry(
         return undefined;
     }
 
+    if (value === null && binding[3] === true) {
+        throw nullRefusal(source.wrapper, binding[0]);
+    }
+
     return {
         name: binding[0],
         value: constructValueForDescriptor(
@@ -176,7 +188,8 @@ function constructPropertyForEntry(
  * @param wrapper Wrapper to bind unless the object already has one.
  * @returns The supplied wrapper or the object's existing wrapper.
  * @throws {TypeError} When a name is neither a declared construct property nor a property the type
- * installs, or when a ParamSpec-backed property is read-only or cannot hold the value's type.
+ * installs, when a ParamSpec-backed property is read-only or cannot hold the value's type, or when a
+ * declared construct property whose binding refuses `null` is given `null`.
  * @throws {RangeError} When an integer property is given a fractional number, a non-finite one or one
  * outside its type's range, or a ParamSpec rejects the value.
  */
@@ -322,7 +335,8 @@ const getPropertyByName: PropertyReader = getObjectProperty;
  * @param jsValue The value to set.
  * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range,
  * or its ParamSpec rejects the value.
- * @throws {TypeError} When the property is read-only or construct-only, or cannot hold the value's type.
+ * @throws {TypeError} When the property is read-only or construct-only, cannot hold the value's type, or does not take
+ * `null` and `jsValue` is `null`.
  */
 function setPropertyByName<
     TObject extends { __writableProperties__: object },
@@ -331,9 +345,24 @@ function setPropertyByName<
 >(obj: TObject, propertyName: TName, jsValue: NoInfer<TPropertyMap>[TName]): void {
     const binding = constructBindingsFor(obj.constructor as AnyClass)[toCamelIdentifier(propertyName)];
     const property = writableObjectPropertyFor(obj, propertyName, jsValue, binding?.[1]);
+
+    if (jsValue === null && binding?.[2] === true) {
+        throw nullRefusal(obj, property.name);
+    }
+
     setObjectProperty(getHandle(obj), property.name, property.value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(propertyName);
 }
+
+/**
+ * Whether a write of a property of `obj` refuses `null`, as the construct binding of its class records, so
+ * `setProperty` and `GObject.setProperty` throw for it.
+ *
+ * @param obj The object whose property is written.
+ * @param propertyName The GLib or camelCase property name.
+ */
+const refusesNullWrite = (obj: object, propertyName: string): boolean =>
+    constructBindingsFor(obj.constructor as AnyClass)[toCamelIdentifier(propertyName)]?.[2] === true;
 
 /**
  * Writes a JavaScript value to a GObject property, converting it to native form using the descriptor, as a generated
@@ -344,9 +373,14 @@ function setPropertyByName<
  * @param descriptor Describes the property's type.
  * @param jsValue The value to set.
  * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range.
- * @throws {TypeError} When the property cannot hold the value's type.
+ * @throws {TypeError} When the property cannot hold the value's type, or `jsValue` is `null` and the property's
+ * construct binding records that a write refuses it.
  */
 function setProperty(obj: object, propertyName: string, descriptor: Descriptor, jsValue: unknown): void {
+    if (jsValue === null && refusesNullWrite(obj, propertyName)) {
+        throw nullRefusal(obj, propertyName);
+    }
+
     const gtype = getInstanceType(obj);
     const value = convertPropertyValue(obj, gtype, propertyName, jsValue, () =>
         toValueForType(descriptor, jsValue, propertyValueType(gtype, propertyName)),
@@ -361,6 +395,7 @@ export {
     getObjectProperty,
     getProperty,
     getPropertyByName,
+    refusesNullWrite,
     registerConstructProperties,
     registerConstructFactory,
     registerReadOnlyProperties,

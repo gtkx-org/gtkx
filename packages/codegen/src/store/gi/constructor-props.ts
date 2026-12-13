@@ -8,8 +8,9 @@ import { collectInterfaceProperties } from "../../analysis/inheritance.js";
 import { inputParameters, parameterIdentifier } from "../../analysis/param-structure.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { renderParameterTsType } from "../../analysis/ts-type.js";
+import { isScalarRef } from "../../analysis/type-shape.js";
 import { ancestorChain, resolveInterfaces } from "../../gir/ancestry.js";
-import { CONSTRUCT_NULLABLE_PROPERTIES } from "../../gir/nullability-overrides.js";
+import { CONSTRUCT_NULLABILITY_OVERRIDES } from "../../gir/nullability-overrides.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
@@ -55,9 +56,16 @@ const collectConstructableProps = (context: ModuleContext, klass: GirClass): Gir
     );
 };
 
-const isNullableConstructorProp = (context: ModuleContext, klass: GirClass, property: GirProperty): boolean =>
-    isNullablePropertyWrite(context, property) ||
-    CONSTRUCT_NULLABLE_PROPERTIES.has(`${context.namespace.name}.${klass.name}:${property.name}`);
+/** Whether the constructor prop of `property` takes `null`: it is optional, and its construct-time write takes `null`. */
+const isNullableConstructorProp = (
+    context: ModuleContext,
+    klass: GirClass,
+    property: GirProperty,
+    required: ReadonlySet<string>,
+): boolean =>
+    !required.has(toCamelIdentifier(property.name)) &&
+    (CONSTRUCT_NULLABILITY_OVERRIDES.get(`${context.namespace.name}.${klass.name}:${property.name}`) ??
+        isNullablePropertyWrite(context, property));
 
 /** The JSDoc of a constructor that creates an instance and sets the properties or fields its `props` gives. */
 const renderPropsConstructorDoc = (
@@ -106,7 +114,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
         const isRequired = required.has(toCamelIdentifier(property.name));
         const name = `${toCamelIdentifier(property.name)}${isRequired ? "" : "?"}`;
         const type = renderParameterTsType(context, property.type, {
-            isNullable: !isRequired && isNullableConstructorProp(context, klass, property),
+            isNullable: isNullableConstructorProp(context, klass, property, required),
             isValueWidened: false,
             canAcceptTypedArrayViews: property.transferOwnership === "none",
         });
@@ -288,12 +296,41 @@ const renderRootConstructor = (context: ModuleContext, className: string): strin
     return `${doc}${renderBlock("constructor(props: object = {})", body)}`;
 };
 
-const renderConstructBindings = (context: ModuleContext, props: GirProperty[]): string => {
+/**
+ * The flags a construct binding ends with for a property that can hold `null`: whether a write of the property refuses
+ * `null`, then whether its constructor prop does. The runtime throws for such a `null` before the library sees it.
+ */
+const renderNullRefusals = (
+    context: ModuleContext,
+    klass: GirClass,
+    property: GirProperty,
+    required: ReadonlySet<string>,
+): string => {
+    if (isScalarRef(context.library, property.type)) {
+        return "";
+    }
+
+    const refusesWrite = !isNullablePropertyWrite(context, property);
+
+    if (!isNullableConstructorProp(context, klass, property, required)) {
+        return `, ${refusesWrite}, true`;
+    }
+
+    return refusesWrite ? ", true" : "";
+};
+
+const renderConstructBindings = (
+    context: ModuleContext,
+    klass: GirClass,
+    props: GirProperty[],
+    required: ReadonlySet<string>,
+): string => {
     const entries = props.map((property) => {
         const descriptor = renderDescriptor(context, property.type, property.transferOwnership);
         const key = sourceStringLiteral(toCamelIdentifier(property.name));
+        const refusals = renderNullRefusals(context, klass, property, required);
 
-        return `${key}: [${sourceStringLiteral(property.name)}, ${descriptor}],`;
+        return `${key}: [${sourceStringLiteral(property.name)}, ${descriptor}${refusals}],`;
     });
 
     return renderBraced(entries.join("\n"));
@@ -312,7 +349,7 @@ const renderTranslatingConstructor = (
     if (admitted.length > 0) {
         context.addRuntimeInternalImport("t");
         context.addRuntimeInternalImport("registerConstructProperties");
-        const bindings = renderConstructBindings(context, admitted);
+        const bindings = renderConstructBindings(context, klass, admitted, required);
         const target = privateName(className);
         context.collectRegistration(`registerConstructProperties(${target}, ${bindings});`);
     }

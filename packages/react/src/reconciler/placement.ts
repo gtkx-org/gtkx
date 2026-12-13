@@ -1,7 +1,7 @@
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, typeFromName, typeIsA } from "@gtkx/runtime";
-import { getObjectProperty, propertyValueType } from "@gtkx/runtime/internal";
+import { getObjectProperty, propertyValueType, refusesNullWrite } from "@gtkx/runtime/internal";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
 import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import {
@@ -356,18 +356,22 @@ const writeSlot = (parent: ElementNode, slot: string, value: GObject.Object | nu
 /**
  * Sets each object prop that the commit removed an element from, and placed no element in since, to the object of the
  * last element it still holds, or null. A prop whose element React replaces is thereby written once, with the new
- * object.
+ * object. A prop whose write refuses null keeps its object when no element is left.
  */
 const flushSlotClears = (): void => {
     for (const [parent, slots] of pendingSlotClears) {
         pendingSlotClears.delete(parent);
 
         for (const slot of slots) {
-            runCommitWork(parent, () => {
-                applyPlacement(parent, () => {
-                    writeSlot(parent, slot, parent.placements.get(slot)?.at(-1)?.object ?? null);
+            const object = parent.placements.get(slot)?.at(-1)?.object ?? null;
+
+            if (object !== null || !refusesNullWrite(parent.object, slot)) {
+                runCommitWork(parent, () => {
+                    applyPlacement(parent, () => {
+                        writeSlot(parent, slot, object);
+                    });
                 });
-            });
+            }
         }
     }
 };

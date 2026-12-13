@@ -122,6 +122,7 @@ const GET_PROPERTY_VFUNC = "vfuncGetProperty";
 const SET_PROPERTY_VFUNC = "vfuncSetProperty";
 const READ_ONLY_REASON = "the property is read-only";
 const CONSTRUCT_ONLY_REASON = "the property can only be set when the object is constructed";
+const NULL_REASON = "the property's type excludes null";
 const UNDESCRIBED_CONTAINERS: ReadonlySet<string> = new Set(["GPtrArray", "GArray", "GHashTable"]);
 const CLASS_T = structT("borrowed");
 const CANONICAL_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -291,6 +292,11 @@ function propertyMessage(instance: object, check: PropertyCheck, tail: string): 
 
 function refusalTail(check: PropertyCheck, value: unknown, reason: string): string {
     return `cannot set property '${check.propertyName}' to ${describeValue(value)}; ${reason}`;
+}
+
+/** The error for `null` given to the property named `name` of `instance`, which a write of the property refuses. */
+function nullRefusal(instance: object, name: string): TypeError {
+    return new TypeError(`${ownerLabel(instance)}.${name}: cannot set property '${name}' to null; ${NULL_REASON}`);
 }
 
 function serveTail(check: PropertyCheck, value: unknown): string {
@@ -1190,6 +1196,7 @@ export {
     makeGetProperty,
     makeSetProperty,
     newParamSpecOverride,
+    nullRefusal,
     readableObjectPropertyFor,
     propertyValueType,
     registerInterfacePropertyTarget,
