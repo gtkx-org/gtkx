@@ -153,6 +153,7 @@
             "inputs": ["{projectRoot}/figures/**/*", "^production"],
             "outputs": [
                 "{projectRoot}/figures/node_modules/.gtkx",
+                "{projectRoot}/figures/guide/settings/data/com.example.Notes.gschema.d.xml.ts",
                 "{projectRoot}/figures/tutorial/internationalization/data/dev.gtkx.Notes.gschema.d.xml.ts",
                 "{projectRoot}/figures/tutorial/note-links/data/dev.gtkx.Notes.gschema.d.xml.ts",
                 "{projectRoot}/figures/tutorial/packaging/data/dev.gtkx.Notes.gschema.d.xml.ts",

@@ -1,6 +1,6 @@
 ---
 title: "Cairo"
-description: "Use GTKX Cairo values in drawing callbacks and render images offscreen."
+description: "Use GTKX Cairo values in drawing callbacks, follow a widget's size, render images offscreen, print, and draw scenes from JSX."
 ---
 
 # Cairo
@@ -27,9 +27,17 @@ Add a `GtkDrawingArea` inside your application's JSX tree. Its `drawFunc` receiv
 
 Draw only inside this callback: do not update widget properties or React state from it. Keep the context local to the callback: GTKX releases it when the callback returns, and any later call on it throws.
 
-If drawing data changes without replacing the callback, call `queueDraw()` on the area obtained through its `ref`. Use the callback's dimensions when drawing; `contentWidth` and `contentHeight` request a size, which can differ from the allocated space.
+If drawing data changes in place, such as an `ImageSurface` that event handlers paint into, call `queueDraw()` on the area obtained through its `ref`. A re-render does not repaint it: the React Compiler, which GTKX enables [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), keeps an inline callback until a value it reads changes, and the surface is still the same object. Use the callback's dimensions when drawing; `contentWidth` and `contentHeight` request a size, which can differ from the allocated space.
 
 [Event controllers](/guide/jsx-elements#event-controllers) shows a drawing area that responds to clicks and scrolling.
+
+## Follow the allocated size
+
+A component that needs an area's size outside `drawFunc`, such as to place an overlay or to decide how many labels fit, keeps it in state from the area's `onResize` handler, which GTK runs each time the size changes:
+
+<<< @/figures/guide/cairo-ruler.tsx [src/components/ruler.tsx]
+
+Calling `getWidth()` during render does not work: the first render runs before GTK allocates the widget, and a new size does not render the component again. For a layout that changes at set widths, such as a sidebar that moves below the content, wrap it in an [`AdwBreakpointBin`](https://gnome.pages.gitlab.gnome.org/libadwaita/doc/1-latest/class.BreakpointBin.html) whose breakpoints set state from their `onApply` and `onUnapply` handlers. A [registered widget class](/guide/subclassing) receives its size in `vfuncSizeAllocate`.
 
 ## Draw text
 
@@ -134,6 +142,14 @@ exportCard(new PsSurface("card.ps", 200, 100));
 
 Sizes are in points, 1/72 inch. Call `cr.showPage()` to start another page of a PDF or PostScript file, and `setSize()` before drawing on a page to change its size. `finish()` completes the file. The [`PdfSurface`](/reference/@gtkx/cairo/classes/PdfSurface), [`PsSurface`](/reference/@gtkx/cairo/classes/PsSurface) and [`SvgSurface`](/reference/@gtkx/cairo/classes/SvgSurface) references cover metadata, outlines, versions and units.
 
+## Print
+
+`Gtk.PrintOperation` shows GTK's print dialog and draws each page with Cairo. An operation runs once, so create one for each print. Set the page count in its `begin-print` handler, and draw each page in `draw-page`, where the print context gives you the page's Cairo context and size:
+
+<<< @/figures/guide/cairo-print.tsx [src/components/print-button.tsx]
+
+With `allowAsync`, `run` returns while the dialog is open and the operation's `done` signal reports the result; without it, `run` returns only once the dialog closes. To write a PDF without the dialog, set the operation's `exportFilename` and run it with `Gtk.PrintOperationAction.EXPORT`. The [`GtkPrintOperation` documentation](https://docs.gtk.org/gtk4/class.PrintOperation.html) covers page setup, print settings and previews.
+
 ## Release contexts you create
 
 A context obtained outside a draw callback holds its target surface until JavaScript garbage-collects it. This applies to the contexts from `Context.create(surface)` and from `snapshot.appendCairo(bounds)` in a widget's `vfuncSnapshot`, as well as those returned by other native calls. Declare the context with [`using`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/using) so it is released when its block exits; the offscreen example above does. To release it at another point, call `cr[Symbol.dispose]()`.
@@ -141,6 +157,26 @@ A context obtained outside a draw callback holds its target surface until JavaSc
 Releasing them matters most for contexts created on every frame. Without releasing them, a widget that paints a canvas it keeps updating can grow to gigabytes before the garbage collector runs. [Subclassing](/guide/subclassing#draw-with-cairo-in-vfuncsnapshot) shows the pattern.
 
 [`Symbol.dispose`](/reference/@gtkx/cairo/classes/Context#dispose) describes what a released context does.
+
+## Draw many items from JSX
+
+A widget that draws thousands of items, such as a diagram, a map or a design canvas, can take them as JSX children through a second React renderer. Each item is then a plain JavaScript object that the widget draws in `vfuncSnapshot`, rather than a GObject that GTKX creates and places. Install [`react-reconciler`](https://www.npmjs.com/package/react-reconciler) at the version `@gtkx/react` depends on, which `npm ls react-reconciler` shows, its types from `@types/react-reconciler`, and [`its-fine`](https://github.com/pmndrs/its-fine). The renderer keeps the items in a scene that the widget owns and asks the widget to draw again after each commit, and a declaration file adds its element to JSX:
+
+::: code-group
+
+<<< @/figures/guide/cairo-scene/renderer.ts [src/scene/renderer.ts]
+
+<<< @/figures/guide/cairo-scene/scene-elements.d.ts [src/scene/scene-elements.d.ts]
+
+<<< @/figures/guide/cairo-scene/scene-canvas.tsx [src/scene/scene-canvas.tsx]
+
+:::
+
+`SceneCanvas` renders the widget and, in a layout effect, renders its children into a root of the second renderer. The root updates synchronously, so the scene changes in the same frame as the rest of the window. A second renderer does not see the app's contexts, so `useContextBridge` from `its-fine` provides them again inside the root. The items then read props, state and contexts like any component, as each cell here reads the accent that `Board` provides outside the canvas:
+
+<<< @/figures/guide/cairo-scene/board.tsx [src/board.tsx]
+
+Content that is rebuilt every frame from data that changes in place, such as map tiles or a large plot, stays in an imperative `vfuncSnapshot`, as in [Subclassing](/guide/subclassing#draw-with-cairo-in-vfuncsnapshot).
 
 ## Handle errors
 

@@ -1,8 +1,8 @@
 # @gtkx/gl
 
-OpenGL 4.6 core bindings for GTK GL areas in GTKX.
+OpenGL and OpenGL ES bindings for GTK GL areas in GTKX.
 
-Render with `GtkGLArea` using bindings generated from the Khronos registry. Calls require a current GL context, and available features depend on the device and driver.
+Render with `GtkGLArea` using bindings generated from the Khronos registry's OpenGL 4.6 core profile. An area gets an OpenGL ES context when the driver supports one, unless its `allowedApis` asks for desktop OpenGL, and the commands that work depend on that API, the device and the driver. Calls require a current GL context.
 
 In an existing GTKX app:
 

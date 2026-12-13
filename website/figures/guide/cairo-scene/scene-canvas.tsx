@@ -1,0 +1,64 @@
+import * as Graphene from "@gtkx/gi/graphene";
+import * as Gtk from "@gtkx/gi/gtk";
+import type { GtkWidgetProps } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
+import { FiberProvider, useContextBridge } from "its-fine";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { createSceneRoot, type Scene, type SceneRoot } from "./renderer.js";
+
+class SceneCanvasBase extends Gtk.Widget {
+    readonly scene: Scene = { rects: [], onCommit: () => this.queueDraw() };
+
+    override vfuncSnapshot(snapshot: Gtk.Snapshot): void {
+        using cr = snapshot.appendCairo(
+            new Graphene.Rect().init(0, 0, this.getWidth(), this.getHeight()),
+        );
+        for (const { props } of this.scene.rects) {
+            cr.setSourceRgb(...props.color);
+            cr.rectangle(props.x, props.y, props.width, props.height);
+            cr.fill();
+        }
+    }
+}
+
+const SceneCanvasWidget = registerClass(SceneCanvasBase, {
+    typeName: "ExampleSceneCanvas",
+});
+type SceneCanvasWidget = InstanceType<typeof SceneCanvasWidget>;
+
+const SceneCanvasElement = createElementComponent<
+    GtkWidgetProps<SceneCanvasWidget>
+>("ExampleSceneCanvas", SceneCanvasWidget);
+
+type SceneCanvasProps = Omit<GtkWidgetProps<SceneCanvasWidget>, "children"> & {
+    children: ReactNode;
+};
+
+const SceneView = ({ children, ...props }: SceneCanvasProps) => {
+    const canvas = useRef<SceneCanvasWidget>(null);
+    const root = useRef<SceneRoot | null>(null);
+    const Bridge = useContextBridge();
+
+    useLayoutEffect(() => {
+        if (canvas.current === null) return;
+        const created = createSceneRoot(canvas.current.scene);
+        root.current = created;
+        return () => {
+            created.unmount();
+            root.current = null;
+        };
+    }, []);
+
+    useLayoutEffect(() => {
+        root.current?.render(<Bridge>{children}</Bridge>);
+    });
+
+    return <SceneCanvasElement ref={canvas} {...props} />;
+};
+
+export const SceneCanvas = (props: SceneCanvasProps) => (
+    <FiberProvider>
+        <SceneView {...props} />
+    </FiberProvider>
+);
