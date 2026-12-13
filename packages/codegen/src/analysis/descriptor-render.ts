@@ -81,7 +81,8 @@ type RenderDescriptorOptions = Partial<ArgIndexOptions> & {
 
 /**
  * What GTKX lends a value to for the duration of a call: a callback or signal handler, or a virtual method, which also
- * borrows a GStreamer mini object rather than taking a reference to it, so that its caller can still write to it.
+ * borrows a GStreamer mini object rather than taking a reference to it, so that its caller can still write to it. A
+ * callback or signal handler borrows a `Gst.Query` too, so that it can answer it.
  */
 type Borrower = "callback" | "vfunc";
 
@@ -827,18 +828,19 @@ const isMiniObjectRecord = (library: Library, resolved: Extract<EntityType, { ki
 
 /**
  * Whether `borrower` borrows a value of `type` as a GStreamer mini object, writable while it holds the only reference:
- * only a virtual method does, or a callback whose caller writes to it meanwhile, and only for a mini object whose GIR
- * declares a `ref` method.
+ * a virtual method does, or a callback whose caller writes to it meanwhile, and any callback or signal handler a
+ * `Gst.Query`, which it answers in place; and only for a mini object whose GIR declares a `ref` method.
  */
 const isBorrowedMiniObject = (
     context: ModuleContext,
     type: GirType | undefined,
     borrower: Borrower | undefined,
 ): boolean =>
-    borrower === "vfunc" &&
+    borrower !== undefined &&
     type?.kind === "record" &&
     isRefCountedRecord(type.value) &&
-    isMiniObjectRecord(context.library, type);
+    isMiniObjectRecord(context.library, type) &&
+    (borrower === "vfunc" || (type.namespace.name === "Gst" && type.value.name === "Query"));
 
 const boxedRecordExpression = (options: {
     context: ModuleContext;
@@ -930,8 +932,9 @@ const isCopyableStruct = (context: ModuleContext, resolved: Extract<EntityType, 
 /**
  * Whether GTKX reads a record its library keeps in place rather than copying it. A callback is lent each plain struct,
  * and each boxed value that is neither reference counted nor a `GError`, in place, and a virtual method each GStreamer
- * mini object as well, as is a callback whose caller writes to the mini object meanwhile. Anywhere else GTKX copies a
- * boxed value, unless its GType is a pointer type, and a plain struct it can copy.
+ * mini object as well, as is a callback whose caller writes to the mini object meanwhile, and every callback a
+ * `Gst.Query`. Anywhere else GTKX copies a boxed value, unless its GType is a pointer type, and a plain struct it can
+ * copy.
  */
 const isReadInPlace = (
     context: ModuleContext,
@@ -964,8 +967,8 @@ const isConstCType = (cType: string | undefined): boolean =>
 /**
  * Whether JavaScript receives a value as a read-only view, or an array of them: a record GTKX reads in place, in
  * memory its library keeps, so the view refuses every field write. A callback still writes storage its caller provides
- * for it to fill, and a virtual method, or a callback whose caller writes to it meanwhile, a GStreamer mini object with
- * a `ref` method that its library lends without `const`, which the borrower holds the only reference to.
+ * for it to fill, and a GStreamer mini object with a `ref` method that its library lends without `const` to a borrower
+ * that holds the only reference to it, as {@link isBorrowedMiniObject} says.
  */
 const isReadonlyView = (context: ModuleContext, value: ReceivedValue, borrower?: Borrower): boolean => {
     const type = underlyingType(context.library, value.type);
@@ -1215,6 +1218,7 @@ const aliasExpression = (
 export {
     isEmptyWhenNull,
     callbackBorrower,
+    isBorrowedMiniObject,
     isConstRecordPosition,
     isReadonlyArgument,
     isReadonlyResult,
