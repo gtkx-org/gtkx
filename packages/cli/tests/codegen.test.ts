@@ -427,7 +427,7 @@ describe("gtkx codegen", () => {
         expect(object).toContain("handler: TypedSignalHandler<TThis, K>, isAfter?: boolean): SignalHandlerId\n");
         expect(object).toContain("sigName: K, ...args: SignalEmitArguments<TThis, K>):");
         expect(readFileSync(join(project.root, "reference/gio/application.md"), "utf8")).toContain(
-            "constructor(props?: ApplicationConstructorProps)\n",
+            "constructor(props?: Gio.ApplicationConstructorProps)\n",
         );
     });
 

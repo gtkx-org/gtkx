@@ -19,6 +19,12 @@ import {
     matchStaticFinishFunction,
     staticMembers,
 } from "./callables.js";
+import {
+    constructorPropsRef,
+    renderConstructorPropsDoc,
+    renderPropsConstructorDoc,
+    renderRejectingConstructorDoc,
+} from "./constructor-props.js";
 import { getDoc } from "./doc-spec.js";
 import { nativeBindingName } from "./function.js";
 import { renderMethodSignature, returnedOutParameters } from "./method.js";
@@ -105,7 +111,7 @@ const renderRecordConstructorPropsInterface = (
         .map((entry) => renderRecordConstructorProp(context, owner, entry))
         .filter((line) => line !== undefined);
 
-    return renderBracedOrEmpty(head, lines.join("\n"));
+    return `${renderConstructorPropsDoc(context, className, "fields")}${renderBracedOrEmpty(head, lines.join("\n"))}`;
 };
 
 const returnsRecord = (
@@ -206,7 +212,9 @@ const renderDelegatingConstructor = (
           ]
         : [`return ${call};`];
 
-    const doc = renderJsDoc(callable.doc, callableNote(context, callable, undefined), {
+    const delegation = `\`new ${qualified}(...)\` calls \`${qualified}.new(...)\` with the same arguments.`;
+    const note = [delegation, callableNote(context, callable, undefined)].filter((text) => text !== undefined);
+    const doc = renderJsDoc(callable.doc, note.join("\n\n"), {
         ...callableSpec(context, callable, {}),
         returns: undefined,
     });
@@ -216,9 +224,11 @@ const renderDelegatingConstructor = (
 
 const renderUnconstructibleGuard = (context: ModuleContext, spec: RecordConstructorSpec): string => {
     const superCall = spec.isErrorSubclass ? ["super();"] : [];
-    const message = sourceStringLiteral(unconstructibleMessage(context, spec));
+    const message = unconstructibleMessage(context, spec);
+    const doc = renderRejectingConstructorDoc(context, spec.className, message);
+    const body = [...superCall, `throw new globalThis.Error(${sourceStringLiteral(message)});`].join("\n");
 
-    return renderBlock("constructor()", [...superCall, `throw new globalThis.Error(${message});`].join("\n"));
+    return `${doc}${renderBlock("constructor()", body)}`;
 };
 
 const defaultConstructorCall = (context: ModuleContext, spec: RecordConstructorSpec): string | undefined => {
@@ -228,10 +238,38 @@ const defaultConstructorCall = (context: ModuleContext, spec: RecordConstructorS
     return cIdentifier === undefined ? undefined : `${nativeBindingName(cIdentifier)}()`;
 };
 
-const renderEmptyConstructor = (className: string, isErrorSubclass: boolean): string =>
-    isErrorSubclass
-        ? renderBlock(`constructor(props: ${className}ConstructorProps = {})`, "super();")
-        : `constructor(props: ${className}ConstructorProps = {}) {}`;
+const renderCreatingConstructorDoc = (context: ModuleContext, className: string): string =>
+    renderJsDoc(undefined, `\`new ${context.namespace.name}.${className}()\` creates an instance.`, {
+        links: context.docLinks,
+    });
+
+const renderEmptyConstructor = (context: ModuleContext, className: string, isErrorSubclass: boolean): string => {
+    const header = `constructor(props: ${constructorPropsRef(context, className)} = {})`;
+    const doc = renderCreatingConstructorDoc(context, className);
+
+    return isErrorSubclass ? `${doc}${renderBlock(header, "super();")}` : `${doc}${header} {}`;
+};
+
+const renderFieldsConstructor = (
+    context: ModuleContext,
+    spec: RecordConstructorSpec,
+    handle: string,
+    writes: string[],
+): string => {
+    const header = `constructor(props: ${constructorPropsRef(context, spec.className)} = {})`;
+    const doc =
+        writes.length === 0
+            ? renderCreatingConstructorDoc(context, spec.className)
+            : renderPropsConstructorDoc(context, spec.className, "fields");
+    const statements = [
+        ...(spec.isErrorSubclass ? ["super();"] : []),
+        `const __handle = ${handle};`,
+        ...writes,
+        "setHandle(this, __handle);",
+    ];
+
+    return `${doc}${renderBlock(header, statements.join("\n"))}`;
+};
 
 const renderFieldWrites = (context: ModuleContext, owner: FieldOwner, slots: RecordFieldSlot[]): string[] => {
     const statements: string[] = [];
@@ -254,14 +292,12 @@ const renderConstructedRecord = (
     context.addRuntimeInternalImport("getHandle");
     context.addRuntimeInternalImport("setHandle");
 
-    const statements = [
-        ...(spec.isErrorSubclass ? ["super();"] : []),
-        `const __handle = getHandle(${constructorCall} as ${spec.className});`,
-        ...renderFieldWrites(context, recordFieldOwner(context, spec.record), slots),
-        "setHandle(this, __handle);",
-    ];
-
-    return renderBlock(`constructor(props: ${spec.className}ConstructorProps = {})`, statements.join("\n"));
+    return renderFieldsConstructor(
+        context,
+        spec,
+        `getHandle(${constructorCall} as ${spec.className})`,
+        renderFieldWrites(context, recordFieldOwner(context, spec.record), slots),
+    );
 };
 
 const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructorSpec): string => {
@@ -283,21 +319,18 @@ const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructor
     }
 
     if (size === 0) {
-        return renderEmptyConstructor(className, isErrorSubclass);
+        return renderEmptyConstructor(context, className, isErrorSubclass);
     }
 
-    const superCall = isErrorSubclass ? ["super();"] : [];
     context.addRuntimeInternalImport("alloc");
     context.addRuntimeInternalImport("setHandle");
 
-    const statements = [
-        ...superCall,
-        `const __handle = alloc(${allocArgs(context, record, size).join(", ")});`,
-        ...renderFieldWrites(context, recordFieldOwner(context, record), slots),
-        "setHandle(this, __handle);",
-    ];
-
-    return renderBlock(`constructor(props: ${className}ConstructorProps = {})`, statements.join("\n"));
+    return renderFieldsConstructor(
+        context,
+        spec,
+        `alloc(${allocArgs(context, record, size).join(", ")})`,
+        renderFieldWrites(context, recordFieldOwner(context, record), slots),
+    );
 };
 
 const allocArgs = (context: ModuleContext, record: GirRecord, size: number): string[] => {

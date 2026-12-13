@@ -1,9 +1,9 @@
 import ts from "typescript";
-import type { OverrideSymbolEntry } from "./symbol-page.js";
+import type { DeclaredSymbolEntry } from "./symbol-page.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { barrelSource, overrideIndexPath } from "../store/gi-store.js";
 
-type OverrideExportKind = OverrideSymbolEntry["kind"];
+type OverrideExportKind = DeclaredSymbolEntry["kind"];
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
     target: ts.ScriptTarget.ESNext,
@@ -64,7 +64,7 @@ const declarationText = (
         .join("\n");
 };
 
-const moduleExports = (program: ts.Program, namespace: GirNamespace, fileName: string): OverrideSymbolEntry[] => {
+const moduleExports = (program: ts.Program, namespace: GirNamespace, fileName: string): DeclaredSymbolEntry[] => {
     const checker = program.getTypeChecker();
     const source = program.getSourceFile(fileName);
     const moduleSymbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
@@ -99,7 +99,7 @@ const moduleExports = (program: ts.Program, namespace: GirNamespace, fileName: s
  * result holds the names the overrides declare or take from `@gtkx/runtime`, including the ones that replace a GIR
  * symbol.
  */
-const overrideExports = (namespaces: GirNamespace[]): OverrideSymbolEntry[] => {
+const overrideExports = (namespaces: GirNamespace[]): DeclaredSymbolEntry[] => {
     const barrels = new Map(
         namespaces.map((namespace) => {
             const directory = namespaceDirectory(namespace);

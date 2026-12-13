@@ -94,6 +94,128 @@ const sourceDiagnostics = (giStoreDir: string, directory = "") => {
         );
 };
 
+const TYPE_ONLY_MEMBERS = new Set([
+    "__properties__",
+    "__writableProperties__",
+    "__signals__",
+    "__signalEmit__",
+    "__impl__",
+]);
+
+const unresolvedBindingNames = (
+    giStoreDir: string,
+    reference: ReturnType<typeof loadApiReference>,
+    namespaces: string[],
+) => {
+    const storeDir = realpathSync(giStoreDir);
+    const directories = new Map(
+        reference.namespaces().map((namespace) => [namespace.name, namespace.importPath.slice("@gtkx/gi/".length)]),
+    );
+    const declarationFile = (directory: string) => join(storeDir, directory, `${directory}.d.ts`);
+    const program = ts.createProgram([...directories.values()].map(declarationFile), {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    });
+    const checker = program.getTypeChecker();
+    const target = (symbol: ts.Symbol) =>
+        symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    const moduleExports = (directory: string) => {
+        const file = program.getSourceFile(declarationFile(directory));
+        const moduleSymbol = file === undefined ? undefined : checker.getSymbolAtLocation(file);
+        return moduleSymbol === undefined ? [] : checker.getExportsOfModule(moduleSymbol);
+    };
+    const exportedNames = new Map(
+        [...directories].flatMap(([namespace, directory]) =>
+            moduleExports(directory).map((symbol) => [target(symbol), `${namespace}.${symbol.name}`] as const),
+        ),
+    );
+    const names = new Set<string>();
+    const addTypeNames = (node: ts.Node): void => {
+        const typeName = ts.isTypeReferenceNode(node)
+            ? node.typeName
+            : ts.isExpressionWithTypeArguments(node)
+              ? node.expression
+              : ts.isTypeQueryNode(node)
+                ? node.exprName
+                : undefined;
+        const symbol = typeName === undefined ? undefined : checker.getSymbolAtLocation(typeName);
+        const name = symbol === undefined ? undefined : exportedNames.get(target(symbol));
+        if (name !== undefined) {
+            names.add(name);
+        }
+        ts.forEachChild(node, addTypeNames);
+    };
+    const visitMembers = (node: ts.Node): void => {
+        if (ts.isClassElement(node) || ts.isTypeElement(node)) {
+            addTypeNames(node);
+        } else {
+            ts.forEachChild(node, visitMembers);
+        }
+    };
+    for (const namespace of namespaces) {
+        const directoryName = directories.get(namespace) ?? namespace;
+        const directory = join(storeDir, directoryName);
+        for (const file of program.getSourceFiles().filter((source) => source.fileName.startsWith(`${directory}/`))) {
+            visitMembers(file);
+        }
+        for (const exported of moduleExports(directoryName)) {
+            const qualified = `${namespace}.${exported.name}`;
+            const symbol = target(exported);
+            const isTypeOnly = (exported.declarations ?? []).some(
+                (declaration) =>
+                    ts.isExportSpecifier(declaration) &&
+                    (declaration.isTypeOnly || declaration.parent.parent.isTypeOnly),
+            );
+            if (
+                !(symbol.flags & ts.SymbolFlags.Value) ||
+                isTypeOnly ||
+                reference.lookup(qualified).outcome !== "page"
+            ) {
+                continue;
+            }
+            const owners = new Set([exported.name, `$${exported.name}`, `_${exported.name}`]);
+            const isOwn = (member: ts.Symbol) =>
+                (member.declarations ?? []).some(
+                    (declaration) =>
+                        declaration.getSourceFile().fileName.startsWith(`${directory}/`) &&
+                        !(ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Private) &&
+                        (ts.isClassDeclaration(declaration.parent) || ts.isInterfaceDeclaration(declaration.parent)) &&
+                        owners.has(declaration.parent.name?.text ?? ""),
+                );
+            const value = checker.getTypeOfSymbol(symbol);
+            const isClass = value.getConstructSignatures().length > 0;
+            const isPrimitive =
+                value.flags &
+                (ts.TypeFlags.NumberLike |
+                    ts.TypeFlags.StringLike |
+                    ts.TypeFlags.BooleanLike |
+                    ts.TypeFlags.BigIntLike);
+            const members = isClass
+                ? [...value.getProperties(), ...checker.getDeclaredTypeOfSymbol(symbol).getProperties()].filter(isOwn)
+                : isPrimitive || value.getCallSignatures().length > 0
+                  ? []
+                  : value.getProperties();
+            for (const member of members) {
+                if (
+                    member.name !== "prototype" &&
+                    !member.name.startsWith("__@") &&
+                    !TYPE_ONLY_MEMBERS.has(member.name)
+                ) {
+                    names.add(`${qualified}.${member.name}`);
+                }
+            }
+            if (isClass) {
+                names.add(`${qualified}.constructor`);
+            }
+        }
+    }
+    return [...names].filter((name) => reference.lookup(name).outcome === "notFound").toSorted();
+};
+
 const resolveFrom = (cwd: string, specifier: string) =>
     realpathSync(
         fileURLToPath(
@@ -1026,7 +1148,9 @@ describe("generated bindings", () => {
             const result = reference.lookup(name);
             return result.outcome === "page" ? result.markdown : "";
         };
-        expect(page("GLib.VariantType")).toContain("`new GLib.VariantType(...)` calls `GLib.VariantType.new(...)`.");
+        expect(page("GLib.VariantType")).toContain(
+            "`new GLib.VariantType(...)` calls `GLib.VariantType.new(...)` with the same arguments.",
+        );
         expect(page("GLib.TimeZone")).toContain("## Constructors");
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });
@@ -5682,7 +5806,7 @@ describe("generated bindings", () => {
         expectMember(
             "Gtk.Button.constructor",
             "constructor",
-            "constructor(props?: ButtonConstructorProps)\n```\n\n`new Gtk.Button(props)` creates an instance and sets the properties",
+            "constructor(props?: Gtk.ButtonConstructorProps)\n```\n\n`new Gtk.Button(props)` creates an instance and sets the properties",
         );
         expectMember(
             "GObject.ParamSpecInt.constructor",
@@ -5697,16 +5821,16 @@ describe("generated bindings", () => {
         expectMember(
             "Gdk.RGBA.constructor",
             "constructor",
-            "constructor(props?: RGBAConstructorProps)\n```\n\n`new Gdk.RGBA(props)` creates an instance and sets the fields",
+            "constructor(props?: Gdk.RGBAConstructorProps)\n```\n\n`new Gdk.RGBA(props)` creates an instance and sets the fields",
         );
         expectMember(
             "GLib.MainLoop.constructor",
             "constructor",
             "constructor(context: GLib.MainContext | null, isRunning: boolean)\n```\n\n" +
-                "`new GLib.MainLoop(...)` calls `GLib.MainLoop.new(...)` with the same arguments.\n\n" +
-                "Creates a new `GLib.MainLoop` structure.",
+                "Creates a new `GLib.MainLoop` structure.\n\n" +
+                "`new GLib.MainLoop(...)` calls `GLib.MainLoop.new(...)` with the same arguments.",
         );
-        expectMember("GObject.ParamSpec.__type__", "property", "__type__: Type\n");
+        expectMember("GObject.ParamSpec.__type__", "property", "__type__: GObject.Type\n");
         expectMember("Gdk.RGBA.__type__", "property", "__type__: bigint\n");
         expectMember("Gio.ListModel.__type__", "property", "__type__: bigint\n");
         expectMember(
@@ -5733,6 +5857,160 @@ describe("generated bindings", () => {
         const domainPage = domain.outcome === "page" ? domain.markdown : "";
         expect(domainPage).toContain("| `Gio.DBusError.getRemoteError()` | `Gio.dbusErrorGetRemoteError()` |");
         expect(domainPage).not.toContain("### `getRemoteError`");
+    });
+
+    it("documents the types the bindings declare beside a class, interface or record", () => {
+        const reference = loadApiReference({
+            libraries: ["Gtk-4.0"],
+            girPath: resolveGirPath(undefined, workspace),
+            resolveFrom: workspace,
+        });
+        const found = (query: string) => {
+            const result = reference.lookup(query);
+            return result.outcome === "page"
+                ? { kind: result.symbol.kind, markdown: result.markdown }
+                : { kind: result.outcome, markdown: "" };
+        };
+        for (const name of [
+            "Gtk.ButtonProperties",
+            "Gtk.ButtonWritableProperties",
+            "Gtk.ButtonSignals",
+            "Gtk.ButtonSignalEmit",
+            "Gtk.EditablePropertiesMap",
+            "Gio.ListModelImpl",
+            "ButtonConstructorProps",
+        ]) {
+            expect(found(name).kind).toBe("alias");
+        }
+        expect(found("Gtk.ButtonConstructorProps").markdown).toContain(
+            "The properties that `props` sets when a `Gtk.Button` is constructed.\n\n" +
+                '```ts\nimport * as Gtk from "@gtkx/gi/gtk";\n```\n\n' +
+                "```ts\ninterface ButtonConstructorProps extends Gtk.WidgetConstructorProps {\n",
+        );
+        expect(found("Gdk.RGBAConstructorProps").markdown).toContain(
+            "The fields that `props` sets when a `Gdk.RGBA` is constructed.",
+        );
+        expect(found("Gtk.Orientation.__type__").kind).toBe("property");
+        expect(found("Gtk.Orientation.__type__").markdown).toContain(
+            "readonly __type__: bigint\n```\n\nGType the enumeration or flags type is registered under.",
+        );
+        expect(found("Gtk.Orientation").markdown).toContain("## Properties\n\n### `__type__`");
+        for (const name of ["Gtk.ButtonImpl", "Gtk.WidgetImpl", "Gtk.ButtonConstructorProps.label"]) {
+            expect(found(name).kind).toBe("notFound");
+        }
+    });
+
+    it("names only the constructors a class or record has in its Constructors intro", () => {
+        const reference = loadApiReference({
+            libraries: ["Gtk-4.0"],
+            girPath: resolveGirPath(undefined, workspace),
+            resolveFrom: workspace,
+        });
+        const page = (query: string) => {
+            const result = reference.lookup(query);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        expect(page("GObject.Object.newv")).toContain(
+            "`new GObject.Object(...)` runs `constructor`. " +
+                "Static constructors are called on the class, as in `GObject.Object.newv(...)`.",
+        );
+        expect(page("GObject.Object")).not.toContain("`GObject.Object.new(...)`");
+        expect(page("Gtk.Button")).toContain(
+            "`new Gtk.Button(...)` runs `constructor`. " +
+                "Static constructors are called on the class, as in `Gtk.Button.new(...)`.",
+        );
+        expect(page("GLib.MainLoop")).toContain(
+            "`new GLib.MainLoop(...)` runs `constructor`. " +
+                "Static constructors are called on the class, as in `GLib.MainLoop.new(...)`.\n",
+        );
+        expect(page("Gtk.Widget")).toContain("`new Gtk.Widget(...)` runs `constructor`.\n");
+        expect(page("Gtk.Widget")).not.toContain("Static constructors are called");
+        expect(page("Gio.ListModel.constructor")).toContain("`new Gio.ListModel()` throws an `Error`");
+        expect(page("Gio.ListModel.constructor")).not.toContain("runs `constructor`");
+    });
+
+    it("documents the members and types the bindings add with the text the reference gives them", async () => {
+        using directory = createProject();
+        const libraries = ["Gio-2.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const declaredDoc = (query: string) => {
+            const [namespace = "", owner = "", member] = query.split(".");
+            const file = join(realpathSync(gi.storeDir), namespace.toLowerCase(), `${namespace.toLowerCase()}.d.ts`);
+            const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
+            const docs: string[] = [];
+            const collect = (node: ts.Node) =>
+                docs.push(
+                    ts
+                        .getJSDocCommentsAndTags(node)
+                        .filter(ts.isJSDoc)
+                        .map((doc) => ts.getTextOfJSDocComment(doc.comment) ?? "")
+                        .join("\n\n"),
+                );
+            const visit = (node: ts.Node): void => {
+                if (member === undefined && ts.isInterfaceDeclaration(node) && node.name.text === owner) {
+                    collect(node);
+                }
+                if (member !== undefined && ts.isClassDeclaration(node) && node.name?.text === `$${owner}`) {
+                    for (const element of node.members) {
+                        if ((element.name?.getText(source) ?? "constructor") === member) {
+                            collect(element);
+                        }
+                    }
+                }
+                ts.forEachChild(node, visit);
+            };
+            visit(source);
+            return docs;
+        };
+        for (const query of [
+            "GObject.Object.connect",
+            "GObject.Object.emit",
+            "GObject.Object.__type__",
+            "GObject.Object.constructor",
+            "GObject.ParamSpecInt.constructor",
+            "Gio.Application.constructor",
+            "Gio.ListModel.constructor",
+            "Gio.ListModel.__type__",
+            "GLib.Error.name",
+            "GLib.MainLoop.constructor",
+            "Gio.ApplicationConstructorProps",
+            "Gio.ApplicationProperties",
+            "Gio.ApplicationWritableProperties",
+            "Gio.ApplicationSignals",
+            "Gio.ApplicationSignalEmit",
+        ]) {
+            const result = reference.lookup(query);
+            const [doc = ""] = declaredDoc(query);
+            expect(doc.length).toBeGreaterThan(0);
+            expect(result.outcome === "page" ? result.markdown : "").toContain(doc);
+        }
+        const constructor = reference.lookup("Gio.Application.constructor");
+        expect(constructor.outcome === "page" ? constructor.markdown : "").toContain(
+            "constructor(props?: Gio.ApplicationConstructorProps)",
+        );
+    });
+
+    it("documents every name the default bindings declare a member or member type under", async () => {
+        using directory = createProject();
+        const libraries = ["Adw-1"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(unresolvedBindingNames(gi.storeDir, reference, ["GObject", "GLib", "Gdk"])).toEqual([]);
+    });
+
+    it("documents every name the GStreamer video bindings declare a member or member type under", async () => {
+        using directory = createProject();
+        const libraries = ["GstVideo-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(unresolvedBindingNames(gi.storeDir, reference, ["Gst", "GstVideo"])).toEqual([]);
     });
 
     it("omits signals that pass a native address in any slot", async () => {

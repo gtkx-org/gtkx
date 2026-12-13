@@ -6,6 +6,7 @@ import type { Declaration } from "../../writer/module.js";
 import { collectInheritedPropertyTypes, collectInterfaceProperties } from "../../analysis/inheritance.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredTypeNames, type GirNamespace } from "../../gir/namespace.js";
+import { renderJsDoc } from "../../writer/doc.js";
 import { renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
 import { getDoc } from "./doc-spec.js";
@@ -22,6 +23,7 @@ type PropertyMapMember = "__properties__" | "__writableProperties__";
 type PropertyMapSpec = {
     member: PropertyMapMember;
     suffix: string;
+    note: (qualified: string) => string;
     accepts: (accessor: ResolvedAccessor) => boolean;
     valueType: (accessor: ResolvedAccessor) => string;
 };
@@ -37,12 +39,16 @@ const PROPERTY_MAP_SPECS: PropertyMapSpec[] = [
     {
         member: "__properties__",
         suffix: PROPERTIES_SUFFIX,
+        note: (qualified) =>
+            `Maps each property of a \`${qualified}\` that \`GObject.getProperty\` reads to the type it returns.`,
         accepts: isDescriptorFreeRead,
         valueType: (accessor) => accessor.readType,
     },
     {
         member: "__writableProperties__",
         suffix: WRITABLE_PROPERTIES_SUFFIX,
+        note: (qualified) =>
+            `Maps each property of a \`${qualified}\` that \`GObject.setProperty\` writes to the type it takes.`,
         accepts: (accessor) => accessor.isWritable && accessor.supportsDescriptorFreeAccess,
         valueType: (accessor) => accessor.writeType,
     },
@@ -50,6 +56,9 @@ const PROPERTY_MAP_SPECS: PropertyMapSpec[] = [
 
 const propertyEntry = (context: ModuleContext, accessor: ResolvedAccessor, spec: PropertyMapSpec): string =>
     `${getDoc(context.docLinks, accessor.property)}${accessor.jsName}: ${spec.valueType(accessor)};`;
+
+const propertyMapDoc = (context: ModuleContext, className: string, spec: PropertyMapSpec): string =>
+    renderJsDoc(undefined, spec.note(`${context.namespace.name}.${className}`), { links: context.docLinks });
 
 const isPropertyMatch = (context: ModuleContext, property: GirProperty, spec: PropertyMapSpec): boolean => {
     const accessor = resolvePropertyMetadata(context, property);
@@ -112,8 +121,9 @@ const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration =
         ...interfaceEntries(context, klass, spec),
     ];
     const map = `${className}${spec.suffix}`;
+    const code = renderBracedOrEmpty(`export interface ${map}${extendsClause}`, entries.join("\n"));
 
-    return { name: map, code: renderBracedOrEmpty(`export interface ${map}${extendsClause}`, entries.join("\n")) };
+    return { name: map, code: `${propertyMapDoc(context, className, spec)}${code}` };
 };
 
 const renderPropertyDeclarations = (context: ModuleContext, klass: GirClass, className: string): Declaration[] => {
@@ -188,7 +198,11 @@ const renderInterfacePropertyDeclarations = (
         const keys = accepted.map((accessor) => sourceStringLiteral(accessor.jsName)).join(" | ");
         const base = `Omit<${interfacePropertyBase(context, iface, spec.member)}, ${keys}>`;
         const entries = accepted.map((accessor) => propertyEntry(context, accessor, spec));
-        declarations.push({ name: map, code: `export type ${map} = ${base} & ${renderBraced(entries.join("\n"))};` });
+        const doc = propertyMapDoc(context, className, spec);
+        declarations.push({
+            name: map,
+            code: `${doc}export type ${map} = ${base} & ${renderBraced(entries.join("\n"))};`,
+        });
         members.push(`${spec.member}: ${map};`);
     }
 

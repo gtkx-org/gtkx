@@ -2,6 +2,7 @@ import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { GirProperty } from "../../gir/property.js";
 import type { ModuleContext } from "../../writer/context.js";
+import type { Declaration } from "../../writer/module.js";
 import { resolvePrerequisiteReference } from "../../analysis/inheritance.js";
 import { omittedTypeRef, prerequisiteConflicts } from "../../analysis/interface-conflicts.js";
 import { isEmittableProperty } from "../../analysis/property-admission.js";
@@ -24,6 +25,7 @@ import {
     renderStaticHead,
 } from "./callables.js";
 import { annotationSpec, getDoc } from "./doc-spec.js";
+import { renderRejectingConstructorDoc } from "./constructor-props.js";
 import { appendElementMetadata } from "./element-metadata.js";
 import { declareFoldedClass } from "./folded.js";
 import { gtypeMemberDeclaration, renderSourceGtype } from "./gtype-binding.js";
@@ -254,16 +256,27 @@ const appendInterfaceTypes = (
 ): string | undefined => {
     const typeCode = renderInterfaceType(context, iface, className, callables);
     context.declare({ name: className, code: typeCode, owner: iface.name });
-    const implName = implTypeName(context.namespace, className);
-    const implType = renderInterfaceImplType(context, iface, className, implName);
+    const impl = renderInterfaceImplDeclaration(context, iface, className);
 
-    if (implType === undefined) {
+    if (impl === undefined) {
         return undefined;
     }
 
-    context.declare({ name: implName, code: implType, owner: iface.name });
+    context.declare(impl);
 
-    return implName;
+    return impl.name;
+};
+
+/** The type a class fills to adopt the interface, when the interface has vtable slots to fill. */
+const renderInterfaceImplDeclaration = (
+    context: ModuleContext,
+    iface: GirClass,
+    className: string,
+): Declaration | undefined => {
+    const name = implTypeName(context.namespace, className);
+    const code = renderInterfaceImplType(context, iface, className, name);
+
+    return code === undefined ? undefined : { name, code, owner: iface.name };
 };
 
 const prerequisiteRef = (context: ModuleContext, iface: GirClass, name: string): string | undefined => {
@@ -469,8 +482,9 @@ const renderInterfaceGuard = (context: ModuleContext, className: string): string
     const message =
         `Cannot construct ${qualified} with new: an interface describes what a class implements, ` +
         "so it has no instances of its own.";
+    const doc = renderRejectingConstructorDoc(context, className, message);
 
-    return renderBlock("constructor()", `throw new globalThis.Error(${sourceStringLiteral(message)});`);
+    return `${doc}${renderBlock("constructor()", `throw new globalThis.Error(${sourceStringLiteral(message)});`)}`;
 };
 
 const renderInterfaceBrand = (context: ModuleContext, className: string, implRef: string): string => {
@@ -525,4 +539,4 @@ const renderInterfaceInstanceMembers = (context: ModuleContext, iface: GirClass,
     ...renderSignalMembers(context, iface),
 ];
 
-export { generateInterface, renderInterfaceGuard };
+export { generateInterface, renderInterfaceGuard, renderInterfaceImplDeclaration };
