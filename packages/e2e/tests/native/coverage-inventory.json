@@ -234,7 +234,7 @@
     ],
     "namespaces": {
         "GIMarshallingTests": {
-            "generated": 861,
+            "generated": 860,
             "executed": 855,
             "unavailable": [
                 {
@@ -247,16 +247,15 @@
                         "UnregisteredUnion.get:long",
                         "UnregisteredUnion.set:long",
                         "UnregisteredUnion.get:size",
-                        "UnregisteredUnion.set:size",
-                        "UnregisteredUnion.get:str"
+                        "UnregisteredUnion.set:size"
                     ]
                 }
             ],
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 602,
-            "executed": 601,
+            "generated": 601,
+            "executed": 600,
             "unavailable": [
                 {
                     "reason": "Native reference-count bookkeeping; arbitrary mutation invalidates object lifetime.",

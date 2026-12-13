@@ -3,7 +3,7 @@ import * as Regress from "@gtkx/gi/regress";
 import * as Utility from "@gtkx/gi/utility";
 import { getClassType } from "@gtkx/runtime";
 import { alloc, getHandle, wrapHandle } from "@gtkx/runtime/internal";
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 
 test("scanner record fields read and write caller-allocated memory", () => {
     const fields = wrapHandle(alloc(32), Regress.AnnotationFields);
@@ -85,12 +85,15 @@ test("union record variants alias the same native storage", () => {
     expect(event.any.sendEvent).toBe(2);
     event.expose = expose;
     expect([event.expose.sendEvent, event.expose.count]).toEqual([5, 6]);
-    expect(new Regress.FooBUnion({ type: 42 }).type).toBe(42);
-    const union: { rect: Regress.FooBRect | null } = wrapHandle(alloc(8), Regress.FooBUnion);
-    expect(union.rect).toBeNull();
-    expect(() => {
-        union.rect = Regress.FooBRect.new(7, 8);
-    }).toThrow();
+});
+
+test("a union without a tag reads only its members that hold values", () => {
+    const union = new Regress.FooBUnion({ type: 42 });
+    expect(union.type).toBe(42);
+    union.v = 1.5;
+    expect([union.v, "rect" in union]).toEqual([1.5, false]);
+    expectTypeOf<Regress.FooBUnion>().toHaveProperty("v");
+    expectTypeOf<Regress.FooBUnion>().not.toHaveProperty("rect");
 });
 
 test("foreign records copy their scalar field", () => {

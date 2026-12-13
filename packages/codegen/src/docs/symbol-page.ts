@@ -7,7 +7,7 @@ import { type EnumMember, enumMemberKey, type GirEnum } from "../gir/enum.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { GirRecord } from "../gir/record.js";
-import type { ModuleContext } from "../writer/context.js";
+import { ModuleContext } from "../writer/context.js";
 import type { JsDocSpec } from "../writer/doc.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
@@ -722,7 +722,7 @@ const recordMemberSections = (entry: RecordPageSymbol, library: Library): Member
             docsContext,
             {
                 slots: computeRecordFieldSlots(docsContext, entry.record.fields, entry.record.isUnion).slots,
-                owner: recordFieldOwner(docsContext, entry.record),
+                owner: recordFieldOwner(new ModuleContext(entry.namespace, library), entry.record),
             },
             claimedNames,
         ),
@@ -766,7 +766,7 @@ const fieldsSection = (
             name: field.jsName,
             meta: fieldMeta(field),
             doc: docMarkdown(context.docLinks, field.doc),
-            tags: annotationSpec(context.docLinks, field.annotations),
+            tags: { ...annotationSpec(context.docLinks, field.annotations), throws: field.throws },
         });
     }
 

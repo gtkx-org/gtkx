@@ -106,11 +106,64 @@ const WRITABLE_SHARED_FIELDS: Record<string, Record<string, string[]>> = {
     },
 };
 
+/**
+ * The values of a union's tag under which each member that holds a pointer holds what its library put there, by
+ * namespace directory, union and member. GIR names a union's tag but not which member each value selects; these come
+ * from each library's headers and free functions (`gdk_event_free` in GTK 3, `poppler_action_free`).
+ */
+const UNION_MEMBER_TAGS: Record<string, Record<string, Record<string, string[]>>> = {
+    gdk: {
+        Event: {
+            expose: ["expose", "damage"],
+            visibility: ["visibility_notify"],
+            motion: ["motion_notify"],
+            button: ["button_press", "2button_press", "3button_press", "button_release"],
+            touch: ["touch_begin", "touch_update", "touch_end", "touch_cancel"],
+            scroll: ["scroll"],
+            key: ["key_press", "key_release"],
+            crossing: ["enter_notify", "leave_notify"],
+            focus_change: ["focus_change"],
+            configure: ["configure"],
+            property: ["property_notify"],
+            selection: ["selection_clear", "selection_request", "selection_notify"],
+            owner_change: ["owner_change"],
+            proximity: ["proximity_in", "proximity_out"],
+            dnd: ["drag_enter", "drag_leave", "drag_motion", "drag_status", "drop_start", "drop_finished"],
+            window_state: ["window_state"],
+            setting: ["setting"],
+            grab_broken: ["grab_broken"],
+            touchpad_swipe: ["touchpad_swipe"],
+            touchpad_pinch: ["touchpad_pinch"],
+            pad_button: ["pad_button_press", "pad_button_release"],
+            pad_axis: ["pad_ring", "pad_strip"],
+            pad_group_mode: ["pad_group_mode"],
+        },
+    },
+    poppler: {
+        Action: {
+            goto_dest: ["goto_dest"],
+            goto_remote: ["goto_remote"],
+            launch: ["launch"],
+            uri: ["uri"],
+            named: ["named"],
+            movie: ["movie"],
+            rendition: ["rendition"],
+            ocg_state: ["ocg_state"],
+            javascript: ["javascript"],
+            reset_form: ["reset_form"],
+        },
+    },
+};
+
 const namespaceOverrides = (directory: string): Override[] => OVERRIDES[directory] ?? [];
 
 /** The fields of a reference-counted record that its library documents as the caller's to set. */
 const writableSharedFields = (directory: string, recordName: string): readonly string[] =>
     WRITABLE_SHARED_FIELDS[directory]?.[recordName] ?? [];
+
+/** The names of the tag values that select each member of a union that holds a pointer, by member. */
+const unionMemberTags = (directory: string, unionName: string): Readonly<Record<string, readonly string[]>> =>
+    UNION_MEMBER_TAGS[directory]?.[unionName] ?? {};
 
 const overrideImportPath = (override: Override): string => sourceStringLiteral(`./overrides/${override.module}.js`);
 
@@ -140,4 +193,11 @@ const interfaceExtension = (directory: string, className: string): InterfaceExte
     return undefined;
 };
 
-export { interfaceExtension, namespaceOverrides, renderOverrideExports, renderOverrideImports, writableSharedFields };
+export {
+    interfaceExtension,
+    namespaceOverrides,
+    renderOverrideExports,
+    renderOverrideImports,
+    unionMemberTags,
+    writableSharedFields,
+};

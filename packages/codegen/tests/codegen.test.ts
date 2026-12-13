@@ -1718,6 +1718,81 @@ describe("generated bindings", () => {
         expect(page("Soup.ServerMessage")).not.toContain("### `setResponse`");
     });
 
+    it("omits functions that keep a pointer into an argument after they return", async () => {
+        using directory = createProject();
+        const libraries = ["Gtk-4.0", "Json-1.0", "GstBase-1.0", "GstRtp-1.0", "GstVideo-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as Gst from "@gtkx/gi/gst";
+            import * as GstBase from "@gtkx/gi/gstbase";
+            import * as GstRtp from "@gtkx/gi/gstrtp";
+            import * as GstVideo from "@gtkx/gi/gstvideo";
+            import type * as Gtk from "@gtkx/gi/gtk";
+            import * as Json from "@gtkx/gi/json";
+            import * as Pango from "@gtkx/gi/pango";
+            const description = Pango.FontDescription.new();
+            // @ts-expect-error the description keeps the merged description's strings
+            void description.mergeStatic;
+            // @ts-expect-error the context keeps the poll record
+            void GLib.MainContext.prototype.addPoll;
+            // @ts-expect-error the source keeps the poll record
+            void GLib.Source.prototype.addPoll;
+            // @ts-expect-error the widget keeps the label without a reference
+            export type MnemonicLabel = Gtk.Widget["addMnemonicLabel"];
+            // @ts-expect-error the iterator keeps the object without a reference
+            void Json.ObjectIter.prototype.init;
+            // @ts-expect-error the reader keeps the data
+            void GstBase.ByteReader.prototype.init;
+            // @ts-expect-error the matrix keeps the video infos
+            void GstVideo.VideoMetaTransformMatrix.prototype.init;
+            // @ts-expect-error the resource list keeps the record
+            void Gio.StaticResource.prototype.init;
+            description.merge(Pango.FontDescription.fromString("Cantarell Bold 11"), true);
+            Gst.init();
+            const rtcp = GstRtp.RTCPBuffer.newTakeData([0x80, 201, 0, 1, 0, 0, 0, 1]);
+            const kept = Gst.Buffer.newAllocate(null, 8, null);
+            const replaced = Gst.Buffer.newAllocate(null, 4, null);
+            if (kept === null || replaced === null) throw new Error("allocation failed");
+            const [changed] = Gst.MiniObject.take(replaced.miniObject, kept.miniObject);
+            console.log(JSON.stringify({
+                removed: [
+                    "mergeStatic" in description,
+                    "addPoll" in GLib.MainContext.prototype,
+                    "removePoll" in GLib.MainContext.prototype,
+                    "addPoll" in GLib.Source.prototype,
+                    "removePoll" in GLib.Source.prototype,
+                    "init" in Json.ObjectIter.prototype,
+                    "initOrdered" in Json.ObjectIter.prototype,
+                    "init" in GstBase.ByteReader.prototype,
+                    "init" in GstBase.BitReader.prototype,
+                    "initWithData" in GstBase.ByteWriter.prototype,
+                    "init" in GstVideo.VideoMetaTransformMatrix.prototype,
+                    "init" in Gio.StaticResource.prototype,
+                    "initStart" in Pango.GlyphItemIter.prototype,
+                    "initEnd" in Pango.GlyphItemIter.prototype,
+                ].filter(Boolean).length,
+                family: description.getFamily(),
+                rtcp: [GstRtp.RTCPBuffer.validate(rtcp), rtcp.getSize()],
+                taken: [changed, kept.miniObject.refcount],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            removed: 0,
+            family: "Cantarell",
+            rtcp: [true, 8],
+            taken: [true, 2],
+        });
+    });
+
     it("omits functions that read a string past the copy they receive and binds the safe alternatives", async () => {
         using directory = createProject();
         const libraries = ["PangoCairo-1.0"];
@@ -2319,6 +2394,111 @@ describe("generated bindings", () => {
             address: "127.0.0.1",
             picked: ["emitted"],
         });
+    });
+
+    it("reads a union's members that hold pointers only when its tag selects them", async () => {
+        using directory = createProject();
+        const field = (name: string, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+        const record = (name: string, cType: string, ...fields: string[]) =>
+            `<record name="${name}" c:type="${cType}">${fields.join("")}</record>`;
+        const member = (name: string, value: number) =>
+            `<member name="${name}" value="${String(value)}" c:identifier="POPPLER_ACTION_${name.toUpperCase()}"/>`;
+        const tag = field("type", "ActionType", "PopplerActionType");
+        const title = field("title", "utf8", "gchar*");
+        writeFileSync(
+            join(directory.path, "Poppler-9.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Poppler" version="9.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Poppler" c:symbol-prefixes="poppler">
+                 <enumeration name="ActionType" c:type="PopplerActionType">
+                   ${member("unknown", 0)}${member("goto_dest", 2)}${member("uri", 5)}${member("named", 6)}
+                 </enumeration>
+                 ${record("ActionAny", "PopplerActionAny", tag, title)}
+                 ${record("ActionGotoDest", "PopplerActionGotoDest", tag, title, field("dest", "utf8", "gchar*"))}
+                 ${record("ActionUri", "PopplerActionUri", tag, title, field("uri", "utf8", "gchar*"))}
+                 ${record("ActionNamed", "PopplerActionNamed", tag, title, field("count", "gint", "int"))}
+                 <union name="Action" c:type="PopplerAction">
+                   ${tag}
+                   ${field("any", "ActionAny", "PopplerActionAny")}
+                   ${field("goto_dest", "ActionGotoDest", "PopplerActionGotoDest")}
+                   ${field("uri", "ActionUri", "PopplerActionUri")}
+                   ${field("named", "ActionNamed", "PopplerActionNamed")}
+                 </union>
+                 ${record("Point", "PopplerPoint", field("x", "gint", "int"), field("y", "gint", "int"))}
+                 <union name="Value" c:type="PopplerValue">
+                   ${field("v_int", "gint", "int")}
+                   ${field("v_string", "utf8", "gchar*")}
+                   ${field("point", "Point", "PopplerPoint")}
+                   ${field("any", "ActionAny", "PopplerActionAny")}
+                 </union>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath([directory.path], directory.path);
+        await runCodegen({ libraries: ["Poppler-9.0"], girPath, gi });
+        const consumer = `import * as Poppler from "@gtkx/gi/poppler";
+            import { alloc, t, wrapHandle, writePointerField } from "@gtkx/runtime/internal";
+            const handle = alloc(32);
+            const action = wrapHandle(handle, Poppler.Action);
+            const value = wrapHandle(alloc(16), Poppler.Value);
+            // @ts-expect-error a union without a tag holds no member that holds a pointer for sure
+            void value.vString;
+            // @ts-expect-error a union without a tag holds no member that holds a pointer for sure
+            void value.any;
+            const attempt = (member: () => unknown) => {
+                try {
+                    return member() ?? null;
+                } catch {
+                    return "refused";
+                }
+            };
+            const readAs = (type: Poppler.ActionType) => {
+                writePointerField(handle, t.int32, 0, type);
+                return [
+                    action.type,
+                    attempt(() => action.any.title),
+                    attempt(() => action.gotoDest.dest),
+                    attempt(() => action.uri.uri),
+                    attempt(() => action.named.count),
+                ];
+            };
+            value.vInt = 7;
+            console.log(JSON.stringify({
+                actions: [
+                    readAs(Poppler.ActionType.URI),
+                    readAs(Poppler.ActionType.GOTO_DEST),
+                    readAs(Poppler.ActionType.NAMED),
+                    readAs(Poppler.ActionType.UNKNOWN),
+                ],
+                values: [value.vInt, value.point.x, "vString" in value, "any" in value],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            actions: [
+                [5, null, "refused", null, "refused"],
+                [2, null, null, "refused", "refused"],
+                [6, null, "refused", "refused", 0],
+                [0, null, "refused", "refused", "refused"],
+            ],
+            values: [7, 7, false, false],
+        });
+        const page = loadApiReference({ libraries: ["Poppler-9.0"], girPath, resolveFrom: directory.path }).lookup(
+            "Poppler.Action",
+        );
+        expect(page.outcome === "page" ? page.markdown : "").toContain(
+            "**Throws** When `type` selects another member.",
+        );
     });
 
     it("omits record fields declared as one value behind two pointers or in place of their array", async () => {

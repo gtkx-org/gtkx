@@ -1,5 +1,6 @@
-import { toCamelIdentifier } from "@gtkx/utils";
+import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GirAnnotations } from "../../gir/annotations.js";
+import type { GirEnum } from "../../gir/enum.js";
 import type { GirField } from "../../gir/field.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
@@ -26,9 +27,10 @@ import {
     primitiveCategoryThroughAliases,
     underlyingType,
 } from "../../analysis/type-shape.js";
+import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock } from "../../writer/emit.js";
-import { getDoc } from "./doc-spec.js";
-import { writableSharedFields } from "./overrides.js";
+import { annotationSpec } from "./doc-spec.js";
+import { unionMemberTags, writableSharedFields } from "./overrides.js";
 import {
     bitMask,
     computeRecordFieldSlots,
@@ -37,7 +39,7 @@ import {
     type RecordFieldSlot,
 } from "./record-layout.js";
 import { wrapReturnValue } from "./return-wrap.js";
-import { isValueMarshalable } from "./value-marshalable.js";
+import { holdsOnlyValues, isValueMarshalable } from "./value-marshalable.js";
 
 type FieldWriteSpec = {
     descriptor: string;
@@ -59,7 +61,22 @@ type AccessibleField = AdmittedField & {
      * library keeps. A record embedded by value is as writable as its owner.
      */
     isReadonly: boolean;
+    /** The tag values under which the getter reads a union's member; under any other, it throws. */
+    tagSelection: TagSelection | undefined;
 };
+
+/** The values of a union's tag that select one of its members. */
+type TagSelection = {
+    tagName: string;
+    tagType: TypeId;
+    values: readonly string[];
+};
+
+/**
+ * When a union's member that holds a pointer holds what its library put there: whichever member the union holds, or
+ * only while the union's tag selects it.
+ */
+type MemberSelection = "always" | TagSelection;
 
 /** The record or fundamental instance a field belongs to. */
 type FieldOwner = {
@@ -74,6 +91,11 @@ type FieldOwner = {
     isCallState: boolean;
     /** The field that tells which member of a union the owner is or belongs to. */
     tagField: string | undefined;
+    /**
+     * For a union, the members that hold a pointer and stay readable, by name, with when each is; `undefined` for any
+     * other owner. A union's member that holds a pointer and is not listed has no getter.
+     */
+    readableMembers: ReadonlyMap<string, MemberSelection> | undefined;
 };
 
 type RecordFieldEntry = {
@@ -82,6 +104,8 @@ type RecordFieldEntry = {
     isWritable: boolean;
     doc: string | undefined;
     annotations: GirAnnotations;
+    /** When the getter throws: for a union's member that reads only while the tag selects it. */
+    throws: string | undefined;
 };
 
 type InlineFieldVisit = {
@@ -145,6 +169,7 @@ type AccessorOptions = {
     isNullable: boolean;
     isReadonly: boolean;
     isConst: boolean;
+    tagSelection: TagSelection | undefined;
 };
 
 type InlineArrayResolution = {
@@ -435,6 +460,69 @@ const collectUnionTags = (context: ModuleContext): ReadonlyMap<GirRecord, string
 const unionTagFieldFor = (context: ModuleContext, record: GirRecord): string | undefined =>
     unionTagsByNamespace.getOrInsertComputed(context.namespace, () => collectUnionTags(context)).get(record);
 
+const embeddedFieldsFor = (context: ModuleContext, member: GirField): GirField[] =>
+    embeddedRecordType(context, member)?.value.fields ?? [];
+
+/** Whether every member of a union begins with the fields of this one, which then holds whatever the union holds. */
+const isLeadingMember = (context: ModuleContext, member: GirField, members: GirField[]): boolean => {
+    const leading = embeddedFieldsFor(context, member);
+
+    return (
+        leading.length > 0 &&
+        members.every((other) => {
+            const fields = embeddedFieldsFor(context, other);
+
+            return leading.every((field, index) => {
+                const counterpart = fields[index];
+
+                return field.name === counterpart?.name && field.cType === counterpart.cType;
+            });
+        })
+    );
+};
+
+const tagValuesFor = (tagEnum: GirEnum, names: readonly string[]): string[] =>
+    names.map((name) => {
+        const member = tagEnum.members.find((candidate) => candidate.name === name);
+
+        if (member === undefined) {
+            throw new Error(`The union tag ${tagEnum.name} has no member '${name}'`);
+        }
+
+        return member.value;
+    });
+
+/**
+ * The members of a tagged union that hold a pointer and stay readable: those every member begins with, and those
+ * {@link unionMemberTags} ties to the tag values that select them. A union without a tag has none.
+ */
+const readableMembersFor = (context: ModuleContext, union: GirRecord): ReadonlyMap<string, MemberSelection> => {
+    const tag = findUnionTag(context, union);
+    const tagType = tag?.type;
+    const tagEnum = tagType === undefined ? undefined : context.library.typeFor(tagType);
+
+    if (tag === undefined || tagType === undefined || tagEnum?.kind !== "enum") {
+        return new Map();
+    }
+
+    const members = union.fields.slice(1);
+    const selections = unionMemberTags(namespaceDirectory(context.namespace), union.name);
+
+    return new Map(
+        members.flatMap((member): [string, MemberSelection][] => {
+            if (isLeadingMember(context, member, members)) {
+                return [[member.name, "always"]];
+            }
+
+            const names = selections[member.name];
+
+            return names === undefined
+                ? []
+                : [[member.name, { tagName: tag.name, tagType, values: tagValuesFor(tagEnum.value, names) }]];
+        }),
+    );
+};
+
 const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner => ({
     fields: record.fields,
     isRefCounted: isRefCountedRecord(record),
@@ -442,7 +530,18 @@ const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner
     nonNullFields: isGErrorRecord(context.namespace.name, record) ? ["message"] : [],
     isCallState: callStateRecordsFor(context.library).has(record),
     tagField: unionTagFieldFor(context, record),
+    readableMembers: record.isUnion ? readableMembersFor(context, record) : undefined,
 });
+
+/**
+ * When a read of a field follows only what its library put there: always for a record's field, and for a union's
+ * member that holds only values, which any bit pattern represents; for a union's member that holds a pointer, only as
+ * {@link FieldOwner.readableMembers} lists, and never when it does not.
+ */
+const memberSelectionFor = (context: ModuleContext, owner: FieldOwner, field: GirField): MemberSelection | undefined =>
+    owner.readableMembers === undefined || holdsOnlyValues(context, field)
+        ? "always"
+        : owner.readableMembers.get(field.name);
 
 /**
  * Whether a field holds bookkeeping that the library relies on and a write could break: every field of a record a
@@ -464,8 +563,9 @@ const admitAccessibleField = (
     owner: FieldOwner,
 ): AccessibleField | undefined => {
     const admitted = admitField(context, slot, claimedNames);
+    const selection = admitted === undefined ? undefined : memberSelectionFor(context, owner, admitted.field);
 
-    if (admitted === undefined) {
+    if (admitted === undefined || selection === undefined) {
         return undefined;
     }
 
@@ -482,8 +582,13 @@ const admitAccessibleField = (
     const isReadonly =
         !isInlineField(context, field) && isReadonlyResult(context, { ...field, transferOwnership: "none" });
 
-    return hasAccessor ? { ...admitted, isSettable, isNullable, isReadonly } : undefined;
+    const tagSelection = selection === "always" ? undefined : selection;
+
+    return hasAccessor ? { ...admitted, isSettable, isNullable, isReadonly, tagSelection } : undefined;
 };
+
+const throwsNoteFor = (selection: TagSelection | undefined): string | undefined =>
+    selection === undefined ? undefined : `When \`${toCamelIdentifier(selection.tagName)}\` selects another member.`;
 
 const resolveRecordFieldEntry = (
     context: ModuleContext,
@@ -503,6 +608,7 @@ const resolveRecordFieldEntry = (
         isWritable: admitted.isSettable,
         doc: admitted.field.doc,
         annotations: admitted.field.annotations,
+        throws: throwsNoteFor(admitted.tagSelection),
     };
 };
 
@@ -518,8 +624,11 @@ const renderRecordFieldAccessor = (
         return undefined;
     }
 
-    const { field, jsName, isSettable, isNullable, isReadonly } = admitted;
-    const doc = getDoc(context.docLinks, field);
+    const { field, jsName, isSettable, isNullable, isReadonly, tagSelection } = admitted;
+    const doc = renderJsDoc(field.doc, undefined, {
+        ...annotationSpec(context.docLinks, field.annotations),
+        throws: throwsNoteFor(tagSelection),
+    });
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const arrayAccessor =
         renderInlineArrayAccessor(context, target, isSettable) ??
@@ -552,6 +661,7 @@ const renderRecordFieldAccessor = (
         isNullable,
         isReadonly,
         isConst,
+        tagSelection,
     };
 
     const blocks: string[] = [getterBlock(accessorOptions)];
@@ -1177,8 +1287,24 @@ const renderStructArrayAccessor = (
     return blocks.length === 0 ? undefined : blocks.join("\n\n");
 };
 
+/** Throws unless the union's tag, which lies at offset 0 as every member of a union does, selects the member. */
+const tagCheckStatement = (context: ModuleContext, jsName: string, selection: TagSelection): string => {
+    const tagName = toCamelIdentifier(selection.tagName);
+    const descriptor = context.hoistDescriptor(
+        renderDescriptor(context, selection.tagType, "none", { isReceived: true }),
+    );
+    const tag = `${fieldReader(context)}(getHandle(this), ${descriptor}, 0) as number`;
+    const message = sourceStringLiteral(`Cannot read ${jsName} while ${tagName} selects another member`);
+
+    return renderBlock(
+        `if (![${selection.values.join(", ")}].includes(${tag}))`,
+        `throw new globalThis.Error(${message});`,
+    );
+};
+
 const getterBlock = (options: AccessorOptions): string => {
-    const { context, jsName, readType, descriptor, slot, fieldType, isNullable, isReadonly, isConst } = options;
+    const { context, jsName, readType, descriptor, slot, fieldType, isNullable, isReadonly, isConst, tagSelection } =
+        options;
     const read = fieldReader(context);
     context.addRuntimeInternalImport("getHandle");
 
@@ -1193,7 +1319,8 @@ const getterBlock = (options: AccessorOptions): string => {
             valueExpression,
         });
 
-        const body = `return ${wrapped};`;
+        const check = tagSelection === undefined ? [] : [tagCheckStatement(context, jsName, tagSelection)];
+        const body = [...check, `return ${wrapped};`].join("\n");
 
         return renderBlock(`get ${jsName}(): ${readType}`, body);
     }
