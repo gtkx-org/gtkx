@@ -12,7 +12,7 @@ use crate::api::bind::FunctionSignature;
 use crate::api::vtable::{query_type, validate_vfunc_offset};
 use crate::api::{native_result, type_from_bigint};
 use crate::ffi::closure::{ClosureData, ClosureState};
-use crate::handle::Handle;
+use crate::handle::{Access, Handle};
 use crate::host::callback_error::CallbackErrorScope;
 use crate::host::node_env;
 use crate::host::panic_handler::guard_ffi_boundary;
@@ -287,6 +287,8 @@ unsafe extern "C" fn init_class(class_ptr: *mut c_void, class_data: *mut c_void)
     });
 }
 
+/// Hands JavaScript the class struct of the type it is registering, which is its own to initialize
+/// as a C subclass initializes its class struct in `class_init`, so its fields can be written.
 fn initialize_class(
     class_ptr: *mut c_void,
     class_size: usize,
@@ -296,7 +298,9 @@ fn initialize_class(
     let gtype = unsafe { (*class_ptr.cast::<gobject_ffi::GTypeClass>()).g_type };
     let handle = value::handle_to_unknown(
         &env,
-        Handle::process_static(class_ptr).with_allocated_bytes(class_size),
+        Handle::process_static(class_ptr)
+            .with_allocated_bytes(class_size)
+            .with_access(Access::Writable),
     )?;
     let callback: Function<'_, FnArgs<(Unknown<'_>, BigInt)>, ()> = initialize.get(&env)?;
     callback.call(FnArgs::from((handle, BigInt::from(gtype as u64))))

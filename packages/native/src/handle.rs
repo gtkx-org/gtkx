@@ -259,7 +259,7 @@ enum HandleKind {
     Fundamental(Fundamental),
     Struct {
         ptr: Cell<*mut c_void>,
-        free_fn: Option<BoxedFreeFn>,
+        free_fn: Cell<Option<BoxedFreeFn>>,
     },
     Borrowed(*mut c_void),
     OwnedOpaque(*mut c_void),
@@ -562,9 +562,18 @@ impl Handle {
     pub fn owned_struct_with_free_fn(ptr: *mut c_void, free_fn: Option<BoxedFreeFn>) -> Self {
         Self::from(HandleKind::Struct {
             ptr: Cell::new(ptr),
-            free_fn,
+            free_fn: Cell::new(free_fn),
         })
         .with_access(Access::Writable)
+    }
+
+    /// Releases an owned plain struct through `free_fn` from now on, as storage this side
+    /// allocated needs once a call has filled it with memory the struct owns. Any other handle
+    /// keeps its release.
+    pub(crate) fn release_struct_with(&self, free_fn: BoxedFreeFn) {
+        if let HandleKind::Struct { free_fn: slot, .. } = &self.inner.kind {
+            slot.set(Some(free_fn));
+        }
     }
 
     pub(crate) fn is_owned_struct(&self) -> bool {
@@ -1305,7 +1314,7 @@ impl Drop for HandleKind {
                     return;
                 }
                 unsafe {
-                    match free_fn {
+                    match free_fn.get() {
                         Some(free_fn) => free_fn(ptr),
                         None => glib::ffi::g_free(ptr),
                     }

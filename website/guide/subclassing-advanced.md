@@ -27,7 +27,7 @@ Some interface properties are read through a virtual function, such as `Gtk.Edit
 
 ## Class-level setup
 
-Use `classInit` for native operations that must run during type registration, and `cssName` to set a widget subclass's CSS name. The parameter of `classInit` is typed as `object`; annotate it with the class struct of the class you extend:
+Use `classInit` for native operations that must run during type registration, and `cssName` to set a widget subclass's CSS name. `classInit` receives the new type's class struct, typed as the class struct of the class you extend with the members of its ancestors' class structs:
 
 ```ts
 import * as Gtk from "@gtkx/gi/gtk";
@@ -38,11 +38,13 @@ class WaveformBase extends Gtk.Widget {}
 const Waveform = registerClass(WaveformBase, {
     typeName: "ExampleWaveform",
     cssName: "waveform",
-    classInit(klass: Gtk.WidgetClass) {
+    classInit(klass) {
         klass.setAccessibleRole(Gtk.AccessibleRole.IMG);
     },
 });
 ```
+
+Set the class struct fields that the C documentation tells a subclass to set in `class_init` the same way, such as `klass.minStartSize = 8` for a `GstTag.TagDemux` subclass.
 
 This is type setup, not a component mount effect.
 

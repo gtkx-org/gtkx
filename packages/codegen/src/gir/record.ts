@@ -25,13 +25,23 @@ type GirRecord = {
     isUnion: boolean;
 };
 
+/**
+ * Whether a method releases the record it is called on with everything the record owns, as `gst_rtsp_transport_free`
+ * does. A record without a GType whose GIR names no free function is released through it.
+ */
+const isFreeMethod = (method: GirFunction): boolean =>
+    method.name === "free" && method.introspectable && method.parameters.length === 0;
+
 const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, context: ParseContext): GirRecord => {
     const cType = attr(node, "c:type");
     const name = attr(node, "name") ?? attr(node, "glib:name") ?? "";
-    const freeFunc = attr(node, "free-function") ?? EXTERNAL_RECORD_FREE_FUNCTIONS.get(cType ?? "");
-    const methods = getChildren(node, "method")
-        .map((method) => methodFromNode(method, name, context))
-        .filter((method) => freeFunc === undefined || method.cIdentifier !== freeFunc);
+    const glibGetType = attr(node, "glib:get-type");
+    const declaredMethods = getChildren(node, "method").map((method) => methodFromNode(method, name, context));
+    const freeFunc =
+        attr(node, "free-function") ??
+        EXTERNAL_RECORD_FREE_FUNCTIONS.get(cType ?? "") ??
+        (glibGetType === undefined ? declaredMethods.find(isFreeMethod)?.cIdentifier : undefined);
+    const methods = declaredMethods.filter((method) => freeFunc === undefined || method.cIdentifier !== freeFunc);
     const fields = collectFields(node, context, cType);
 
     if (attr(node, "c:type") === "GString") {
@@ -46,7 +56,7 @@ const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, cont
         name,
         cType,
         glibTypeName: attr(node, "glib:type-name"),
-        glibGetType: attr(node, "glib:get-type"),
+        glibGetType,
         copyFunc: attr(node, "copy-function"),
         freeFunc,
         disguised: isAttrTrue(node, "disguised"),

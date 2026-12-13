@@ -32,7 +32,7 @@ class SearchFieldBase extends Gtk.Widget implements Gtk.EditableImpl {
 export const SearchField = registerClass(SearchFieldBase, {
     typeName: "ExampleSearchField",
     implements: [Gtk.Editable],
-    classInit(klass: Gtk.WidgetClass) {
+    classInit(klass) {
         klass.setLayoutManagerType(Gtk.BoxLayout);
     },
 });

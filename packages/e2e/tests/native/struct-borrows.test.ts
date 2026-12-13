@@ -1,4 +1,5 @@
 import * as GObject from "@gtkx/gi/gobject";
+import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import {
     alloc,
     type ExternalObject,
@@ -12,10 +13,11 @@ import {
 } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
+import { runCodegen } from "../../../codegen/src/index.js";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-struct-borrows-"));
@@ -37,6 +39,50 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
+writeFileSync(
+    join(directory, "GtkxBorrow-1.0.gir"),
+    `<?xml version="1.0"?>
+     <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+       xmlns:c="http://www.gtk.org/introspection/c/1.0">
+       <namespace name="GtkxBorrow" version="1.0" shared-library="${library}" c:identifier-prefixes="GtkxBorrow"
+         c:symbol-prefixes="gtkx_borrow">
+         <record name="Entry" c:type="GtkxBorrowEntry">
+           <field name="name" writable="1"><type name="utf8" c:type="gchar*"/></field>
+           <field name="value" writable="1"><type name="gint" c:type="gint"/></field>
+         </record>
+         <record name="Holder" c:type="GtkxBorrowHolder">
+           <field name="entry" writable="1"><type name="Entry" c:type="GtkxBorrowEntry*"/></field>
+           <method name="free" c:identifier="gtkx_borrow_holder_free">
+             <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+             <parameters>
+               <instance-parameter name="holder" transfer-ownership="none">
+                 <type name="Holder" c:type="GtkxBorrowHolder*"/>
+               </instance-parameter>
+             </parameters>
+           </method>
+           <function name="fill" c:identifier="gtkx_borrow_holder_fill">
+             <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+             <parameters>
+               <parameter name="name" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
+               <parameter name="value" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
+               <parameter name="holder" direction="out" caller-allocates="1" transfer-ownership="none">
+                 <type name="Holder" c:type="GtkxBorrowHolder*"/>
+               </parameter>
+             </parameters>
+           </function>
+         </record>
+       </namespace>
+     </repository>`,
+);
+const linkDir = join(directory, "link");
+await runCodegen({
+    libraries: ["GtkxBorrow-1.0"],
+    girPath: [directory],
+    gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
+});
+const GtkxBorrow = (await import(join(linkDir, "gtkxborrow", "index.js"))) as {
+    Holder: { fill: (name: string, value: number) => { entry: { name: string | null; value: number } | null } };
+};
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 type NativeValue = ExternalObject<Handle>;
@@ -245,6 +291,18 @@ test("a struct read from a field keeps the record holding it alive until both ar
 
     expect(holdersFreed()).toBe(freed);
     expect(Array.from(retained, readEntry)).toEqual([["first", 7]]);
+
+    retained.clear();
+    expect(await didSettle(() => holdersFreed() === freed + 1)).toBe(true);
+});
+
+test("a struct a call fills in storage the caller allocated is released through its free method", async () => {
+    const freed = holdersFreed();
+    const retained = new Set([GtkxBorrow.Holder.fill("third", 5)]);
+    await drainGC(6);
+
+    expect(holdersFreed()).toBe(freed);
+    expect(Array.from(retained, ({ entry: filled }) => [filled?.name, filled?.value])).toEqual([["third", 5]]);
 
     retained.clear();
     expect(await didSettle(() => holdersFreed() === freed + 1)).toBe(true);

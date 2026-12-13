@@ -95,6 +95,7 @@ const sourceDiagnostics = (giStoreDir: string, directory = "") => {
 };
 
 const TYPE_ONLY_MEMBERS = new Set([
+    "__classStruct__",
     "__properties__",
     "__writableProperties__",
     "__signals__",
@@ -2164,18 +2165,17 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
         const consumer = `import * as GLib from "@gtkx/gi/glib";
-            // @ts-expect-error the seed is an array of undeclared length
-            void GLib.Rand.newWithSeedArray;
-            // @ts-expect-error the seed is an array of undeclared length
-            void GLib.Rand.prototype.setSeedArray;
+            // @ts-expect-error the reference count is an address the caller shares
+            void GLib.atomicRefCountInc;
+            // @ts-expect-error the reference count is an address the caller shares
+            void GLib.refCountCompare;
             const encoder = new TextEncoder();
             const key = encoder.encode("key");
             const data = encoder.encode("The quick brown fox jumps over the lazy dog");
             const rand = GLib.Rand.newWithSeed(7);
             rand.setSeed(7);
             console.log(JSON.stringify({
-                removed: ["newWithSeedArray" in GLib.Rand, "setSeedArray" in GLib.Rand.prototype].filter(Boolean)
-                    .length,
+                removed: ["atomicRefCountInc" in GLib, "refCountCompare" in GLib].filter(Boolean).length,
                 hmac: [
                     GLib.computeHmacForData(GLib.ChecksumType.SHA256, key, data),
                     GLib.computeHmacForBytes(GLib.ChecksumType.SHA256, key, data),
@@ -2395,6 +2395,77 @@ describe("generated bindings", () => {
             invalid: [false, true],
             ended: [true, true, true, true, true],
         });
+    });
+
+    it("releases an SDP media a call fills, also once a message has taken its contents", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GstSdp from "@gtkx/gi/gstsdp";
+            const collectGarbage = (globalThis as { gc?: () => void }).gc;
+            const fill = () => {
+                const [, media] = GstSdp.SDPMedia.init();
+                media.setMedia("audio");
+                media.setProto("RTP/AVP");
+                media.addFormat("96");
+                media.addAttribute("rtpmap", "96 opus/48000/2");
+                return media;
+            };
+            const kept = fill();
+            const [, message] = GstSdp.SDPMessage.new();
+            message.addMedia(fill());
+            const result = {
+                kept: [kept.getFormat(0), kept.getAttributeVal("rtpmap")],
+                added: message.asText().includes("m=audio 0 RTP/AVP 96"),
+            };
+            let rounds = 0;
+            const collect = setInterval(() => {
+                collectGarbage?.();
+                rounds += 1;
+                if (rounds < 10) return;
+                clearInterval(collect);
+                console.log(JSON.stringify(result));
+            }, 10);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["--expose-gc", "consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ kept: ["96", "96 opus/48000/2"], added: true });
+    });
+
+    it("binds the functions whose undirected pointers the override tables give a direction or a length", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GLib-2.0", "HarfBuzz-0.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const declarations = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
+            export const script = (face: HarfBuzz.face_t): [HarfBuzz.bool_t, number | null, HarfBuzz.tag_t | null] =>
+                HarfBuzz.otLayoutTableSelectScript(face, 0x47535542, [0x6c61746e]);
+            export const normalized = (face: HarfBuzz.face_t): number[] => HarfBuzz.otVarNormalizeCoords(face, [400]);`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            const first = (seed: number[]) => GLib.Rand.newWithSeedArray(seed).int();
+            const reseeded = GLib.Rand.newWithSeed(7);
+            reseeded.setSeedArray([4, 5, 6]);
+            console.log(JSON.stringify({
+                repeats: first([1, 2, 3]) === first([1, 2, 3]),
+                differs: first([1, 2, 3]) !== first([4, 5, 6]),
+                reseeds: reseeded.int() === first([4, 5, 6]),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ repeats: true, differs: true, reseeds: true });
     });
 
     it("takes the capacity of a caller-allocated array whose in-out count GIR declares as an output", async () => {
@@ -3818,6 +3889,43 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ numGlyphs: 3, glyphs: 3, setter: true, stale: "function" });
     });
 
+    it("reads an array of values a record points to with the count it stores, such as a signal's parameter types", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            Gio.ListStore.new(GObject.Object);
+            const changed = GObject.signalQuery(GObject.signalLookup("items-changed", Gio.ListStore));
+            const notify = GObject.signalQuery(GObject.signalLookup("notify", GObject.Object));
+            const paramTypes: GObject.Type[] = changed.paramTypes;
+            const assign = () => {
+                // @ts-expect-error the parameter types are read-only
+                changed.paramTypes = paramTypes;
+            };
+            console.log(JSON.stringify({
+                nParams: changed.nParams,
+                paramTypes: paramTypes.map((type) => GObject.typeName(type)),
+                notify: notify.paramTypes.map((type) => GObject.typeName(type)),
+                setter: Object.getOwnPropertyDescriptor(GObject.SignalQuery.prototype, "paramTypes")?.set === undefined,
+                assign: typeof assign,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            nParams: 3,
+            paramTypes: ["guint", "guint", "guint"],
+            notify: ["GParam"],
+            setter: true,
+            assign: "function",
+        });
+    });
+
     it("passes no length that JavaScript reads from an array to any call", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -4178,6 +4286,67 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual({ refcounts: [1, 1], parsedSizes: [8], keptReads: ["threw"] });
+    });
+
+    it("sets the class struct fields a C subclass sets in class_init, such as a tag demuxer's minimum start size", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstTag-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            import * as GstTag from "@gtkx/gi/gsttag";
+            import { registerClass } from "@gtkx/runtime";
+            Gst.init([]);
+            const identified: number[] = [];
+            let minStartSize = 0;
+            const NoteDemux = registerClass(
+                class extends GstTag.TagDemux {
+                    protected override vfuncIdentifyTag(buffer: Gst.Buffer, startTag: boolean): [boolean, number] {
+                        identified.push(Number(buffer.getSize()));
+                        return [startTag, 8];
+                    }
+                    protected override vfuncParseTag(
+                        _buffer: Gst.Buffer,
+                        _startTag: boolean,
+                        tagSize: number,
+                    ): [GstTag.TagDemuxResult, number, Gst.TagList | null] {
+                        return [GstTag.TagDemuxResult.OK, tagSize, Gst.TagList.newEmpty()];
+                    }
+                },
+                {
+                    typeName: "GtkxNoteDemux",
+                    classInit: (klass) => {
+                        klass.minStartSize = 8;
+                        minStartSize = klass.minStartSize;
+                        klass.setMetadata("Note", "Codec/Demuxer/Metadata", "Note", "GTKX");
+                        for (const [name, direction, presence] of [
+                            ["sink", Gst.PadDirection.SINK, Gst.PadPresence.ALWAYS],
+                            ["src", Gst.PadDirection.SRC, Gst.PadPresence.SOMETIMES],
+                        ] as const) {
+                            const template = Gst.PadTemplate.new(name, direction, presence, Gst.Caps.newAny());
+                            if (template !== null) klass.addPadTemplate(template);
+                        }
+                    },
+                },
+            );
+            Gst.Element.register(null, "gtkxnotedemux", Gst.Rank.NONE, NoteDemux);
+            const pipeline = Gst.parseLaunch("filesrc location=tagged.bin ! gtkxnotedemux ! fakesink");
+            pipeline.setState(Gst.State.PAUSED);
+            const started = Date.now();
+            const poll = setInterval(() => {
+                if (identified.length === 0 && Date.now() - started < 5000) return;
+                clearInterval(poll);
+                pipeline.setState(Gst.State.NULL);
+                console.log(JSON.stringify({ minStartSize, identified }));
+            }, 20);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        writeFileSync(join(directory.path, "tagged.bin"), new Uint8Array(64));
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ minStartSize: 8, identified: [64] });
     });
 
     it("types a GStreamer mini object without a ref method as a read-only view where a virtual method receives it", async () => {
@@ -5961,7 +6130,7 @@ describe("generated bindings", () => {
         expect(reference.search({ query: "listProperties" })).toEqual(
             expect.arrayContaining([expect.objectContaining({ name: "ObjectClass.listProperties", kind: "method" })]),
         );
-        expect(reference.lookup("Gio.ApplicationClass")).toMatchObject({ outcome: "notFound" });
+        expect(reference.lookup("Gio.ApplicationClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
         expect(reference.lookup("GSimpleAction.enabled")).toMatchObject({
             outcome: "page",
             symbol: { name: "SimpleAction.enabled", kind: "property" },

@@ -1,6 +1,8 @@
 import { sanitizeTypeIdentifier, toCamelIdentifier } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { GirFunction } from "../../gir/function.js";
+import type { Library } from "../../gir/library.js";
+import type { GirRecord } from "../../gir/record.js";
 import type { ModuleContext } from "../../writer/context.js";
 import {
     ancestorClassMethodNames,
@@ -206,6 +208,7 @@ const appendMemberDeclarations = (options: MemberDeclarationsOptions): void => {
         context.declare(declaration);
     }
 
+    appendClassStructDeclaration(context, klass, className, implemented);
     appendInterfaceMerge(context, klass, className, implemented);
 };
 
@@ -310,6 +313,7 @@ const instanceFieldOwner = (klass: GirClass): FieldOwner => ({
     writableFields: [],
     nonNullFields: [],
     isCallState: false,
+    isClassStruct: false,
     tagField: undefined,
     readableMembers: undefined,
 });
@@ -384,31 +388,72 @@ const appendClassRegistrations = (context: ModuleContext, klass: GirClass, targe
     }
 
     appendReadOnlyPropertyRegistration(context, klass, targetName);
-    appendClassStructRegistration(context, klass, targetName, gtypeExpr);
+    appendClassStructRegistration(context, klass, targetName);
 };
 
-const appendClassStructRegistration = (
-    context: ModuleContext,
-    klass: GirClass,
-    targetName: string,
-    gtypeExpr: string | undefined,
-): void => {
+/** The class struct that the wrapper of a class registers, which `classInit` receives with its ancestors' members. */
+const registeredClassStruct = (library: Library, { klass, namespace }: ResolvedAncestor): GirRecord | undefined => {
     const typeStruct = klass.glibTypeStruct;
 
-    if (gtypeExpr === undefined || typeStruct === undefined) {
-        return;
+    if (!isEmittableEntity(klass) || typeStruct === undefined || !hasSourceGtype(namespace, klass)) {
+        return undefined;
     }
 
-    const resolved = context.library.resolveType(context.namespace.name, typeStruct);
+    const resolved = library.resolveType(namespace.name, typeStruct);
 
-    if (resolved?.kind !== "record" || !isEmittableEntity(resolved.value)) {
-        return;
-    }
-
-    const structName = sanitizeTypeIdentifier(resolved.value.name);
-    context.addRuntimeInternalImport("registerClassStruct");
-    context.collectRegistration(`registerClassStruct(${targetName}, ${structName});`);
+    return resolved?.kind === "record" && isEmittableEntity(resolved.value) ? resolved.value : undefined;
 };
+
+const appendClassStructRegistration = (context: ModuleContext, klass: GirClass, targetName: string): void => {
+    const record = registeredClassStruct(context.library, ownAncestor(context, klass));
+
+    if (record === undefined) {
+        return;
+    }
+
+    context.addRuntimeInternalImport("registerClassStruct");
+    context.collectRegistration(`registerClassStruct(${targetName}, ${sanitizeTypeIdentifier(record.name)});`);
+};
+
+/**
+ * Types the class struct `classInit` receives for a subclass as the struct the class registers with every one its
+ * ancestors register, as `registerClass` composes them. A class that registers none and implements an interface
+ * restates its parent's, which takes precedence over the one the interface's prerequisite carries.
+ */
+const appendClassStructDeclaration = (
+    context: ModuleContext,
+    klass: GirClass,
+    className: string,
+    implemented: ImplementedRef[],
+): void => {
+    const record = registeredClassStruct(context.library, ownAncestor(context, klass));
+    const parent = getParentRef(klass);
+    const hasInheritedStruct = ancestorChain(context.library, klass, context.namespace.name)
+        .drop(1)
+        .some((ancestor) => registeredClassStruct(context.library, ancestor) !== undefined);
+    const own = record === undefined ? [] : [sanitizeTypeIdentifier(record.name)];
+    const inherited =
+        parent === undefined || !hasInheritedStruct
+            ? []
+            : [
+                  `NonNullable<${context.qualify(parent.namespaceName ?? context.namespace.name, sanitizeTypeIdentifier(parent.typeName))}["__classStruct__"]>`,
+              ];
+
+    if (own.length === 0 && (implemented.length === 0 || inherited.length === 0)) {
+        return;
+    }
+
+    context.declare({
+        name: className,
+        code: `export interface ${className} {\n    /** The class struct \`classInit\` receives for a subclass. */\n    __classStruct__?: ${[...own, ...inherited].join(" & ")};\n}`,
+    });
+};
+
+const ownAncestor = (context: ModuleContext, klass: GirClass): ResolvedAncestor => ({
+    klass,
+    namespace: context.namespace,
+    namespaceName: context.namespace.name,
+});
 
 const addAncestorInterfaceKeys = (context: ModuleContext, ancestor: ResolvedAncestor, keys: Set<string>): void => {
     for (const name of ancestor.klass.implements) {

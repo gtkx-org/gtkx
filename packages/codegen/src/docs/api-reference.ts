@@ -342,14 +342,8 @@ const classEntries = (namespace: GirNamespace): GiSymbolEntry[] => {
     return entries;
 };
 
-const hasClassStructMethods = (record: GirRecord): boolean => record.methods.some((method) => method.introspectable);
-
 const recordEntry = (library: Library, namespace: GirNamespace, record: GirRecord): GiSymbolEntry | undefined => {
-    if (
-        (record.isVtable && !hasClassStructMethods(record)) ||
-        !isEmittableEntity(record) ||
-        !isAdmittedRecord(library, record)
-    ) {
+    if (!isEmittableEntity(record) || !isAdmittedRecord(library, record)) {
         return undefined;
     }
 

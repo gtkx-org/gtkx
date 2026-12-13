@@ -89,6 +89,11 @@ type FieldOwner = {
     nonNullFields: readonly string[];
     /** Whether a call releases the owner, or fills it only when it succeeds, as a mapping is unmapped. */
     isCallState: boolean;
+    /**
+     * Whether the owner is the class struct of a class, whose fields a subclass sets in its `classInit`, as C sets
+     * `GstTagDemuxClass.min_start_size` in `class_init`, though GIR marks none writable.
+     */
+    isClassStruct: boolean;
     /** The field that tells which member of a union the owner is or belongs to. */
     tagField: string | undefined;
     /**
@@ -188,6 +193,15 @@ type InlineArrayAccessorOptions = {
     offset: number;
     resolution: InlineArrayResolution;
 };
+
+type CountedArrayResolution = {
+    element: TypeId;
+    lengthOffset: number;
+    stride: number;
+    isTypedByteArray: boolean;
+};
+
+type CountedArrayShape = Pick<StructArrayAccessorOptions, "offset" | "lengthOffset" | "elementSize">;
 
 const embeddedRecordType = (
     context: ModuleContext,
@@ -367,12 +381,16 @@ const hasStorableLeaves = (context: ModuleContext, fields: GirField[]): boolean 
 };
 
 const hasArrayAccessor = (context: ModuleContext, target: StructArrayTarget): boolean =>
-    resolveInlineArray(context, target) !== undefined || resolveStructArray(context, target) !== undefined;
+    resolveInlineArray(context, target) !== undefined ||
+    resolveStructArray(context, target) !== undefined ||
+    resolveCountedArray(context, target) !== undefined;
 
 const hasStorableElements = (context: ModuleContext, target: StructArrayTarget): boolean => {
     const elementFields = resolveStructArray(context, target)?.elementFields;
 
-    return elementFields === undefined || hasStorableLeaves(context, elementFields);
+    return elementFields === undefined
+        ? resolveInlineArray(context, target) !== undefined
+        : hasStorableLeaves(context, elementFields);
 };
 
 const callStateRecordsByLibrary: WeakMap<Library, ReadonlySet<GirRecord>> = new WeakMap();
@@ -529,6 +547,7 @@ const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner
     writableFields: writableSharedFields(namespaceDirectory(context.namespace), record.name),
     nonNullFields: isGErrorRecord(context.namespace.name, record) ? ["message"] : [],
     isCallState: callStateRecordsFor(context.library).has(record),
+    isClassStruct: context.namespace.classes.some((klass) => klass.glibTypeStruct === record.name),
     tagField: unionTagFieldFor(context, record),
     readableMembers: record.isUnion ? readableMembersFor(context, record) : undefined,
 });
@@ -548,7 +567,7 @@ const memberSelectionFor = (context: ModuleContext, owner: FieldOwner, field: Gi
  * call releases or fills only when it succeeds, such as a mapping, which that call reads back; the tag of a union and
  * of each of its members, which the union's free function trusts; every field of a reference-counted instance, which
  * all its holders share and whose count GIR does not locate among its fields, save those its library documents as the
- * caller's to set; and the count of an array the owner points to.
+ * caller's to set; and the count of an array or list the owner points to, such as `GstElementClass.numpadtemplates`.
  */
 const isBookkeepingField = (context: ModuleContext, owner: FieldOwner, field: GirField): boolean =>
     owner.isCallState ||
@@ -574,7 +593,7 @@ const admitAccessibleField = (
     const hasArray = hasArrayAccessor(context, target);
     const hasAccessor = hasArray || isAccessibleFieldType(context, field.type);
     const isSettable =
-        field.writable &&
+        (field.writable || owner.isClassStruct) &&
         !isEmbeddedPointerRecordField(context, field) &&
         !isBookkeepingField(context, owner, field) &&
         (hasArray ? hasStorableElements(context, target) : isStorableField(context, field));
@@ -632,7 +651,8 @@ const renderRecordFieldAccessor = (
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const arrayAccessor =
         renderInlineArrayAccessor(context, target, isSettable) ??
-        renderStructArrayAccessor(context, target, isSettable);
+        renderStructArrayAccessor(context, target, isSettable) ??
+        renderCountedArrayAccessor(context, target);
 
     if (arrayAccessor !== undefined) {
         return `${doc}${arrayAccessor}`;
@@ -862,7 +882,7 @@ const arrayLengthField = (
         ? siblingFields.filter((field) => !field.private)[arrayRef.lengthParameterIndex]
         : undefined;
 
-const COUNT_FIELD_NAME = /^(?:n|num)_(?<counted>.+)$/u;
+const COUNT_FIELD_NAME = /^(?:n_|num_?)(?<counted>.+)$/u;
 
 const sizesPointerArray = (context: ModuleContext, field: GirField, siblingFields: GirField[]): boolean => {
     const counted = COUNT_FIELD_NAME.exec(field.name)?.groups?.counted;
@@ -1004,10 +1024,10 @@ const appendElementWriteStatements = (context: ModuleContext, options: ElementWr
     });
 };
 
-const countedArrayStatement = (context: ModuleContext, options: StructArrayAccessorOptions): string => {
+const countedArrayStatement = (context: ModuleContext, shape: CountedArrayShape): string => {
     context.addRuntimeInternalImport("readCountedArray");
 
-    const args = [options.offset, options.lengthOffset, options.elementSize].map(String).join(", ");
+    const args = [shape.offset, shape.lengthOffset, shape.elementSize].map(String).join(", ");
 
     return `const { length: __length, data: __array } = readCountedArray(getHandle(this), ${args});`;
 };
@@ -1156,6 +1176,29 @@ const resolveStructArray = (context: ModuleContext, target: StructArrayTarget): 
     };
 };
 
+/**
+ * An array of values that the record points to, with the element count another of its fields stores, such as a
+ * `GObject.SignalQuery`'s `param_types`. It is only read, since the array may be memory its library keeps.
+ */
+const resolveCountedArray = (context: ModuleContext, target: StructArrayTarget): CountedArrayResolution | undefined => {
+    const { field, slot, siblingFields } = target;
+    const type =
+        field.type === undefined || slot.bitWidth !== undefined || !field.readable
+            ? undefined
+            : context.library.typeFor(field.type);
+
+    if (type?.kind !== "carray" || !isInlineArrayElement(context, type.element, type.elementCType)) {
+        return undefined;
+    }
+
+    const lengthOffset = arrayLengthOffset(context, type, siblingFields);
+    const stride = inlineArrayStride(context, type);
+
+    return lengthOffset === undefined || stride === 0
+        ? undefined
+        : { element: type.element, lengthOffset, stride, isTypedByteArray: isByteSequence(context.library, type) };
+};
+
 const inlineArrayElementOffset = (options: InlineArrayAccessorOptions): string =>
     `${String(options.offset)} + __index * ${String(options.resolution.stride)}`;
 
@@ -1285,6 +1328,38 @@ const renderStructArrayAccessor = (
     }
 
     return blocks.length === 0 ? undefined : blocks.join("\n\n");
+};
+
+const renderCountedArrayAccessor = (context: ModuleContext, target: StructArrayTarget): string | undefined => {
+    const resolution = resolveCountedArray(context, target);
+
+    if (resolution === undefined) {
+        return undefined;
+    }
+
+    const { field, jsName, slot } = target;
+    const { element, lengthOffset, stride, isTypedByteArray } = resolution;
+    const readType = renderTsType(context, field.type, false);
+    const descriptor = context.hoistDescriptor(
+        renderDescriptor(context, element, "none", { isInline: true, isReceived: true }),
+    );
+    const value = wrapReturnValue(context, {
+        ref: element,
+        isNullable: false,
+        valueExpression: `${fieldReader(context)}(__array, ${descriptor}, __index * ${String(stride)})`,
+    });
+    context.addRuntimeInternalImport("getHandle");
+
+    const body = [
+        countedArrayStatement(context, { offset: slot.byteOffset, lengthOffset, elementSize: stride }),
+        `const __result: ${readType} = ${isTypedByteArray ? "new Uint8Array(__length)" : "[]"};`,
+        "for (let __index = 0; __index < __length; __index++) {",
+        indent(`__result[__index] = ${value};`, 1),
+        "}",
+        "return __result;",
+    ].join("\n");
+
+    return renderBlock(`get ${jsName}(): ${readType}`, body);
 };
 
 /** Throws unless the union's tag, which lies at offset 0 as every member of a union does, selects the member. */

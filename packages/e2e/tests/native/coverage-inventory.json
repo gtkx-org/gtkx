@@ -254,8 +254,8 @@
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 598,
-            "executed": 597,
+            "generated": 600,
+            "executed": 599,
             "unavailable": [
                 {
                     "reason": "Native reference-count bookkeeping; arbitrary mutation invalidates object lifetime.",
