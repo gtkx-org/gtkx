@@ -59,6 +59,12 @@ type RecordConstructorSpec = {
     isErrorSubclass: boolean;
 };
 
+/**
+ * A record's constructor member, and the JSDoc that the record's exported constant repeats. A constructor whose JSDoc
+ * documents its parameters gives them too, for the constant's construct signature to declare by name.
+ */
+type RecordConstructor = { doc: string; member: string; parameters?: string };
+
 const isWritableFieldSlot = (
     context: ModuleContext,
     owner: FieldOwner,
@@ -198,8 +204,9 @@ const renderDelegatingConstructor = (
     context: ModuleContext,
     spec: RecordConstructorSpec,
     callable: GirFunction,
-): string => {
-    const header = `constructor(${renderMethodSignature(context, callable)})`;
+): RecordConstructor => {
+    const parameters = renderMethodSignature(context, callable);
+    const header = `constructor(${parameters})`;
     const call = `${spec.className}.${renderStaticCall(context, callable, "new")}`;
     const superCall = spec.isErrorSubclass ? ["super();"] : [];
     const qualified = `${context.namespace.name}.${spec.className}`;
@@ -219,16 +226,16 @@ const renderDelegatingConstructor = (
         returns: undefined,
     });
 
-    return `${doc}${renderBlock(header, [...superCall, ...statements].join("\n"))}`;
+    return { doc, member: renderBlock(header, [...superCall, ...statements].join("\n")), parameters };
 };
 
-const renderUnconstructibleGuard = (context: ModuleContext, spec: RecordConstructorSpec): string => {
+const renderUnconstructibleGuard = (context: ModuleContext, spec: RecordConstructorSpec): RecordConstructor => {
     const superCall = spec.isErrorSubclass ? ["super();"] : [];
     const message = unconstructibleMessage(context, spec);
     const doc = renderRejectingConstructorDoc(context, spec.className, message);
     const body = [...superCall, `throw new globalThis.Error(${sourceStringLiteral(message)});`].join("\n");
 
-    return `${doc}${renderBlock("constructor()", body)}`;
+    return { doc, member: renderBlock("constructor()", body) };
 };
 
 const defaultConstructorCall = (context: ModuleContext, spec: RecordConstructorSpec): string | undefined => {
@@ -243,11 +250,15 @@ const renderCreatingConstructorDoc = (context: ModuleContext, className: string)
         links: context.docLinks,
     });
 
-const renderEmptyConstructor = (context: ModuleContext, className: string, isErrorSubclass: boolean): string => {
+const renderEmptyConstructor = (
+    context: ModuleContext,
+    className: string,
+    isErrorSubclass: boolean,
+): RecordConstructor => {
     const header = `constructor(props: ${constructorPropsRef(context, className)} = {})`;
     const doc = renderCreatingConstructorDoc(context, className);
 
-    return isErrorSubclass ? `${doc}${renderBlock(header, "super();")}` : `${doc}${header} {}`;
+    return { doc, member: isErrorSubclass ? renderBlock(header, "super();") : `${header} {}` };
 };
 
 const renderFieldsConstructor = (
@@ -255,7 +266,7 @@ const renderFieldsConstructor = (
     spec: RecordConstructorSpec,
     handle: string,
     writes: string[],
-): string => {
+): RecordConstructor => {
     const header = `constructor(props: ${constructorPropsRef(context, spec.className)} = {})`;
     const doc =
         writes.length === 0
@@ -268,7 +279,7 @@ const renderFieldsConstructor = (
         "setHandle(this, __handle);",
     ];
 
-    return `${doc}${renderBlock(header, statements.join("\n"))}`;
+    return { doc, member: renderBlock(header, statements.join("\n")) };
 };
 
 const renderFieldWrites = (context: ModuleContext, owner: FieldOwner, slots: RecordFieldSlot[]): string[] => {
@@ -288,7 +299,7 @@ const renderConstructedRecord = (
     spec: RecordConstructorSpec,
     constructorCall: string,
     slots: RecordFieldSlot[],
-): string => {
+): RecordConstructor => {
     context.addRuntimeInternalImport("getHandle");
     context.addRuntimeInternalImport("setHandle");
 
@@ -300,7 +311,7 @@ const renderConstructedRecord = (
     );
 };
 
-const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructorSpec): string => {
+const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructorSpec): RecordConstructor => {
     const { record, className, isErrorSubclass } = spec;
 
     if (!isConstructibleRecord(context, context.namespace.name, record)) {
@@ -363,4 +374,9 @@ const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): str
     return `if (props.${name} !== undefined) ${write}`;
 };
 
-export { delegatedRecordConstructor, renderRecordConstructorPropsInterface, renderRecordConstructor };
+export {
+    delegatedRecordConstructor,
+    type RecordConstructor,
+    renderRecordConstructorPropsInterface,
+    renderRecordConstructor,
+};

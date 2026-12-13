@@ -270,6 +270,52 @@ const deprecatedCalls = (root: string, source: string): boolean[] => {
     return calls;
 };
 
+const signatureHelp = (root: string, source: string): { documentation: string; parameters: string[] }[] => {
+    const file = join(root, "consumer.ts");
+    writeFileSync(file, source);
+    const options: ts.CompilerOptions = {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: true,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    };
+    const service = ts.createLanguageService({
+        getScriptFileNames: () => [file],
+        getScriptVersion: () => "1",
+        getScriptSnapshot: (name) => {
+            const text = ts.sys.readFile(name);
+            return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+        },
+        getCurrentDirectory: () => root,
+        getCompilationSettings: () => options,
+        getDefaultLibFileName: ts.getDefaultLibFilePath,
+        fileExists: (name) => ts.sys.fileExists(name),
+        readFile: (name) => ts.sys.readFile(name),
+    });
+    const positions: number[] = [];
+    const visit = (node: ts.Node): void => {
+        if (ts.isNewExpression(node) && node.arguments !== undefined) {
+            positions.push(node.arguments.pos);
+        }
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword) {
+            positions.push(node.arguments.pos);
+        }
+        ts.forEachChild(node, visit);
+    };
+    const consumer = service.getProgram()?.getSourceFile(file);
+    if (consumer !== undefined) visit(consumer);
+    return positions.map((position) => {
+        const help = service.getSignatureHelpItems(file, position, undefined);
+        const item = help?.items[help.selectedItemIndex];
+        return {
+            documentation: ts.displayPartsToString(item?.documentation),
+            parameters: item?.parameters.map((parameter) => ts.displayPartsToString(parameter.documentation)) ?? [],
+        };
+    });
+};
+
 const isCallbackUserData = (descriptor: ts.PropertyAccessExpression): boolean => {
     const { parent } = descriptor;
     const call = parent.parent;
@@ -1475,6 +1521,64 @@ describe("generated bindings", () => {
                 };
                 return [files.getFiles(), uris.getFiles(), box?.getSpacing(), container?.getIndex(), widget, value, created.getText(), mistyped];
             };`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("documents the constructors of classes and records where an editor shows signature help", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const help = signatureHelp(
+            directory.path,
+            `import * as GLib from "@gtkx/gi/glib";
+            import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gtk from "@gtkx/gi/gtk";
+            export const button = new Gtk.Button();
+            export const color = new Gdk.RGBA();
+            export const bytes = new GLib.Bytes(null);
+            export const application = new Gtk.Application();
+            export const nothing = new Gtk.NothingAction();
+            export class LabelledButton extends Gtk.Button {
+                constructor() {
+                    super();
+                }
+            }`,
+        );
+        expect(help.map(({ documentation }) => documentation)).toEqual([
+            expect.stringContaining("Gtk.Button"),
+            expect.stringContaining("Gdk.RGBA"),
+            expect.stringContaining("GLib.Bytes"),
+            expect.stringContaining("Gtk.Application"),
+            expect.stringContaining("Gtk.NothingAction"),
+            expect.stringContaining("Gtk.Button"),
+        ]);
+        expect(help[2]?.parameters).toEqual([expect.stringMatching(/\S/)]);
+        const consumer = `import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { type AnyClass, registerClass, type WrapperClass } from "@gtkx/runtime";
+            declare const value: unknown;
+            export const narrowed = value instanceof Gtk.Button ? value.getLabel() : value instanceof Gdk.RGBA ? value.red : null;
+            // @ts-expect-error an abstract class cannot be constructed
+            new Gtk.Widget();
+            // @ts-expect-error a record whose instances a function creates cannot be constructed
+            new Gtk.AccessibleList();
+            export class CountingButton extends Gtk.Button {
+                count(): number {
+                    return this.getLabel()?.length ?? 0;
+                }
+            }
+            export class EmptyWidget extends Gtk.Widget {}
+            class TaggedButtonBase extends Gtk.Button {}
+            export const TaggedButton = registerClass(TaggedButtonBase, { typeName: "ConsumerTaggedButton" });
+            export const tagged: Gtk.Button = new TaggedButton({ label: "tagged" });
+            export const counted: number = new CountingButton({ label: "counted" }).count();
+            export const labelled: Gtk.Button = Gtk.Button.newWithLabel("label");
+            export const prototype: Gtk.Button = Gtk.Button.prototype;
+            export const classes: AnyClass<Gtk.Widget>[] = [Gtk.Button, Gtk.Widget];
+            export const color: Gdk.RGBA = new Gdk.RGBA({ red: 1 });
+            interface ButtonView extends Gtk.Button {}
+            export const view: WrapperClass<typeof Gtk.Button, ButtonView> = Gtk.Button;
+            export const button: typeof Gtk.Button = view;`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 

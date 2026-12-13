@@ -40,15 +40,22 @@ type StaticBase<C, K extends PropertyKey> = Omit<C, K> &
  * Static side of `C` whose constructor produces `I`. Generated wrappers export a registered
  * constant and a separate instance interface for declaration merging and module augmentation;
  * this type makes constructing the constant return that interface.
+ *
+ * `S` is the construct signature. The default takes `C`'s parameters and returns `I`, without the
+ * documentation of `C`'s constructor. Pass a signature that repeats that documentation to keep it in editors.
  */
-type WrapperClass<C, I> = Omit<C, "prototype"> & {
-    /** Prototype retyped to the exported instance interface, so `instanceof` narrows to it. */
-    prototype: I;
-} & (C extends new (...args: infer A) => unknown
+type WrapperClass<
+    C,
+    I,
+    S = C extends new (...args: infer A) => unknown
         ? new (...args: A) => I
         : C extends abstract new (...args: infer A) => unknown
           ? abstract new (...args: A) => I
-          : never);
+          : never,
+> = Omit<C, "prototype"> & {
+    /** Prototype retyped to the exported instance interface, so `instanceof` narrows to it. */
+    prototype: I;
+} & S;
 
 type NativeIdentity = { readonly type: unique symbol };
 
