@@ -2543,7 +2543,7 @@ describe("generated bindings", () => {
             const written = ([result, data, size]: [number, Uint8Array, number]) => [result, [...data], size];
             const tag = (value: number) => new TextDecoder().decode(HarfBuzz.tagToString(value));
             const marathi = HarfBuzz.languageFromString([...new TextEncoder().encode("mr")]);
-            const devanagari = HarfBuzz.script_t.B_SCRIPT_DEVANAGARI;
+            const devanagari = HarfBuzz.scriptFromString([...new TextEncoder().encode("Deva")]);
             const [scriptCount, scriptTags, languageCount, languageTags] =
                 HarfBuzz.otTagsFromScriptAndLanguage(devanagari, marathi, 2, 4);
             const [, unsizedScripts, , unsizedLanguages] = HarfBuzz.otTagsFromScriptAndLanguage(devanagari, marathi);
