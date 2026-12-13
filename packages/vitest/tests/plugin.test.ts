@@ -516,6 +516,58 @@ describe("headless Vitest integration", () => {
         }
     });
 
+    it("loads no display code in the threads a test starts", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-vitest-thread-"));
+        mkdirSync(join(directory.path, "node_modules"));
+        symlinkSync(join(workspace, "node_modules/vitest"), join(directory.path, "node_modules/vitest"), "dir");
+        writeFileSync(join(directory.path, "package.json"), '{"type":"module"}');
+        writeFileSync(
+            join(directory.path, "vitest.config.mjs"),
+            `import gtkx from ${JSON.stringify(pluginPath)};
+            export default { plugins: [gtkx()], test: { include: ["*.test.mjs"] } };`,
+        );
+        writeFileSync(
+            join(directory.path, "thread.test.mjs"),
+            `import { once } from "node:events";
+            import { existsSync, writeFileSync } from "node:fs";
+            import { join } from "node:path";
+            import { Worker } from "node:worker_threads";
+            import { test } from "vitest";
+            test("starts a thread", async () => {
+                const thread = new Worker(new URL("data:text/javascript," + encodeURIComponent(
+                    'import { Session } from "node:inspector/promises"; import { parentPort } from "node:worker_threads";' +
+                    'const session = new Session(); const modules = []; session.connect();' +
+                    'session.on("Debugger.scriptParsed", ({ params }) => modules.push(params.url));' +
+                    'await session.post("Debugger.enable"); parentPort.postMessage(modules);',
+                )));
+                const [modules] = await once(thread, "message");
+                await thread.terminate();
+                const display = existsSync(join(process.env.XDG_RUNTIME_DIR, process.env.WAYLAND_DISPLAY));
+                writeFileSync(new URL("./thread.json", import.meta.url), JSON.stringify({ display, modules }));
+            });`,
+        );
+        const runner = await createVitest({
+            root: directory.path,
+            config: join(directory.path, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        const report = JSON.parse(readFileSync(join(directory.path, "thread.json"), "utf8")) as {
+            display: boolean;
+            modules: string[];
+        };
+        const preload = new URL("../dist/worker-preload.js", import.meta.url).href;
+        const packages = new URL("../../", import.meta.url).href;
+        expect(report.display).toBe(true);
+        expect(report.modules.filter((url) => url.startsWith(packages) && !url.startsWith(preload))).toEqual([]);
+    });
+
     it("lets a worker with nothing left to run exit and tear down its display", () => {
         const preload = new URL("../dist/worker-preload.js", import.meta.url).href;
         const result = spawnSync(
