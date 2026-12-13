@@ -21,9 +21,9 @@ use smallvec::SmallVec;
 
 use crate::ffi::Stash;
 use crate::ffi::codec::{
-    CallbackCodec, CallbackScope, Codec, CountedArray, Decoder as _, DestroyNotifyKind,
-    Encoder as _, PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full, keep_lent_originals,
-    lends_javascript_memory, read_bytes,
+    ArrayCodec, ArrayRelease, CallbackCodec, CallbackScope, Codec, CountedArray, Decoder as _,
+    DestroyNotifyKind, Encoder as _, PtrWriter as _, ReadCtx, SlotInit, bytes_to_glib_full,
+    keep_lent_originals, lends_javascript_memory, read_bytes,
 };
 use crate::handle::{Access, BorrowScope, Handle};
 use crate::host::callback_error::CallbackErrorScope;
@@ -364,6 +364,125 @@ struct RefSlot<'e> {
 struct SiblingArgs<'a> {
     stashes: &'a [Stash],
     codecs: &'a [Codec],
+}
+
+/// What a callback's C caller hands over with one argument: reading the argument takes it over,
+/// and a call that never reads it releases it.
+#[derive(Debug)]
+enum Handover {
+    /// A value passed with `transfer full`.
+    Value(crate::ffi::ReleaseKind),
+    /// An array passed with `transfer full` or `transfer container`.
+    Array(ArrayCodec, ArrayRelease),
+    /// A callback passed with the destroy notify that frees its user data.
+    DestroyNotify { has_user_data: bool },
+    /// A value passed with `transfer full` whose release could not be resolved, which reading it
+    /// would fail on too.
+    Unresolved(anyhow::Error),
+}
+
+/// An argument whose value a callback's C caller hands over, with the libffi slot it starts at.
+#[derive(Debug)]
+pub(crate) struct HandedArg {
+    slot: usize,
+    handover: Handover,
+}
+
+impl HandedArg {
+    /// Resolves what the C caller of a callback with this plan's signature hands over with its
+    /// arguments. It runs on the thread that owns the callback, so that the thread that skips a
+    /// call can release what the call was handed without resolving anything itself.
+    pub(crate) fn resolve(plan: &crate::api::bind::FunctionPlan) -> Vec<Self> {
+        let mut handed = Vec::new();
+        let mut slot = 0usize;
+        for (index, codec) in plan.arg_codecs.iter().enumerate() {
+            let arg_slot = slot;
+            slot += ffi_slot_count(codec);
+            if plan.user_data_index == Some(index) {
+                continue;
+            }
+            let handover = match codec {
+                Codec::Callback(callback) => (callback.scope == CallbackScope::Notified
+                    && callback.has_destroy
+                    && callback.destroy_kind == DestroyNotifyKind::DestroyNotify)
+                    .then_some(Handover::DestroyNotify {
+                        has_user_data: callback.has_user_data,
+                    }),
+                Codec::Ref(_) => None,
+                _ if codec.transfer().is_borrowed() => None,
+                Codec::Array(array) => Some(
+                    array
+                        .owned_release_plan()
+                        .map_or_else(Handover::Unresolved, |release| {
+                            Handover::Array(array.clone(), release)
+                        }),
+                ),
+                Codec::HashTable(_) => {
+                    Some(Handover::Value(crate::ffi::ReleaseKind::HashTableUnref))
+                }
+                codec => codec.owned_release().map_or_else(
+                    |error| Some(Handover::Unresolved(error)),
+                    |release| release.map(Handover::Value),
+                ),
+            };
+            handed.extend(handover.map(|handover| Self {
+                slot: arg_slot,
+                handover,
+            }));
+        }
+        handed
+    }
+
+    /// Releases what the C caller handed over with this argument, for a call that never read it.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array, in logical order, of the invocation being skipped.
+    unsafe fn release(
+        &self,
+        args: &[*const c_void],
+        siblings: &SiblingArgs<'_>,
+    ) -> anyhow::Result<()> {
+        // SAFETY: each slot of a pointer-sized argument holds one pointer word.
+        let read = |offset: usize| unsafe {
+            args[self.slot + offset]
+                .cast::<*mut c_void>()
+                .read_unaligned()
+        };
+        let value = read(0);
+        if value.is_null() {
+            return Ok(());
+        }
+        match &self.handover {
+            Handover::Value(release) => drop(crate::ffi::PendingTransfer::new(value, *release)),
+            Handover::Array(array, release) => array.release_owned(
+                value,
+                *release,
+                array.replacement_extent(siblings.stashes, siblings.codecs)?,
+            ),
+            Handover::Unresolved(error) => {
+                anyhow::bail!("an argument handed over to a skipped call: {error:#}")
+            }
+            Handover::DestroyNotify { has_user_data } => {
+                let destroy = read(1 + usize::from(*has_user_data));
+                if !destroy.is_null() {
+                    let user_data = if *has_user_data {
+                        read(1)
+                    } else {
+                        std::ptr::null_mut()
+                    };
+                    // SAFETY: the C caller passes a `GDestroyNotify` for this callback's user
+                    // data, which whoever receives the callback calls once.
+                    unsafe {
+                        std::mem::transmute::<*mut c_void, crate::handle::BoxedFreeFn>(destroy)(
+                            user_data,
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 struct InFlightGuard<'a>(&'a ClosureData);
@@ -1251,6 +1370,34 @@ impl ClosureData {
         );
     }
 
+    /// Releases what the C caller handed over with the arguments of a call that never reads them,
+    /// on the thread the call came from, as a C callback would; what the caller lends stays its
+    /// own.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array, in logical order, of the invocation being skipped.
+    unsafe fn release_handed_args(&self, args: &[*const c_void]) {
+        let handed = self
+            .handed_args
+            .get()
+            .expect("ensure_callback resolves what a callback is handed before C can call it");
+        if handed.is_empty() {
+            return;
+        }
+        // SAFETY: the caller passes the argument array of the invocation being skipped.
+        let stashes = unsafe { self.sibling_stashes(args.as_ptr()) };
+        let siblings = SiblingArgs {
+            stashes: &stashes,
+            codecs: &self.arg_codecs,
+        };
+        for arg in handed {
+            // SAFETY: as for this function.
+            unsafe { arg.release(args, &siblings) }
+                .report_err("callback: releasing an argument of a skipped call");
+        }
+    }
+
     /// Releases a one-shot callback that was skipped on another thread, on the thread that owns it.
     /// The owner may free this data as soon as the release is posted, so the caller must not touch
     /// it afterwards.
@@ -1269,14 +1416,20 @@ impl ClosureData {
     }
 }
 
-unsafe fn call_native_parent(
+/// Stands in for a call that does not reach JavaScript. A virtual function implementation runs
+/// the one it overrides, which takes over the arguments; any other callback returns its fallback
+/// and releases what the C caller handed over with the arguments, as reading them would have.
+unsafe fn skip_call(
     cif: &libffi_low::ffi_cif,
     result: &mut u64,
     args: *const *const c_void,
+    logical_args: &[*const c_void],
     data: &ClosureData,
 ) {
     let parent = data.native_parent.get();
     if parent.is_null() {
+        // SAFETY: `logical_args` are the arguments of the call being skipped, in logical order.
+        unsafe { data.release_handed_args(logical_args) };
         return;
     }
     unsafe {
@@ -1409,7 +1562,7 @@ unsafe fn call_on_owner(
         || data.js_fn.borrow().is_none()
         || unsafe { data.overrides_collected_instance(logical_args) }
     {
-        unsafe { call_native_parent(cif, result, args, data) };
+        unsafe { skip_call(cif, result, args, logical_args, data) };
         return;
     }
     if lends_javascript_memory() {
@@ -1425,8 +1578,9 @@ unsafe fn call_on_owner(
                 ),
             ),
         );
-        // SAFETY: `cif`, `result` and `args` are the trampoline's own, as for any skipped call.
-        unsafe { call_native_parent(cif, result, args, data) };
+        // SAFETY: `cif`, `result`, `args` and `logical_args` are the trampoline's own, as for any
+        // skipped call.
+        unsafe { skip_call(cif, result, args, logical_args, data) };
         data.release_skipped_oneshot();
         return;
     }
@@ -1486,7 +1640,7 @@ unsafe extern "C" fn closure_entry(
             unsafe { call_on_owner(cif, result, args, &logical_args, data) };
         } else if !unsafe { call_from_other_thread(cif, result, args, &logical_args, data) } {
             unsafe { data.warn_foreign_thread(&logical_args) };
-            unsafe { call_native_parent(cif, result, args, data) };
+            unsafe { skip_call(cif, result, args, &logical_args, data) };
             data.release_skipped_oneshot();
         }
     });

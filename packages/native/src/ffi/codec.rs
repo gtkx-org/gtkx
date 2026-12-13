@@ -30,7 +30,7 @@ mod void;
 
 pub(crate) use admission::{validate_call_signature, validate_callback_signature};
 pub use array::{ArrayBounds, ArrayCodec, ArrayKind, ElementOwnership};
-pub(crate) use array::{ArrayCount, CountedArray};
+pub(crate) use array::{ArrayCount, ArrayRelease, CountedArray};
 pub use bigint::BigIntCodec;
 pub use boxed::{BoxedCodec, BoxedTypeSource, Lending};
 pub use buffer::BufferCodec;

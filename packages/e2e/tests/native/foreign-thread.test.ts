@@ -29,6 +29,7 @@ execFileSync(resolveExecutable("gcc"), [
 ]);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
+const glib = "libglib-2.0.so.0";
 const FALLBACK = -7;
 const callbackOptions = { hasUserData: true, userDataArgIndex: 2, userDataIndex: 2, fallbackReturn: FALLBACK } as const;
 const notifiedCallback = t.callback([t.int32, t.ref(t.int32), t.buffer], t.int32, {
@@ -73,6 +74,40 @@ const callJoined = t.fn(library, "gtkx_foreign_call_joined", {
     args: [{ type: t.int32 }, { type: callCallback }, { type: t.int32, direction: "out" }],
     returns: t.int32,
 }) as (value: number, handler: Handler) => [number, number];
+const owningCallback = t.callback(
+    [
+        t.object("full"),
+        t.string("full"),
+        t.boxed("GError", { ownership: "full", sharedLibrary: glib, getTypeFnName: "g_error_get_type" }),
+        t.boxed("GtkxForeignToken", {
+            ownership: "full",
+            sharedLibrary: library,
+            getTypeFnName: "gtkx_foreign_token_get_type",
+        }),
+        t.array(t.object("full"), "gptrarray", "full"),
+        t.sizedArray(t.string("full"), 6, "full"),
+        t.int32,
+        t.list(t.string(), "full"),
+        t.hashTable(t.string(), t.string(), "full"),
+        t.callback([t.int32, t.ref(t.int32), t.buffer], t.int32, {
+            scope: "notified",
+            hasUserData: true,
+            userDataIndex: 2,
+            hasDestroy: true,
+        }),
+        t.object(),
+        t.buffer,
+    ],
+    t.void,
+    { scope: "async", hasUserData: true, userDataIndex: 11 },
+);
+const startOwning = t.fn(library, "gtkx_foreign_owning_job", {
+    args: [{ type: owningCallback }],
+    returns: t.buffer,
+}) as (handler: () => void) => Job;
+const isOwningDone = t.bind(library, "gtkx_foreign_owning_job_is_done", [t.buffer], t.boolean);
+const freeOwningJob = t.bind(library, "gtkx_foreign_owning_job_free", [t.buffer], t.uint32);
+const released = t.bind(library, "gtkx_foreign_released", [], t.int32);
 const isMainThread = t.bind(library, "gtkx_foreign_thread_is_main", [], t.boolean) as () => boolean;
 const sleepNatively = t.bind(library, "gtkx_foreign_sleep", [t.uint32], t.void);
 const emitterType = t.bind(library, "gtkx_foreign_emitter_get_type", [], t.biguint64)() as bigint;
@@ -203,6 +238,20 @@ test("calls are skipped with their fallback return while the main thread stays i
     await new Promise((resolve) => setTimeout(resolve, 100));
     disconnectSignal(emitter, handler);
     expect(calls).toBe(0);
+});
+
+test("a call skipped on another thread releases what it was handed and leaves what it was lent", async () => {
+    let calls = 0;
+    const job = startOwning(() => {
+        calls++;
+    });
+    sleepNatively(1000);
+    await waitUntil(() => isOwningDone(job) as boolean);
+    const lentReferences = freeOwningJob(job);
+
+    expect(calls).toBe(0);
+    expect(released()).toBe(7);
+    expect(lentReferences).toBe(1);
 });
 
 test("a call is skipped instead of deadlocking when the main thread waits for the calling thread", async () => {

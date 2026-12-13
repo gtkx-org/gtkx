@@ -120,6 +120,8 @@ When the main thread stays inside one native call for about 100 ms while such a 
 Gtkx-WARNING **: The JavaScript handler for signal 'new-sample' on GstAppSink 0x55d0c2a1e0f0 was called on another thread and was skipped. …
 ```
 
+Each skipped call first waits those 100 ms. A bus sync handler is called from every streaming thread while its pipeline stops, so clear it with `bus.setSyncHandler(null)` before `pipeline.setState(Gst.State.NULL)`. Otherwise the state change takes about 100 ms longer for each streaming thread.
+
 Gapless playback is the common case. Set the next track's URI from `about-to-finish`, as a C player does, and `playbin` or `playbin3` switches to it without a gap. No GIR file describes these elements, so name the signal with [`GObject.undeclared`](/guide/native-state#names-no-gir-declares):
 
 ```ts
