@@ -120,13 +120,27 @@ const WIDGET_SHOWING_PROPS: Record<string, string[]> = {
 };
 
 /**
- * Inherited properties that a type's library does not support and crashes or aborts the process on, keyed by GLib type
- * name. Subtypes inherit an entry. Generated props leave these properties out, and elements refuse them.
+ * Inherited props that a type's library does not support and crashes the process or logs criticals on, keyed by GLib
+ * type name: properties, and `children` for a widget that builds its own content. Subtypes inherit an entry. Generated
+ * props leave these props out, and elements refuse them.
  */
 const UNSUPPORTED_PROPS: Record<string, string[]> = {
     AdwApplicationWindow: ["child", "titlebar"],
     AdwMessageDialog: ["child"],
     AdwWindow: ["child", "titlebar"],
+    GtkEmojiChooser: ["child", "children"],
+    GtkPopoverMenu: ["child", "children"],
+    GtkShortcutsWindow: ["child", "children"],
+};
+
+/**
+ * Widgets that their library supports only as the child of a widget of certain types, keyed by GLib type name, with
+ * those types. Subtypes inherit an entry, and a subtype of one of those types will do. The parent is the widget that
+ * holds the widget once it is placed, which may be one inside the element's parent. Elements throw when that parent is
+ * of none of the types.
+ */
+const REQUIRED_PARENTS: Record<string, string[]> = {
+    GtkFlowBoxChild: ["GtkFlowBox"],
 };
 
 /**
@@ -560,6 +574,7 @@ export {
     BUILTIN_ELEMENTS,
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
+    REQUIRED_PARENTS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,

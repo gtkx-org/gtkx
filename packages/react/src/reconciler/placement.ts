@@ -405,6 +405,33 @@ const setObjectSlot = (parent: ElementNode, entry: PlacedChild): void => {
     entry.behavior = null;
 };
 
+const isOfType = (widget: Gtk.Widget | null, names: Set<string>): boolean =>
+    widget !== null && names.values().some((name) => typeIsA(getInstanceType(widget), typeFromName(name)));
+
+const unsupportedParentError = (parent: ElementNode, entry: PlacedChild, types: Set<string>): Error => {
+    const placement =
+        entry.slot === DEFAULT_SLOT
+            ? `cannot be a child of <${parent.typeName}>`
+            : `cannot be passed as ${entry.slot} of <${parent.typeName}>`;
+
+    return new Error(
+        `<${entry.typeName}> ${placement}: its library supports it only as the child of a ${[...types].join(" or ")}, ` +
+            "or of a widget that places it in one.",
+    );
+};
+
+/** Throws when the widget of `entry`, which `parent` has placed, has a parent its library does not support it in. */
+const refuseUnsupportedParent = (parent: ElementNode, entry: PlacedChild): void => {
+    const { requiredParents } = typeInfoFor(entry.typeName);
+
+    if (
+        requiredParents.size > 0 &&
+        !isOfType(entry.object instanceof Gtk.Widget ? entry.object.getParent() : null, requiredParents)
+    ) {
+        throw unsupportedParentError(parent, entry, requiredParents);
+    }
+};
+
 const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     const attach = behavior.attach;
 
@@ -419,6 +446,7 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
     }
 
     ctx.entry.behavior = behavior;
+    refuseUnsupportedParent(ctx.parent, ctx.entry);
     adoptedFrom(ctx.parent, ctx.entry, behavior, claim);
     applyLazyProps(ctx.entry);
 
@@ -497,12 +525,20 @@ const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => 
     );
 };
 
+const unsupportedChildError = (parent: ElementNode, entry: PlacedChild): Error =>
+    new Error(
+        `<${entry.typeName}> cannot be a child of <${parent.typeName}>: <${parent.typeName}> builds its own content, ` +
+            "and its library crashes the process or logs criticals when it is given a child.",
+    );
+
 const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void => {
     const ctx: AttachContext = { parent, entry, index };
     const { behaviors, unsupportedProps } = typeInfoFor(parent.typeName);
 
     if (unsupportedProps.has(entry.slot)) {
-        throw unsupportedPropError(parent.typeName, entry.slot);
+        throw entry.slot === DEFAULT_SLOT
+            ? unsupportedChildError(parent, entry)
+            : unsupportedPropError(parent.typeName, entry.slot);
     }
 
     for (const behavior of behaviors) {
@@ -528,6 +564,7 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
     }
 
     setObjectSlot(parent, entry);
+    refuseUnsupportedParent(parent, entry);
 };
 
 const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): void => {

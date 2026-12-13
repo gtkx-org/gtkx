@@ -147,7 +147,10 @@ const unknownPropError = (target: SignalTarget, info: TypeInfo, name: string, co
 
 /** The error for a prop that `typeName` inherits but its library does not support. */
 const unsupportedPropError = (typeName: string, name: string): Error =>
-    new Error(`<${typeName}> does not support ${name}: its library aborts the process when the property is set.`);
+    new Error(
+        `<${typeName}> does not support ${name}: its library crashes the process or logs criticals when the property ` +
+            "is set.",
+    );
 
 const assertKnownProp = (
     target: SignalTarget,
