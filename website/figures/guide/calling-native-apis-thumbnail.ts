@@ -15,7 +15,7 @@ const loadThumbnail = async (
         size,
         true,
         signal,
-    );
+    ).finally(() => stream.close(null));
     if (pixbuf === null) throw new Error(`Cannot decode ${path}`);
 
     return Gdk.MemoryTexture.new(
