@@ -55,6 +55,15 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         expect(progress.idleCalls).toBeGreaterThan(Number(progress.turns) * (name === "libuv" ? 10 : 0.25));
     });
 
+    test("gives idle GLib work turns while JavaScript above idle priority is ready on every turn", async () => {
+        const progress: unknown = JSON.parse(await runFixture("idle-behind-redraw"));
+        if (typeof progress !== "object" || progress === null || !("idleCalls" in progress) || !("turns" in progress)) {
+            throw new Error("The scheduler fixture did not return progress counts");
+        }
+
+        expect(progress.idleCalls).toBeGreaterThan(Number(progress.turns));
+    });
+
     test.each([
         {
             mode: "timeout",
@@ -74,7 +83,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         {
             mode: "microtasks",
             title: "runs the microtasks a source queues before the next main-loop iteration",
-            output: '["first","microtask","second"]',
+            output: '["first","microtask","chained","second"]',
         },
         {
             mode: "throwing",

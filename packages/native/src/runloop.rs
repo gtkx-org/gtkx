@@ -284,38 +284,55 @@ fn iterate(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>) -> Sources {
 /// and idle work gets this long per turn while the host is busy.
 const IDLE_BUDGET: Duration = Duration::from_micros(250);
 
-/// Dispatches ready sources until none is left, the budget is spent, a callback tears the runloop
-/// down, or [`IDLE_BUDGET`] has passed since the round first ran idle work. Work above idle
-/// priority, such as GTK's frame clock and layout, keeps the whole budget. With
-/// `stop_after_javascript`, it also stops after an iteration that called JavaScript, for a host
-/// that runs the microtasks such an iteration queues only once the dispatch returns.
-fn dispatch_ready(
-    ctx: *mut GMainContext,
-    fds: &mut Vec<GPollFD>,
-    dispatch_budget: Duration,
-    installed: fn() -> bool,
-    stop_after_javascript: bool,
-) {
-    let started = Instant::now();
-    let mut idle_started: Option<Instant> = None;
-    loop {
-        let calls = crate::ffi::closure::javascript_calls();
-        let iteration_started = Instant::now();
-        let sources = crate::host::node_env::run_dispatch_scope(|| iterate(ctx, fds));
-        if sources
-            .priority
-            .is_some_and(|priority| priority >= G_PRIORITY_DEFAULT_IDLE)
-        {
-            idle_started.get_or_insert(iteration_started);
+/// The iterations the runloop dispatches between two turns of the host's own work.
+struct Round {
+    started: Instant,
+    idle_started: Option<Instant>,
+}
+
+impl Round {
+    fn start() -> Self {
+        Self {
+            started: Instant::now(),
+            idle_started: None,
         }
-        let ran_javascript = crate::ffi::closure::javascript_calls() != calls;
-        if !sources.ready
-            || idle_started.is_some_and(|idle| idle.elapsed() >= IDLE_BUDGET)
-            || (stop_after_javascript && ran_javascript)
-            || started.elapsed() >= dispatch_budget
-            || !installed()
-        {
-            break;
+    }
+
+    /// Dispatches ready sources until none is left, the budget is spent, a callback tears the
+    /// runloop down, or [`IDLE_BUDGET`] has passed since the round first ran idle work. Work above
+    /// idle priority, such as GTK's frame clock and layout, keeps the whole budget. It also returns
+    /// after an iteration that called JavaScript, with `true` while the round goes on, for a host
+    /// that runs the microtasks such an iteration queues only once the dispatch returns. Node runs
+    /// them when the iteration's callback scope closes, so the libuv backend calls it again at once.
+    fn dispatch(
+        &mut self,
+        ctx: *mut GMainContext,
+        fds: &mut Vec<GPollFD>,
+        dispatch_budget: Duration,
+        installed: fn() -> bool,
+    ) -> bool {
+        loop {
+            let calls = crate::ffi::closure::javascript_calls();
+            let iteration_started = Instant::now();
+            let sources = crate::host::node_env::run_dispatch_scope(|| iterate(ctx, fds));
+            if sources
+                .priority
+                .is_some_and(|priority| priority >= G_PRIORITY_DEFAULT_IDLE)
+            {
+                self.idle_started.get_or_insert(iteration_started);
+            }
+            if !sources.ready
+                || self
+                    .idle_started
+                    .is_some_and(|idle| idle.elapsed() >= IDLE_BUDGET)
+                || self.started.elapsed() >= dispatch_budget
+                || !installed()
+            {
+                return false;
+            }
+            if crate::ffi::closure::javascript_calls() != calls {
+                return true;
+            }
         }
     }
 }
@@ -445,13 +462,10 @@ unsafe extern "C" fn on_prepare(_handle: *mut c_void) {
         return;
     };
 
-    dispatch_ready(
-        ctx,
-        &mut fds,
-        dispatch_budget,
-        || RUNLOOP.with_borrow(Option::is_some),
-        false,
-    );
+    let mut round = Round::start();
+    while round.dispatch(ctx, &mut fds, dispatch_budget, || {
+        RUNLOOP.with_borrow(Option::is_some)
+    }) {}
 
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
