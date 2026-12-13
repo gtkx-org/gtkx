@@ -72,8 +72,7 @@ const inventoryFor = (namespace: string, reports: ReturnType<typeof readReports>
                 if (
                     ts.isIdentifier(variable.name) &&
                     variable.type !== undefined &&
-                    (ts.isFunctionTypeNode(variable.type) ||
-                        (variable.name.text.startsWith("make") && interfaces.has(variable.name.text.slice(4))))
+                    ts.isFunctionTypeNode(variable.type)
                 )
                     surfaces.push({ owner: namespace, name: variable.name.text, kind: "function", isStatic: false });
             }

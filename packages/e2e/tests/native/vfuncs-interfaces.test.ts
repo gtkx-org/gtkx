@@ -683,3 +683,47 @@ test("interfaces still narrow implementers and dispatch their methods", () => {
     expect(sub instanceof Regress.TestInterface).toBeTruthy();
     expect(sub.instanceMethod()).toBe(0);
 });
+
+test("an interface method called through the interface's prototype runs on a native implementer", () => {
+    const group = new Gio.SimpleActionGroup();
+    const action = new Gio.SimpleAction({ name: "save" });
+    const activated: string[] = [];
+    action.connect("activate", () => {
+        activated.push("save");
+    });
+    group.addAction(action);
+
+    Gio.ActionGroup.prototype.activateAction.call(group, "save", null);
+    group.activateAction("save", null);
+
+    expect(activated).toEqual(["save", "save"]);
+    expect(Gio.ActionGroup.prototype.hasAction.call(group, "save")).toBe(true);
+    expect(group instanceof Gio.ActionGroup).toBe(true);
+});
+
+test("an interface method called through the interface's prototype dispatches to a registered implementer", () => {
+    const seen: number[] = [];
+
+    class Listener extends GObject.Object implements GIMarshallingTests.InterfaceImplImpl {
+        vfuncTestInt8In(value: number): void {
+            seen.push(value);
+        }
+    }
+
+    const Registered = registerClass(Listener, {
+        typeName: uniqueName("GtkxListener"),
+        implements: [GIMarshallingTests.Interface],
+    });
+
+    GIMarshallingTests.Interface.prototype.testInt8In.call(new Registered({}), 9);
+    expect(seen).toEqual([9]);
+});
+
+test("an interface method called through the interface's prototype refuses an object that does not implement it", () => {
+    const menu = new Gio.Menu();
+
+    expect(Gio.ActionGroup.prototype.activateAction).toBeTypeOf("function");
+    expect(menu instanceof Gio.ActionGroup).toBe(false);
+    expect(() => Gio.ActionGroup.prototype.activateAction.call(menu, "save", null)).toThrow(TypeError);
+    expect(() => Gio.ActionGroup.prototype.activateAction.call({}, "save", null)).toThrow(TypeError);
+});

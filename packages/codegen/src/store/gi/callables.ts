@@ -651,6 +651,7 @@ export {
     renderStaticSignature,
     renderStaticHead,
     renderPlainTypeMembers,
+    resolveInstanceMember,
     staticMembers,
     type Callables,
     constructorMemberName,

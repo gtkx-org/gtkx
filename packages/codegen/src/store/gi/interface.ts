@@ -23,6 +23,7 @@ import {
     renderInstanceMethodSignature,
     renderShadowingClassInstanceMember,
     renderStaticHead,
+    resolveInstanceMember,
 } from "./callables.js";
 import { annotationSpec, getDoc } from "./doc-spec.js";
 import { renderRejectingConstructorDoc } from "./constructor-props.js";
@@ -159,6 +160,11 @@ const generateFoldedInterface = (
 
     const registrations = context.takeRegistrations();
     const classCode = renderInterfaceClass(context, { iface, className, callables, gtypeExpr, implRef }, localName);
+    const prototype = renderInterfacePrototype(context, className, localName, callables);
+
+    if (prototype !== undefined) {
+        context.module.appendDeclaration({ name: localName, code: prototype, isLocal: true });
+    }
 
     declareFoldedClass({
         context,
@@ -172,6 +178,23 @@ const generateFoldedInterface = (
 };
 
 const makerName = (className: string): string => `make${className}`;
+
+/** Types the methods `registerInterface` defines on the interface's prototype. */
+const renderInterfacePrototype = (
+    context: ModuleContext,
+    className: string,
+    localName: string,
+    callables: Callables,
+): string | undefined => {
+    const scope = instanceScope(className, callables);
+    const names = callables.methods
+        .map((callable) => resolveInstanceMember(context, callable, scope)?.name)
+        .filter((name) => name !== undefined);
+
+    return names.length === 0
+        ? undefined
+        : `interface ${localName} extends Pick<${className}, ${names.map(sourceStringLiteral).join(" | ")}> {}`;
+};
 
 const renderInterfaceLayout = (context: ModuleContext, iface: GirClass, callables: Callables): string | undefined => {
     const vfuncs = renderVfuncMetadata(context, iface);

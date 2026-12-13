@@ -234,8 +234,8 @@
     ],
     "namespaces": {
         "GIMarshallingTests": {
-            "generated": 860,
-            "executed": 855,
+            "generated": 857,
+            "executed": 852,
             "unavailable": [
                 {
                     "reason": "Abstract record with no upstream constructor, factory or function returning an instance.",
@@ -254,8 +254,8 @@
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 601,
-            "executed": 600,
+            "generated": 598,
+            "executed": 597,
             "unavailable": [
                 {
                     "reason": "Native reference-count bookkeeping; arbitrary mutation invalidates object lifetime.",
