@@ -1374,6 +1374,79 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `readAllAsync`");
     });
 
+    it("omits calls that write into an array of records JavaScript cannot create", async () => {
+        using directory = createProject();
+        const libraries = ["Gtk-4.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = `import type * as Gio from "@gtkx/gi/gio";
+            import type * as Gtk from "@gtkx/gi/gtk";
+            export const read = (socket: Gio.Socket, datagrams: Gio.DatagramBased, gtk: typeof Gtk) => [
+                // @ts-expect-error listed as not generated
+                socket.receiveMessages,
+                // @ts-expect-error listed as not generated
+                socket.sendMessages,
+                // @ts-expect-error listed as not generated
+                datagrams.receiveMessages,
+                // @ts-expect-error listed as not generated
+                datagrams.sendMessages,
+                // @ts-expect-error listed as not generated
+                gtk.distributeNaturalAllocation,
+            ];`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            const socket = Gio.Socket.new(Gio.SocketFamily.IPV4, Gio.SocketType.DATAGRAM, Gio.SocketProtocol.UDP);
+            const loopback = Gio.InetSocketAddress.newFromString("127.0.0.1", 0);
+            if (loopback === null) throw new Error("no loopback address");
+            socket.bind(loopback, false);
+            socket.sendTo(socket.getLocalAddress(), new TextEncoder().encode("GTKX"), null);
+            const [bytes] = socket.receiveBytesFrom(16, -1, null);
+            socket.sendMessage(socket.getLocalAddress(), [], null, 0, null);
+            const [count, from] = socket.receiveMessage([], 0, null);
+            const datagrams = Gio.makeDatagramBased(GObject.Object).prototype;
+            console.log(JSON.stringify({
+                omitted: [
+                    "receiveMessages" in socket,
+                    "sendMessages" in socket,
+                    "receiveMessages" in datagrams,
+                    "sendMessages" in datagrams,
+                ],
+                implementable: ["vfuncReceiveMessages" in datagrams, "vfuncSendMessages" in datagrams],
+                received: new TextDecoder().decode(bytes.getData() ?? new Uint8Array()),
+                message: [count, from instanceof Gio.InetSocketAddress],
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            omitted: [false, false, false, false],
+            implementable: [true, true],
+            received: "GTKX",
+            message: [1, true],
+        });
+        expect(readFileSync(join(gi.storeDir, "gtk", "gtk.js"), "utf8")).not.toContain(
+            "gtk_distribute_natural_allocation",
+        );
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        const page = (symbol: string) => {
+            const result = reference.lookup(symbol);
+            return result.outcome === "page" ? result.markdown : "";
+        };
+        expect(page("Gio.Socket")).toContain("### `receiveMessage`");
+        expect(page("Gio.Socket")).not.toContain("### `receiveMessages`");
+        expect(page("Gio.Socket")).not.toContain("### `sendMessages`");
+        expect(page("Gio.DatagramBased")).toContain("### `vfuncReceiveMessages`");
+        expect(page("Gio.DatagramBased")).not.toContain("### `receiveMessages`");
+        expect(page("Gio.DatagramBased")).not.toContain("### `sendMessages`");
+        expect(reference.lookup("Gtk.distributeNaturalAllocation").outcome).toBe("notFound");
+    });
+
     it("types the result of a call from the class it is given, as a tag name types querySelector", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
