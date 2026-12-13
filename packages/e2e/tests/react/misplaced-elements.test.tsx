@@ -1,10 +1,16 @@
-import type { GtkEmojiChooserProps, GtkPopoverMenuProps, GtkShortcutsWindowProps } from "@gtkx/jsx/gtk";
+import type {
+    GtkComboBoxProps,
+    GtkEmojiChooserProps,
+    GtkPopoverMenuProps,
+    GtkShortcutsWindowProps,
+} from "@gtkx/jsx/gtk";
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwActionRow } from "@gtkx/jsx/adw";
 import {
     GtkBox,
     GtkButton,
+    GtkComboBox,
     GtkEmojiChooser,
     GtkFlowBox,
     GtkFlowBoxChild,
@@ -101,13 +107,22 @@ describe("a widget that builds its own content", () => {
             name: "a popover menu given a child prop",
             tree: () => <GtkPopoverMenu {...untyped({ child: <GtkLabel /> })} />,
         },
+        {
+            name: "a combo box given a child prop",
+            tree: () => <GtkComboBox {...untyped({ child: <GtkLabel /> })} />,
+        },
+        {
+            name: "a combo box given a widget as its child prop",
+            tree: () => <GtkComboBox {...untyped({ child: new Gtk.Label() })} />,
+        },
     ])("refuses $name", async ({ tree }) => {
         await expect(render(<GtkBox>{tree()}</GtkBox>)).rejects.toThrow();
     });
 
     it.each([
-        { name: "a shortcuts window given children", props: { children: <GtkLabel /> } },
+        { name: "a shortcuts window given a child other than a section", props: { children: <GtkLabel /> } },
         { name: "a shortcuts window given a child prop", props: { child: <GtkLabel /> } },
+        { name: "a shortcuts window given a titlebar", props: { titlebar: <GtkLabel /> } },
     ])("refuses $name", async ({ props }) => {
         await expect(render(<GtkShortcutsWindow {...untyped(props)} />, { container: rootElement })).rejects.toThrow();
     });
@@ -115,7 +130,14 @@ describe("a widget that builds its own content", () => {
     it("leaves children out of its props", () => {
         expectTypeOf<GtkEmojiChooserProps>().not.toHaveProperty("children");
         expectTypeOf<GtkPopoverMenuProps>().not.toHaveProperty("children");
-        expectTypeOf<GtkShortcutsWindowProps>().not.toHaveProperty("children");
+    });
+
+    it("leaves the child out of a combo box's props", () => {
+        expectTypeOf<GtkComboBoxProps>().not.toHaveProperty("child");
+    });
+
+    it("leaves the titlebar out of a shortcuts window's props", () => {
+        expectTypeOf<GtkShortcutsWindowProps>().not.toHaveProperty("titlebar");
     });
 });
 

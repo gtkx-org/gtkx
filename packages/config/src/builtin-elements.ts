@@ -94,7 +94,6 @@ const WIDGET_SHOWING_PROPS: Record<string, string[]> = {
     GtkCenterBox: ["centerWidget", "endWidget", "startWidget"],
     GtkCheckButton: ["child"],
     GtkColumnViewCell: ["child"],
-    GtkComboBox: ["child"],
     GtkDragIcon: ["child"],
     GtkExpander: ["child", "labelWidget"],
     GtkFlowBoxChild: ["child"],
@@ -120,17 +119,24 @@ const WIDGET_SHOWING_PROPS: Record<string, string[]> = {
 };
 
 /**
- * Inherited props that a type's library does not support and crashes the process or logs criticals on, keyed by GLib
- * type name: properties, and `children` for a widget that builds its own content. Subtypes inherit an entry. Generated
- * props leave these props out, and elements refuse them.
+ * Props, own or inherited, that a type's library does not support and crashes the process or logs criticals on, keyed
+ * by GLib type name: properties, and `children` for a widget that builds its own content. Subtypes inherit an entry.
+ * Generated props leave these props out, and elements refuse them.
  */
 const UNSUPPORTED_PROPS: Record<string, string[]> = {
     AdwApplicationWindow: ["child", "titlebar"],
     AdwMessageDialog: ["child"],
     AdwWindow: ["child", "titlebar"],
+    /**
+     * TODO: GTK 4.22 removes the child a combo box shows from a box that does not hold it and builds another cell view
+     * in its place, logging criticals and leaving the first cell view beside the new child. Remove once a GTK release
+     * replaces the child cleanly and GTKX requires it.
+     * https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.5/gtk/gtkcombobox.c#L1150
+     */
+    GtkComboBox: ["child"],
     GtkEmojiChooser: ["child", "children"],
     GtkPopoverMenu: ["child", "children"],
-    GtkShortcutsWindow: ["child", "children"],
+    GtkShortcutsWindow: ["child", "titlebar"],
 };
 
 /**
@@ -267,6 +273,9 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     GtkApplicationWindow: {
         component: internal("createApplicationWindowComponent"),
+    },
+    GtkShortcutsWindow: {
+        acceptedChildTypes: ["GtkShortcutsSection"],
     },
     GtkLabel: {
         props: internal("ChildrenProps"),

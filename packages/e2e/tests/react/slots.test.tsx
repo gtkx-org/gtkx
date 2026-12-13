@@ -37,7 +37,6 @@ import {
     GtkBox,
     GtkButton,
     GtkCenterBox,
-    GtkComboBox,
     GtkEntry,
     GtkExpander,
     GtkFrame,
@@ -1594,7 +1593,6 @@ describe("placement errors", () => {
             props: ["startActionWidget", "endActionWidget"],
             host: (props: Props) => <AdwTabBar {...props} />,
         },
-        { name: "GtkComboBox", props: ["child"], host: (props: Props) => <GtkComboBox {...props} /> },
         { name: "GtkWindow", props: ["titlebar"], host: (props: Props) => <GtkWindow title="Notes" {...props} /> },
         {
             name: "GtkMenuButton",
