@@ -32,7 +32,13 @@ import {
 } from "../../analysis/param-structure.js";
 import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
-import { type GirParameter, isCallerAllocatedOut, isInoutParameter, isOutParameter } from "../../gir/parameter.js";
+import {
+    type GirParameter,
+    type GirReturnValue,
+    isCallerAllocatedOut,
+    isInoutParameter,
+    isOutParameter,
+} from "../../gir/parameter.js";
 import { resultClassParameter } from "../../gir/result-class-parameters.js";
 import type { TypeId } from "../../gir/type-id.js";
 import { getCallbackType, keptReadyCallback } from "./async.js";
@@ -51,6 +57,7 @@ import {
     isValueType,
     renderCallerOutInstance,
 } from "./param-marshal.js";
+import { findGetterProperty, isNullablePropertyRead } from "./property-accessor.js";
 
 type InputParameterOptions = {
     shouldSkip: (parameter: GirParameter) => boolean;
@@ -409,23 +416,37 @@ const resultClassType = (context: ModuleContext, boundFn: GirFunction): string =
 const isNullableResult = (context: ModuleContext, value: { type?: TypeId | undefined; nullable: boolean }): boolean =>
     value.nullable && !isEmptyWhenNull(underlyingType(context.library, value.type));
 
+/**
+ * What `fn` returns. Under `future.v3NullableGetters`, a property's getter returns what the property reads, so it can
+ * return `null` where reading the property can.
+ */
+const getReturnValue = (context: ModuleContext, fn: GirFunction): GirReturnValue => {
+    const property = context.library.future.v3NullableGetters ? findGetterProperty(context, fn) : undefined;
+
+    return property === undefined
+        ? fn.returnValue
+        : { ...fn.returnValue, nullable: isNullablePropertyRead(context, property) };
+};
+
 const primaryReturnType = (
     context: ModuleContext,
     fn: GirFunction,
     override: string | undefined,
     direction: TypeDirection,
 ): string | undefined => {
-    if (shouldOmitPrimaryReturn(context.library, fn.returnValue)) {
+    const returnValue = getReturnValue(context, fn);
+
+    if (shouldOmitPrimaryReturn(context.library, returnValue)) {
         return undefined;
     }
 
-    const isNullable = direction === "to-native" ? fn.returnValue.nullable : isNullableResult(context, fn.returnValue);
+    const isNullable = direction === "to-native" ? returnValue.nullable : isNullableResult(context, returnValue);
 
     if (override === undefined) {
-        return renderReturnedTsType(context, fn.returnValue.type, {
+        return renderReturnedTsType(context, returnValue.type, {
             isNullable,
-            isReadonly: isReadonlyResult(context, fn.returnValue),
-            transferOwnership: fn.returnValue.transferOwnership,
+            isReadonly: isReadonlyResult(context, returnValue),
+            transferOwnership: returnValue.transferOwnership,
             direction,
         });
     }
@@ -810,7 +831,7 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
 
     const descriptor = preserveNullableArray(
         context,
-        fn.returnValue,
+        getReturnValue(context, fn),
         renderDescriptor(context, fn.returnValue.type, fn.returnValue.transferOwnership, {
             argIndexOffset: instanceOffset,
             argIndexMap: emittedArgIndices(fn, instanceOffset),

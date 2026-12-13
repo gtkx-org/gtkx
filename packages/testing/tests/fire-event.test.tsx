@@ -31,7 +31,7 @@ const bindLabelItem = (listItem: GObject.Object): void => {
     const item = listItem.getItem();
 
     if (label instanceof Gtk.Label && item instanceof Gtk.StringObject) {
-        label.setLabel(item.getString());
+        label.setLabel(item.getString() ?? "");
     }
 };
 

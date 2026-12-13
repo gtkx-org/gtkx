@@ -197,11 +197,9 @@ const renderSnippetView = async (spec: string, initialText?: string): Promise<Sn
 };
 
 const childModelFor = (item: GObject.Object): Gtk.StringList | null => {
-    if (item instanceof Gtk.StringObject && ROOT_NAMES.includes(item.getString())) {
-        return Gtk.StringList.new([`${item.getString()}-child`]);
-    }
+    const name = item instanceof Gtk.StringObject ? item.getString() : null;
 
-    return null;
+    return name !== null && ROOT_NAMES.includes(name) ? Gtk.StringList.new([`${name}-child`]) : null;
 };
 
 const newSiblingTree = (): Gtk.TreeListModel =>

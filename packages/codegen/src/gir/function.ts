@@ -31,6 +31,8 @@ type GirFunction = {
     movedTo: string | undefined;
     shadowedBy: string | undefined;
     finishFunc: string | undefined;
+    /** The property the method gets, as GIR names it with `glib:get-property`. */
+    getProperty: string | undefined;
     instance: GirParameter | undefined;
     parameters: GirParameter[];
     returnValue: GirReturnValue;
@@ -217,6 +219,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
         movedTo: attr(node, "moved-to"),
         shadowedBy: attr(node, "shadowed-by"),
         finishFunc: FINISH_FUNC_OVERRIDES.get(cIdentifier ?? "") ?? attr(node, "glib:finish-func"),
+        getProperty: attr(node, "glib:get-property"),
         instance: instanceNode === undefined ? undefined : parameterFromNode(instanceNode, context),
     };
 

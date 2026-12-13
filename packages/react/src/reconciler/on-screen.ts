@@ -84,9 +84,7 @@ const forgetPaintWhenUnmapped = (surface: Gdk.Surface): void => {
     });
 };
 
-const paintOnce = (surface: Gdk.Surface): [GObject.Object, string] => {
-    const clock = surface.getFrameClock();
-
+const paintOnce = (surface: Gdk.Surface, clock: Gdk.FrameClock): [GObject.Object, string] => {
     forgetPaintWhenUnmapped(surface);
     onceSignal(clock, "after-paint", () => {
         if (surface.getMapped()) {
@@ -111,11 +109,13 @@ const screenWait = (widget: Gtk.Widget): [GObject.Object, string] | null => {
         return [widget, "map"];
     }
 
-    if (!surface.getMapped()) {
+    const clock = surface.getFrameClock();
+
+    if (!surface.getMapped() || clock === null) {
         return [surface, "notify::mapped"];
     }
 
-    return paintedSurfaces.has(surface) ? null : paintOnce(surface);
+    return paintedSurfaces.has(surface) ? null : paintOnce(surface, clock);
 };
 
 /** Runs `show` once `widget` is on screen, as {@link screenWait} describes, never inside the signal that got it there. */

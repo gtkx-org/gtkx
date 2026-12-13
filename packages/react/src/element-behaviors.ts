@@ -202,13 +202,14 @@ const shortcutsSlot = <P extends Gtk.Widget, C extends Gtk.Widget>(
 };
 
 const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
-    const notebook = page.getChild().getParent()?.getAncestor(Gtk.Notebook);
+    const child = page.getChild();
+    const notebook = child?.getParent()?.getAncestor(Gtk.Notebook);
 
-    if (!(notebook instanceof Gtk.Notebook)) {
+    if (child === null || !(notebook instanceof Gtk.Notebook)) {
         return;
     }
 
-    notebook.setTabLabel(page.getChild(), tab);
+    notebook.setTabLabel(child, tab);
     const text = page.tabLabel;
 
     if (tab === null && text !== null) {
@@ -305,8 +306,8 @@ const keyControllerInputMethod = holdingOneChild(
     }),
 );
 
-const tabViewParent = (child: Gtk.Widget): Adw.TabView | null => {
-    for (let parent = child.getParent(); parent !== null; parent = parent.getParent()) {
+const tabViewParent = (child: Gtk.Widget | null): Adw.TabView | null => {
+    for (let parent = child?.getParent() ?? null; parent !== null; parent = parent.getParent()) {
         if (parent instanceof Adw.TabView) {
             return parent;
         }

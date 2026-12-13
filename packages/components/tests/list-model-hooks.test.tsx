@@ -38,7 +38,7 @@ type GroupListProps = {
 };
 
 const extension = (object: GObject.Object | null): string =>
-    object instanceof Gtk.StringObject ? (object.getString().split(".").at(-1) ?? "") : "";
+    object instanceof Gtk.StringObject ? (object.getString()?.split(".").at(-1) ?? "") : "";
 const groupKey = (group: Group): string => group.id;
 const groupRows = (group: Group): Row[] => group.rows;
 const rowKey = (row: Row): string => row.id;
@@ -158,13 +158,14 @@ function FolderTree({
 const rootSplices = (view: Gtk.ListView | null): Splice[] => {
     const selection = view?.getModel();
     const tree = selection instanceof Gtk.NoSelection ? selection.getModel() : null;
+    const root = tree instanceof Gtk.TreeListModel ? tree.getModel() : null;
 
-    if (!(tree instanceof Gtk.TreeListModel)) {
+    if (root === null) {
         throw new TypeError("Expected the view to show a tree list model");
     }
 
     const splices: Splice[] = [];
-    tree.getModel().connect("items-changed", (position: number, removed: number, added: number) => {
+    root.connect("items-changed", (position: number, removed: number, added: number) => {
         splices.push([position, removed, added]);
     });
 

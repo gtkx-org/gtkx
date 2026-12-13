@@ -136,6 +136,32 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["adw_preferences_group_get_description:return", false],
     ["adw_status_page_get_description:return", false],
     ["adw_tab_page_get_tooltip:return", false],
+    /* These getters never return NULL before their object is disposed: the object creates the value when it is
+     * created or first read and keeps one, or the getter builds a new one on each call. Under
+     * `future.v3NullableGetters`, neither they nor their properties then read `null`.
+     * https://github.com/gtkx-org/gtkx/issues/1985
+     */
+    ["adw_navigation_view_get_navigation_stack:return", false],
+    ["adw_sidebar_get_sections:return", false],
+    ["adw_spin_row_get_adjustment:return", false],
+    ["adw_view_stack_get_pages:return", false],
+    ["g_dbus_server_get_client_address:return", false],
+    ["g_file_icon_get_file:return", false],
+    ["gdk_clipboard_get_formats:return", false],
+    ["gdk_surface_get_display:return", false],
+    ["gtk_column_view_get_columns:return", false],
+    ["gtk_icon_theme_get_icon_names:return", false],
+    ["gtk_notebook_get_pages:return", false],
+    ["gtk_range_get_adjustment:return", false],
+    ["gtk_scrolled_window_get_hadjustment:return", false],
+    ["gtk_scrolled_window_get_vadjustment:return", false],
+    ["gtk_source_view_get_completion:return", false],
+    ["gtk_spin_button_get_adjustment:return", false],
+    ["gtk_stack_get_pages:return", false],
+    ["gtk_text_buffer_get_tag_table:return", false],
+    ["gtk_text_view_get_buffer:return", false],
+    ["gtk_widget_get_css_classes:return", false],
+    ["pango_font_family_get_name:return", false],
     /* GIR leaves these pointers without a direction and marks them nullable because the caller may pass NULL. The
      * callee stores a value through them that is never NULL.
      */

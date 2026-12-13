@@ -431,6 +431,14 @@ describe("gtkx codegen", () => {
         );
     });
 
+    it("documents a property's getter returning what the property reads under future.v3NullableGetters", async () => {
+        using project = createProject({ codegen: true, libraries: ["Gio-2.0"], future: { v3NullableGetters: true } });
+        await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
+        expect(readFileSync(join(project.root, "reference/gio/themed-icon.md"), "utf8")).toContain(
+            "getNames(): string[] | null\n",
+        );
+    });
+
     it("generates bindings that load in a project without a direct @gtkx/cairo dependency", async () => {
         using project = createProject({ codegen: true, libraries: ["Gdk-4.0"] });
         const run = (args: string[]) => promisify(execFile)(process.execPath, args, { cwd: project.root });

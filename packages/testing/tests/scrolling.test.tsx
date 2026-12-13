@@ -50,7 +50,7 @@ const bindRow = (object: GObject.Object) => {
     const value = item?.getItem();
 
     if (child instanceof Gtk.Label && value instanceof Gtk.StringObject) {
-        child.setText(value.getString());
+        child.setText(value.getString() ?? "");
     }
 };
 

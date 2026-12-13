@@ -58,7 +58,7 @@ type CodegenRunnerOptions = {
     userOmittedProps?: OmittedProps;
     /**
      * The project's `future` flags. Those that change the generated bindings apply: `v3SignalHandlerArguments`,
-     * `v3InterfaceMethodPrecedence` and `v3NullArrayReturns`.
+     * `v3InterfaceMethodPrecedence`, `v3NullArrayReturns` and `v3NullableGetters`.
      */
     future?: FutureOptions | undefined;
     /** Regenerates both stores even when their fingerprints are fresh. */

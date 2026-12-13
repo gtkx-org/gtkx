@@ -81,6 +81,25 @@ const isNullableProperty = (context: LibraryContext, property: GirProperty): boo
     property.defaultValue === "NULL" || isNullablePropertyType(context, property.type);
 
 /**
+ * The property whose getter `method` is, as GIR names it with `glib:get-property` on the method or `getter` on the
+ * property, when the method returns a string or another value that C can leave NULL, and does not throw.
+ */
+const findGetterProperty = (context: LibraryContext, method: GirFunction): GirProperty | undefined => {
+    const { type } = method.returnValue;
+    const owner = method.instance?.type === undefined ? undefined : context.library.typeFor(method.instance.type);
+    const canReturnNull =
+        isNullablePropertyType(context, type) || primitiveCategoryThroughAliases(context.library, type) === "string";
+
+    if (method.throws || !canReturnNull || (owner?.kind !== "class" && owner?.kind !== "interface")) {
+        return undefined;
+    }
+
+    return owner.value.properties.find(
+        (property) => property.getter === method.name || property.name === method.getProperty,
+    );
+};
+
+/**
  * Whether `property` takes `null` when written: no override records that its setter refuses `NULL`, and its type holds
  * `null`, or it holds a string that it has no setter for or whose setter GIR marks nullable.
  */
@@ -90,9 +109,13 @@ const isNullablePropertyWrite = (context: LibraryContext, property: GirProperty)
         (property.isSetterNullable !== false &&
             primitiveCategoryThroughAliases(context.library, property.type) === "string"));
 
-/** Whether reading `property` can give `null`: its type holds `null`, or GIR marks its getter's return nullable. */
+/**
+ * Whether reading `property` can give `null`: GIR marks its getter's return nullable, or its type holds `null` and, under
+ * `future.v3NullableGetters`, no override records that its getter never returns NULL.
+ */
 const isNullablePropertyRead = (context: LibraryContext, property: GirProperty): boolean =>
-    isNullableProperty(context, property) || property.isGetterNullable === true;
+    property.isGetterNullable === true ||
+    (isNullableProperty(context, property) && !(context.library.future.v3NullableGetters && property.neverReadsNull));
 
 const declaredReadType = (context: ModuleContext, property: GirProperty): string =>
     renderTsType(context, property.type, isNullablePropertyRead(context, property));
@@ -394,6 +417,7 @@ const delegatedSetBody = (
 };
 
 export {
+    findGetterProperty,
     isDescriptorFreeRead,
     isNullableProperty,
     isNullablePropertyRead,
