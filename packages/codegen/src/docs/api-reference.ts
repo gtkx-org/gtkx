@@ -19,7 +19,7 @@ import { docLinksFor } from "../store/gi/doc-links.js";
 import { isEmittableNamespaceFunction, namespaceFunctionExportName } from "../store/gi/function.js";
 import { setAcceptedChildTypes } from "../store/jsx/accepted-child-types.js";
 import { type ElementProps, setElementProps } from "../store/jsx/element-prop-imports.js";
-import { lazyOmittedProps } from "../store/jsx/element-prop-types.js";
+import { lazyOmittedProps, setLazyElements } from "../store/jsx/element-prop-types.js";
 import { isMountableElement } from "../store/jsx/generated-elements.js";
 import { buildGirIndex } from "../store/jsx/gir-index.js";
 import {
@@ -531,6 +531,7 @@ class ApiReference {
     private giFingerprint: GiFingerprint;
     private omittedProps: OmittedProps;
     private acceptedChildTypes: Record<string, string[]>;
+    private lazyElements: string[];
 
     /** Indexes every symbol and JSX element in the GIR data the options point at, and the names the overrides add. */
     constructor(options: ApiReferenceOptions) {
@@ -538,6 +539,7 @@ class ApiReference {
         this.props = options.props ?? {};
         this.omittedProps = options.omittedProps ?? {};
         this.acceptedChildTypes = options.acceptedChildTypes ?? {};
+        this.lazyElements = options.lazyElements ?? [];
         this.library = Library.load(options.libraries, options.girPath, options.future);
         this.giInputs = {
             libraries: options.libraries,
@@ -560,7 +562,7 @@ class ApiReference {
             library: this.library,
             linkFor: (): string | undefined => undefined,
             handwrittenProps: this.propsCatalog.byType,
-            lazyOmittedProps: lazyOmittedProps(buildGirIndex(this.library), options.lazyElements ?? []),
+            lazyOmittedProps: lazyOmittedProps(buildGirIndex(this.library), this.lazyElements),
             overrideMembers: this.overrideMembers,
         };
     }
@@ -569,6 +571,7 @@ class ApiReference {
         setElementProps(this.props);
         setOmittedProps(this.omittedProps);
         setAcceptedChildTypes(this.acceptedChildTypes);
+        setLazyElements(this.lazyElements);
     }
 
     private add(entry: SymbolEntry): void {

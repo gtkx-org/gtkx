@@ -4,7 +4,7 @@ import { type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import { ImportsBuilder } from "../../writer/imports.js";
 import { type ElementComponentOverrides, generateElementComponentsSection } from "./element-components.js";
 import { type ElementProps, setElementProps } from "./element-prop-imports.js";
-import { type LazyElementSpec, lazyElementSpecs } from "./element-prop-types.js";
+import { type LazyElementSpec, lazyElementSpecs, setLazyElements } from "./element-prop-types.js";
 import { collectGeneratedElements, type GeneratedElement } from "./generated-elements.js";
 import { buildGirIndex } from "./gir-index.js";
 import { collectIntrinsicElementClasses, type GlibNamedClass } from "./intrinsic-elements.js";
@@ -49,6 +49,7 @@ type JsxNamespaceContext = {
 const generateJsxFiles = (library: Library, options: JsxGenerationOptions = {}): JsxFiles => {
     setElementProps(options.props ?? {});
     setOmittedProps(options.omittedProps ?? {});
+    setLazyElements(options.lazyElements ?? []);
     const intrinsicElements = collectIntrinsicElementClasses(library);
     const intrinsicElementByGlibName = new Map(intrinsicElements.map((entry) => [entry.glibName, entry]));
     const girIndex = buildGirIndex(library);

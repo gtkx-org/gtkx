@@ -452,9 +452,7 @@ describe("JSX props whose setter refuses null", () => {
         expectTypeOf<AdwSplitButtonProps["iconName"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<AdwSplitButtonProps["label"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<AdwSpringAnimationProps["springParams"]>().toEqualTypeOf<Adw.SpringParams>();
-        expectTypeOf<AdwTabViewProps["selectedPage"]>().toEqualTypeOf<
-            NativeInstance<Adw.TabPage> | ReactElement | undefined
-        >();
+        expectTypeOf<AdwTabViewProps["selectedPage"]>().toEqualTypeOf<NativeInstance<Adw.TabPage> | undefined>();
         expectTypeOf<GdkGLTextureBuilderProps["colorState"]>().toEqualTypeOf<Gdk.ColorState | undefined>();
         expectTypeOf<GdkMemoryTextureBuilderProps["bytes"]>().toEqualTypeOf<GLib.Bytes | undefined>();
         expectTypeOf<GdkMemoryTextureBuilderProps["colorState"]>().toEqualTypeOf<Gdk.ColorState | undefined>();

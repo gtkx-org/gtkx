@@ -1,3 +1,5 @@
+import { typeFromName, typeName } from "@gtkx/runtime";
+import { propertyValueType } from "@gtkx/runtime/internal";
 import { indexBeforeOrEnd, remove } from "@gtkx/utils";
 import type {
     AnyNode,
@@ -9,6 +11,7 @@ import type {
     PlaceableNode,
     PropNode,
 } from "./node.js";
+import { propertyNameFor, typeInfoFor } from "./metadata.js";
 import { DEFAULT_SLOT, ELEMENT_KIND, LAZY_KIND, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { placeChild, unplaceChild } from "./placement.js";
 import { addContent, canAcceptText, isContentElement, removeContent, textRestrictionError } from "./text.js";
@@ -47,7 +50,31 @@ const contentSuccessor = (owner: ElementNode, siblings: readonly ElementChild[])
 const propOwner = (parent: ElementNode | LazyNode | null): ElementNode | null =>
     parent?.kind === LAZY_KIND ? parent.propertyHost : parent;
 
+/**
+ * The GLib type name of the objects that the prop `slot` of an element of type `owner` holds, when they are those of a
+ * lazy element, which only their container creates, as an `AdwTabView` creates its tab pages.
+ */
+const findChildObjectTypeName = (owner: string, slot: string): string | null => {
+    const property = propertyNameFor(typeInfoFor(owner), slot);
+    const name = property === undefined ? null : typeName(propertyValueType(typeFromName(owner), property));
+
+    return name !== null && typeInfoFor(name).isLazy ? name : null;
+};
+
+/** Throws when the prop `slot` of `owner` holds objects that only their container creates, which no element builds. */
+const refuseChildObjectElement = (owner: string, slot: string): void => {
+    const name = findChildObjectTypeName(owner, slot);
+
+    if (name !== null) {
+        throw new Error(
+            `<${owner}> takes an instance as ${slot}, not an element: each <${name}> element stands for the ${name} ` +
+                "that its container creates, so pass that instance, which the element's ref receives.",
+        );
+    }
+};
+
 const attachPropToElement = (parent: ElementNode | LazyNode, node: PropNode, before: AnyNode | null): void => {
+    refuseChildObjectElement(parent.typeName, node.slot);
     node.parent = parent;
     const owner = propOwner(parent);
 

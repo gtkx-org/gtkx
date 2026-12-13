@@ -6895,6 +6895,11 @@ describe("built-in element reference", () => {
         expect(block("adw", "application", "styleManager")).toContain("configures the instance the parent owns");
     });
 
+    it("documents a prop that holds an object a container creates as taking no element", () => {
+        expect(block("adw", "tab-view", "selectedPage")).not.toContain("ReactElement");
+        expect(block("adw", "tab-bar", "view")).toContain("ReactElement");
+    });
+
     it("documents the default prop of a controlled prop beside it", () => {
         expect(block("gtk", "entry", "defaultText")).toContain("`string`");
         expect(block("gtk", "entry", "defaultText")).toContain("from `GtkEditable`");
