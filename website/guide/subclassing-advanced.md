@@ -9,7 +9,7 @@ These topics extend [Subclassing GObject](/guide/subclassing) for classes that d
 
 ## Construction
 
-`vfuncConstructed` runs after native construct properties are set, while `super()` is still executing. JavaScript field initializers and the constructor body have not run yet. Other properties passed to the constructor, including element props, are set after it returns: a binding or `notify` handler connected there receives them, but reading them directly there returns their defaults. Use declared fields or native properties for state this override needs; private fields are unavailable at that point.
+`vfuncConstructed` runs after native construct properties are set, while `super()` is still executing. JavaScript field initializers and the constructor body have not run yet. Other properties passed to the constructor, including element props, are set after it returns: a binding or `notify` handler connected there receives them, but reading them directly there returns their defaults. Use declared fields or native properties for state this override needs; private fields are unavailable at that point. A getter and setter that the class defines for a construct property, such as `Gtk.Scrollable`'s `hadjustment`, also run while `super()` executes. Keep their value in a field declared with `declare`: a private field throws there, and a field initializer runs afterwards and overwrites the value.
 
 Objects created by native code do not run the JavaScript constructor or its field initializers. Initialize state needed by those instances in `vfuncConstructed`, chaining to the parent. Keep ordinary component setup in React.
 
@@ -17,9 +17,11 @@ Objects created by native code do not run the JavaScript constructor or its fiel
 
 As in GJS, `vfuncDispose` runs only while the instance's JavaScript object is alive, such as after `runDispose()` or when a window is destroyed. An object released by GTK is usually disposed after its JavaScript object has been garbage-collected; GTKX then skips the override, which could no longer reach the instance's JavaScript state, and runs the parent implementation. Stop timers and other JavaScript-driven work where it is started, such as in `vfuncUnmap` or an effect cleanup, rather than relying on `vfuncDispose`.
 
+A widget is never collected while an object it keeps holds a callback that refers to the widget, such as an event controller the constructor adds with a handler that calls `this.queueDraw()`, or an animation in a field whose target updates `this`. Every instance React mounts then stays in memory after it unmounts. In a controller's handler, reach the widget through the controller, as in `click.getWidget()`, or add the controller in `vfuncRoot` and remove it in `vfuncUnroot`. Skip an animation and clear its field in `vfuncUnmap`. Handlers connected to the widget's own signals do not keep it alive.
+
 ## Overriding an inherited property
 
-Use `GObject.ParamSpec.override("property-name", Source)` when explicitly redeclaring a property from a parent class or interface. Implemented interface properties are overridden automatically. Native reads and writes go through a getter and setter of the same camelCase name when the class defines them, as they do for declared properties.
+Use `GObject.ParamSpec.override("property-name", Source)` when explicitly redeclaring a property from a parent class or interface. Implemented interface properties are overridden automatically. Native reads and writes go through a getter and setter of the same camelCase name when the class defines them, as they do for declared properties. Call `this.notify()` with the property's name from such a setter: JavaScript assignments and element props call the setter directly, without the notification that `setProperty` emits, so `useProperty` and bindings would not see the change.
 
 Some interface properties are read through a virtual function, such as `Gtk.Editable`'s `text`, which reads `vfuncGetText`. A write to such a property throws unless the class defines a getter and setter for it, because the virtual function would never see the written value.
 
@@ -50,50 +52,13 @@ Use [`callParent`](/reference/@gtkx/runtime/functions/callParent) when the virtu
 
 ## Delegating `Gtk.Editable`
 
-GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once it exists and `finishDelegate()` in `vfuncDispose`. GTKX forwards the interface's properties (`text`, `cursorPosition`, `editable`, `widthChars`, `xalign` and the rest) to the delegate automatically, as `gtk_editable_delegate_set_property` and `gtk_editable_delegate_get_property` do in C, so skip that step of the recipe. Props such as `text` and `editable` on the class's element then reach the inner field:
+GTK's [recipe for implementing `Gtk.Editable`](https://docs.gtk.org/gtk4/iface.Editable.html#implementing-gtkeditable) wraps an inner `Gtk.Text`: return it from `vfuncGetDelegate`, call `initDelegate()` once it exists and `finishDelegate()` before you unparent it. GTKX forwards the interface's properties (`text`, `cursorPosition`, `editable`, `widthChars`, `xalign` and the rest) to the delegate automatically, as `gtk_editable_delegate_set_property` and `gtk_editable_delegate_get_property` do in C, so skip that step of the recipe. Props such as `text` and `editable` on the class's element then reach the inner field:
 
-```ts
-import * as Gtk from "@gtkx/gi/gtk";
-import { callParent, registerClass } from "@gtkx/runtime";
-
-class SearchFieldBase extends Gtk.Widget implements Gtk.EditableImpl {
-    declare private delegate: Gtk.Text | null;
-    declare initDelegate: Gtk.Editable["initDelegate"];
-    declare finishDelegate: Gtk.Editable["finishDelegate"];
-
-    override vfuncConstructed(): void {
-        super.vfuncConstructed();
-        const text = new Gtk.Text({ hexpand: true });
-        text.setParent(this);
-        this.delegate = text;
-        this.initDelegate();
-    }
-
-    vfuncGetDelegate(): Gtk.Editable | null {
-        return this.delegate;
-    }
-
-    vfuncDispose(): void {
-        if (this.delegate !== null) {
-            this.finishDelegate();
-            this.delegate.unparent();
-            this.delegate = null;
-        }
-
-        callParent(SearchField, "vfuncDispose", this);
-    }
-}
-
-const SearchField = registerClass(SearchFieldBase, {
-    typeName: "ExampleSearchField",
-    implements: [Gtk.Editable],
-    classInit(klass: Gtk.WidgetClass) {
-        klass.setLayoutManagerType(Gtk.BoxLayout);
-    },
-});
-```
+<<< @/figures/guide/subclassing-search-field.ts [src/search-field.ts]
 
 Create the delegate in `vfuncConstructed`: reading or writing an editable property while `vfuncGetDelegate` returns `null` throws.
+
+Release the delegate in `vfuncUnroot`, which runs however the widget leaves its window, rather than in `vfuncDispose`, which GTKX skips for a widget React unmounts ([Disposal](#disposal)). A child the widget does not unparent leaks, and GTK warns that the widget still has children left when it finalizes it.
 
 ## Reporting a vfunc error
 

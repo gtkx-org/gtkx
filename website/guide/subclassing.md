@@ -177,7 +177,7 @@ const Canvas = registerClass(CanvasBase, { typeName: "ExampleCanvas" });
 
 Without `using`, a widget that keeps drawing into `surface` grows in memory with every frame until garbage collection; [Release contexts you create](/guide/cairo#release-contexts-you-create) explains why. A `GtkDrawingArea` `drawFunc` needs no call.
 
-<span id="disposal"></span>`vfuncDispose` may not run for an object GTK disposes after its JavaScript object was collected, so stop timers and other JavaScript-driven work where they start; see [Disposal](/guide/subclassing-advanced#disposal).
+<span id="disposal"></span>`vfuncDispose` may not run for an object GTK disposes after its JavaScript object was collected, so stop timers and other JavaScript-driven work where they start. A callback that refers to `this` on a controller or animation the widget keeps stops the widget from being collected. [Disposal](/guide/subclassing-advanced#disposal) covers both.
 
 ## Implementing an interface
 
