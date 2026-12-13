@@ -2,12 +2,14 @@ import * as Adw from "@gtkx/gi/adw";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
+import { future } from "virtual:gtkx-config";
 import {
     isAccessibleNumberMatch,
     readAccessibleBooleanProperty,
     readAccessibleFlag,
     readAccessibleInt,
     readAccessibleNumber,
+    readAccessibleNumberText,
     readAccessibleRelation,
     readAccessibleState,
     readAccessibleString,
@@ -280,7 +282,7 @@ const nameFromAllowedSources = (widget: Gtk.Accessible, role: Gtk.AccessibleRole
     return isNameFromAuthor(role) ? callStringGetter(widget, "getTooltipText") : null;
 };
 
-const getWidgetAccessibleName = (widget: Gtk.Accessible): string | null => {
+const getInferredName = (widget: Gtk.Accessible): string | null => {
     const role = widget.getAccessibleRole();
 
     if (isNameProhibited(role)) {
@@ -293,6 +295,17 @@ const getWidgetAccessibleName = (widget: Gtk.Accessible): string | null => {
 
     return nameFromAllowedSources(widget, role);
 };
+
+/**
+ * Returns a widget's accessible name, or null when it has none. Under `future.v3SpokenNames` it is the name screen
+ * readers such as Orca speak: the name GTK computes, or, when that is empty, the names of the `labelled-by` targets,
+ * or the text of a target that has none. Without the flag, a widget that GTK leaves unnamed may still be named from
+ * its label property, `title` or content.
+ *
+ * @param widget The widget or accessible object to name.
+ */
+const getWidgetAccessibleName = (widget: Gtk.Accessible): string | null =>
+    future.v3SpokenNames ? getSpokenName(widget) : getInferredName(widget);
 
 const getWidgetName = (widget: Gtk.Widget): string | null => widget.getName();
 
@@ -490,7 +503,7 @@ const getWidgetOwnLabel = (widget: Gtk.Widget): string | null =>
     readAccessibleString(widget, Gtk.AccessibleProperty.LABEL);
 
 const collectAccessibleNames = (targets: Gtk.Widget[]): string[] =>
-    targets.map(getWidgetAccessibleName).filter((text): text is string => text !== null && text !== "");
+    targets.map(getTargetName).filter((text): text is string => text !== null && text !== "");
 
 const isSelfLabelling = (widget: Gtk.Widget, targets: Gtk.Widget[]): boolean => {
     const own = new Set(descendants(widget));
@@ -503,7 +516,7 @@ const joinTexts = (texts: string[]): string | null => (texts.length > 0 ? texts.
 const labelledByText = (targets: Gtk.Widget[]): string | null => joinTexts(collectAccessibleNames(targets));
 
 const referencedName = (target: Gtk.Widget, isPresentationIncluded: boolean): string =>
-    getWidgetAccessibleName(target) ||
+    getInferredName(target) ||
     (isPresentationIncluded ? namingLabelText(target) : null) ||
     collectLabels(target).join(" ");
 
@@ -530,29 +543,67 @@ const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
     return targets === null || isSelfLabelling(widget, targets) ? null : labelledByText(targets);
 };
 
-/** Where a description walk stands: on the described widget, on a `described-by` target, or inside either's content. */
-type DescriptionSource = "widget" | "reference" | "content";
+/** The text a walk computes as GTK does: the accessible name or the accessible description. */
+type TextProperty = Gtk.AccessibleProperty.LABEL | Gtk.AccessibleProperty.DESCRIPTION;
 
-const getDescribedByParts = (accessible: Gtk.Accessible, visited: Set<Gtk.Widget>): string[] => {
+/** Where a text walk stands: on the widget it names or describes, on a relation target, or inside either's content. */
+type TextSource = "widget" | "reference" | "content";
+
+const TEXT_RELATIONS: Record<TextProperty, Gtk.AccessibleRelation> = {
+    [Gtk.AccessibleProperty.LABEL]: Gtk.AccessibleRelation.LABELLED_BY,
+    [Gtk.AccessibleProperty.DESCRIPTION]: Gtk.AccessibleRelation.DESCRIBED_BY,
+};
+
+const RANGE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
+    Gtk.AccessibleRole.METER,
+    Gtk.AccessibleRole.PROGRESS_BAR,
+    Gtk.AccessibleRole.SCROLLBAR,
+    Gtk.AccessibleRole.SLIDER,
+    Gtk.AccessibleRole.SPIN_BUTTON,
+]);
+
+const hasVisibleText = (text: string | null): text is string => text !== null && /\S/.test(text);
+
+const getRelationParts = (accessible: Gtk.Accessible, property: TextProperty, visited: Set<Gtk.Widget>): string[] => {
     const parts: string[] = [];
 
-    for (const target of readAccessibleWidgets(accessible, Gtk.AccessibleRelation.DESCRIBED_BY) ?? []) {
+    for (const target of readAccessibleWidgets(accessible, TEXT_RELATIONS[property]) ?? []) {
         if (!visited.has(target)) {
             visited.add(target);
-            parts.push(...getDescriptionParts(target, visited, "reference"));
+            parts.push(...getTextParts(target, property, visited, "reference"));
         }
     }
 
     return parts;
 };
 
-const isTooltipDescription = (widget: Gtk.Widget, tooltip: string | null): tooltip is string =>
-    tooltip !== null && /\S/.test(tooltip) && tooltip !== getWidgetAccessibleName(widget);
+const getControlValueParts = (accessible: Gtk.Accessible, role: Gtk.AccessibleRole): string[] | null => {
+    if (role === Gtk.AccessibleRole.TEXT_BOX) {
+        const text = isEditable(accessible) ? readEditableText(accessible) : null;
 
-const getDescriptionParts = (
+        return hasVisibleText(text) ? [text] : [];
+    }
+
+    if (!RANGE_ROLES.has(role)) {
+        return null;
+    }
+
+    const value =
+        readAccessibleString(accessible, Gtk.AccessibleProperty.VALUE_TEXT) ??
+        readAccessibleNumberText(accessible, Gtk.AccessibleProperty.VALUE_NOW);
+
+    return value === null ? [] : [value];
+};
+
+const isTooltipText = (widget: Gtk.Widget, property: TextProperty, tooltip: string | null): tooltip is string =>
+    hasVisibleText(tooltip) &&
+    (property === Gtk.AccessibleProperty.LABEL || tooltip !== getWidgetAccessibleName(widget));
+
+const getTextParts = (
     accessible: Gtk.Accessible,
+    property: TextProperty,
     visited: Set<Gtk.Widget>,
-    source: DescriptionSource,
+    source: TextSource,
 ): string[] => {
     if (source !== "reference" && readAccessibleFlag(accessible, Gtk.AccessibleState.HIDDEN) === true) {
         return [];
@@ -561,15 +612,24 @@ const getDescriptionParts = (
     const role = accessible.getAccessibleRole();
 
     if (isNameFromAuthor(role)) {
-        if (source !== "reference" && Gtk.testAccessibleHasRelation(accessible, Gtk.AccessibleRelation.DESCRIBED_BY)) {
-            return getDescribedByParts(accessible, visited);
+        if (source !== "reference" && Gtk.testAccessibleHasRelation(accessible, TEXT_RELATIONS[property])) {
+            return getRelationParts(accessible, property, visited);
         }
 
-        const description = readAccessibleString(accessible, Gtk.AccessibleProperty.DESCRIPTION);
+        const text = readAccessibleString(accessible, property);
 
-        if (description) {
-            return [description];
+        if (text) {
+            return [text];
         }
+    }
+
+    const controlValue =
+        property === Gtk.AccessibleProperty.LABEL && source !== "widget"
+            ? getControlValueParts(accessible, role)
+            : null;
+
+    if (controlValue !== null) {
+        return controlValue;
     }
 
     if (!(accessible instanceof Gtk.Widget)) {
@@ -577,7 +637,7 @@ const getDescriptionParts = (
     }
 
     if (source !== "widget" || isNameFromContent(role)) {
-        const content = [...children(accessible)].flatMap((child) => getDescriptionParts(child, visited, "content"));
+        const content = [...children(accessible)].flatMap((child) => getTextParts(child, property, visited, "content"));
 
         if (content.length > 0) {
             return content;
@@ -586,7 +646,7 @@ const getDescriptionParts = (
 
     const tooltip = accessible.getTooltipText();
 
-    return isTooltipDescription(accessible, tooltip) ? [tooltip] : [];
+    return isTooltipText(accessible, property, tooltip) ? [tooltip] : [];
 };
 
 const isButtonWrapper = (button: Gtk.Button, parent: Gtk.Widget): boolean =>
@@ -605,17 +665,29 @@ const findButtonWrapper = (accessible: Gtk.Accessible): Gtk.Widget | null => {
     return parent !== null && isButtonWrapper(accessible, parent) ? parent : null;
 };
 
-const getComputedDescription = (accessible: Gtk.Accessible): string | null =>
+const getComputedText = (accessible: Gtk.Accessible, property: TextProperty): string | null =>
     isNameProhibited(accessible.getAccessibleRole())
         ? null
-        : joinTexts(getDescriptionParts(findButtonWrapper(accessible) ?? accessible, new Set(), "widget"));
+        : joinTexts(getTextParts(findButtonWrapper(accessible) ?? accessible, property, new Set(), "widget"));
 
 const readTextContents = (widget: Gtk.Widget): string | null =>
     readAccessibleTextContents(widget) ?? (widget instanceof Gtk.Editable ? widget.getText() || null : null);
 
+const getOwnName = (widget: Gtk.Widget): string | null =>
+    future.v3SpokenNames ? getComputedText(widget, Gtk.AccessibleProperty.LABEL) : getInferredName(widget);
+
 const getPresentedName = (target: Gtk.Widget): string | null =>
-    (readAccessibleFlag(target, Gtk.AccessibleState.HIDDEN) === true ? null : getWidgetAccessibleName(target)) ||
+    (readAccessibleFlag(target, Gtk.AccessibleState.HIDDEN) === true ? null : getOwnName(target)) ||
     readTextContents(target);
+
+/**
+ * Returns the name a relation target gives the widget it labels or explains: under `future.v3SpokenNames` the target's
+ * GTK name, or its text when it has none, as screen readers read it, and otherwise its accessible name.
+ *
+ * @param target The `labelled-by` or `error-message` target.
+ */
+const getTargetName = (target: Gtk.Widget): string | null =>
+    future.v3SpokenNames ? getPresentedName(target) : getInferredName(target);
 
 const isPresented = (accessible: Gtk.Accessible): boolean => {
     const role = accessible.getAccessibleRole();
@@ -627,11 +699,21 @@ const isPresented = (accessible: Gtk.Accessible): boolean => {
     );
 };
 
+const getRelationNames = (accessible: Gtk.Accessible, relation: Gtk.AccessibleRelation): string | null =>
+    joinTexts(
+        (readAccessibleWidgets(accessible, relation) ?? [])
+            .map(getPresentedName)
+            .filter((text): text is string => text !== null),
+    );
+
+const getSpokenName = (accessible: Gtk.Accessible): string | null =>
+    isPresented(accessible)
+        ? (getComputedText(accessible, Gtk.AccessibleProperty.LABEL) ??
+          getRelationNames(accessible, Gtk.AccessibleRelation.LABELLED_BY))
+        : null;
+
 const getDescribedByNames = (accessible: Gtk.Accessible): string | null => {
-    const names = (readAccessibleWidgets(accessible, Gtk.AccessibleRelation.DESCRIBED_BY) ?? [])
-        .map(getPresentedName)
-        .filter((text): text is string => text !== null);
-    const text = joinTexts(names);
+    const text = getRelationNames(accessible, Gtk.AccessibleRelation.DESCRIBED_BY);
 
     return text === getWidgetAccessibleName(accessible) ? null : text;
 };
@@ -644,7 +726,9 @@ const getDescribedByNames = (accessible: Gtk.Accessible): string | null => {
  * @param accessible The widget or accessible object to describe.
  */
 const getWidgetAccessibleDescription = (accessible: Gtk.Accessible): string | null =>
-    isPresented(accessible) ? (getComputedDescription(accessible) ?? getDescribedByNames(accessible)) : null;
+    isPresented(accessible)
+        ? (getComputedText(accessible, Gtk.AccessibleProperty.DESCRIPTION) ?? getDescribedByNames(accessible))
+        : null;
 
 const isHiddenWithin = (widget: Gtk.Accessible, hiddenWidgets: Map<Gtk.Accessible, boolean>): boolean => {
     const cached = hiddenWidgets.get(widget);
@@ -685,6 +769,7 @@ export {
     getWidgetTextContent,
     getWidgetLabelText,
     getWidgetAccessibleName,
+    getTargetName,
     getWidgetName,
     getWidgetPlaceholderText,
     getWidgetDisplayValue,

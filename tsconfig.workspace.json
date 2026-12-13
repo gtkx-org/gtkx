@@ -15,6 +15,7 @@
         "packages/components/gtkx.toast-show-errors.config.ts",
         "packages/testing/gtkx.pointer-crossings.config.ts",
         "packages/testing/gtkx.real-key-events.config.ts",
+        "packages/testing/gtkx.spoken-names.config.ts",
         "examples/hello-world/gtkx.untouched-environment.config.ts",
         "packages/e2e/gtkx.behaviors-module.config.ts",
         "gtkx.config.base.ts",

@@ -40,6 +40,7 @@
         "packages/components/gtkx.toast-show-errors.config.ts",
         "packages/testing/gtkx.pointer-crossings.config.ts",
         "packages/testing/gtkx.real-key-events.config.ts",
+        "packages/testing/gtkx.spoken-names.config.ts",
         "examples/hello-world/gtkx.untouched-environment.config.ts",
         "examples/hello-world/src/asset-check.tsx",
         "examples/hello-world/src/fork-check.ts",

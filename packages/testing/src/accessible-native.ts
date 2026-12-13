@@ -290,6 +290,20 @@ const readAccessibleInt = (accessible: Gtk.Accessible, property: Gtk.AccessibleP
 const readAccessibleNumber = (accessible: Gtk.Accessible, property: Gtk.AccessibleProperty): number | null =>
     readAgainstSentinel(checkPropertyDouble, NUMBER_SENTINEL, accessible, property);
 
+/**
+ * Reads a number property as GTK prints it into an accessible name, or null when it is unset. GTK prints the value
+ * when it differs from the expected one, and no value is close to both expectations.
+ */
+const readAccessibleNumberText = (accessible: Gtk.Accessible, property: Gtk.AccessibleProperty): string | null => {
+    if (!Gtk.testAccessibleHasProperty(accessible, property)) {
+        return null;
+    }
+
+    const handle = getHandle(accessible);
+
+    return checkPropertyDouble(handle, property, NUMBER_SENTINEL) ?? checkPropertyDouble(handle, property, 0);
+};
+
 const isAccessibleNumberProperty = (property: Gtk.AccessibleProperty): boolean => NUMBER_PROPERTIES.has(property);
 
 const isAccessibleNumberMatch = (
@@ -340,6 +354,7 @@ export {
     readAccessibleFlag,
     readAccessibleInt,
     readAccessibleNumber,
+    readAccessibleNumberText,
     readAccessibleProperty,
     readAccessibleRelation,
     readAccessibleState,

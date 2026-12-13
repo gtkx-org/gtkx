@@ -133,6 +133,8 @@ Automatic cleanup unmounts rendered trees after each test. For hooks, use `rende
 
 Prefer `screen.getByRole` with a `Gtk.AccessibleRole` enum and an accessible name. `screen` searches open toplevel windows, including dialogs and popovers. Use `within(container)` to restrict a query to a subtree.
 
+Queries compute a widget's accessible name themselves, and some of their names differ from what a screen reader speaks. Turn on the [`v3SpokenNames`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3spokennames) future flag to take the name GTK gives screen readers, or the names of the widget's `labelled-by` targets when that is empty, so that a query finds a widget by the words a screen reader user hears.
+
 GTKX follows [Testing Library's query conventions](https://testing-library.com/docs/queries/about/). Other query families match label text, placeholders, display values, or the widget's `name` prop; see the [query reference](/reference/@gtkx/testing/).
 
 Queries exclude widgets that are not mapped, including content on inactive stack pages.

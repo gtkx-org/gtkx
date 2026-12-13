@@ -1,7 +1,17 @@
 import type { ReactNode } from "react";
+import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwDialog, AdwEntryRow, AdwPreferencesGroup, AdwSpinRow, AdwWindow } from "@gtkx/jsx/adw";
+import * as Pango from "@gtkx/gi/pango";
+import {
+    AdwDialog,
+    AdwEntryRow,
+    AdwExpanderRow,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwSpinRow,
+    AdwWindow,
+} from "@gtkx/jsx/adw";
 import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
 import {
     GtkAdjustment,
@@ -10,15 +20,21 @@ import {
     GtkBox,
     GtkButton,
     GtkCheckButton,
+    GtkColorDialogButton,
+    GtkDropDown,
     GtkEntry,
     GtkExpander,
+    GtkFontDialogButton,
     GtkFrame,
+    GtkImage,
     GtkLabel,
     GtkLevelBar,
     GtkMenuButton,
     GtkProgressBar,
     GtkScale,
+    GtkScaleButton,
     GtkSearchEntry,
+    GtkStringList,
     GtkSwitch,
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
@@ -43,6 +59,8 @@ import {
     getByPlaceholderText,
     getByText,
     getDefaultNormalizer,
+    getSuggestedQuery,
+    prettyRoles,
     queryAllByDisplayValue,
     queryAllByName,
     queryAllByPlaceholderText,
@@ -61,6 +79,7 @@ import {
 } from "@gtkx/testing";
 import { rootElement } from "@gtkx/react";
 import { useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithTargetIn, TARGET_PLACES, VBox } from "./widget-fixtures.js";
 
@@ -94,6 +113,109 @@ const SignIn = (): ReactNode => {
         </AdwWindow>
     );
 };
+
+type LabelledByProps = {
+    labelled: (targets: Gtk.Widget[] | undefined) => ReactNode;
+    labeller: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
+};
+
+const LabelledBy = ({ labelled, labeller }: LabelledByProps): ReactNode => {
+    const [target, setTarget] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <VBox>
+            {labelled(target ? [target] : undefined)}
+            {labeller(setTarget)}
+        </VBox>
+    );
+};
+
+const LabelledMenuItem = ({ role, label }: { role: Gtk.AccessibleRole; label: string }): ReactNode => {
+    const [target, setTarget] = useState<Gtk.Widget | null>(null);
+
+    return (
+        <GtkBox accessibleRole={role} accessibleLabelledBy={target ? [target] : undefined}>
+            <GtkLabel ref={setTarget} accessibleRole={Gtk.AccessibleRole.PRESENTATION} label={label} />
+        </GtkBox>
+    );
+};
+
+const renderMenuItemBoxes = () =>
+    render(
+        <VBox>
+            <GtkBox accessibleRole={Gtk.AccessibleRole.MENU_ITEM_CHECKBOX}>
+                <GtkLabel accessibleRole={Gtk.AccessibleRole.PRESENTATION}>Words</GtkLabel>
+            </GtkBox>
+            <GtkBox accessibleRole={Gtk.AccessibleRole.MENU_ITEM_RADIO}>
+                <GtkLabel accessibleRole={Gtk.AccessibleRole.PRESENTATION}>By Name</GtkLabel>
+            </GtkBox>
+        </VBox>,
+    );
+
+const renderUnspokenNames = () =>
+    render(
+        <VBox>
+            <GtkFontDialogButton tooltipText="Pick a font" fontDesc={Pango.FontDescription.fromString("Sans 12")} />
+            <GtkDropDown accessibleLabel="Fruit" model={<GtkStringList strings={[]} />} />
+            <AdwPreferencesPage title="Page">
+                <AdwPreferencesGroup>
+                    <AdwExpanderRow title="Advanced" subtitle="More options" />
+                </AdwPreferencesGroup>
+            </AdwPreferencesPage>
+        </VBox>,
+    );
+
+const renderNestedButtons = () =>
+    render(
+        <VBox>
+            <GtkMenuButton label="Menu" />
+            <GtkMenuButton iconName="open-menu-symbolic" accessibleLabel="Main menu" />
+            <GtkColorDialogButton tooltipText="Pick a color" />
+            <GtkScaleButton tooltipText="Volume" />
+        </VBox>,
+    );
+
+const renderContentNamedButtons = () =>
+    render(
+        <VBox>
+            <GtkButton name="image-and-label">
+                <GtkBox>
+                    <GtkImage iconName="document-open-symbolic" tooltipText="Image tip" />
+                    <GtkLabel label="Go" />
+                </GtkBox>
+            </GtkButton>
+            <GtkButton name="image">
+                <GtkImage iconName="user-trash-symbolic" accessibleLabel="Trash" />
+            </GtkButton>
+            <GtkExpander label="Expanded" expanded>
+                <GtkLabel>Content</GtkLabel>
+            </GtkExpander>
+        </VBox>,
+    );
+
+const renderUnnamedLabellers = () =>
+    render(
+        <VBox>
+            <LabelledBy
+                labelled={(targets) => <GtkEntry name="by-entry" accessibleLabelledBy={targets} />}
+                labeller={(ref) => <GtkEntry ref={ref} text="Typed" />}
+            />
+            <LabelledBy
+                labelled={(targets) => <GtkButton name="by-scale" accessibleLabelledBy={targets} />}
+                labeller={(ref) => (
+                    <GtkScale ref={ref} adjustment={<GtkAdjustment value={40} lower={0} upper={100} />} />
+                )}
+            />
+            <LabelledBy
+                labelled={(targets) => <GtkButton name="by-box" accessibleLabelledBy={targets} />}
+                labeller={(ref) => (
+                    <GtkBox ref={ref}>
+                        <GtkImage iconName="dialog-information-symbolic" tooltipText="Box image tip" />
+                    </GtkBox>
+                )}
+            />
+        </VBox>,
+    );
 
 const queryButtonsBesideHidden = async (hiddenButton: ReactNode) => {
     const { container } = await render(
@@ -165,9 +287,8 @@ describe("ByRole", () => {
         expect(await findByRole(container, Gtk.AccessibleRole.SWITCH, { checked: true })).toBeChecked();
         expect(await findByRole(container, Gtk.AccessibleRole.TOGGLE_BUTTON, { pressed: true })).toBePressed();
 
-        expect(await findByRole(container, Gtk.AccessibleRole.BUTTON, { name: "Expanded" })).toHaveAccessibleState(
-            Gtk.AccessibleState.EXPANDED,
-            true,
+        expect(await findByRole(container, Gtk.AccessibleRole.BUTTON, { expanded: true })).toHaveTextContent(
+            "Expanded",
         );
     });
 
@@ -260,20 +381,32 @@ describe("ByRole", () => {
         expect(await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Search terms" })).toBeDefined();
     });
 
-    it("names check and radio menu items from their presentation labels, as GTK names model buttons", async () => {
-        const { container } = await render(
+    it("names check and radio menu items from the presentation labels they are labelled by, as GTK's model buttons are", async () => {
+        await render(
             <VBox>
-                <GtkBox accessibleRole={Gtk.AccessibleRole.MENU_ITEM_CHECKBOX}>
-                    <GtkLabel accessibleRole={Gtk.AccessibleRole.PRESENTATION}>Words</GtkLabel>
-                </GtkBox>
-                <GtkBox accessibleRole={Gtk.AccessibleRole.MENU_ITEM_RADIO}>
-                    <GtkLabel accessibleRole={Gtk.AccessibleRole.PRESENTATION}>By Name</GtkLabel>
-                </GtkBox>
+                <LabelledMenuItem role={Gtk.AccessibleRole.MENU_ITEM_CHECKBOX} label="Words" />
+                <LabelledMenuItem role={Gtk.AccessibleRole.MENU_ITEM_RADIO} label="By Name" />
             </VBox>,
         );
 
-        expect(await findByRole(container, Gtk.AccessibleRole.MENU_ITEM_CHECKBOX, { name: "Words" })).toBeDefined();
-        expect(await findByRole(container, Gtk.AccessibleRole.MENU_ITEM_RADIO, { name: "By Name" })).toBeDefined();
+        expect(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM_CHECKBOX, { name: "Words" })).toBeDefined();
+        expect(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM_RADIO, { name: "By Name" })).toBeDefined();
+    });
+
+    it("names a widget from the name GTK gives an unnamed widget labelling it", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => <GtkEntry name="outer" accessibleLabelledBy={targets} />}
+                labeller={(ref) => (
+                    <LabelledBy
+                        labelled={(targets) => <GtkEntry ref={ref} accessibleLabelledBy={targets} />}
+                        labeller={(innerRef) => <GtkLabel ref={innerRef} label="Deep" />}
+                    />
+                )}
+            />,
+        );
+
+        expect(screen.getByName("outer")).toHaveAccessibleName("Deep");
     });
 
     it("names a menu item from the label GTK relates it to, leaving out its accelerator", async () => {
@@ -321,6 +454,107 @@ describe("ByRole on dialogs", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Sign In" }));
         const dialog = await screen.findByRole(Gtk.AccessibleRole.DIALOG, { name: "Sync Account" });
         expect(within(dialog).getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Email" })).toBeRooted();
+    });
+});
+
+describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenNames", () => {
+    it("names widgets from a font, a label property, a title and an outer row that screen readers never speak", async () => {
+        await renderUnspokenNames();
+
+        const font = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a font" });
+        expect(within(font).getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName(/^Sans .*12$/);
+        expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX)).toHaveAccessibleName("Fruit");
+        expect(screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Page" })).toBeInstanceOf(Adw.PreferencesPage);
+        expect(screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Advanced" })).toHaveLength(2);
+    });
+
+    it("names check and radio menu items from their presentation labels", async () => {
+        await renderMenuItemBoxes();
+
+        expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_CHECKBOX)).toHaveAccessibleName("Words");
+        expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_RADIO)).toHaveAccessibleName("By Name");
+    });
+
+    it("leaves unnamed the buttons inside menu, color dialog and scale buttons", async () => {
+        await renderNestedButtons();
+
+        const menu = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" });
+        const mainMenu = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Main menu" });
+        const color = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a color" });
+        const volume = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Volume" });
+        expect(within(menu).getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).not.toHaveAccessibleName();
+        expect(within(mainMenu).getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).not.toHaveAccessibleName();
+        expect(within(color).getByRole(Gtk.AccessibleRole.BUTTON)).not.toHaveAccessibleName();
+        expect(within(volume).getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON)).not.toHaveAccessibleName();
+    });
+
+    it("leaves unnamed the widgets labelled by an entry's text, a scale's value or an image's tooltip", async () => {
+        await renderUnnamedLabellers();
+
+        expect(screen.getByName("by-entry")).not.toHaveAccessibleName();
+        expect(screen.getByName("by-scale")).not.toHaveAccessibleName();
+        expect(screen.getByName("by-box")).not.toHaveAccessibleName();
+        expect(screen.queryByLabelText("Typed")).toBeNull();
+    });
+
+    it("names a button or an expander from the labels inside it alone", async () => {
+        await renderContentNamedButtons();
+
+        expect(screen.getByName("image-and-label")).toHaveAccessibleName("Go");
+        expect(screen.getByName("image")).not.toHaveAccessibleName();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded" })).toBeInstanceOf(Gtk.Expander);
+    });
+});
+
+describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenNames", () => {
+    it("leaves a font button's font, a drop-down's label property, a page title and an outer row naming nothing", async () => {
+        await renderUnspokenNames();
+
+        const font = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a font" });
+        expect(within(font).getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName("Pick a font");
+        expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX)).not.toHaveAccessibleName();
+        expect(screen.queryByRole(Gtk.AccessibleRole.GROUP, { name: "Page" })).toBeNull();
+        expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Advanced" })).not.toBeInstanceOf(
+            Adw.ExpanderRow,
+        );
+    });
+
+    it("leaves check and radio menu items unnamed by their presentation labels", async () => {
+        await renderMenuItemBoxes();
+
+        expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_CHECKBOX)).not.toHaveAccessibleName();
+        expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_RADIO)).not.toHaveAccessibleName();
+    });
+
+    it("names the buttons inside menu, color dialog and scale buttons as the outer widget", async () => {
+        await renderNestedButtons();
+
+        expect(screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Menu" })).toBeInstanceOf(Gtk.ToggleButton);
+        expect(screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Main menu" })).toBeDefined();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Pick a color" })).toBeInstanceOf(Gtk.Button);
+        expect(screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Volume" })).toBeDefined();
+    });
+
+    it("names widgets from an entry's text, a scale's value or an image's tooltip labelling them", async () => {
+        await renderUnnamedLabellers();
+
+        expect(screen.getByName("by-entry")).toHaveAccessibleName("Typed");
+        expect(screen.getByName("by-scale")).toHaveAccessibleName("40");
+        expect(screen.getByName("by-box")).toHaveAccessibleName("Box image tip");
+        expect(screen.getByLabelText("Typed")).toBe(screen.getByName("by-entry"));
+    });
+
+    it("names a button or an expander from all of its content", async () => {
+        const { container } = await renderContentNamedButtons();
+
+        expect(screen.getByName("image-and-label")).toHaveAccessibleName("Image tip Go");
+        expect(screen.getByName("image")).toHaveAccessibleName("Trash");
+        const expander = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded Content" });
+        expect(expander).toBeInstanceOf(Gtk.Expander);
+        expect(getSuggestedQuery(expander)?.toString()).toBe(
+            'getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded Content" })',
+        );
+        expect(prettyRoles(container)).toContain('Name "Expanded Content"');
     });
 });
 
