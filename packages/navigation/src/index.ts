@@ -107,4 +107,8 @@ export type {
 } from "./tab-view/types.js";
 export { DarkTheme, DefaultTheme, type Theme } from "./theme.js";
 export { useRootNavigationState } from "./use-root-navigation-state.js";
+/**
+ * Re-exported from [React Navigation](https://reactnavigation.org/docs/getting-started).
+ * [Navigation](https://gtkx.dev/v2/guide/navigation) covers navigation in a GTKX app.
+ */
 export * from "@react-navigation/core";

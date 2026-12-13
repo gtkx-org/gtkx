@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { SourceMap } from "node:module";
 import { relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Converter, ReflectionKind } from "typedoc";
+import { Comment, Converter, ReflectionKind } from "typedoc";
+import ts from "typescript";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -82,9 +83,90 @@ const removeInheritedBindingMembers = (context) => {
     }
 };
 
+const isPackageReexport = (statement) =>
+    ts.isExportDeclaration(statement) &&
+    statement.moduleSpecifier !== undefined &&
+    ts.isStringLiteral(statement.moduleSpecifier) &&
+    !statement.moduleSpecifier.text.startsWith(".");
+
+const reexports = (context, statement, reflection) => {
+    if (statement.exportClause !== undefined) {
+        return (
+            ts.isNamedExports(statement.exportClause) &&
+            statement.exportClause.elements.some((element) => element.name.text === reflection.name)
+        );
+    }
+
+    const target = context.checker.getSymbolAtLocation(statement.moduleSpecifier);
+    const exported = target && context.checker.getExportsOfModule(target).find(({ name }) => name === reflection.name);
+
+    return (
+        exported !== undefined && context.resolveAliasedSymbol(exported) === context.getSymbolFromReflection(reflection)
+    );
+};
+
+const findReexportNote = (context, reflection) => {
+    if (!reflection.parent?.kindOf(ReflectionKind.Project | ReflectionKind.Module)) {
+        return;
+    }
+
+    const source = context.getSymbolFromReflection(reflection.parent)?.declarations?.find(ts.isSourceFile);
+    const statement = source?.statements.find(
+        (candidate) => isPackageReexport(candidate) && reexports(context, candidate, reflection),
+    );
+
+    return statement && context.getNodeComment(statement, false);
+};
+
+const isNote = (comment, note) =>
+    comment !== undefined && Comment.combineDisplayParts(comment.summary) === Comment.combineDisplayParts(note.summary);
+
+const addNote = (reflection, note) => {
+    const target = reflection.kindOf(ReflectionKind.Function) ? reflection.signatures[0] : reflection;
+
+    if (target.comment) {
+        target.comment.summary.push({ kind: "text", text: "\n\n" }, ...Comment.cloneDisplayParts(note.summary));
+    } else {
+        target.comment = note.clone();
+    }
+};
+
+const documentPackageReexports = (app) => {
+    const notes = new Map();
+
+    app.converter.on(Converter.EVENT_CREATE_DECLARATION, (context, reflection) => {
+        const note = findReexportNote(context, reflection);
+
+        if (note) {
+            if (isNote(reflection.comment, note)) {
+                reflection.comment = undefined;
+            }
+
+            notes.set(reflection, note);
+        }
+    });
+    app.converter.on(Converter.EVENT_RESOLVE_END, () => {
+        for (const [reflection, note] of notes) {
+            addNote(reflection, note);
+        }
+
+        notes.clear();
+    });
+};
+
+const nameDestructuredParameters = (context) => {
+    for (const parameter of context.project.getReflectionsByKind(ReflectionKind.Parameter)) {
+        if (parameter.name === "__namedParameters") {
+            parameter.name = /Options$/.test(parameter.type?.name ?? "") ? "options" : "props";
+        }
+    }
+};
+
 const load = (app) => {
     app.converter.on(Converter.EVENT_CREATE_DECLARATION, removeInvalidDefault);
     app.converter.on(Converter.EVENT_RESOLVE_BEGIN, removeInheritedBindingMembers);
+    app.converter.on(Converter.EVENT_RESOLVE_END, nameDestructuredParameters);
+    documentPackageReexports(app);
     app.converter.on(Converter.EVENT_RESOLVE_END, (context) => {
         for (const reflection of Object.values(context.project.reflections)) {
             const sources = reflection.sources?.filter(

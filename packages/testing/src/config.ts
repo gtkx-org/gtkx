@@ -6,19 +6,33 @@ import type { Container } from "./traversal.js";
  * checks.
  */
 type Config = {
-    /** Whether a successful query throws instead, naming a better query, when one is available. */
+    /**
+     * Whether a successful query throws instead, naming a better query, when one is available.
+     *
+     * @defaultValue `false`
+     */
     throwSuggestions: boolean;
 
-    /** Builds the error thrown when a query fails, given a message and optional container. */
+    /**
+     * Builds the error thrown when a query fails, given a message and optional container.
+     *
+     * @defaultValue An `Error` with the message, which leaves out the container
+     */
     getElementError: (message: string, container?: Container) => Error;
 
     /**
-     * Default timeout in milliseconds for async utilities such as `waitFor` and `waitForElementToBeRemoved`: 1000
-     * until `configure` changes it. A call's `timeout` option overrides it for that call.
+     * Timeout in milliseconds for async utilities such as `waitFor` and `waitForElementToBeRemoved`. A call's
+     * `timeout` option overrides it for that call.
+     *
+     * @defaultValue `1000`
      */
     asyncUtilTimeout: number;
 
-    /** Timeout in milliseconds a user event waits for its widget to become actionable. */
+    /**
+     * Timeout in milliseconds a user event waits for its widget to become actionable.
+     *
+     * @defaultValue `500`
+     */
     actionabilityTimeout: number;
 
     /**
@@ -26,6 +40,8 @@ type Config = {
      * compositor round trip, so this is longer than {@link Config.actionabilityTimeout}. Rendering
      * resolves as soon as activation succeeds, or the compositor maps the window without activating
      * it, without waiting out the timeout.
+     *
+     * @defaultValue `5000`
      */
     windowActivationTimeout: number;
 };
