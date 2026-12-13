@@ -3,7 +3,7 @@ import {
     getObjectProperty as readObjectProperty,
     type Handle,
     newObject,
-    setObjectProperty,
+    setObjectProperty as writeObjectProperty,
 } from "./native.js";
 import { type AnyClass, getParentClass, toCamelIdentifier } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
@@ -25,7 +25,14 @@ import { propertyWriteComplete } from "./property-brand.js";
 import { getHandle, getInstanceType, registerWrapper } from "./registry.js";
 import { TYPE_OBJECT, typeIsA } from "./type.js";
 import type { UndeclaredName } from "./undeclared.js";
-import { fromObjectPropertyValue, fromPropertyValueForDescriptor, newValueForType, toValueForType } from "./value.js";
+import {
+    fromObjectPropertyValue,
+    fromPropertyValueForDescriptor,
+    fromValue,
+    isValueInstance,
+    newValueForType,
+    toValueForType,
+} from "./value.js";
 
 /**
  * One construct property a wrapper class accepts: the canonical `GObject` name it is set under, the descriptor its
@@ -325,6 +332,35 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
 const getPropertyByName: PropertyReader = getObjectProperty;
 
 /**
+ * Writes a GObject property by name, building the value the property's type holds from `jsValue`, as
+ * `GObject.setProperty` does without its compile-time name and value checks. A `GObject.Value` is copied or converted
+ * into a value of the property's type, through the transform GLib registers between the two types, unless the property
+ * holds `GObject.Value`s itself.
+ *
+ * @param obj The object to write to.
+ * @param propertyName The GLib or camelCase property name.
+ * @param jsValue The value to set, or a `GObject.Value` holding it.
+ * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range,
+ * or its ParamSpec rejects the value.
+ * @throws {TypeError} When the object has no such property, the property is read-only or construct-only, cannot hold
+ * the value's type, or does not take `null` and `jsValue` is `null`, `undefined` or a `GObject.Value` holding `null`.
+ */
+function setObjectProperty(obj: object, propertyName: string, jsValue: unknown): void {
+    const binding = constructBindingsFor(obj.constructor as AnyClass)[toCamelIdentifier(propertyName)];
+    const property = writableObjectPropertyFor(obj, propertyName, jsValue, binding?.[1]);
+
+    if (
+        binding?.[2] === true &&
+        (jsValue == null || (isValueInstance(jsValue) && fromValue(property.value) === null))
+    ) {
+        throw nullRefusal(obj, property.name);
+    }
+
+    writeObjectProperty(getHandle(obj), property.name, property.value);
+    (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(property.name);
+}
+
+/**
  * Writes a GObject property using the object's generated writable property types. On a registered class, the names are
  * the declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value
  * type is the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a `Gdk.RGBA`
@@ -338,21 +374,15 @@ const getPropertyByName: PropertyReader = getObjectProperty;
  * @throws {TypeError} When the property is read-only or construct-only, cannot hold the value's type, or does not take
  * `null` and `jsValue` is `null`.
  */
-function setPropertyByName<
+const setPropertyByName: <
     TObject extends { __writableProperties__: object },
     TPropertyMap extends object = Extract<WritableProperties<TObject>, object>,
     TName extends Extract<keyof NoInfer<TPropertyMap>, string> = Extract<keyof NoInfer<TPropertyMap>, string>,
->(obj: TObject, propertyName: TName, jsValue: NoInfer<TPropertyMap>[TName]): void {
-    const binding = constructBindingsFor(obj.constructor as AnyClass)[toCamelIdentifier(propertyName)];
-    const property = writableObjectPropertyFor(obj, propertyName, jsValue, binding?.[1]);
-
-    if (jsValue === null && binding?.[2] === true) {
-        throw nullRefusal(obj, property.name);
-    }
-
-    setObjectProperty(getHandle(obj), property.name, property.value);
-    (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(propertyName);
-}
+>(
+    obj: TObject,
+    propertyName: TName,
+    jsValue: NoInfer<TPropertyMap>[TName],
+) => void = setObjectProperty;
 
 /**
  * Whether a write of a property of `obj` refuses `null`, as the construct binding of its class records, so
@@ -377,7 +407,7 @@ const refusesNullWrite = (obj: object, propertyName: string): boolean =>
  * construct binding records that a write refuses it.
  */
 function setProperty(obj: object, propertyName: string, descriptor: Descriptor, jsValue: unknown): void {
-    if (jsValue === null && refusesNullWrite(obj, propertyName)) {
+    if (jsValue == null && refusesNullWrite(obj, propertyName)) {
         throw nullRefusal(obj, propertyName);
     }
 
@@ -385,7 +415,7 @@ function setProperty(obj: object, propertyName: string, descriptor: Descriptor, 
     const value = convertPropertyValue(obj, gtype, propertyName, jsValue, () =>
         toValueForType(descriptor, jsValue, propertyValueType(gtype, propertyName)),
     );
-    setObjectProperty(getHandle(obj), propertyName, value);
+    writeObjectProperty(getHandle(obj), propertyName, value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(propertyName);
 }
 
@@ -399,6 +429,7 @@ export {
     registerConstructProperties,
     registerConstructFactory,
     registerReadOnlyProperties,
+    setObjectProperty,
     setProperty,
     setPropertyByName,
     type ConstructBinding,

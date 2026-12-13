@@ -62,6 +62,7 @@ export {
     registerConstructFactory,
     registerConstructProperties,
     registerReadOnlyProperties,
+    setObjectProperty,
     setProperty,
     setPropertyByName,
 } from "./object.js";

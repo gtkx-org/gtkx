@@ -7,11 +7,8 @@ import {
 } from "@gtkx/runtime/internal";
 import { Window } from "../gtk.js";
 
-const methods: {
-    setDefaultWidget: Window["setDefaultWidget"];
-    setProperty: Window["setProperty"];
-} = Window.prototype;
-const { setDefaultWidget, setProperty } = methods;
+const methods: { setDefaultWidget: Window["setDefaultWidget"] } = Window.prototype;
+const { setDefaultWidget } = methods;
 
 const clearNativeDefault = resolveFunction("libgtk-4.so.1", "gtk_window_set_default_widget");
 
@@ -38,10 +35,6 @@ function completeDefaultWidgetProperty(this: Window, propertyName: string): void
 Window.prototype.setDefaultWidget = function (widget): void {
     setDefaultWidget.call(this, widget);
     retainCurrentDefault(this);
-};
-Window.prototype.setProperty = function (propertyName, value): void {
-    setProperty.call(this, propertyName, value);
-    completeDefaultWidgetProperty.call(this, propertyName);
 };
 Object.defineProperties(Window.prototype, {
     [propertyWriteComplete]: { value: completeDefaultWidgetProperty },

@@ -136,6 +136,62 @@ describe("setters whose library refuses null", () => {
     });
 });
 
+describe("properties written from a GObject.Value or undefined", () => {
+    it("writes a GObject.Value of the fundamental type the property holds", () => {
+        const dropDown = new Gtk.DropDown();
+        const expression = Gtk.PropertyExpression.new(Gtk.StringObject, null, "string");
+        const value = new GObject.Value();
+        value.init(GObject.typeFromName("GtkExpression"));
+        Gtk.valueSetExpression(value, expression);
+
+        dropDown.setProperty("expression", value);
+
+        expect(dropDown.expression).toBe(expression);
+    });
+
+    it("rejects an uninitialized GObject.Value", async () => {
+        const buffer = new Gtk.EntryBuffer({ text: "Draft" });
+
+        const criticals = await collectCriticals(() => {
+            expect(() => {
+                buffer.setProperty("text", new GObject.Value());
+            }).toThrow(TypeError);
+        });
+
+        expect(criticals).toEqual([]);
+        expect(buffer.text).toBe("Draft");
+    });
+
+    it("rejects null in any form written to a property whose write refuses it", async () => {
+        const buffer = new Gtk.EntryBuffer({ text: "Draft" });
+        const noText = new GObject.Value();
+        noText.init(GObject.typeFromName("gchararray"));
+        const writes: (() => void)[] = [
+            () => {
+                buffer.setProperty("text", null);
+            },
+            () => {
+                buffer.setProperty("text", noText);
+            },
+            () => {
+                Reflect.apply(GObject.setProperty, undefined, [buffer, "text", undefined]);
+            },
+            () => {
+                Reflect.set(buffer, "text", undefined);
+            },
+        ];
+
+        const criticals = await collectCriticals(() => {
+            for (const write of writes) {
+                expect(write).toThrow(TypeError);
+            }
+        });
+
+        expect(criticals).toEqual([]);
+        expect(buffer.text).toBe("Draft");
+    });
+});
+
 describe("properties whose setter refuses null", () => {
     it("take no null in constructor props where the setter refuses it", () => {
         expectTypeOf<Gtk.ButtonConstructorProps["iconName"]>().toEqualTypeOf<string | undefined>();

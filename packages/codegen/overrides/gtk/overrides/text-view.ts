@@ -4,9 +4,8 @@ import { TextView } from "../gtk.js";
 const methods: {
     getBuffer: TextView["getBuffer"];
     setBuffer: TextView["setBuffer"];
-    setProperty: TextView["setProperty"];
 } = TextView.prototype;
-const { getBuffer, setBuffer, setProperty } = methods;
+const { getBuffer, setBuffer } = methods;
 
 function completePropertyWrite(this: TextView, propertyName: string): void {
     if (propertyName === "buffer") {
@@ -23,9 +22,5 @@ TextView.prototype.setBuffer = function (buffer): void {
     if (buffer === null) {
         getBuffer.call(this);
     }
-};
-TextView.prototype.setProperty = function (propertyName, value): void {
-    setProperty.call(this, propertyName, value);
-    completePropertyWrite.call(this, propertyName);
 };
 Object.defineProperty(TextView.prototype, propertyWriteComplete, { value: completePropertyWrite });
