@@ -12,6 +12,10 @@ export type {
     SpinRowProps,
     SwitchRowProps,
 } from "./types.js";
+/**
+ * Re-exported from [React Hook Form](https://react-hook-form.com/docs).
+ * [Forms](https://gtkx.dev/v2/guide/forms) covers forms in a GTKX app.
+ */
 export {
     Controller,
     FormProvider,
@@ -22,6 +26,10 @@ export {
     useFormState,
     useWatch,
 } from "react-hook-form";
+/**
+ * Re-exported from [React Hook Form](https://react-hook-form.com/docs).
+ * [Forms](https://gtkx.dev/v2/guide/forms) covers forms in a GTKX app.
+ */
 export type {
     ArrayPath,
     Control,

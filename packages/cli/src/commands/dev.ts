@@ -26,7 +26,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
             },
             size: {
                 type: "string",
-                description: "Headless display size as WIDTHxHEIGHT",
+                description: "Headless display size as WIDTHxHEIGHT; requires --headless (default: 1024x768)",
             },
             devtools: {
                 type: "boolean",

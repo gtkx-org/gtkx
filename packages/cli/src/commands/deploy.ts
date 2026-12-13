@@ -1,5 +1,5 @@
 import { defineCommand } from "citty";
-import { KNOWN_NAMES } from "../deploy/registry.js";
+import { DEFAULT_TARGETS, KNOWN_NAMES } from "../deploy/registry.js";
 import { runDeploy } from "../deploy/run-deploy.js";
 import { KNOWN_ARCH_NAMES } from "../deploy/settings/arch.js";
 import { configArg, entryArg } from "../internal/entry-arg.js";
@@ -17,15 +17,19 @@ const deploy = defineCommand({
         ...configArg,
         target: {
             type: "string",
-            description: `Comma-separated package formats to build (${KNOWN_NAMES})`,
+            description:
+                `Comma-separated package formats to build (${KNOWN_NAMES}; default: deploy.targets, otherwise ` +
+                `${DEFAULT_TARGETS.join(", ")})`,
         },
         arch: {
             type: "string",
-            description: `Comma-separated architectures to build (${KNOWN_ARCH_NAMES}; default: the host)`,
+            description:
+                `Comma-separated architectures to build (${KNOWN_ARCH_NAMES}; default: deploy.architectures, ` +
+                "otherwise the host)",
         },
         out: {
             type: "string",
-            description: "Output directory relative to the project root (default: build)",
+            description: "Output directory relative to the project root (default: deploy.outDir, otherwise build)",
         },
         "print-manifests": {
             type: "boolean",
@@ -33,7 +37,9 @@ const deploy = defineCommand({
         },
         "skip-build": {
             type: "boolean",
-            description: "Package what is already in dist/ instead of rebuilding",
+            description:
+                "Package what is already in dist/ instead of rebuilding; rejects a bundle built from another " +
+                "configuration or entry",
         },
     },
     async run({ args }) {

@@ -18,6 +18,8 @@ Both targets build the packages and generate the API reference with [TypeDoc](ht
 
 The API reference is generated from the JSDoc in each package's source, so edit the comment there and regenerate; edits to generated reference files are overwritten. It covers the helpers GTKX packages export. Widget elements and their props are documented in each app's generated [`.gtkx/reference`](/contributing/code-generation) instead.
 
+The command and option tables of the [CLI](/guide/cli) page are generated from what `gtkx --help` and each command's `--help` print, so edit a description in its definition in `packages/cli/src` or `packages/create-gtkx/src`.
+
 The [documentation principles](/contributing/principles#write-focused-consistent-documentation) cover style and scope.
 
 ## Structure and style

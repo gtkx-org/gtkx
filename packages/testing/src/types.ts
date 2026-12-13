@@ -33,9 +33,17 @@ type NormalizerOptions = {
 
 /** Options controlling how asynchronous queries and waits poll for a condition. */
 type WaitForOptions = {
-    /** Maximum time in milliseconds to keep retrying before failing. */
+    /**
+     * Maximum time in milliseconds to keep retrying before failing.
+     *
+     * @defaultValue The configured `asyncUtilTimeout`
+     */
     timeout?: number | undefined;
-    /** Delay in milliseconds between retries. */
+    /**
+     * Delay in milliseconds between retries.
+     *
+     * @defaultValue `50`, or `10` for a screenshot
+     */
     interval?: number | undefined;
     /** Transforms the error the wait rejects with when no call succeeds: the last call's error, or a timeout error. */
     onTimeout?: ((error: Error) => Error) | undefined;
@@ -242,7 +250,11 @@ type ScreenshotResult = {
  * a file to write the PNG to.
  */
 type ScreenshotOptions = Pick<WaitForOptions, "timeout" | "interval"> & {
-    /** Device scale factor applied when rendering. */
+    /**
+     * Device scale factor applied when rendering.
+     *
+     * @defaultValue `1`
+     */
     scale?: number | undefined;
     /** File the PNG is written to, with its parent directories created as needed. */
     path?: string | undefined;

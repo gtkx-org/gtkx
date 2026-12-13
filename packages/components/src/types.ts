@@ -112,7 +112,13 @@ type ListItemRenderer<T> = (args: ListItemRenderArgs<T>) => ReactNode;
  * until it resolves; a `Suspense` boundary above the view does not show its fallback for it.
  */
 type ListSectionRenderer<S> = (args: ListSectionRenderArgs<S>) => ReactNode;
-/** Returns the {@link ListRowProps} to apply to the row displaying one item, re-run whenever the item renders. */
+/**
+ * Returns the {@link ListRowProps} to apply to the row displaying one item. It runs when GTK binds the row to an item,
+ * and again when that item changes, compared by identity, when the view receives a new function, and when an `index`
+ * or `isExpanded` that it read changes. A cell that renders again from its own state or from a store it reads does not
+ * run it. When a row's props depend on data a cell loads, put that data in the item, or read it in the component that
+ * renders the view, so that the view receives a new function when the data changes.
+ */
 type ListRowPropsResolver<T> = (args: ListItemRenderArgs<T>) => ListRowProps;
 
 /**

@@ -42,11 +42,13 @@ const createMcpCommand = (options: Pick<ServerOptions, "signal" | "transport" | 
                 type: "string",
                 description:
                     "Comma-separated tool name patterns to register, `*` matching any run of characters and a " +
-                    "leading `!` excluding. Overrides `mcp.tools` in gtkx.config.ts",
+                    "leading `!` excluding (default: `mcp.tools` in gtkx.config.ts, otherwise every tool)",
             },
             "read-only": {
                 type: "boolean",
-                description: "Register only the tools that read state, leaving out the ones that drive the app",
+                description:
+                    "Register only the tools that read state, leaving out the ones that drive the app (default: " +
+                    "`mcp.readOnly` in gtkx.config.ts)",
             },
             ...cwdArg,
         },

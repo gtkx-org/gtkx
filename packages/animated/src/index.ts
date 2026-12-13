@@ -10,6 +10,10 @@ export type {
     AnimatedProps,
     AnimatedStyle,
 } from "./types.js";
+/**
+ * Re-exported from [React Spring](https://www.react-spring.dev/docs).
+ * [Animations](https://gtkx.dev/v2/guide/animations) covers animating a GTKX app.
+ */
 export {
     BailSignal,
     config,
@@ -36,6 +40,10 @@ export {
     useTrail,
     useTransition,
 } from "@react-spring/core";
+/**
+ * Re-exported from [React Spring](https://www.react-spring.dev/docs).
+ * [Animations](https://gtkx.dev/v2/guide/animations) covers animating a GTKX app.
+ */
 export type {
     AnimationConfig,
     AnimationProps,
@@ -95,7 +103,15 @@ export type {
     UseTransitionProps,
     VelocityProp,
 } from "@react-spring/core";
+/**
+ * Re-exported from [React Spring](https://www.react-spring.dev/docs).
+ * [Animations](https://gtkx.dev/v2/guide/animations) covers animating a GTKX app.
+ */
 export type { FluidValue } from "@react-spring/shared";
+/**
+ * Re-exported from [React Spring](https://www.react-spring.dev/docs).
+ * [Animations](https://gtkx.dev/v2/guide/animations) covers animating a GTKX app.
+ */
 export type {
     Animatable,
     EasingFunction,

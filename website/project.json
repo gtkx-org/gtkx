@@ -32,7 +32,7 @@
         "lint": {},
         "build": {
             "cache": true,
-            "dependsOn": ["reference"],
+            "dependsOn": ["reference", "cli-tables"],
             "inputs": [
                 "default",
                 "^production",
@@ -55,6 +55,22 @@
             "cache": true,
             "dependsOn": ["reference-current", "reference-stable"],
             "outputs": []
+        },
+        "cli-tables": {
+            "cache": true,
+            "dependsOn": ["^build"],
+            "inputs": [
+                "{projectRoot}/scripts/cli-tables.mjs",
+                "^production",
+                {
+                    "externalDependencies": ["citty"]
+                }
+            ],
+            "outputs": ["{projectRoot}/.vitepress/cli"],
+            "command": "node scripts/cli-tables.mjs",
+            "options": {
+                "cwd": "{projectRoot}"
+            }
         },
         "reference-current": {
             "cache": true,
@@ -117,7 +133,7 @@
         "dev": {
             "cache": false,
             "continuous": true,
-            "dependsOn": ["reference"]
+            "dependsOn": ["reference", "cli-tables"]
         },
         "preview": {
             "cache": false,
