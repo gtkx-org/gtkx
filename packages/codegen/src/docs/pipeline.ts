@@ -16,7 +16,7 @@ import { readJsonFile } from "../json.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { setAcceptedChildTypes } from "../store/jsx/accepted-child-types.js";
 import { type ElementProps, setElementProps } from "../store/jsx/element-prop-imports.js";
-import { lazyOmittedProps } from "../store/jsx/element-prop-types.js";
+import { lazyOmittedProps, setLazyElements } from "../store/jsx/element-prop-types.js";
 import { isMountableElement } from "../store/jsx/generated-elements.js";
 import { buildGirIndex } from "../store/jsx/gir-index.js";
 import { collectIntrinsicElementClasses, type GlibNamedClass } from "../store/jsx/intrinsic-elements.js";
@@ -444,6 +444,7 @@ const writeDocs = (options: DocsOptions): DocsResult => {
     setElementProps(input.props);
     setOmittedProps(input.omittedProps);
     setAcceptedChildTypes(input.acceptedChildTypes);
+    setLazyElements(input.lazyElements);
     const manifestPath = join(options.outDir, MANIFEST_FILENAME);
     const previous = readDocsManifest(manifestPath);
     const cached = cachedDocsResult(options, previous, input);

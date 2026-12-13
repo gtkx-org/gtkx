@@ -15,6 +15,21 @@ type LazyElementSpec = {
     className: string;
 };
 
+const lazyElementNames: Set<string> = new Set();
+
+/** Records the GLib type names of the elements marked `isLazy`, which {@link isLazyElement} reads. */
+const setLazyElements = (names: string[]): void => {
+    lazyElementNames.clear();
+
+    for (const name of names) {
+        lazyElementNames.add(name);
+    }
+};
+
+/** Whether the type named `glibName` is marked `isLazy`, so only a parent container creates its objects. */
+const isLazyElement = (glibName: string | undefined): boolean =>
+    glibName !== undefined && lazyElementNames.has(glibName);
+
 const LAZY_CHILDREN_PROP = {
     name: "children",
     type: "ReactNode",
@@ -83,4 +98,4 @@ const lazyOmittedProps = (context: GirIndex, lazyElements: string[]): Map<string
         ]),
     );
 
-export { LAZY_CHILDREN_PROP, lazyElementSpecs, lazyOmittedProps, type LazyElementSpec };
+export { LAZY_CHILDREN_PROP, isLazyElement, lazyElementSpecs, lazyOmittedProps, setLazyElements, type LazyElementSpec };

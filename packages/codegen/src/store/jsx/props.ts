@@ -22,6 +22,7 @@ import { renderJsDoc } from "../../writer/doc.js";
 import { docLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isNullableProperty, isNullablePropertyWrite } from "../gi/property-accessor.js";
+import { isLazyElement } from "./element-prop-types.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
 import { isOmittedProp } from "./omitted-props.js";
 
@@ -357,6 +358,10 @@ const isObjectProp = (library: Library, property: GirProperty): boolean => {
     return isGObjectType(library, property.type);
 };
 
+/**
+ * Whether an object prop also takes an element, which builds the object it holds. It takes none for a window or an
+ * application, nor for an object of a lazy element's class, such as a tab page, which only a parent container creates.
+ */
 const isReactElementProp = (library: Library, property: GirProperty): boolean => {
     if (!isObjectProp(library, property)) {
         return false;
@@ -370,7 +375,8 @@ const isReactElementProp = (library: Library, property: GirProperty): boolean =>
 
     return !ancestorChain(library, resolved.value, resolved.namespace.name).some(
         ({ klass, namespaceName }) =>
-            namespaceName === "Gtk" && (klass.name === "Window" || klass.name === "Application"),
+            (namespaceName === "Gtk" && (klass.name === "Window" || klass.name === "Application")) ||
+            isLazyElement(getGlibName(klass)),
     );
 };
 
