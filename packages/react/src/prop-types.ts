@@ -310,7 +310,13 @@ type Style = StyleProperties & CustomProperties & Partial<Record<`&${string}`, S
 type GtkWidgetProps = {
     /** Text direction override; `null`, omission or `Gtk.TextDirection.NONE` restores GTK's default direction. */
     textDirection?: Gtk.TextDirection | null | undefined;
-    /** `Gtk.EventController` elements added to the widget. */
+    /**
+     * `Gtk.EventController` elements added to the widget in the order they are rendered. Within one propagation phase,
+     * GTK runs the most recently added controller first, so the last element handles an event first, and a controller
+     * that is not a gesture keeps an event it handles from the others. A `Gtk.ShortcutController` whose scope is
+     * `MANAGED` or `GLOBAL` has no place in this order: it runs with the controllers of the ancestor that
+     * [`Gtk.ShortcutScope`](https://docs.gtk.org/gtk4/enum.ShortcutScope.html) names.
+     */
     controllers?: ReactNode | null | undefined;
     /** `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`. */
     actionGroups?: ReactNode | null | undefined;

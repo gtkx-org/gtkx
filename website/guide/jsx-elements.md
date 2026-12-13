@@ -75,9 +75,45 @@ When React removes a widget, its `onUnmap` and `onUnrealize` run while GTK takes
 - A `GtkFlowBoxChild` works only as the child of a `GtkFlowBox`, and its element throws anywhere else.
 - A `GtkShortcutsWindow` takes only `GtkShortcutsSection` children, a section places its `GtkShortcutsGroup` children in its pages, and a group places its `GtkShortcutsShortcut` children under its title. GTK can only add each of these after the others, so removing or moving one, or adding one before another, throws; give the window a key that changes with its content instead.
 
+## Event controllers
+
+A widget handles input that none of its signals reports, such as a click, a drag or a scroll on a `GtkDrawingArea`, through event controller elements in its `controllers` prop. This canvas adds a dot where it is clicked and zooms when it is scrolled:
+
+<<< @/figures/guide/jsx-elements-canvas.tsx [src/canvas.tsx]
+
+GTK's [input handling](https://docs.gtk.org/gtk4/input-handling.html) overview lists the controllers and describes how an event travels through the widget tree. The documentation of the `controllers` prop, shown by your editor, says which of a widget's controllers handles an event first.
+
+### Drag and drop
+
+A `GtkDragSource` in a widget's `controllers` makes the widget draggable, and its `onPrepare` handler returns the content to drag. A `GtkDropTarget` accepts the types it lists, and its `onDrop` handler reads the dropped value and the drop position. Each row of this list is both, so the user can reorder the rows:
+
+<<< @/figures/guide/jsx-elements-drag-and-drop.tsx [src/sortable-tasks.tsx]
+
+A target for files dragged from a file manager lists `Gdk.FileList`. [Passing a GValue](/guide/calling-native-apis#passing-a-gvalue) covers dragging content whose type GTKX cannot infer, [Testing](/guide/testing#sliders-and-drag-and-drop) covers `dragAndDrop`, and GTK's [drag-and-drop overview](https://docs.gtk.org/gtk4/drag-and-drop.html) covers drag icons and actions.
+
 ## Refs
 
 Refs expose the corresponding GI instance for imperative APIs. Create objects and place children with JSX rather than through refs, so GTKX manages their lifetime.
+
+Some values have no prop, because the widget takes them only through a method, such as the document that a `WebKitWebView` shows through `loadHtml`. Keep the instance in state with a [callback ref](https://react.dev/reference/react-dom/components/common#ref-callback), and call the method in an effect that depends on it:
+
+```tsx
+import type * as WebKit from "@gtkx/gi/webkit";
+import { WebKitWebView } from "@gtkx/jsx/webkit";
+import { useEffect, useState } from "react";
+
+export const MessageBody = ({ html }: { html: string }) => {
+    const [view, setView] = useState<WebKit.WebView | null>(null);
+
+    useEffect(() => {
+        view?.loadHtml(html, "about:blank");
+    }, [view, html]);
+
+    return <WebKitWebView ref={setView} vexpand />;
+};
+```
+
+The effect then runs again when React replaces the view, for example after its `key` changes. With a ref object it would not, and the new view would stay blank.
 
 ## Editable text and default values
 
@@ -130,7 +166,7 @@ A read-only property that a constructor fills, such as the `play` of a `GstPlayS
 
 ## Child objects
 
-Some containers keep an object for each child, which holds the child's position or page properties. Wrap the child in that object's element.
+Some containers keep an object for each child, which holds the child's position, its page properties or its text style. Wrap the child in that object's element.
 
 ### Grid cells
 
@@ -159,6 +195,20 @@ Other layout managers' child objects work the same way, such as `GtkFixedLayoutC
 </figure>
 
 To switch pages from state instead, set `visibleChildName` to a page's `name`, as the tutorial's [Markdown preview](/tutorial/the-markdown-preview#switch-between-editor-and-preview) does. For a few peer sections with a view switcher in the header bar, the [tab navigator](/guide/navigation#tab-navigator) renders the `AdwViewStack` for you.
+
+### Text tags
+
+A `GtkTextBuffer` takes its text as children. Wrap a range of that text in a `GtkTextTag` element to style the range with the tag's properties:
+
+<<< @/figures/guide/jsx-elements-text-tags.tsx [src/shopping-list.tsx]
+
+<figure class="result">
+    <img class="result-light" src="/figures/guide-jsx-elements-text-tags-light.png" width="360" height="200" loading="lazy" alt="A window titled GtkTextView with three lines: Call Ada in plain text, Buy brushes struck through, and Buy paint in bold." />
+    <img class="result-dark" src="/figures/guide-jsx-elements-text-tags-dark.png" width="360" height="200" loading="lazy" alt="A window titled GtkTextView with three lines: Call Ada in plain text, Buy brushes struck through, and Buy paint in bold." />
+    <figcaption>Captured from the <a href="#text-tags">text tag sample</a> above.</figcaption>
+</figure>
+
+In an editable view, keep the text in state from the buffer's `onChanged` handler and render it split around each styled range, so the tags follow what the user types.
 
 ## Member names
 
