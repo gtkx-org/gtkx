@@ -3983,6 +3983,41 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ refcounts: [1, 1], parsedSizes: [8], keptReads: ["threw"] });
     });
 
+    it("types a GStreamer mini object without a ref method as a read-only view where a virtual method receives it", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstGL-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        expect(
+            diagnostics(
+                directory.path,
+                `import * as GstGL from "@gtkx/gi/gstgl";
+                import type { ReadonlyView } from "@gtkx/runtime";
+                export const write = (
+                    output: Parameters<GstGL.GLFilter["vfuncFilterTexture"]>[1],
+                    memory: Parameters<GstGL.GLBaseMemoryAllocator["vfuncCreate"]>[0],
+                ): number => {
+                    // @ts-expect-error a mini object without a ref method is read-only in a virtual method
+                    output.texId = 1;
+                    // @ts-expect-error a mini object without a ref method is read-only in a virtual method
+                    memory.mapCount = 1;
+                    return output.texId + memory.mapCount;
+                };
+                export abstract class Filter extends GstGL.GLFilter {
+                    protected override vfuncFilterTexture(
+                        input: ReadonlyView<GstGL.GLMemory>,
+                        output: ReadonlyView<GstGL.GLMemory>,
+                    ): boolean {
+                        return (
+                            input.getTextureWidth() === output.texWidth &&
+                            this.renderToTarget(input, output, () => true) &&
+                            super.vfuncFilterTexture(input, output)
+                        );
+                    }
+                }`,
+            ),
+        ).toEqual([]);
+    });
+
     it("gives callbacks of every scope a reference to each GStreamer mini object they receive, so they can keep it", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

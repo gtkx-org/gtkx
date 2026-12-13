@@ -800,12 +800,19 @@ const isMiniObjectRecord = (library: Library, resolved: Extract<EntityType, { ki
     return type?.kind === "record" && isMiniObjectRecord(library, type);
 };
 
-/** Whether `borrower` borrows a value of `type` as a GStreamer mini object, which only a virtual method does. */
+/**
+ * Whether `borrower` borrows a value of `type` as a GStreamer mini object, writable while it holds the only reference:
+ * only a virtual method does, and only for a mini object whose GIR declares a `ref` method.
+ */
 const isBorrowedMiniObject = (
     context: ModuleContext,
     type: GirType | undefined,
     borrower: Borrower | undefined,
-): boolean => borrower === "vfunc" && type?.kind === "record" && isMiniObjectRecord(context.library, type);
+): boolean =>
+    borrower === "vfunc" &&
+    type?.kind === "record" &&
+    isRefCountedRecord(type.value) &&
+    isMiniObjectRecord(context.library, type);
 
 const boxedRecordExpression = (options: {
     context: ModuleContext;
@@ -931,8 +938,8 @@ const isConstCType = (cType: string | undefined): boolean =>
 /**
  * Whether JavaScript receives a value as a read-only view, or an array of them: a record GTKX reads in place, in
  * memory its library keeps, so the view refuses every field write. A callback still writes storage its caller provides
- * for it to fill, and a virtual method a GStreamer mini object its library lends without `const`, which the virtual
- * method holds the only reference to.
+ * for it to fill, and a virtual method a GStreamer mini object with a `ref` method that its library lends without
+ * `const`, which the virtual method holds the only reference to.
  */
 const isReadonlyView = (context: ModuleContext, value: ReceivedValue, borrower?: Borrower): boolean => {
     const type = underlyingType(context.library, value.type);
