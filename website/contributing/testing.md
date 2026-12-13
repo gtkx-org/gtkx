@@ -28,7 +28,7 @@ The JavaScript suites use Vitest. The `packages/e2e` directory and Nx `e2e` targ
 | native      | Generated GNOME test bindings under ASan, with a leak check after every test.                   |
 | navigation  | Navigation state, adaptive layouts and lifecycle through `@gtkx/testing`.                       |
 | react       | Default element behaviors and reconciliation through `@gtkx/testing` in `packages/e2e`.         |
-| runtime     | Runtime-exposed functions and process lifecycle without generated GIR library imports.          |
+| runtime     | Runtime-exposed functions and process lifecycle.                                                |
 | storybook   | Story composition, controls, actions and sessions through `@gtkx/testing`.                      |
 | testing     | Rendering, queries, input, assertions, waiting and isolation.                                   |
 | utils       | GTKX-owned utility behavior through focused unit tests.                                         |

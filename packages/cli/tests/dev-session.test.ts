@@ -562,14 +562,19 @@ describe("gtkx dev sessions", () => {
             ${setup}
             export const Content = () => {
                 useEffect(() => {
-                    const source = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 50, () => {
+                    let source: number | null = GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 50, () => {
                         if (existsSync(${JSON.stringify(failPath)})) {
                             rmSync(${JSON.stringify(failPath)});
+                            source = null;
                             throw new Error("Saving the draft failed");
                         }
                         return GLib.SOURCE_CONTINUE;
                     });
-                    return () => GLib.sourceRemove(source);
+                    return () => {
+                        if (source !== null) {
+                            GLib.sourceRemove(source);
+                        }
+                    };
                 }, []);
                 return null;
             };`;
