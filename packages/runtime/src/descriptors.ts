@@ -117,6 +117,7 @@ type CallbackOptions = Pick<
     | "userDataIndex"
     | "canThrow"
     | "fallbackReturn"
+    | "errorReturn"
     | "userDataArgIndex"
     | "destroyArgIndex"
 > & {
@@ -689,6 +690,10 @@ const applyClosureOptions = (result: CallbackDescriptor, options: CallbackOption
 
     if (options.fallbackReturn !== undefined) {
         result.fallbackReturn = options.fallbackReturn;
+    }
+
+    if (options.errorReturn !== undefined) {
+        result.errorReturn = options.errorReturn;
     }
 };
 

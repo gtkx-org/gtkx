@@ -94,6 +94,8 @@ type VfuncDescriptor = {
      * or it passes one argument fewer than the implementation reads.
      */
     canThrow?: boolean;
+    /** Integer an implementation of a slot that can throw returns when it throws; zero by default. */
+    errorReturn?: number;
     canCall?: boolean;
 };
 
@@ -799,7 +801,7 @@ function getHandle(instance: object): ExternalObject<Handle> {
 
     if (handle === undefined) {
         throw new TypeError(
-            typeof instance === "object"
+            typeof instance === "object" && instance !== null
                 ? `No native handle associated with ${instanceClassName(instance)}`
                 : `Expected a native instance, got ${describeValueKind(instance)}`,
         );

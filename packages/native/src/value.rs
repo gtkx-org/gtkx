@@ -87,7 +87,7 @@ fn extract_handle_ptr(
             Ok(external.as_ptr())
         }
         ValueType::Null | ValueType::Undefined => Ok(std::ptr::null_mut()),
-        other => anyhow::bail!("Expected an Object for {type_name} type, got {other:?}"),
+        other => anyhow::bail!("Expected a native handle for {type_name} type, got {other:?}"),
     }
 }
 

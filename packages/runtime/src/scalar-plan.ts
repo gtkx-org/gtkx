@@ -552,6 +552,7 @@ const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
                             ...(descriptor.fallbackReturn === undefined
                                 ? {}
                                 : { fallbackReturn: descriptor.fallbackReturn }),
+                            ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
                         },
                     ),
                 },

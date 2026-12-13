@@ -5,7 +5,7 @@ import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
-import { fallbackReturnValue } from "../gir/fallback-return-overrides.js";
+import { errorReturnValue, fallbackReturnValue } from "../gir/return-overrides.js";
 import { declaredRefPair } from "../gir/fundamental-instances.js";
 import {
     deriveElementTransfer,
@@ -488,6 +488,25 @@ const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): 
     return value === undefined ? [] : [`fallbackReturn: ${value}`];
 };
 
+const SIGNED_INTEGER_CATEGORIES: Set<PrimitiveCategory> = new Set(["int8", "int16", "int32", "int64", "bigint64"]);
+
+/**
+ * The `errorReturn` option of a callback that can throw, when the value its C convention reports failure with is not
+ * zero: -1 for a signed integer, as for a count, and an overridden member for an enumeration whose zero member reports
+ * success.
+ */
+const errorReturnOption = (context: ModuleContext, callback: GirCallback): string[] => {
+    const type = callback.throws ? underlyingType(context.library, callback.returnValue.type) : undefined;
+
+    if (type?.kind === "enum") {
+        const value = errorReturnValue(type.value);
+
+        return value === undefined ? [] : [`errorReturn: ${value}`];
+    }
+
+    return type?.kind === "primitive" && SIGNED_INTEGER_CATEGORIES.has(type.category) ? ["errorReturn: -1"] : [];
+};
+
 const callbackDescriptor = (
     context: ModuleContext,
     callback: GirCallback,
@@ -524,12 +543,15 @@ const renderCallbackType = (
     return callbackDescriptor(
         context,
         callback,
-        callbackOptionsArg(
-            owningParameter,
-            callbackUserDataIndex(context.library, callback.parameters),
-            callback.throws,
-            argIndexOffset,
-        ),
+        [
+            ...callbackOptionsArg(
+                owningParameter,
+                callbackUserDataIndex(context.library, callback.parameters),
+                callback.throws,
+                argIndexOffset,
+            ),
+            ...errorReturnOption(context, callback),
+        ],
         argOverrides,
     );
 };
@@ -1188,6 +1210,7 @@ export {
     isUnownableStruct,
     preserveNullableArray,
     transferOwnership,
+    errorReturnOption,
     fallbackReturnOption,
     isInlineCallbackRef,
     isSkippedPrimaryReturn,

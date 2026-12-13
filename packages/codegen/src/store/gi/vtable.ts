@@ -10,6 +10,7 @@ import type { JsDocSpec } from "../../writer/doc.js";
 import { hasCallbackType, isSupportedCallback } from "../../analysis/callback-shape.js";
 import { isCallerAllocatedContainer } from "../../analysis/caller-allocated.js";
 import {
+    errorReturnOption,
     isConstRecordPosition,
     isInlineCallbackRef,
     isReadonlyArgument,
@@ -746,7 +747,7 @@ const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot
     }
 
     if (callback.throws) {
-        lines.push("canThrow: true,");
+        lines.push("canThrow: true,", ...errorReturnOption(context, callback).map((option) => `${option},`));
     }
 
     return `${key}: ${renderBraced(lines.join("\n"))},`;
