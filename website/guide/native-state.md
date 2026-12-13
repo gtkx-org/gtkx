@@ -31,6 +31,8 @@ export const ThemeIcon = () => {
 
 To style by the color scheme, prefer the media queries in [CSS](/guide/css#follow-appearance-preferences); follow the property when the component's output changes.
 
+Read a native value through the hook rather than with a getter such as `adjustment.getValue()` during render. GTKX compiles components with the React Compiler [by default](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler), which keeps what a component computes from a prop until the prop changes. A native object stays the same object when its values change, so the component keeps showing the first value it read.
+
 ### Objects that JSX creates
 
 For an instance created by JSX, use a state setter as its callback ref and pass the state to the hook:
@@ -138,6 +140,10 @@ export const PasteButton = ({ onPaste }: { onPaste: () => void }) => {
 ```
 
 For a signal of an element you render, use its `on…` prop instead.
+
+A signal's default handler is the native code that does its work, such as inserting the text of a text buffer's `insert-text`. For a signal that [runs it last](https://docs.gtk.org/gobject/concepts.html#signal-emission), as `insert-text` does, handler props and `useSignal` run before it. To run after it, keep the element's object in state from its ref, as in [Objects that JSX creates](#objects-that-jsx-creates), and pass `isAfter: true` to `useSignal`. To change what the user types into a text buffer, handle the buffer's `onEndUserAction` instead, which runs once GTK has finished the edit; changing the buffer from `onChanged` makes GTK warn about invalid iterators:
+
+<<< @/figures/guide/native-state-shortcodes.tsx [src/components/editor.tsx]
 
 ## Names no GIR declares
 

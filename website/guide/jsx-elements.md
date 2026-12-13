@@ -52,7 +52,7 @@ export const SearchPane = () => {
 ```
 
 - Properties use camelCase, such as `showTitleButtons`.
-- Signals use handler props, such as `onClicked`. GTKX passes the emitting object after the signal arguments.
+- Signals use handler props, such as `onClicked`. GTKX passes the emitting object after the signal arguments. A handler prop can run before the signal's default handler; [Connecting a signal](/guide/native-state#connecting-a-signal) says when, and how to run code after it.
 - Property notifications use `onNotifyX`, receiving the new value and the emitting object.
 - Object properties that accept elements can be expressed as JSX, with GTKX managing their lifetime. This includes construct-only ones, such as `userContentManager={<WebKitUserContentManager onScriptMessageReceived={...} />}` on a `WebKitWebView`: GTKX builds the prop's element first and passes its object when it constructs the parent, so the element must stay the same while the parent is mounted.
 - Changing a construct-only prop throws, because GTK accepts it only while it builds the object. Give the element a `key` that changes with the prop, and React builds a new one. An element with no property that can change after construction, such as `GdkCursor`, `GFileIcon` or `GtkStringList`, does this itself, so `cursor={<GdkCursor name={busy ? "wait" : "default"} />}` follows state, and so does a `GEmblemedIcon` whose `gicon` is such an element.

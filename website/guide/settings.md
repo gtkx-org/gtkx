@@ -11,26 +11,7 @@ The [GSettings reference](https://docs.gtk.org/gio/class.Settings.html) covers s
 
 Write the schema in a `.gschema.xml` file, usually `data/<application ID>.gschema.xml` with the application ID as the schema ID:
 
-```xml [data/com.example.Notes.gschema.xml]
-<?xml version="1.0" encoding="UTF-8"?>
-<schemalist>
-  <schema id="com.example.Notes" path="/com/example/Notes/">
-    <key name="color-scheme" type="s">
-      <choices>
-        <choice value="default"/>
-        <choice value="light"/>
-        <choice value="dark"/>
-      </choices>
-      <default>'default'</default>
-      <summary>Color scheme</summary>
-    </key>
-    <key name="window-width" type="i">
-      <default>800</default>
-      <summary>Window width</summary>
-    </key>
-  </schema>
-</schemalist>
-```
+<<< @/figures/guide/settings/data/com.example.Notes.gschema.xml [data/com.example.Notes.gschema.xml]
 
 Import the file without a query wherever a hook needs it. GTKX compiles and bundles the schema, and codegen writes its types beside it as `com.example.Notes.gschema.d.xml.ts`, which TypeScript reads with `allowArbitraryExtensions`; the scaffold's `tsconfig.json` enables it, and its `.gitignore` leaves out `*.d.xml.ts`. The import's default export describes the file's first schema, and every schema in the file is also a named export (`com_example_Notes` here). The hooks use that description to check key names and value types:
 
@@ -69,23 +50,7 @@ export const App = () => (
 
 `useSetting(schema, key)` returns the key's value and a setter, and re-renders when the value changes, including from another instance or `gsettings set`:
 
-```tsx [src/components/dark-style-row.tsx]
-import { AdwSwitchRow } from "@gtkx/jsx/adw";
-import { useSetting } from "@gtkx/react";
-import schema from "../../data/com.example.Notes.gschema.xml";
-
-export const DarkStyleRow = () => {
-    const [scheme, setScheme] = useSetting(schema, "color-scheme");
-
-    return (
-        <AdwSwitchRow
-            title="Dark Style"
-            active={scheme === "dark"}
-            onNotifyActive={(active) => setScheme(active ? "dark" : "default")}
-        />
-    );
-};
-```
+<<< @/figures/guide/settings/src/components/dark-style-row.tsx [src/components/dark-style-row.tsx]
 
 `scheme` is `"default" | "light" | "dark"`, from the key's `<choices>`, which the schema's [`values`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) also lists at runtime. A key the schema does not declare fails `tsc`, and so does a value of the wrong type.
 
@@ -118,6 +83,14 @@ export const Window = () => {
     );
 };
 ```
+
+## Saving on confirmation
+
+A row that uses `useSetting` saves each change as the user makes it. For a dialog that saves only when the user confirms, render a second `SettingsProvider` inside the dialog and put its instance in [delay-apply mode](https://docs.gtk.org/gio/method.Settings.delay.html) from its `ref`. The components inside it, such as the `DarkStyleRow` above, then read and write that instance, which keeps their changes until `apply()` saves them, while the rest of the app keeps showing the saved values:
+
+<<< @/figures/guide/settings/src/dialogs/appearance-dialog.tsx [src/dialogs/appearance-dialog.tsx]
+
+Cancel needs no call: the dialog's instance, and the changes it holds, go when the dialog closes.
 
 ## System schemas
 
