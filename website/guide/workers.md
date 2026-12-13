@@ -7,7 +7,7 @@ description: "Run computation away from the UI thread and manage native work out
 
 Move CPU-bound computation to a [Node worker](https://nodejs.org/api/worker_threads.html) so it doesn't block the interface. Native asynchronous I/O can stay on the application thread; [await it](/guide/calling-native-apis#async-operations) instead.
 
-Don't split such work into idle callbacks instead. GLib idle work yields to Node's I/O and timers: while Node is busy, GTKX runs idle-priority work for about a quarter of a millisecond per event-loop turn on Node, and on Bun and Deno an idle callback in JavaScript runs at most once per turn, so a long job split into `GLib.idleAdd` steps slows to a crawl under I/O load.
+Don't split such work into idle callbacks instead. GLib idle work yields to Node's I/O and timers: while Node is busy, GTKX runs idle-priority work for about a quarter of a millisecond per event-loop turn, so a long job split into `GLib.idleAdd` steps slows to a crawl under I/O load.
 
 ## Moving work to a worker
 

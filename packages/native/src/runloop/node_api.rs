@@ -6,11 +6,13 @@
 //! helper what to wait for next, or to wake the owning thread again at once when a source is still
 //! ready. Hosts run threadsafe function calls that arrive while one runs within the same turn, so
 //! rounds only run from immediates, which give the host's timers and I/O a turn between them as
-//! libuv's zero timer does. A round dispatches as the libuv backend's prepare callback does, and
-//! also ends after an iteration that called JavaScript: it runs inside a task, and these hosts run
-//! microtasks only between tasks, so ending the round runs the microtasks that iteration queued
-//! before the next one, as the libuv backend does. The helper only waits: `GLib` never runs there,
-//! so every dispatch stays on the owning thread.
+//! libuv's zero timer does. A round dispatches as the libuv backend's prepare callback does. It
+//! runs inside a task, and these hosts run microtasks only between tasks, so after an iteration
+//! that called JavaScript the round queues a microtask that queues a `process.nextTick` callback to
+//! continue it. Hosts run that callback once their microtask queue is empty and before their next
+//! task, so the microtasks the iteration queued run before the next iteration, as on the libuv
+//! backend, and the host's other tasks still wait for the round to end. The helper only waits:
+//! `GLib` never runs there, so every dispatch stays on the owning thread.
 //!
 //! The helper waits on a fresh copy of the descriptors after every dispatch and never registers
 //! them anywhere, so a descriptor `GLib` closes or reuses in the meantime can at most wake the
@@ -19,7 +21,7 @@
 //! change; [`request_dispatch`] covers sources the owning thread attaches outside a dispatch.
 
 use std::cell::{Cell, RefCell};
-use std::ffi::c_void;
+use std::ffi::{CStr, c_void};
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::os::raw::c_int;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -29,7 +31,7 @@ use std::time::{Duration, Instant};
 use glib::ffi::{GMainContext, GPollFD};
 use napi::{Env, JsValue as _, check_status, sys};
 
-use super::{Wakeup, dispatch_ready, query_sources, wakeup_for};
+use super::{Round, Wakeup, query_sources, wakeup_for};
 use crate::host::error_reporter;
 
 thread_local! {
@@ -38,6 +40,8 @@ thread_local! {
     /// that a change from JavaScript needs a wakeup of its own.
     static WAITING: Cell<bool> = const { Cell::new(false) };
     static ROUND_SCHEDULED: Cell<bool> = const { Cell::new(false) };
+    /// The round that waits for the microtasks its last iteration queued.
+    static PAUSED_ROUND: Cell<Option<Round>> = const { Cell::new(None) };
 }
 
 enum Watch {
@@ -209,60 +213,93 @@ unsafe extern "C" fn on_wake(
     }
 }
 
+type NativeCallback =
+    unsafe extern "C" fn(sys::napi_env, sys::napi_callback_info) -> sys::napi_value;
+
+/// Calls the function at `path` from the global object, such as `process.nextTick`, with a new
+/// native function as its only argument.
+fn call_global(env: sys::napi_env, path: &[&CStr], callback: NativeCallback) -> napi::Result<()> {
+    let mut receiver = std::ptr::null_mut();
+    let mut function = std::ptr::null_mut();
+    let mut argument = std::ptr::null_mut();
+    let mut result = std::ptr::null_mut();
+    // SAFETY: `env` is this thread's environment and every value comes from it, within the handle
+    // scope of the host callback that calls this.
+    unsafe {
+        check_status!(sys::napi_get_global(env, &raw mut function))?;
+        for name in path {
+            receiver = function;
+            check_status!(sys::napi_get_named_property(
+                env,
+                receiver,
+                name.as_ptr(),
+                &raw mut function,
+            ))?;
+        }
+        check_status!(sys::napi_create_function(
+            env,
+            c"gtkxDispatch".as_ptr(),
+            napi::bindgen_prelude::NAPI_AUTO_LENGTH,
+            Some(callback),
+            std::ptr::null_mut(),
+            &raw mut argument,
+        ))?;
+        check_status!(sys::napi_call_function(
+            env,
+            receiver,
+            function,
+            1,
+            &raw const argument,
+            &raw mut result,
+        ))
+    }
+}
+
 /// Runs the next dispatch round from a `setImmediate`, unless one is scheduled.
 fn schedule_round(env: sys::napi_env) {
     if ROUND_SCHEDULED.replace(true) {
         return;
     }
-    // SAFETY: `env` is this thread's environment and every value comes from it, within the handle
-    // scope of the callback that schedules the round.
-    let scheduled = unsafe {
-        let mut global = std::ptr::null_mut();
-        let mut set_immediate = std::ptr::null_mut();
-        let mut round = std::ptr::null_mut();
-        let mut immediate = std::ptr::null_mut();
-        check_status!(sys::napi_get_global(env, &raw mut global))
-            .and_then(|()| {
-                check_status!(sys::napi_get_named_property(
-                    env,
-                    global,
-                    c"setImmediate".as_ptr(),
-                    &raw mut set_immediate,
-                ))
-            })
-            .and_then(|()| {
-                check_status!(sys::napi_create_function(
-                    env,
-                    c"gtkxDispatch".as_ptr(),
-                    napi::bindgen_prelude::NAPI_AUTO_LENGTH,
-                    Some(on_round),
-                    std::ptr::null_mut(),
-                    &raw mut round,
-                ))
-            })
-            .and_then(|()| {
-                check_status!(sys::napi_call_function(
-                    env,
-                    global,
-                    set_immediate,
-                    1,
-                    &raw const round,
-                    &raw mut immediate,
-                ))
-            })
-    };
-    if let Err(error) = scheduled {
+    if let Err(error) = call_global(env, &[c"setImmediate"], on_round) {
         ROUND_SCHEDULED.set(false);
         error_reporter::report_str(&format!("Failed to schedule a GLib dispatch: {error}"));
     }
 }
 
 unsafe extern "C" fn on_round(
-    _env: sys::napi_env,
+    env: sys::napi_env,
     _info: sys::napi_callback_info,
 ) -> sys::napi_value {
     ROUND_SCHEDULED.set(false);
     WAITING.set(false);
+    dispatch_round(env, Round::start());
+    std::ptr::null_mut()
+}
+
+/// Runs once the microtasks queued before it have run, and queues [`on_resume`] as a
+/// `process.nextTick` callback, which runs once the rest have too, before the host's next task.
+unsafe extern "C" fn on_microtasks(
+    env: sys::napi_env,
+    _info: sys::napi_callback_info,
+) -> sys::napi_value {
+    continue_round(env, &[c"process", c"nextTick"], on_resume);
+    std::ptr::null_mut()
+}
+
+unsafe extern "C" fn on_resume(
+    env: sys::napi_env,
+    _info: sys::napi_callback_info,
+) -> sys::napi_value {
+    if let Some(round) = PAUSED_ROUND.take() {
+        dispatch_round(env, round);
+    }
+    std::ptr::null_mut()
+}
+
+/// Dispatches as the libuv backend's prepare callback does. After an iteration that called
+/// JavaScript, the round waits for the microtasks and `process.nextTick` callbacks that iteration
+/// queued, which Node runs after each iteration, and goes on before the host's next task.
+fn dispatch_round(env: sys::napi_env, mut round: Round) {
     let Some((ctx, dispatch_budget, mut fds)) = RUNLOOP.with_borrow_mut(|slot| {
         slot.as_mut().map(|state| {
             (
@@ -272,18 +309,40 @@ unsafe extern "C" fn on_round(
             )
         })
     }) else {
-        return std::ptr::null_mut();
+        return;
     };
 
-    dispatch_ready(ctx, &mut fds, dispatch_budget, is_installed, true);
+    let paused = round.dispatch(ctx, &mut fds, dispatch_budget, is_installed);
 
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
             state.fds = fds;
+        }
+    });
+    if paused {
+        PAUSED_ROUND.set(Some(round));
+        continue_round(env, &[c"queueMicrotask"], on_microtasks);
+    } else {
+        end_round();
+    }
+}
+
+/// Passes `callback` to the function at `path` to continue the paused round, or ends the round when
+/// the call fails.
+fn continue_round(env: sys::napi_env, path: &[&CStr], callback: NativeCallback) {
+    if let Err(error) = call_global(env, path, callback) {
+        error_reporter::report_str(&format!("Failed to continue a GLib dispatch: {error}"));
+        end_round();
+    }
+}
+
+fn end_round() {
+    PAUSED_ROUND.set(None);
+    RUNLOOP.with_borrow_mut(|slot| {
+        if let Some(state) = slot.as_mut() {
             state.arm();
         }
     });
-    std::ptr::null_mut()
 }
 
 fn create_signal() -> napi::Result<OwnedFd> {

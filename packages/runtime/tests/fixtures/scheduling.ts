@@ -204,13 +204,44 @@ const runIdleProgress = async (): Promise<void> => {
     process.stdout.write(JSON.stringify({ idleCalls, turns }));
 };
 
+const runIdleBehindRedraw = async (): Promise<void> => {
+    const { idle, timeout, remove, quit } = await runtime();
+    let idleCalls = 0;
+    let turns = 0;
+    let running = true;
+    const redraw = timeout(120, 10, () => true);
+    const source = idle(200, () => {
+        idleCalls += 1;
+        return true;
+    });
+    const turn = (): void => {
+        turns += 1;
+        let now = performance.now();
+        const end = now + 20;
+        while (now < end) {
+            now = performance.now();
+        }
+        if (running) setImmediate(turn);
+    };
+    setImmediate(turn);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    running = false;
+    assert.equal(remove(redraw), true);
+    assert.equal(remove(source), true);
+    quit();
+    process.stdout.write(JSON.stringify({ idleCalls, turns }));
+};
+
 const runMicrotasks = async (): Promise<void> => {
     const { idle, quit } = await runtime();
     const events: string[] = [];
     const done = completion();
     idle(-100, () => {
         events.push("first");
-        queueMicrotask(() => events.push("microtask"));
+        queueMicrotask(() => {
+            events.push("microtask");
+            queueMicrotask(() => events.push("chained"));
+        });
         return false;
     });
     idle(0, () => {
@@ -433,6 +464,8 @@ if (mode === "budget") {
     await runIdleTurns();
 } else if (mode === "idle-progress") {
     await runIdleProgress();
+} else if (mode === "idle-behind-redraw") {
+    await runIdleBehindRedraw();
 } else if (mode === "microtasks") {
     await runMicrotasks();
 } else if (mode === "throwing") {
