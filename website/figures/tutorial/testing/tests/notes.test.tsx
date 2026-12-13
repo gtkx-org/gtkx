@@ -64,7 +64,10 @@ describe("Notes", () => {
         const file = join(dirname(folder), "Not a folder");
         writeFileSync(file, "");
         Gio.Settings.new(schema.id).setString("folder", file);
-        await render(<App />, { container: rootElement });
+        await render(<App />, {
+            container: rootElement,
+            onCaughtError: () => {},
+        });
 
         expect(await screen.findByText("Can’t Open Folder")).toBeDefined();
 
@@ -669,7 +672,10 @@ describe("Notes", () => {
     });
 
     it("says the folder can't be read when it loses read permission while open", async () => {
-        await render(<App />, { container: rootElement });
+        await render(<App />, {
+            container: rootElement,
+            onCaughtError: () => {},
+        });
         await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, {
             name: "Groceries",
         });

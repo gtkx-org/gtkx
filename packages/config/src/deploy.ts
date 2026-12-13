@@ -1089,7 +1089,9 @@ type DeployOptions = {
      */
     nodeFlags?: string[] | undefined;
     /**
-     * File extensions and MIME types registered for the application.
+     * File extensions and MIME types registered for the application. The desktop entry passes the files the user
+     * opens to the application, which receives them in `onOpen` only with `Gio.ApplicationFlags.HANDLES_OPEN`;
+     * without that flag, GLib refuses them and the application exits with status 1.
      *
      * @defaultValue `[]`
      */

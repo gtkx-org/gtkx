@@ -18,10 +18,11 @@ The scaffold's `deploy` block holds placeholders. Replace it with Notes' own met
 
 `isDbusActivatable` makes the launcher start Notes through the session bus instead of running its command, and GTKX installs the D-Bus service file this needs. `targets` lists the formats `npm run deploy` builds. The RPM package already requires GtkSourceView's shared library, which RPM resolves to whichever package ships it. A Debian package can depend only on package names, so `depends.deb` names the one that ships the library. Without it, the `.deb` installs on a system that lacks GtkSourceView and Notes fails to start; see [Runtime and library requirements](/guide/deploying#runtime-and-library-requirements).
 
-GTKX takes the version, license and homepage from `package.json`, and the developer from `author`, which the scaffold set to your Git `user.name`. Set the others there:
+GTKX takes the command name, version, license and homepage from `package.json`, and the developer from `author`, which the scaffold set to your Git `user.name`. Rename the package to `gtkx-notes` and set the others there:
 
 ```json [package.json]
 {
+    "name": "gtkx-notes",
     "version": "1.0.0",
     "license": "MPL-2.0",
     "homepage": "https://gtkx.dev"

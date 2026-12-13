@@ -48,7 +48,7 @@ A split view navigator keeps its first screen in the sidebar and shows the other
 
 The window renders the navigator inside a `NavigationContainer`, which takes the toolbar view's place inside `FolderBoundary`. Both screens wait for the same notes from the store:
 
-<<< @/figures/tutorial/the-note-editor/src/app.tsx{5,7,11,14,28-29,35-57} [src/app.tsx]
+<<< @/figures/tutorial/the-note-editor/src/app.tsx{5,7,11,14,28,35-57} [src/app.tsx]
 
 - `NavigationContainer` holds the navigation state; [NavigationContainer](/guide/navigation#navigationcontainer) covers what else it accepts.
 - `contentPlaceholder` fills the content pane until a note opens.

@@ -19,7 +19,7 @@ GTKX targets one platform, GTK and Adwaita on Linux, rather than abstracting ove
 
 GTKX generates TypeScript bindings from the native libraries installed for your project. Shipping an app still requires compatible native libraries; see [Deploying](/guide/deploying).
 
-Components render native widgets, so web UI libraries that expect HTML, the DOM, or browser CSS need to be replaced or adapted. React hooks and libraries that work independently of a renderer can be reused. GTK styles use [GTK CSS](/guide/css), whose properties and layout differ from the web.
+Components render native widgets, so web UI libraries that expect HTML, the DOM, or browser CSS need to be replaced or adapted. React hooks and libraries that work independently of a renderer can be reused. Some of them read browser globals such as `window` and `localStorage`, which Node lacks, and change their behavior without an error. TanStack Query then acts as on a server, retrying no failed query and ignoring `refetchInterval`, until you call [`environmentManager.setIsServer(() => false)`](https://tanstack.com/query/latest/docs/framework/react/reference/variables/environmentManager) at startup. Zustand's `persist` middleware keeps the state in memory only unless you give it a [`storage`](https://zustand.docs.pmnd.rs/reference/integrations/persisting-store-data) of your own, such as a file in `GLib.getUserDataDir()`. GTK styles use [GTK CSS](/guide/css), whose properties and layout differ from the web.
 
 ## Development tools
 

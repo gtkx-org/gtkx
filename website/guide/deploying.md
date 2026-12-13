@@ -187,6 +187,11 @@ Flatpak defaults permit display access and hardware rendering. Add network or fi
 your application needs it; use the [Flatpak permission documentation](https://docs.flatpak.org/en/latest/sandbox-permissions.html)
 to choose the arguments for `deploy.flatpak.finishArgs`.
 
+To open files from the file manager, list their types in `deploy.fileAssociations` and set
+`Gio.ApplicationFlags.HANDLES_OPEN` on the application element, which then receives the files in `onOpen`, as
+[Opening links](/guide/navigation#opening-links) shows for URIs. Without the flag, the app exits with an error when
+the file manager starts it with a file.
+
 ### Screenshots
 
 <span id="screenshots-and-releases"></span>Software centers download screenshots over the network, so GTKX turns the `file` of each `deploy.screenshots`

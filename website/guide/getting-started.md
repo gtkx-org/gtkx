@@ -75,6 +75,8 @@ The scaffolder asks for a project directory, a display name, an application ID s
 
 The `yarn` command needs Yarn 2 or later. With Yarn 1, start the project with npm or pnpm and choose Yarn as the package manager. Yarn projects get `nodeLinker: node-modules` in `.yarnrc.yml`, because GTKX generates its bindings into `node_modules` and does not support Plug'n'Play.
 
+Within a day of a GTKX release, pnpm and Yarn quietly run the previous `create-gtkx`, which scaffolds the previous release; [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version) shows how to run the new one.
+
 Start the app:
 
 ```bash
@@ -134,6 +136,8 @@ my-app/
 ```
 
 `gtkx.config.ts` holds the application ID, the icon directory and packaging metadata; [Configuration and Codegen](/guide/configuration-and-codegen) covers its other options. `data/icons/` holds the app icon. The component lives in `src/app.tsx`; `src/index.tsx` renders it. Without TypeScript, the source files end in `.jsx` and `.js` and there is no `tsconfig.json` or `src/gtkx-env.d.ts`; without Vitest, there is no `vitest.config.ts` or `tests/`.
+
+The scaffold also writes `.gitignore`, the package manager's settings in `.npmrc`, `pnpm-workspace.yaml` or `.yarnrc.yml` (see [Release-age gates](/guide/cli#release-age-gates)), and `.mcp.json` and `.claude/settings.json`, which give Claude Code the [MCP server](/guide/mcp) and permission to run the project's commands. The first `npm run dev` generates the bindings and adds `AGENTS.md` and `CLAUDE.md`, the instructions for coding agents, with their element reference in the ignored `.gtkx/` directory; see [What agents are given](/guide/mcp#what-agents-are-given).
 
 ## The entry point: `src/index.tsx`
 

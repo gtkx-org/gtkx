@@ -55,7 +55,7 @@ To run tests with other GTK or GStreamer settings, set variables such as `GSK_RE
 
 <span id="headless-development"></span><span id="sway-in-a-restricted-container"></span>[`gtkx dev --headless`](/guide/cli#headless-sessions) runs the app in this environment. When Sway does not start in a rootless container, see [Troubleshooting](/guide/troubleshooting#sway-does-not-start-in-a-container).
 
-The private session bus has a notifications service, which shows the notifications the app sends so that a test can [act on them](#notifications). A notification daemon under test takes its place by requesting `org.freedesktop.Notifications` with the replace flag, and the service takes the name back when the daemon leaves. Other desktop services, such as portals and keyrings, are absent; provide any D-Bus services the component under test needs on that bus.
+The private session bus has a notifications service, which shows the notifications the app sends so that a test can [act on them](#notifications). A notification daemon under test takes its place by requesting `org.freedesktop.Notifications` with the replace flag, and the service takes the name back when the daemon leaves. Other desktop services, such as portals and keyrings, are absent; provide any D-Bus services the component under test needs on that bus. The private bus can start no service, so GTK uses a portal that a test provides only when `GDK_DEBUG` contains `portals`: set it in `test.env`, and start the portal from a [setup file](https://vitest.dev/config/setupfiles), before GTK reads the portal's settings.
 
 ### Test data and settings
 
@@ -92,7 +92,7 @@ beforeEach(() => {
 
 ## Rendering a component
 
-Await `render` before querying or interacting with widgets. This example tests an application's `SettingsPanel`:
+Await `render` before querying or interacting with widgets. Await the `rerender` and `unmount` functions it returns too: unlike React Testing Library's, they return promises. This example tests an application's `SettingsPanel`:
 
 ```tsx
 import * as Gtk from "@gtkx/gi/gtk";
@@ -248,7 +248,7 @@ Snapshot assertions print a widget as its widget tree in the `screen.debug()` fo
 
 GLib prints criticals and warnings to the test output without failing the test, and a GLib `ERROR` aborts the worker. Set GLib's `G_DEBUG` environment variable, for example to `fatal-criticals`, to make criticals abort the worker instead. See [Error Handling](/guide/error-handling#glib-criticals-and-warnings). A [native addon panic](/guide/error-handling#addon-panics) outside a binding call fails the test as an uncaught exception.
 
-A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback. An error no boundary catches rejects `render`, or the next [`rerender`](/reference/@gtkx/testing/type-aliases/RenderResult#rerender), [`unmount`](/reference/@gtkx/testing/type-aliases/RenderResult#unmount) or cleanup, with that error.
+A render error that an error boundary catches does not fail the test, so a test can assert the boundary's fallback. Pass `onCaughtError` to `render` in such a test, or GTKX prints the error and its stack in the test output. An error no boundary catches rejects `render`, or the next [`rerender`](/reference/@gtkx/testing/type-aliases/RenderResult#rerender), [`unmount`](/reference/@gtkx/testing/type-aliases/RenderResult#unmount) or cleanup, with that error.
 
 ## Next
 

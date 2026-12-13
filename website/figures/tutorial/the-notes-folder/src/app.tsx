@@ -23,6 +23,8 @@ export const App = () => {
         <AdwApplication>
             <AdwApplicationWindow
                 title={t("Notes")}
+                defaultWidth={360}
+                defaultHeight={480}
                 widthRequest={360}
                 heightRequest={294}
                 onCloseRequest={quit}

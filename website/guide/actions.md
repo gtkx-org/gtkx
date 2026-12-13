@@ -186,6 +186,8 @@ export const App = () => (
 
 The keys work in every window that has the action, and menus show them beside the item. [Keyboard](https://developer.gnome.org/hig/guidelines/keyboard.html) in the GNOME HIG lists the standard keys.
 
+An accelerator runs its action before the focused widget sees the key, so an accelerator on a key that text fields also use, such as Delete or `<Control>c`, takes that key from a text field the user is editing. Bind such a key with a [shortcut controller](#shortcuts-without-an-action) on the window instead, and make the shortcut's action `<GtkNamedAction actionName="win.trash" />`: GTK runs it after the focused widget, so the action runs only when no widget used the key.
+
 ### Shortcuts without an action
 
 For a key that runs code without an action, or that only applies in part of the window, use a `GtkShortcutController` in a widget's `controllers` prop:
