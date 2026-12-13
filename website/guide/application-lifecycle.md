@@ -71,7 +71,7 @@ To keep a windowless app running for background work, call `hold()` on the appli
 
 ## Ending work on unmount
 
-When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. The application element's children unmount while the application shuts down. Once its run has ended, GTKX unmounts every root, as `quit()` does, so the components above the application element and those of other roots run their effect cleanups too. A pending `fetch`, a pending GTKX promise such as a GIO read, or a running timer keeps the process alive after its window has closed. Abort requests and native operations through an `AbortSignal`, and clear timers in the cleanup of the effect that started them, and start timers in effects rather than at module level:
+When the application quits, GTKX unmounts the tree, and the Node process exits once its event loop has no work left. The application element's children unmount while the application shuts down. Once its run has ended, GTKX unmounts every root, as `quit()` does, so the components above the application element and those of other roots run their effect cleanups too. A pending `fetch`, a pending GTKX promise such as a GIO read, a running timer or a [child process](https://nodejs.org/api/child_process.html) keeps the process alive after its window has closed. Abort requests and native operations through an `AbortSignal`, clear timers and kill child processes in the cleanup of the effect that started them, and start timers and child processes in effects rather than at module level:
 
 ```tsx
 import { useEffect, useState } from "react";
@@ -103,7 +103,9 @@ export const useFeed = (url: string, intervalMs: number): string | null => {
 };
 ```
 
-`gtkx dev` waits a few seconds after the application quits. If the process is still running then, it prints a warning naming the kinds of pending work, such as `Timeout` for a timer or `TCPSocketWrap` for an open connection, and stops. Run the built bundle to see the same work keep a production process alive.
+`gtkx dev` waits a few seconds after the application quits. If the process is still running then, it prints a warning naming the kinds of pending work, such as `Timeout` for a timer, `TCPSocketWrap` for an open connection or `ProcessWrap` for a child process, and stops. Run the built bundle to see the same work keep a production process alive.
+
+Unmounting a widget takes it out of its parent, but GTK disposes of the widget only once JavaScript collects its object. Work that a widget ends when it is disposed keeps running until then, such as the shell that a `VteTerminal` started, so end that work in the cleanup of the effect that started it.
 
 ### Cleanups while the app quits
 
@@ -204,6 +206,20 @@ export const App = () => (
 ```
 
 `gtkx dev` passes the application's arguments after `--`, as [Application arguments](/guide/cli#application-arguments) describes, and even `--help` needs a display; see [No display connection](/guide/troubleshooting#no-display-connection).
+
+### Commands without a display
+
+Importing `@gtkx/gi/gtk` opens the display, and so does importing any module that imports it, `@gtkx/react` included. Without a display, GTK prints `Failed to open display` and ends the process while its modules load. For a command that must run without a display, such as in a cron job, an SSH session or CI, check `process.argv` in the entry module and load the command or the app with a dynamic `import()`:
+
+```ts [src/index.tsx]
+if (process.argv.includes("--list")) {
+    await import("./list-tasks.js");
+} else {
+    await import("./main.js");
+}
+```
+
+Move the [entry point's](#the-application-element) `createRoot().render(<App />)` call to `src/main.tsx`. `src/list-tasks.ts` must import nothing that reaches GTK, though it can use `@gtkx/gi/glib` and `@gtkx/gi/gio`.
 
 ## Running without React
 
