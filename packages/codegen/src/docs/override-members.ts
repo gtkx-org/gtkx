@@ -261,4 +261,4 @@ const withMembers = (sections: MemberSection[], members: PageMember[]): MemberSe
         };
     });
 
-export { overrideMembers, overrideMembersFor, withMembers, type PageMember, type OverrideMembers };
+export { docText, overrideMembers, overrideMembersFor, withMembers, type PageMember, type OverrideMembers };

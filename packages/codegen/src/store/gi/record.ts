@@ -30,7 +30,9 @@ type FoldedRecordOptions = {
 };
 
 /** The getter that names a `GLib.Error` in messages and stack traces, as `name` does for other JavaScript errors. */
-const ERROR_NAME_GETTER = 'get name(): string {\n    return "GLib.Error";\n}';
+const ERROR_NAME_GETTER =
+    '/** Always `"GLib.Error"`, the name that messages and stack traces give the error. */\n' +
+    'get name(): string {\n    return "GLib.Error";\n}';
 
 const isTypeInstanceRecord = (context: ModuleContext, record: GirRecord): boolean =>
     context.namespace.name === "GObject" && record.name === "TypeInstance";

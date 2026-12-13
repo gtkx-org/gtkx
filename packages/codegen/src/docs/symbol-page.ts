@@ -26,6 +26,7 @@ import {
 import { callbackSignature } from "../store/gi/callback.js";
 import { enumStaticFunctions } from "../store/gi/function.js";
 import { constantLiteral } from "../store/gi/constant.js";
+import { rejectsClassConstruction } from "../store/gi/constructor-props.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
@@ -43,9 +44,10 @@ import {
     resolvePropertyMetadata,
 } from "../store/gi/property-accessor.js";
 import { instanceFieldOwner, instanceFieldSlots } from "../store/gi/class.js";
-import { delegatedRecordConstructor } from "../store/gi/record-constructor.js";
 import { type FieldOwner, recordFieldOwner, resolveRecordFieldEntry } from "../store/gi/record-field-accessor.js";
+import { delegatedRecordConstructor } from "../store/gi/record-constructor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/record-layout.js";
+import { isConstructibleRecord } from "../store/gi/value-marshalable.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
 import { type BindingMemberOwner, bindingMembersFor } from "./binding-members.js";
@@ -115,8 +117,11 @@ type GiSymbolEntry =
           constant: GirConstant;
       });
 
-/** A name a namespace exports from its overrides rather than from GIR, with its TypeScript declaration. */
-type OverrideSymbolEntry = GiSymbolBase & { kind: "alias" | "constant" | "function"; declaration: string };
+/**
+ * A name a namespace declares in TypeScript rather than in GIR, with its declaration: a name its overrides export, or a
+ * type its bindings declare beside a class, interface or record.
+ */
+type DeclaredSymbolEntry = GiSymbolBase & { kind: "alias" | "constant" | "function"; declaration: string };
 
 type ClassSymbol = GiSymbolBase & { klass: GirClass };
 type ClassPageSymbol = ClassSymbol & { kind: "class" | "interface" };
@@ -483,29 +488,40 @@ type StaticSectionsOptions = {
     context: ModuleContext;
     constructors: GirFunction[];
     functions: GirFunction[];
-    constructorsIntro: string;
+};
+
+/**
+ * Names the constructors a page lists: `constructor` behind `new` unless it only throws, and `new` or another static
+ * constructor.
+ */
+const constructorsIntro = (qualified: string, members: SectionMember[], isNewRejected: boolean): string => {
+    const names = members.map((member) => member.name);
+    const statics = names.filter((name) => name !== "constructor");
+    const example = statics.includes("new") ? "new" : statics[0];
+
+    return [
+        ...(names.includes("constructor") && !isNewRejected ? [`\`new ${qualified}(...)\` runs \`constructor\`.`] : []),
+        ...(example === undefined
+            ? []
+            : [`Static constructors are called on the class, as in \`${qualified}.${example}(...)\`.`]),
+    ].join(" ");
 };
 
 const staticSections = (options: StaticSectionsOptions): MemberSection[] => {
     const qualified = qualifiedName(options.entry);
     const siblings = [...options.constructors, ...options.functions];
-    const constructors = staticSection({
-        title: "## Constructors",
-        intro: options.constructorsIntro,
-        context: options.context,
-        callables: options.constructors,
-        siblings,
-        returnTypeOverride: options.entry.name,
-    });
 
     return [
         {
             kind: "constructor",
-            ...constructors,
-            intro:
-                constructors.members.length === 0
-                    ? `\`new ${qualified}(...)\` runs \`constructor\`.`
-                    : options.constructorsIntro,
+            ...staticSection({
+                title: "## Constructors",
+                intro: "",
+                context: options.context,
+                callables: options.constructors,
+                siblings,
+                returnTypeOverride: options.entry.name,
+            }),
         },
         {
             kind: "staticMethod",
@@ -532,7 +548,6 @@ const classMemberSections = (entry: ClassPageSymbol, library: Library): MemberSe
             context,
             constructors: entry.klass.constructors,
             functions: entry.klass.functions,
-            constructorsIntro: `Constructors are called on the class: \`${qualifiedName(entry)}.new(...)\`.`,
         }),
         properties,
         fieldsSection(
@@ -584,13 +599,14 @@ const generatedMemberSections = (entry: GiSymbolEntry, library: Library): Member
             return withBindingMembers(entry, library, recordMemberSections(entry, library));
         }
         case "enum": {
-            return [
+            return withBindingMembers(entry, library, [
                 enumValueSection(entry, library),
+                ENUM_PROPERTY_SECTION,
                 enumStaticSection(
                     entry,
                     signatureMembers(enumStaticEntries(entry, docsSignatureContext(entry.namespace, library))),
                 ),
-            ];
+            ]);
         }
         default: {
             return [];
@@ -602,11 +618,39 @@ const generatedMemberSections = (entry: GiSymbolEntry, library: Library): Member
  * The member sections of a class, interface, record or enum page in page order, with the members the overrides declare
  * on it, and empty for any other kind.
  */
-const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] =>
-    withMembers(
-        generatedMemberSections(entry, options.library),
-        overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name),
+const rejectsNew = (entry: GiSymbolEntry, library: Library): boolean => {
+    const context = docsSignatureContext(entry.namespace, library);
+
+    switch (entry.kind) {
+        case "interface": {
+            return true;
+        }
+        case "class": {
+            return rejectsClassConstruction(context, entry.klass);
+        }
+        case "record": {
+            return (
+                !isConstructibleRecord(context, entry.namespace.name, entry.record) &&
+                delegatedRecordConstructor(context, entry.namespace.name, entry.record) === undefined
+            );
+        }
+        default: {
+            return false;
+        }
+    }
+};
+
+const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] => {
+    const overrides = overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name);
+    const isNewRejected =
+        !overrides.some((member) => member.name === "constructor") && rejectsNew(entry, options.library);
+
+    return withMembers(generatedMemberSections(entry, options.library), overrides).map((section) =>
+        section.kind === "constructor"
+            ? { ...section, intro: constructorsIntro(qualifiedName(entry), section.members, isNewRejected) }
+            : section,
     );
+};
 
 const ownerKindLabel = (entry: GiSymbolEntry): string => {
     switch (entry.kind) {
@@ -695,12 +739,6 @@ const recordInstanceEntries = (context: ModuleContext, record: GirRecord): Signa
 
 const recordMemberSections = (entry: RecordPageSymbol, library: Library): MemberSection[] => {
     const docsContext = docsSignatureContext(entry.namespace, library);
-    const qualified = qualifiedName(entry);
-    const delegated = delegatedRecordConstructor(docsContext, entry.namespace.name, entry.record);
-    const constructorsIntro = [
-        `Constructors are called on the class: \`${qualified}.new(...)\`.`,
-        ...(delegated === undefined ? [] : [`\`new ${qualified}(...)\` calls \`${qualified}.new(...)\`.`]),
-    ].join(" ");
     const methodEntries = recordInstanceEntries(docsContext, entry.record);
     const claimedNames = new Set(methodEntries.map((item) => item.name));
 
@@ -710,7 +748,6 @@ const recordMemberSections = (entry: RecordPageSymbol, library: Library): Member
             context: docsContext,
             constructors: entry.record.constructors,
             functions: entry.record.functions,
-            constructorsIntro,
         }),
         {
             kind: "property",
@@ -819,6 +856,8 @@ const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): Signa
         };
     });
 
+const ENUM_PROPERTY_SECTION: MemberSection = { kind: "property", title: "## Properties", intro: "", members: [] };
+
 const enumStaticSection = (entry: EnumPageSymbol, members: SectionMember[]): MemberSection => ({
     kind: "staticMethod",
     title: "## Static methods",
@@ -885,7 +924,7 @@ const enumPage = (entry: EnumPageSymbol, options: SymbolPageOptions): string => 
         ...enumValueTable(entry, library),
         ...enumFunctionSections(entry, qualifiedName(entry), statics),
         ...withMembers(
-            [enumStaticSection(entry, [])],
+            withBindingMembers(entry, library, [ENUM_PROPERTY_SECTION, enumStaticSection(entry, [])]),
             overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name),
         ).flatMap(sectionBlocks),
     ]);
@@ -969,7 +1008,11 @@ const constantPage = (entry: GiSymbolBase & { kind: "constant"; constant: GirCon
     ]);
 };
 
-const renderOverridePage = (entry: OverrideSymbolEntry, library: Library): string =>
+/**
+ * Renders the page of a name a namespace declares in TypeScript rather than in GIR: a name its overrides export, or a
+ * type its bindings declare beside a class, interface or record.
+ */
+const renderDeclarationPage = (entry: DeclaredSymbolEntry, library: Library): string =>
     joinSections([
         frontmatter(entry, entry.kind, docLinksFor(library, entry.namespace)),
         `# ${qualifiedName(entry)}`,
@@ -982,10 +1025,10 @@ const renderOverridePage = (entry: OverrideSymbolEntry, library: Library): strin
 export {
     memberSections,
     renderMemberPage,
-    renderOverridePage,
+    renderDeclarationPage,
     renderSymbolPage,
+    type DeclaredSymbolEntry,
     type GiSymbolEntry,
-    type OverrideSymbolEntry,
     type MemberSection,
     type SymbolPageOptions,
 };

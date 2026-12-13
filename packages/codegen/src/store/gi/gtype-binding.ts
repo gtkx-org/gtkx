@@ -2,6 +2,7 @@ import { sourceStringLiteral } from "@gtkx/utils";
 import type { ModuleContext } from "../../writer/context.js";
 import { type GirNamespace, getSharedLibrary } from "../../gir/namespace.js";
 import { PRIMITIVE_TS_TYPE } from "../../gir/primitives.js";
+import { renderJsDoc } from "../../writer/doc.js";
 
 type TypeSource = {
     glibGetType: string | undefined;
@@ -10,8 +11,10 @@ type TypeSource = {
 
 type GtypeSource = { typeName: string } | { library: string; typeFnName: string };
 
+const GTYPE_MEMBER_NOTE = "GType the instance's class is registered under, carried on the prototype.";
+
 const gtypeTsType = (context: ModuleContext): string =>
-    context.namespace.name === "GObject" ? "Type" : PRIMITIVE_TS_TYPE.gtype;
+    context.namespace.name === "GObject" ? context.qualify("GObject", "Type") : PRIMITIVE_TS_TYPE.gtype;
 
 /** The type of a GType parameter: a GType, a typed enumeration, or a class whose instances are `instanceType`. */
 const gtypeParamTsType = (
@@ -24,7 +27,8 @@ const gtypeParamTsType = (
     return `${gtypeTsType(context)} | AnyClass<${instanceType}> | ${typedEnum}`;
 };
 
-const gtypeMemberDeclaration = (context: ModuleContext): string => `declare __type__: ${gtypeTsType(context)};`;
+const gtypeMemberDeclaration = (context: ModuleContext): string =>
+    `${renderJsDoc(undefined, GTYPE_MEMBER_NOTE, { links: context.docLinks })}declare __type__: ${gtypeTsType(context)};`;
 
 const renderInternGtype = (context: ModuleContext, typeName: string): string => {
     if (context.namespace.name !== "GObject") {

@@ -28,6 +28,7 @@ import {
     implementedInterfaces,
 } from "../store/jsx/intrinsic-elements.js";
 import { type OmittedProps, setOmittedProps } from "../store/jsx/omitted-props.js";
+import { bindingTypesFor } from "./binding-types.js";
 import { type ElementPageContext, renderElementPage } from "./element-page.js";
 import { createPropsCatalog, type PropsCatalog } from "./handwritten-props.js";
 import { overrideExports } from "./override-exports.js";
@@ -39,9 +40,9 @@ import {
     type GiSymbolEntry,
     type MemberSection,
     memberSections,
-    type OverrideSymbolEntry,
+    type DeclaredSymbolEntry,
     renderMemberPage,
-    renderOverridePage,
+    renderDeclarationPage,
     renderSymbolPage,
     type SymbolPageOptions,
 } from "./symbol-page.js";
@@ -168,10 +169,11 @@ type ElementEntry = {
     element: GlibNamedClass;
 };
 
-type SymbolEntry = GiSymbolEntry | ElementEntry | OverrideSymbolEntry;
+type SymbolEntry = GiSymbolEntry | ElementEntry | DeclaredSymbolEntry;
 
 type MemberOwnerEntry = Extract<GiSymbolEntry, { kind: "class" | "enum" | "interface" | "record" }>;
 type ClassOwnerEntry = Extract<MemberOwnerEntry, { kind: "class" | "interface" }>;
+type BindingTypeOwnerEntry = Extract<MemberOwnerEntry, { kind: "class" | "interface" | "record" }>;
 
 type MemberEntry = {
     kind: ApiMemberKind;
@@ -241,13 +243,16 @@ const DEFAULT_SEARCH_LIMIT = 20;
 
 const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMemberKind => MEMBER_KIND_SET.has(kind);
 
-const isOverrideEntry = (entry: SymbolEntry): entry is OverrideSymbolEntry => "declaration" in entry;
+const isDeclaredEntry = (entry: SymbolEntry): entry is DeclaredSymbolEntry => "declaration" in entry;
 
 const isClassOwner = (entry: SymbolEntry): entry is ClassOwnerEntry =>
     entry.kind === "class" || entry.kind === "interface";
 
 const isMemberOwner = (entry: SymbolEntry): entry is MemberOwnerEntry =>
     isClassOwner(entry) || entry.kind === "enum" || entry.kind === "record";
+
+const isBindingTypeOwner = (entry: SymbolEntry): entry is BindingTypeOwnerEntry =>
+    isClassOwner(entry) || entry.kind === "record";
 
 const memberKey = (name: string): string => name.replaceAll(/[-_]/g, "").toLowerCase();
 
@@ -668,8 +673,8 @@ class ApiReference {
             return renderElementPage(entry.element, this.elementContext);
         }
 
-        if (isOverrideEntry(entry)) {
-            return renderOverridePage(entry, this.library);
+        if (isDeclaredEntry(entry)) {
+            return renderDeclarationPage(entry, this.library);
         }
 
         return renderSymbolPage(entry, this.symbolPageOptions());
@@ -697,6 +702,33 @@ class ApiReference {
         }
 
         return narrowToExactMatches(candidates, trimmed, isQualified);
+    }
+
+    private bindingTypeCandidates(trimmed: string): DeclaredSymbolEntry[] {
+        const separator = trimmed.indexOf(".");
+        const namespaceName = separator < 0 ? undefined : trimmed.slice(0, separator).toLowerCase();
+        const typeName = trimmed.slice(separator + 1).toLowerCase();
+
+        if (typeName.includes(".")) {
+            return [];
+        }
+
+        return this.entries
+            .filter(isBindingTypeOwner)
+            .filter((owner) => {
+                const className = sanitizeTypeIdentifier(owner.name).toLowerCase();
+
+                return (
+                    (namespaceName === undefined || owner.namespace.name.toLowerCase() === namespaceName) &&
+                    typeName.length > className.length &&
+                    typeName.startsWith(className)
+                );
+            })
+            .flatMap((owner) =>
+                bindingTypesFor(docsSignatureContext(owner.namespace, this.library), owner)
+                    .filter((type) => type.name.toLowerCase() === typeName)
+                    .map((type): DeclaredSymbolEntry => ({ kind: "alias", namespace: owner.namespace, ...type })),
+            );
     }
 
     private elementNameFor(owner: MemberOwnerEntry): string | undefined {
@@ -889,7 +921,9 @@ class ApiReference {
      * interface, record or enum and renders that member's section. A symbol name may be bare (`Toast`) or
      * qualified (`Adw.Toast`); a member is named after its owner (`Gio.File.replaceContentsAsync`,
      * `File.replaceContentsAsync`, or the JSX element `AdwToast.title` for the class it renders), and a member a
-     * class inherits resolves to the ancestor or interface documenting it. Names are matched case-insensitively, and dashes in signal names are optional; a name
+     * class inherits resolves to the ancestor or interface documenting it. A type the bindings declare beside a class,
+     * interface or record, such as `Gtk.ButtonConstructorProps` or `Gtk.ButtonSignals`, resolves to a page of kind
+     * `alias` showing its declaration. Names are matched case-insensitively, and dashes in signal names are optional; a name
      * several symbols or members answer to is reported as ambiguous rather than picked between.
      *
      * @param kind Restricts the match to one kind, which is how a class and its JSX element, or a signal and
@@ -906,7 +940,11 @@ class ApiReference {
             return this.lookupMember(trimmed, kind);
         }
 
-        const candidates = this.lookupCandidates(trimmed, kind);
+        const indexed = this.lookupCandidates(trimmed, kind);
+        const candidates =
+            indexed.length === 0 && (kind === undefined || kind === "alias")
+                ? this.bindingTypeCandidates(trimmed)
+                : indexed;
         const entry = candidates[0];
 
         if (entry === undefined) {

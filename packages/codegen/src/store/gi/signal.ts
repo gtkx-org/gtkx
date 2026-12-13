@@ -44,6 +44,7 @@ type SignalMapSpec = {
     className: string;
     isParentlessObjectSubclass: boolean;
     suffix: string;
+    note: string;
     renderEntry: (context: ModuleContext, signal: GirCallable) => string | undefined;
 };
 
@@ -73,6 +74,16 @@ type NamedMember = { name: string };
 const SIGNALS_SUFFIX = "Signals";
 const SIGNAL_EMIT_SUFFIX = "SignalEmit";
 
+const CONNECT_NOTE =
+    "Connects `handler` to the signal named `signal` and returns the handler ID that `disconnect` takes. " +
+    "The handler receives the arguments the signal lists, without the emitting instance first, and returns " +
+    'the value the signal expects, if any. A detailed name such as `"notify::label"` connects to one detail ' +
+    "of the signal. With `isAfter`, the handler runs after the default handler rather than before.";
+
+const EMIT_NOTE =
+    "Emits the signal named `sigName` with `args`, the arguments the signal lists without the emitting " +
+    "instance, and returns the signal's return value.";
+
 const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] => {
     if (context.namespace.name !== "GObject" || klass.name !== "Object") {
         return [];
@@ -87,21 +98,24 @@ const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] 
     const emissionName = context.addRuntimeInternalTypeImport("SignalEmitName");
     const args = context.addRuntimeInternalTypeImport("SignalEmitArguments");
     const result = context.addRuntimeInternalTypeImport("SignalEmitResult");
+    const spec = { links: context.docLinks };
+    const connect = renderBlock(
+        `connect<TThis extends object, K extends ${signalName}<TThis>>(` +
+            `this: TThis & ${receiver}<TThis, "connect">, ` +
+            `signal: K, handler: ${handler}<TThis, K>, isAfter?: boolean): ${handlerId}`,
+        "return connectSignalByName(this, signal, handler, isAfter);",
+    );
+    const emit = renderBlock(
+        `emit<K extends ${emissionName}<TThis>, TThis extends object = this>(` +
+            `this: TThis & ${receiver}<TThis, "emit">, ` +
+            `sigName: K, ...args: ${args}<TThis, K>): ` +
+            `${result}<TThis, K>`,
+        `return emitSignalByName(this, sigName, args) as ${result}<TThis, K>;`,
+    );
 
     return [
-        renderBlock(
-            `connect<TThis extends object, K extends ${signalName}<TThis>>(` +
-                `this: TThis & ${receiver}<TThis, "connect">, ` +
-                `signal: K, handler: ${handler}<TThis, K>, isAfter?: boolean): ${handlerId}`,
-            "return connectSignalByName(this, signal, handler, isAfter);",
-        ),
-        renderBlock(
-            `emit<K extends ${emissionName}<TThis>, TThis extends object = this>(` +
-                `this: TThis & ${receiver}<TThis, "emit">, ` +
-                `sigName: K, ...args: ${args}<TThis, K>): ` +
-                `${result}<TThis, K>`,
-            `return emitSignalByName(this, sigName, args) as ${result}<TThis, K>;`,
-        ),
+        `${renderJsDoc(undefined, CONNECT_NOTE, spec)}${connect}`,
+        `${renderJsDoc(undefined, EMIT_NOTE, spec)}${emit}`,
     ];
 };
 
@@ -165,15 +179,26 @@ const renderSignalDeclarations = (
     isParentlessObjectSubclass: boolean,
 ): Declaration[] => {
     const base = { context, klass, className, isParentlessObjectSubclass };
+    const qualified = `${context.namespace.name}.${className}`;
 
     const declarations: Declaration[] = [
         {
             name: `${className}${SIGNALS_SUFFIX}`,
-            code: renderSignalMap({ ...base, suffix: SIGNALS_SUFFIX, renderEntry: renderSignalHandlerType }),
+            code: renderSignalMap({
+                ...base,
+                suffix: SIGNALS_SUFFIX,
+                note: `Maps each signal of a \`${qualified}\` to the handler type \`connect\` takes for it.`,
+                renderEntry: renderSignalHandlerType,
+            }),
         },
         {
             name: `${className}${SIGNAL_EMIT_SUFFIX}`,
-            code: renderSignalMap({ ...base, suffix: SIGNAL_EMIT_SUFFIX, renderEntry: renderSignalEmitEntry }),
+            code: renderSignalMap({
+                ...base,
+                suffix: SIGNAL_EMIT_SUFFIX,
+                note: `Maps each signal of a \`${qualified}\` that \`emit\` can raise to its arguments and result.`,
+                renderEntry: renderSignalEmitEntry,
+            }),
         },
     ];
 
@@ -215,8 +240,9 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
     });
 
     const entries = [...signalEntries, ...renderNotifyDetailEntries(context, klass, suffix)];
+    const doc = renderJsDoc(undefined, spec.note, { links: context.docLinks });
 
-    return renderBracedOrEmpty(`export interface ${className}${suffix}${extendsClause}`, entries.join("\n"));
+    return `${doc}${renderBracedOrEmpty(`export interface ${className}${suffix}${extendsClause}`, entries.join("\n"))}`;
 };
 
 const renderNotifyDetailEntries = (context: ModuleContext, klass: GirClass, suffix: string): string[] => {

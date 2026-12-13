@@ -11,6 +11,7 @@ import { renderParameterTsType } from "../../analysis/ts-type.js";
 import { ancestorChain, resolveInterfaces } from "../../gir/ancestry.js";
 import { CONSTRUCT_NULLABLE_PROPERTIES } from "../../gir/nullability-overrides.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
+import { renderJsDoc } from "../../writer/doc.js";
 import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { type Callables, staticMembers } from "./callables.js";
 import { parentCompanionRef } from "./companion.js";
@@ -58,6 +59,40 @@ const isNullableConstructorProp = (context: ModuleContext, klass: GirClass, prop
     isNullablePropertyWrite(context, property) ||
     CONSTRUCT_NULLABLE_PROPERTIES.has(`${context.namespace.name}.${klass.name}:${property.name}`);
 
+/** The JSDoc of a constructor that creates an instance and sets the properties or fields its `props` gives. */
+const renderPropsConstructorDoc = (
+    context: ModuleContext,
+    className: string,
+    settings: "fields" | "properties",
+): string =>
+    renderJsDoc(
+        undefined,
+        `\`new ${context.namespace.name}.${className}(props)\` creates an instance and sets the ${settings} that ` +
+            "`props` gives.",
+        { links: context.docLinks },
+    );
+
+/** The JSDoc of a constructor that throws an `Error` with `message` instead of creating an instance. */
+const renderRejectingConstructorDoc = (context: ModuleContext, className: string, message: string): string =>
+    renderJsDoc(undefined, `\`new ${context.namespace.name}.${className}()\` throws an \`Error\`: ${message}`, {
+        links: context.docLinks,
+    });
+
+/** The JSDoc of the interface naming what a constructor's `props` sets, `fields` for a record. */
+const renderConstructorPropsDoc = (
+    context: ModuleContext,
+    className: string,
+    settings: "fields" | "properties",
+): string =>
+    renderJsDoc(
+        undefined,
+        `The ${settings} that \`props\` sets when a \`${context.namespace.name}.${className}\` is constructed.`,
+        { links: context.docLinks },
+    );
+
+const constructorPropsRef = (context: ModuleContext, className: string): string =>
+    context.qualify(context.namespace.name, `${className}ConstructorProps`);
+
 const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass, className: string): string => {
     const parentRef = parentCompanionRef(context, klass, "ConstructorProps");
     const extendsClause = parentRef === undefined ? "" : ` extends ${parentRef}`;
@@ -79,7 +114,9 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
         return `${getDoc(context.docLinks, property)}${name}: ${type}${isRequired ? "" : " | undefined"};`;
     });
 
-    return renderBracedOrEmpty(`export interface ${className}ConstructorProps${extendsClause}`, lines.join("\n"));
+    const code = renderBracedOrEmpty(`export interface ${className}ConstructorProps${extendsClause}`, lines.join("\n"));
+
+    return `${renderConstructorPropsDoc(context, className, "properties")}${code}`;
 };
 
 const isFundamentalClass = (
@@ -178,31 +215,36 @@ const initializationMessage = (qualified: string, hint: string | undefined): str
     return hint === undefined ? `${reason}.` : `${reason}; use ${qualified}.${hint} instead.`;
 };
 
-const renderConstructionGuard = (spec: ClassConstructorSpec, message: string): string => {
+const renderConstructionGuard = (context: ModuleContext, spec: ClassConstructorSpec, message: string): string => {
+    const doc = renderRejectingConstructorDoc(context, spec.className, message);
     const rejection = `throw new globalThis.Error(${sourceStringLiteral(message)});`;
 
     if (!spec.hasParent) {
-        return renderBlock("constructor()", rejection);
+        return `${doc}${renderBlock("constructor()", rejection)}`;
     }
 
     // TypeScript requires a super call in a derived constructor, and rejects one after an unconditional throw as
     // unreachable. new.target is always set in a constructor, so the guard still throws before the parent runs.
-    return renderBlock("constructor()", `${renderBlock("if (new.target)", rejection)}\nsuper();`);
+    return `${doc}${renderBlock("constructor()", `${renderBlock("if (new.target)", rejection)}\nsuper();`)}`;
 };
 
 const renderInitializationGuard = (context: ModuleContext, spec: ClassConstructorSpec): string => {
     const qualified = `${context.namespace.name}.${spec.className}`;
     const hint = constructionHint(context, spec.klass, spec.callables);
 
-    return renderConstructionGuard(spec, initializationMessage(qualified, hint));
+    return renderConstructionGuard(context, spec, initializationMessage(qualified, hint));
 };
 
 const renderFundamentalGuard = (context: ModuleContext, spec: ClassConstructorSpec): string => {
     const qualified = `${context.namespace.name}.${spec.className}`;
     const hint = constructionHint(context, spec.klass, spec.callables);
 
-    return renderConstructionGuard(spec, fundamentalMessage(qualified, spec.klass, hint));
+    return renderConstructionGuard(context, spec, fundamentalMessage(qualified, spec.klass, hint));
 };
+
+/** Whether `new` on the class throws, because GLib or a factory function has to create its instances. */
+const rejectsClassConstruction = (context: ModuleContext, klass: GirClass): boolean =>
+    isFundamentalClass(context, klass) || requiresFactoryInitialization(context, klass);
 
 const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSpec): string | undefined => {
     const { klass, className, hasParent } = spec;
@@ -224,7 +266,7 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
     }
 
     if (!hasParent) {
-        return renderRootConstructor(context);
+        return renderRootConstructor(context, className);
     }
 
     const props = collectConstructableProps(context, klass);
@@ -236,13 +278,14 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
     return renderTranslatingConstructor(context, props, spec);
 };
 
-const renderRootConstructor = (context: ModuleContext): string => {
+const renderRootConstructor = (context: ModuleContext, className: string): string => {
     context.addRuntimeTypeImport("AnyClass");
     context.addRuntimeImport("getClassType");
     context.addRuntimeInternalImport("newObjectWithProperties");
     const body = "return newObjectWithProperties(getClassType(this.constructor as AnyClass), props, this);";
+    const doc = renderPropsConstructorDoc(context, className, "properties");
 
-    return renderBlock("constructor(props: object = {})", body);
+    return `${doc}${renderBlock("constructor(props: object = {})", body)}`;
 };
 
 const renderConstructBindings = (context: ModuleContext, props: GirProperty[]): string => {
@@ -274,7 +317,19 @@ const renderTranslatingConstructor = (
         context.collectRegistration(`registerConstructProperties(${target}, ${bindings});`);
     }
 
-    return renderBlock(`constructor(props: ${className}ConstructorProps${defaultProps})`, "super(props);");
+    const header = `constructor(props: ${constructorPropsRef(context, className)}${defaultProps})`;
+
+    return `${renderPropsConstructorDoc(context, className, "properties")}${renderBlock(header, "super(props);")}`;
 };
 
-export { isAbstractClass, isFundamentalClass, renderConstructorPropsInterface, renderClassConstructor };
+export {
+    constructorPropsRef,
+    isAbstractClass,
+    isFundamentalClass,
+    rejectsClassConstruction,
+    renderConstructorPropsDoc,
+    renderConstructorPropsInterface,
+    renderClassConstructor,
+    renderPropsConstructorDoc,
+    renderRejectingConstructorDoc,
+};

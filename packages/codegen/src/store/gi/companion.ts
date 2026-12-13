@@ -10,14 +10,10 @@ const parentCompanionRef = (context: ModuleContext, klass: GirClass, suffix: str
         return undefined;
     }
 
-    const namespaceName = parent.namespaceName ?? context.namespace.name;
-    const name = `${sanitizeTypeIdentifier(parent.typeName)}${suffix}`;
-
-    if (namespaceName === context.namespace.name) {
-        return name;
-    }
-
-    return `${context.addCrossNamespaceImport(namespaceName)}.${name}`;
+    return context.qualify(
+        parent.namespaceName ?? context.namespace.name,
+        `${sanitizeTypeIdentifier(parent.typeName)}${suffix}`,
+    );
 };
 
 export { parentCompanionRef };
