@@ -10,16 +10,19 @@ import { scaffold } from "./scaffolder.js";
 const CREATE_ARGS = {
     name: {
         type: "positional",
-        description: "Target directory or project name (e.g. my-app, ., apps/my-app)",
+        description: "Target directory or project name (e.g. my-app, ., apps/my-app); required without prompts",
         required: false,
     },
     "application-id": {
         type: "string",
-        description: "Application ID (e.g., com.example.myapp)",
+        description:
+            "Application ID (e.g., com.example.myapp; default: derived from the directory, as com.myapp.app for " +
+            "my-app)",
     },
     "display-name": {
         type: "string",
-        description: "Application display name (e.g., My App)",
+        description:
+            "Application display name (e.g., My App; default: derived from the directory, as My App for my-app)",
     },
     "package-manager": {
         type: "string",
@@ -29,11 +32,12 @@ const CREATE_ARGS = {
     typescript: {
         type: "boolean",
         negativeDescription: "Scaffold the application in JavaScript instead of TypeScript",
-        description: "Scaffold the application in TypeScript",
+        description: "Scaffold the application in TypeScript (the default)",
     },
     vitest: {
         type: "boolean",
-        description: "Include a Vitest testing setup",
+        description: "Include a Vitest testing setup (the default)",
+        negativeDescription: "Leave out the Vitest testing setup",
     },
     yes: {
         type: "boolean",

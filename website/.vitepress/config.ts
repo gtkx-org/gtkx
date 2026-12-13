@@ -438,6 +438,16 @@ const inlineSnippets = async (sourceDirectory: string, source: string): Promise<
     }, source);
 };
 
+const markdownInclude = /<!--@include: @\/(.+?)-->/g;
+
+/** Replaces each `<!--@include: @/…-->` with the Markdown it includes, for the same copies and bundles. */
+const inlineIncludes = async (sourceDirectory: string, source: string): Promise<string> => {
+    const includes = [...source.matchAll(markdownInclude)];
+    const files = await Promise.all(includes.map(([, path = ""]) => readFile(join(sourceDirectory, path), "utf8")));
+
+    return includes.reduce((result, [directive], index) => result.replace(directive, () => files[index] ?? ""), source);
+};
+
 const frontmatterHead = (frontmatter: Record<string, unknown>): HeadConfig[] => {
     const existing = frontmatter.head;
 
@@ -490,7 +500,8 @@ const loadDocumentationSources = async (
     Promise.all(
         items.map(async (item) => {
             const file = docFile(item.link);
-            const source = await inlineSnippets(sourceDirectory, await readFile(join(sourceDirectory, file), "utf8"));
+            const page = await readFile(join(sourceDirectory, file), "utf8");
+            const source = await inlineSnippets(sourceDirectory, await inlineIncludes(sourceDirectory, page));
             const target = join(outputDirectory, file);
             await mkdir(dirname(target), { recursive: true });
             await writeFile(target, source);

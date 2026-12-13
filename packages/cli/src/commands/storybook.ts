@@ -33,7 +33,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
             },
             size: {
                 type: "string",
-                description: "Headless display size as WIDTHxHEIGHT",
+                description: "Headless display size as WIDTHxHEIGHT; requires --headless (default: 1024x768)",
             },
         },
         async run({ args, rawArgs }) {

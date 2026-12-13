@@ -4,3 +4,4 @@ node_modules/
 .vitepress/.temp
 *.log
 figures/.clips/
+.vitepress/cli/
