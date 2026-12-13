@@ -85,6 +85,7 @@ const ROW_LAYOUTS = [
     childMatcher(Adw.ButtonRow),
 ];
 const isPlainRow = (row: Gtk.ListBoxRow): boolean => !ROW_LAYOUTS.some((isLayoutRow) => isLayoutRow(row));
+const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
 
 const SLOT_SUFFIX = "Slot";
 const childSetter = childSetterSlot<AdwChildSetter>();
@@ -130,6 +131,75 @@ const notebookActionWidget = (slotName: string, packType: Gtk.PackType): Element
             },
         }),
     );
+
+const menuButtonChildren: WeakMap<Gtk.MenuButton, Gtk.Widget> = new WeakMap();
+
+/**
+ * TODO: GTK 4.22 leaves a menu button's child inside the container it built for that child when another child, a
+ * label or an icon name replaces it, until the container is finalized, which a JavaScript wrapper of the container
+ * delays. Remove once a GTK release unparents the child itself and GTKX requires it.
+ * https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.5/gtk/gtkmenubutton.c#L1493
+ */
+const setMenuButtonChild = (button: Gtk.MenuButton, child: Gtk.Widget | null): void => {
+    const shown = menuButtonChildren.get(button);
+
+    if (shown !== child || button.getChild() !== child) {
+        shown?.unparent();
+    }
+
+    button.setChild(child);
+
+    if (child === null) {
+        menuButtonChildren.delete(button);
+    } else {
+        menuButtonChildren.set(button, child);
+    }
+};
+
+const menuButtonChild = holdingOneChild(
+    slot<Gtk.MenuButton, Gtk.Widget>("children", Gtk.Widget, {
+        attach: (button, child) => {
+            setMenuButtonChild(button, child);
+        },
+        detach: (button, _child, info) => {
+            setMenuButtonChild(button, info.remaining.at(-1) ?? null);
+        },
+    }),
+);
+
+/**
+ * A slot for the children of the shortcuts element `elementName` that `add` appends. GTK has no way to remove or move
+ * one, so the slot throws when a child is added before another, moved, or removed while its parent stays.
+ */
+const shortcutsSlot = <P extends Gtk.Widget, C extends Gtk.Widget>(
+    elementName: string,
+    childClass: abstract new (...args: never[]) => C,
+    add: (parent: P, child: C) => void,
+): ElementBehavior => {
+    const refuse = (): never => {
+        throw new Error(
+            `<${elementName}> can only add a child after the others: GTK has no way to remove or move one. Give the ` +
+                "shortcuts window, or the outermost shortcuts element, a key that changes with its content, so React " +
+                "builds a new one.",
+        );
+    };
+
+    return slot<P, C>("children", childClass, {
+        attach: (parent, child, info) => {
+            if (info.children.at(-1) !== child) {
+                refuse();
+            }
+
+            add(parent, child);
+        },
+        reorder: refuse,
+        detach: (_parent, _child, info) => {
+            if (!info.isParentRemoved) {
+                refuse();
+            }
+        },
+    });
+};
 
 const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     const notebook = page.getChild().getParent()?.getAncestor(Gtk.Notebook);
@@ -820,7 +890,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkWindow: {
         behaviors: [
-            childSetterSlot(),
+            childSetterSlot<Gtk.Window>(isPlainWindow),
             holdingOneChild(
                 slot<Gtk.Window, Gtk.Widget>("titlebar", Gtk.Widget, {
                     attach: (window, titlebar) => {
@@ -835,10 +905,37 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             ),
         ],
     },
+    GtkShortcutsWindow: {
+        behaviors: [
+            shortcutsSlot<Gtk.ShortcutsWindow, Gtk.ShortcutsSection>(
+                "GtkShortcutsWindow",
+                Gtk.ShortcutsSection,
+                (window, section) => window.addSection(section),
+            ),
+        ],
+    },
+    GtkShortcutsSection: {
+        behaviors: [
+            shortcutsSlot<Gtk.ShortcutsSection, Gtk.ShortcutsGroup>(
+                "GtkShortcutsSection",
+                Gtk.ShortcutsGroup,
+                (section, group) => section.addGroup(group),
+            ),
+        ],
+    },
+    GtkShortcutsGroup: {
+        behaviors: [
+            shortcutsSlot<Gtk.ShortcutsGroup, Gtk.ShortcutsShortcut>(
+                "GtkShortcutsGroup",
+                Gtk.ShortcutsShortcut,
+                (group, shortcut) => group.addShortcut(shortcut),
+            ),
+        ],
+    },
     GtkMenuButton: {
         behaviors: [
             setterSlot<Gtk.MenuButton, Gtk.Popover>("children", Gtk.Popover, "setPopover"),
-            childSetterSlot<Gtk.MenuButton>(),
+            menuButtonChild,
             customChildSlots,
         ],
     },

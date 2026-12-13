@@ -73,6 +73,7 @@ When React removes a widget, its `onUnmap` and `onUnrealize` run while GTK takes
 - Child slots that no property backs are props named after their GtkBuilder child type in camelCase, such as `start` and `end` on a header bar, `top` and `bottom` on a toolbar view, or `actionStart` for a notebook's `action-start` child.
 - A child that no slot of its parent takes throws an error that suggests the props showing a widget of its type, such as `startChild` and `endChild` on a `GtkPaned`. Props that only refer to a widget shown elsewhere, such as `mnemonicWidget` or `focusWidget`, are never suggested.
 - A `GtkFlowBoxChild` works only as the child of a `GtkFlowBox`, and its element throws anywhere else.
+- A `GtkShortcutsWindow` takes only `GtkShortcutsSection` children, a section places its `GtkShortcutsGroup` children in its pages, and a group places its `GtkShortcutsShortcut` children under its title. GTK can only add each of these after the others, so removing or moving one, or adding one before another, throws; give the window a key that changes with its content instead.
 
 ## Refs
 
@@ -92,7 +93,7 @@ Each of those props has a `default*` counterpart, such as `defaultText` or `defa
 
 A prop the element does not have, such as a typo, a C-style name like `margin_top` or a prop from another toolkit, throws an error that names the element and, where it can, the closest prop it does have.
 
-An element also throws for a prop it inherits but its library does not support, such as `titlebar` or `child` on `AdwWindow` and `AdwApplicationWindow`, where libadwaita aborts the process; their props types leave these out. Pass the window's content as `content` or as its children. A widget that builds its own content, such as `GtkEmojiChooser`, `GtkPopoverMenu` or `GtkShortcutsWindow`, takes no children, and its props type leaves `children` out as well.
+An element also throws for a prop its library does not support, such as `titlebar` or `child` on `AdwWindow` and `AdwApplicationWindow`, where libadwaita aborts the process, or `child` on `GtkComboBox`, where GTK logs criticals; their props types leave these out. Pass an Adwaita window's content as `content` or as its children. A widget that builds its own content, such as `GtkEmojiChooser` or `GtkPopoverMenu`, takes no children, and its props type leaves `children` out as well.
 
 ## Required props
 

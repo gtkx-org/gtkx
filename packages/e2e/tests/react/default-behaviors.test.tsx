@@ -70,6 +70,10 @@ import {
     GtkScrolledWindow,
     GtkSearchBar,
     GtkSearchEntry,
+    GtkShortcutsGroup,
+    GtkShortcutsSection,
+    GtkShortcutsShortcut,
+    GtkShortcutsWindow,
     GtkStringList,
     GtkTextView,
     GtkTreeExpander,
@@ -82,6 +86,7 @@ import { typeFromName } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { collectCriticals } from "../helpers/criticals.js";
 import { ItemFactory } from "../helpers/list-view-render.js";
 
 const containers: { name: string; wrap: (child: ReactNode) => ReactNode }[] = [
@@ -134,6 +139,40 @@ const containers: { name: string; wrap: (child: ReactNode) => ReactNode }[] = [
     { name: "AdwBottomSheet", wrap: (child) => <AdwBottomSheet>{child}</AdwBottomSheet> },
     { name: "AdwOverlaySplitView", wrap: (child) => <AdwOverlaySplitView>{child}</AdwOverlaySplitView> },
     { name: "AdwWindow", wrap: (child) => <AdwWindow title="Content host">{child}</AdwWindow> },
+];
+
+const shortcutsLevels: {
+    name: string;
+    wrap: (children: ReactNode) => ReactNode;
+    child: (name: string) => ReactNode;
+}[] = [
+    {
+        name: "a shortcuts window",
+        wrap: (children) => <GtkShortcutsWindow>{children}</GtkShortcutsWindow>,
+        child: (name) => <GtkShortcutsSection key={name} sectionName={name} title={name} />,
+    },
+    {
+        name: "a shortcuts section",
+        wrap: (children) => (
+            <GtkShortcutsWindow>
+                <GtkShortcutsSection sectionName="editing" title="Editing">
+                    {children}
+                </GtkShortcutsSection>
+            </GtkShortcutsWindow>
+        ),
+        child: (name) => <GtkShortcutsGroup key={name} title={name} />,
+    },
+    {
+        name: "a shortcuts group",
+        wrap: (children) => (
+            <GtkShortcutsWindow>
+                <GtkShortcutsSection sectionName="editing" title="Editing">
+                    <GtkShortcutsGroup title="Clipboard">{children}</GtkShortcutsGroup>
+                </GtkShortcutsSection>
+            </GtkShortcutsWindow>
+        ),
+        child: (name) => <GtkShortcutsShortcut key={name} accelerator="<Control>c" title={name} />,
+    },
 ];
 
 const builtinContainers = containers.filter(({ name }) => name !== "GtkAspectFrame");
@@ -191,6 +230,64 @@ describe("default child adapters", () => {
         expect(label?.getVisible()).toBe(true);
         expect(stderr).not.toHaveBeenCalled();
     });
+
+    it.each(containers)("unparents replaced $name content while JavaScript holds its parent", async ({ wrap }) => {
+        const first = createRef<Gtk.Label>();
+        const view = (isFirst: boolean) =>
+            wrap(isFirst ? <GtkLabel key="first" ref={first} /> : <GtkLabel key="second" />);
+        const { rerender } = await render(view(true));
+        const label = first.current;
+        const parent = label?.getParent();
+        await rerender(view(false));
+        expect(parent).toBeInstanceOf(Gtk.Widget);
+        expect(label?.getParent()).toBeNull();
+    });
+
+    it("unparents removed menu button content that its label replaced while JavaScript holds its parent", async () => {
+        const content = createRef<Gtk.Label>();
+        const view = (label: string | undefined, hasContent: boolean) => (
+            <GtkMenuButton label={label}>{hasContent && <GtkLabel ref={content} />}</GtkMenuButton>
+        );
+        const { rerender } = await render(view(undefined, true));
+        const label = content.current;
+        const parent = label?.getParent();
+        await rerender(view("Open", true));
+        await rerender(view("Open", false));
+        expect(parent).toBeInstanceOf(Gtk.Widget);
+        expect(label?.getParent()).toBeNull();
+    });
+
+    it.each(containers)(
+        "restores $name content after its Suspense fallback while JavaScript holds its parent",
+        async ({ wrap }) => {
+            const content = createRef<Gtk.Label>();
+            const fallback = createRef<Gtk.Label>();
+            const { promise, resolve } = Promise.withResolvers<void>();
+            const Content = ({ isLoading }: { isLoading: boolean }) => {
+                if (isLoading) {
+                    use(promise);
+                }
+
+                return <GtkLabel ref={content}>Content</GtkLabel>;
+            };
+            const view = (isLoading: boolean) =>
+                wrap(
+                    <Suspense fallback={<GtkLabel ref={fallback}>Loading</GtkLabel>}>
+                        <Content isLoading={isLoading} />
+                    </Suspense>,
+                );
+            const { rerender } = await render(view(false));
+            const label = content.current;
+            const parent = label?.getParent();
+            const criticals = await collectCriticals(async () => {
+                await rerender(view(true));
+                resolve();
+                await waitFor(() => expect(fallback.current).toBeNull());
+            });
+            expect(parent).toBeInstanceOf(Gtk.Widget);
+            expect(criticals).toEqual([]);
+        },
+    );
 
     it.each(builtinContainers)("warns when $name holds two visible children", async ({ wrap }) => {
         const stderr = observeStderr();
@@ -515,6 +612,76 @@ describe("default slots and non-widget children", () => {
         );
         expect(await screen.findByText("Copy selection")).toBeVisible();
         expect(screen.getByText("Editing")).toBeVisible();
+    });
+
+    it("adds the sections given to a shortcuts window", async () => {
+        const window = createRef<Gtk.ShortcutsWindow>();
+        await render(
+            <GtkShortcutsWindow ref={window}>
+                <GtkShortcutsSection sectionName="editing" title="Editing">
+                    <GtkShortcutsGroup title="Clipboard">
+                        <GtkShortcutsShortcut accelerator="<Control>c" title="Copy selection" />
+                    </GtkShortcutsGroup>
+                </GtkShortcutsSection>
+            </GtkShortcutsWindow>,
+        );
+        expect(window.current?.sectionName).toBe("editing");
+    });
+
+    it("shows the section a shortcuts window names", async () => {
+        const window = createRef<Gtk.ShortcutsWindow>();
+        await render(
+            <GtkShortcutsWindow ref={window} sectionName="editing">
+                <GtkShortcutsSection sectionName="editing" title="Editing" />
+                <GtkShortcutsSection sectionName="help" title="Help" />
+            </GtkShortcutsWindow>,
+        );
+        expect(window.current?.sectionName).toBe("editing");
+    });
+
+    it("places the groups of a shortcuts section in its pages", async () => {
+        const section = createRef<Gtk.ShortcutsSection>();
+        const group = createRef<Gtk.ShortcutsGroup>();
+        await render(
+            <GtkShortcutsWindow>
+                <GtkShortcutsSection ref={section} sectionName="editing" title="Editing">
+                    <GtkShortcutsGroup ref={group} title="Clipboard" />
+                </GtkShortcutsSection>
+            </GtkShortcutsWindow>,
+        );
+        expect(group.current?.getAncestor(Gtk.Stack)?.getAncestor(Gtk.ShortcutsSection)).toBe(section.current);
+    });
+
+    it("shows the title of a shortcuts group before its shortcuts", async () => {
+        const group = createRef<Gtk.ShortcutsGroup>();
+        await render(
+            <GtkShortcutsWindow>
+                <GtkShortcutsSection sectionName="editing" title="Editing">
+                    <GtkShortcutsGroup ref={group} title="Clipboard">
+                        <GtkShortcutsShortcut accelerator="<Control>c" title="Copy selection" />
+                    </GtkShortcutsGroup>
+                </GtkShortcutsSection>
+            </GtkShortcutsWindow>,
+        );
+        const first = group.current?.getFirstChild();
+        expect(first instanceof Gtk.Label ? first.getLabel() : null).toBe("Clipboard");
+    });
+
+    it.each(shortcutsLevels)("refuses removing a child of $name", async ({ wrap, child }) => {
+        const view = (hasSecond: boolean) => wrap([child("first"), hasSecond && child("second")]);
+        const { rerender } = await render(view(true));
+        await expect(rerender(view(false))).rejects.toThrow();
+    });
+
+    it.each(shortcutsLevels)("refuses adding a child before another in $name", async ({ wrap, child }) => {
+        const view = (hasFirst: boolean) => wrap([hasFirst && child("first"), child("second")]);
+        const { rerender } = await render(view(false));
+        await expect(rerender(view(true))).rejects.toThrow();
+    });
+
+    it.each(shortcutsLevels)("refuses moving a child of $name", async ({ wrap, child }) => {
+        const { rerender } = await render(wrap([child("first"), child("second")]));
+        await expect(rerender(wrap([child("second"), child("first")]))).rejects.toThrow();
     });
 });
 

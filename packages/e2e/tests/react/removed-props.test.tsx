@@ -104,14 +104,4 @@ describe("removing a prop", () => {
         expect(criticals).toEqual([]);
         expect(combo.current === null ? undefined : read(combo.current)).toBe(1);
     });
-
-    it("logs no critical when a combo box's child is removed", async () => {
-        const { rerender } = await render(<GtkComboBox child={new Gtk.Label({ label: "Pick" })} />);
-
-        const criticals = await collectCriticals(async () => {
-            await rerender(<GtkComboBox />);
-        });
-
-        expect(criticals).toEqual([]);
-    });
 });
