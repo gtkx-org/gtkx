@@ -1,7 +1,8 @@
 import { camelCase, kebabCase } from "@gtkx/utils";
-import type { ArgsDef, CommandDef, Resolvable } from "citty";
+import type { ArgsDef, CommandDef } from "citty";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { applicationArgsHint, splitApplicationArgs } from "./application-args.js";
+import { resolveValue } from "./resolvable.js";
 
 type OptionToken = Extract<
     ReturnType<typeof parseArgs<{ tokens: true; strict: false }>>["tokens"][number],
@@ -18,9 +19,6 @@ type CommandOptions = {
 
 const HELP_OPTION = "help";
 const HELP_SHORT = "h";
-
-const resolveValue = async <T>(value: Resolvable<T>): Promise<T> =>
-    typeof value === "function" ? await (value as () => T | Promise<T>)() : await value;
 
 const nameVariants = (name: string): string[] => [...new Set([name, camelCase(name), kebabCase(name)])];
 

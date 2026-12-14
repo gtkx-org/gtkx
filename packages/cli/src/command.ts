@@ -1,14 +1,50 @@
 import type { ServerOptions } from "@gtkx/mcp/server";
-import { type ArgsDef, type CommandDef, defineCommand } from "citty";
+import { type ArgsDef, type CommandDef, defineCommand, showUsage } from "citty";
 import { withoutApplicationArgs } from "./internal/application-args.js";
 import { withErrorBoundary } from "./internal/errors.js";
 import { withKnownOptions } from "./internal/known-options.js";
+import { resolveValue } from "./internal/resolvable.js";
 import packageManifest from "../package.json" with { type: "json" };
 
 type CommandOptions = Pick<ServerOptions, "signal" | "transport" | "socketPath"> & {
     applicationArgs?: string[];
     onError?: (cause: unknown) => never;
 };
+
+const meta = {
+    name: "gtkx",
+    version: packageManifest.version,
+    description: "Create, develop, and package Linux applications with GTKX",
+};
+
+/* TODO: citty's usage line joins a command's name only to its immediate parent's, so every subcommand is named by
+ * its path below `gtkx`, as in `mcp init`, and `showCommandUsage` renders each usage under `gtkx`. Remove the naming
+ * once citty renders the whole command path in a nested command's usage line.
+ * https://github.com/gtkx-org/gtkx/issues/2028
+ */
+const withSubCommandPaths = <T extends ArgsDef>(command: CommandDef<T>, path: string[] = []): CommandDef<T> => {
+    const { subCommands } = command;
+    if (subCommands === undefined) return command;
+    return {
+        ...command,
+        subCommands: async () =>
+            Object.fromEntries(
+                Object.entries(await resolveValue(subCommands)).map(([name, subCommand]) => [
+                    name,
+                    async () => {
+                        const resolved = await resolveValue(subCommand);
+                        const subPath = [...path, name];
+                        const subMeta = { ...(await resolveValue(resolved.meta ?? {})), name: subPath.join(" ") };
+
+                        return withSubCommandPaths({ ...resolved, meta: subMeta }, subPath);
+                    },
+                ]),
+            ),
+    };
+};
+
+const showCommandUsage = <T extends ArgsDef>(command: CommandDef<T>, parent?: CommandDef<T>): Promise<void> =>
+    showUsage(command, parent && { meta });
 
 const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>): Promise<CommandDef<T>> => {
     const { withVersionSkewCheck } = await import("./upgrade/version-skew.js");
@@ -25,12 +61,8 @@ const createCommand = (options: CommandOptions = {}) => {
             options.onError,
         );
 
-    return defineCommand({
-        meta: {
-            name: "gtkx",
-            version: packageManifest.version,
-            description: "Create, develop, and package Linux applications with GTKX",
-        },
+    const root = defineCommand({
+        meta,
         subCommands: {
             storybook: async () => {
                 const { createStorybookCommand } = await import("./commands/storybook.js");
@@ -84,6 +116,8 @@ const createCommand = (options: CommandOptions = {}) => {
             },
         },
     });
+
+    return withSubCommandPaths(root);
 };
 
-export { createCommand };
+export { createCommand, showCommandUsage };

@@ -18,7 +18,8 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
     defineCommand({
         meta: {
             name: "storybook",
-            description: "Explore native component stories with controls and hot reload",
+            description:
+                "Explore native component stories with controls and hot reload; arguments after -- go to the application",
         },
         args: {
             ...cwdArg,
