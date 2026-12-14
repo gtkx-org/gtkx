@@ -37,7 +37,6 @@ import {
 } from "@gtkx/jsx/adw";
 import {
     GtkAboutDialog,
-    GtkAssistant,
     GtkBox,
     GtkButton,
     GtkComboBox,
@@ -397,16 +396,6 @@ const MISPLACED = [
                 <GtkAboutDialog programName="Notes">
                     <GtkLabel label="Shown" />
                 </GtkAboutDialog>,
-                rootElement,
-            ),
-    },
-    {
-        name: "a label in an assistant",
-        tree: () =>
-            createPortal(
-                <GtkAssistant>
-                    <GtkLabel label="Shown" />
-                </GtkAssistant>,
                 rootElement,
             ),
     },

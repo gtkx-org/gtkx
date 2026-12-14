@@ -322,6 +322,9 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("GtkNotebookPageProps"),
         omittedProps: ["tab"],
     },
+    GtkAssistantPage: {
+        isLazy: true,
+    },
     GActionGroup: {
         props: internal("ActionGroupProps"),
     },
