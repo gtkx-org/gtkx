@@ -91,7 +91,29 @@ const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.S
 const SLOT_SUFFIX = "Slot";
 const childSetter = childSetterSlot<AdwChildSetter>();
 const contentSetter = contentSetterSlot<AdwContentSetter>(Gtk.Widget);
-const breakpoints = methodSlot<BreakpointHost, Adw.Breakpoint>("breakpoints", Adw.Breakpoint, "addBreakpoint");
+
+const addBreakpointsFrom = (host: BreakpointHost, _breakpoint: Adw.Breakpoint, info: PlaceInfo): void => {
+    for (const breakpoint of info.children.slice(info.index)) {
+        if (breakpoint instanceof Adw.Breakpoint) {
+            host.addBreakpoint(breakpoint);
+        }
+    }
+};
+
+/**
+ * A slot for a breakpoint of a window or dialog, which libadwaita can only add. A breakpoint added or moved before
+ * others is added again with them, so a later one keeps priority, and a removed one loses its condition, so libadwaita
+ * unapplies it and matches it no more.
+ */
+const breakpoints = slot<BreakpointHost, Adw.Breakpoint>("breakpoints", Adw.Breakpoint, {
+    attach: addBreakpointsFrom,
+    reorder: addBreakpointsFrom,
+    detach: (_host, breakpoint, info) => {
+        if (!info.isParentRemoved) {
+            breakpoint.setCondition(null);
+        }
+    },
+});
 
 const prefixSuffix = [
     methodSlot<PrefixSuffixRow, Gtk.Widget>("prefix", Gtk.Widget, "addPrefix", "remove"),
