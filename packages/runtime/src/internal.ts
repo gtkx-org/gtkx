@@ -160,6 +160,7 @@ export {
     readCountedArray,
     releaseHandle,
     reportExternalMemory,
+    setLogWriter,
     setWrapperBorrow,
 } from "./native.js";
 export { openLibraries, resolveFunction } from "./native-bindings.js";

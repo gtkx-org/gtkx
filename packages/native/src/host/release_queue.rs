@@ -352,6 +352,7 @@ pub(crate) fn retire() {
         owner.retire();
     }
     crate::ffi::closure::retire_callbacks();
+    crate::api::log_writer::retire();
     LOCAL.with_borrow_mut(|queue| queue.draining = false);
     drain();
 }
