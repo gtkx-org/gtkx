@@ -460,3 +460,22 @@ void gtkx_foreign_pad_job_free(GtkxForeignPadJob *job)
     gst_object_unref(job->relay);
     g_free(job);
 }
+
+static gpointer log_warning(gpointer message)
+{
+    g_log("GtkxForeignLog", G_LOG_LEVEL_WARNING, "%s", (const gchar *)message);
+    g_free(message);
+    return NULL;
+}
+
+/* Logs a warning in the GtkxForeignLog domain on a new thread, which gtkx_foreign_log_join waits for. */
+GThread *gtkx_foreign_log_start(const gchar *message)
+{
+    main_thread = g_thread_self();
+    return g_thread_new("gtkx-foreign-log", log_warning, g_strdup(message));
+}
+
+void gtkx_foreign_log_join(GThread *thread)
+{
+    g_thread_join(thread);
+}

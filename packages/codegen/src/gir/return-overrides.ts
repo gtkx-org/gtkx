@@ -27,7 +27,16 @@ const FALLBACK_FUNCTIONS: Map<string, string> = new Map([
     ["Gst.PadEventFunction", "gst_pad_event_default"],
     ["Gst.PadQueryFunction", "gst_pad_query_default"],
     ["Gst.PadIterIntLinkFunction", "gst_pad_iterate_internal_links_default"],
+    /* GLib calls a log handler from inside its logging, and prints with this function the messages no handler
+     * takes.
+     */
+    ["GLib.LogFunc", "g_log_default_handler"],
 ]);
+
+/* Fallback functions that never read their user data argument, so the state GTKX passes in place of a callback's
+ * user data cannot reach them. g_log_default_handler names it unused_data.
+ */
+const USER_DATA_IGNORED: Set<string> = new Set(["g_log_default_handler"]);
 
 /* GIR records no enumeration member that reports failure. A callback that can throw returns zero when its
  * JavaScript throws, except for these enumerations, whose zero member reports success and which return the
@@ -67,17 +76,22 @@ const passesSameValue = (value: PassedValue, expected: PassedValue): boolean =>
     value.type?.id === expected.type?.id &&
     value.transferOwnership === expected.transferOwnership;
 
-const takesSameArgument = (parameter: GirParameter, expected: GirParameter | undefined): boolean =>
+const takesSameArgument = (
+    parameter: GirParameter,
+    expected: GirParameter | undefined,
+    ignoresUserData: boolean,
+): boolean =>
     expected !== undefined &&
-    expected.closureIndex === undefined &&
+    (expected.closureIndex === undefined || ignoresUserData) &&
     parameter.direction === expected.direction &&
     (parameter.nullable || !expected.nullable) &&
     passesSameValue(parameter, expected);
 
 /**
  * Throws unless the fallback function of each callback type in `namespace` is a function of `namespace` that takes the
- * callback's arguments, none of them its user data, in the same direction and with the same ownership, accepts null
- * wherever the callback passes it, and returns its result with the same ownership.
+ * callback's arguments in the same direction and with the same ownership, accepts null wherever the callback passes
+ * it, and returns its result with the same ownership. Only a function that ignores its user data may take the
+ * callback's.
  */
 const checkFallbackFunctions = (namespace: GirNamespace): void => {
     const functions = [
@@ -100,7 +114,9 @@ const checkFallbackFunctions = (namespace: GirNamespace): void => {
             callback === undefined ||
             fallback === undefined ||
             parameters.length !== callback.parameters.length ||
-            !parameters.every((parameter, index) => takesSameArgument(parameter, callback.parameters[index])) ||
+            !parameters.every((parameter, index) =>
+                takesSameArgument(parameter, callback.parameters[index], USER_DATA_IGNORED.has(cIdentifier)),
+            ) ||
             !passesSameValue(fallback.returnValue, callback.returnValue)
         ) {
             throw new Error(

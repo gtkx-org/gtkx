@@ -1,3 +1,4 @@
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { disconnectSignal } from "@gtkx/runtime";
 import {
@@ -14,6 +15,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
+import { runFixture } from "./helpers/fixture-process.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-foreign-thread-"));
 const library = join(directory, "libgtkx-foreign-thread.so");
@@ -187,6 +189,8 @@ const forwardedBuffers = t.bind(library, "gtkx_foreign_forwarded_buffers", [], t
 const freePadJob = t.bind(library, "gtkx_foreign_pad_job_free", [t.buffer], t.void);
 const isMainThread = t.bind(library, "gtkx_foreign_thread_is_main", [], t.boolean) as () => boolean;
 const sleepNatively = t.bind(library, "gtkx_foreign_sleep", [t.uint32], t.void);
+const startLog = t.bind(library, "gtkx_foreign_log_start", [t.string()], t.buffer);
+const joinLog = t.bind(library, "gtkx_foreign_log_join", [t.buffer], t.void);
 const emitterType = t.bind(library, "gtkx_foreign_emitter_get_type", [], t.biguint64)() as bigint;
 
 class Emitter extends GObject.Object {}
@@ -365,6 +369,34 @@ test("a call is skipped instead of deadlocking when the main thread waits for th
     expect(performance.now() - started).toBeLessThan(5_000);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(calls).toBe(0);
+});
+
+test("a log handler runs on the main thread for a message logged on another thread while the main thread is free", async () => {
+    const received: { domain: string | null; level: number; message: string; onMainThread: boolean }[] = [];
+    const handler = GLib.logSetHandler("GtkxForeignLog", GLib.LogLevelFlags.LEVEL_WARNING, (domain, level, message) => {
+        received.push({ domain, level, message, onMainThread: isMainThread() });
+    });
+    const thread = startLog("logged on another thread");
+    await waitUntil(() => received.length > 0);
+    joinLog(thread);
+    GLib.logRemoveHandler("GtkxForeignLog", handler);
+
+    expect(received).toEqual([
+        {
+            domain: "GtkxForeignLog",
+            level: GLib.LogLevelFlags.LEVEL_WARNING,
+            message: "logged on another thread",
+            onMainThread: true,
+        },
+    ]);
+});
+
+test("a log handler skipped on another thread leaves its message to GLib's default handler", async () => {
+    const run = await runFixture("log-handler.ts", [library]);
+
+    expect({ code: run.code, signal: run.signal }).toEqual({ code: 0, signal: null });
+    expect(JSON.parse(run.stdout)).toEqual({ calls: 0 });
+    expect(run.stderr).toContain("logged on another thread while the main thread waits for it");
 });
 
 test("a fallback return that the callback's return type cannot hold is rejected", () => {
