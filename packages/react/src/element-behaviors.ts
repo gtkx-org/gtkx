@@ -264,7 +264,6 @@ const CONTENT_BUILDING_TYPES = [
     "AdwShortcutsDialog",
     "GtkAboutDialog",
     "GtkAppChooserDialog",
-    "GtkAssistant",
     "GtkColorChooserDialog",
     "GtkFileChooserDialog",
     "GtkFontChooserDialog",
@@ -317,6 +316,22 @@ const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
         applyWrite("tabLabel", () => {
             page.tabLabel = text;
         });
+    }
+};
+
+/**
+ * TODO: GTK 4.22 leaves the widget of a removed assistant page in the stack that showed it, so the widget cannot be
+ * added to an assistant again. Drop the removal from that stack once a GTK release removes the widget itself and GTKX
+ * requires it.
+ * https://github.com/gtkx-org/gtkx/issues/2045
+ */
+const removeAssistantPage = (assistant: Gtk.Assistant, child: Gtk.Widget): void => {
+    const pages = Array.from({ length: assistant.getNPages() }, (_, index) => assistant.getNthPage(index));
+    assistant.removePage(pages.indexOf(child));
+    const stack = child.getParent();
+
+    if (stack instanceof Gtk.Stack) {
+        stack.remove(child);
     }
 };
 
@@ -1375,6 +1390,23 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     },
                 }),
             ),
+        ],
+    },
+    GtkAssistant: {
+        behaviors: [
+            slot<Gtk.Assistant, Gtk.Widget>("children", Gtk.Widget, {
+                attach: (assistant, child, info) => assistant.insertPage(child, info.index),
+                reorder: (assistant, child, info) => {
+                    removeAssistantPage(assistant, child);
+                    assistant.insertPage(child, info.index);
+                },
+                detach: (assistant, child, info) => {
+                    if (!info.isParentRemoved) {
+                        removeAssistantPage(assistant, child);
+                    }
+                },
+                resolve: (assistant, child) => assistant.getPage(child),
+            }),
         ],
     },
     GtkApplication: {
