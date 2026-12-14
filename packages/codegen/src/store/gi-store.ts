@@ -1,13 +1,11 @@
 import { sortStrings } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { SourceModule } from "../compile.js";
 import { FINGERPRINT_FILENAME, type GiFingerprint } from "../fingerprint.js";
 import { renderStoreBootstrapModule } from "./gi/bootstrap.js";
 import { type GeneratedLibraries, LIBRARIES_FILENAME, renderGeneratedLibraries } from "./gi/generated-libraries.js";
 import { NAMESPACES_FILENAME, type NamespaceIncludes, renderNamespaceIncludes } from "./gi/namespace-includes.js";
-import { namespaceOverrides, renderOverrideExports } from "./gi/overrides.js";
+import { namespaceOverrides, overrideIndexPath, overrideModulePath, renderOverrideExports } from "./gi/overrides.js";
 import {
     buildManifest,
     namespaceBarrel,
@@ -30,12 +28,7 @@ type GiStoreRecords = {
     includes: NamespaceIncludes;
 };
 
-const OVERRIDES_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "overrides");
 const STORE_SIDE_EFFECTS = ["**/bootstrap.js", "**/overrides/*.js", "**/index.js"];
-
-/** Path of the TypeScript source of one of a namespace's override modules, such as `glib/overrides/variant.ts`. */
-const overrideModulePath = (directory: string, module: string): string =>
-    join(OVERRIDES_ROOT, directory, "overrides", `${module}.ts`);
 
 const overrideFiles = (directory: string): SourceModule[] =>
     namespaceOverrides(directory).map(({ module }) =>
@@ -47,8 +40,6 @@ const overrideModule = (fileName: string, overridePath: string): SourceModule =>
     source: readFileSync(overridePath, "utf8"),
     origin: overridePath,
 });
-
-const overrideIndexPath = (directory: string): string => join(OVERRIDES_ROOT, directory, "index.ts");
 
 /** Source of a namespace's `@gtkx/gi` module: its override index, or a plain barrel, and the override re-exports. */
 const barrelSource = (directory: string): string => {
@@ -129,11 +120,4 @@ const writeGiStore = (
     });
 };
 
-export {
-    barrelSource,
-    collectStoreSources,
-    overrideIndexPath,
-    overrideModulePath,
-    writeGiStore,
-    type GiNamespaceInput,
-};
+export { barrelSource, collectStoreSources, writeGiStore, type GiNamespaceInput };

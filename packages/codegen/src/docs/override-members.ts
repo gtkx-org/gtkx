@@ -1,12 +1,9 @@
-import { sortStringsBy } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import type { ApiMemberKind } from "./api-reference.js";
-import type { MemberSection } from "./symbol-page.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
-import { namespaceOverrides } from "../store/gi/overrides.js";
-import { overrideModulePath } from "../store/gi-store.js";
-import { type SignatureEntry, signatureMembers } from "./render.js";
+import { namespaceOverrides, overrideModulePath } from "../store/gi/overrides.js";
+import type { SignatureEntry } from "./render.js";
 
 /**
  * A member placed on the page of a class, interface, record or enum by its kind: one an override module adds or
@@ -233,32 +230,4 @@ const overrideMembers = (namespaces: GirNamespace[]): OverrideMembers => {
 const overrideMembersFor = (members: OverrideMembers, namespaceName: string, ownerName: string): PageMember[] =>
     members.get(`${namespaceName}.${ownerName}`) ?? [];
 
-const sectionKindFor = (sections: MemberSection[], member: PageMember): ApiMemberKind =>
-    sections.find(
-        (section) =>
-            isStaticKind(section.kind) === isStaticKind(member.kind) &&
-            section.members.some((own) => own.name === member.name),
-    )?.kind ?? member.kind;
-
-/**
- * Places members in the sections of a page: a member replaces the member of the same name on its side of the class,
- * static or instance, and joins the section of its own kind otherwise. A member whose section the page lacks is left
- * out.
- */
-const withMembers = (sections: MemberSection[], members: PageMember[]): MemberSection[] =>
-    sections.map((section) => {
-        const replacements = signatureMembers(
-            members.filter((member) => sectionKindFor(sections, member) === section.kind),
-        );
-        const replaced = new Set(replacements.map((member) => member.name));
-
-        return {
-            ...section,
-            members: sortStringsBy(
-                [...section.members.filter((member) => !replaced.has(member.name)), ...replacements],
-                (member) => member.name,
-            ),
-        };
-    });
-
-export { docText, overrideMembers, overrideMembersFor, withMembers, type PageMember, type OverrideMembers };
+export { docText, isStaticKind, overrideMembers, overrideMembersFor, type PageMember, type OverrideMembers };

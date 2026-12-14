@@ -5,7 +5,7 @@ import type { Library } from "../gir/library.js";
 import type { ModuleContext } from "../writer/context.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
 import type { HandwrittenProp, PropTypeShape } from "./handwritten-props.js";
-import type { MemberSection } from "./symbol-page.js";
+import { type MemberSection, withMembers } from "./symbol-page.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isEmittableProperty } from "../analysis/property-admission.js";
 import { isEmittableSignal } from "../analysis/signal-admission.js";
@@ -62,7 +62,7 @@ import {
     staticSection,
 } from "./render.js";
 import { bindingMembersFor } from "./binding-members.js";
-import { type OverrideMembers, overrideMembersFor, withMembers } from "./override-members.js";
+import { type OverrideMembers, overrideMembersFor } from "./override-members.js";
 
 type ElementPageContext = {
     library: Library;

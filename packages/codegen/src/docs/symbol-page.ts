@@ -51,7 +51,7 @@ import { isConstructibleRecord } from "../store/gi/value-marshalable.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
 import { type BindingMemberOwner, bindingMembersFor } from "./binding-members.js";
-import { type OverrideMembers, overrideMembersFor, withMembers } from "./override-members.js";
+import { isStaticKind, type OverrideMembers, overrideMembersFor, type PageMember } from "./override-members.js";
 import {
     annotationNotes,
     callableDocMarkdown,
@@ -572,6 +572,34 @@ const classPage = (entry: ClassPageSymbol, options: SymbolPageOptions): string =
     ]);
 };
 
+const sectionKindFor = (sections: MemberSection[], member: PageMember): ApiMemberKind =>
+    sections.find(
+        (section) =>
+            isStaticKind(section.kind) === isStaticKind(member.kind) &&
+            section.members.some((own) => own.name === member.name),
+    )?.kind ?? member.kind;
+
+/**
+ * Places members in the sections of a page: a member replaces the member of the same name on its side of the class,
+ * static or instance, and joins the section of its own kind otherwise. A member whose section the page lacks is left
+ * out.
+ */
+const withMembers = (sections: MemberSection[], members: PageMember[]): MemberSection[] =>
+    sections.map((section) => {
+        const replacements = signatureMembers(
+            members.filter((member) => sectionKindFor(sections, member) === section.kind),
+        );
+        const replaced = new Set(replacements.map((member) => member.name));
+
+        return {
+            ...section,
+            members: sortStringsBy(
+                [...section.members.filter((member) => !replaced.has(member.name)), ...replacements],
+                (member) => member.name,
+            ),
+        };
+    });
+
 const MEMBER_KIND_LABELS: Record<ApiMemberKind, string> = {
     constructor: "constructor",
     staticMethod: "static method",
@@ -1031,4 +1059,5 @@ export {
     type GiSymbolEntry,
     type MemberSection,
     type SymbolPageOptions,
+    withMembers,
 };

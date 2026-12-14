@@ -1,4 +1,6 @@
 import { sourceStringLiteral } from "@gtkx/utils";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 type Override = {
     module: string;
@@ -155,7 +157,15 @@ const UNION_MEMBER_TAGS: Record<string, Record<string, Record<string, string[]>>
     },
 };
 
+const OVERRIDES_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "overrides");
+
 const namespaceOverrides = (directory: string): Override[] => OVERRIDES[directory] ?? [];
+
+/** Path of the TypeScript source of one of a namespace's override modules, such as `glib/overrides/variant.ts`. */
+const overrideModulePath = (directory: string, module: string): string =>
+    join(OVERRIDES_ROOT, directory, "overrides", `${module}.ts`);
+
+const overrideIndexPath = (directory: string): string => join(OVERRIDES_ROOT, directory, "index.ts");
 
 /** The fields of a reference-counted record that its library documents as the caller's to set. */
 const writableSharedFields = (directory: string, recordName: string): readonly string[] =>
@@ -196,6 +206,8 @@ const interfaceExtension = (directory: string, className: string): InterfaceExte
 export {
     interfaceExtension,
     namespaceOverrides,
+    overrideIndexPath,
+    overrideModulePath,
     renderOverrideExports,
     renderOverrideImports,
     unionMemberTags,

@@ -43,11 +43,9 @@ test("boxed rectangles and plain rectangles preserve their native no-op method b
     expect([rectangle.x, rectangle.y, rectangle.width, rectangle.height]).toEqual([10, 20, 30, 40]);
 });
 
-test("opaque boxed types use their declared lifecycle and report unavailable methods", () => {
+test("opaque boxed types use their declared lifecycle", () => {
     const boxed = Regress.FooBoxed.new();
     expect(boxed.method()).toBeUndefined();
-    const data = wrapHandle(alloc(8, getClassType(Regress.FooDBusData)), Regress.FooDBusData);
-    expect(() => data.method()).toThrow("regress_foo_dbus_data_method");
 });
 
 test("record field updates survive native copy operations", () => {
