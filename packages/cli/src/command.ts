@@ -1,5 +1,5 @@
 import type { ServerOptions } from "@gtkx/mcp/server";
-import { type ArgsDef, type CommandDef, defineCommand, showUsage } from "citty";
+import { type ArgsDef, type CommandDef, defineCommand, renderUsage } from "citty";
 import { withoutApplicationArgs } from "./internal/application-args.js";
 import { withErrorBoundary } from "./internal/errors.js";
 import { withKnownOptions } from "./internal/known-options.js";
@@ -17,9 +17,10 @@ const meta = {
     description: "Create, develop, and package Linux applications with GTKX",
 };
 
-/* TODO: citty's usage line joins a command's name only to its immediate parent's, so every subcommand is named by
- * its path below `gtkx`, as in `mcp init`, and `showCommandUsage` renders each usage under `gtkx`. Remove the naming
- * once citty renders the whole command path in a nested command's usage line.
+/* TODO: citty's usage line joins a command's name only to its immediate parent's, and lists the subcommands of a
+ * command that also runs on its own as if one were required. So every subcommand is named by its path below `gtkx`,
+ * as in `mcp init`, and `showCommandUsage` renders each usage under `gtkx` with such subcommands in brackets. Remove
+ * the naming and the brackets once citty renders the whole command path and marks those subcommands optional.
  * https://github.com/gtkx-org/gtkx/issues/2028
  */
 const withSubCommandPaths = <T extends ArgsDef>(command: CommandDef<T>, path: string[] = []): CommandDef<T> => {
@@ -43,8 +44,25 @@ const withSubCommandPaths = <T extends ArgsDef>(command: CommandDef<T>, path: st
     };
 };
 
-const showCommandUsage = <T extends ArgsDef>(command: CommandDef<T>, parent?: CommandDef<T>): Promise<void> =>
-    showUsage(command, parent && { meta });
+const getSubCommandNames = async <T extends ArgsDef>(command: CommandDef<T>): Promise<string[]> => {
+    const listed = await Promise.all(
+        Object.entries(await resolveValue(command.subCommands ?? {})).map(async ([name, subCommand]) => {
+            const { hidden, alias } = await resolveValue((await resolveValue(subCommand)).meta ?? {});
+
+            return hidden === true ? [] : [name, ...[alias ?? []].flat()];
+        }),
+    );
+
+    return listed.flat();
+};
+
+const showCommandUsage = async <T extends ArgsDef>(command: CommandDef<T>, parent?: CommandDef<T>): Promise<void> => {
+    const usage = await renderUsage(command, parent && { meta });
+    const names = command.run === undefined ? [] : await getSubCommandNames(command);
+    const listedLast = new RegExp(` (${RegExp.escape(names.join("|"))})(?=\u001B\\[39m$|$)`, "m");
+
+    console.log(`${names.length === 0 ? usage : usage.replace(listedLast, " [$1]")}\n`);
+};
 
 const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>): Promise<CommandDef<T>> => {
     const { withVersionSkewCheck } = await import("./upgrade/version-skew.js");

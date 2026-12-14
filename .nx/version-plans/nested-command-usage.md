@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-`gtkx mcp init --help` now names the whole command, `gtkx mcp init`, in its usage line.
+Usage lines in `--help` now name the whole command, as in `gtkx mcp init`, and show `init` as optional in `gtkx mcp`.
