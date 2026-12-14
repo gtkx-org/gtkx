@@ -379,18 +379,20 @@ type FutureOptions = {
     v3StyleManagerElementErrors?: boolean | undefined;
     /**
      * Whether an element throws when its library does not support the place it is given among the children of its
-     * parent, or a change to that place, instead of rendering with GTK criticals, without its own props or with stale
-     * children. The flag covers a `GtkListBoxRow`, such as an `AdwActionRow`, that is neither the child of a
-     * `GtkListBox` nor of a widget that places it in one; an `AdwButtonContent` with no `GtkButton` above it; a layout
-     * child element, such as `GtkGridLayoutChild`, under a parent whose layout manager makes no layout children of its
-     * type; a page element, such as `GtkStackPage` or `AdwTabPage`, under a parent that does not create its page; a
-     * child of an `AdwShortcutsDialog` that is not an `AdwShortcutsSection`; and a section of the dialog or an item of
-     * a section that is removed, moved or added before another, since libadwaita can only add one after the others.
-     * Give the dialog a `key` that changes with its sections instead, so React builds a new one.
+     * parent, or a change to that place, instead of rendering with GTK criticals, without its own props, in place of
+     * its parent's content or with stale children. The flag covers a `GtkListBoxRow`, such as an `AdwActionRow`, that
+     * is neither the child of a `GtkListBox` nor of a widget that places it in one; an `AdwButtonContent` with no
+     * `GtkButton` above it; a layout child element, such as `GtkGridLayoutChild`, under a parent whose layout manager
+     * makes no layout children of its type; a page element, such as `GtkStackPage` or `AdwTabPage`, under a parent
+     * that does not create its page; a child that a window or dialog building its own content, such as
+     * `AdwPreferencesDialog` or `GtkAboutDialog`, would show in place of that content; and a section of an
+     * `AdwShortcutsDialog` or an item of a section that is removed, moved or added before another, since libadwaita
+     * can only add one after the others. Give the dialog a `key` that changes with its sections instead, so React
+     * builds a new one.
      *
      * @defaultValue `false`: such an element renders as it does without the flag, with GTK's criticals, without its
-     * own props, or with a shortcuts dialog's children as libadwaita leaves them, and GTKX logs a warning in
-     * development
+     * own props, in place of its parent's content, or with a shortcuts dialog's children as libadwaita leaves them, and
+     * GTKX logs a warning in development
      */
     v3ChildPlacementErrors?: boolean | undefined;
     /**

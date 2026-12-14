@@ -23,7 +23,7 @@ import {
     MENU_ITEM_ATTRIBUTES,
     SINGLE_CHILD_TYPES,
 } from "@gtkx/config/elements";
-import { getInstanceType, onceSignal, type SignalHandlerId } from "@gtkx/runtime";
+import { getInstanceType, onceSignal, type SignalHandlerId, typeFromName, typeIsA } from "@gtkx/runtime";
 import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
@@ -253,25 +253,54 @@ const shortcutsSlot = <P extends GObject.Object, C extends GObject.Object>(
 };
 
 /**
- * A slot for a child of a shortcuts dialog that is not a section. libadwaita shows it in place of the dialog's
- * sections, as an `AdwDialog` shows its child, so the slot reports it as a place its library does not support.
+ * Windows and dialogs that build their own content, which the child setter they inherit replaces, by GLib type name.
+ * Subtypes inherit an entry.
  */
-const shortcutsDialogChild = holdingOneChild(
-    slot<Adw.ShortcutsDialog, Gtk.Widget>("children", Gtk.Widget, {
-        attach: (dialog, child) => {
-            reportUnsupportedPlacement(
-                new Error(
-                    `<${getTypeName(child)}> cannot be a child of <${getTypeName(dialog)}>: the dialog takes only ` +
-                        "AdwShortcutsSection children, and libadwaita shows any other child in place of its sections.",
-                ),
-            );
-            dialog.setChild(child);
-        },
-        detach: (dialog, _child, info) => {
-            dialog.setChild(info.remaining.at(-1) ?? null);
-        },
-    }),
-);
+const CONTENT_BUILDING_TYPES = [
+    "AdwAboutDialog",
+    "AdwAboutWindow",
+    "AdwPreferencesDialog",
+    "AdwPreferencesWindow",
+    "AdwShortcutsDialog",
+    "GtkAboutDialog",
+    "GtkAppChooserDialog",
+    "GtkAssistant",
+    "GtkColorChooserDialog",
+    "GtkFileChooserDialog",
+    "GtkFontChooserDialog",
+    "GtkMessageDialog",
+    "GtkPageSetupUnixDialog",
+    "GtkPrintUnixDialog",
+];
+
+const buildsOwnContent = (widget: Gtk.Widget): boolean =>
+    CONTENT_BUILDING_TYPES.some((name) => typeIsA(getInstanceType(widget), typeFromName(name)));
+
+/**
+ * A slot for a child of a window or dialog that builds its own content. Its library shows the child in place of that
+ * content, as `show` does, so the slot reports the child as a place its library does not support.
+ */
+const contentReplacingChild = <P extends Gtk.Widget>(
+    show: (parent: P, child: Gtk.Widget | null) => void,
+): ElementBehavior =>
+    holdingOneChild(
+        slot<P, Gtk.Widget>("children", Gtk.Widget, {
+            accepts: buildsOwnContent,
+            attach: (parent, child) => {
+                reportUnsupportedPlacement(
+                    new Error(
+                        `<${getTypeName(child)}> cannot be a child of <${getTypeName(parent)}>: ` +
+                            `<${getTypeName(parent)}> builds its own content, and its library shows this child in ` +
+                            "place of it.",
+                    ),
+                );
+                show(parent, child);
+            },
+            detach: (parent, _child, info) => {
+                show(parent, info.remaining.at(-1) ?? null);
+            },
+        }),
+    );
 
 const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     const child = page.getChild();
@@ -298,7 +327,7 @@ const preferencesPages = methodSlot<PreferencesPageHost, Adw.PreferencesPage>(
     "remove",
 );
 
-const alertDialogExtraChild = setterSlot<Adw.AlertDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
+const extraChild = setterSlot<Adw.AlertDialog | Adw.MessageDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
 const applyResponseState = (dialog: Adw.AlertDialog, response: AlertDialogResponse): void => {
     dialog.setResponseAppearance(response.id, response.appearance ?? Adw.ResponseAppearance.DEFAULT);
     dialog.setResponseEnabled(response.id, response.isEnabled ?? true);
@@ -963,6 +992,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkWindow: {
         behaviors: [
+            contentReplacingChild<Gtk.Window>((window, child) => {
+                window.setChild(child);
+            }),
             childSetterSlot<Gtk.Window>(isPlainWindow),
             holdingOneChild(
                 slot<Gtk.Window, Gtk.Widget>("titlebar", Gtk.Widget, {
@@ -1569,13 +1601,25 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [contentSetter],
     }),
     AdwDialog: {
-        behaviors: [childSetter, breakpoints],
+        behaviors: [
+            contentReplacingChild<Adw.Dialog>((dialog, child) => {
+                dialog.setChild(child);
+            }),
+            childSetter,
+            breakpoints,
+        ],
     },
     AdwApplicationWindow: {
         behaviors: [contentSetter, breakpoints],
     },
     AdwWindow: {
-        behaviors: [contentSetter, breakpoints],
+        behaviors: [
+            contentReplacingChild<Adw.Window>((window, child) => {
+                window.setContent(child);
+            }),
+            contentSetter,
+            breakpoints,
+        ],
     },
     AdwBreakpointBin: {
         behaviors: [
@@ -1687,7 +1731,6 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 Adw.ShortcutsSection,
                 (dialog, section) => dialog.add(section),
             ),
-            shortcutsDialogChild,
         ],
     },
     AdwShortcutsSection: {
@@ -1700,9 +1743,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     AdwToggleGroup: {
         behaviors: [methodSlot<Adw.ToggleGroup, Adw.Toggle>("children", Adw.Toggle, "add", "remove")],
     },
+    AdwMessageDialog: {
+        behaviors: [extraChild],
+    },
     AdwAlertDialog: {
         behaviors: [
-            alertDialogExtraChild,
+            extraChild,
             keyedList<Adw.AlertDialog, AlertDialogResponse>("responses", {
                 key: (response) => response.id,
                 add: (dialog, response) => {

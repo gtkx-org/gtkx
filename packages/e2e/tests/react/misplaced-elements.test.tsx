@@ -9,6 +9,8 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
+    AdwAboutDialog,
+    AdwAboutWindow,
     AdwActionRow,
     AdwApplication,
     AdwApplicationWindow,
@@ -17,8 +19,12 @@ import {
     AdwDialog,
     AdwExpanderRow,
     AdwLayout,
+    AdwMessageDialog,
     AdwMultiLayoutView,
+    AdwPreferencesDialog,
     AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwPreferencesWindow,
     AdwShortcutsDialog,
     AdwShortcutsItem,
     AdwShortcutsSection,
@@ -30,9 +36,12 @@ import {
     AdwWindow,
 } from "@gtkx/jsx/adw";
 import {
+    GtkAboutDialog,
+    GtkAssistant,
     GtkBox,
     GtkButton,
     GtkComboBox,
+    GtkDialog,
     GtkEmojiChooser,
     GtkFixed,
     GtkFixedLayout,
@@ -46,6 +55,7 @@ import {
     GtkListBox,
     GtkListBoxRow,
     GtkMenuButton,
+    GtkMessageDialog,
     GtkNotebook,
     GtkNotebookPage,
     GtkPaned,
@@ -341,6 +351,75 @@ const MISPLACED = [
             </AdwShortcutsDialog>
         ),
     },
+    {
+        name: "a label in a preferences dialog",
+        tree: () => (
+            <AdwPreferencesDialog>
+                <AdwPreferencesPage title="Page">
+                    <AdwPreferencesGroup title="Group" />
+                </AdwPreferencesPage>
+                <GtkLabel label="Shown" />
+            </AdwPreferencesDialog>
+        ),
+    },
+    {
+        name: "a label in an about dialog",
+        tree: () => (
+            <AdwAboutDialog applicationName="Notes">
+                <GtkLabel label="Shown" />
+            </AdwAboutDialog>
+        ),
+    },
+    {
+        name: "a label in a preferences window",
+        tree: () =>
+            createPortal(
+                <AdwPreferencesWindow>
+                    <GtkLabel label="Shown" />
+                </AdwPreferencesWindow>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in an about window",
+        tree: () =>
+            createPortal(
+                <AdwAboutWindow applicationName="Notes">
+                    <GtkLabel label="Shown" />
+                </AdwAboutWindow>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in a GTK about dialog",
+        tree: () =>
+            createPortal(
+                <GtkAboutDialog programName="Notes">
+                    <GtkLabel label="Shown" />
+                </GtkAboutDialog>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in an assistant",
+        tree: () =>
+            createPortal(
+                <GtkAssistant>
+                    <GtkLabel label="Shown" />
+                </GtkAssistant>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in a message dialog",
+        tree: () =>
+            createPortal(
+                <GtkMessageDialog text="Saved">
+                    <GtkLabel label="Shown" />
+                </GtkMessageDialog>,
+                rootElement,
+            ),
+    },
 ];
 
 const SHORTCUTS_LEVELS = [
@@ -551,6 +630,26 @@ describe("an element whose library supports the place it is given", () => {
                     </AdwShortcutsSection>
                 </AdwShortcutsDialog>
             ),
+        },
+        {
+            name: "a label as the child of a dialog",
+            tree: () =>
+                createPortal(
+                    <GtkDialog title="Notes">
+                        <GtkLabel label="Shown" />
+                    </GtkDialog>,
+                    rootElement,
+                ),
+        },
+        {
+            name: "a label as the extra child of a message dialog",
+            tree: () =>
+                createPortal(
+                    <AdwMessageDialog heading="Save?">
+                        <GtkLabel label="Shown" />
+                    </AdwMessageDialog>,
+                    rootElement,
+                ),
         },
         {
             name: "a layout in the layouts of a multi-layout view",
