@@ -1,11 +1,19 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
 import { createProject } from "./project.js";
 import { invoke } from "./invoke.js";
+
+const runCli = (root: string, args: string[]) =>
+    spawnSync(process.execPath, [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), ...args], {
+        cwd: root,
+        env: { ...process.env, NO_COLOR: "1" },
+        encoding: "utf8",
+    });
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -101,6 +109,25 @@ describe("CLI commands", () => {
             mcpServers: { other: { command: "other" }, gtkx: { command: "npx", args: ["--no", "gtkx", "mcp"] } },
         });
         await expect(invoke(["mcp", "init", "--cwd", project.root, "--client", "missing"])).rejects.toThrow();
+    });
+
+    it("names the whole command in a nested command's usage line", () => {
+        using project = createProject();
+        const { stdout } = runCli(project.root, ["mcp", "init", "--help"]);
+        expect(stdout).toMatch(/^USAGE gtkx mcp init /m);
+    });
+
+    it("marks the subcommands of a command that also runs on its own as optional in its usage line", () => {
+        using project = createProject();
+        const { stdout } = runCli(project.root, ["mcp", "--help"]);
+        expect(stdout).toMatch(/^USAGE gtkx mcp \[OPTIONS\] \[init\]$/m);
+    });
+
+    it("reports an error of a nested command without a stack trace", () => {
+        using project = createProject();
+        const { status, stderr } = runCli(project.root, ["mcp", "init", "--cwd", project.root, "--client", "missing"]);
+        expect(status).toBe(1);
+        expect(stderr).not.toMatch(/^\s+at /m);
     });
 
     it("keeps an editor MCP configuration's indentation and prints the server for one with comments", async () => {

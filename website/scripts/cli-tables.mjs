@@ -9,6 +9,7 @@ const output = join(here, "..", ".vitepress", "cli");
 const gtkx = join(dirname(createRequire(import.meta.url).resolve("@gtkx/cli/package.json")), "bin", "gtkx.js");
 const SECTIONS = new Set(["ARGUMENTS", "OPTIONS", "COMMANDS"]);
 const ROW = /^ *(\S.*?) {4}(.*?) *$/;
+const USAGE = /^USAGE (.*?) *$/m;
 
 const help = (command) =>
     execFileSync(process.execPath, [gtkx, ...command, "--help"], {
@@ -24,6 +25,16 @@ const parseRow = (line) => {
     }
 
     return [match[1], match[2]];
+};
+
+const usage = (text) => {
+    const match = USAGE.exec(text);
+
+    if (!match) {
+        throw new Error(`Cannot find the usage line in "${text}".`);
+    }
+
+    return ["```bash", match[1], "```"].join("\n");
 };
 
 const sections = (text) => {
@@ -49,14 +60,16 @@ const commandRows = (command, rows) =>
     rows.map(([name, description]) => [`[\`${name}\`](#${["gtkx", ...command, name].join("-")})`, description]);
 
 const write = (command) => {
-    const { ARGUMENTS = [], OPTIONS = [], COMMANDS = [] } = sections(help(command));
+    const text = help(command);
+    const { ARGUMENTS = [], OPTIONS = [], COMMANDS = [] } = sections(text);
     const options = [...ARGUMENTS, ...OPTIONS];
-    const tables = [
+    const blocks = [
+        usage(text),
         ...(options.length > 0 ? [table("Option", optionRows(options))] : []),
         ...(COMMANDS.length > 0 ? [table("Command", commandRows(command, COMMANDS))] : []),
     ];
 
-    writeFileSync(join(output, `${["gtkx", ...command].join("-")}.md`), `${tables.join("\n\n")}\n`);
+    writeFileSync(join(output, `${["gtkx", ...command].join("-")}.md`), `${blocks.join("\n\n")}\n`);
 
     for (const [name] of COMMANDS) {
         write([...command, name]);

@@ -1,13 +1,75 @@
 import type { ServerOptions } from "@gtkx/mcp/server";
-import { type ArgsDef, type CommandDef, defineCommand } from "citty";
+import { type ArgsDef, type CommandDef, defineCommand, renderUsage } from "citty";
 import { withoutApplicationArgs } from "./internal/application-args.js";
 import { withErrorBoundary } from "./internal/errors.js";
 import { withKnownOptions } from "./internal/known-options.js";
+import { resolveValue } from "./internal/resolvable.js";
 import packageManifest from "../package.json" with { type: "json" };
 
 type CommandOptions = Pick<ServerOptions, "signal" | "transport" | "socketPath"> & {
     applicationArgs?: string[];
     onError?: (cause: unknown) => never;
+};
+
+const meta = {
+    name: "gtkx",
+    version: packageManifest.version,
+    description: "Create, develop, and package Linux applications with GTKX",
+};
+
+/* TODO: citty's usage line joins a command's name only to its immediate parent's, and lists the subcommands of a
+ * command that also runs on its own as if one were required. So every subcommand is named by its path below `gtkx`,
+ * as in `mcp init`, and `showCommandUsage` renders each usage under `gtkx` with such subcommands in brackets. Remove
+ * the naming here and the brackets once citty renders the whole command path and marks those subcommands optional.
+ * https://github.com/gtkx-org/gtkx/issues/2028
+ */
+const withSubCommands = <T extends ArgsDef>(
+    command: CommandDef<T>,
+    onError?: (cause: unknown) => never,
+    path: string[] = [],
+): CommandDef<T> => {
+    const { subCommands } = command;
+    if (subCommands === undefined) return command;
+    return {
+        ...command,
+        subCommands: async () =>
+            Object.fromEntries(
+                Object.entries(await resolveValue(subCommands)).map(([name, subCommand]) => [
+                    name,
+                    async () => {
+                        const resolved = await resolveValue(subCommand);
+                        const subPath = [...path, name];
+                        const subMeta = { ...(await resolveValue(resolved.meta ?? {})), name: subPath.join(" ") };
+
+                        return withSubCommands(
+                            withErrorBoundary({ ...resolved, meta: subMeta }, onError),
+                            onError,
+                            subPath,
+                        );
+                    },
+                ]),
+            ),
+    };
+};
+
+const getSubCommandNames = async <T extends ArgsDef>(command: CommandDef<T>): Promise<string[]> => {
+    const listed = await Promise.all(
+        Object.entries(await resolveValue(command.subCommands ?? {})).map(async ([name, subCommand]) => {
+            const { hidden, alias } = await resolveValue((await resolveValue(subCommand)).meta ?? {});
+
+            return hidden === true ? [] : [name, ...[alias ?? []].flat()];
+        }),
+    );
+
+    return listed.flat();
+};
+
+const showCommandUsage = async <T extends ArgsDef>(command: CommandDef<T>, parent?: CommandDef<T>): Promise<void> => {
+    const usage = await renderUsage(command, parent && { meta });
+    const names = command.run === undefined ? [] : await getSubCommandNames(command);
+    const listedLast = new RegExp(` (${RegExp.escape(names.join("|"))})(?=\u001B\\[39m$|$)`, "m");
+
+    console.log(`${names.length === 0 ? usage : usage.replace(listedLast, " [$1]")}\n`);
 };
 
 const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>): Promise<CommandDef<T>> => {
@@ -18,19 +80,12 @@ const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>)
 
 const createCommand = (options: CommandOptions = {}) => {
     const forwarding = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
-        withErrorBoundary(withKnownOptions(name, command, true), options.onError);
+        withKnownOptions(name, command, true);
     const standalone = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
-        withErrorBoundary(
-            withKnownOptions(name, withoutApplicationArgs(name, command, options.applicationArgs)),
-            options.onError,
-        );
+        withKnownOptions(name, withoutApplicationArgs(name, command, options.applicationArgs));
 
-    return defineCommand({
-        meta: {
-            name: "gtkx",
-            version: packageManifest.version,
-            description: "Create, develop, and package Linux applications with GTKX",
-        },
+    const root = defineCommand({
+        meta,
         subCommands: {
             storybook: async () => {
                 const { createStorybookCommand } = await import("./commands/storybook.js");
@@ -84,6 +139,8 @@ const createCommand = (options: CommandOptions = {}) => {
             },
         },
     });
+
+    return withSubCommands(root, options.onError);
 };
 
-export { createCommand };
+export { createCommand, showCommandUsage };

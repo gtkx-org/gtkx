@@ -1,6 +1,6 @@
 import { assertSupportedNodeVersion } from "@gtkx/config/internal";
 import { runMain } from "citty";
-import { createCommand } from "./command.js";
+import { createCommand, showCommandUsage } from "./command.js";
 import { splitApplicationArgs } from "./internal/application-args.js";
 import { printError } from "./internal/errors.js";
 
@@ -11,4 +11,7 @@ try {
 }
 
 const { cliArgs, applicationArgs } = splitApplicationArgs(process.argv.slice(2));
-await runMain(createCommand({ applicationArgs, onError: printError }), { rawArgs: cliArgs });
+await runMain(createCommand({ applicationArgs, onError: printError }), {
+    rawArgs: cliArgs,
+    showUsage: showCommandUsage,
+});

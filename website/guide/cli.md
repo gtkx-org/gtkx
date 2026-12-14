@@ -74,10 +74,6 @@ min-release-age-exclude[]=create-gtkx
 
 Runs the app from source and watches the project. Fast Refresh applies most edits to the open window. See [the dev loop](/guide/getting-started#the-dev-loop), [Headless sessions](#headless-sessions) for `--headless`, and [React DevTools](/guide/react-devtools) for `--devtools`.
 
-```bash
-gtkx dev [entry] [options] [-- application arguments]
-```
-
 <!--@include: @/.vitepress/cli/gtkx-dev.md-->
 
 ### Application arguments
@@ -102,10 +98,6 @@ Once a day, after the app has started, `gtkx dev` asks the registry whether a ne
 
 Bundles the app for production into `dist/bundle.mjs`. See [Production build output](/guide/deploying#production-build-output).
 
-```bash
-gtkx build [entry] [options]
-```
-
 <!--@include: @/.vitepress/cli/gtkx-build.md-->
 
 For `--out`, choose a directory below the project root that is empty or contains an earlier GTKX build, and add it to `.gitignore`, which scaffolded projects set up only for `dist/` and `build/`. GTKX rejects unrelated files, symlinked paths, output inside `.gtkx`, which it reserves for generated files, output nested inside another build, and output inside the deploy output directory (`build/` unless `deploy.outDir` says otherwise), which every deployment replaces. The bundle also runs on Bun and Deno; see [Advanced Packaging](/guide/advanced-packaging#run-with-bun-or-deno).
@@ -113,10 +105,6 @@ For `--out`, choose a directory below the project root that is empty or contains
 ## `gtkx deploy`
 
 Builds the app and packages it for distribution. See [Deploying](/guide/deploying).
-
-```bash
-gtkx deploy [entry] [options]
-```
 
 <!--@include: @/.vitepress/cli/gtkx-deploy.md-->
 
@@ -126,19 +114,11 @@ Packages are written to `build/out`. Manifests and staged files are under `build
 
 Generates the project's bindings, translation catalogs and TypeScript declarations. `gtkx dev`, `gtkx build` and the Vitest plugin also generate them when they are missing or out of date. See [Generated bindings](/guide/configuration-and-codegen#generated-bindings).
 
-```bash
-gtkx codegen [options]
-```
-
 <!--@include: @/.vitepress/cli/gtkx-codegen.md-->
 
 ## `gtkx docs`
 
 Writes Markdown reference pages for the JSX elements of the libraries in `gtkx.config.ts`. See [Element reference](/guide/jsx-elements#element-reference).
-
-```bash
-gtkx docs [options]
-```
 
 <!--@include: @/.vitepress/cli/gtkx-docs.md-->
 
@@ -146,29 +126,17 @@ gtkx docs [options]
 
 Opens the native Storybook explorer for the project's stories, with hot reload. See [Storybook](/guide/storybook).
 
-```bash
-gtkx storybook [options] [-- application arguments]
-```
-
 <!--@include: @/.vitepress/cli/gtkx-storybook.md-->
 
 ## `gtkx mcp`
 
 Runs the MCP server that exposes the running app and the generated API reference to an agent. MCP clients start it. See [App Inspection (MCP)](/guide/mcp), and [Choose the available tools](/guide/mcp#choose-the-available-tools) for `--tools`.
 
-```bash
-gtkx mcp [options]
-```
-
 <!--@include: @/.vitepress/cli/gtkx-mcp.md-->
 
 ### `gtkx mcp init`
 
 Adds the `gtkx` server to an MCP client's project configuration file. See [Setup](/guide/mcp#setup).
-
-```bash
-gtkx mcp init --client <name> [options]
-```
 
 <!--@include: @/.vitepress/cli/gtkx-mcp-init.md-->
 
@@ -178,18 +146,10 @@ The command adds a `gtkx` entry to the client's project configuration file, repl
 
 Moves every GTKX package in the project or its workspace to one version and installs it. See [Updating GTKX](/guide/updating).
 
-```bash
-gtkx upgrade [version] [options]
-```
-
 <!--@include: @/.vitepress/cli/gtkx-upgrade.md-->
 
 ## `gtkx cleanup`
 
 Removes headless runtime directories and compile caches left by interrupted runs. They belong to your user account rather than a project. See [Headless sessions](#headless-sessions).
-
-```bash
-gtkx cleanup [options]
-```
 
 <!--@include: @/.vitepress/cli/gtkx-cleanup.md-->
