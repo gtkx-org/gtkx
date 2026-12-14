@@ -32,19 +32,19 @@ import {
 
 /**
  * One construct property a wrapper class accepts: the canonical `GObject` name it is set under, the descriptor its
- * value is marshalled through, whether a write of the property refuses `null`, whether its constructor prop does, and
- * whether the constructor requires it.
+ * value is marshalled through, whether a write of the property refuses `null`, whether its constructor prop does, and,
+ * when the constructor requires it or an alternative to it, the canonical names of the properties it requires one of.
  */
 type ConstructBinding = [
     name: string,
     descriptor: Descriptor,
     writeRefusesNull?: boolean,
     constructorRefusesNull?: boolean,
-    isRequired?: boolean,
+    required?: string[],
 ];
 /** The construct properties a wrapper class accepts, keyed by the camelCased name callers give them. */
 type ConstructBindings = Record<string, ConstructBinding>;
-type ResolvedBindings = { bindings: ConstructBindings; required: string[] };
+type ResolvedBindings = { bindings: ConstructBindings; required: string[][] };
 
 const constructFactories: WeakMap<object, () => object> = new WeakMap();
 const fittedProps: WeakSet<object> = new WeakSet();
@@ -94,7 +94,7 @@ function resolvedBindingsFor(cls: AnyClass | undefined): ResolvedBindings {
     }
 
     const bindings = mergeDeclaredBindings(cls);
-    const required = Object.values(bindings).flatMap(([name, , , , isRequired]) => (isRequired === true ? [name] : []));
+    const required = Object.values(bindings).flatMap(([, , , , names]) => (names === undefined ? [] : [names]));
     const resolved = { generation: declarations.generation, bindings, required };
     resolvedBindings.set(cls, resolved);
 
@@ -109,7 +109,7 @@ function constructBindingsFor(cls: AnyClass | undefined): ConstructBindings {
  * Declares the construct properties a wrapper class accepts, so `newObjectWithProperties`
  * marshals each one through its descriptor rather than resolving it from the
  * `GObject.ParamSpec` the type installs, refuses `null` where a binding says the constructor
- * prop does, and throws when a property a binding says the constructor requires is missing.
+ * prop does, and throws when every property a binding says the constructor requires one of is missing or `null`.
  * Writes through `setProperty` and `GObject.setProperty` refuse `null` where a binding
  * says a write does. A class inherits the declarations of its ancestors.
  * Registering takes effect immediately, including for classes already constructed from and for
@@ -201,8 +201,8 @@ function constructPropertyForEntry(
  * @returns The supplied wrapper or the object's existing wrapper.
  * @throws {TypeError} When a name is neither a declared construct property nor a property the type
  * installs, when a ParamSpec-backed property is read-only or cannot hold the value's type, when a
- * declared construct property whose binding refuses `null` is given `null`, or when one whose binding
- * requires it is missing or `undefined`.
+ * declared construct property whose binding refuses `null` is given `null`, or when every property a
+ * binding requires one of is missing, `undefined` or `null`.
  * @throws {RangeError} When an integer property is given a fractional number, a non-finite one or one
  * outside its type's range, or a ParamSpec rejects the value.
  */
@@ -212,20 +212,26 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
     }
 
     const names: string[] = [];
+    const given: string[] = [];
     const values: ExternalObject<Handle>[] = [];
     const { bindings, required } = resolvedBindingsFor(wrapper.constructor as AnyClass | undefined);
     const source = { gtype, bindings, wrapper, isFitting: fittedProps.has(props) };
 
     for (const name of Object.keys(props)) {
-        const property = constructPropertyForEntry(source, name, Reflect.get(props, name));
+        const value: unknown = Reflect.get(props, name);
+        const property = constructPropertyForEntry(source, name, value);
 
         if (property !== undefined) {
             names.push(property.name);
             values.push(property.value);
         }
+
+        if (property !== undefined && value !== null) {
+            given.push(property.name);
+        }
     }
 
-    const missing = required.find((name) => !names.includes(name));
+    const missing = required.find((group) => group.every((name) => !given.includes(name)));
 
     if (missing !== undefined) {
         throw missingRefusal(wrapper, missing);

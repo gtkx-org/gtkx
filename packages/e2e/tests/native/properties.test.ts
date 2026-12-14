@@ -597,6 +597,21 @@ test("construction refuses a class whose instances only its library's functions 
     expect(Gio.InetAddress.newLoopback(Gio.SocketFamily.IPV4).toString()).toBe("127.0.0.1");
 });
 
+test("construction refuses props that lack every alternative the library needs one of", () => {
+    const Subclass = registerClass(class extends Gio.ThemedIcon {}, {
+        typeName: `GtkxThemedIconSubclass${String(process.pid)}`,
+    });
+
+    // @ts-expect-error a name or names are required
+    expect(() => new Gio.ThemedIcon()).toThrow(TypeError);
+    // @ts-expect-error a name or names are required
+    expect(() => new Gio.ThemedIcon({ name: null, names: null })).toThrow(TypeError);
+    // @ts-expect-error a name or names are required
+    expect(() => new Subclass({ useDefaultFallbacks: true })).toThrow(TypeError);
+    expect(new Gio.ThemedIcon({ name: "edit-copy" }).getNames()?.[0]).toBe("edit-copy");
+    expect(new Subclass({ name: null, names: ["edit-paste"] }).getNames()?.[0]).toBe("edit-paste");
+});
+
 test("PropertiesAccessorsObject accessor methods round trip scalar properties", () => {
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
     ao.setBoolean(true);

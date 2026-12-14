@@ -302,9 +302,11 @@ function nullRefusal(instance: object, name: string): TypeError {
     return new TypeError(`${ownerLabel(instance)}.${name}: cannot set property '${name}' to null; ${NULL_REASON}`);
 }
 
-/** The error for constructing `instance` without the property named `name`, which its library cannot do without. */
-function missingRefusal(instance: object, name: string): TypeError {
-    return new TypeError(`${ownerLabel(instance)}.${name}: cannot construct without property '${name}'`);
+/** The error for constructing `instance` without any of the properties named `names`, which its library needs one of. */
+function missingRefusal(instance: object, names: string[]): TypeError {
+    const list = names.map((name) => `'${name}'`).join(" or ");
+
+    return new TypeError(`${ownerLabel(instance)}: cannot construct without property ${list}`);
 }
 
 function serveTail(check: PropertyCheck, value: unknown): string {
