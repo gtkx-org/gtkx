@@ -30,7 +30,7 @@ const Names = ({ model }: { model: Gtk.StringList }) => {
     return (
         <GtkBox>
             {names.map((name) => (
-                <GtkLabel key={name.getString()} label={name.getString()} />
+                <GtkLabel key={name.getString()} label={name.getString() ?? ""} />
             ))}
         </GtkBox>
     );

@@ -63,7 +63,7 @@ type ApiReferenceOptions = {
     lazyElements?: string[];
     /**
      * The project's `future` flags. Those that change the generated bindings apply to the pages:
-     * `v3SignalHandlerArguments`, `v3InterfaceMethodPrecedence` and `v3NullArrayReturns`.
+     * `v3SignalHandlerArguments`, `v3InterfaceMethodPrecedence`, `v3NullArrayReturns` and `v3NullableGetters`.
      */
     future?: FutureOptions | undefined;
 };

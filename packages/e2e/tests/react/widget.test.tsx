@@ -387,7 +387,7 @@ describe("icons whose props are all construct-only", () => {
         await rerender(status("network-wired"));
         const [icon] = icons;
         expect(icons).toHaveLength(1);
-        expect(icon instanceof Gio.ThemedIcon ? icon.getNames()[0] : null).toBe("network-wired");
+        expect(icon instanceof Gio.ThemedIcon ? icon.getNames()?.[0] : null).toBe("network-wired");
     });
 
     it("builds a new file icon when its file's location changes and releases the old one", async () => {
@@ -426,7 +426,7 @@ describe("icons whose props are all construct-only", () => {
         await rerender(picture(255));
         const [icon] = icons;
         expect(icons).toHaveLength(1);
-        expect(icon instanceof Gio.BytesIcon && icon.getBytes().equal(pngBytes(255))).toBe(true);
+        expect(icon instanceof Gio.BytesIcon && icon.getBytes()?.equal(pngBytes(255))).toBe(true);
     });
 
     it("builds a new emblemed icon exactly when the icon element it wraps builds a new one", async () => {
@@ -461,7 +461,7 @@ describe("icons whose props are all construct-only", () => {
 
         await rerender(emblem("emblem-shared", Gio.EmblemOrigin.TAG));
         const icon = ref.current?.getIcon();
-        expect(icon instanceof Gio.ThemedIcon ? icon.getNames()[0] : null).toBe("emblem-shared");
+        expect(icon instanceof Gio.ThemedIcon ? icon.getNames()?.[0] : null).toBe("emblem-shared");
     });
 });
 

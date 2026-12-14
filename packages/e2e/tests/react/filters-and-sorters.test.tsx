@@ -21,7 +21,8 @@ import { describe, expect, it } from "vitest";
 
 const byString = Gtk.PropertyExpression.new(Gtk.StringObject, null, "string");
 
-const text = (item: GObject.Object | null): string => (item instanceof Gtk.StringObject ? item.getString() : "");
+const text = (item: GObject.Object | null): string =>
+    item instanceof Gtk.StringObject ? (item.getString() ?? "") : "";
 
 const compareText = (a: string, b: string): number => Number(a > b) - Number(a < b);
 

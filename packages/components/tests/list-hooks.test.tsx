@@ -134,7 +134,7 @@ function WordList({
 function StringWords({ model, mounted }: { model: Gtk.StringList; mounted: Set<string> }): ReactNode {
     const render = useCallback(
         ({ item }: ItemFactoryRenderArgs<Gtk.StringObject>) => (
-            <MountedText text={item.getString()} mounted={mounted} />
+            <MountedText text={item.getString() ?? ""} mounted={mounted} />
         ),
         [mounted],
     );
@@ -404,7 +404,7 @@ describe("ListItemFactory", () => {
                         factory={
                             <ListItemFactory<Gtk.StringObject>
                                 shouldRecycle={shouldRecycle}
-                                renderItem={({ item }) => <StatefulText text={item.getString()} />}
+                                renderItem={({ item }) => <StatefulText text={item.getString() ?? ""} />}
                             />
                         }
                     />
@@ -452,7 +452,7 @@ describe("a list mounted into a shown window", () => {
                 model={<GtkNoSelection model={<GtkStringList strings={strings} />} />}
                 factory={
                     <ListItemFactory<Gtk.StringObject>
-                        renderItem={({ item }) => <GtkLabel label={item.getString()} />}
+                        renderItem={({ item }) => <GtkLabel label={item.getString() ?? ""} />}
                     />
                 }
             />

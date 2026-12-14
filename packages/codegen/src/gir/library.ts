@@ -39,7 +39,12 @@ const describeRequirement = ({ identifier, library }: Requirement): string =>
     identifier === library ? `${library} is listed` : `${library} depends on ${identifier}`;
 
 /** The `future` flags that change the generated bindings. */
-const BINDING_FLAGS = ["v3SignalHandlerArguments", "v3InterfaceMethodPrecedence", "v3NullArrayReturns"] as const;
+const BINDING_FLAGS = [
+    "v3SignalHandlerArguments",
+    "v3InterfaceMethodPrecedence",
+    "v3NullArrayReturns",
+    "v3NullableGetters",
+] as const;
 
 /** The `future` flags that change the generated bindings, each resolved to whether it is on. */
 type BindingFlags = Record<(typeof BINDING_FLAGS)[number], boolean>;
@@ -49,6 +54,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3SignalHandlerArguments: future?.v3SignalHandlerArguments === true,
     v3InterfaceMethodPrecedence: future?.v3InterfaceMethodPrecedence === true,
     v3NullArrayReturns: future?.v3NullArrayReturns === true,
+    v3NullableGetters: future?.v3NullableGetters === true,
 });
 
 const INTERNAL_NS_ID = 0;

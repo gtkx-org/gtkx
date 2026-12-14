@@ -843,6 +843,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3SignalHandlerArguments: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3InterfaceMethodPrecedence: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3NullArrayReturns: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3NullableGetters: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -5148,6 +5149,48 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual(printed);
+    });
+
+    it.each([
+        {
+            mode: "as GIR annotates them by default",
+            v3NullableGetters: false,
+            reads: `dialog.getMessage() satisfies string;
+                password.getDescription() satisfies string;
+                // @ts-expect-error the property can hold NULL
+                buffer.tagTable satisfies TextTagTable;`,
+        },
+        {
+            mode: "as their properties read under future.v3NullableGetters",
+            v3NullableGetters: true,
+            reads: `// @ts-expect-error a new dialog has no message
+                dialog.getMessage() satisfies string;
+                // @ts-expect-error a new password has no description
+                password.getDescription() satisfies string;
+                buffer.tagTable satisfies TextTagTable;`,
+        },
+    ])("types property getters $mode", async ({ v3NullableGetters, reads }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, future: { v3NullableGetters } });
+        const consumer = `import { TlsPassword } from "@gtkx/gi/gio";
+            import type { AlertDialog, TextBuffer, TextTagTable } from "@gtkx/gi/gtk";
+            export const read = (dialog: AlertDialog, buffer: TextBuffer, password: TlsPassword): void => {
+                ${reads}
+                dialog.message satisfies string | null;
+                password.description satisfies string | null;
+                buffer.getTagTable() satisfies TextTagTable;
+            };
+            console.log(JSON.stringify(new TlsPassword().getDescription()));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toBeNull();
     });
 
     it("types nullable lists and sized arrays as arrays and keeps null where C can return it", async () => {

@@ -163,7 +163,7 @@ const bindStringRow = (item: GObject.Object): void => {
     const value = item instanceof Gtk.ListItem ? item.getItem() : null;
 
     if (label instanceof Gtk.Label && value instanceof Gtk.StringObject) {
-        label.setLabel(value.getString());
+        label.setLabel(value.getString() ?? "");
     }
 };
 
@@ -588,7 +588,7 @@ describe("userEvent.click", () => {
     it("delivers a pointer click on a row to a gesture authored on its list", async () => {
         const presses: [number, number, number][] = [];
         const releases = callCounter();
-        const activations: string[] = [];
+        const activations: (string | null)[] = [];
 
         await render(
             <GtkListBox

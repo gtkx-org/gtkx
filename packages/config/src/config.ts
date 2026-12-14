@@ -515,6 +515,19 @@ type FutureOptions = {
      * `GByteArray`
      */
     v3NullArrayReturns?: boolean | undefined;
+    /**
+     * Whether the method that GIR names as a property's getter returns what the property reads, so both include
+     * `null` when the property can hold NULL. `Gtk.AlertDialog.getMessage` then returns `string | null`, as the
+     * `message` property does, because a new dialog has no message. A getter that GTKX knows never returns NULL, such
+     * as `Gtk.TextView.getBuffer`, returns a type without `null`, and so does its property.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
+     * must set it alike.
+     *
+     * @defaultValue `false`: a getter returns the type its GIR annotation gives, which can leave out a `null` that the
+     * getter returns, as `Gtk.AlertDialog.getMessage` does
+     */
+    v3NullableGetters?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -550,6 +563,7 @@ type ResolvedConfig = {
         v3SignalHandlerArguments: boolean;
         v3InterfaceMethodPrecedence: boolean;
         v3NullArrayReturns: boolean;
+        v3NullableGetters: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -672,6 +686,7 @@ const futureSchema = z.strictObject({
     v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
     v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
+    v3NullableGetters: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const graduatedFutureSchema = futureSchema.extend({
@@ -833,6 +848,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
         v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
+        v3NullableGetters: config.future?.v3NullableGetters === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),

@@ -80,7 +80,7 @@ const attribute = (key: string, value: string | null): string => (value === null
 const widgetNameAttribute = (widget: Gtk.Widget): string => {
     const name = widget.getName();
 
-    return attribute("name", isDefaultWidgetName(widget, name) ? null : name);
+    return attribute("name", name === null || isDefaultWidgetName(widget, name) ? null : name);
 };
 
 const describeWidget = (widget: Gtk.Widget): string => {

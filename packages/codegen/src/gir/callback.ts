@@ -30,6 +30,7 @@ const callbackAsFunction = (callback: GirCallback): GirFunction => ({
     introspectable: callback.introspectable,
     shadowedBy: undefined,
     finishFunc: undefined,
+    getProperty: undefined,
     instance: undefined,
     parameters: callback.parameters,
     returnValue: callback.returnValue,

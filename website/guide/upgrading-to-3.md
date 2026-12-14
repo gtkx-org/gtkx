@@ -37,8 +37,9 @@ export default defineConfig({
 | `v3SignalHandlerArguments`    | A signal handler receives an array without the separate argument that holds its length, and what a `GObject.Value` argument holds instead of the value object.                                                                         |
 | `v3InterfaceMethodPrecedence` | A method of an interface that a class implements replaces the inherited method of the same name.                                                                                                                                       |
 | `v3NullArrayReturns`          | A nullable `GPtrArray`, `GArray` or `GByteArray` result is `null` when C gives NULL, instead of an empty array.                                                                                                                        |
+| `v3NullableGetters`           | A property's getter, such as `Gtk.AlertDialog.getMessage`, can return `null` where the property can read it. Handle the `null`, or report a getter that never returns one so that GTKX types it without `null`.                        |
 
-The last three flags change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
+The last four flags change the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must set them alike.
 
 ### Replace deprecated APIs
 

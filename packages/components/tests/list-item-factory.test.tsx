@@ -111,7 +111,7 @@ function StatefulString({ value }: { value: string }): ReactNode {
 }
 
 const renderStatefulString: ListItemRenderer<Gtk.StringObject> = ({ item }) => (
-    <StatefulString value={item.getString()} />
+    <StatefulString value={item.getString() ?? ""} />
 );
 
 function MutationFixture(): ReactNode {
@@ -299,7 +299,7 @@ describe("ListItemFactory native models", () => {
                     model={<GtkNoSelection model={<GtkStringList strings={MUTABLE_STRINGS} />} />}
                     factory={
                         <ListItemFactory<Gtk.StringObject>
-                            renderItem={({ item }) => <SignedString text={item.getString()} />}
+                            renderItem={({ item }) => <SignedString text={item.getString() ?? ""} />}
                         />
                     }
                 />
@@ -365,7 +365,7 @@ describe("a ListItemFactory in an application window", () => {
                         model={<GtkStringList strings={["First", "Second"]} />}
                         factory={
                             <ListItemFactory<Gtk.StringObject>
-                                renderItem={({ item }) => <GtkLabel label={item.getString()} />}
+                                renderItem={({ item }) => <GtkLabel label={item.getString() ?? ""} />}
                             />
                         }
                     />
