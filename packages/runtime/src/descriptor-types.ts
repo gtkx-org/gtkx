@@ -112,7 +112,7 @@ type Descriptor =
           keyDescriptor: Descriptor;
           valueDescriptor: Descriptor;
       })
-    | (Omit<NativeCallbackDescriptor, "signature" | "releaseWithCompletion" | CallbackDefaults> &
+    | (Omit<NativeCallbackDescriptor, "signature" | "releaseWithCompletion" | "fallbackResolver" | CallbackDefaults> &
           Partial<Pick<NativeCallbackDescriptor, CallbackDefaults>> & {
               argDescriptors: Descriptor[];
               returnDescriptor: Descriptor;
@@ -122,6 +122,13 @@ type Descriptor =
               canThrow?: boolean;
               /** Integer a call returns when GTKX skips it instead of running JavaScript; zero by default. */
               fallbackReturn?: number;
+              /** Library `fallbackFnName` is resolved in. */
+              sharedLibrary?: string;
+              /**
+               * C function a call runs in its place when GTKX skips it instead of running JavaScript. It takes the
+               * call's arguments and returns its result, so `fallbackReturn` does not apply.
+               */
+              fallbackFnName?: string;
               /** Integer a call that can throw returns when its JavaScript throws; zero by default. */
               errorReturn?: number;
               userDataArgIndex?: number;

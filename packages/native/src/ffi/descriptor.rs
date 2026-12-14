@@ -327,6 +327,10 @@ pub enum Descriptor {
         has_user_data: bool,
         scope: CallbackScope,
         release_with_completion: bool,
+        /// The C function a call runs in its place when it is skipped instead of running
+        /// JavaScript, which has the callback's signature and takes over its arguments.
+        #[napi(ts_type = "() => ExternalObject<Handle>")]
+        fallback_resolver: Option<FunctionResolver>,
     },
     Ref {
         #[napi(ts_type = "Descriptor")]
@@ -604,6 +608,7 @@ impl Descriptor {
                 has_user_data,
                 scope,
                 release_with_completion,
+                fallback_resolver,
             } => {
                 let release_policy =
                     callback_lifetime(&scope, has_destroy, has_user_data, release_with_completion)?;
@@ -614,6 +619,7 @@ impl Descriptor {
                     has_user_data,
                     scope,
                     release_policy,
+                    fallback_resolver,
                 })
             }
             Self::Ref {

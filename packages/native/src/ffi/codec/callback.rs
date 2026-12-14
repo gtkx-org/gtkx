@@ -7,6 +7,7 @@ use super::prelude::*;
 use crate::api::bind::{FunctionPlan, FunctionSignature};
 use crate::ffi::closure::ClosureState;
 use crate::ffi::codec::Codec;
+use crate::ffi::lifecycle::FunctionResolver;
 use crate::value::ClosureHandle;
 
 /// Lifetime of a marshalled callback closure: `call` lasts only for the duration of the call,
@@ -46,6 +47,8 @@ pub struct CallbackCodec {
     pub has_user_data: bool,
     pub scope: CallbackScope,
     pub(crate) release_policy: CallbackReleasePolicy,
+    /// The C function a skipped call runs in its place.
+    pub(crate) fallback_resolver: Option<FunctionResolver>,
 }
 
 impl Deref for CallbackCodec {
@@ -124,6 +127,14 @@ impl CallbackCodec {
         let is_oneshot = self.scope == CallbackScope::Async;
 
         let state = ClosureState::boxed(js_fn, self.signature.clone(), is_oneshot);
+        if let Some(resolver) = &self.fallback_resolver {
+            // SAFETY: the function is only ever called through this callback's CIF, the signature
+            // codegen checks a fallback function has.
+            let function = unsafe { resolver.get::<unsafe extern "C" fn()>() }?;
+            state
+                .data_ref()
+                .set_fallback_function(function as *mut c_void);
+        }
         let fn_ptr = state.code_ptr;
 
         let destroy = self.has_destroy.then(|| {

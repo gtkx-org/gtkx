@@ -535,6 +535,14 @@ const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
                         descriptor.scope === "notified" &&
                         descriptor.hasDestroy !== true &&
                         descriptor.hasUserData === true,
+                    ...(descriptor.fallbackFnName === undefined
+                        ? {}
+                        : {
+                              fallbackResolver: functionResolver(
+                                  descriptor.sharedLibrary ?? "(no library)",
+                                  descriptor.fallbackFnName,
+                              ),
+                          }),
                     signature: bindFunction(
                         plans.args.map((argument) => argument.compiled),
                         plans.returns.compiled,

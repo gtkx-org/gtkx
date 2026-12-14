@@ -4523,6 +4523,23 @@ describe("generated bindings", () => {
         expect(valuelessEmissionArguments(gi.storeDir)).toEqual(['"matched":2']);
     });
 
+    it("rejects a namespace that lacks a callback type whose skipped calls run a C function", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Gst-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <namespace name="Gst" version="1.0" shared-library="libgstreamer-1.0.so.0" c:prefix="Gst"/>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+
+        await expect(
+            runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi }),
+        ).rejects.toThrow();
+    });
+
     it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -4555,6 +4572,38 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
         expect(JSON.parse(output)).toEqual({ eos: true, rendered: 5 });
+    });
+
+    it("runs a pad's default event function in place of a JavaScript one skipped while the main thread blocks", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            import * as Gst from "@gtkx/gi/gst";
+            Gst.init([]);
+            const pipeline = Gst.Pipeline.new(null);
+            const source = Gst.ElementFactory.make("videotestsrc", null);
+            if (source === null) throw new TypeError("no videotestsrc");
+            source.setProperty("num-buffers", 5);
+            pipeline.add(source);
+            const sink = Gst.Pad.new("sink", Gst.PadDirection.SINK);
+            sink.setChainFunctionFull(() => Gst.FlowReturn.OK);
+            sink.setEventFunctionFull(() => true);
+            sink.setActive(true);
+            source.getStaticPad("src")?.link(sink);
+            pipeline.setState(Gst.State.PLAYING);
+            GLib.usleep(1_000_000);
+            const error = pipeline.getBus().timedPopFiltered(0n, Gst.MessageType.ERROR);
+            pipeline.setState(Gst.State.NULL);
+            console.log(JSON.stringify({ error: error?.parseError()[0].message ?? null }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ error: null });
     });
 
     it("lends a Gst.Buffer to a virtual method without a reference, so its element can still resize it", async () => {

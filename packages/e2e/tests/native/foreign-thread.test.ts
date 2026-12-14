@@ -1,6 +1,13 @@
 import * as GObject from "@gtkx/gi/gobject";
 import { disconnectSignal } from "@gtkx/runtime";
-import { connectSignal, getHandle, getVfuncRegistry, registerWrapperClass, t } from "@gtkx/runtime/internal";
+import {
+    connectSignal,
+    type Descriptor,
+    getHandle,
+    getVfuncRegistry,
+    registerWrapperClass,
+    t,
+} from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -10,9 +17,13 @@ import { afterAll, expect, test } from "vitest";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-foreign-thread-"));
 const library = join(directory, "libgtkx-foreign-thread.so");
-const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
-    encoding: "utf8",
-})
+const compileFlags = execFileSync(
+    resolveExecutable("pkg-config"),
+    ["--cflags", "--libs", "gobject-2.0", "gstreamer-1.0"],
+    {
+        encoding: "utf8",
+    },
+)
     .trim()
     .split(/\s+/);
 execFileSync(resolveExecutable("gcc"), [
@@ -30,6 +41,7 @@ execFileSync(resolveExecutable("gcc"), [
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const glib = "libglib-2.0.so.0";
+const gst = "libgstreamer-1.0.so.0";
 const FALLBACK = -7;
 const callbackOptions = { hasUserData: true, userDataArgIndex: 2, userDataIndex: 2, fallbackReturn: FALLBACK } as const;
 const notifiedCallback = t.callback([t.int32, t.ref(t.int32), t.buffer], t.int32, {
@@ -108,6 +120,71 @@ const startOwning = t.fn(library, "gtkx_foreign_owning_job", {
 const isOwningDone = t.bind(library, "gtkx_foreign_owning_job_is_done", [t.buffer], t.boolean);
 const freeOwningJob = t.bind(library, "gtkx_foreign_owning_job_free", [t.buffer], t.uint32);
 const released = t.bind(library, "gtkx_foreign_released", [], t.int32);
+const padFunction = (args: Descriptor[], returns: Descriptor, fallbackFnName: string, userDataArgIndex: number) =>
+    t.callback([t.object(), t.object(), ...args], returns, {
+        scope: "notified",
+        hasUserData: true,
+        userDataArgIndex,
+        hasDestroy: true,
+        destroyArgIndex: userDataArgIndex + 1,
+        sharedLibrary: gst,
+        fallbackFnName,
+    });
+const startPadJob = t.fn(library, "gtkx_foreign_pad_job", {
+    args: [
+        {
+            type: padFunction(
+                [
+                    t.boxed("GstEvent", {
+                        ownership: "full",
+                        sharedLibrary: gst,
+                        getTypeFnName: "gst_event_get_type",
+                        isRefCounted: true,
+                    }),
+                ],
+                t.boolean,
+                "gst_pad_event_default",
+                1,
+            ),
+        },
+        {
+            type: padFunction(
+                [
+                    t.boxed("GstQuery", {
+                        ownership: "borrowed",
+                        sharedLibrary: gst,
+                        getTypeFnName: "gst_query_get_type",
+                        isRefCounted: true,
+                        isWritableWhenUnique: true,
+                    }),
+                ],
+                t.boolean,
+                "gst_pad_query_default",
+                4,
+            ),
+        },
+        {
+            type: padFunction(
+                [],
+                t.boxed("GstIterator", {
+                    ownership: "full",
+                    sharedLibrary: gst,
+                    getTypeFnName: "gst_iterator_get_type",
+                }),
+                "gst_pad_iterate_internal_links_default",
+                7,
+            ),
+        },
+    ],
+    returns: t.buffer,
+}) as (event: () => boolean, query: () => boolean, links: () => null) => Job;
+const isPadJobDone = t.bind(library, "gtkx_foreign_pad_job_is_done", [t.buffer], t.boolean);
+const padJobFlow = t.bind(library, "gtkx_foreign_pad_job_flow", [t.buffer], t.int32);
+const padJobAnswered = t.bind(library, "gtkx_foreign_pad_job_answered", [t.buffer], t.boolean);
+const padJobDuration = t.bind(library, "gtkx_foreign_pad_job_duration", [t.buffer], t.int64);
+const forwardedEvents = t.bind(library, "gtkx_foreign_forwarded_events", [], t.int32);
+const forwardedBuffers = t.bind(library, "gtkx_foreign_forwarded_buffers", [], t.int32);
+const freePadJob = t.bind(library, "gtkx_foreign_pad_job_free", [t.buffer], t.void);
 const isMainThread = t.bind(library, "gtkx_foreign_thread_is_main", [], t.boolean) as () => boolean;
 const sleepNatively = t.bind(library, "gtkx_foreign_sleep", [t.uint32], t.void);
 const emitterType = t.bind(library, "gtkx_foreign_emitter_get_type", [], t.biguint64)() as bigint;
@@ -252,6 +329,28 @@ test("a call skipped on another thread releases what it was handed and leaves wh
     expect(calls).toBe(0);
     expect(released()).toBe(7);
     expect(lentReferences).toBe(1);
+});
+
+test("pad functions skipped on a streaming thread run the pad's defaults, so the stream and its queries carry on", async () => {
+    let calls = 0;
+    const job = startPadJob(
+        () => (calls++, false),
+        () => (calls++, false),
+        () => (calls++, null),
+    );
+    sleepNatively(1000);
+    await waitUntil(() => isPadJobDone(job) as boolean);
+    const outcome = {
+        flow: padJobFlow(job),
+        events: forwardedEvents(),
+        buffers: forwardedBuffers(),
+        answered: padJobAnswered(job),
+        duration: padJobDuration(job),
+    };
+    freePadJob(job);
+
+    expect(calls).toBe(0);
+    expect(outcome).toEqual({ flow: 0, events: 2, buffers: 1, answered: true, duration: 42 });
 });
 
 test("a call is skipped instead of deadlocking when the main thread waits for the calling thread", async () => {

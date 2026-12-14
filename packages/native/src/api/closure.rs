@@ -157,6 +157,7 @@ pub fn create_function<'e>(
             DestroyNotifyKind::DestroyNotify
         },
         release_policy: CallbackReleasePolicy::Scope,
+        fallback_resolver: None,
     };
     match options {
         FunctionOptions::Pointer => {

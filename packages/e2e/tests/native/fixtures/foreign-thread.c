@@ -1,4 +1,5 @@
 #include <glib-object.h>
+#include <gst/gst.h>
 
 typedef gint (*GtkxForeignCallback)(gint value, gint *doubled, gpointer user_data);
 typedef gboolean (*GtkxForeignFallible)(gint value, gpointer user_data, GError **error);
@@ -303,4 +304,159 @@ guint gtkx_foreign_owning_job_free(GtkxForeignOwningJob *job)
 gint gtkx_foreign_released(void)
 {
     return g_atomic_int_get(&released);
+}
+
+static gint forwarded_events;
+static gint forwarded_buffers;
+
+typedef struct {
+    GThread *thread;
+    GstElement *relay;
+    GstPad *upstream;
+    GstPad *downstream;
+    GstFlowReturn flow;
+    gboolean answered;
+    gint64 duration;
+    gint done;
+} GtkxForeignPadJob;
+
+static GstFlowReturn relay_buffer(GstPad *pad, GstObject *parent, GstBuffer *buffer)
+{
+    GstPad *src = gst_element_get_static_pad(GST_ELEMENT(parent), "src");
+    GstFlowReturn flow = gst_pad_push(src, buffer);
+
+    (void)pad;
+    gst_object_unref(src);
+    return flow;
+}
+
+static gboolean count_forwarded_event(GstPad *pad, GstObject *parent, GstEvent *event)
+{
+    (void)pad;
+    (void)parent;
+    g_atomic_int_inc(&forwarded_events);
+    gst_event_unref(event);
+    return TRUE;
+}
+
+static GstFlowReturn count_forwarded_buffer(GstPad *pad, GstObject *parent, GstBuffer *buffer)
+{
+    (void)pad;
+    (void)parent;
+    g_atomic_int_inc(&forwarded_buffers);
+    gst_buffer_unref(buffer);
+    return GST_FLOW_OK;
+}
+
+static gboolean answer_duration(GstPad *pad, GstObject *parent, GstQuery *query)
+{
+    (void)pad;
+    (void)parent;
+    if (GST_QUERY_TYPE(query) != GST_QUERY_DURATION) {
+        return FALSE;
+    }
+    gst_query_set_duration(query, GST_FORMAT_TIME, 42);
+    return TRUE;
+}
+
+static gpointer run_pad_job(gpointer data)
+{
+    GtkxForeignPadJob *job = data;
+    GstSegment segment;
+    GstQuery *query = gst_query_new_duration(GST_FORMAT_TIME);
+
+    gst_segment_init(&segment, GST_FORMAT_TIME);
+    gst_pad_push_event(job->upstream, gst_event_new_stream_start("gtkx"));
+    gst_pad_push_event(job->upstream, gst_event_new_segment(&segment));
+    job->flow = gst_pad_push(job->upstream, gst_buffer_new());
+    job->answered = gst_pad_peer_query(job->upstream, query);
+    gst_query_parse_duration(query, NULL, &job->duration);
+    gst_query_unref(query);
+    g_atomic_int_set(&job->done, 1);
+    return NULL;
+}
+
+/* Links an upstream pad through a relay element, whose sink pad gets the event, query and internal links functions, to
+ * a downstream pad that counts the events and buffers it receives and answers duration queries. A new thread then
+ * streams a stream-start event, a segment and a buffer through the relay and queries the duration across it. */
+GtkxForeignPadJob *gtkx_foreign_pad_job(GstPadEventFunction event, gpointer event_data, GDestroyNotify event_destroy,
+                                        GstPadQueryFunction query, gpointer query_data, GDestroyNotify query_destroy,
+                                        GstPadIterIntLinkFunction links, gpointer links_data,
+                                        GDestroyNotify links_destroy)
+{
+    gchar *arguments[] = { "gtkx-foreign-thread", "--gst-disable-registry-update", NULL };
+    gchar **argv = arguments;
+    gint argc = 2;
+    GtkxForeignPadJob *job = g_new0(GtkxForeignPadJob, 1);
+    GstPad *relay_sink;
+    GstPad *relay_src;
+
+    gst_init(&argc, &argv);
+    job->relay = gst_object_ref_sink(gst_bin_new("relay"));
+    relay_sink = gst_pad_new("sink", GST_PAD_SINK);
+    relay_src = gst_pad_new("src", GST_PAD_SRC);
+    gst_pad_set_event_function_full(relay_sink, event, event_data, event_destroy);
+    gst_pad_set_query_function_full(relay_sink, query, query_data, query_destroy);
+    gst_pad_set_iterate_internal_links_function_full(relay_sink, links, links_data, links_destroy);
+    gst_pad_set_chain_function(relay_sink, relay_buffer);
+    gst_element_add_pad(job->relay, relay_sink);
+    gst_element_add_pad(job->relay, relay_src);
+    job->upstream = gst_object_ref_sink(gst_pad_new("upstream", GST_PAD_SRC));
+    job->downstream = gst_object_ref_sink(gst_pad_new("downstream", GST_PAD_SINK));
+    gst_pad_set_event_function(job->downstream, count_forwarded_event);
+    gst_pad_set_chain_function(job->downstream, count_forwarded_buffer);
+    gst_pad_set_query_function(job->downstream, answer_duration);
+    gst_pad_link_full(job->upstream, relay_sink, GST_PAD_LINK_CHECK_NOTHING);
+    gst_pad_link_full(relay_src, job->downstream, GST_PAD_LINK_CHECK_NOTHING);
+    gst_pad_set_active(job->upstream, TRUE);
+    gst_pad_set_active(relay_sink, TRUE);
+    gst_pad_set_active(relay_src, TRUE);
+    gst_pad_set_active(job->downstream, TRUE);
+    job->duration = -1;
+    g_atomic_int_set(&forwarded_events, 0);
+    g_atomic_int_set(&forwarded_buffers, 0);
+    job->thread = g_thread_new("gtkx-foreign-pad-job", run_pad_job, job);
+    return job;
+}
+
+gboolean gtkx_foreign_pad_job_is_done(GtkxForeignPadJob *job)
+{
+    return g_atomic_int_get(&job->done) != 0;
+}
+
+gint gtkx_foreign_pad_job_flow(GtkxForeignPadJob *job)
+{
+    return job->flow;
+}
+
+gboolean gtkx_foreign_pad_job_answered(GtkxForeignPadJob *job)
+{
+    return job->answered;
+}
+
+gint64 gtkx_foreign_pad_job_duration(GtkxForeignPadJob *job)
+{
+    return job->duration;
+}
+
+gint gtkx_foreign_forwarded_events(void)
+{
+    return g_atomic_int_get(&forwarded_events);
+}
+
+gint gtkx_foreign_forwarded_buffers(void)
+{
+    return g_atomic_int_get(&forwarded_buffers);
+}
+
+void gtkx_foreign_pad_job_free(GtkxForeignPadJob *job)
+{
+    g_thread_join(job->thread);
+    gst_element_set_state(job->relay, GST_STATE_NULL);
+    gst_pad_set_active(job->upstream, FALSE);
+    gst_pad_set_active(job->downstream, FALSE);
+    gst_object_unref(job->upstream);
+    gst_object_unref(job->downstream);
+    gst_object_unref(job->relay);
+    g_free(job);
 }
