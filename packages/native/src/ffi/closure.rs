@@ -107,7 +107,9 @@ const MARSHAL_INVOCATION_HINT: usize = 4;
 pub struct ClosureData {
     js_fn: RefCell<Option<ClosureHandle>>,
     owner: Arc<Owner>,
-    native_parent: Cell<*mut c_void>,
+    /// The C function a skipped call runs in its place, which takes over its arguments: the
+    /// implementation a virtual function override overrides, or a callback's fallback function.
+    stand_in: Cell<*mut c_void>,
     role: Cell<CallbackRole>,
     warned_foreign_thread: AtomicBool,
     pub signature: crate::api::bind::FunctionSignature,
@@ -141,7 +143,7 @@ impl ClosureData {
         Self {
             js_fn: RefCell::new(Some(js_fn)),
             owner: release_queue::owner(),
-            native_parent: Cell::new(std::ptr::null_mut()),
+            stand_in: Cell::new(std::ptr::null_mut()),
             role: Cell::new(CallbackRole::Callback),
             warned_foreign_thread: AtomicBool::new(false),
             signature,
@@ -162,7 +164,12 @@ impl ClosureData {
 impl ClosureData {
     pub(crate) fn set_vfunc_parent(&self, parent: *mut c_void) {
         self.role.set(CallbackRole::Vfunc);
-        self.native_parent.set(parent);
+        self.stand_in.set(parent);
+    }
+
+    /// Makes a skipped call run `function`, which has this callback's signature, in its place.
+    pub(crate) fn set_fallback_function(&self, function: *mut c_void) {
+        self.stand_in.set(function);
     }
 
     pub(crate) fn set_role(&self, role: CallbackRole) {
@@ -1412,10 +1419,10 @@ impl ClosureData {
             return;
         }
         let subject = unsafe { self.describe_foreign_call(args) };
-        let fallback = if self.native_parent.get().is_null() {
-            ""
-        } else {
-            "; the implementation it overrides ran instead"
+        let fallback = match (self.stand_in.get().is_null(), self.role.get()) {
+            (true, _) => "",
+            (false, CallbackRole::Vfunc) => "; the implementation it overrides ran instead",
+            (false, _) => "; the C function that stands in for it ran instead",
         };
         glib::g_warning!(
             "Gtkx",
@@ -1474,8 +1481,9 @@ impl ClosureData {
 }
 
 /// Stands in for a call that does not reach JavaScript. A virtual function implementation runs
-/// the one it overrides, which takes over the arguments; any other callback returns its fallback
-/// and releases what the C caller handed over with the arguments, as reading them would have.
+/// the one it overrides, and a callback with a fallback function runs that function; either takes
+/// over the arguments and returns the result. Any other callback returns its fallback and releases
+/// what the C caller handed over with the arguments, as reading them would have.
 unsafe fn skip_call(
     cif: &libffi_low::ffi_cif,
     result: &mut u64,
@@ -1483,8 +1491,8 @@ unsafe fn skip_call(
     logical_args: &[*const c_void],
     data: &ClosureData,
 ) {
-    let parent = data.native_parent.get();
-    if parent.is_null() {
+    let stand_in = data.stand_in.get();
+    if stand_in.is_null() {
         // SAFETY: `logical_args` are the arguments of the call being skipped, in logical order.
         unsafe { data.release_handed_args(logical_args) };
         return;
@@ -1492,7 +1500,7 @@ unsafe fn skip_call(
     unsafe {
         libffi_low::call_return_into(
             std::ptr::from_ref(cif).cast_mut(),
-            libffi_low::CodePtr(parent),
+            libffi_low::CodePtr(stand_in),
             args.cast_mut().cast(),
             std::ptr::from_mut(result).cast(),
         );

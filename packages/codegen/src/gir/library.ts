@@ -15,6 +15,7 @@ import {
     populateNamespaceBody,
 } from "./namespace.js";
 import { parseGirFile, type RawNode } from "./parse.js";
+import { checkFallbackFunctions } from "./return-overrides.js";
 import { splitOptionalNamespace } from "./type-ref.js";
 import { resolveNamespaceLibrary } from "./typelib.js";
 
@@ -85,6 +86,7 @@ class Library {
         for (const { shell } of discovered) {
             inferNamespaceClosures(library, shell);
             markInstancelessFundamentals(library, shell);
+            checkFallbackFunctions(shell);
         }
 
         library.girFilesValue = girFiles;

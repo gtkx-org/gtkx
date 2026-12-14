@@ -1,4 +1,6 @@
 import type { GirEnum } from "./enum.js";
+import type { GirNamespace } from "./namespace.js";
+import type { GirParameter } from "./parameter.js";
 
 /* GIR records no enumeration member that means "carry on". A callback that GTKX cannot run, such as one
  * skipped on another thread while the main thread is blocked, returns zero, except for these
@@ -11,6 +13,20 @@ const FALLBACK_RETURN_OVERRIDES: Map<string, string> = new Map([
     ["GstPadProbeReturn", "GST_PAD_PROBE_PASS"],
     /* GST_BUS_DROP discards the message, end-of-stream included. PASS queues it for bus watches. */
     ["GstBusSyncReply", "GST_BUS_PASS"],
+]);
+
+/* GIR records no C function that stands in for a callback. A callback of these types that GTKX cannot run calls the
+ * listed function in its place instead of returning its fallback, as a skipped virtual method runs its parent: the
+ * function a C object that sets no callback of the type gets. It takes the callback's arguments with the same
+ * ownership and returns its result.
+ */
+const FALLBACK_FUNCTIONS: Map<string, string> = new Map([
+    /* gst_pad_init installs these as the event, query and internal links functions of every pad, and they forward
+     * to the pads the parent element links internally.
+     */
+    ["Gst.PadEventFunction", "gst_pad_event_default"],
+    ["Gst.PadQueryFunction", "gst_pad_query_default"],
+    ["Gst.PadIterIntLinkFunction", "gst_pad_iterate_internal_links_default"],
 ]);
 
 /* GIR records no enumeration member that reports failure. A callback that can throw returns zero when its
@@ -41,4 +57,57 @@ const fallbackReturnValue = (enumeration: GirEnum): string | undefined =>
 const errorReturnValue = (enumeration: GirEnum): string | undefined =>
     overriddenValue(ERROR_RETURN_OVERRIDES, enumeration);
 
-export { errorReturnValue, fallbackReturnValue };
+/** The C function a call of the callback type `name`, such as `Gst.PadEventFunction`, runs when GTKX cannot run it. */
+const fallbackFunctionFor = (name: string): string | undefined => FALLBACK_FUNCTIONS.get(name);
+
+type PassedValue = Pick<GirParameter, "type" | "transferOwnership">;
+
+const passesSameValue = (value: PassedValue, expected: PassedValue): boolean =>
+    value.type?.nsId === expected.type?.nsId &&
+    value.type?.id === expected.type?.id &&
+    value.transferOwnership === expected.transferOwnership;
+
+const takesSameArgument = (parameter: GirParameter, expected: GirParameter | undefined): boolean =>
+    expected !== undefined &&
+    expected.closureIndex === undefined &&
+    parameter.direction === expected.direction &&
+    (parameter.nullable || !expected.nullable) &&
+    passesSameValue(parameter, expected);
+
+/**
+ * Throws unless the fallback function of each callback type in `namespace` is a function of `namespace` that takes the
+ * callback's arguments, none of them its user data, in the same direction and with the same ownership, accepts null
+ * wherever the callback passes it, and returns its result with the same ownership.
+ */
+const checkFallbackFunctions = (namespace: GirNamespace): void => {
+    const functions = [
+        ...namespace.functions,
+        ...[...namespace.classes, ...namespace.interfaces, ...namespace.records].flatMap((owner) => owner.methods),
+    ];
+
+    for (const [name, cIdentifier] of FALLBACK_FUNCTIONS) {
+        if (!name.startsWith(`${namespace.name}.`)) {
+            continue;
+        }
+        const callback = namespace.callbacks.find((candidate) => `${namespace.name}.${candidate.name}` === name);
+        const fallback = functions.find((candidate) => candidate.cIdentifier === cIdentifier);
+        const parameters =
+            fallback === undefined
+                ? []
+                : [...(fallback.instance === undefined ? [] : [fallback.instance]), ...fallback.parameters];
+
+        if (
+            callback === undefined ||
+            fallback === undefined ||
+            parameters.length !== callback.parameters.length ||
+            !parameters.every((parameter, index) => takesSameArgument(parameter, callback.parameters[index])) ||
+            !passesSameValue(fallback.returnValue, callback.returnValue)
+        ) {
+            throw new Error(
+                `${name} has no fallback function ${cIdentifier} that takes its arguments and returns its result`,
+            );
+        }
+    }
+};
+
+export { checkFallbackFunctions, errorReturnValue, fallbackFunctionFor, fallbackReturnValue };

@@ -5,7 +5,7 @@ import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
-import { errorReturnValue, fallbackReturnValue } from "../gir/return-overrides.js";
+import { errorReturnValue, fallbackFunctionFor, fallbackReturnValue } from "../gir/return-overrides.js";
 import { declaredRefPair } from "../gir/fundamental-instances.js";
 import {
     deriveElementTransfer,
@@ -242,6 +242,7 @@ const renderDescriptor = (
 
             return callbackDescriptor(context, type.value, [
                 ...callbackNameOption(context, ref),
+                ...fallbackFunctionOptions(context, ref),
                 'scope: "call"',
                 ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
             ]);
@@ -498,6 +499,23 @@ const callbackNameOption = (context: ModuleContext, ref: TypeId | undefined): st
     return name === undefined ? [] : [`name: ${sourceStringLiteral(`${name.namespaceName}.${name.typeName}`)}`];
 };
 
+/** The `sharedLibrary` and `fallbackFnName` options of a callback of type `ref` whose skipped calls run a C function. */
+const fallbackFunctionOptions = (context: ModuleContext, ref: TypeId | undefined): string[] => {
+    const type = underlyingType(context.library, ref);
+
+    if (type?.kind !== "callback" || type.namespace.sharedLibrary === undefined) {
+        return [];
+    }
+    const fallbackFnName = fallbackFunctionFor(`${type.namespace.name}.${type.value.name}`);
+
+    return fallbackFnName === undefined
+        ? []
+        : [
+              `sharedLibrary: ${sourceStringLiteral(type.namespace.sharedLibrary)}`,
+              `fallbackFnName: ${sourceStringLiteral(fallbackFnName)}`,
+          ];
+};
+
 /** The `fallbackReturn` option of a callback returning `ref`, when its fallback is not zero. */
 const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const type = ref === undefined ? undefined : context.library.typeFor(ref);
@@ -563,6 +581,7 @@ const renderCallbackType = (
         callback,
         [
             ...callbackNameOption(context, ref),
+            ...fallbackFunctionOptions(context, ref),
             ...callbackOptionsArg(
                 owningParameter,
                 callbackUserDataIndex(context.library, callback.parameters),
