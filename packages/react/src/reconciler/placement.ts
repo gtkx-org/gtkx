@@ -1121,6 +1121,7 @@ export {
     placeChild,
     readoptLayoutChildren,
     recordConstructedSlots,
+    reportUnsupportedPlacement,
     teardownPlacements,
     unplaceChild,
 };

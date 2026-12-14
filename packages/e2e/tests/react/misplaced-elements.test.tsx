@@ -13,6 +13,9 @@ import {
     AdwLayout,
     AdwMultiLayoutView,
     AdwPreferencesGroup,
+    AdwShortcutsDialog,
+    AdwShortcutsItem,
+    AdwShortcutsSection,
     AdwSplitButton,
     AdwTabPage,
     AdwTabView,
@@ -320,7 +323,57 @@ const MISPLACED = [
             </GtkBox>
         ),
     },
+    {
+        name: "a label in a shortcuts dialog",
+        tree: () => (
+            <AdwShortcutsDialog>
+                <AdwShortcutsSection title="Editing">
+                    <AdwShortcutsItem title="Copy selection" accelerator="<Control>c" />
+                </AdwShortcutsSection>
+                <GtkLabel label="Shown" />
+            </AdwShortcutsDialog>
+        ),
+    },
 ];
+
+const SHORTCUTS_LEVELS = [
+    {
+        name: "a shortcuts dialog",
+        wrap: (children: ReactNode) => <AdwShortcutsDialog>{children}</AdwShortcutsDialog>,
+        child: (title: string) => (
+            <AdwShortcutsSection key={title} title={title}>
+                <AdwShortcutsItem title={`${title} item`} accelerator="<Control>c" />
+            </AdwShortcutsSection>
+        ),
+    },
+    {
+        name: "a shortcuts section",
+        wrap: (children: ReactNode) => (
+            <AdwShortcutsDialog>
+                <AdwShortcutsSection title="Editing">{children}</AdwShortcutsSection>
+            </AdwShortcutsDialog>
+        ),
+        child: (title: string) => <AdwShortcutsItem key={title} title={title} accelerator="<Control>c" />,
+    },
+];
+
+const UNSUPPORTED_SHORTCUTS_CHANGES = SHORTCUTS_LEVELS.flatMap(({ name, wrap, child }) => [
+    {
+        name: `removing a child of ${name}`,
+        before: () => wrap([child("Shown"), child("Removed")]),
+        after: () => wrap([child("Shown")]),
+    },
+    {
+        name: `moving a child of ${name}`,
+        before: () => wrap([child("Shown"), child("Moved")]),
+        after: () => wrap([child("Moved"), child("Shown")]),
+    },
+    {
+        name: `adding a child before another in ${name}`,
+        before: () => wrap([child("Shown")]),
+        after: () => wrap([child("Added"), child("Shown")]),
+    },
+]);
 
 describe("an element whose library supports the place it is given", () => {
     it.each([
@@ -439,6 +492,20 @@ describe("an element whose library supports the place it is given", () => {
             ),
         },
         {
+            name: "sections and items in a shortcuts dialog",
+            tree: () => (
+                <AdwShortcutsDialog>
+                    <AdwShortcutsSection title="Editing">
+                        <AdwShortcutsItem title="Shown" accelerator="<Control>c" />
+                        <AdwShortcutsItem title="Paste" accelerator="<Control>v" />
+                    </AdwShortcutsSection>
+                    <AdwShortcutsSection title="Help">
+                        <AdwShortcutsItem title="Open help" accelerator="F1" />
+                    </AdwShortcutsSection>
+                </AdwShortcutsDialog>
+            ),
+        },
+        {
             name: "a layout in the layouts of a multi-layout view",
             tree: () => (
                 <AdwMultiLayoutView
@@ -485,6 +552,26 @@ describe("an element whose library supports the place it is given", () => {
         await rerender(app(true));
         expect(gridCell.current).toHaveObjectProperty("column", 2);
     });
+
+    it.each(SHORTCUTS_LEVELS)(
+        "adds a child after the others in $name and removes it with its parent",
+        async ({ wrap, child }) => {
+            const stderr = observeStderr();
+            const app = (count: number) => (
+                <GtkBox>
+                    <GtkLabel label="Kept" />
+                    {count > 0 && wrap([child("First"), count > 1 && child("Shown")])}
+                </GtkBox>
+            );
+            const { rerender } = await render(app(1));
+
+            await rerender(app(2));
+            expect(await screen.findByText("Shown")).toBeVisible();
+            await rerender(app(0));
+
+            expect(stderr).not.toHaveBeenCalled();
+        },
+    );
 });
 
 describe.skipIf(future.v3ChildPlacementErrors)(
@@ -495,6 +582,16 @@ describe.skipIf(future.v3ChildPlacementErrors)(
             await render(tree());
 
             expect(screen.getByText("Shown")).toBeVisible();
+            expect(stderr).toHaveBeenCalled();
+        });
+
+        it.each(UNSUPPORTED_SHORTCUTS_CHANGES)("renders after $name, with a warning", async ({ before, after }) => {
+            const stderr = observeStderr();
+            const { rerender } = await render(before());
+
+            await rerender(after());
+
+            expect(await screen.findByText("Shown")).toBeVisible();
             expect(stderr).toHaveBeenCalled();
         });
 
@@ -535,6 +632,12 @@ describe.runIf(future.v3ChildPlacementErrors)(
 
             expect(screen.getByText("Recovered")).toBeVisible();
             expect(screen.getByText("Kept")).toBeVisible();
+        });
+
+        it.each(UNSUPPORTED_SHORTCUTS_CHANGES)("refuses $name", async ({ before, after }) => {
+            const { rerender } = await render(before());
+
+            await expect(rerender(after())).rejects.toThrow();
         });
     },
 );
