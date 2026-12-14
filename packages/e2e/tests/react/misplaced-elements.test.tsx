@@ -69,7 +69,7 @@ import { render, screen, waitFor } from "@gtkx/testing";
 import { Component, createRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
     static getDerivedStateFromError(): { hasFailed: boolean } {

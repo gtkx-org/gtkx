@@ -1,6 +1,5 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
-import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwTabBar, AdwTabOverview, AdwTabPage, AdwTabView, AdwToolbarView } from "@gtkx/jsx/adw";
 import { GtkApplication, GtkApplicationWindow, GtkBox, GtkEntry } from "@gtkx/jsx/gtk";
@@ -8,6 +7,7 @@ import { createPortal, createRoot, rootElement, useSignal } from "@gtkx/react";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
 const uniqueAppId = createAppIdFactory("org.gtkx.tablifecycletest");
@@ -105,13 +105,6 @@ describe("native tab lifecycle", () => {
     });
 
     it("closes the window of a tab overview without rendering its pages afterwards", async () => {
-        const criticals: string[] = [];
-        const handlerId = GLib.logSetHandler("Gsk", GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
-            criticals.push(message);
-        });
-        onTestFinished(() => {
-            GLib.logRemoveHandler("Gsk", handlerId);
-        });
         const applicationId = uniqueAppId();
         const Documents = () => {
             const [view, setView] = useState<Adw.TabView | null>(null);
@@ -130,10 +123,12 @@ describe("native tab lifecycle", () => {
                 </GtkApplication>
             );
         };
-        const { unmount } = await render(<Documents />, { container: rootElement });
-        await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Notes" });
+        const criticals = await collectCriticals(async () => {
+            const { unmount } = await render(<Documents />, { container: rootElement });
+            await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Notes" });
 
-        await unmount();
+            await unmount();
+        });
 
         expect(criticals).toEqual([]);
     });

@@ -6,7 +6,7 @@ import { render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 const requireWidget = <T extends Gtk.Widget>(widget: T | null): T => {
     if (widget === null) {
