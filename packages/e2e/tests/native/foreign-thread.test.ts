@@ -191,6 +191,8 @@ const isMainThread = t.bind(library, "gtkx_foreign_thread_is_main", [], t.boolea
 const sleepNatively = t.bind(library, "gtkx_foreign_sleep", [t.uint32], t.void);
 const startLog = t.bind(library, "gtkx_foreign_log_start", [t.string()], t.buffer);
 const joinLog = t.bind(library, "gtkx_foreign_log_join", [t.buffer], t.void);
+const catchWarnings = t.bind(library, "gtkx_foreign_catch_warnings", [], t.void);
+const caughtWarnings = t.bind(library, "gtkx_foreign_caught_warnings", [], t.int32);
 const emitterType = t.bind(library, "gtkx_foreign_emitter_get_type", [], t.biguint64)() as bigint;
 
 class Emitter extends GObject.Object {}
@@ -300,6 +302,7 @@ test("a call waits while the main thread runs JavaScript and runs once it is fre
 });
 
 test("calls are skipped with their fallback return while the main thread stays inside one native call", async () => {
+    catchWarnings();
     const emitter = new Emitter();
     let calls = 0;
     const handler = connectSignal(emitter, "request", {
@@ -316,12 +319,14 @@ test("calls are skipped with their fallback return while the main thread stays i
 
     expect(await finish(job)).toEqual({ result: FALLBACK, doubled: -1 });
     expect((await finish(emission)).result).toBe(FALLBACK);
+    expect(caughtWarnings()).toBe(2);
     await new Promise((resolve) => setTimeout(resolve, 100));
     disconnectSignal(emitter, handler);
     expect(calls).toBe(0);
 });
 
 test("a call skipped on another thread releases what it was handed and leaves what it was lent", async () => {
+    catchWarnings();
     let calls = 0;
     const job = startOwning(() => {
         calls++;
@@ -330,12 +335,14 @@ test("a call skipped on another thread releases what it was handed and leaves wh
     await waitUntil(() => isOwningDone(job) as boolean);
     const lentReferences = freeOwningJob(job);
 
+    expect(caughtWarnings()).toBe(1);
     expect(calls).toBe(0);
     expect(released()).toBe(7);
     expect(lentReferences).toBe(1);
 });
 
 test("pad functions skipped on a streaming thread run the pad's defaults, so the stream and its queries carry on", async () => {
+    catchWarnings();
     let calls = 0;
     const job = startPadJob(
         () => (calls++, false),
@@ -353,11 +360,13 @@ test("pad functions skipped on a streaming thread run the pad's defaults, so the
     };
     freePadJob(job);
 
+    expect(caughtWarnings()).toBe(3);
     expect(calls).toBe(0);
     expect(outcome).toEqual({ flow: 0, events: 2, buffers: 1, answered: true, duration: 42 });
 });
 
 test("a call is skipped instead of deadlocking when the main thread waits for the calling thread", async () => {
+    catchWarnings();
     let calls = 0;
     const started = performance.now();
     const outcome = callJoined(2, () => {
@@ -366,6 +375,7 @@ test("a call is skipped instead of deadlocking when the main thread waits for th
     });
 
     expect(outcome).toEqual([FALLBACK, -1]);
+    expect(caughtWarnings()).toBe(1);
     expect(performance.now() - started).toBeLessThan(5_000);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(calls).toBe(0);
