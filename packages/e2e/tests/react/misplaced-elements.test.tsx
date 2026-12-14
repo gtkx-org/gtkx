@@ -5,14 +5,26 @@ import type {
     GtkShortcutsWindowProps,
 } from "@gtkx/jsx/gtk";
 import type { ReactNode } from "react";
+import * as Adw from "@gtkx/gi/adw";
+import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
+    AdwAboutDialog,
+    AdwAboutWindow,
     AdwActionRow,
+    AdwApplication,
+    AdwApplicationWindow,
+    AdwBreakpoint,
     AdwButtonContent,
+    AdwDialog,
     AdwExpanderRow,
     AdwLayout,
+    AdwMessageDialog,
     AdwMultiLayoutView,
+    AdwPreferencesDialog,
     AdwPreferencesGroup,
+    AdwPreferencesPage,
+    AdwPreferencesWindow,
     AdwShortcutsDialog,
     AdwShortcutsItem,
     AdwShortcutsSection,
@@ -21,11 +33,15 @@ import {
     AdwTabView,
     AdwViewStack,
     AdwViewStackPage,
+    AdwWindow,
 } from "@gtkx/jsx/adw";
 import {
+    GtkAboutDialog,
+    GtkAssistant,
     GtkBox,
     GtkButton,
     GtkComboBox,
+    GtkDialog,
     GtkEmojiChooser,
     GtkFixed,
     GtkFixedLayout,
@@ -39,6 +55,7 @@ import {
     GtkListBox,
     GtkListBoxRow,
     GtkMenuButton,
+    GtkMessageDialog,
     GtkNotebook,
     GtkNotebookPage,
     GtkPaned,
@@ -49,7 +66,7 @@ import {
     GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
-import { render, screen } from "@gtkx/testing";
+import { render, screen, waitFor } from "@gtkx/testing";
 import { Component, createRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
@@ -334,6 +351,75 @@ const MISPLACED = [
             </AdwShortcutsDialog>
         ),
     },
+    {
+        name: "a label in a preferences dialog",
+        tree: () => (
+            <AdwPreferencesDialog>
+                <AdwPreferencesPage title="Page">
+                    <AdwPreferencesGroup title="Group" />
+                </AdwPreferencesPage>
+                <GtkLabel label="Shown" />
+            </AdwPreferencesDialog>
+        ),
+    },
+    {
+        name: "a label in an about dialog",
+        tree: () => (
+            <AdwAboutDialog applicationName="Notes">
+                <GtkLabel label="Shown" />
+            </AdwAboutDialog>
+        ),
+    },
+    {
+        name: "a label in a preferences window",
+        tree: () =>
+            createPortal(
+                <AdwPreferencesWindow>
+                    <GtkLabel label="Shown" />
+                </AdwPreferencesWindow>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in an about window",
+        tree: () =>
+            createPortal(
+                <AdwAboutWindow applicationName="Notes">
+                    <GtkLabel label="Shown" />
+                </AdwAboutWindow>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in a GTK about dialog",
+        tree: () =>
+            createPortal(
+                <GtkAboutDialog programName="Notes">
+                    <GtkLabel label="Shown" />
+                </GtkAboutDialog>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in an assistant",
+        tree: () =>
+            createPortal(
+                <GtkAssistant>
+                    <GtkLabel label="Shown" />
+                </GtkAssistant>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label in a message dialog",
+        tree: () =>
+            createPortal(
+                <GtkMessageDialog text="Saved">
+                    <GtkLabel label="Shown" />
+                </GtkMessageDialog>,
+                rootElement,
+            ),
+    },
 ];
 
 const SHORTCUTS_LEVELS = [
@@ -374,6 +460,46 @@ const UNSUPPORTED_SHORTCUTS_CHANGES = SHORTCUTS_LEVELS.flatMap(({ name, wrap, ch
         after: () => wrap([child("Added"), child("Shown")]),
     },
 ]);
+
+type BreakpointHost = Adw.ApplicationWindow | Adw.Dialog | Adw.Window;
+type BreakpointHostTree = (
+    content: ReactNode,
+    breakpoints: ReactNode,
+    hostRef: (host: BreakpointHost | null) => void,
+) => ReactNode;
+
+const BREAKPOINT_HOSTS: { name: string; tree: BreakpointHostTree }[] = [
+    {
+        name: "a window",
+        tree: (content, breakpoints, hostRef) =>
+            createPortal(
+                <AdwWindow ref={hostRef} breakpoints={breakpoints}>
+                    {content}
+                </AdwWindow>,
+                rootElement,
+            ),
+    },
+    {
+        name: "a dialog",
+        tree: (content, breakpoints, hostRef) => (
+            <AdwDialog ref={hostRef} contentWidth={300} contentHeight={200} breakpoints={breakpoints}>
+                {content}
+            </AdwDialog>
+        ),
+    },
+    {
+        name: "an application window",
+        tree: (content, breakpoints, hostRef) =>
+            createPortal(
+                <AdwApplication flags={Gio.ApplicationFlags.NON_UNIQUE}>
+                    <AdwApplicationWindow ref={hostRef} breakpoints={breakpoints}>
+                        {content}
+                    </AdwApplicationWindow>
+                </AdwApplication>,
+                rootElement,
+            ),
+    },
+];
 
 describe("an element whose library supports the place it is given", () => {
     it.each([
@@ -506,6 +632,26 @@ describe("an element whose library supports the place it is given", () => {
             ),
         },
         {
+            name: "a label as the child of a dialog",
+            tree: () =>
+                createPortal(
+                    <GtkDialog title="Notes">
+                        <GtkLabel label="Shown" />
+                    </GtkDialog>,
+                    rootElement,
+                ),
+        },
+        {
+            name: "a label as the extra child of a message dialog",
+            tree: () =>
+                createPortal(
+                    <AdwMessageDialog heading="Save?">
+                        <GtkLabel label="Shown" />
+                    </AdwMessageDialog>,
+                    rootElement,
+                ),
+        },
+        {
             name: "a layout in the layouts of a multi-layout view",
             tree: () => (
                 <AdwMultiLayoutView
@@ -572,6 +718,39 @@ describe("an element whose library supports the place it is given", () => {
             expect(stderr).not.toHaveBeenCalled();
         },
     );
+
+    it.each(BREAKPOINT_HOSTS)("unapplies a breakpoint removed from $name", async ({ tree }) => {
+        const host = createRef<BreakpointHost>();
+        const label = createRef<Gtk.Label>();
+        const breakpoint = createRef<Adw.Breakpoint>();
+        const app = (condition: string | null) =>
+            tree(
+                <GtkLabel ref={label} label="Wide" />,
+                condition !== null && (
+                    <AdwBreakpoint ref={breakpoint} condition={Adw.BreakpointCondition.parse(condition)} />
+                ),
+                (instance) => {
+                    host.current = instance;
+                },
+            );
+        const { rerender } = await render(app("max-width: 1px"));
+
+        if (label.current === null) {
+            throw new Error("The label did not mount");
+        }
+
+        breakpoint.current?.addSetter(label.current, "label", "Narrow");
+        await rerender(app("max-width: 100000px"));
+        await waitFor(() => {
+            expect(label.current).toHaveObjectProperty("label", "Narrow");
+        });
+        await rerender(app(null));
+
+        await waitFor(() => {
+            expect(label.current).toHaveObjectProperty("label", "Wide");
+        });
+        expect(host.current?.getCurrentBreakpoint()).toBeNull();
+    });
 });
 
 describe.skipIf(future.v3ChildPlacementErrors)(
