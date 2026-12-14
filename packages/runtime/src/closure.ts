@@ -25,8 +25,9 @@ import { compileDescriptor } from "./scalar-plan.js";
  * A parameter that is itself a `GValue`, such as the target a property binding transform fills in,
  * arrives as the caller's own `GObject.Value` rather than a copy, so writing to it is how the
  * handler produces that parameter's value. So does a record a signal passes by reference
- * (`G_SIGNAL_TYPE_STATIC_SCOPE`), unless it is reference counted. Each stops being valid once the
- * handler returns.
+ * (`G_SIGNAL_TYPE_STATIC_SCOPE`), unless it is reference counted, and a `Gst.Query` however the
+ * signal passes it, which the handler borrows so that it can answer it. Each stops being valid once
+ * the handler returns.
  */
 type ClosureCallback = (...args: never[]) => unknown;
 type ClosureRelease = () => void;
@@ -79,7 +80,10 @@ const isLentInPlace = (type: bigint, isStaticScope: boolean): boolean => {
 
     const descriptor = getRecordDescriptor(type);
 
-    return descriptor !== undefined && isStaticScope && descriptor.isRefCounted !== true;
+    return (
+        descriptor !== undefined &&
+        ((isStaticScope && descriptor.isRefCounted !== true) || descriptor.isWritableWhenUnique === true)
+    );
 };
 
 function marshalFor(

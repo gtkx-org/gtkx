@@ -95,8 +95,9 @@ fn view_access(is_const: Option<bool>) -> Access {
 
 /// How a callback is lent a boxed record: a `GError` and a reference-counted record are copied,
 /// save one its descriptor marks writable only while unique, as bindings mark a mini object a
-/// virtual method receives or a callback whose caller writes to it meanwhile, which is borrowed
-/// while the callback holds its only reference, and any other record is borrowed.
+/// virtual method receives, a callback one its caller writes to meanwhile and any callback a
+/// `GstQuery`, which is borrowed while the callback holds its only reference, and any other record
+/// is borrowed.
 fn boxed_lending(
     type_name: &str,
     is_ref_counted: Option<bool>,
@@ -250,7 +251,8 @@ pub enum Descriptor {
         /// The instance is writable only while a single reference to it exists, as a
         /// `GstMiniObject` is, so a callback borrows one it is lent instead of taking a reference,
         /// even when it is reference counted. Bindings set it where a virtual method receives a
-        /// mini object, or a callback one its caller writes to meanwhile, so that it still can.
+        /// mini object, or a callback one its caller writes to meanwhile, so that it still can, and
+        /// where any callback receives a `GstQuery`, so that the callback can answer it.
         is_writable_when_unique: Option<bool>,
         /// The library declares the record `const` where the descriptor is used: a view of it is
         /// read-only, and a parameter that takes the record without `const` refuses such a view.

@@ -45,6 +45,7 @@
         "outputs.test.ts",
         "pointer-callbacks.test.ts",
         "properties.test.ts",
+        "query-callbacks.test.ts",
         "readonly-views.test.ts",
         "record-signals.test.ts",
         "reference-storage.test.ts",

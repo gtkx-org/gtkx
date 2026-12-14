@@ -4,7 +4,7 @@ import type { ModuleContext } from "../../writer/context.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { indentMembers, privateName } from "../../writer/emit.js";
 import { type Callables, dedupeCallables, generateBindings, renderPlainTypeMembers } from "./callables.js";
-import { recordExpression } from "../../analysis/descriptor-render.js";
+import { isBorrowedMiniObject, recordExpression } from "../../analysis/descriptor-render.js";
 import { isAdmittedRecord } from "../../analysis/record-admission.js";
 import { getDoc } from "./doc-spec.js";
 import { declareFoldedClass } from "./folded.js";
@@ -54,15 +54,21 @@ const recordModifier = (context: ModuleContext, record: GirRecord, isConstructib
         ? ""
         : "abstract ";
 
-/** The descriptor a boxed record's class registers, so a value converted from a `GValue` carries the record's size. */
+/**
+ * The descriptor a boxed record's class registers, so a value converted from a `GValue` carries the record's size, and
+ * a signal handler borrows the record where a callback would.
+ */
 const registeredDescriptor = (context: ModuleContext, record: GirRecord): string | undefined => {
     if (!isBoxedRecord(record) || recordInlineSize(context, record) === undefined) {
         return undefined;
     }
 
     context.addRuntimeInternalImport("t");
+    const resolved = { kind: "record", namespace: context.namespace, value: record } as const;
 
-    return recordExpression(context, { kind: "record", namespace: context.namespace, value: record }, "borrowed");
+    return recordExpression(context, resolved, "borrowed", {
+        isWritableWhenUnique: isBorrowedMiniObject(context, resolved, "callback"),
+    });
 };
 
 const declareFoldedRecord = (context: ModuleContext, options: FoldedRecordOptions): void => {
