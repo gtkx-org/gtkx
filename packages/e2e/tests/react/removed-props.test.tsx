@@ -7,7 +7,7 @@ import { GtkBox, GtkButton, GtkComboBox, GtkImage, GtkLabel, GtkListView, GtkSca
 import { render } from "@gtkx/testing";
 import { createRef, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type HostProps = Record<string, unknown> & { ref: (instance: GObject.Object | null) => void };
 

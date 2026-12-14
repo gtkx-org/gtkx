@@ -24,7 +24,7 @@ import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef, useState } from "react";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { expectDialogModalProp, expectDialogTitleTracksProp } from "../helpers/dialog-button-render.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 

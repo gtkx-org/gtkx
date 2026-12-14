@@ -63,7 +63,7 @@ import {
 import { rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
 import { describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 const display = (): Gdk.Display => {
     const value = Gdk.Display.getDefault();

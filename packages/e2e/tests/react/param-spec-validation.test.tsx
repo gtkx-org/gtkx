@@ -5,7 +5,7 @@ import { GtkEntry } from "@gtkx/jsx/gtk";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 describe("property writes the ParamSpec rejects", () => {
     it.each([

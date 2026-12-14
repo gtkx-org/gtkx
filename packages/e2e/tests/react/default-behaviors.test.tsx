@@ -86,7 +86,7 @@ import { typeFromName } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { ItemFactory } from "../helpers/list-view-render.js";
 
 const containers: { name: string; wrap: (child: ReactNode) => ReactNode }[] = [

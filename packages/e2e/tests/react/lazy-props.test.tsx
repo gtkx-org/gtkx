@@ -8,7 +8,7 @@ import { GtkBox, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { collectCriticals } from "../helpers/criticals.js";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
 
