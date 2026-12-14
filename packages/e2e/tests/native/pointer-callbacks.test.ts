@@ -1,4 +1,5 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import { setObjectProperty } from "@gtkx/native";
@@ -25,6 +26,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
+import { collectLogMessages } from "./helpers/log.js";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-pointer-callbacks-"));
@@ -778,11 +780,14 @@ test.each([false, true])(
             return { object: new CallbackObject({ callback }), original: new WeakRef(callback) };
         })();
         failNextSet(getHandle(object), afterStore);
-        const incoming = (() => {
+        const { incoming, criticals } = (() => {
             const callback = (value: number): number => value + 50;
-            object.callback = callback;
-            return new WeakRef(callback);
+            const logged = collectLogMessages("", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+                object.callback = callback;
+            });
+            return { incoming: new WeakRef(callback), criticals: logged };
         })();
+        expect(criticals).toHaveLength(1);
 
         await drainGC();
         const retained = afterStore ? incoming : original;
@@ -885,7 +890,10 @@ test("write-only callback properties survive reentry and rejected writes without
         expect(incoming.deref()).toBeDefined();
         expect(invokeWriteOnly(getHandle(object), 12)).toBe(42);
         failNextSet(getHandle(object), false);
-        object.writeOnlyCallback = null;
+        const criticals = collectLogMessages("", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+            object.writeOnlyCallback = null;
+        });
+        expect(criticals).toHaveLength(1);
         await drainGC();
         expect(incoming.deref()).toBeDefined();
         expect(invokeWriteOnly(getHandle(object), 12)).toBe(42);

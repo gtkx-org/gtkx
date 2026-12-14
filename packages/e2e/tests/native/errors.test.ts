@@ -9,6 +9,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 
 import { assert, expect, test } from "vitest";
+import { collectLogMessages } from "./helpers/log.js";
 
 const marshallingDomain = () => GLib.quarkFromString(GIMarshallingTests.CONSTANT_GERROR_DOMAIN);
 
@@ -229,16 +230,23 @@ test("gerror arguments reject values of the wrong type", () => {
     }).toThrow();
 });
 
-test("a callee that rejects its argument returns its fallback value", () => {
-    expect(Regress.testIntValueArg(42n)).toBe(0);
-
+test("a callee that rejects its argument logs a critical and returns its fallback value", () => {
     const text = new GObject.Value();
     text.init(GObject.typeFromName("gchararray"));
-    expect(text.getInt()).toBe(0);
+
+    const criticals = collectLogMessages("GLib-GObject", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+        expect(Regress.testIntValueArg(42n)).toBe(0);
+        expect(text.getInt()).toBe(0);
+    });
+
+    expect(criticals).toHaveLength(2);
 });
 
 test("a rejected call leaves the binding usable", () => {
-    expect(Regress.testIntValueArg(42n)).toBe(0);
+    const criticals = collectLogMessages("GLib-GObject", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+        expect(Regress.testIntValueArg(42n)).toBe(0);
+    });
+    expect(criticals).toHaveLength(1);
 
     const value = new GObject.Value();
     value.init(GObject.typeFromName("gint"));
