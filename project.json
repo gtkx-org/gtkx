@@ -3,7 +3,7 @@
     "name": "gtkx",
     "targets": {
         "lint": {
-            "dependsOn": ["...", "_lint:codescythe", "_lint:workflows", "_lint:format"]
+            "dependsOn": ["...", "_lint:codescythe", "_lint:workflows", "_lint:format", "_lint:tutorial-lockfile"]
         },
         "codegen": {
             "command": "node packages/cli/dist/cli.js codegen --config gtkx.config.base.ts",
@@ -119,6 +119,21 @@
                 }
             ],
             "outputs": []
+        },
+        "_lint:tutorial-lockfile": {
+            "command": "timeout 120 npm ci --dry-run --ignore-scripts",
+            "cache": true,
+            "inputs": [
+                "{workspaceRoot}/tutorial/package.json",
+                "{workspaceRoot}/tutorial/package-lock.json",
+                {
+                    "runtime": "npm --version"
+                }
+            ],
+            "outputs": [],
+            "options": {
+                "cwd": "tutorial"
+            }
         },
         "bindings": {
             "command": "node packages/codegen/dist/cli.js --config gtkx.config.base.ts",
