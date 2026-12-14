@@ -2,7 +2,16 @@ import type { BoundCall, ExternalObject, Handle, Ref } from "./native.js";
 import { bind as nativeBind, checkReleasable, createFunction, releaseHandle } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
-import { type Arg, isCallerAllocatedArg, isOutputArg, isRefArg, isUnpackedArg, requiresInputArg } from "./arg.js";
+import {
+    type Arg,
+    argLabel,
+    isCallerAllocatedArg,
+    isMissingArg,
+    isOutputArg,
+    isRefArg,
+    isUnpackedArg,
+    requiresInputArg,
+} from "./arg.js";
 import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall, keepError } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import { wrapCallbackValue } from "./callback.js";
@@ -221,46 +230,13 @@ const isPassThroughPlan = (plan: ArgSpec, index: number): boolean =>
     !plan.carriesGtype &&
     plan.arg.type.kind !== "callback";
 
-const KINDS_PASSED_AS_POINTER: ReadonlySet<Descriptor["kind"]> = new Set<Descriptor["kind"]>([
-    "array",
-    "boxed",
-    "matchInfo",
-    "buffer",
-    "indirect",
-    "pointerValue",
-    "callback",
-    "fundamental",
-    "hashtable",
-    "object",
-    "string",
-    "struct",
-]);
+const requiredInputs = (plans: ArgSpec[]): ArgSpec[] =>
+    plans.filter((plan) => plan.requiresInput && plan.arg.isRequired === true);
 
-type RequiredInput = {
-    index: number;
-    argIndex: number;
-    rejectsNull: boolean;
-};
-
-const requiredInputs = (plans: ArgSpec[]): RequiredInput[] =>
-    plans
-        .filter((plan) => plan.requiresInput && plan.arg.isRequired === true)
-        .map((plan) => ({
-            index: plan.inputIndex,
-            argIndex: plan.index,
-            rejectsNull: KINDS_PASSED_AS_POINTER.has(plan.arg.type.kind),
-        }));
-
-const assertRequiredInputs = (
-    required: RequiredInput[],
-    inputs: unknown[],
-    rejectArgument: ArgumentRejection,
-): void => {
-    for (const { index, argIndex, rejectsNull } of required) {
-        const input = inputs[index];
-
-        if (input === undefined || (rejectsNull && input === null)) {
-            throw rejectArgument(argIndex, new TypeError("Missing required argument"));
+const assertRequiredInputs = (required: ArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): void => {
+    for (const { arg, index, inputIndex } of required) {
+        if (isMissingArg(arg, inputs[inputIndex])) {
+            throw rejectArgument(index, new TypeError("Missing required argument"));
         }
     }
 };
@@ -275,10 +251,10 @@ const argumentRejection =
         if (!(error instanceof TypeError || error instanceof RangeError)) {
             return error;
         }
-        const name = args[index]?.name;
-        const parameter = name === undefined ? String(index + 1) : `"${name}"`;
         const Rejection = error instanceof RangeError ? RangeError : TypeError;
-        const rejection = new Rejection(`${label}: argument ${parameter}: ${error.message}`, { cause: error });
+        const rejection = new Rejection(`${label}: argument ${argLabel(args[index], index)}: ${error.message}`, {
+            cause: error,
+        });
         Error.captureStackTrace(rejection, entry);
 
         return rejection;

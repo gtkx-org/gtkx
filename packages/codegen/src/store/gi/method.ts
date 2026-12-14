@@ -1154,8 +1154,11 @@ const hashtableArgument = (
     return `toHashTableEntries(${name})`;
 };
 
-const mapItemExpression = (name: string, isNullable: boolean, helper: string): string =>
-    isNullable ? `${name}?.map((item) => ${helper}(item))` : `${name}.map((item) => ${helper}(item))`;
+const mapItemExpression = (context: ModuleContext, name: string, helper: string): string => {
+    context.addRuntimeInternalImport("toArrayItems");
+
+    return `toArrayItems(${name})?.map((item) => ${helper}(item))`;
+};
 
 const itemHelper = (context: ModuleContext, element: TypeId, isValueMarshalled: boolean): string => {
     const helper = isValueMarshalled && isValueType(context, element) ? "toValueHandle" : "getHandle";
@@ -1165,7 +1168,7 @@ const itemHelper = (context: ModuleContext, element: TypeId, isValueMarshalled: 
 };
 
 const collectionArgument = (options: MarshalledArgumentOptions & { type: GirType | undefined }): string | undefined => {
-    const { context, type, name, isNullable, isValueMarshalled } = options;
+    const { context, type, name, isValueMarshalled } = options;
 
     if (type?.kind === "hashtable") {
         return hashtableArgument(context, type.value, name, isValueMarshalled);
@@ -1177,7 +1180,7 @@ const collectionArgument = (options: MarshalledArgumentOptions & { type: GirType
         return undefined;
     }
 
-    return mapItemExpression(name, isNullable, itemHelper(context, element, isValueMarshalled));
+    return mapItemExpression(context, name, itemHelper(context, element, isValueMarshalled));
 };
 
 const mappableElement = (context: ModuleContext, type: GirType | undefined): TypeId | undefined => {
@@ -1253,6 +1256,7 @@ const marshalledArgument = (options: MarshalledArgumentOptions): string | undefi
 
 export {
     isCallbackParameter,
+    isRequiredParameter,
     memberName,
     methodExportName,
     renderMethodSignature,

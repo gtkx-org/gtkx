@@ -736,6 +736,40 @@ test("signal emission refuses a record of another type for a boxed argument", ()
     expect(received).toHaveLength(0);
 });
 
+test("an emission that leaves out an argument the signal requires throws before its handlers run", () => {
+    const obj = new Regress.TestObj({});
+    const received: unknown[] = [];
+    obj.connect("sig-with-obj", (value) => {
+        received.push(value);
+    });
+    obj.connect("sig-with-strv", (values) => {
+        received.push(values);
+    });
+    obj.connect("notify::int", (pspec) => {
+        received.push(pspec);
+    });
+
+    expect(() => obj.emit(GObject.undeclared("sig-with-obj"))).toThrow(TypeError);
+    expect(() => obj.emit(GObject.undeclared("sig-with-obj"), undefined)).toThrow(TypeError);
+    expect(() => obj.emit(GObject.undeclared("sig-with-obj"), null)).toThrow(TypeError);
+    expect(() => obj.emit(GObject.undeclared("sig-with-strv"), null)).toThrow(TypeError);
+    expect(() => obj.emit(GObject.undeclared("notify::int"))).toThrow(TypeError);
+    expect(received).toEqual([]);
+});
+
+test("an emission may leave out or pass undefined for an argument the signal lets be null", () => {
+    const obj = new Regress.TestObj({});
+    const received: unknown[] = [];
+    obj.connect("sig-with-gerror", (error) => {
+        received.push(error);
+    });
+
+    obj.emit(GObject.undeclared("sig-with-gerror"));
+    obj.emit(GObject.undeclared("sig-with-gerror"), undefined);
+    obj.emit("sig-with-gerror", null);
+    expect(received).toEqual([null, null, null]);
+});
+
 test("a declared signal rejects the wrong argument count and types", () => {
     const instance = new Picking({});
     expect(() => instance.emit("pick")).toThrow();

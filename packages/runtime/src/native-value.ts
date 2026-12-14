@@ -23,7 +23,7 @@ import {
     type StructDescriptor,
 } from "./descriptors.js";
 import { checkError } from "./error.js";
-import { toHashTableEntries } from "./hash-table.js";
+import { toArrayItems, toHashTableEntries } from "./collections.js";
 import { ERROR_T } from "./library.js";
 import {
     coerceGType,
@@ -250,7 +250,12 @@ function fromNative(descriptor: Descriptor, value: unknown): unknown {
 }
 
 function collectionToNative(descriptor: ArrayDescriptor, value: unknown): unknown {
-    return value == null ? null : mapCollection(descriptor, value, toNative);
+    if (ArrayBuffer.isView(value)) {
+        return value;
+    }
+    const items = toArrayItems(value);
+
+    return items === null ? null : mapCollection(descriptor, items, toNative);
 }
 
 function hashTableToNative(descriptor: HashTableDescriptor, value: unknown): unknown {

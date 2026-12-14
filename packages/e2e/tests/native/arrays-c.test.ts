@@ -242,19 +242,44 @@ test("array arguments reject non-array values", () => {
     expect(() => {
         // @ts-expect-error a number is not an array
         GIMarshallingTests.arrayIn(123);
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a plain object is not an array
         GIMarshallingTests.arrayIn({});
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a string is not an array
         GIMarshallingTests.arrayIn("nope");
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a string is not a byte array
         GIMarshallingTests.arrayUint8In("abcd");
-    }).toThrow();
+    }).toThrow(TypeError);
+});
+
+test("array arguments reject iterables that are not arrays", () => {
+    expect(() => {
+        Reflect.apply(GIMarshallingTests.arrayIn, undefined, [new Set([-1, 0, 1, 2])]);
+    }).toThrow(TypeError);
+    expect(() => {
+        Reflect.apply(GIMarshallingTests.arrayIn, undefined, [
+            new Map([
+                ["a", -1],
+                ["b", 0],
+                ["c", 1],
+                ["d", 2],
+            ]),
+        ]);
+    }).toThrow(TypeError);
+    expect(() => {
+        Reflect.apply(GIMarshallingTests.arrayZeroTerminatedIn, undefined, [new Set(["0", "1", "2"])]);
+    }).toThrow(TypeError);
+    expect(() => {
+        Reflect.apply(Regress.testArrayGtypeIn, undefined, [new Set([GObject.Object])]);
+    }).toThrow(TypeError);
+    expect(() => {
+        Reflect.apply(GIMarshallingTests.arrayStructIn, undefined, [new Set([new GIMarshallingTests.BoxedStruct()])]);
+    }).toThrow(TypeError);
 });
 
 test("array elements reject mismatched types", () => {
