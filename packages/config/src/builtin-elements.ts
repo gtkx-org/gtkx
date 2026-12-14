@@ -182,9 +182,9 @@ const UNRESETTABLE_PROPS: Record<string, string[]> = {
 /**
  * Properties a type's object must be constructed with, keyed by GLib type name: without them, its library crashes the
  * process or logs a critical when the object is constructed, released or used. Subtypes inherit an entry.
- * A nested list names alternatives, any one of which will do. Generated props require each property that has no
- * alternative, and elements throw before constructing an object when a property, or every one of its alternatives, is
- * missing or `null`.
+ * A nested list names alternatives, any one of which will do. Generated props and constructors require each property
+ * that has no alternative, and the constructors throw a `TypeError` before constructing an object without one. Elements
+ * throw before constructing an object when a property, or every one of its alternatives, is missing or `null`.
  */
 const REQUIRED_CONSTRUCT_PROPS: Record<string, (string | string[])[]> = {
     AdwAnimation: ["target"],
@@ -192,6 +192,7 @@ const REQUIRED_CONSTRUCT_PROPS: Record<string, (string | string[])[]> = {
     AdwPropertyAnimationTarget: ["object", "pspec"],
     AdwSpringAnimation: ["springParams"],
     AdwSwipeTracker: ["swipeable"],
+    FlatpakRef: ["name", "arch", "branch"],
     GBinding: ["source", "sourceProperty", "target", "targetProperty"],
     GBytesIcon: ["bytes"],
     GConverterInputStream: ["converter"],
@@ -208,11 +209,27 @@ const REQUIRED_CONSTRUCT_PROPS: Record<string, (string | string[])[]> = {
     GSocketConnection: ["socket"],
     GTcpWrapperConnection: ["baseIoStream"],
     GThemedIcon: [["name", "names"]],
+    GUdevEnumerator: ["client"],
+    GckSlot: ["module"],
+    GeocodeNominatim: ["baseUrl", "maintainerEmailAddress"],
+    GlyCreator: ["mimeType"],
     GskGLShader: [["source", "resource"]],
+    GstVulkanDevice: ["physicalDevice"],
+    GstVulkanOperation: ["commandPool"],
     GtkAlternativeTrigger: ["first", "second"],
     GtkNamedAction: ["actionName"],
     GtkPrintJob: ["pageSetup", "printer", "settings"],
     GtkSignalAction: ["signalName"],
+    JSCClass: ["context"],
+    JSCWeakValue: ["value"],
+    MctManager: ["connection"],
+    MctUserManager: ["connection"],
+    PanelSettings: ["schemaId", "schemaIdPrefix", "pathPrefix"],
+    SpellingTextBufferAdapter: ["buffer"],
+    WebKitFindController: ["webView"],
+    WebKitUserContentFilterStore: ["path"],
+    WpAsyncEventHook: ["getNextStep", "executeStep"],
+    WpSimpleEventHook: ["closure"],
 };
 
 /**

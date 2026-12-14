@@ -10,6 +10,7 @@ import {
     constructPropertyFor,
     constructValueForDescriptor,
     convertPropertyValue,
+    missingRefusal,
     nullRefusal,
     readableObjectPropertyFor,
     propertyValueType,
@@ -31,25 +32,27 @@ import {
 
 /**
  * One construct property a wrapper class accepts: the canonical `GObject` name it is set under, the descriptor its
- * value is marshalled through, whether a write of the property refuses `null`, and whether its constructor prop does.
+ * value is marshalled through, whether a write of the property refuses `null`, whether its constructor prop does, and
+ * whether the constructor requires it.
  */
 type ConstructBinding = [
     name: string,
     descriptor: Descriptor,
     writeRefusesNull?: boolean,
     constructorRefusesNull?: boolean,
+    isRequired?: boolean,
 ];
 /** The construct properties a wrapper class accepts, keyed by the camelCased name callers give them. */
 type ConstructBindings = Record<string, ConstructBinding>;
-type ResolvedBindings = { generation: number; bindings: ConstructBindings };
+type ResolvedBindings = { bindings: ConstructBindings; required: string[] };
 
 const constructFactories: WeakMap<object, () => object> = new WeakMap();
 const fittedProps: WeakSet<object> = new WeakSet();
 const declaredBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
 const readOnlyBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
-const resolvedBindings: WeakMap<AnyClass, ResolvedBindings> = new WeakMap();
+const resolvedBindings: WeakMap<AnyClass, ResolvedBindings & { generation: number }> = new WeakMap();
 const declarations = { generation: 0 };
-const NO_BINDINGS: ConstructBindings = Object.create(null) as ConstructBindings;
+const NO_BINDINGS: ResolvedBindings = { bindings: Object.create(null) as ConstructBindings, required: [] };
 
 function collectDeclaredBindings(cls: AnyClass): ConstructBindings[] {
     const declared: ConstructBindings[] = [];
@@ -79,7 +82,7 @@ function mergeDeclaredBindings(cls: AnyClass): ConstructBindings {
     return merged;
 }
 
-function constructBindingsFor(cls: AnyClass | undefined): ConstructBindings {
+function resolvedBindingsFor(cls: AnyClass | undefined): ResolvedBindings {
     if (cls === undefined) {
         return NO_BINDINGS;
     }
@@ -87,20 +90,27 @@ function constructBindingsFor(cls: AnyClass | undefined): ConstructBindings {
     const cached = resolvedBindings.get(cls);
 
     if (cached?.generation === declarations.generation) {
-        return cached.bindings;
+        return cached;
     }
 
     const bindings = mergeDeclaredBindings(cls);
-    resolvedBindings.set(cls, { generation: declarations.generation, bindings });
+    const required = Object.values(bindings).flatMap(([name, , , , isRequired]) => (isRequired === true ? [name] : []));
+    const resolved = { generation: declarations.generation, bindings, required };
+    resolvedBindings.set(cls, resolved);
 
-    return bindings;
+    return resolved;
+}
+
+function constructBindingsFor(cls: AnyClass | undefined): ConstructBindings {
+    return resolvedBindingsFor(cls).bindings;
 }
 
 /**
  * Declares the construct properties a wrapper class accepts, so `newObjectWithProperties`
  * marshals each one through its descriptor rather than resolving it from the
- * `GObject.ParamSpec` the type installs, and refuses `null` where a binding says the constructor
- * prop does. Writes through `setProperty` and `GObject.setProperty` refuse `null` where a binding
+ * `GObject.ParamSpec` the type installs, refuses `null` where a binding says the constructor
+ * prop does, and throws when a property a binding says the constructor requires is missing.
+ * Writes through `setProperty` and `GObject.setProperty` refuse `null` where a binding
  * says a write does. A class inherits the declarations of its ancestors.
  * Registering takes effect immediately, including for classes already constructed from and for
  * subclasses that already inherited an earlier declaration.
@@ -190,8 +200,9 @@ function constructPropertyForEntry(
  * @param wrapper Wrapper to bind unless the object already has one.
  * @returns The supplied wrapper or the object's existing wrapper.
  * @throws {TypeError} When a name is neither a declared construct property nor a property the type
- * installs, when a ParamSpec-backed property is read-only or cannot hold the value's type, or when a
- * declared construct property whose binding refuses `null` is given `null`.
+ * installs, when a ParamSpec-backed property is read-only or cannot hold the value's type, when a
+ * declared construct property whose binding refuses `null` is given `null`, or when one whose binding
+ * requires it is missing or `undefined`.
  * @throws {RangeError} When an integer property is given a fractional number, a non-finite one or one
  * outside its type's range, or a ParamSpec rejects the value.
  */
@@ -202,7 +213,7 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
 
     const names: string[] = [];
     const values: ExternalObject<Handle>[] = [];
-    const bindings = constructBindingsFor(wrapper.constructor as AnyClass | undefined);
+    const { bindings, required } = resolvedBindingsFor(wrapper.constructor as AnyClass | undefined);
     const source = { gtype, bindings, wrapper, isFitting: fittedProps.has(props) };
 
     for (const name of Object.keys(props)) {
@@ -212,6 +223,12 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
             names.push(property.name);
             values.push(property.value);
         }
+    }
+
+    const missing = required.find((name) => !names.includes(name));
+
+    if (missing !== undefined) {
+        throw missingRefusal(wrapper, missing);
     }
 
     const existing =

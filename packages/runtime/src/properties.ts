@@ -302,6 +302,11 @@ function nullRefusal(instance: object, name: string): TypeError {
     return new TypeError(`${ownerLabel(instance)}.${name}: cannot set property '${name}' to null; ${NULL_REASON}`);
 }
 
+/** The error for constructing `instance` without the property named `name`, which its library cannot do without. */
+function missingRefusal(instance: object, name: string): TypeError {
+    return new TypeError(`${ownerLabel(instance)}.${name}: cannot construct without property '${name}'`);
+}
+
 function serveTail(check: PropertyCheck, value: unknown): string {
     return `cannot serve property '${check.propertyName}' from ${describeValue(value)}; ${holdsReason(check)}`;
 }
@@ -1228,6 +1233,7 @@ export {
     GET_PROPERTY_VFUNC,
     makeGetProperty,
     makeSetProperty,
+    missingRefusal,
     newParamSpecOverride,
     nullRefusal,
     readableObjectPropertyFor,

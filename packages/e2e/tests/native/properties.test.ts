@@ -572,6 +572,31 @@ test("construction rejects keys that name no property", () => {
     expect(new GIMarshallingTests.PropertiesObject({ someInt: 3, someBoolean: true }).someInt).toBe(3);
 });
 
+test("construction refuses a missing property the library cannot construct without", () => {
+    const Subclass = registerClass(class extends Gio.DBusObjectManagerServer {}, {
+        typeName: `GtkxObjectManagerSubclass${String(process.pid)}`,
+    });
+
+    // @ts-expect-error the object path is required
+    expect(() => new Gio.DBusObjectManagerServer()).toThrow(TypeError);
+    // @ts-expect-error the object path is required
+    expect(() => new Gio.DBusObjectManagerServer({ objectPath: undefined })).toThrow(TypeError);
+    // @ts-expect-error the object path is required
+    expect(() => new Subclass()).toThrow(TypeError);
+    expect(new Gio.DBusObjectManagerServer({ objectPath: "/org/gtkx/Manager" }).getObjectPath()).toBe(
+        "/org/gtkx/Manager",
+    );
+    expect(new Subclass({ objectPath: "/org/gtkx/Subclass" }).getObjectPath()).toBe("/org/gtkx/Subclass");
+});
+
+test("construction refuses a class whose instances only its library's functions create", () => {
+    // @ts-expect-error InetAddress is abstract
+    const InetAddress: new () => object = Gio.InetAddress;
+
+    expect(() => new InetAddress()).toThrow(Error);
+    expect(Gio.InetAddress.newLoopback(Gio.SocketFamily.IPV4).toString()).toBe("127.0.0.1");
+});
+
 test("PropertiesAccessorsObject accessor methods round trip scalar properties", () => {
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
     ao.setBoolean(true);
