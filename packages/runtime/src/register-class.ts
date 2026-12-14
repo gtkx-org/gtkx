@@ -1125,23 +1125,20 @@ function installDeclaredSignalMethods(klass: AnyClass, table: Map<string, Declar
 
 const toNativeVfunc = (klass: AnyClass, descriptor: DiscoveredVfunc): NativeRegisterClassVfunc => {
     const plans = compileDescriptors(descriptor.argDescriptors, descriptor.returnDescriptor);
+    const name = `${klass.name}.${descriptor.methodName}`;
     return {
         byteOffset: descriptor.byteOffset,
         signature: bindFunction(
             plans.args.map((argument) => argument.compiled),
             plans.returns.compiled,
-            `${descriptor.className}.${descriptor.vfuncName}`,
+            name,
             callLayout(descriptor.argDescriptors),
             {
                 canThrow: descriptor.canThrow ?? false,
                 ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
             },
         ),
-        fn: adaptCallback(
-            { ...descriptor, resultOwner: `${klass.name}.${descriptor.methodName}` },
-            descriptor.fn as (...args: unknown[]) => unknown,
-            plans,
-        ),
+        fn: adaptCallback({ ...descriptor, name }, descriptor.fn as (...args: unknown[]) => unknown, plans),
     };
 };
 

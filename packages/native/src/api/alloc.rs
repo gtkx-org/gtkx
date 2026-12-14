@@ -3,7 +3,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::api::{byte_count_from_f64, type_from_bigint};
-use crate::handle::{Boxed, Handle};
+use crate::handle::{Boxed, DeclaredType, Handle, TypeName};
 
 fn boxed_type_from_bigint(gtype: Option<BigInt>) -> Result<Option<glib::Type>> {
     let Some(gtype) = gtype else {
@@ -17,6 +17,20 @@ fn boxed_type_from_bigint(gtype: Option<BigInt>) -> Result<Option<glib::Type>> {
         ));
     }
     Ok(Some(type_))
+}
+
+/// The type a record allocation declares: none for a record whose library provides no `GType` for
+/// it, which arrives as zero.
+fn record_type_from(record_type: Option<Either<BigInt, String>>) -> Result<Option<DeclaredType>> {
+    Ok(match record_type {
+        None => None,
+        Some(Either::A(gtype)) if gtype.get_u64().1 == 0 => None,
+        Some(Either::A(gtype)) => Some(DeclaredType::Boxed(type_from_bigint(
+            &gtype,
+            "alloc: record",
+        )?)),
+        Some(Either::B(name)) => Some(DeclaredType::Record(TypeName::intern(&name))),
+    })
 }
 
 pub(crate) fn alloc_handle(
@@ -46,19 +60,23 @@ pub(crate) fn alloc_handle(
 /// or throws when the memory cannot be allocated. A block allocated as a boxed `gtype` has that
 /// type's layout, which may hold pointers, and so has a block `holdsPointers` marks, such as the
 /// storage of a record a call fills; the public field accessors refuse both. Any other block holds
-/// plain values.
+/// plain values. A block allocated for a record, by the record's boxed `GType` or by the name its
+/// library gives it, passes only where that record is expected.
 #[napi(catch_unwind)]
 pub fn alloc(
     size: f64,
     gtype: Option<BigInt>,
     holds_pointers: Option<bool>,
+    record_type: Option<Either<BigInt, String>>,
 ) -> Result<External<Handle>> {
     let type_ = boxed_type_from_bigint(gtype)?;
+    let declared_type = record_type_from(record_type)?;
     let handle = alloc_handle(
         byte_count_from_f64(size, "alloc: size")?,
         type_,
         holds_pointers.unwrap_or(false),
-    )?;
+    )?
+    .with_declared_type(declared_type);
     let size_hint = handle.size_hint();
     Ok(External::new_with_size_hint(handle, size_hint))
 }

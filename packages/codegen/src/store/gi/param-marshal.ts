@@ -1,11 +1,11 @@
-import { sanitizeTypeIdentifier } from "@gtkx/utils";
+import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
 import type { CArrayType, TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { inoutHandleIndirection } from "../../analysis/inout-handle.js";
 import { underlyingType } from "../../analysis/type-shape.js";
 import { type GirParameter, isCallerAllocatedOut, isInoutParameter } from "../../gir/parameter.js";
-import { isBoxedRecord } from "../../gir/record.js";
+import { isBoxedRecord, plainRecordTypeName } from "../../gir/record.js";
 import { EXTERNAL_CALLER_ALLOCATORS } from "../../gir/external-namespaces.js";
 import { isAbstractClass } from "./constructor-props.js";
 import { recordInlineSize } from "./record-layout.js";
@@ -16,7 +16,7 @@ type CallerOutAllocation = TypeName &
     (
         | { strategy: "construct" }
         | { strategy: "boxed"; size: number }
-        | { strategy: "struct"; size: number; holdsPointers: boolean }
+        | { strategy: "struct"; size: number; holdsPointers: boolean; recordType: string }
         | { strategy: "factory"; factory: string }
     );
 
@@ -74,6 +74,7 @@ const recordCallerOutAllocation = (
               strategy: "struct",
               size,
               holdsPointers: !isValueMarshalable(context, type.namespace.name, type.value),
+              recordType: plainRecordTypeName(type.namespace.name, type.value),
           };
 };
 
@@ -121,9 +122,10 @@ const renderCallerOutInstance = (context: ModuleContext, parameter: GirParameter
     context.addRuntimeInternalImport("wrapHandle");
 
     if (allocation.strategy === "struct") {
-        const layout = allocation.holdsPointers ? ", undefined, true" : "";
+        const holdsPointers = allocation.holdsPointers ? "true" : "undefined";
+        const recordType = sourceStringLiteral(allocation.recordType);
 
-        return `wrapHandle(alloc(${String(allocation.size)}${layout}), ${classExpression})`;
+        return `wrapHandle(alloc(${String(allocation.size)}, undefined, ${holdsPointers}, ${recordType}), ${classExpression})`;
     }
 
     context.addRuntimeImport("getClassType");

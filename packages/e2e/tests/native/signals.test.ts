@@ -722,6 +722,20 @@ test("signal emission rejects arguments of the wrong type", () => {
     }).toThrow();
 });
 
+test("signal emission refuses a record of another type for a boxed argument", () => {
+    const obj = new Regress.TestObj({});
+    const received: unknown[] = [];
+    obj.connect("test-with-static-scope-arg", (boxed) => {
+        received.push(boxed);
+    });
+    const emitWith = (record: object): unknown =>
+        Reflect.apply(obj.emit.bind(obj), undefined, ["test-with-static-scope-arg", record]);
+
+    expect(() => emitWith(new Regress.TestStructA({}))).toThrow(TypeError);
+    expect(() => emitWith(new Regress.TestBoxedB({}))).toThrow(TypeError);
+    expect(received).toHaveLength(0);
+});
+
 test("a declared signal rejects the wrong argument count and types", () => {
     const instance = new Picking({});
     expect(() => instance.emit("pick")).toThrow();

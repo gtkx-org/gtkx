@@ -14,7 +14,7 @@ use crate::ffi::lifecycle::{
     FunctionResolver, RecordConverter, RecordConverterOptions, TypeResolver,
 };
 use crate::ffi::match_info::MatchInfoPlan;
-use crate::handle::{Access, OpaqueName};
+use crate::handle::{Access, TypeName};
 
 const MAX_DESCRIPTOR_DEPTH: u32 = 32;
 
@@ -263,6 +263,9 @@ pub enum Descriptor {
     },
     Struct {
         ownership: Ownership,
+        /// The name the library gives the record, which a handle of another declared type does not
+        /// pass for. A struct without one takes any handle.
+        type_name: Option<String>,
         /// The record's layout size, which bounds field access through a decoded value. A record
         /// whose layout is also value safe is copied byte for byte instead of borrowed.
         size: Option<u32>,
@@ -415,7 +418,7 @@ impl Descriptor {
             Self::Void => Codec::Void(VoidCodec),
             Self::Buffer { ownership, name } => Codec::Buffer(BufferCodec {
                 ownership,
-                name: name.as_deref().map(OpaqueName::intern),
+                name: name.as_deref().map(TypeName::intern),
             }),
             Self::MatchInfo {
                 ownership,
@@ -500,6 +503,7 @@ impl Descriptor {
             }
             Self::Struct {
                 ownership,
+                type_name,
                 size,
                 is_caller_allocated,
                 is_inline,
@@ -511,6 +515,7 @@ impl Descriptor {
                 abi_fields,
             } => Codec::Struct(StructCodec {
                 ownership,
+                type_name: type_name.as_deref().map(TypeName::intern),
                 size: size.map(|n| n as usize),
                 caller_allocated: is_caller_allocated,
                 inline: is_inline,

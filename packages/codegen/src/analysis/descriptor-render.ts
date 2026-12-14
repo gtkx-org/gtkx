@@ -19,7 +19,13 @@ import {
 } from "../gir/parameter.js";
 import { OPAQUE_MINI_OBJECT_RECORDS } from "../gir/mini-object-records.js";
 import { POINTER_TYPE_RECORDS } from "../gir/pointer-type-records.js";
-import { isBoxedRecord, isGErrorRecord, isInternRecord, isRefCountedRecord } from "../gir/record.js";
+import {
+    isBoxedRecord,
+    isGErrorRecord,
+    isInternRecord,
+    isRefCountedRecord,
+    plainRecordTypeName,
+} from "../gir/record.js";
 import type { CArrayType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
 import { isRecordInout } from "../store/gi/param-marshal.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
@@ -235,6 +241,7 @@ const renderDescriptor = (
             const userDataIndex = callbackUserDataIndex(context.library, type.value.parameters);
 
             return callbackDescriptor(context, type.value, [
+                ...callbackNameOption(context, ref),
                 'scope: "call"',
                 ...(userDataIndex === undefined ? [] : [`userDataIndex: ${String(userDataIndex)}`]),
             ]);
@@ -484,6 +491,13 @@ const callbackOptionsArg = (
     return options;
 };
 
+/** The `name` option of a callback whose GIR type `ref` names, which names the callback in errors for its results. */
+const callbackNameOption = (context: ModuleContext, ref: TypeId | undefined): string[] => {
+    const name = ref === undefined ? undefined : context.library.nameFor(ref);
+
+    return name === undefined ? [] : [`name: ${sourceStringLiteral(`${name.namespaceName}.${name.typeName}`)}`];
+};
+
 /** The `fallbackReturn` option of a callback returning `ref`, when its fallback is not zero. */
 const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): string[] => {
     const type = ref === undefined ? undefined : context.library.typeFor(ref);
@@ -548,6 +562,7 @@ const renderCallbackType = (
         context,
         callback,
         [
+            ...callbackNameOption(context, ref),
             ...callbackOptionsArg(
                 owningParameter,
                 callbackUserDataIndex(context.library, callback.parameters),
@@ -775,6 +790,7 @@ const structExpression = (
     const lib = structLifecycleLibrary(resolved);
 
     return tStruct(ownership, {
+        typeName: plainRecordTypeName(resolved.namespace.name, record),
         size: structSize(context, record),
         wrapperClass,
         isCallerAllocated: options.isCallerAllocated,

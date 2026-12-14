@@ -1,7 +1,7 @@
 import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GirField } from "../../gir/field.js";
 import type { GirFunction } from "../../gir/function.js";
-import type { GirRecord } from "../../gir/record.js";
+import { type GirRecord, isBoxedRecord, plainRecordTypeName } from "../../gir/record.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
@@ -345,12 +345,15 @@ const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructor
 };
 
 const allocArgs = (context: ModuleContext, record: GirRecord, size: number): string[] => {
-    const args = [String(size)];
     if (hasBoxedZeroInitialization(context.namespace.name, record)) {
-        args.push("this.__type__");
+        return [String(size), "this.__type__"];
     }
 
-    return args;
+    const recordType = isBoxedRecord(record)
+        ? "this.__type__"
+        : sourceStringLiteral(plainRecordTypeName(context.namespace.name, record));
+
+    return [String(size), "undefined", "undefined", recordType];
 };
 
 const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): string => {

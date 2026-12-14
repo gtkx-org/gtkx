@@ -26,7 +26,7 @@ import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
 it("updates native props on the same widget and restores omitted defaults", async () => {
@@ -508,4 +508,35 @@ const UndeclaredModeWidget = registerClass(
 
 it("throws a RangeError for a number a virtual function returns that its type cannot hold", () => {
     expect(() => new UndeclaredModeWidget().getRequestMode()).toThrow(RangeError);
+});
+
+class MenuChildWidget extends Gtk.Widget {}
+
+Reflect.defineProperty(MenuChildWidget.prototype, "vfuncGetFirstAccessibleChild", {
+    value: () => new Gio.Menu(),
+    writable: true,
+    configurable: true,
+});
+
+const RegisteredMenuChildWidget = registerClass(MenuChildWidget, { typeName: "GtkxMenuChildWidget" });
+
+it("throws a TypeError for an object of another class a virtual function returns", () => {
+    expect(() => new RegisteredMenuChildWidget().getFirstAccessibleChild()).toThrow(TypeError);
+});
+
+it("throws a TypeError for an object of another class a list model callback returns, and the row gets no children", () => {
+    const tree: unknown = Reflect.apply(Gtk.TreeListModel.new, Gtk.TreeListModel, [
+        Gtk.StringList.new(["a"]),
+        false,
+        false,
+        () => new Gtk.Label(),
+    ]);
+    assert(tree instanceof Gtk.TreeListModel);
+    const row = tree.getRow(0);
+    assert(row !== null);
+
+    expect(() => {
+        row.setExpanded(true);
+    }).toThrow(TypeError);
+    expect(row.getChildren()).toBeNull();
 });

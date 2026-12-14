@@ -375,6 +375,23 @@ impl ArrayItems<'_, '_> {
 }
 
 impl ArrayCodec {
+    /// Checks that each element of `value`, a JavaScript array of instances or records, passes
+    /// for the element type, before anything is encoded.
+    pub(crate) fn check_handle_items(&self, value: Unknown<'_>) -> anyhow::Result<()> {
+        if !self.item_codec.holds_handles() || !value.is_array()? {
+            return Ok(());
+        }
+        let array: Array<'_> = value::read_napi(value)?;
+        for i in 0..array.len() {
+            let item: Unknown<'_> = array
+                .get(i)?
+                .ok_or_else(|| anyhow::anyhow!("array element {i} is missing"))?;
+            self.item_codec
+                .checked_handle_ptr(item, "array element", |_| Ok(()))?;
+        }
+        Ok(())
+    }
+
     /// Encodes `value` for a call that may lend it a view's own memory, and returns with it the
     /// number of elements the encoding holds: the elements read from a JavaScript array, the
     /// strings a string array packs into one `Uint8Array`, the elements of another typed array as

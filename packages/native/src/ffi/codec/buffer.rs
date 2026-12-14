@@ -1,5 +1,5 @@
 use super::prelude::*;
-use crate::handle::{Handle, OpaqueName};
+use crate::handle::{DeclaredType, Handle, TypeName};
 
 #[derive(Debug, Clone)]
 pub struct BufferCodec {
@@ -9,7 +9,7 @@ pub struct BufferCodec {
     /// The name a library gives the pointer type, such as `Gst.ClockID`. A handle decoded through
     /// the codec carries it, and only a handle that carries it encodes: not a handle of another
     /// name or of none, and not a typed array.
-    pub name: Option<OpaqueName>,
+    pub name: Option<TypeName>,
 }
 
 impl BufferCodec {
@@ -21,11 +21,11 @@ impl BufferCodec {
 
         value::handle_ptr_checked(value, "buffer", |handle| {
             anyhow::ensure!(
-                handle.opaque_name() == Some(expected),
+                matches!(handle.declared_type(), Some(DeclaredType::Pointer(name)) if name == expected),
                 "Expected a {expected} handle, got {}",
-                handle.opaque_name().map_or_else(
+                handle.declared_type().map_or_else(
                     || "a handle of no named type".to_owned(),
-                    |name| format!("a {name} handle")
+                    |type_| format!("a {type_} handle")
                 )
             );
 
@@ -141,7 +141,7 @@ impl Decoder for BufferCodec {
         };
         Ok(value::handle_to_unknown(
             env,
-            handle.with_opaque_name(self.name.clone()),
+            handle.with_declared_type(self.name.clone().map(DeclaredType::Pointer)),
         )?)
     }
 }

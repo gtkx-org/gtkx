@@ -129,6 +129,7 @@ const tStruct = (ownership: Ownership, options: StructOptions): string =>
     call("struct", [
         sourceStringLiteral(ownership),
         optionsObject([
+            optionalLiteralEntry("typeName", options.typeName),
             options.size === undefined ? undefined : `size: ${String(options.size)}`,
             options.wrapperClass === undefined ? undefined : `wrapperClass: ${options.wrapperClass}`,
             options.isCallerAllocated ? "isCallerAllocated: true" : undefined,

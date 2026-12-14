@@ -7,7 +7,7 @@ use napi::Env;
 use napi::bindgen_prelude::Unknown;
 use napi_derive::napi;
 
-use crate::handle::Handle;
+use crate::handle::{DeclaredType, Handle};
 use crate::{ffi, value};
 
 mod admission;
@@ -510,6 +510,23 @@ impl Codec {
             Self::Fundamental(codec) if codec.inline => None,
             Self::Void(_) => Some(0),
             _ => Some(unsafe { (*self.libffi_type().as_raw_ptr()).size }),
+        }
+    }
+
+    /// Whether this codec encodes an instance or a record, whose class or type a handle must match.
+    pub(crate) fn holds_handles(&self) -> bool {
+        matches!(
+            self,
+            Self::Object(_) | Self::Boxed(_) | Self::Struct(_) | Self::Fundamental(_)
+        )
+    }
+
+    /// The type a handle this codec decodes declares: a record's, by its `GType` or its name.
+    pub(crate) fn declared_type(&self) -> anyhow::Result<Option<DeclaredType>> {
+        match self {
+            Self::Struct(codec) => Ok(codec.declared_type()),
+            Self::Boxed(codec) => codec.declared_type(),
+            _ => Ok(None),
         }
     }
 
