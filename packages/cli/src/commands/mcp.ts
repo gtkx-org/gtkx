@@ -53,8 +53,7 @@ const createMcpCommand = (options: Pick<ServerOptions, "signal" | "transport" | 
             ...cwdArg,
         },
         subCommands: { init },
-        async run({ args, rawArgs }) {
-            if (rawArgs[0] === "init") return;
+        async run({ args }) {
             const { runMcpServer } = await import("@gtkx/mcp/server");
 
             return await runMcpServer({
