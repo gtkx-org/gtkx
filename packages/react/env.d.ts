@@ -12,6 +12,15 @@ declare module "virtual:gtkx-config" {
     export const userEventSignals: import("@gtkx/config").ResolvedConfig["userEventSignals"];
     /** The `future` flags from `gtkx.config.ts`, each resolved to whether it is on. */
     export const future: import("@gtkx/config").ResolvedConfig["future"];
-    /** The elements that `elements.config` in `gtkx.config.ts` marks `isLazy`, keyed by GLib type name. */
-    export const elements: Record<string, import("@gtkx/react/config").ElementConfig>;
+    /**
+     * What `elements.config` in `gtkx.config.ts` declares for the renderer, keyed by GLib type name: whether a type is
+     * lazy, and the props it lists as construct-only. A built-in type carries its own `props` with those joined.
+     */
+    export const elements: Record<
+        string,
+        {
+            isLazy?: true;
+            props?: import("@gtkx/react/config").ElementPropsExport | { constructOnly: string[] };
+        }
+    >;
 }

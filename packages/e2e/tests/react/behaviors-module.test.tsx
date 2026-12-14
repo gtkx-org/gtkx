@@ -1,10 +1,11 @@
 // The behaviors module imports these modules too, so they come first (#1447).
 import "../fixtures/flow-box-selection.js";
+import { BookElement, CornerShelfElement, type Leaf, LeafElement, TaggedElement } from "../fixtures/declared-props.js";
 import { Plot, PlotElement } from "../fixtures/plot.js";
 import { events, Reel, ReelElement, ShotElement } from "../fixtures/reel.js";
 import { REFUSED_NAME, Shelf, ShelfElement } from "../fixtures/shelf.js";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkFlowBox, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkFlowBox, GtkLabel, GtkShortcut, GtkShortcutController, GtkShortcutTrigger } from "@gtkx/jsx/gtk";
 import { render, screen } from "@gtkx/testing";
 import { Component, createRef, memo, type ReactNode, useLayoutEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -224,5 +225,53 @@ describe("a behavior's committed hook", () => {
         const { rerender } = await render(<ShotElement name="refused" start={0} />);
 
         await expect(rerender(<ShotElement name="refused" start={1} isRefused />)).rejects.toThrow();
+    });
+});
+
+describe("props that elements.config declares construct-only", () => {
+    it("refuses a change to one after the element is created", async () => {
+        const { rerender } = await render(<TaggedElement code={1} />);
+
+        await expect(rerender(<TaggedElement code={2} />)).rejects.toThrow();
+    });
+
+    it("reach the container that creates the object of a lazy element", async () => {
+        const leaf = createRef<Leaf>();
+        await render(
+            <BookElement>
+                <LeafElement ref={leaf} owner="Ann">
+                    <GtkLabel label="Page" />
+                </LeafElement>
+            </BookElement>,
+        );
+
+        expect(leaf.current?.owner).toBe("Ann");
+    });
+
+    it("leave a built-in type the construct-only props it declares itself", async () => {
+        const trigger = createRef<Gtk.ShortcutTrigger>();
+        await render(
+            <GtkBox
+                controllers={
+                    <GtkShortcutController
+                        shortcuts={<GtkShortcut trigger={<GtkShortcutTrigger ref={trigger} accelerator="F5" />} />}
+                    />
+                }
+            />,
+        );
+
+        expect(trigger.current?.toString()).toBe("F5");
+    });
+});
+
+describe("a type that elements.config marks factory", () => {
+    it("passes its behaviors to its subtypes", async () => {
+        await expect(
+            render(
+                <CornerShelfElement>
+                    <GtkLabel name={REFUSED_NAME} label="Refused" />
+                </CornerShelfElement>,
+            ),
+        ).rejects.toThrow();
     });
 });

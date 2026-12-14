@@ -575,6 +575,11 @@ type ResolvedConfig = {
     elements: string | null;
     /** GLib type names of the elements marked `isLazy`, whose GObject their parent container creates. */
     lazyElements: string[];
+    /**
+     * The props that `props.constructOnly` in `elements.config` lists, keyed by GLib type name, for each type that
+     * lists them. The renderer treats them as construct-only, together with a built-in type's own.
+     */
+    constructOnlyProps: Record<string, string[]>;
 };
 
 const APPLICATION_ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)+$/;
@@ -826,6 +831,9 @@ const resolveAcceptedChildTypes = (elements: Config["elements"]): Record<string,
 const resolveOmittedProps = (elements: Config["elements"]): Record<string, string[]> =>
     elementEntryValues(elements, (entry) => entry.omittedProps);
 
+const resolveConstructOnlyProps = (elements: Config["elements"]): Record<string, string[]> =>
+    elementEntryValues(elements, ({ props }) => props?.constructOnly);
+
 const isAgentRulesEnabled = (config: Config, isApplication: boolean): boolean => config.agents?.rules ?? isApplication;
 const isAgentReferenceEnabled = (config: Config, isApplication: boolean): boolean =>
     config.agents?.reference ?? isApplication;
@@ -858,6 +866,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     lazyElements: resolveLazyElements(config.elements),
+    constructOnlyProps: resolveConstructOnlyProps(config.elements),
 });
 
 export {
