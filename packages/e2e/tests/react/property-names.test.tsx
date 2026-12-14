@@ -1,7 +1,20 @@
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as WebKit from "@gtkx/gi/webkit";
-import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { AdwLayout, AdwMultiLayoutView, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
+import {
+    GtkAssistant,
+    GtkAssistantPage,
+    GtkBox,
+    GtkButton,
+    GtkGrid,
+    GtkGridLayoutChild,
+    GtkLabel,
+    GtkNotebook,
+    GtkNotebookPage,
+    GtkStack,
+    GtkStackPage,
+} from "@gtkx/jsx/gtk";
 import { WebKitSettings, WebKitWebView } from "@gtkx/jsx/webkit";
 import { createPortal, rootElement, useProperty } from "@gtkx/react";
 import { act, render, screen, userEvent } from "@gtkx/testing";
@@ -83,5 +96,117 @@ describe("unknown props", () => {
     it("rejects an unknown prop added on a later render", async () => {
         const { rerender } = await render(<GtkLabel label="Known" />);
         await expect(rerender(<GtkLabel label="Known" {...{ wrapp: true }} />)).rejects.toThrow();
+    });
+
+    it.each([
+        {
+            name: "an element as the child of a stack page with no children",
+            tree: () => (
+                <GtkStack>
+                    <GtkStackPage title="Welcome" {...{ child: <GtkLabel label="First step" /> }} />
+                </GtkStack>
+            ),
+        },
+        {
+            name: "a widget as the child of a stack page",
+            tree: () => (
+                <GtkStack>
+                    <GtkStackPage title="Welcome" {...{ child: new Gtk.Label({ label: "Other step" }) }}>
+                        <GtkLabel label="First step" />
+                    </GtkStackPage>
+                </GtkStack>
+            ),
+        },
+        {
+            name: "a widget as the menu of a notebook page",
+            tree: () => (
+                <GtkNotebook>
+                    <GtkNotebookPage tabLabel="Welcome" {...{ menu: new Gtk.Label({ label: "Menu" }) }}>
+                        <GtkLabel label="First step" />
+                    </GtkNotebookPage>
+                </GtkNotebook>
+            ),
+        },
+        {
+            name: "an element as the content of a layout",
+            tree: () => (
+                <AdwMultiLayoutView
+                    layouts={<AdwLayout name="wide" {...{ content: <GtkLabel label="First step" /> }} />}
+                />
+            ),
+        },
+        {
+            name: "an element as the child widget of a grid layout child",
+            tree: () => (
+                <GtkGrid>
+                    <GtkGridLayoutChild column={1} {...{ childWidget: <GtkLabel label="First step" /> }} />
+                </GtkGrid>
+            ),
+        },
+    ])("rejects $name, a construct-only prop of an object its container creates", async ({ tree }) => {
+        await expect(render(tree())).rejects.toThrow();
+    });
+
+    it.each([
+        {
+            name: "a stack page",
+            tree: () => (
+                <GtkStack>
+                    <GtkStackPage title="Welcome" {...{ bogus: 1 }} />
+                </GtkStack>
+            ),
+        },
+        {
+            name: "an assistant page",
+            tree: () =>
+                createPortal(
+                    <GtkAssistant>
+                        <GtkAssistantPage title="Welcome" {...{ bogus: 1 }} />
+                    </GtkAssistant>,
+                    rootElement,
+                ),
+        },
+        {
+            name: "a tab page",
+            tree: () => (
+                <AdwTabView>
+                    <AdwTabPage title="Welcome" {...{ bogus: 1 }} />
+                </AdwTabView>
+            ),
+        },
+    ])("rejects an unknown prop on $name with no children", async ({ tree }) => {
+        await expect(render(tree())).rejects.toThrow();
+    });
+
+    it("rejects a handler for a signal that a stack page with no children does not carry", async () => {
+        await expect(
+            render(
+                <GtkStack>
+                    <GtkStackPage title="Welcome" {...{ onBogus: () => {} }} />
+                </GtkStack>,
+            ),
+        ).rejects.toThrow();
+    });
+
+    it("rejects an unknown prop added to a stack page with no children on a later render", async () => {
+        const page = (props: Record<string, unknown>) => (
+            <GtkStack>
+                <GtkStackPage title="Welcome" {...props} />
+            </GtkStack>
+        );
+        const { rerender } = await render(page({}));
+
+        await expect(rerender(page({ bogus: 1 }))).rejects.toThrow();
+    });
+
+    it("rejects the child of a stack page given as a prop on a later render", async () => {
+        const page = (props: Record<string, unknown>) => (
+            <GtkStack>
+                <GtkStackPage title="Welcome" {...props} />
+            </GtkStack>
+        );
+        const { rerender } = await render(page({}));
+
+        await expect(rerender(page({ child: <GtkLabel label="First step" /> }))).rejects.toThrow();
     });
 });

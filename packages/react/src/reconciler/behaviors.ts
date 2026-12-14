@@ -78,6 +78,7 @@ type SlotMatcher = {
 };
 
 const slotMatchers: WeakMap<ElementBehavior, SlotMatcher> = new WeakMap();
+const valueProps: WeakMap<object, string> = new WeakMap();
 const childTypeDepths: WeakMap<SlotMatcher, number> = new WeakMap();
 
 const typeDepth = (type: bigint): number => {
@@ -233,17 +234,25 @@ const value = <P extends GObject.Object, V>(
     prop: string,
     apply: ValueApply<P, V>,
     defaultValue?: V,
-): ElementBehavior<P> => ({
-    update: (object, prev, next) => {
-        const nextValue = next[prop] === undefined ? defaultValue : next[prop];
+): ElementBehavior<P> => {
+    const behavior: ElementBehavior<P> = {
+        update: (object, prev, next) => {
+            const nextValue = next[prop] === undefined ? defaultValue : next[prop];
 
-        if (nextValue !== undefined && !Object.is(prev[prop], next[prop])) {
-            applyWrite(prop, () => apply(object, nextValue as V));
-        }
+            if (nextValue !== undefined && !Object.is(prev[prop], next[prop])) {
+                applyWrite(prop, () => apply(object, nextValue as V));
+            }
 
-        return [prop];
-    },
-});
+            return [prop];
+        },
+    };
+    valueProps.set(behavior, prop);
+
+    return behavior;
+};
+
+/** The prop that `behavior` applies when {@link value} made it, which names the only prop its `update` consumes. */
+const valuePropFor = (behavior: ElementBehavior): string | undefined => valueProps.get(behavior);
 
 const clearList = <P extends GObject.Object, I>(object: P, items: I[], hooks: ListHooks<P, I>): void => {
     if (hooks.clear !== undefined) {
@@ -471,6 +480,7 @@ export {
     slotAcceptsType,
     slotChildTypeNames,
     slotNameFor,
+    valuePropFor,
     holdingOneChild,
     holdsOneChild,
     attachingOnCommit,

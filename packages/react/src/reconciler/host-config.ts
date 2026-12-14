@@ -22,6 +22,7 @@ import {
     flushDependentProps,
     flushPlacedPositions,
     hasControlledChanges,
+    refuseUnknownLazyProps,
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
@@ -460,6 +461,10 @@ const updateInstance = (instance: Instance, prev: Props, next: Props): void => {
     }
 
     if (instance.kind === LAZY_KIND) {
+        if (!instance.isParentOwned) {
+            refuseUnknownLazyProps(instance.typeName, givenPropNames(next));
+        }
+
         assertPropsCanChange(instance.typeName, prev, next);
         instance.props = next;
 
@@ -526,6 +531,12 @@ const routedObject = (node: PropNode | undefined): GObject.Object | null => {
     return child === undefined ? null : nodeObject(child);
 };
 
+/** The names of the props given a value, the props routed to children included. */
+const givenPropNames = (props: Props): string[] => [
+    ...Object.keys(props).filter((name) => props[name] !== undefined && props[name] !== null),
+    ...routedPropElements(props).map((element) => element.props.propName),
+];
+
 const constructOnlyRoutedObjects = (type: string, props: Props): Props => {
     const { constructOnly, createProps } = typeInfoFor(type);
     const objects: Props = {};
@@ -555,6 +566,7 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     const node = resolveElementNode(type, props, dispatchEvent, routedObjects, isParentOwned);
 
     if (node.kind === LAZY_KIND && !isParentOwned) {
+        refuseUnknownLazyProps(type, givenPropNames(props));
         markUncommitted(node);
     }
 
