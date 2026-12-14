@@ -233,26 +233,26 @@ test("hash table arguments reject non-map containers", () => {
     expect(() => {
         // @ts-expect-error a string is not a hash table
         GIMarshallingTests.ghashtableIntNoneIn("nope");
-    }).toThrow();
+    }).toThrow(TypeError);
 });
 
 test("hash table arguments reject values that are not iterable", () => {
     expect(() => {
         // @ts-expect-error a plain object is not a hash table
         GIMarshallingTests.ghashtableIntNoneIn({});
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a plain object is not a hash table
         GIMarshallingTests.ghashtableIntNoneIn({ 1: 1 });
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a plain object is not a hash table
         GIMarshallingTests.ghashtableIntNoneIn({ length: 2 });
-    }).toThrow();
+    }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a number is not a hash table
         GIMarshallingTests.ghashtableUtf8NoneIn(7);
-    }).toThrow();
+    }).toThrow(TypeError);
 });
 
 test("a non-nullable hash table argument rejects null and undefined", () => {

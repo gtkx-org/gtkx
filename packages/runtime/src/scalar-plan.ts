@@ -20,7 +20,7 @@ import { identity, numericPlan } from "./numeric-plan.js";
 import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
 import { callbackFailure } from "./callback-error.js";
 import { isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
-import { toHashTableEntries } from "./hash-table.js";
+import { toArrayItems, toHashTableEntries } from "./collections.js";
 import { LIB } from "./library.js";
 import { decodeText, decodeTextArray, encodeText } from "./text.js";
 import {
@@ -241,10 +241,10 @@ const hasByteTransport = (descriptor: Extract<Descriptor, { kind: "array" }>, it
 
 /** Encodes a string array into one buffer that holds each string followed by a NUL, which native code splits. */
 const encodeTextArray: Conversion = (value) => {
-    if (value == null) {
-        return value;
+    const items = toArrayItems(value);
+    if (items === null) {
+        return items;
     }
-    const items: readonly unknown[] = Array.isArray(value) ? value : (value as readonly unknown[]).values().toArray();
     for (const item of items) {
         textValue(item);
     }
@@ -261,12 +261,7 @@ const arrayEncoder = (descriptor: Extract<Descriptor, { kind: "array" }>, encode
     }
 
     const convert = mapCollection(encode);
-    return (value) => {
-        if (ArrayBuffer.isView(value)) {
-            return value;
-        }
-        return convert(value);
-    };
+    return (value) => (ArrayBuffer.isView(value) ? value : convert(toArrayItems(value)));
 };
 
 /** The typed arrays native code returns an array of numbers as. */
