@@ -1,7 +1,9 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import { expect, test } from "vitest";
+import { collectLogMessages } from "./helpers/log.js";
 import { drainGC } from "./helpers/memory.js";
 
 test("annotation no-op properties retain the values returned by native getters", () => {
@@ -61,8 +63,11 @@ test("hash table property aliases share their native container", async () => {
 
 test("the annotation-only pointer array property has no native implementation", () => {
     const object = new Regress.TestObj({});
-    object.pptrarray = ["first", "second"];
-    expect(object.pptrarray).toBeNull();
+    const warnings = collectLogMessages("", GLib.LogLevelFlags.LEVEL_WARNING, () => {
+        object.pptrarray = ["first", "second"];
+        expect(object.pptrarray).toBeNull();
+    });
+    expect(warnings).toHaveLength(2);
 });
 
 test.each([GIMarshallingTests.PropertiesObject, GIMarshallingTests.PropertiesAccessorsObject])(
