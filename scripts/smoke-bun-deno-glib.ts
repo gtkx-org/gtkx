@@ -1,13 +1,13 @@
 /**
  * Run by Bun and Deno from `smoke-bun-deno.ts`: dispatches two idle sources, the first of which
- * queues a chain of microtasks that must run before the second, and a timeout source, then an idle
- * a JavaScript timer attaches while GLib waits. An idle source must then still run while a timeout
- * above idle priority calls JavaScript and a JavaScript task keeps the event loop busy, and with only
- * that timeout left, GLib must dispatch it on most turns of the busy task. Prints the events in order
- * and exits on its own.
+ * queues a chain of microtasks that must run before the second, which must hand a critical it logs
+ * to a JavaScript log writer, and a timeout source, then an idle a JavaScript timer attaches while
+ * GLib waits. An idle source must then still run while a timeout above idle priority calls
+ * JavaScript and a JavaScript task keeps the event loop busy, and with only that timeout left, GLib
+ * must dispatch it on most turns of the busy task. Prints the events in order and exits on its own.
  */
 import { quit } from "@gtkx/runtime";
-import { keepAlive, t } from "@gtkx/runtime/internal";
+import { keepAlive, setLogWriter, t } from "@gtkx/runtime/internal";
 
 const callback = t.callback([t.buffer], t.boolean, { hasUserData: true, hasDestroy: true, userDataIndex: 0 });
 const idle = t.bind("libglib-2.0.so.0", "g_idle_add_full", [t.int32, callback], t.uint32);
@@ -81,6 +81,14 @@ idle(-100, () => {
 });
 idle(0, () => {
     events.push("next idle");
+    const logged: number[] = [];
+    setLogWriter((logLevel) => {
+        logged.push(logLevel);
+        return true;
+    });
+    remove(0);
+    setLogWriter(null);
+    if (logged.length === 1) events.push("log writer");
     return false;
 });
 timeout(0, 20, () => {

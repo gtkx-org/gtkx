@@ -61,7 +61,7 @@ A value that a binding cannot convert throws before it reaches the library: a `T
 
 ## GLib criticals and warnings
 
-Some native functions report misuse by logging a `CRITICAL` or `WARNING` instead of returning a `GError`. GTKX leaves these messages to GLib, as C and GJS applications do: GLib prints them to standard error, the binding call returns normally, and the application keeps running.
+Some native functions report misuse by logging a `CRITICAL` or `WARNING` instead of returning a `GError`. GTKX leaves these messages to GLib, as C and GJS applications do: GLib prints them to standard error, the binding call returns normally, and the application keeps running. To send them somewhere else, such as a log file, set a writer function with `GLib.logSetWriterFunc`, as in GJS.
 
 Property writes are the exception. A value that GObject would refuse for a property with a critical, such as an enum value its type does not declare or a number outside the property's range, throws a `RangeError` instead, and the property keeps its value. An assignment to a property that has a setter method, such as `widget.opacity = 5`, calls that method and gets its behavior: `setOpacity` clamps the value to 1.
 

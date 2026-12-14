@@ -26,6 +26,7 @@ export {
     reportExternalMemory,
     resolveSymbol,
     retainWrapper,
+    setLogWriter,
     setObjectProperty,
     setValuePointer,
     setWrapper,

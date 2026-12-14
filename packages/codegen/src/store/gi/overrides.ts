@@ -53,6 +53,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "bytes", exports: [], needsBootstrap: true },
         { module: "error", exports: ["Error", "type ErrorConstructor"], needsBootstrap: true },
         { module: "hmac", exports: [], needsBootstrap: true },
+        { module: "log-writer", exports: ["logSetWriterDefault", "logSetWriterFunc"] },
         { module: "regex", exports: [], needsBootstrap: true },
         {
             module: "variant",

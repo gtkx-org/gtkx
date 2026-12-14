@@ -19,6 +19,7 @@ pub mod fundamental_identity;
 pub mod get_type;
 pub mod get_wrapper;
 pub mod init;
+pub mod log_writer;
 pub mod new_object;
 pub mod quit;
 pub mod read;

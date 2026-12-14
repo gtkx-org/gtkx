@@ -33,6 +33,7 @@
         "lifecycle-callbacks.test.ts",
         "lifecycle-resolution.test.ts",
         "lifecycle-scopes.test.ts",
+        "log-writer.test.ts",
         "marshalling-coverage.test.ts",
         "marshalling-signals.test.ts",
         "nested-arrays.test.ts",

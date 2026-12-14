@@ -517,6 +517,38 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("generates logSetWriterFunc for a writer that receives the fields by name", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            const decoder = new TextDecoder();
+            const written: [GLib.LogLevelFlags, string | null][] = [];
+            export const refused = (): void => {
+                // @ts-expect-error a writer receives the fields by name, not as GLib.LogField records
+                GLib.logSetWriterFunc((_logLevel: GLib.LogLevelFlags, _fields: GLib.LogField[]) => GLib.LogWriterOutput.HANDLED);
+            };
+            GLib.logSetWriterFunc((logLevel, fields: Record<string, Uint8Array<ArrayBuffer> | null>) => {
+                written.push([logLevel, fields.MESSAGE ? decoder.decode(fields.MESSAGE) : null]);
+                return GLib.LogWriterOutput.HANDLED;
+            });
+            GLib.logVariant(
+                "Consumer",
+                GLib.LogLevelFlags.LEVEL_WARNING,
+                new GLib.Variant("a{sv}", { MESSAGE: new GLib.Variant("s", "written") }),
+            );
+            GLib.logSetWriterDefault();
+            console.log(JSON.stringify(written));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual([[16, "written"]]);
+    });
+
     it("omits closure and parameter reference sinking from generated consumers", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
