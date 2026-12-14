@@ -67,18 +67,28 @@ const isNullableConstructorProp = (
     (CONSTRUCT_NULLABILITY_OVERRIDES.get(`${context.namespace.name}.${klass.name}:${property.name}`) ??
         isNullablePropertyWrite(context, property));
 
-/** The JSDoc of a constructor that creates an instance and sets the properties or fields its `props` gives. */
+const DISJUNCTION_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
+
+/**
+ * The JSDoc of a constructor that creates an instance and sets the properties or fields its `props` gives, and throws
+ * when `props` lacks one of the `required` properties.
+ */
 const renderPropsConstructorDoc = (
     context: ModuleContext,
     className: string,
     settings: "fields" | "properties",
-): string =>
-    renderJsDoc(
+    required: ReadonlySet<string> = new Set(),
+): string => {
+    const names = DISJUNCTION_FORMAT.format([...required].map((name) => `\`${name}\``));
+    const refusal = required.size === 0 ? "" : ` It throws a \`TypeError\` when \`props\` lacks ${names}.`;
+
+    return renderJsDoc(
         undefined,
         `\`new ${context.namespace.name}.${className}(props)\` creates an instance and sets the ${settings} that ` +
-            "`props` gives.",
+            `\`props\` gives.${refusal}`,
         { links: context.docLinks },
     );
+};
 
 /** The JSDoc of a constructor that throws an `Error` with `message` instead of creating an instance. */
 const renderRejectingConstructorDoc = (context: ModuleContext, className: string, message: string): string =>
@@ -184,7 +194,17 @@ const fundamentalMessage = (qualified: string, klass: GirClass, hint: string | u
 const SINGLETON_ACTIONS: Set<string> = new Set(["Gtk.ActivateAction", "Gtk.MnemonicAction", "Gtk.NothingAction"]);
 
 const INITIALIZATION_INTERFACES: Set<string> = new Set(["AsyncInitable", "Initable"]);
-const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set(["Gtk.CallbackAction"]);
+const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set([
+    "GdkWayland.WaylandSurface",
+    "GdkX11.X11DeviceManagerXI2",
+    "GdkX11.X11Surface",
+    "Gio.InetAddress",
+    "Gtk.CallbackAction",
+    "Gtk.StackPage",
+    "GUPnP.Service",
+    "PangoXft.Renderer",
+    "Wp.ImplNode",
+]);
 
 const requiresFactoryInitialization = (
     context: ModuleContext,
@@ -264,7 +284,9 @@ const renderClassConstructorDoc = (context: ModuleContext, klass: GirClass, clas
     }
 
     if (!SINGLETON_ACTIONS.has(`${context.namespace.name}.${klass.name}`)) {
-        return renderPropsConstructorDoc(context, className, "properties");
+        const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
+
+        return renderPropsConstructorDoc(context, className, "properties", required);
     }
 
     const qualified = `${context.namespace.name}.${className}`;
@@ -316,26 +338,27 @@ const renderRootConstructor = (context: ModuleContext, className: string): strin
 };
 
 /**
- * The flags a construct binding ends with for a property that can hold `null`: whether a write of the property refuses
- * `null`, then whether its constructor prop does. The runtime throws for such a `null` before the library sees it.
+ * The flags a construct binding ends with: whether a write of the property refuses `null`, whether its constructor prop
+ * does, and whether the constructor requires it. The runtime throws for such a `null`, or for the property missing,
+ * before the library sees it. A property that cannot hold `null` refuses none.
  */
-const renderNullRefusals = (
+const renderBindingFlags = (
     context: ModuleContext,
     klass: GirClass,
     property: GirProperty,
     required: ReadonlySet<string>,
 ): string => {
-    if (isScalarRef(context.library, property.type)) {
-        return "";
-    }
+    const holdsNull = !isScalarRef(context.library, property.type);
+    const flags = [
+        holdsNull && !isNullablePropertyWrite(context, property),
+        holdsNull && !isNullableConstructorProp(context, klass, property, required),
+        required.has(toCamelIdentifier(property.name)),
+    ];
 
-    const refusesWrite = !isNullablePropertyWrite(context, property);
-
-    if (!isNullableConstructorProp(context, klass, property, required)) {
-        return `, ${refusesWrite}, true`;
-    }
-
-    return refusesWrite ? ", true" : "";
+    return flags
+        .slice(0, flags.lastIndexOf(true) + 1)
+        .map((flag) => `, ${flag}`)
+        .join("");
 };
 
 const renderConstructBindings = (
@@ -347,9 +370,9 @@ const renderConstructBindings = (
     const entries = props.map((property) => {
         const descriptor = renderDescriptor(context, property.type, property.transferOwnership);
         const key = sourceStringLiteral(toCamelIdentifier(property.name));
-        const refusals = renderNullRefusals(context, klass, property, required);
+        const flags = renderBindingFlags(context, klass, property, required);
 
-        return `${key}: [${sourceStringLiteral(property.name)}, ${descriptor}${refusals}],`;
+        return `${key}: [${sourceStringLiteral(property.name)}, ${descriptor}${flags}],`;
     });
 
     return renderBraced(entries.join("\n"));
@@ -375,7 +398,9 @@ const renderTranslatingConstructor = (
 
     const header = `constructor(props: ${constructorPropsRef(context, className)}${defaultProps})`;
 
-    return `${renderPropsConstructorDoc(context, className, "properties")}${renderBlock(header, "super(props);")}`;
+    const doc = renderPropsConstructorDoc(context, className, "properties", required);
+
+    return `${doc}${renderBlock(header, "super(props);")}`;
 };
 
 export {
