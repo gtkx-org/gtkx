@@ -123,6 +123,13 @@ describe("CLI commands", () => {
         expect(stdout).toMatch(/^USAGE gtkx mcp \[OPTIONS\] \[init\]$/m);
     });
 
+    it("reports an error of a nested command without a stack trace", () => {
+        using project = createProject();
+        const { status, stderr } = runCli(project.root, ["mcp", "init", "--cwd", project.root, "--client", "missing"]);
+        expect(status).toBe(1);
+        expect(stderr).not.toMatch(/^\s+at /m);
+    });
+
     it("keeps an editor MCP configuration's indentation and prints the server for one with comments", async () => {
         using project = createProject();
         const path = join(project.root, ".vscode/mcp.json");

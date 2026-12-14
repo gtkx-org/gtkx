@@ -20,10 +20,14 @@ const meta = {
 /* TODO: citty's usage line joins a command's name only to its immediate parent's, and lists the subcommands of a
  * command that also runs on its own as if one were required. So every subcommand is named by its path below `gtkx`,
  * as in `mcp init`, and `showCommandUsage` renders each usage under `gtkx` with such subcommands in brackets. Remove
- * the naming and the brackets once citty renders the whole command path and marks those subcommands optional.
+ * the naming here and the brackets once citty renders the whole command path and marks those subcommands optional.
  * https://github.com/gtkx-org/gtkx/issues/2028
  */
-const withSubCommandPaths = <T extends ArgsDef>(command: CommandDef<T>, path: string[] = []): CommandDef<T> => {
+const withSubCommands = <T extends ArgsDef>(
+    command: CommandDef<T>,
+    onError?: (cause: unknown) => never,
+    path: string[] = [],
+): CommandDef<T> => {
     const { subCommands } = command;
     if (subCommands === undefined) return command;
     return {
@@ -37,7 +41,11 @@ const withSubCommandPaths = <T extends ArgsDef>(command: CommandDef<T>, path: st
                         const subPath = [...path, name];
                         const subMeta = { ...(await resolveValue(resolved.meta ?? {})), name: subPath.join(" ") };
 
-                        return withSubCommandPaths({ ...resolved, meta: subMeta }, subPath);
+                        return withSubCommands(
+                            withErrorBoundary({ ...resolved, meta: subMeta }, onError),
+                            onError,
+                            subPath,
+                        );
                     },
                 ]),
             ),
@@ -72,12 +80,9 @@ const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>)
 
 const createCommand = (options: CommandOptions = {}) => {
     const forwarding = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
-        withErrorBoundary(withKnownOptions(name, command, true), options.onError);
+        withKnownOptions(name, command, true);
     const standalone = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
-        withErrorBoundary(
-            withKnownOptions(name, withoutApplicationArgs(name, command, options.applicationArgs)),
-            options.onError,
-        );
+        withKnownOptions(name, withoutApplicationArgs(name, command, options.applicationArgs));
 
     const root = defineCommand({
         meta,
@@ -135,7 +140,7 @@ const createCommand = (options: CommandOptions = {}) => {
         },
     });
 
-    return withSubCommandPaths(root);
+    return withSubCommands(root, options.onError);
 };
 
 export { createCommand, showCommandUsage };
