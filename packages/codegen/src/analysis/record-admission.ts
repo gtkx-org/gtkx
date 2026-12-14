@@ -1,3 +1,4 @@
+import { sanitizeTypeIdentifier } from "@gtkx/utils";
 import type { GirClass } from "../gir/class.js";
 import type { GirField } from "../gir/field.js";
 import type { GirFunction } from "../gir/function.js";
@@ -6,24 +7,27 @@ import type { GirNamespace } from "../gir/namespace.js";
 import { type GirCallable, type GirParameter, isOutParameter } from "../gir/parameter.js";
 import type { GirRecord } from "../gir/record.js";
 import type { TypeId } from "../gir/type-id.js";
+import { isStaticKind, overrideMembers, overrideMembersFor } from "../docs/override-members.js";
 import { isEmittableEntity } from "../gir/emittable.js";
 import { EMPTY_ARRAY_PARAMETERS } from "../gir/empty-array-parameters.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { getSharedLibrary } from "../gir/namespace.js";
+import { VALUE_RECORDS } from "../gir/value-records.js";
 import { isBindableCallable } from "../store/gi/callables.js";
+import { instanceFieldSlots } from "../store/gi/class.js";
 import { isBindableNamespaceFunction } from "../store/gi/function.js";
+import { memberName } from "../store/gi/method.js";
 import { isEmittableField } from "../store/gi/record-field-accessor.js";
 import { isConstructibleRecord } from "../store/gi/value-marshalable.js";
 import { vfuncSlotCallbacks } from "../store/gi/vtable.js";
 import { ModuleContext } from "../writer/context.js";
 import { isEmittableProperty } from "./property-admission.js";
 import { isEmittableSignal } from "./signal-admission.js";
-import { underlyingType } from "./type-shape.js";
 
 /**
- * One pass over the library, which binds only the calls whose record arguments are all `passable` and whose arrays of
- * records hold only `obtainable` records. A declaring pass collects the records the bindings declare; any other pass
- * collects the records an application can construct or receive.
+ * One pass over the library, which binds only the calls whose record arguments are all `passable` and whose required
+ * records are all `obtainable`, unless an override redeclares the call. A declaring pass collects the records the
+ * bindings declare; any other pass collects the records an application can construct or receive.
  */
 type Reach = {
     library: Library;
@@ -31,15 +35,20 @@ type Reach = {
     constructible: ReadonlySet<GirRecord>;
     passable: ReadonlySet<GirRecord>;
     obtainable: ReadonlySet<GirRecord>;
+    redeclared: ReadonlySet<GirFunction>;
     isDeclaring: boolean;
     reached: Set<GirRecord>;
     pending: { context: ModuleContext; record: GirRecord }[];
     contexts: Map<GirNamespace, ModuleContext>;
 };
 
-type AdmittedRecords = { declared: ReadonlySet<GirRecord>; obtainable: ReadonlySet<GirRecord> };
+type Admission = {
+    declared: ReadonlySet<GirRecord>;
+    obtainable: ReadonlySet<GirRecord>;
+    redeclared: ReadonlySet<GirFunction>;
+};
 
-const admittedByLibrary: WeakMap<Library, AdmittedRecords> = new WeakMap();
+const admissionByLibrary: WeakMap<Library, Admission> = new WeakMap();
 
 const holdsRecordOutside = (library: Library, ref: TypeId | undefined, records: ReadonlySet<GirRecord>): boolean => {
     const type = ref === undefined ? undefined : library.typeFor(ref);
@@ -73,25 +82,24 @@ const isEmptyArrayParameter = (callable: GirFunction, parameter: GirParameter): 
     EMPTY_ARRAY_PARAMETERS.has(`${callable.cIdentifier ?? ""}:${parameter.name}`);
 
 /**
- * Whether a call takes an array, list or hash table of records outside `records` where it does not accept `null`, so it
- * can only be given an empty one.
+ * Whether a call requires, as its instance or an argument that does not accept `null`, a record outside `records`, or
+ * an array, list or hash table of them, which it could only be given empty.
  */
-const takesContainerOutside = (library: Library, callable: GirFunction, records: ReadonlySet<GirRecord>): boolean =>
-    callable.parameters.some((parameter) => {
-        const kind = underlyingType(library, parameter.type)?.kind;
-
-        return (
-            parameter.direction === "in" &&
+const requiresRecordOutside = (library: Library, callable: GirFunction, records: ReadonlySet<GirRecord>): boolean =>
+    [...(callable.instance === undefined ? [] : [callable.instance]), ...callable.parameters].some(
+        (parameter) =>
+            parameter.direction !== "out" &&
             !parameter.nullable &&
-            (kind === "carray" || kind === "list" || kind === "hashtable") &&
             !isEmptyArrayParameter(callable, parameter) &&
-            holdsRecordOutside(library, parameter.type, records)
-        );
-    });
+            holdsRecordOutside(library, parameter.type, records),
+    );
 
-const isReachableCall = (reach: Reach, callable: GirFunction): boolean =>
-    !takesRecordOutside(reach.library, callable, reach.passable) &&
-    !takesContainerOutside(reach.library, callable, reach.obtainable);
+const isReachableCall = (
+    scope: Pick<Reach, "library" | "passable" | "obtainable" | "redeclared">,
+    callable: GirFunction,
+): boolean =>
+    !takesRecordOutside(scope.library, callable, scope.passable) &&
+    (scope.redeclared.has(callable) || !requiresRecordOutside(scope.library, callable, scope.obtainable));
 
 const contextFor = (reach: Reach, namespace: GirNamespace): ModuleContext => {
     const existing = reach.contexts.get(namespace);
@@ -223,6 +231,12 @@ const reachClass = (reach: Reach, context: ModuleContext, klass: GirClass): void
         reachValue(reach, property.type);
     }
 
+    reachFields(
+        reach,
+        context,
+        instanceFieldSlots(context, klass).map(({ field }) => field),
+    );
+
     for (const callback of vfuncSlotCallbacks(context, namespace.name, klass)) {
         reachImplemented(reach, callback);
     }
@@ -239,11 +253,12 @@ const reachClass = (reach: Reach, context: ModuleContext, klass: GirClass): void
 };
 
 /**
- * Whether a pass starts from a record: one an application can construct, or when declaring, one with fields, a GType
- * or static functions.
+ * Whether a pass starts from a record: one an application can construct, or receive in a `GObject.Value`, or when
+ * declaring, one with fields, a GType or static functions.
  */
 const isUsableRecord = (reach: Reach, context: ModuleContext, record: GirRecord): boolean =>
     reach.constructible.has(record) ||
+    VALUE_RECORDS.has(record.cType ?? "") ||
     (reach.isDeclaring &&
         ((record.fields.length > 0 && !reach.interfaceStructs.has(record)) ||
             record.glibGetType !== undefined ||
@@ -298,8 +313,42 @@ const constructibleRecords = (library: Library): Set<GirRecord> =>
             ),
     );
 
+/**
+ * The calls an override module redeclares on their generated class, interface or record, which take the form the
+ * override gives them, as `Gtk.RecentManager.addFull` takes its record as a plain object.
+ */
+const redeclaredCalls = (library: Library): Set<GirFunction> => {
+    const members = overrideMembers([...library.namespaces.values()]);
+
+    return new Set(
+        library.namespaces.values().flatMap((namespace) =>
+            [...namespace.classes, ...namespace.interfaces, ...namespace.records].flatMap((owner) => {
+                const redeclared = overrideMembersFor(members, namespace.name, sanitizeTypeIdentifier(owner.name));
+                const namesOf = (isStatic: boolean): Set<string> =>
+                    new Set(
+                        redeclared
+                            .filter(({ kind }) => (isStatic ? isStaticKind(kind) : kind === "method"))
+                            .map(({ name }) => name),
+                    );
+                const statics = namesOf(true);
+                const methods = namesOf(false);
+
+                return [
+                    ...[...owner.constructors, ...owner.functions].filter((callable) =>
+                        statics.has(memberName(callable.name)),
+                    ),
+                    ...owner.methods.filter((callable) => methods.has(memberName(callable.name))),
+                ];
+            }),
+        ),
+    );
+};
+
 const reachRecords = (
-    scope: Pick<Reach, "library" | "interfaceStructs" | "constructible" | "passable" | "obtainable" | "isDeclaring">,
+    scope: Pick<
+        Reach,
+        "library" | "interfaceStructs" | "constructible" | "passable" | "obtainable" | "redeclared" | "isDeclaring"
+    >,
 ): Set<GirRecord> => {
     const reach: Reach = { ...scope, reached: new Set(), pending: [], contexts: new Map() };
 
@@ -317,44 +366,67 @@ const reachRecords = (
 };
 
 /**
- * Narrows the records the calls may take until it reaches the records the remaining calls hand out: a call that takes
- * a record the bindings leave out, or an array of records no application can obtain, is not bound, so it hands out
- * nothing either.
+ * The records an application can obtain when calls may take only `passable` records: grown from the records it can
+ * construct or receive in a `GObject.Value`, through the calls whose required records it already obtains, until no
+ * further call hands out another, so two records whose calls only hand out each other stay out.
  */
-const collectAdmittedRecords = (library: Library): AdmittedRecords => {
+const obtainableRecords = (
+    scope: Pick<Reach, "library" | "interfaceStructs" | "constructible" | "passable" | "redeclared">,
+): Set<GirRecord> => {
+    let obtainable: Set<GirRecord> = new Set();
+
+    for (;;) {
+        const next = reachRecords({ ...scope, obtainable, isDeclaring: false });
+
+        if (next.size === obtainable.size) {
+            return next;
+        }
+
+        obtainable = next;
+    }
+};
+
+/**
+ * Narrows the records the calls may take until it reaches the records the remaining calls hand out: a call that takes
+ * a record the bindings leave out, or requires one no application can obtain, is not bound, so it hands out nothing
+ * either.
+ */
+const collectAdmission = (library: Library): Admission => {
     const interfaceStructs = interfaceTypeStructs(library);
     const constructible = constructibleRecords(library);
+    const redeclared = redeclaredCalls(library);
     const allRecords: ReadonlySet<GirRecord> = new Set(library.namespaces.values().flatMap(({ records }) => records));
-    let admitted: AdmittedRecords = { declared: allRecords, obtainable: allRecords };
+    let admitted: Admission = { declared: allRecords, obtainable: allRecords, redeclared };
 
     for (;;) {
         const scope = {
             library,
             interfaceStructs,
             constructible,
+            redeclared,
             passable: admitted.declared,
             obtainable: admitted.obtainable,
         };
         const declared = reachRecords({ ...scope, isDeclaring: true });
-        const obtainable = reachRecords({ ...scope, passable: declared, isDeclaring: false });
+        const obtainable = obtainableRecords({ ...scope, passable: declared });
 
         if (declared.size === admitted.declared.size && obtainable.size === admitted.obtainable.size) {
             return admitted;
         }
 
-        admitted = { declared, obtainable };
+        admitted = { declared, obtainable, redeclared };
     }
 };
 
-const admittedRecords = (library: Library): AdmittedRecords => {
-    let admitted = admittedByLibrary.get(library);
+const admissionFor = (library: Library): Admission => {
+    let admission = admissionByLibrary.get(library);
 
-    if (admitted === undefined) {
-        admitted = collectAdmittedRecords(library);
-        admittedByLibrary.set(library, admitted);
+    if (admission === undefined) {
+        admission = collectAdmission(library);
+        admissionByLibrary.set(library, admission);
     }
 
-    return admitted;
+    return admission;
 };
 
 /**
@@ -364,18 +436,18 @@ const admittedRecords = (library: Library): AdmittedRecords => {
  * namespace, nor does a generated call accept one in place of `null`. Every other record stays, including a struct
  * with fields that no application can obtain.
  */
-const isAdmittedRecord = (library: Library, record: GirRecord): boolean =>
-    admittedRecords(library).declared.has(record);
+const isAdmittedRecord = (library: Library, record: GirRecord): boolean => admissionFor(library).declared.has(record);
 
 /**
- * Whether a call takes a record the bindings leave out, which no application can pass, or requires an array, list or
- * hash table of records that no application can construct, nor receive from a call, a field, a property or the
- * arguments of a callback, signal or virtual method it implements, so the call can only be given an empty one.
+ * Whether a call takes a record the bindings leave out, or requires, as its instance or an argument, a record, or an
+ * array, list or hash table of records, that no application can construct, nor receive from a call, a field, a
+ * property, a `GObject.Value` or the arguments of a callback, signal or virtual method it implements, so no application
+ * can call it, or only with an empty array. A call that an override redeclares keeps the form the override gives it.
  */
 const takesOmittedRecord = (library: Library, callable: GirFunction): boolean => {
-    const { declared, obtainable } = admittedRecords(library);
+    const { declared, obtainable, redeclared } = admissionFor(library);
 
-    return takesRecordOutside(library, callable, declared) || takesContainerOutside(library, callable, obtainable);
+    return !isReachableCall({ library, passable: declared, obtainable, redeclared }, callable);
 };
 
 export { isAdmittedRecord, takesOmittedRecord };

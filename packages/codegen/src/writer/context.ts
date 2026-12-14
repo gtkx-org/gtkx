@@ -73,6 +73,8 @@ class ModuleContext {
     }
 
     hoistDescriptor(expression: string): string {
+        this.addRuntimeInternalImport("t");
+
         return this.module.hoistDescriptor(expression);
     }
 

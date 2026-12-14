@@ -2,7 +2,7 @@
     "upstream": "https://github.com/GNOME/gobject-introspection-tests",
     "revision": "5987255086f59ca271a3a0aa53fbbb15b189be65",
     "refresh": "Run pnpm exec nx run @gtkx/native:test-asan --skip-nx-cache without filters, then pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write",
-    "methodology": "V8 precise execution coverage of generated namespace functions, concrete constructors, class/interface methods and each getter/setter, matched by receiver and source range. Native tests assert their upstream contracts under ASan with per-test LSan. This measures generated callable coverage, not C branch coverage. The raw GIR audit independently requires bindings for every introspectable callable, signal, property access mode and virtual method, except the callables, signals, properties and virtual methods that pass a native address, such as the address of a number or array whose extent GIR does not declare, or the address of a pointer where GIR declares the value, which bindings omit; lifecycle-only vfuncs require metadata but have no generated call proxy. Declarations disabled by the upstream scanner are listed separately. Signal contracts are asserted separately by the signal and property suites. diagnosticOnly entries assert missing upstream C symbols; they do not execute a native implementation.",
+    "methodology": "V8 precise execution coverage of generated namespace functions, concrete constructors, class/interface methods and each getter/setter, matched by receiver and source range. Native tests assert their upstream contracts under ASan with per-test LSan. This measures generated callable coverage, not C branch coverage. The raw GIR audit independently requires bindings for every introspectable callable, signal, property access mode and virtual method, except the callables, signals, properties and virtual methods that pass a native address, such as the address of a number or array whose extent GIR does not declare, or the address of a pointer where GIR declares the value, and the callables that require a record no application can construct or obtain, which bindings omit; lifecycle-only vfuncs require metadata but have no generated call proxy. Declarations disabled by the upstream scanner are listed separately. Signal contracts are asserted separately by the signal and property suites. diagnosticOnly entries assert missing upstream C symbols; they do not execute a native implementation.",
     "evidence": "build/native-tests/coverage/inventory.json",
     "suites": [
         "abi-validation.test.ts",
@@ -137,7 +137,7 @@
         {
             "namespace": "Regress",
             "callableCount": 383,
-            "generatedCallableCount": 376,
+            "generatedCallableCount": 375,
             "omittedCallables": [
                 {
                     "symbol": "regress_annotation_custom_destroy",
@@ -163,6 +163,11 @@
                     "symbol": "regress_annotation_object_with_voidp",
                     "owner": "AnnotationObject",
                     "name": "with_voidp"
+                },
+                {
+                    "symbol": "regress_foo_dbus_data_method",
+                    "owner": "FooDBusData",
+                    "name": "method"
                 },
                 {
                     "symbol": "regress_foo_object_various",
@@ -257,8 +262,8 @@
             "diagnosticOnly": ["Object.method:fullIn"]
         },
         "Regress": {
-            "generated": 600,
-            "executed": 599,
+            "generated": 599,
+            "executed": 598,
             "unavailable": [
                 {
                     "reason": "Native reference-count bookkeeping; arbitrary mutation invalidates object lifetime.",
@@ -274,7 +279,6 @@
                 "Regress.function:fooTestConstStructRetval",
                 "Regress.function:fooTestUnsignedType",
                 "Regress.function:setAbortOnError",
-                "FooDBusData.method:method",
                 "FooBUnion.method:getContainedType"
             ]
         }

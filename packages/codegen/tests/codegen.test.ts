@@ -1546,6 +1546,56 @@ describe("generated bindings", () => {
         expect(reference.lookup("Gio.OutputStream.writev").outcome).toBe("page");
     });
 
+    it("omits calls that require a record JavaScript can neither create nor obtain", async () => {
+        using directory = createProject();
+        const libraries = ["Gtk-4.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = `import type * as Gio from "@gtkx/gi/gio";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            import type * as Gtk from "@gtkx/gi/gtk";
+            export const calls = (
+                connection: Gio.DBusConnection,
+                mutex: GLib.Mutex,
+                spec: GObject.ParamSpecEnum,
+                manager: Gtk.RecentManager,
+            ) => [
+                // @ts-expect-error no application can create or obtain a GLib.SourceFuncs
+                GLib.Source.new,
+                // @ts-expect-error no application can create or obtain a Gio.DBusSubtreeVTable
+                connection.registerSubtree,
+                // @ts-expect-error no application can create or obtain a GObject.TypeInfo
+                GObject.typeRegisterStatic,
+                // @ts-expect-error no application can create or obtain a GLib.Mutex
+                mutex.lock,
+                // @ts-expect-error no application can obtain a GLib.SequenceIter, which only a GLib.Sequence hands out
+                GLib.sequenceRangeGetMidpoint,
+                GLib.idleSourceNew().setName("idle"),
+                spec.enumClass === null ? null : GObject.enumGetValue(spec.enumClass, 0),
+                manager.addFull("file:///tmp/notes.txt", { mimeType: "text/plain", appName: "notes", appExec: "notes %u" }),
+            ];`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const modules = ["glib", "gio", "gobject", "gtk"].map((namespace) =>
+            readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8"),
+        );
+        const binds = (symbol: string): boolean => modules.some((module) => module.includes(`"${symbol}"`));
+        expect(
+            [
+                "g_source_new",
+                "g_dbus_connection_register_subtree",
+                "g_type_register_static",
+                "g_mutex_lock",
+                "g_sequence_range_get_midpoint",
+            ].filter(binds),
+        ).toEqual([]);
+        expect(["g_source_set_name", "g_enum_get_value", "gtk_recent_manager_add_full"].every(binds)).toBe(true);
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(reference.lookup("GObject.typeRegisterStatic").outcome).toBe("notFound");
+        expect(reference.lookup("Gtk.RecentManager.addFull").outcome).toBe("page");
+    });
+
     it("types the result of a call from the class it is given, as a tag name types querySelector", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

@@ -1,7 +1,8 @@
 import ts from "typescript";
 import type { DeclaredSymbolEntry } from "./symbol-page.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
-import { barrelSource, overrideIndexPath } from "../store/gi-store.js";
+import { overrideIndexPath } from "../store/gi/overrides.js";
+import { barrelSource } from "../store/gi-store.js";
 
 type OverrideExportKind = DeclaredSymbolEntry["kind"];
 
