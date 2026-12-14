@@ -182,6 +182,33 @@ test("an object argument of another class throws a TypeError", () => {
     expect(obj.bare).toBeNull();
 });
 
+test("an object argument of the wrong type throws a TypeError naming the function and the parameter", () => {
+    const obj = new Regress.TestObj({});
+    const value = new GObject.Value();
+    value.init(GObject.Object);
+    const store = Gio.ListStore.new(GObject.Object);
+    const calls: [(...inputs: never[]) => unknown, unknown[], string][] = [
+        [Regress.TestObj.new, [5], 'regress_test_obj_new: argument "obj"'],
+        [Regress.FooObject.aGlobalMethod, [{}], 'regress_foo_object_a_global_method: argument "obj"'],
+        [obj.setBare.bind(obj), [5], 'regress_test_obj_set_bare: argument "bare"'],
+        [Regress.funcObjNullIn, [{}], 'regress_func_obj_null_in: argument "obj"'],
+        [value.setObject.bind(value), [5], 'g_value_set_object: argument "vObject"'],
+        [store.splice.bind(store), [0, 0, [5]], 'g_list_store_splice: argument "additions"'],
+        [store.splice.bind(store), [0, 0, [null]], 'g_list_store_splice: argument "additions"'],
+        [store.splice.bind(store), [0, 0, 5], 'g_list_store_splice: argument "additions"'],
+    ];
+
+    for (const [fn, args, label] of calls) {
+        const call = (): void => {
+            Reflect.apply(fn, undefined, args);
+        };
+        expect(call).toThrow(TypeError);
+        expect(call).toThrow(label);
+    }
+    expect(obj.bare).toBeNull();
+    expect(store.getNItems()).toBe(0);
+});
+
 test("an object argument that is not optional rejects null itself rather than failing to read a property of it", () => {
     const missing: unknown = null;
     const failure = (action: () => unknown): string => {

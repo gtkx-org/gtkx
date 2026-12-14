@@ -1098,14 +1098,6 @@ const planInParam = (
     };
 };
 
-const nullableHandleExpression = (name: string): string => `${name} == null ? null : getHandle(${name})`;
-
-const handleArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
-    context.addRuntimeInternalImport("getHandle");
-
-    return isNullable ? nullableHandleExpression(name) : `getHandle(${name})`;
-};
-
 const closureArgument = (
     context: ModuleContext,
     name: string,
@@ -1127,12 +1119,8 @@ const valueArgument = (context: ModuleContext, name: string, isNullable: boolean
     return `${helper}(${name})`;
 };
 
-const bytesArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
-    context.addRuntimeInternalImport("getHandle");
-    const bytes = `getHandle(${name} instanceof Uint8Array ? ${context.qualify("GLib", "Bytes")}.new(${name}) : ${name})`;
-
-    return isNullable ? `${name} == null ? null : ${bytes}` : bytes;
-};
+const bytesArgument = (context: ModuleContext, name: string): string =>
+    `${name} instanceof Uint8Array ? ${context.qualify("GLib", "Bytes")}.new(${name}) : ${name}`;
 
 const hashtableArgument = (
     context: ModuleContext,
@@ -1140,35 +1128,24 @@ const hashtableArgument = (
     name: string,
     isValueMarshalled: boolean,
 ): string => {
-    context.addRuntimeInternalImport("toHashTableEntries");
-
     if (isValueMarshalled && isValueType(context, valueRef)) {
+        context.addRuntimeInternalImport("toHashTableEntries");
         context.addRuntimeInternalImport("toValueHandle");
 
         return `toHashTableEntries(${name})?.map(([k, v]) => [k, toValueHandle(v)]) ?? null`;
     }
 
     if (isHandlePassing(context, valueRef)) {
-        context.addRuntimeInternalImport("getHandle");
-
-        return `toHashTableEntries(${name})?.map(([k, v]) => [k, ${nullableHandleExpression("v")}]) ?? null`;
+        return name;
     }
+
+    context.addRuntimeInternalImport("toHashTableEntries");
 
     return `toHashTableEntries(${name})`;
 };
 
-const mapItemExpression = (context: ModuleContext, name: string, helper: string): string => {
-    context.addRuntimeInternalImport("toArrayItems");
-
-    return `toArrayItems(${name})?.map((item) => ${helper}(item))`;
-};
-
-const itemHelper = (context: ModuleContext, element: TypeId, isValueMarshalled: boolean): string => {
-    const helper = isValueMarshalled && isValueType(context, element) ? "toValueHandle" : "getHandle";
-    context.addRuntimeInternalImport(helper);
-
-    return helper;
-};
+const collectionElement = (type: GirType | undefined): TypeId | undefined =>
+    type?.kind === "carray" || type?.kind === "list" ? type.element : undefined;
 
 const collectionArgument = (options: MarshalledArgumentOptions & { type: GirType | undefined }): string | undefined => {
     const { context, type, name, isValueMarshalled } = options;
@@ -1177,25 +1154,17 @@ const collectionArgument = (options: MarshalledArgumentOptions & { type: GirType
         return hashtableArgument(context, type.value, name, isValueMarshalled);
     }
 
-    const element = mappableElement(context, type);
+    const element = collectionElement(type);
 
-    if (element === undefined) {
+    if (element === undefined || !isValueMarshalled || !isValueType(context, element)) {
         return undefined;
     }
 
-    return mapItemExpression(context, name, itemHelper(context, element, isValueMarshalled));
+    context.addRuntimeInternalImport("toArrayItems");
+    context.addRuntimeInternalImport("toValueHandle");
+
+    return `toArrayItems(${name})?.map((item) => toValueHandle(item))`;
 };
-
-const mappableElement = (context: ModuleContext, type: GirType | undefined): TypeId | undefined => {
-    if (type?.kind === "carray") {
-        return mappableRef(context, type.element);
-    }
-
-    return type?.kind === "list" ? mappableRef(context, type.element) : undefined;
-};
-
-const mappableRef = (context: ModuleContext, element: TypeId): TypeId | undefined =>
-    isHandlePassing(context, element) ? element : undefined;
 
 const parameterCallExpression = (
     context: ModuleContext,
@@ -1218,7 +1187,7 @@ const parameterCallExpression = (
     }
 
     if (isBytesRead(parameter) && isBytesType(context, ref)) {
-        return bytesArgument(context, name, isNullable);
+        return bytesArgument(context, name);
     }
 
     const marshalled = marshalledArgument({
@@ -1250,11 +1219,7 @@ const parameterCallExpression = (
 const marshalledArgument = (options: MarshalledArgumentOptions): string | undefined => {
     const { context, ref, name, isNullable, isValueMarshalled } = options;
 
-    if (isValueMarshalled && isValueType(context, ref)) {
-        return valueArgument(context, name, isNullable);
-    }
-
-    return isHandlePassing(context, ref) ? handleArgument(context, name, isNullable) : undefined;
+    return isValueMarshalled && isValueType(context, ref) ? valueArgument(context, name, isNullable) : undefined;
 };
 
 export {

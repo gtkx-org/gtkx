@@ -18,7 +18,7 @@ import { wrapCallbackValue } from "./callback.js";
 import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
-import { fromNative, toNative } from "./native-value.js";
+import { fromNative, isInstanceDescriptor, toNative } from "./native-value.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
@@ -59,14 +59,20 @@ type ArgSpec = {
     inputIndex: number;
     isCount: boolean;
     isOutParam: boolean;
-    carriesGtype: boolean;
+    /** The call passes the input through `toNative`, which turns wrappers into their handles and classes into GTypes. */
+    isConverted: boolean;
 };
 
 const NO_OUT_PARAMS: unknown[] = [];
 const objectCallbacks: WeakMap<object, ExternalObject<Handle>[]> = new WeakMap();
 
-const hasGtypeInput = (descriptor: Descriptor): boolean =>
-    isGtypeDescriptor(descriptor) || (descriptor.kind === "array" && isGtypeDescriptor(descriptor.itemDescriptor));
+/** Whether an input of this type is a GType, a native instance, or a container holding either. */
+const isConvertedInput = (descriptor: Descriptor): boolean =>
+    isGtypeDescriptor(descriptor) ||
+    isInstanceDescriptor(descriptor) ||
+    (descriptor.kind === "array" && isConvertedInput(descriptor.itemDescriptor)) ||
+    (descriptor.kind === "hashtable" &&
+        (isConvertedInput(descriptor.keyDescriptor) || isConvertedInput(descriptor.valueDescriptor)));
 
 const callerAllocatedType = (type: Descriptor): Descriptor =>
     type.kind === "boxed" || type.kind === "struct" ? { ...type, isCallerAllocated: true } : type;
@@ -108,7 +114,7 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
             inputIndex: requiresInput ? inputCursor++ : -1,
             isCount,
             isOutParam,
-            carriesGtype: hasGtypeInput(arg.type),
+            isConverted: isConvertedInput(arg.type),
         };
     });
 };
@@ -120,7 +126,7 @@ const resolveCallerAllocated = (inputs: unknown[], inputIndex: number): unknown 
 };
 
 const inputValueFor = (spec: ArgSpec, inputs: unknown[]): unknown =>
-    spec.carriesGtype ? toNative(spec.arg.type, inputs[spec.inputIndex]) : inputs[spec.inputIndex];
+    spec.isConverted ? toNative(spec.arg.type, inputs[spec.inputIndex]) : inputs[spec.inputIndex];
 
 const buildRefValue = (spec: ArgSpec, inputs: unknown[], seeds: RefSeeds | undefined): Ref => ({
     value: spec.requiresInput ? inputValueFor(spec, inputs) : (seeds?.get(spec.index) ?? null),
@@ -224,11 +230,7 @@ const readOutParams = (outPlans: ArgSpec[], inputs: unknown[], nativeValues: unk
 };
 
 const isPassThroughPlan = (plan: ArgSpec, index: number): boolean =>
-    plan.inputIndex === index &&
-    !plan.isRef &&
-    !plan.isCallerAllocated &&
-    !plan.carriesGtype &&
-    plan.arg.type.kind !== "callback";
+    plan.inputIndex === index && !plan.isRef && !plan.isCallerAllocated && plan.arg.type.kind !== "callback";
 
 const requiredInputs = (plans: ArgSpec[]): ArgSpec[] =>
     plans.filter((plan) => plan.requiresInput && plan.arg.isRequired === true);
@@ -277,6 +279,19 @@ const returnReader = (spec: FnSpec): ((nativeResult: unknown) => unknown) =>
         ? (nativeResult) => unpackValueHandle((nativeResult ?? null) as ExternalObject<Handle> | null)
         : (nativeResult) => fromNative(spec.returns, nativeResult);
 
+/** Converts in place the inputs of a call whose arguments each take the input at their own position. */
+const convertInputs = (converted: ArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): unknown[] => {
+    for (const { arg, index } of converted) {
+        try {
+            inputs[index] = toNative(arg.type, inputs[index]);
+        } catch (error) {
+            throw rejectArgument(index, error);
+        }
+    }
+
+    return inputs;
+};
+
 const directCallable = (
     invoke: ReturnType<typeof createCall>,
     readReturn: (nativeResult: unknown) => unknown,
@@ -286,11 +301,12 @@ const directCallable = (
 ): ((...inputs: unknown[]) => unknown) => {
     const argCount = plans.length;
     const required = requiredInputs(plans);
+    const converted = plans.filter((plan) => plan.isConverted);
 
     const marshal = (inputs: unknown[]): unknown => {
         assertRequiredInputs(required, inputs, rejectArgument);
 
-        return readReturn(invoke(resizeInputs(inputs, argCount)));
+        return readReturn(invoke(convertInputs(converted, resizeInputs(inputs, argCount), rejectArgument)));
     };
 
     if (hasPrimary) {
@@ -359,29 +375,34 @@ function fromNativeCallable(
 const releasingCallable = (
     callable: (...inputs: unknown[]) => unknown,
     plans: ArgSpec[],
+    rejectArgument: ArgumentRejection,
 ): ((...inputs: unknown[]) => unknown) => {
-    const released = plans.filter((plan) => plan.arg.isReleased === true).map((plan) => plan.inputIndex);
+    const released = plans.filter((plan) => plan.arg.isReleased === true);
 
     if (released.length === 0) {
         return callable;
     }
 
     return (...inputs) => {
-        for (const index of released) {
-            const handle = inputs[index];
+        const handles = released.map(({ arg, index, inputIndex }) => {
+            try {
+                return toNative(arg.type, inputs[inputIndex]) as ExternalObject<Handle> | null;
+            } catch (error) {
+                throw rejectArgument(index, error);
+            }
+        });
 
-            if (handle != null) {
-                checkReleasable(handle as ExternalObject<Handle>);
+        for (const handle of handles) {
+            if (handle !== null) {
+                checkReleasable(handle);
             }
         }
 
         const result = callable(...inputs);
 
-        for (const index of released) {
-            const handle = inputs[index];
-
-            if (handle != null) {
-                releaseHandle(handle as ExternalObject<Handle>);
+        for (const handle of handles) {
+            if (handle !== null) {
+                releaseHandle(handle);
             }
         }
 
@@ -409,9 +430,12 @@ const bindNativeCallable = (
         callLayout(nativeArgTypes, spec.fixedArgCount),
     );
 
+    const rejectArgument = argumentRejection(symbol, spec.args, entry);
+
     return releasingCallable(
-        fromNativeCallable(descriptor, spec, plans, undefined, argumentRejection(symbol, spec.args, entry)),
+        fromNativeCallable(descriptor, spec, plans, undefined, rejectArgument),
         buildArgSpecs(spec.args, plans.countIndices),
+        rejectArgument,
     );
 };
 

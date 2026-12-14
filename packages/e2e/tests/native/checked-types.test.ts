@@ -123,6 +123,20 @@ writeFileSync(
            <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
          </function>
          ${tableFunction("take_pair_values", "full", "utf8", "Pair")}
+         ${tableFunction("sum_item_values", "none", "utf8", "Item")}
+         ${tableFunction("sum_item_keys", "none", "Item", "gint")}
+         ${tableFunction("sum_span_values", "none", "utf8", "Span")}
+         ${tableFunction("sum_span_keys", "none", "Span", "gint")}
+         ${tableFunction("sum_pair_keys", "none", "Pair", "gint")}
+         ${tableFunction("take_item_values", "full", "utf8", "Item")}
+         ${tableFunction("take_item_keys", "full", "Item", "gint")}
+         ${tableFunction("take_item_keys_container", "container", "Item", "gint")}
+         ${tableFunction("take_span_values", "full", "utf8", "Span")}
+         ${tableFunction("take_span_keys", "full", "Span", "gint")}
+         ${tableFunction("take_pair_keys", "full", "Pair", "gint")}
+         <function name="table_calls" c:identifier="gtkx_checked_table_calls">
+           ${intReturn}
+         </function>
        </namespace>
      </repository>`,
 );
@@ -155,6 +169,18 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     runItemListFactory: (factory: () => unknown) => number;
     receivedNull: () => boolean;
     takePairValues: (table: Map<unknown, unknown>) => number;
+    sumItemValues: (table: Map<unknown, unknown>) => number;
+    sumItemKeys: (table: Map<unknown, unknown>) => number;
+    sumSpanValues: (table: Map<unknown, unknown>) => number;
+    sumSpanKeys: (table: Map<unknown, unknown>) => number;
+    sumPairKeys: (table: Map<unknown, unknown>) => number;
+    takeItemValues: (table: Map<unknown, unknown>) => number;
+    takeItemKeys: (table: Map<unknown, unknown>) => number;
+    takeItemKeysContainer: (table: Map<unknown, unknown>) => number;
+    takeSpanValues: (table: Map<unknown, unknown>) => number;
+    takeSpanKeys: (table: Map<unknown, unknown>) => number;
+    takePairKeys: (table: Map<unknown, unknown>) => number;
+    tableCalls: () => number;
 };
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as { Object: new () => object };
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -266,4 +292,136 @@ test("a hash table that takes plain records frees the copies it holds with the t
         ),
     ).toThrow(TypeError);
     expect(GtkxChecked.pairSum(pair)).toBe(3);
+});
+
+test("hash tables keyed or valued by native instances reach C, which reads every entry back", () => {
+    const first = GtkxChecked.Item.new();
+    const second = GtkxChecked.Item.new();
+    const span = new GtkxChecked.Span({ start: 1, end: 4 });
+    const calls = GtkxChecked.tableCalls();
+
+    expect(
+        GtkxChecked.sumItemValues(
+            new Map([
+                ["ab", first],
+                ["cde", second],
+            ]),
+        ),
+    ).toBe(5);
+    expect(
+        GtkxChecked.sumItemKeys(
+            new Map([
+                [first, 2],
+                [second, 3],
+            ]),
+        ),
+    ).toBe(5);
+    expect(GtkxChecked.sumSpanValues(new Map([["ab", span]]))).toBe(6);
+    expect(GtkxChecked.sumSpanKeys(new Map([[span, 2]]))).toBe(6);
+    expect(
+        GtkxChecked.sumPairKeys(
+            new Map([
+                [new GtkxChecked.Pair({ first: 1, second: 2 }), 2],
+                [new GtkxChecked.Pair({ first: 3, second: 4 }), 3],
+            ]),
+        ),
+    ).toBe(27);
+    expect(GtkxChecked.tableCalls()).toBe(calls + 5);
+});
+
+test("hash tables that take their native instances or plain records leave the wrappers usable", () => {
+    const first = GtkxChecked.Item.new();
+    const second = GtkxChecked.Item.new();
+    const pair = new GtkxChecked.Pair({ first: 1, second: 2 });
+    const table = new Map([
+        [first, 2],
+        [second, 3],
+    ]);
+
+    expect(
+        GtkxChecked.takeItemValues(
+            new Map([
+                ["ab", first],
+                ["cde", second],
+            ]),
+        ),
+    ).toBe(5);
+    expect(GtkxChecked.takeItemKeys(table)).toBe(5);
+    expect(GtkxChecked.takeItemKeysContainer(table)).toBe(5);
+    expect(GtkxChecked.takePairKeys(new Map([[pair, 2]]))).toBe(6);
+    expect(first.isItem()).toBe(true);
+    expect(second.isItem()).toBe(true);
+    expect(GtkxChecked.pairSum(pair)).toBe(3);
+});
+
+test("hash tables that would take boxed instances still throw before reaching C", () => {
+    const span = new GtkxChecked.Span({ start: 1, end: 4 });
+    const calls = GtkxChecked.tableCalls();
+
+    expect(() => GtkxChecked.takeSpanValues(new Map([["ab", span]]))).toThrow();
+    expect(() => GtkxChecked.takeSpanKeys(new Map([[span, 2]]))).toThrow();
+    expect(GtkxChecked.tableCalls()).toBe(calls);
+});
+
+test("a wrong key or value in a hash table of native instances throws a TypeError naming the function and the parameter before reaching C", () => {
+    const item = GtkxChecked.Item.new();
+    const calls = GtkxChecked.tableCalls();
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>, string][] = [
+        [GtkxChecked.sumItemKeys, new Map([[{}, 2]]), "gtkx_checked_sum_item_keys"],
+        [GtkxChecked.sumPairKeys, new Map([[5, 2]]), "gtkx_checked_sum_pair_keys"],
+        [GtkxChecked.sumItemValues, new Map([["ab", {}]]), "gtkx_checked_sum_item_values"],
+        [GtkxChecked.sumSpanValues, new Map([["ab", 5]]), "gtkx_checked_sum_span_values"],
+        [
+            GtkxChecked.takeItemKeys,
+            new Map<unknown, number>([
+                [item, 2],
+                [{}, 3],
+            ]),
+            "gtkx_checked_take_item_keys",
+        ],
+    ];
+
+    for (const [fn, table, name] of cases) {
+        expect(() => fn(table)).toThrow(TypeError);
+        expect(() => fn(table)).toThrow(`${name}: argument "table"`);
+    }
+    expect(GtkxChecked.tableCalls()).toBe(calls);
+    expect(item.isItem()).toBe(true);
+});
+
+test("an instance of another type in a hash table throws a TypeError before reaching C and releases the entries taken so far", () => {
+    const item = GtkxChecked.Item.new();
+    const calls = GtkxChecked.tableCalls();
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>][] = [
+        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]])],
+        [GtkxChecked.sumSpanKeys, new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]])],
+        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]])],
+        [
+            GtkxChecked.takeItemKeys,
+            new Map<object, number>([
+                [item, 2],
+                [new GObject.Object(), 3],
+            ]),
+        ],
+        [
+            GtkxChecked.takeItemValues,
+            new Map<string, object>([
+                ["ab", item],
+                ["cd", new GObject.Object()],
+            ]),
+        ],
+        [
+            GtkxChecked.takePairKeys,
+            new Map<object, number>([
+                [new GtkxChecked.Pair({ first: 1, second: 2 }), 2],
+                [new GtkxChecked.Span({ start: 1, end: 4 }), 3],
+            ]),
+        ],
+    ];
+
+    for (const [fn, table] of cases) {
+        expect(() => fn(table)).toThrow(TypeError);
+    }
+    expect(GtkxChecked.tableCalls()).toBe(calls);
+    expect(item.isItem()).toBe(true);
 });

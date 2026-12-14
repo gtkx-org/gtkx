@@ -27,9 +27,9 @@ import { toArrayItems, toHashTableEntries } from "./collections.js";
 import { ERROR_T } from "./library.js";
 import {
     coerceGType,
-    getHandle,
     getWrapperClass,
     resolveWrapperClass,
+    toHandle,
     wrapCallScopedObject,
     wrapFundamentalHandle,
     wrapHandle,
@@ -37,18 +37,24 @@ import {
 } from "./registry.js";
 import { resolveDescriptorType } from "./type.js";
 
-type MarshalledKind = "object" | "struct" | "boxed" | "matchInfo" | "fundamental" | "array" | "hashtable";
+type InstanceKind = "object" | "struct" | "boxed" | "matchInfo" | "fundamental";
+type MarshalledKind = InstanceKind | "array" | "hashtable";
 type MarshalledDescriptor = Extract<Descriptor, { kind: MarshalledKind }>;
 
-const MARSHALLED_KINDS: Set<Descriptor["kind"]> = new Set<MarshalledKind>([
+const INSTANCE_KINDS: Set<Descriptor["kind"]> = new Set<InstanceKind>([
     "object",
     "struct",
     "boxed",
     "matchInfo",
     "fundamental",
-    "array",
-    "hashtable",
 ]);
+
+const MARSHALLED_KINDS: Set<Descriptor["kind"]> = new Set([...INSTANCE_KINDS, "array", "hashtable"]);
+
+/** Whether a value of this type is a native instance, which native code takes as its handle. */
+function isInstanceDescriptor(descriptor: Descriptor): boolean {
+    return INSTANCE_KINDS.has(descriptor.kind);
+}
 
 function isMarshalledDescriptor(descriptor: Descriptor): descriptor is MarshalledDescriptor {
     return MARSHALLED_KINDS.has(descriptor.kind);
@@ -255,7 +261,12 @@ function collectionToNative(descriptor: ArrayDescriptor, value: unknown): unknow
     }
     const items = toArrayItems(value);
 
-    return items === null ? null : mapCollection(descriptor, items, toNative);
+    return items === null ? null : mapCollection(descriptor, items, itemToNative);
+}
+
+/** Converts an array element, refusing a missing native instance, since an array cannot hold null in its place. */
+function itemToNative(descriptor: Descriptor, item: unknown): unknown {
+    return isInstanceDescriptor(descriptor) ? toHandle(item as object) : toNative(descriptor, item);
 }
 
 function hashTableToNative(descriptor: HashTableDescriptor, value: unknown): unknown {
@@ -273,7 +284,7 @@ function hashTableToNative(descriptor: HashTableDescriptor, value: unknown): unk
 
 /**
  * Converts a JavaScript value into the raw form native code expects, unwrapping
- * object, struct, boxed, and fundamental wrappers back to their handles,
+ * object, struct, boxed, and fundamental wrappers back to their handles, and passing native handles through,
  * resolving a class passed for a GType to the GType it was registered under, and
  * recursively converting arrays and maps according to the descriptor.
  *
@@ -297,7 +308,7 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
         case "fundamental": {
             const instance = value as object | null | undefined;
 
-            return instance == null ? null : getHandle(instance);
+            return instance == null ? null : toHandle(instance);
         }
         case "array": {
             return collectionToNative(descriptor, value);
@@ -308,4 +319,4 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
     }
 }
 
-export { fromNative, toNative };
+export { fromNative, isInstanceDescriptor, toNative };
