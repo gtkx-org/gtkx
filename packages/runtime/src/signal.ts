@@ -8,8 +8,9 @@ import {
 } from "./native.js";
 import { type AnyClass, toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
-import { type Arg, argLabel, isCallerAllocatedArg, isInoutArg, isMissingArg, isOutputArg } from "./arg.js";
+import { type Arg, argumentRejection, isCallerAllocatedArg, isInoutArg, isMissingArg, isOutputArg } from "./arg.js";
 import { bind } from "./bind.js";
+import type { ArgumentRejection } from "./call.js";
 import { wrapCallback } from "./callback.js";
 import { newCCallbackClosure, newSignalClosure } from "./closure.js";
 import {
@@ -419,6 +420,9 @@ const signalNamesFor = (type: bigint): string[] => signalNameCache.getOrInsertCo
 
 const getSignalId = (instance: object, signal: string): number => signalIdFor(getInstanceType(instance), signal);
 
+/** Names the handler of `signal` in the error for a result the signal cannot take. */
+const handlerLabel = (signal: string): string => `The handler for signal '${canonicalSignalName(signal)}'`;
+
 /**
  * Connects a handler to a GObject signal on an instance and returns the handler id. The handler is disconnected once
  * the instance's JavaScript object is garbage-collected.
@@ -435,7 +439,12 @@ function connectSignal(instance: object, signal: string, spec: SignalConnectSpec
     const wrapped = wrapCallback(createSignalDispatcher(receiver, reference), callback, kind);
     const type: bigint = (instance as TypedClass).__type__;
     const key = `${String(type)}\0${getSignalBaseName(signal)}`;
-    const closure = newCCallbackClosure(key, callback, wrapped, releaseConnection(receiver, reference));
+    const closure = newCCallbackClosure(
+        key,
+        { ...callback, name: handlerLabel(signal) },
+        wrapped,
+        releaseConnection(receiver, reference),
+    );
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
     reference.id = handlerId;
     addWrapperHandler(getHandle(instance), handlerId);
@@ -452,11 +461,12 @@ function overrideSignalClassClosure(type: bigint, signalId: number, handler: Sig
         callback === undefined
             ? newSignalClosure(
                   (...args: unknown[]) => handler.apply(args[0], args.slice(1)),
+                  handlerLabel(signal),
                   signalTypes(signalId).staticScopes,
               )
             : newCCallbackClosure(
                   `${String(type)}\0${signal}`,
-                  callback,
+                  { ...callback, name: handlerLabel(signal) },
                   wrapCallback(
                       handler,
                       callback,
@@ -476,6 +486,7 @@ function connectClosureSignal(
     const reference: SignalHandlerReference = { id: 0n };
     const closure = newSignalClosure(
         createClosureDispatcher(receiver, reference),
+        handlerLabel(signal),
         signalTypes(getSignalId(instance, signal)).staticScopes,
         releaseConnection(receiver, reference),
     );
@@ -499,11 +510,17 @@ function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSig
     const signalId = getSignalId(instance, signal);
     const detail = getSignalDetailQuark(signal);
     const values = [toValue(objectT("full"), instance)];
+    const rejectArgument = emitRejection(signal, [], emitDeclaredSignal);
 
     for (const [index, paramType] of paramTypes.entries()) {
         const value = newValueForType(paramType);
         const into = staticScopes?.[index] === true ? intoStaticValue : intoValue;
-        into(value, args[index]);
+
+        try {
+            into(value, args[index]);
+        } catch (error) {
+            throw rejectArgument(index, error);
+        }
         values.push(value);
     }
 
@@ -553,7 +570,7 @@ const integerValue = (value: unknown): number => (typeof value === "number" ? va
  * Refuses an emission that passes a string together with a length that runs past the end of it, as a call to a
  * function taking the same arguments does.
  */
-const assertStringLengths = (args: EmitArg[]): void => {
+const assertStringLengths = (args: EmitArg[], rejectArgument: ArgumentRejection): void => {
     for (const { type, value } of args) {
         const text = typeof value === "string" ? value : "";
 
@@ -566,8 +583,11 @@ const assertStringLengths = (args: EmitArg[]): void => {
                 length < 0 ? isWhole && offset >= 0 && offset <= extent : offset >= 0 && offset + length <= extent;
 
             if (!fits) {
-                throw new RangeError(
-                    `emit: a length of ${String(length)} from ${String(offset)} runs past a string of ${String(extent)}`,
+                throw rejectArgument(
+                    index,
+                    new RangeError(
+                        `a length of ${String(length)} from ${String(offset)} runs past a string of ${String(extent)}`,
+                    ),
                 );
             }
         }
@@ -575,15 +595,20 @@ const assertStringLengths = (args: EmitArg[]): void => {
 };
 
 /** Refuses an emission that leaves out an argument the signal requires, as a call to a function taking it does. */
-const assertRequiredArgs = (signal: string, args: EmitArg[]): void => {
+const assertRequiredArgs = (args: EmitArg[], rejectArgument: ArgumentRejection): void => {
     for (const [index, arg] of args.entries()) {
         if (isMissingArg(arg, arg.value)) {
-            throw new TypeError(
-                `emit: signal '${signal}': argument ${argLabel(arg, index)}: Missing required argument`,
-            );
+            throw rejectArgument(index, new TypeError("Missing required argument"));
         }
     }
 };
+
+/** Names the emission of `signal` in the error for an argument it rejects, as a function call names its symbol. */
+const emitRejection = (
+    signal: string,
+    args: readonly Arg[],
+    entry: (...inputs: never[]) => unknown,
+): ArgumentRejection => argumentRejection(`emit: signal '${signal}'`, args, entry);
 
 const sizedInputLength = (arg: EmitArg): number | undefined =>
     !isOutputArg(arg) && arg.type.kind === "array" && arg.type.arrayKind === "sized"
@@ -606,7 +631,7 @@ const createEmitArrayValue = (
 
     if (shared !== undefined && shared !== count) {
         throw new RangeError(
-            `emit: arrays that share one count must have the same length, got ${String(shared)} and ${String(count)}`,
+            `arrays that share one count must have the same length, got ${String(shared)} and ${String(count)}`,
         );
     }
     counts.set(lengthIndex, count);
@@ -616,10 +641,10 @@ const createEmitArrayValue = (
 
 const collectEmitValues = (
     instance: object,
-    signal: string,
     args: EmitArg[],
     paramTypes: bigint[],
     staticScopes: boolean[],
+    rejectArgument: ArgumentRejection,
 ): EmitValues => {
     const collected: EmitValues = { values: [toValue(objectT("full"), instance)], reads: [] };
 
@@ -627,15 +652,19 @@ const collectEmitValues = (
         throw new TypeError(`emit: signal takes ${String(paramTypes.length)} arguments, got ${String(args.length)}`);
     }
 
-    assertRequiredArgs(signal, args);
-    assertStringLengths(args);
+    assertRequiredArgs(args, rejectArgument);
+    assertStringLengths(args, rejectArgument);
     const lengthIndices = new Set(args.map(sizedInputLength));
     const counts = new Map<number, number>();
     const arrays = args.map((arg, index) => {
         const type = paramTypes[index];
         if (type === undefined) throw new TypeError("emit: missing native signal argument type");
 
-        return createEmitArrayValue(arg, type, counts);
+        try {
+            return createEmitArrayValue(arg, type, counts);
+        } catch (error) {
+            throw rejectArgument(index, error);
+        }
     });
 
     for (const [index, arg] of args.entries()) {
@@ -648,11 +677,15 @@ const collectEmitValues = (
         } else if (lengthIndices.has(index)) {
             collected.values.push(toValueForType(arg.type, counts.get(index) ?? 0, type));
         } else {
-            const { value, read } = createEmitValue(arg, type, staticScopes[index] === true);
-            collected.values.push(value);
+            try {
+                const { value, read } = createEmitValue(arg, type, staticScopes[index] === true);
+                collected.values.push(value);
 
-            if (read) {
-                collected.reads.push(read);
+                if (read) {
+                    collected.reads.push(read);
+                }
+            } catch (error) {
+                throw rejectArgument(index, error);
             }
         }
     }
@@ -667,7 +700,8 @@ const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read
  * combined with any output-argument values. A boxed argument whose parameter type carries
  * `G_SIGNAL_TYPE_STATIC_SCOPE` goes to the handlers by reference, so their changes reach the caller's
  * record; other boxed arguments go as copies, as `g_signal_emit` passes them. A required argument that is
- * `undefined`, or `null` where it reaches C as a pointer, throws a `TypeError`, as it does in a function call.
+ * `undefined`, or `null` where it reaches C as a pointer, throws a `TypeError`, as it does in a function call, and
+ * the error for an argument the emission rejects names the signal and the argument.
  * @param instance Emitter to emit the signal on.
  * @param signal Signal name, optionally including a `::detail` suffix.
  * @param args Arguments to pass, including output and inout arguments.
@@ -677,7 +711,13 @@ function emitSignal(instance: object, signal: string, args: EmitArg[], returns?:
     const signalId = getSignalId(instance, signal);
     const detail = getSignalDetailQuark(signal);
     const { paramTypes, staticScopes, returnType } = signalTypes(signalId);
-    const { values, reads } = collectEmitValues(instance, signal, args, paramTypes, staticScopes);
+    const { values, reads } = collectEmitValues(
+        instance,
+        args,
+        paramTypes,
+        staticScopes,
+        emitRejection(signal, args, emitSignal),
+    );
 
     if (returns === undefined) {
         gSignalEmitv(values, signalId, detail, undefined);

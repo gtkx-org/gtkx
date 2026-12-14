@@ -397,9 +397,16 @@ const writeCallbackOutputs = (
 type ResultEncoder = (returned: unknown, values: unknown[], decoded: unknown[]) => unknown;
 
 /**
- * Reports a result the native caller cannot take by the callback that returned it rather than by the
- * conversion that rejected it, since the callback's own frames are gone from the stack by then.
+ * The error for a result its native caller cannot take, naming `owner`, the callback that returned it, rather than
+ * the conversion that rejected it, since the callback's own frames are gone from the stack by then.
  */
+const resultRejection = (owner: string, error: unknown): Error => {
+    const reason = error instanceof Error ? error.message : String(error);
+    const Rejection = error instanceof RangeError ? RangeError : TypeError;
+
+    return new Rejection(`${owner} returned a value its native caller cannot take: ${reason}`, { cause: error });
+};
+
 const ownedResultEncoder = (owner: string | undefined, encodeResults: ResultEncoder): ResultEncoder => {
     if (owner === undefined) {
         return encodeResults;
@@ -409,11 +416,7 @@ const ownedResultEncoder = (owner: string | undefined, encodeResults: ResultEnco
         try {
             return encodeResults(returned, values, decoded);
         } catch (error) {
-            const reason = error instanceof Error ? error.message : String(error);
-            const Rejection = error instanceof RangeError ? RangeError : TypeError;
-            throw new Rejection(`${owner} returned a value its native caller cannot take: ${reason}`, {
-                cause: error,
-            });
+            throw resultRejection(owner, error);
         }
     };
 };
@@ -798,5 +801,5 @@ const compileDescriptors = (args: Descriptor[], returns: Descriptor): Descriptor
     returns: compileDescriptor(returns),
 });
 
-export { adaptCallback, compileDescriptor, compileDescriptors, signalDefaultReturn, toAbi };
+export { adaptCallback, compileDescriptor, compileDescriptors, resultRejection, signalDefaultReturn, toAbi };
 export type { DescriptorPlans };

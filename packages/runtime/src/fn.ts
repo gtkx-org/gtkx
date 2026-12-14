@@ -4,7 +4,7 @@ import type { Descriptor } from "./descriptor-types.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
 import {
     type Arg,
-    argLabel,
+    argumentRejection,
     isCallerAllocatedArg,
     isMissingArg,
     isOutputArg,
@@ -242,25 +242,6 @@ const assertRequiredInputs = (required: ArgSpec[], inputs: unknown[], rejectArgu
         }
     }
 };
-
-/**
- * Names the function and the parameter in the error for an argument a call rejects, and starts its
- * stack at the caller of `entry`, the function the bindings call.
- */
-const argumentRejection =
-    (label: string, args: Arg[], entry: (...inputs: unknown[]) => unknown): ArgumentRejection =>
-    (index, error) => {
-        if (!(error instanceof TypeError || error instanceof RangeError)) {
-            return error;
-        }
-        const Rejection = error instanceof RangeError ? RangeError : TypeError;
-        const rejection = new Rejection(`${label}: argument ${argLabel(args[index], index)}: ${error.message}`, {
-            cause: error,
-        });
-        Error.captureStackTrace(rejection, entry);
-
-        return rejection;
-    };
 
 const resizeInputs = (inputs: unknown[], argCount: number): unknown[] => {
     while (inputs.length < argCount) {

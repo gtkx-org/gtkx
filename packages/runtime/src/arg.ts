@@ -1,3 +1,4 @@
+import type { ArgumentRejection } from "./call.js";
 import type { Descriptor } from "./descriptor-types.js";
 
 /** How one argument of a native call or signal emission is marshalled and which way it flows. */
@@ -61,6 +62,25 @@ const isMissingArg = (arg: Arg, value: unknown): boolean =>
 const argLabel = (arg: Arg | undefined, index: number): string =>
     arg?.name === undefined ? String(index + 1) : `"${arg.name}"`;
 
+/**
+ * Names what `label` calls, such as a function's symbol or a signal emission, and the parameter in the error for an
+ * argument it rejects, and starts the error's stack at the caller of `entry`.
+ */
+const argumentRejection =
+    (label: string, args: readonly Arg[], entry: (...inputs: never[]) => unknown): ArgumentRejection =>
+    (index, error) => {
+        if (!(error instanceof TypeError || error instanceof RangeError)) {
+            return error;
+        }
+        const Rejection = error instanceof RangeError ? RangeError : TypeError;
+        const rejection = new Rejection(`${label}: argument ${argLabel(args[index], index)}: ${error.message}`, {
+            cause: error,
+        });
+        Error.captureStackTrace(rejection, entry);
+
+        return rejection;
+    };
+
 const isOutputArg = (arg: Arg): boolean => arg.direction !== undefined;
 const isInoutArg = (arg: Arg): boolean => arg.direction === "inout";
 const isCallerAllocatedArg = (arg: Arg): boolean => arg.isCallerAllocated === true;
@@ -69,7 +89,7 @@ const isRefArg = (arg: Arg): boolean => arg.direction !== undefined && arg.isCal
 const requiresInputArg = (arg: Arg): boolean => !isRefArg(arg) || isInoutArg(arg);
 
 export {
-    argLabel,
+    argumentRejection,
     isMissingArg,
     isOutputArg,
     isInoutArg,
