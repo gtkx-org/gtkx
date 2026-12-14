@@ -8,7 +8,7 @@ import {
 } from "./native.js";
 import { type AnyClass, toCamelIdentifier, upperFirst } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
-import { type Arg, isCallerAllocatedArg, isInoutArg, isOutputArg } from "./arg.js";
+import { type Arg, argLabel, isCallerAllocatedArg, isInoutArg, isMissingArg, isOutputArg } from "./arg.js";
 import { bind } from "./bind.js";
 import { wrapCallback } from "./callback.js";
 import { newCCallbackClosure, newSignalClosure } from "./closure.js";
@@ -574,6 +574,17 @@ const assertStringLengths = (args: EmitArg[]): void => {
     }
 };
 
+/** Refuses an emission that leaves out an argument the signal requires, as a call to a function taking it does. */
+const assertRequiredArgs = (signal: string, args: EmitArg[]): void => {
+    for (const [index, arg] of args.entries()) {
+        if (isMissingArg(arg, arg.value)) {
+            throw new TypeError(
+                `emit: signal '${signal}': argument ${argLabel(arg, index)}: Missing required argument`,
+            );
+        }
+    }
+};
+
 const sizedInputLength = (arg: EmitArg): number | undefined =>
     !isOutputArg(arg) && arg.type.kind === "array" && arg.type.arrayKind === "sized"
         ? arg.type.sizeParamIndex
@@ -605,6 +616,7 @@ const createEmitArrayValue = (
 
 const collectEmitValues = (
     instance: object,
+    signal: string,
     args: EmitArg[],
     paramTypes: bigint[],
     staticScopes: boolean[],
@@ -615,6 +627,7 @@ const collectEmitValues = (
         throw new TypeError(`emit: signal takes ${String(paramTypes.length)} arguments, got ${String(args.length)}`);
     }
 
+    assertRequiredArgs(signal, args);
     assertStringLengths(args);
     const lengthIndices = new Set(args.map(sizedInputLength));
     const counts = new Map<number, number>();
@@ -653,7 +666,8 @@ const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read
  * Emits a signal on an instance with the given arguments and returns its result
  * combined with any output-argument values. A boxed argument whose parameter type carries
  * `G_SIGNAL_TYPE_STATIC_SCOPE` goes to the handlers by reference, so their changes reach the caller's
- * record; other boxed arguments go as copies, as `g_signal_emit` passes them.
+ * record; other boxed arguments go as copies, as `g_signal_emit` passes them. A required argument that is
+ * `undefined`, or `null` where it reaches C as a pointer, throws a `TypeError`, as it does in a function call.
  * @param instance Emitter to emit the signal on.
  * @param signal Signal name, optionally including a `::detail` suffix.
  * @param args Arguments to pass, including output and inout arguments.
@@ -663,7 +677,7 @@ function emitSignal(instance: object, signal: string, args: EmitArg[], returns?:
     const signalId = getSignalId(instance, signal);
     const detail = getSignalDetailQuark(signal);
     const { paramTypes, staticScopes, returnType } = signalTypes(signalId);
-    const { values, reads } = collectEmitValues(instance, args, paramTypes, staticScopes);
+    const { values, reads } = collectEmitValues(instance, signal, args, paramTypes, staticScopes);
 
     if (returns === undefined) {
         gSignalEmitv(values, signalId, detail, undefined);

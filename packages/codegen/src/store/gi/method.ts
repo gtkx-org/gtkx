@@ -1253,6 +1253,7 @@ const marshalledArgument = (options: MarshalledArgumentOptions): string | undefi
 
 export {
     isCallbackParameter,
+    isRequiredParameter,
     memberName,
     methodExportName,
     renderMethodSignature,

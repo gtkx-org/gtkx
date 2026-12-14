@@ -35,6 +35,32 @@ type Arg = {
     name?: string;
 };
 
+const KINDS_PASSED_AS_POINTER: ReadonlySet<Descriptor["kind"]> = new Set<Descriptor["kind"]>([
+    "array",
+    "boxed",
+    "matchInfo",
+    "buffer",
+    "indirect",
+    "pointerValue",
+    "callback",
+    "fundamental",
+    "hashtable",
+    "object",
+    "string",
+    "struct",
+]);
+
+/**
+ * Whether `value` leaves out an argument the caller must provide: `undefined`, or `null` for a type
+ * that reaches C as a pointer.
+ */
+const isMissingArg = (arg: Arg, value: unknown): boolean =>
+    arg.isRequired === true && (value === undefined || (value === null && KINDS_PASSED_AS_POINTER.has(arg.type.kind)));
+
+/** Names the argument at `index` in an error: by its parameter name, or else by its position counting from 1. */
+const argLabel = (arg: Arg | undefined, index: number): string =>
+    arg?.name === undefined ? String(index + 1) : `"${arg.name}"`;
+
 const isOutputArg = (arg: Arg): boolean => arg.direction !== undefined;
 const isInoutArg = (arg: Arg): boolean => arg.direction === "inout";
 const isCallerAllocatedArg = (arg: Arg): boolean => arg.isCallerAllocated === true;
@@ -42,4 +68,14 @@ const isUnpackedArg = (arg: Arg): boolean => arg.isUnpacked === true;
 const isRefArg = (arg: Arg): boolean => arg.direction !== undefined && arg.isCallerAllocated !== true;
 const requiresInputArg = (arg: Arg): boolean => !isRefArg(arg) || isInoutArg(arg);
 
-export { isOutputArg, isInoutArg, isCallerAllocatedArg, isRefArg, isUnpackedArg, requiresInputArg, type Arg };
+export {
+    argLabel,
+    isMissingArg,
+    isOutputArg,
+    isInoutArg,
+    isCallerAllocatedArg,
+    isRefArg,
+    isUnpackedArg,
+    requiresInputArg,
+    type Arg,
+};
