@@ -13,6 +13,8 @@ import { constructFitted, toClosure, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, expectTypeOf, test } from "vitest";
 
+import { didSettle } from "./helpers/memory.js";
+
 const intGvalue = (contents: number): GObject.Value => {
     const value = new GObject.Value();
     value.init(GObject.typeFromName("gint"));
@@ -610,6 +612,49 @@ test("construction refuses props that lack every alternative the library needs o
     expect(() => new Subclass({ useDefaultFallbacks: true })).toThrow(TypeError);
     expect(new Gio.ThemedIcon({ name: "edit-copy" }).getNames()?.[0]).toBe("edit-copy");
     expect(new Subclass({ name: null, names: ["edit-paste"] }).getNames()?.[0]).toBe("edit-paste");
+});
+
+test("construction refuses a class that crashes when released unless its library's functions create it", () => {
+    // @ts-expect-error DBusMenuModel is abstract
+    const DBusMenuModel: new () => object = Gio.DBusMenuModel;
+
+    expect(() => new DBusMenuModel()).toThrow(Error);
+});
+
+test("construction refuses a class that only a subclass implementing its virtual functions can construct", async () => {
+    const info = new Gio.FileInfo();
+    info.setName("entry");
+    const entries = [info];
+
+    class Listing extends Gio.FileEnumerator {
+        protected override vfuncNextFile(): Gio.FileInfo | null {
+            return entries.shift() ?? null;
+        }
+
+        protected override vfuncCloseFn(): boolean {
+            return true;
+        }
+    }
+
+    const Subclass = registerClass(Listing, { typeName: `GtkxFileEnumeratorSubclass${String(process.pid)}` });
+    // @ts-expect-error FileEnumerator is abstract
+    const FileEnumerator: new () => object = Gio.FileEnumerator;
+    // @ts-expect-error FileIOStream is abstract
+    const FileIOStream: new () => object = Gio.FileIOStream;
+
+    expect(() => new FileEnumerator()).toThrow(Error);
+    expect(() => new FileIOStream()).toThrow(Error);
+
+    const listing = (() => {
+        const enumerator = new Subclass();
+
+        expect(enumerator.nextFile(null)?.getName()).toBe("entry");
+        expect(enumerator.nextFile(null)).toBeNull();
+
+        return new WeakRef(enumerator);
+    })();
+
+    expect(await didSettle(() => listing.deref() === undefined)).toBe(true);
 });
 
 test("PropertiesAccessorsObject accessor methods round trip scalar properties", () => {

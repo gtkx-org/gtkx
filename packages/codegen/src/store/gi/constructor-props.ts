@@ -219,16 +219,43 @@ const SINGLETON_ACTIONS: Set<string> = new Set(["Gtk.ActivateAction", "Gtk.Mnemo
 
 const INITIALIZATION_INTERFACES: Set<string> = new Set(["AsyncInitable", "Initable"]);
 const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set([
+    "Atspi.Relation",
+    "Gck.Enumerator",
+    "Gdk.DmabufTexture",
+    "Gdk.GLTexture",
+    "Gdk.MemoryTexture",
+    "GdkWayland.WaylandMonitor",
+    "GdkWayland.WaylandSeat",
     "GdkWayland.WaylandSurface",
     "GdkX11.X11DeviceManagerXI2",
+    "GdkX11.X11Display",
     "GdkX11.X11Surface",
+    "Gio.DBusMenuModel",
     "Gio.InetAddress",
+    "GstGL.GLUpload",
+    "GstVulkan.VulkanFullScreenQuad",
     "Gtk.CallbackAction",
     "Gtk.StackPage",
     "GUPnP.Service",
     "PangoXft.Renderer",
+    "WebKit.AuthenticationRequest",
+    "WebKit.CookieManager",
+    "WebKit.DeviceInfoPermissionRequest",
+    "WebKit.FileChooserRequest",
+    "WebKit.FormSubmissionRequest",
+    "WebKit.GeolocationManager",
+    "WebKit.GeolocationPermissionRequest",
+    "WebKit.MediaKeySystemPermissionRequest",
+    "WebKit.NotificationPermissionRequest",
+    "WebKit.UserMediaPermissionRequest",
+    "WebKit.WebInspector",
     "Wp.ImplNode",
+    "Xdp.Session",
 ]);
+const SUBCLASS_ONLY_CLASSES: Set<string> = new Set(["Gio.FileEnumerator", "Gio.FileIOStream", "WebKit.WebViewBase"]);
+
+const isSubclassOnly = (klass: GirClass, namespaceName: string): boolean =>
+    SUBCLASS_ONLY_CLASSES.has(`${namespaceName}.${klass.name}`);
 
 const requiresFactoryInitialization = (
     context: ModuleContext,
@@ -258,6 +285,7 @@ const isAbstractClass = (
     namespaceName: string = context.namespace.name,
 ): boolean =>
     klass.isAbstract ||
+    isSubclassOnly(klass, namespaceName) ||
     isFundamentalClass(context, klass, namespaceName) ||
     requiresFactoryInitialization(context, klass, namespaceName);
 
@@ -344,7 +372,7 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
 
     const props = collectConstructableProps(context, klass);
 
-    if (props.length === 0) {
+    if (props.length === 0 && !isSubclassOnly(klass, context.namespace.name)) {
         return undefined;
     }
 
@@ -447,6 +475,16 @@ const renderTranslatingConstructor = (
 
     const propsType = `${constructorPropsRef(context, className)}${renderAlternativesType(context, alternatives)}`;
     const header = `constructor(props: ${propsType}${defaultProps})`;
+
+    if (isSubclassOnly(klass, context.namespace.name)) {
+        const message = `Cannot construct ${context.namespace.name}.${className} with new: only its subclasses can be constructed.`;
+        const guard = renderBlock(
+            `if (new.target === ${privateName(className)})`,
+            `throw new globalThis.Error(${sourceStringLiteral(message)});`,
+        );
+
+        return `${renderRejectingConstructorDoc(context, className, message)}${renderBlock(header, `${guard}\nsuper(props);`)}`;
+    }
 
     const doc = renderPropsConstructorDoc(context, className, "properties", required, alternatives);
 
