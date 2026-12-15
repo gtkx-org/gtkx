@@ -241,6 +241,15 @@ const MEMBER_KIND_SET: ReadonlySet<string> = new Set(API_MEMBER_KINDS);
 
 const DEFAULT_SEARCH_LIMIT = 20;
 
+/**
+ * A qualified query naming the type-only `$` export of a class, interface or record, such as `Gtk.$Button`, captured
+ * up to the `$`.
+ */
+const TYPE_ONLY_EXPORT_QUERY = /^([^.]+\.)\$(?=[^.]+$)/;
+
+/** The kinds of symbol whose generated module also exports it as a type named with a leading `$`. */
+const TYPE_ONLY_EXPORT_KINDS: ReadonlySet<string> = new Set(["class", "interface", "record"]);
+
 const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMemberKind => MEMBER_KIND_SET.has(kind);
 
 const isDeclaredEntry = (entry: SymbolEntry): entry is DeclaredSymbolEntry => "declaration" in entry;
@@ -690,15 +699,20 @@ class ApiReference {
     }
 
     private lookupCandidates(trimmed: string, kind: ApiSymbolKind | undefined): SymbolEntry[] {
-        const isQualified = trimmed.includes(".");
+        const query = trimmed.replace(TYPE_ONLY_EXPORT_QUERY, "$1");
+        const isQualified = query.includes(".");
         const map = isQualified ? this.byQualified : this.byName;
-        let candidates = map.get(trimmed.toLowerCase()) ?? [];
+        let candidates = map.get(query.toLowerCase()) ?? [];
+
+        if (query !== trimmed) {
+            candidates = candidates.filter((entry) => TYPE_ONLY_EXPORT_KINDS.has(entry.kind));
+        }
 
         if (kind !== undefined) {
             candidates = candidates.filter((entry) => entry.kind === kind);
         }
 
-        return narrowToExactMatches(candidates, trimmed, isQualified);
+        return narrowToExactMatches(candidates, query, isQualified);
     }
 
     private bindingTypeCandidates(trimmed: string): DeclaredSymbolEntry[] {
@@ -920,8 +934,10 @@ class ApiReference {
      * `File.replaceContentsAsync`, or the JSX element `AdwToast.title` for the class it renders), and a member a
      * class inherits resolves to the ancestor or interface documenting it. A type the bindings declare beside a class,
      * interface or record, such as `Gtk.ButtonConstructorProps` or `Gtk.ButtonSignals`, resolves to a page of kind
-     * `alias` showing its declaration. Names are matched case-insensitively, and dashes in signal names are optional; a name
-     * several symbols or members answer to is reported as ambiguous rather than picked between.
+     * `alias` showing its declaration. The type-only `$` export of a class, interface or record, such as `Gtk.$Button`,
+     * resolves to the page of the class, interface or record. Names are matched case-insensitively, and dashes in signal
+     * names are optional; a name several symbols or members answer to is reported as ambiguous rather than picked
+     * between.
      *
      * @param kind Restricts the match to one kind, which is how a class and its JSX element, or a signal and
      *   a method of the same name, are told apart.

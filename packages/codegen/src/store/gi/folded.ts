@@ -45,7 +45,11 @@ const declareFoldedClass = (options: FoldedClassOptions): void => {
         constructorParameters,
     } = options;
     const localName = privateName(className);
-    context.module.appendDeclaration({ name: localName, code: localDeclaration, isLocal: true });
+    context.module.appendDeclaration({
+        name: localName,
+        code: `${localDeclaration}\n\nexport type { ${localName} };`,
+        isLocal: true,
+    });
 
     const body = [renderNameStatement(className), ...registrations, `return ${localName};`]
         .map((statement) => indent(statement, 1))

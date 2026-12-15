@@ -20,6 +20,7 @@ export {
     type RegisteredInstance,
     type RegisteredInstanceMembers,
     type SignalBaseClass,
+    type SignalClass,
     type SignalGType,
     type SignalSpec,
     withSignals,

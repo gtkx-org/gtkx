@@ -376,9 +376,22 @@ type SignalBaseInstance<TInstance extends object, TSignals> = RegisteredInstance
 >;
 
 /**
- * The base class {@link withSignals} returns. It is typed by the base class's instance type and construct
- * arguments rather than by the base class itself, so a package that emits declarations can export a class
- * extending it; the base class's static members are left out of its type.
+ * The class {@link withSignals} returns: `TClass`, whose instances also carry the signals that `TSignals` declares. It
+ * keeps `TClass`'s static members and its own construct signatures, with their documentation and every overload,
+ * unless `TClass`'s constructor accepts every argument list, as a mixin constructor's `...args: any[]` does.
+ */
+type SignalClass<TClass extends AnyClass, TSignals> = RegisteredClass<
+    TClass,
+    Record<never, PropertySpec>,
+    TSignals,
+    readonly []
+>;
+
+/**
+ * A class whose instances are `TInstance` with the signals that `TSignals` declares, constructed with `TArgs`, and
+ * abstract when `TAbstract` is `true`.
+ *
+ * @deprecated Since 2.5. Use {@link SignalClass}, the type {@link withSignals} returns. It will be removed in 3.0.
  */
 type SignalBaseClass<TInstance extends object, TArgs extends unknown[], TSignals, TAbstract extends boolean> = {
     /** Object the class's instances inherit from. */
@@ -525,17 +538,13 @@ const SIGNAL_OVERRIDE_PATTERN = /^on[A-Z]/;
  *
  * @param base The generated or registered class to extend.
  * @param signals Signal specs keyed by name, as in the `signals` option of {@link registerClass}.
- * @returns A base class whose instances carry the declared signals in their type.
+ * @returns A base class with the constructors and static members of `base`, whose instances carry the declared signals
+ * in their type.
  */
 function withSignals<T extends AnyClass, TSignals extends Record<string, SignalSpec>>(
     base: T,
     signals: TSignals,
-): SignalBaseClass<
-    InstanceType<T>,
-    ConstructorParameters<T>,
-    Record<keyof TSignals & string, SignalSpec>,
-    T extends new (...args: never) => unknown ? false : true
->;
+): SignalClass<T, Record<keyof TSignals & string, SignalSpec>>;
 
 function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyClass {
     const klass: AnyClass = class extends base {};
@@ -1260,6 +1269,7 @@ export {
     type RegisteredInstanceMembers,
     sharedClass,
     type SignalBaseClass,
+    type SignalClass,
     type SignalGType,
     type SignalSpec,
     withSignals,

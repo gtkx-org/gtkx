@@ -1,16 +1,16 @@
 import type { WrapperClass } from "@gtkx/runtime";
 import { wrapApplicationConstructor } from "../../gio/overrides/application.js";
-import { Application as GeneratedApplication } from "../adw.js";
+import { type $Application, Application as GeneratedApplication } from "../adw.js";
 
 interface Application extends GeneratedApplication {}
 
 /** The Adwaita application class, with GJS-compatible construction and asynchronous execution. */
 const Application: WrapperClass<
-    typeof GeneratedApplication,
+    typeof $Application,
     Application,
     {
         /** `new Adw.Application(props)` creates an instance and sets the properties that `props` gives. */
-        new (...args: ConstructorParameters<typeof GeneratedApplication>): Application;
+        new (...args: ConstructorParameters<typeof $Application>): Application;
     }
 > = wrapApplicationConstructor(GeneratedApplication);
 

@@ -53,3 +53,4 @@ Your editor strikes through a deprecated name and shows its replacement, and `ts
 | The ready callback of a promisified function, such as `Gio.File.copyAsync` | Leave out the callback and await the returned promise                                                 | `@gtkx/gi`         | 2.3   |
 | `SettingsSchemaOf`                                                         | [`TypedSettingsSchema`](/reference/@gtkx/react/index/type-aliases/TypedSettingsSchema)                | `@gtkx/react`      | 2.5   |
 | `indentOf`                                                                 | `getIndent`                                                                                           | `@gtkx/utils`      | 2.5   |
+| `SignalBaseClass`                                                          | [`SignalClass`](/reference/@gtkx/runtime/type-aliases/SignalClass), the type `withSignals` returns    | `@gtkx/runtime`    | 2.5   |

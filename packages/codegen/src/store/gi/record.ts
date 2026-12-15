@@ -120,7 +120,9 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
     if (gtypeExpr === undefined) {
         context.declare({
             name: className,
-            code: `${doc}export ${modifier}class ${className}${heritage} {\n${body}\n}`,
+            code:
+                `${doc}export ${modifier}class ${className}${heritage} {\n${body}\n}\n\n` +
+                `export type { ${className} as ${privateName(className)} };`,
             owner: record.name,
         });
     } else {
