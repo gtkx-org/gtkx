@@ -99,6 +99,7 @@ const dependentValuesBefore: Map<ElementNode, Props> = new Map();
 const committedControlled: Set<ElementNode> = new Set();
 const changedControlled: Set<ElementNode> = new Set();
 const pendingOpenings: WeakMap<ElementNode, Opening> = new WeakMap();
+const uncommittedPlacements: WeakMap<ElementNode, Map<string, () => void>> = new WeakMap();
 const waitingDefaults: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const placedPositions: Map<ElementNode, Set<string>> = new Map();
 const changedElements: Set<ElementNode> = new Set();
@@ -568,14 +569,29 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
     }
 
     if (value instanceof GObject.Object || prevValue instanceof GObject.Object) {
-        placeDependingProps(node, () => {
-            applyPlacement(node, () => setOrReset(node.object, info, name, value));
-        });
+        placeObjectProp(node, info, name, value);
 
         return;
     }
 
     writeRendered(node, info, name, value);
+};
+
+/**
+ * Places the native object that `node` passes as `name`. On an element React has not committed yet, the write waits
+ * for the end of the commit that inserts it, so a render React abandons leaves the object free for the render React
+ * tries next.
+ */
+const placeObjectProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
+    const place = (): void => {
+        applyPlacement(node, () => setOrReset(node.object, info, name, value));
+    };
+
+    if (isUncommitted(node)) {
+        uncommittedPlacements.getOrInsertComputed(node, () => new Map()).set(name, place);
+    } else {
+        placeDependingProps(node, place);
+    }
 };
 
 const eachChangedName = (prev: Props, next: Props, visit: (name: string) => void): void => {
@@ -1027,10 +1043,10 @@ const restoreDependentProps = (node: ElementNode): void => {
 
 /**
  * Queues for the end of the commit the work for `node`, which React commits for the first time by inserting it or an
- * element above it: restoring every construct prop that construction or its children left at another value, writing
- * its `default*` props, settling its controlled props, applying its accessibility props, setting the text its text
- * children give and running the `committed` hooks of its behaviors. The property notifications held for it until then
- * are delivered after the commit.
+ * element above it: placing the native objects its props pass, restoring every construct prop that construction or
+ * its children left at another value, writing its `default*` props, settling its controlled props, applying its
+ * accessibility props, setting the text its text children give and running the `committed` hooks of its behaviors.
+ * The property notifications held for it until then are delivered after the commit.
  */
 const commitElement = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
@@ -1047,6 +1063,29 @@ const commitElement = (node: ElementNode): void => {
     if (hasGivenProp(info.controlledProps, node.props)) {
         committedControlled.add(node);
     }
+};
+
+/**
+ * Places the native objects that the props of the elements the commit inserted pass, and returns the elements among
+ * them it gave a layout manager.
+ */
+const flushObjectProps = (): ElementNode[] => {
+    const managed: ElementNode[] = [];
+
+    for (const node of insertedElements) {
+        const placements = uncommittedPlacements.get(node) ?? new Map<string, () => void>();
+        uncommittedPlacements.delete(node);
+
+        for (const place of placements.values()) {
+            runCommitWork(node, place);
+        }
+
+        if (placements.has("layoutManager")) {
+            managed.push(node);
+        }
+    }
+
+    return managed;
 };
 
 /**
@@ -1425,6 +1464,7 @@ export {
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
+    flushObjectProps,
     flushCommittedHooks,
     queueCommittedHooks,
     hasControlledChanges,

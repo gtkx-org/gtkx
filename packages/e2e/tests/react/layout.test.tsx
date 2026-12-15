@@ -30,6 +30,7 @@ import { registerClass } from "@gtkx/runtime";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useMemo, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type Constructor<T> = abstract new (...args: never[]) => T;
 
@@ -883,6 +884,27 @@ describe("render - layout children of any layout manager", () => {
         await rerender(inset(20));
         expect(childRef.current?.inset).toBe(20);
         expect(insetWidth()).toBe(40);
+    });
+
+    it("configures the layout child of a layout manager passed as an instance on the first render", async () => {
+        const buttonRef = createRef<Gtk.Button>();
+        const childRef = createRef<Gtk.GridLayoutChild>();
+        const criticals = await collectCriticals(async () => {
+            await render(
+                <GtkBox layoutManager={new Gtk.GridLayout()}>
+                    <GtkGridLayoutChild ref={childRef} column={2} row={1}>
+                        <GtkButton ref={buttonRef} label="Cell" />
+                    </GtkGridLayoutChild>
+                </GtkBox>,
+            );
+        });
+        const button = buttonRef.current as Gtk.Button;
+        const cell = button.getParent()?.getLayoutManager()?.getLayoutChild(button);
+
+        expect(criticals).toEqual([]);
+        expect(cell).toHaveObjectProperty("column", 2);
+        expect(cell).toHaveObjectProperty("row", 1);
+        expect(childRef.current).toBe(cell);
     });
 
     const first = new Gtk.GridLayout();

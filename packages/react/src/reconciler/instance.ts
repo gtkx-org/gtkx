@@ -1,5 +1,6 @@
 import { PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
 import { TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { constructFitted, getExactWrapperClass } from "@gtkx/runtime/internal";
 import { createLogger, type Logger, pickBy } from "@gtkx/utils";
@@ -54,6 +55,14 @@ const contentKindFor = (type: bigint): ContentKind | null => contentKinds.getOrI
 
 const APPLIED_AFTER_CONSTRUCTION = new Set(["cssClasses", "visible"]);
 
+/** Whether GTK lets only one widget hold `value`: a widget has one parent, and a layout manager lays out one widget. */
+const belongsToOneWidget = (value: unknown): boolean =>
+    value instanceof Gtk.Widget || value instanceof Gtk.LayoutManager;
+
+/**
+ * The props an object of `info`'s type is constructed with. A widget or layout manager waits for the element's commit
+ * unless only construction takes it, so a render React abandons leaves it free for the render React tries next.
+ */
 const constructInput = (info: TypeInfo, props: Props): Props =>
     pickBy(
         props,
@@ -62,7 +71,9 @@ const constructInput = (info: TypeInfo, props: Props): Props =>
             !APPLIED_AFTER_CONSTRUCTION.has(name) &&
             !info.childNamingProps.has(name) &&
             !info.anchoredProps.has(name) &&
-            (info.createProps.has(name) || info.constructOnly.has(name) || info.construct.has(name)),
+            (info.createProps.has(name) ||
+                info.constructOnly.has(name) ||
+                (info.construct.has(name) && !belongsToOneWidget(value))),
     );
 
 const instantiate = (typeName: string, type: bigint, input: Props): GObject.Object => {
