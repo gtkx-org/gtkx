@@ -515,3 +515,31 @@ void gtkx_closure_release_kept(void)
 {
     g_clear_pointer(&kept_closure, g_closure_unref);
 }
+
+typedef GClosure *(*GtkxClosureFactory)(GClosure **fallback);
+
+static GClosure *made_closures[2];
+
+/* Asks the factory for a closure as its result and another as its output, both transferred in
+ * full. A sinking caller adopts each the way GtkBuilder adopts what a scope returns, by taking a
+ * reference and sinking it, and drops only that reference later. */
+void gtkx_closure_make(GtkxClosureFactory factory, gboolean sinks)
+{
+    made_closures[0] = factory(&made_closures[1]);
+    for (guint index = 0; sinks && index < G_N_ELEMENTS(made_closures); index++) {
+        g_closure_ref(made_closures[index]);
+        g_closure_sink(made_closures[index]);
+    }
+}
+
+gint gtkx_closure_run_made(guint index, GObject *source, gint value)
+{
+    return invoke_closure_with_int(made_closures[index], source, value);
+}
+
+void gtkx_closure_release_made(void)
+{
+    for (guint index = 0; index < G_N_ELEMENTS(made_closures); index++) {
+        g_clear_pointer(&made_closures[index], g_closure_unref);
+    }
+}

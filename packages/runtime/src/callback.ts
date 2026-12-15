@@ -1,12 +1,13 @@
 import { type CompiledDescriptor, compileDescriptor, type ExternalObject, type Handle, writeField } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { CallbackDescriptor, RefDescriptor } from "./descriptors.js";
+import { type ClosureCallback, newClosure } from "./closure.js";
 import { foldedLengthArgIndices, foldedOutputLengthIndices } from "./folded-lengths.js";
 import { fromNative, toNative } from "./native-value.js";
 import { describeValueKind, getHandle } from "./registry.js";
 import { signalDefaultReturn } from "./scalar-plan.js";
 import { splitTupleResult } from "./tuple.js";
-import { copyValue, unpackValueHandle } from "./value.js";
+import { copyValue, isClosureDescriptor, unpackValueHandle } from "./value.js";
 import { popSeedFrame, pushSeedFrame, type RefSeeds } from "./vfunc-seeds.js";
 
 type Callback = (...args: unknown[]) => unknown;
@@ -204,13 +205,22 @@ const haveOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean 
 const haveRefOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean =>
     effectiveTypes.slice(start).some(hasRefOutParamArg);
 
+/**
+ * Converts what a callback gives C as a result or output. A function given for a `GObject.Closure` becomes a new
+ * closure, floating when C takes ownership of it, as one a C implementation returns from `g_cclosure_new()` is.
+ */
+const resultToNative = (descriptor: Descriptor, value: unknown): unknown =>
+    typeof value === "function" && isClosureDescriptor(descriptor)
+        ? newClosure(value as ClosureCallback, descriptor.ownership === "full")
+        : toNative(descriptor, value);
+
 const writeOutParams = (outParams: OutParam[], outValues: unknown[]): void => {
     for (const [position, outParam] of outParams.entries()) {
         const { descriptor } = outParam;
         const outValue = outValues[position];
 
         if (descriptor.kind === "ref") {
-            (outParam.value as { value: unknown }).value = toNative(descriptor.innerDescriptor, outValue);
+            (outParam.value as { value: unknown }).value = resultToNative(descriptor.innerDescriptor, outValue);
         } else if (outValue != null && outParam.value != null) {
             fillCallerAllocatedBuffer(descriptor, outParam.value, outValue);
         }
@@ -272,7 +282,7 @@ const trimCallbackInputs = (plan: CallbackPlan, wrapped: unknown[]): unknown[] =
 };
 
 const nativeReturn = (plan: CallbackPlan, primary: unknown): unknown =>
-    toNative(plan.returnDescriptor, plan.hasPrimary ? primary : undefined);
+    resultToNative(plan.returnDescriptor, plan.hasPrimary ? primary : undefined);
 
 const runCallbackWithoutOutputs = (plan: CallbackPlan, thisArg: unknown, rawArgs: unknown[]): unknown => {
     const result = plan.fn.apply(thisArg, trimCallbackInputs(plan, rawArgs));

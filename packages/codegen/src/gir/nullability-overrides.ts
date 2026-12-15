@@ -187,6 +187,11 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      * https://github.com/gtkx-org/gtkx/issues/2107
      */
     ["hb_ot_tags_to_script_and_language:language", true],
+    /* TODO: Type the object of a signal without an `object` attribute as nullable, until GTK annotates this parameter.
+     * Remove once every GTK release GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/2125
+     */
+    ["GtkBuilderScopeInterface.create_closure:object", true],
 ]);
 
 /**
