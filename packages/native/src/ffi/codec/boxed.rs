@@ -1,4 +1,5 @@
 use anyhow::bail;
+use glib::prelude::StaticType as _;
 use glib::translate::IntoGlib as _;
 use glib::{self};
 
@@ -204,6 +205,20 @@ impl BoxedCodec {
         }
     }
 
+    /// Copies a record a call returns without ownership, sinking a closure as `glib::Closure`
+    /// does: GIR records a floating return as transfer none, and the floating reference belongs to
+    /// the caller that receives it.
+    fn returned_copy(&self, ptr: *mut c_void) -> anyhow::Result<Handle> {
+        let handle = self.copied(ptr)?;
+        if self.type_()? == Some(glib::Closure::static_type()) {
+            // SAFETY: the copy took a reference of its own through `g_boxed_copy`, so sinking can
+            // only drop the floating one.
+            unsafe { glib::gobject_ffi::g_closure_sink(ptr.cast()) };
+        }
+
+        Ok(handle)
+    }
+
     fn write_inline(
         &self,
         slot: ffi::Slot,
@@ -337,7 +352,7 @@ impl Decoder for BoxedCodec {
         self.decode_call_non_null(env, stash, "Boxed", |ptr| {
             let handle = match self.ownership {
                 Ownership::Full => self.adopted_or_struct(ptr)?,
-                Ownership::Borrowed => self.copied(ptr)?,
+                Ownership::Borrowed => self.returned_copy(ptr)?,
             };
 
             Ok(value::handle_to_unknown(env, self.declared(handle)?)?)

@@ -423,6 +423,40 @@ test.each([false, true])(
     },
 );
 
+const newFloatingClosure = t.fn(library, "gtkx_closure_new_floating", {
+    args: [],
+    returns: closureDescriptor("borrowed"),
+});
+const floatingClosureCalls = t.bind(library, "gtkx_closure_floating_calls", [], t.uint32);
+const floatingClosureWasFinalized = t.bind(library, "gtkx_closure_floating_was_finalized", [], t.boolean);
+
+test("a floating closure a call returns is released with its handle", async () => {
+    newFloatingClosure();
+
+    expect(await didSettle(() => floatingClosureWasFinalized() === true)).toBe(true);
+});
+
+test("a floating closure a call returns runs while connected and is released once disconnected", async () => {
+    const source = new CallbackObject();
+    const handlerId = GObject.signalConnectClosure(
+        source,
+        "notify::callback",
+        newFloatingClosure() as GObject.Closure,
+        false,
+    );
+
+    try {
+        await drainGC();
+        source.notify("callback");
+        expect(floatingClosureCalls()).toBe(1);
+        expect(floatingClosureWasFinalized()).toBe(false);
+    } finally {
+        disconnectSignal(source, handlerId);
+    }
+
+    expect(await didSettle(() => floatingClosureWasFinalized() === true)).toBe(true);
+});
+
 test.each([
     ["generic", "generic"],
     ["typed", "generic"],

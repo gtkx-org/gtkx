@@ -543,3 +543,44 @@ void gtkx_closure_release_made(void)
         g_clear_pointer(&made_closures[index], g_closure_unref);
     }
 }
+
+static guint floating_closure_calls;
+static gboolean floating_closure_finalized;
+
+static void count_floating_closure_call(GObject *source, GParamSpec *pspec, gpointer data)
+{
+    (void)source;
+    (void)pspec;
+    (void)data;
+    floating_closure_calls++;
+}
+
+static void mark_floating_closure_finalized(gpointer data, GClosure *closure)
+{
+    (void)data;
+    (void)closure;
+    floating_closure_finalized = TRUE;
+}
+
+/* Returns a new floating closure, as gtk_builder_create_closure does: C documents the result as
+ * (transfer floating), which GIR records as transfer none. The closure counts the notify
+ * emissions it is connected to. */
+GClosure *gtkx_closure_new_floating(void)
+{
+    GClosure *closure = g_cclosure_new(G_CALLBACK(count_floating_closure_call), NULL, NULL);
+
+    floating_closure_calls = 0;
+    floating_closure_finalized = FALSE;
+    g_closure_add_finalize_notifier(closure, NULL, mark_floating_closure_finalized);
+    return closure;
+}
+
+guint gtkx_closure_floating_calls(void)
+{
+    return floating_closure_calls;
+}
+
+gboolean gtkx_closure_floating_was_finalized(void)
+{
+    return floating_closure_finalized;
+}
