@@ -1042,6 +1042,9 @@ describe("generated bindings", () => {
             const Badge = registerClass(BadgeBase, { typeName: "ConsumerBadge", implements: [Icon] });
             type Badge = InstanceType<typeof Badge>;
             const sameBadge: boolean = new Badge().vfuncEqual(new Badge());
+            class PlainBase {}
+            // @ts-expect-error a registered class extends a GObject class
+            registerClass(PlainBase, { typeName: "ConsumerPlain" });
             export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);

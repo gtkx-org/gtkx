@@ -572,7 +572,7 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * registered and cannot be undone.
  */
 function registerClass<
-    T extends AnyClass,
+    T extends AnyClass<TypedClass>,
     TProperties extends Record<string, PropertySpec> = Record<never, PropertySpec>,
     TSignals extends Record<string, SignalSpec> = Record<never, SignalSpec>,
     const TInterfaces extends readonly Interface<never>[] = readonly [],
@@ -583,11 +583,6 @@ function registerClass<
 
 function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): AnyClass {
     const parentType = resolveParentType(klass);
-
-    if (parentType === TYPE_INVALID) {
-        throw new TypeError(`registerClass: ${klass.name} must extend a registered wrapper class`);
-    }
-
     const name = resolveTypeName(klass, options);
     assertTypeNameAvailable(klass, name, parentType);
     const declaredTypes = resolveInterfaceTypes(klass, options.implements ?? []);
