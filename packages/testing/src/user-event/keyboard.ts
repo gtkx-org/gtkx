@@ -417,7 +417,7 @@ const didActivateMatchingShortcut = (
     const matches = matchingShortcuts(controller, widget, keyval, modifiers);
 
     for (const [index, match] of matches.entries()) {
-        const flags = (index === matches.length - 1 ? Gtk.ShortcutActionFlags.EXCLUSIVE : 0) as Gtk.ShortcutActionFlags;
+        const flags = index === matches.length - 1 ? Gtk.ShortcutActionFlags.EXCLUSIVE : 0;
 
         if (didRunShortcutAction(match.shortcut, match.host, flags)) {
             lastActivatedShortcuts.set(controller, match.index);
