@@ -272,6 +272,38 @@ type RegisteredInstance<
     TInterfaces extends readonly Interface<TInstance>[],
 > = TInstance & RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>;
 
+/**
+ * The members {@link RegisteredInstance} adds to an instance of the class passed to {@link registerClass}, as one object
+ * type that declarations can name.
+ */
+type RegisteredInstanceMembers<
+    TInstance,
+    TProperties,
+    TSignals,
+    TInterfaces extends readonly Interface<TInstance>[],
+> = {
+    [K in keyof RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>]: RegisteredMembers<
+        TInstance,
+        TProperties,
+        TSignals,
+        TInterfaces
+    >[K];
+};
+
+/**
+ * `TClass`, whose own construct signatures, with their documentation and every overload, create instances that also
+ * carry `TMembers`.
+ */
+type ClassWithMembers<TClass extends AnyClass, TMembers> =
+    // A mixin constructor, which TypeScript recognizes only by a single `any[]` rest parameter, adds `TMembers` to the
+    // class's signatures. It comes first and creates the very type those signatures then create, so that `InstanceType`
+    // of the class compares no member types, and a field typed with the class resolves (#1448).
+    (abstract new (...args: any[]) => InstanceType<TClass> & TMembers) &
+        TClass & {
+            /** Object the class's instances inherit from. */
+            prototype: TMembers;
+        };
+
 /** A registered class's construct signature and prototype. */
 type RegisteredConstructor<TClass, TArgs extends unknown[], TInstance> = {
     /** Object the class's instances inherit from. */
@@ -311,17 +343,29 @@ type RegisteredConstructorArgs<TArgs extends unknown[], TInstance, TProperties, 
           : [props: RegisteredProps<TProps, TInstance, TProperties, TInterfaces>]
     : TArgs;
 
-/** The registered class with its declared properties and signals. */
+/**
+ * The registered class with its declared properties and signals. A registration that adds no property to the class's
+ * props bag keeps the class's own construct signatures, and their documentation, unless the class's constructor accepts
+ * every argument list, as a mixin constructor's `...args: any[]` does.
+ */
 type RegisteredClass<
     TClass extends AnyClass,
     TProperties,
     TSignals,
     TInterfaces extends readonly Interface<TClass["prototype"]>[],
-> = RegisteredParts<
-    TClass,
-    RegisteredConstructorArgs<ConstructorParameters<TClass>, InstanceType<TClass>, TProperties, TInterfaces>,
-    RegisteredInstance<InstanceType<TClass>, TProperties, TSignals, TInterfaces>
->;
+> = [InstalledNames<TProperties> | keyof InterfaceWritableProperties<TInterfaces>] extends [never]
+    ? unknown[] extends ConstructorParameters<TClass>
+        ? RegisteredParts<
+              TClass,
+              ConstructorParameters<TClass>,
+              RegisteredInstance<InstanceType<TClass>, TProperties, TSignals, TInterfaces>
+          >
+        : ClassWithMembers<TClass, RegisteredInstanceMembers<InstanceType<TClass>, TProperties, TSignals, TInterfaces>>
+    : RegisteredParts<
+          TClass,
+          RegisteredConstructorArgs<ConstructorParameters<TClass>, InstanceType<TClass>, TProperties, TInterfaces>,
+          RegisteredInstance<InstanceType<TClass>, TProperties, TSignals, TInterfaces>
+      >;
 
 /** An instance of the base class {@link withSignals} returns. */
 type SignalBaseInstance<TInstance extends object, TSignals> = RegisteredInstance<
@@ -1213,6 +1257,7 @@ export {
     type RegisterClassOptions,
     type RegisteredClass,
     type RegisteredInstance,
+    type RegisteredInstanceMembers,
     sharedClass,
     type SignalBaseClass,
     type SignalGType,

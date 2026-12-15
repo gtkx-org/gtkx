@@ -1,7 +1,10 @@
 {
     "intentionallyNotExported": [
+        "ClassWithMembers",
         "ErrorLike",
         "FinishResult",
+        "InstalledNames",
+        "InterfaceWritableProperties",
         "MixinReceiver",
         "NativeIdentityKeys",
         "PropertySpec",
