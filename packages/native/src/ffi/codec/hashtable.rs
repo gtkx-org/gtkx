@@ -50,6 +50,17 @@ impl HashTableEntryCodec {
         }
     }
 
+    /// This entry as a table lent to C holds it: with a copy of or a reference to each instance or
+    /// record it encodes, the elements of a pointer array included, as [`Codec::lent_element`]
+    /// gives them.
+    fn lent(self) -> Self {
+        match self {
+            Self::Handle(codec) => Self::Handle(Box::new(codec.lent_element().into_owned())),
+            Self::PtrArray(item) => Self::PtrArray(Box::new(item.lent_element().into_owned())),
+            other => other,
+        }
+    }
+
     pub fn hash_and_equal(&self) -> anyhow::Result<(glib::ffi::GHashFunc, glib::ffi::GEqualFunc)> {
         match self {
             Self::Bytes => Ok((Some(glib::ffi::g_str_hash), Some(glib::ffi::g_str_equal))),
@@ -311,6 +322,24 @@ impl HashTableCodec {
         })
     }
 
+    /// The encoders of the keys and values of a table built for C. A lent table owns what it
+    /// holds, unless its key and value are one handle type: a callee may then add one pointer as
+    /// both, as a set does, which the table could not release twice. A table the callee takes
+    /// holds the entries as their codecs encode them.
+    fn entry_encoders(&self) -> anyhow::Result<(HashTableEntryCodec, HashTableEntryCodec)> {
+        let key = HashTableEntryCodec::from_codec(&self.key_codec).ok_or_else(|| {
+            anyhow::anyhow!("Unsupported GHashTable key codec: {}", self.key_codec)
+        })?;
+        let value = HashTableEntryCodec::from_codec(&self.value_codec).ok_or_else(|| {
+            anyhow::anyhow!("Unsupported GHashTable value codec: {}", self.value_codec)
+        })?;
+        if self.ownership.is_full() || self.key_codec.is_same_handle_type(&self.value_codec)? {
+            return Ok((key, value));
+        }
+
+        Ok((key.lent(), value.lent()))
+    }
+
     /// Whether the entries this side allocates stay this side's to free: a callee that takes the
     /// table without taking its contents steals them out of it, leaving nothing else to release
     /// them. Only the entry kinds that allocate at all can be retained; a key packed into the
@@ -341,13 +370,7 @@ impl Encoder for HashTableCodec {
             tuples.push(tuple);
         }
 
-        let key_encoder = HashTableEntryCodec::from_codec(&self.key_codec).ok_or_else(|| {
-            anyhow::anyhow!("Unsupported GHashTable key codec: {}", self.key_codec)
-        })?;
-        let value_encoder =
-            HashTableEntryCodec::from_codec(&self.value_codec).ok_or_else(|| {
-                anyhow::anyhow!("Unsupported GHashTable value codec: {}", self.value_codec)
-            })?;
+        let (key_encoder, value_encoder) = self.entry_encoders()?;
 
         self.encode_hashtable(&tuples, &key_encoder, &value_encoder)
     }

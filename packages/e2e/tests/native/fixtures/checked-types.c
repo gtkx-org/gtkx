@@ -38,6 +38,7 @@ typedef struct
 typedef struct
 {
   GObject parent_instance;
+  GHashTable *spans;
 } GtkxCheckedItem;
 
 typedef struct
@@ -74,13 +75,39 @@ static void
 gtkx_checked_item_finalize (GObject *object)
 {
   finalized_items++;
+  g_clear_pointer (&((GtkxCheckedItem *) object)->spans, g_hash_table_unref);
   G_OBJECT_CLASS (gtkx_checked_item_parent_class)->finalize (object);
+}
+
+static void
+gtkx_checked_item_set_property (GObject *object, guint property_id, const GValue *value, GParamSpec *pspec)
+{
+  GtkxCheckedItem *self = (GtkxCheckedItem *) object;
+
+  (void) property_id;
+  (void) pspec;
+  g_clear_pointer (&self->spans, g_hash_table_unref);
+  self->spans = g_value_dup_boxed (value);
+}
+
+static void
+gtkx_checked_item_get_property (GObject *object, guint property_id, GValue *value, GParamSpec *pspec)
+{
+  (void) property_id;
+  (void) pspec;
+  g_value_set_boxed (value, ((GtkxCheckedItem *) object)->spans);
 }
 
 static void
 gtkx_checked_item_class_init (GtkxCheckedItemClass *klass)
 {
-  G_OBJECT_CLASS (klass)->finalize = gtkx_checked_item_finalize;
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+  object_class->finalize = gtkx_checked_item_finalize;
+  object_class->set_property = gtkx_checked_item_set_property;
+  object_class->get_property = gtkx_checked_item_get_property;
+  g_object_class_install_property (object_class, 1,
+                                   g_param_spec_boxed ("spans", NULL, NULL, G_TYPE_HASH_TABLE, G_PARAM_READWRITE));
 }
 
 gint
@@ -496,4 +523,124 @@ void
 gtkx_checked_release_kept (void)
 {
   g_clear_pointer (&kept, g_ptr_array_unref);
+}
+
+typedef struct
+{
+  gint id;
+} GtkxCheckedTag;
+
+static GtkxCheckedTag tags[2] = { { 1 }, { 2 } };
+static GHashTable *kept_table;
+static GtkxCheckedItem *set_items[2];
+
+gint
+gtkx_checked_keep_spans_lent (GPtrArray *spans)
+{
+  return keep (g_ptr_array_ref (spans));
+}
+
+static gint
+keep_table (GHashTable *table)
+{
+  g_clear_pointer (&kept_table, g_hash_table_unref);
+  kept_table = g_hash_table_ref (table);
+
+  return (gint) g_hash_table_size (table);
+}
+
+gint
+gtkx_checked_keep_span_table (GHashTable *table)
+{
+  return keep_table (table);
+}
+
+gint
+gtkx_checked_keep_span_groups (GHashTable *groups)
+{
+  return keep_table (groups);
+}
+
+static gint
+span_table_sum (GHashTable *table)
+{
+  GHashTableIter iter;
+  gpointer value;
+  gint sum = 0;
+
+  g_hash_table_iter_init (&iter, table);
+  while (g_hash_table_iter_next (&iter, NULL, &value))
+    sum += gtkx_checked_span_length (value);
+
+  return sum;
+}
+
+gint
+gtkx_checked_kept_table_span_sum (void)
+{
+  return span_table_sum (kept_table);
+}
+
+gint
+gtkx_checked_kept_group_span_sum (void)
+{
+  GHashTableIter iter;
+  gpointer value;
+  gint sum = 0;
+
+  g_hash_table_iter_init (&iter, kept_table);
+  while (g_hash_table_iter_next (&iter, NULL, &value))
+    for (guint i = 0; i < ((GPtrArray *) value)->len; i++)
+      sum += gtkx_checked_span_length (g_ptr_array_index ((GPtrArray *) value, i));
+
+  return sum;
+}
+
+void
+gtkx_checked_release_kept_table (void)
+{
+  g_clear_pointer (&kept_table, g_hash_table_unref);
+}
+
+gint
+gtkx_checked_item_span_sum (GtkxCheckedItem *self)
+{
+  return span_table_sum (self->spans);
+}
+
+gint
+gtkx_checked_add_items_to_set (GHashTable *set)
+{
+  for (gint i = 0; i < 2; i++)
+    {
+      if (set_items[i] == NULL)
+        set_items[i] = gtkx_checked_item_new ();
+      g_hash_table_add (set, set_items[i]);
+    }
+
+  return (gint) g_hash_table_size (set);
+}
+
+void
+gtkx_checked_release_set_items (void)
+{
+  for (gint i = 0; i < 2; i++)
+    g_clear_object (&set_items[i]);
+}
+
+GtkxCheckedTag *
+gtkx_checked_tag_get (gint index)
+{
+  return &tags[index];
+}
+
+gint
+gtkx_checked_count_tags (GPtrArray *array)
+{
+  gint sum = 0;
+
+  for (guint i = 0; i < array->len; i++)
+    sum += ((GtkxCheckedTag *) g_ptr_array_index (array, i))->id;
+
+  return sum;
 }

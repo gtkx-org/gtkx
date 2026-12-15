@@ -85,6 +85,7 @@ writeFileSync(
            glib:get-type="gtkx_checked_span_get_type">${intField("start")}${intField("end")}</record>
          <record name="Frame" c:type="GtkxCheckedFrame" glib:type-name="GtkxCheckedFrame"
            glib:get-type="gtkx_checked_frame_get_type">${intField("a")}${intField("b")}${intField("c")}${intField("d")}</record>
+         <record name="Tag" c:type="GtkxCheckedTag"/>
          <record name="Holder" c:type="GtkxCheckedHolder">
            <field name="span" writable="1"><type name="Span" c:type="GtkxCheckedSpan"/></field>
            <field name="pair" writable="1"><type name="Pair" c:type="GtkxCheckedPair"/></field>
@@ -102,6 +103,15 @@ writeFileSync(
              ${intReturn}
              <parameters>${valueParameter}</parameters>
            </function>
+           <method name="span_sum" c:identifier="gtkx_checked_item_span_sum">
+             ${intReturn}
+             <parameters>
+               <instance-parameter name="self" transfer-ownership="none"><type name="Item" c:type="GtkxCheckedItem*"/></instance-parameter>
+             </parameters>
+           </method>
+           <property name="spans" writable="1" transfer-ownership="none">
+             <type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="Span"/></type>
+           </property>
            <method name="is_item" c:identifier="gtkx_checked_item_is_item">
              <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
              <parameters>
@@ -203,6 +213,28 @@ writeFileSync(
          ${keptFunction("kept_string_length")}
          ${keptFunction("finalized_items")}
          <function name="release_kept" c:identifier="gtkx_checked_release_kept">${voidReturn}</function>
+         ${arrayFunction("keep_spans_lent", "none", "Span")}
+         ${tableFunction("keep_span_table", "none", "utf8", "Span")}
+         ${keptFunction("kept_table_span_sum")}
+         <function name="release_kept_table" c:identifier="gtkx_checked_release_kept_table">${voidReturn}</function>
+         <function name="keep_span_groups" c:identifier="gtkx_checked_keep_span_groups">
+           ${intReturn}
+           <parameters>
+             <parameter name="groups" transfer-ownership="none">
+               <type name="GLib.HashTable" c:type="GHashTable*">
+                 <type name="utf8"/><type name="GLib.PtrArray"><type name="Span"/></type>
+               </type>
+             </parameter>
+           </parameters>
+         </function>
+         ${keptFunction("kept_group_span_sum")}
+         ${tableFunction("add_items_to_set", "none", "Item", "Item")}
+         <function name="release_set_items" c:identifier="gtkx_checked_release_set_items">${voidReturn}</function>
+         <function name="tag_get" c:identifier="gtkx_checked_tag_get">
+           <return-value transfer-ownership="none"><type name="Tag" c:type="GtkxCheckedTag*"/></return-value>
+           <parameters><parameter name="index" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter></parameters>
+         </function>
+         ${arrayFunction("count_tags", "none", "Tag")}
        </namespace>
      </repository>`,
 );
@@ -225,7 +257,7 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     Frame: RecordClass<Quad>;
     Holder: new () => Holder;
     Item: {
-        new: () => { isItem: () => boolean };
+        new: () => { isItem: () => boolean; spanSum: () => number; spans: Map<string, unknown> | null };
         newForValue: (value: unknown) => { isItem: () => boolean };
         valueInt: (value: unknown) => number;
     };
@@ -266,6 +298,16 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     keptItemCount: () => number;
     keptStringLength: () => number;
     finalizedItems: () => number;
+    keepSpansLent: (array: unknown[]) => number;
+    keepSpanTable: (table: Map<string, unknown>) => number;
+    keptTableSpanSum: () => number;
+    releaseKeptTable: () => void;
+    keepSpanGroups: (groups: Map<string, unknown[]>) => number;
+    keptGroupSpanSum: () => number;
+    addItemsToSet: (table: Map<unknown, unknown>) => number;
+    releaseSetItems: () => void;
+    tagGet: (index: number) => unknown;
+    countTags: (array: unknown[]) => number;
     releaseKept: () => void;
 };
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as { Object: new () => object };
@@ -520,6 +562,54 @@ test("a pointer array that borrows boxed records frees its copies when the calle
 
     expect(GtkxChecked.takeSpansContainer(records)).toBe(8);
     expect(records.map((span) => GtkxChecked.spanLength(span))).toEqual([3, 5]);
+});
+
+test("a pointer array lent to C holds copies of its records while C keeps the array", async () => {
+    expect(GtkxChecked.keepSpansLent(spans())).toBe(2);
+    await drainGC();
+    expect(GtkxChecked.keptSpanSum()).toBe(8);
+    GtkxChecked.releaseKept();
+});
+
+const spanTable = () =>
+    new Map([
+        ["a", new GtkxChecked.Span({ start: 1, end: 4 })],
+        ["b", new GtkxChecked.Span({ start: 2, end: 7 })],
+    ]);
+
+test("a hash table lent to C holds copies of its records while C keeps the table", async () => {
+    expect(GtkxChecked.keepSpanTable(spanTable())).toBe(2);
+    await drainGC();
+    expect(GtkxChecked.keptTableSpanSum()).toBe(8);
+    GtkxChecked.releaseKeptTable();
+});
+
+test("the pointer arrays in a hash table lent to C hold copies of their records", async () => {
+    expect(GtkxChecked.keepSpanGroups(new Map([["a", spans()]]))).toBe(1);
+    await drainGC();
+    expect(GtkxChecked.keptGroupSpanSum()).toBe(8);
+    GtkxChecked.releaseKeptTable();
+});
+
+test("a hash table set as a property holds copies of its records", async () => {
+    const item = GtkxChecked.Item.new();
+    item.spans = spanTable();
+    await drainGC();
+    expect(item.spanSum()).toBe(8);
+});
+
+test("a hash table lent to C whose keys and values are one type holds what the callee adds as it is", async () => {
+    const finalized = GtkxChecked.finalizedItems();
+
+    expect(GtkxChecked.addItemsToSet(new Map())).toBe(2);
+    await drainGC();
+    expect(GtkxChecked.finalizedItems()).toBe(finalized);
+    GtkxChecked.releaseSetItems();
+    expect(GtkxChecked.finalizedItems()).toBe(finalized + 2);
+});
+
+test("a pointer array lent to C lends records this side cannot copy", () => {
+    expect(GtkxChecked.countTags([GtkxChecked.tagGet(0), GtkxChecked.tagGet(1)])).toBe(3);
 });
 
 test("a wrong key or value in a hash table of native instances throws a TypeError naming the function and the parameter before reaching C", () => {

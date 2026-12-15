@@ -526,6 +526,33 @@ impl Codec {
         Cow::Owned(codec)
     }
 
+    /// This codec as the element of a container lent to C, which owns a copy of or a reference to
+    /// each instance or record it holds, as [`Self::transferred`] gives them, except a record this
+    /// side cannot copy, which it can only lend.
+    pub(crate) fn lent_element(&self) -> Cow<'_, Self> {
+        match self {
+            Self::Struct(record) if !record.is_duplicable() => Cow::Borrowed(self),
+            _ => self.transferred(),
+        }
+    }
+
+    /// Whether this codec and `other` encode handles of one type, so that a table keyed and
+    /// valued by them can hold one pointer as both the key and the value of an entry, as a set
+    /// does.
+    pub(crate) fn is_same_handle_type(&self, other: &Self) -> anyhow::Result<bool> {
+        Ok(match (self, other) {
+            (Self::Object(key), Self::Object(value)) => {
+                key.expected_type()? == value.expected_type()?
+            }
+            (Self::Fundamental(key), Self::Fundamental(value)) => {
+                key.unref_label == value.unref_label
+            }
+            (Self::Boxed(key), Self::Boxed(value)) => key.type_name == value.type_name,
+            (Self::Struct(key), Self::Struct(value)) => key.type_name == value.type_name,
+            _ => false,
+        })
+    }
+
     /// The function a container calls to release an element it received from this codec: the
     /// one that releases the copy or reference [`Encoder::ref_for_transfer`] hands over, or none
     /// for an element handed over as it is.
