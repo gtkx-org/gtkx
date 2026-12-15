@@ -8413,6 +8413,78 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
+    it("takes 0 wherever it takes a flags type that declares no zero member", async () => {
+        using directory = createProject();
+        const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+        const returns = (body: string) => `<return-value transfer-ownership="none">${body}</return-value>`;
+        const takes = (name: string, body: string, attributes = "") =>
+            `<parameter name="${name}" transfer-ownership="none"${attributes}>${body}</parameter>`;
+        const member = (name: string, value: number) => `<member name="${name}" value="${String(value)}"/>`;
+        const access = type("Access", "MasksAccess");
+        const hints = type("Hints", "MasksHints");
+        writeFileSync(
+            join(directory.path, "Masks-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Masks" version="1.0" shared-library="libmasks.so" c:identifier-prefixes="Masks"
+                 c:symbol-prefixes="masks">
+                 <bitfield name="Access" c:type="MasksAccess" glib:type-name="MasksAccess"
+                   glib:get-type="masks_access_get_type">${member("read", 1)}${member("write", 2)}</bitfield>
+                 <bitfield name="Hints" c:type="MasksHints">${member("wide", 1)}${member("tall", 4)}</bitfield>
+                 <enumeration name="Level" c:type="MasksLevel" glib:type-name="MasksLevel"
+                   glib:get-type="masks_level_get_type">${member("low", 1)}${member("high", 2)}</enumeration>
+                 <callback name="AccessFunc" c:type="MasksAccessFunc">${returns(access)}</callback>
+                 <class name="Door" c:type="MasksDoor" parent="GObject.Object" glib:type-name="MasksDoor"
+                   glib:get-type="masks_door_get_type">
+                   <method name="open" c:identifier="masks_door_open">${returns(type("none", "void"))}<parameters>
+                     <instance-parameter name="self" transfer-ownership="none">${type("Door", "MasksDoor*")}</instance-parameter>
+                     ${takes("access", access)}${takes("hints", hints)}
+                   </parameters></method>
+                   <method name="set_policy" c:identifier="masks_door_set_policy">${returns(type("none", "void"))}<parameters>
+                     <instance-parameter name="self" transfer-ownership="none">${type("Door", "MasksDoor*")}</instance-parameter>
+                     ${takes("policy", type("AccessFunc", "MasksAccessFunc"), ' scope="call"')}
+                   </parameters></method>
+                   <property name="access" writable="1" construct="1" transfer-ownership="none">${access}</property>
+                   <glib:signal name="opened" when="last">${returns(type("none", "void"))}<parameters>${takes("access", access)}</parameters></glib:signal>
+                 </class>
+                 <record name="Grant" c:type="MasksGrant">
+                   <field name="access" writable="1">${access}</field>
+                 </record>
+                 <function name="parse_hints" c:identifier="masks_parse_hints">${returns(hints)}<parameters>${takes("hints", hints)}</parameters></function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Masks-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "masks")).toEqual([]);
+        const consumer = `import * as Masks from "@gtkx/gi/masks";
+            const none: Masks.Access = 0;
+            const both: Masks.Access = Masks.Access.READ | Masks.Access.WRITE;
+            const hints: Masks.Hints = Masks.parseHints(0);
+            export const open = (door: Masks.Door, grant: Masks.Grant) => {
+                door.open(0, 0);
+                door.open(both, Masks.Hints.WIDE | Masks.Hints.TALL);
+                door.access = 0;
+                grant.access = 0;
+                door.emit("opened", 0);
+                door.setPolicy(() => 0);
+                door.setPolicy(() => Masks.Access.READ | Masks.Access.WRITE);
+                // @ts-expect-error flags take no member of another type
+                door.open(Masks.Level.HIGH, 0);
+                // @ts-expect-error an enumeration without a zero member takes no 0
+                const level: Masks.Level = 0;
+                return [new Masks.Door({ access: 0 }), level];
+            };
+            export { both, hints, none };`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("names generated classes, interfaces and records that consumer declarations export", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

@@ -16,6 +16,9 @@ type EnumCompanion = {
     gtype: string | undefined;
 };
 
+const isFlagsWithoutZero = (enumeration: GirEnum, members: KeyedMember[]): boolean =>
+    enumeration.kind === "bitfield" && !members.some((member) => Number(member.value) === 0);
+
 const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
     if (!isEmittableEntity(enumeration)) {
         return;
@@ -40,7 +43,7 @@ const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
         return;
     }
 
-    if (companion.statics.length > 0 || companion.gtype !== undefined) {
+    if (companion.statics.length > 0 || companion.gtype !== undefined || isFlagsWithoutZero(enumeration, members)) {
         appendEnumWithCompanion(context, enumeration, members, companion);
 
         return;
@@ -160,6 +163,7 @@ const appendEnumWithCompanion = (
     const localName = `_${name}`;
     const blocks = members.map((member) => `${getDoc(context.docLinks, member)}${member.key} = ${member.value},`);
     const memberTypes = members.map((member) => `type ${member.key} = ${localName}.${member.key};`);
+    const type = isFlagsWithoutZero(enumeration, members) ? `${localName} | 0` : localName;
 
     context.module.appendDeclaration({
         name: localName,
@@ -175,7 +179,7 @@ const appendEnumWithCompanion = (
     context.declare({
         name,
         code:
-            `${doc}export type ${name} = ${localName};\n\n` +
+            `${doc}export type ${name} = ${type};\n\n` +
             `export declare namespace ${name} {\n${indent(memberTypes.join("\n"), 1)}\n}`,
         owner: enumeration.name,
     });
