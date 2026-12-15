@@ -1,11 +1,10 @@
 import { expect, test } from "vitest";
-import { expectReleased } from "./helpers/memory.js";
 import { expectFixtureReleased, GObject, returnedContainers, Shapes } from "./helpers/shape-matrix.js";
 
 const getValues = (values: { getValue: () => number }[]): number[] => values.map((value) => value.getValue());
 
 test.each(returnedContainers)(
-    "call.return $cell: the values stay readable once C lets go of its own, and are released",
+    "call.return $cell: the values stay readable after C drops what it keeps, and are released",
     async ({ call }) => {
         await expectFixtureReleased(() => {
             const values = call();
@@ -44,7 +43,7 @@ test("call.in carray-sized<scalar> full: C frees the array it takes", () => {
 });
 
 test("call.out variant full: the caller owns the variant C hands over, and it is released", async () => {
-    await expectReleased(() => {
+    await expectFixtureReleased(() => {
         const variant = Shapes.outVariant(9);
         expect(variant.getUint32()).toBe(9);
         return [variant];
@@ -83,7 +82,7 @@ test("async-finish.return glist<object> full: the caller owns the list and its o
 });
 
 test("async-finish.return variant full: the caller owns the variant, and it is released", async () => {
-    await expectReleased(async () => {
+    await expectFixtureReleased(async () => {
         const variant = await Shapes.variantAsync(5);
         expect(variant.getUint32()).toBe(5);
         return [variant];

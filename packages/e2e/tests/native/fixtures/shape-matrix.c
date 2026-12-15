@@ -147,6 +147,29 @@ gtkx_shapes_plain_get_value (const GtkxShapesPlain *self)
   return self->value;
 }
 
+static void
+release_variant_data (gpointer data)
+{
+  live--;
+  g_free (data);
+}
+
+static GVariant *
+variant_new (guint value)
+{
+  guint32 *data = g_new (guint32, 1);
+  GBytes *bytes;
+  GVariant *variant;
+
+  *data = value;
+  live++;
+  bytes = g_bytes_new_with_free_func (data, sizeof (guint32), release_variant_data, data);
+  variant = g_variant_ref_sink (g_variant_new_from_bytes (G_VARIANT_TYPE_UINT32, bytes, TRUE));
+  g_bytes_unref (bytes);
+
+  return variant;
+}
+
 static const Family items = { (gpointer (*) (guint)) gtkx_shapes_item_new, g_object_unref, 0 };
 static const Family counted = { (gpointer (*) (guint)) gtkx_shapes_counted_new,
                                 (GDestroyNotify) gtkx_shapes_counted_unref, 0 };
@@ -473,7 +496,7 @@ gtkx_shapes_return_array_plain_full (void)
 void
 gtkx_shapes_out_variant (guint value, GVariant **variant)
 {
-  *variant = g_variant_ref_sink (g_variant_new_uint32 (value));
+  *variant = variant_new (value);
 }
 
 void
@@ -523,7 +546,7 @@ gtkx_shapes_variant_async (guint value, GCancellable *cancellable, GAsyncReadyCa
 {
   GTask *task = g_task_new (NULL, cancellable, callback, user_data);
 
-  g_task_return_pointer (task, g_variant_ref_sink (g_variant_new_uint32 (value)), (GDestroyNotify) g_variant_unref);
+  g_task_return_pointer (task, variant_new (value), (GDestroyNotify) g_variant_unref);
   g_object_unref (task);
 }
 

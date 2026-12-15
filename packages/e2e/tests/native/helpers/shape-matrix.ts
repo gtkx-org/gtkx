@@ -259,7 +259,7 @@ const returnedContainers = containerReturns.map(({ cell, jsName }) => ({ cell, c
 
 /**
  * Fails the test unless garbage collection releases every value `produce` returns and the fixture then holds no
- * object or reference-counted record it created.
+ * object, reference-counted record or variant it created.
  */
 const expectFixtureReleased = async (
     produce: () => Iterable<object> | PromiseLike<Iterable<object>>,
