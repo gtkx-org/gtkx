@@ -133,20 +133,20 @@ const ensureSlot = (widget: Gtk.Widget): StyleSlot => {
     return slot;
 };
 
+const isNullish = (value: unknown): boolean => value === undefined || value === null;
+
 const applyStyle = (widget: Gtk.Widget, style: unknown): string | null => {
-    if (typeof style !== "object" || style === null) {
+    if (isNullish(style)) {
         releaseStyle(widget);
 
         return null;
     }
 
     const slot = ensureSlot(widget);
-    setSlotCss(slot, scopedRule(slot.className, style));
+    setSlotCss(slot, scopedRule(slot.className, style as object));
 
     return slot.className;
 };
-
-const isNullish = (value: unknown): boolean => value === undefined || value === null;
 
 const cssClassNames = (value: unknown): Set<string> =>
     new Set(((value as string[] | null | undefined) ?? []).filter((name) => name !== ""));

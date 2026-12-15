@@ -133,7 +133,7 @@ An element also throws for a prop its library does not support, such as `titleba
 
 ## Required props
 
-An element throws when it lacks a prop its object must be constructed with, such as `swipeable` on `AdwSwipeTracker`, `baseStream` on `GDataInputStream` or `target` on an `AdwTimedAnimation`, and its props type requires that prop. Where any one of several props will do, such as `name` or `names` on `GThemedIcon`, the types keep each optional and the element throws when all are missing.
+The props type of an element requires each prop its object must be constructed with, such as `swipeable` on `AdwSwipeTracker`, `baseStream` on `GDataInputStream` or `target` on an `AdwTimedAnimation`. Where any one of several props will do, such as `name` or `names` on `GThemedIcon`, the types keep each optional and the element throws when all are missing.
 
 An element of an object that only its library creates, such as `GtkDragIcon` or `GtkStyleContext`, throws as well, with an error that says where the object comes from.
 

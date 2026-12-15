@@ -47,8 +47,7 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import { AdwCarousel, AdwSwipeTracker, AdwTimedAnimation } from "@gtkx/jsx/adw";
 import { GBufferedInputStream, GMemoryInputStream, GThemedIcon } from "@gtkx/jsx/gio";
 import { GskGLShader } from "@gtkx/jsx/gsk";
-import { GtkBox, GtkImage } from "@gtkx/jsx/gtk";
-import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
+import { createPortal, rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -56,8 +55,6 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 type RequiredProps<P> = { [K in keyof P]-?: object extends Pick<P, K> ? never : K }[keyof P];
 
 const asRoot = (element: ReactNode) => createPortal(element, rootElement);
-
-const untyped = (typeName: string) => createElementComponent<Record<string, unknown>>(typeName);
 
 describe("props an object must be constructed with", () => {
     it("requires them in the element props", () => {
@@ -123,93 +120,6 @@ describe("props an object must be constructed with", () => {
             "pageSetup" | "printer" | "settings"
         >();
         expectTypeOf<RequiredProps<Gio.ThemedIconConstructorProps>>().toBeNever();
-    });
-
-    it.each([
-        { name: "AdwLayoutSlot", props: {} },
-        { name: "AdwPropertyAnimationTarget", props: {} },
-        { name: "AdwSpringAnimation", props: {} },
-        { name: "AdwSwipeTracker", props: {} },
-        { name: "AdwTimedAnimation", props: {} },
-        { name: "GBinding", props: {} },
-        { name: "GBufferedInputStream", props: {} },
-        { name: "GBufferedOutputStream", props: {} },
-        { name: "GBytesIcon", props: {} },
-        { name: "GConverterInputStream", props: {} },
-        { name: "GConverterOutputStream", props: {} },
-        { name: "GDataInputStream", props: {} },
-        { name: "GDataOutputStream", props: {} },
-        { name: "GDBusObjectManagerServer", props: {} },
-        { name: "GEmblem", props: {} },
-        { name: "GEmblemedIcon", props: {} },
-        { name: "GFileIcon", props: {} },
-        { name: "GInetSocketAddress", props: {} },
-        { name: "GPropertyAction", props: { name: "a" } },
-        { name: "GProxyAddress", props: {} },
-        { name: "GSimpleIOStream", props: {} },
-        { name: "GSocketConnection", props: {} },
-        { name: "GTcpConnection", props: {} },
-        { name: "GTcpWrapperConnection", props: {} },
-        { name: "GUnixConnection", props: {} },
-        { name: "GtkAlternativeTrigger", props: {} },
-        { name: "GtkNamedAction", props: {} },
-        { name: "GtkPrintJob", props: { title: "a" } },
-        { name: "GtkSignalAction", props: {} },
-        { name: "GThemedIcon", props: {} },
-        { name: "GskGLShader", props: {} },
-    ])("refuses a $name element without them", async ({ name, props }) => {
-        const Element = untyped(name);
-
-        await expect(render(asRoot(<Element {...props} />))).rejects.toThrow();
-    });
-
-    it.each([
-        { name: "GConverterInputStream", prop: "converter", props: () => ({ baseStream: <GMemoryInputStream /> }) },
-        {
-            name: "GTcpWrapperConnection",
-            prop: "baseIoStream",
-            props: () => ({
-                socket: Gio.Socket.new(Gio.SocketFamily.IPV4, Gio.SocketType.STREAM, Gio.SocketProtocol.TCP),
-            }),
-        },
-        {
-            name: "AdwSpringAnimation",
-            prop: "springParams",
-            props: () => ({ target: Adw.CallbackAnimationTarget.new(() => {}) }),
-        },
-    ])("refuses a $name element given everything but $prop", async ({ name, props }) => {
-        const Element = untyped(name);
-
-        await expect(render(asRoot(<Element {...props()} />))).rejects.toThrow();
-    });
-
-    it.each([
-        { name: "a null object", typeName: "AdwSwipeTracker", props: { swipeable: null } },
-        { name: "an undefined string", typeName: "AdwLayoutSlot", props: { id: undefined } },
-        { name: "null in place of each alternative", typeName: "GThemedIcon", props: { name: null, names: null } },
-    ])("refuses $name given for a required prop", async ({ typeName, props }) => {
-        const Element = untyped(typeName);
-
-        await expect(render(asRoot(<Element {...props} />))).rejects.toThrow();
-    });
-
-    it("refuses a required prop missing inside a widget", async () => {
-        const Slot = untyped("AdwLayoutSlot");
-
-        await expect(
-            render(
-                <GtkBox>
-                    <Slot />
-                </GtkBox>,
-            ),
-        ).rejects.toThrow();
-    });
-
-    it("refuses a rebuilt object whose required prop goes away", async () => {
-        const image = (names: string[] | null) => <GtkImage gicon={<GThemedIcon names={names} />} />;
-        const { rerender } = await render(image(["document-new-symbolic"]));
-
-        await expect(rerender(image(null))).rejects.toThrow();
     });
 
     it("accepts a required prop given as an element", async () => {

@@ -1,6 +1,6 @@
 import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
-import * as Gio from "@gtkx/gi/gio";
+import type * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -345,15 +345,8 @@ const writeRendered = (node: ElementNode, info: TypeInfo, name: string, value: u
 };
 
 /** The list model held by `property` of `node`, whose items are the children a prop holds the position of. */
-const childModel = (node: ElementNode, property: string): Gio.ListModel => {
-    const model: unknown = Reflect.get(node.object, property);
-
-    if (!(model instanceof Gio.ListModel)) {
-        throw new Error(`<${node.typeName}> holds no list model in '${property}'`);
-    }
-
-    return model;
-};
+const childModel = (node: ElementNode, property: string): Gio.ListModel =>
+    Reflect.get(node.object, property) as Gio.ListModel;
 
 /**
  * Whether `value`, given to `name`, refers to a child `node` does not hold: a name no child has, or a position past
@@ -558,13 +551,11 @@ const isEntryBufferText = (
 ): node is ElementNode & { object: Gtk.EntryBuffer; bufferEditable: Gtk.Editable } =>
     name === TEXT_PROP && node.object instanceof Gtk.EntryBuffer && node.bufferEditable !== null;
 
-const propText = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
-
 const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consumed: Set<string>): void => {
     const { name, value, prevValue } = delta;
 
     if (value !== undefined && isBufferText(node, name)) {
-        applyBufferText(node.object, propText(value));
+        applyBufferText(node.object, value as string);
 
         return;
     }
@@ -1186,7 +1177,7 @@ const isAppliedByBehavior = (node: ElementNode, info: TypeInfo, change: PropDelt
 const writeControlledValue = (node: ElementNode, name: string, value: unknown): void => {
     if (isBufferText(node, name)) {
         const write = changedControlled.has(node) ? restoreBufferText : applyBufferText;
-        write(node.object, propText(value));
+        write(node.object, value as string);
     } else {
         writeValue(node.object, name, value);
     }
