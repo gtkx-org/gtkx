@@ -11,7 +11,9 @@ use super::argument_native_result;
 use super::bind::FunctionSignature;
 use super::reference::ReferenceRequest;
 use crate::ffi::closure::ClosureData;
-use crate::ffi::codec::{BytesCodec, CallbackScope, Codec, Decoder as _, Encoder as _, ViewScope};
+use crate::ffi::codec::{
+    BytesCodec, CallbackScope, Codec, Decoder as _, Encoder as _, Ownership, ViewScope,
+};
 use crate::ffi::{self};
 use crate::handle::Handle;
 use crate::host::callback_error::CallbackErrorScope;
@@ -200,8 +202,7 @@ fn execute_call_inner<'e>(
 
     let decoded = decode_outputs(*env, signature, &parsed_values, &stashes, outputs);
 
-    let return_value = return_codec
-        .decode_with_context(env, &result, &stashes, arg_codecs)
+    let return_value = decode_return(env, signature, &parsed_values, &result, &stashes)
         .with_context(|| format!("decoding return value of {label}"));
 
     release_sized_array_return(return_codec, &result);
@@ -322,6 +323,49 @@ fn release_sized_array_return(return_codec: &Codec, result: &ffi::Stash) {
     {
         unsafe { glib::ffi::g_free(*ptr) };
     }
+}
+
+/// The instance a call is made on, its first argument, when a running callback is lent it and the
+/// call lends its result for as long.
+fn lent_receiver<'v>(
+    signature: &FunctionSignature,
+    values: &[Unknown<'v>],
+) -> anyhow::Result<Option<&'v Handle>> {
+    let Some(&receiver) = values.first() else {
+        return Ok(None);
+    };
+    if !signature.return_codec.is_lent_with_receiver()
+        || receiver.get_type()? != ValueType::External
+    {
+        return Ok(None);
+    }
+    let receiver = crate::value::read_handle(receiver)?;
+
+    Ok(receiver.is_lent().then_some(receiver))
+}
+
+/// Decodes the result of a call. One the call lends for as long as the instance it was made on, and
+/// that instance is lent to a running callback, ends when that callback returns.
+fn decode_return<'e>(
+    env: &'e Env,
+    signature: &FunctionSignature,
+    values: &[Unknown<'_>],
+    result: &ffi::Stash,
+    stashes: &[ffi::Stash],
+) -> anyhow::Result<Unknown<'e>> {
+    let codec = &signature.return_codec;
+    let Some(receiver) = lent_receiver(signature, values)? else {
+        return codec.decode_with_context(env, result, stashes, &signature.arg_codecs);
+    };
+    let Some(ptr) = result.as_non_null_ptr("lent result")? else {
+        return Ok(crate::value::js_null(env)?);
+    };
+    // SAFETY: the callee returned `ptr` from the instance `receiver` lends, which keeps it valid
+    // until the callback that instance is lent to returns, and the result ends with it.
+    let value = unsafe { codec.read_lent_value(env, ptr, "lent result", Ownership::Borrowed) }?;
+    crate::value::read_handle(value)?.keep_alive_within(receiver);
+
+    Ok(value)
 }
 
 /// The instances a call received as arguments that a record it fills or returns may point into:

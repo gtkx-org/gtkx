@@ -250,9 +250,11 @@ pub enum Descriptor {
         is_ref_counted: Option<bool>,
         /// The instance is writable only while a single reference to it exists, as a
         /// `GstMiniObject` is, so a callback borrows one it is lent instead of taking a reference,
-        /// even when it is reference counted. Bindings set it where a virtual method receives a
-        /// mini object, or a callback one its caller writes to meanwhile, so that it still can, and
-        /// where any callback receives a `GstQuery`, so that the callback can answer it.
+        /// even when it is reference counted, and so does a call made on an instance lent to a
+        /// callback for one it returns without handing it over. Bindings set it where a virtual
+        /// method receives a mini object, or a callback one its caller writes to meanwhile, so
+        /// that it still can, and where any callback receives a `GstQuery` or a method returns
+        /// one, so that the callback can answer it.
         is_writable_when_unique: Option<bool>,
         /// The library declares the record `const` where the descriptor is used: a view of it is
         /// read-only, and a parameter that takes the record without `const` refuses such a view.

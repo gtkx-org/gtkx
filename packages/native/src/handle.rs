@@ -288,7 +288,12 @@ enum HandleKind {
         ptr: Cell<*mut c_void>,
         free_fn: Cell<Option<BoxedFreeFn>>,
     },
-    Borrowed(*mut c_void),
+    Borrowed {
+        ptr: *mut c_void,
+        /// The handle was built inside a [`BorrowScope`], so its borrow ends with the callback
+        /// the memory was lent to.
+        lent: bool,
+    },
     OwnedOpaque(*mut c_void),
     Static(*mut c_void),
     CallbackData {
@@ -343,7 +348,7 @@ impl std::fmt::Debug for Handle {
             HandleKind::Boxed(_) => "Boxed",
             HandleKind::Fundamental(_) => "Fundamental",
             HandleKind::Struct { .. } => "Struct",
-            HandleKind::Borrowed(_) => "Borrowed",
+            HandleKind::Borrowed { .. } => "Borrowed",
             HandleKind::OwnedOpaque(_) => "OwnedOpaque",
             HandleKind::Static(_) => "Static",
             HandleKind::CallbackData { .. } => "CallbackData",
@@ -499,7 +504,7 @@ impl Handle {
                     .ok_or_else(|| anyhow::anyhow!("{}", self.ended_reason()))?,
             ),
             HandleKind::Object { lent: true, .. }
-            | HandleKind::Borrowed(_)
+            | HandleKind::Borrowed { .. }
             | HandleKind::Function { lent: true, .. }
             | HandleKind::Function { once: true, .. } => {
                 anyhow::bail!("A borrowed native handle cannot acquire an independent lifetime");
@@ -553,7 +558,8 @@ impl Handle {
     /// A handle over memory that belongs to whoever handed the pointer over. Built inside a
     /// [`BorrowScope`], it joins that scope, so the borrow ends when the scope's owner says so.
     pub fn from_glib_borrow(ptr: *mut c_void) -> Self {
-        let handle: Self = HandleKind::Borrowed(ptr).into();
+        let lent = OPEN_BORROW_SCOPES.with_borrow(|scopes| !scopes.is_empty());
+        let handle: Self = HandleKind::Borrowed { ptr, lent }.into();
 
         record_borrow(&handle);
 
@@ -610,7 +616,17 @@ impl Handle {
     }
 
     pub(crate) fn is_borrowed(&self) -> bool {
-        matches!(&self.inner.kind, HandleKind::Borrowed(_))
+        matches!(&self.inner.kind, HandleKind::Borrowed { .. })
+    }
+
+    /// Whether the memory behind the handle is memory a C caller lent a running callback, whose
+    /// return ends it: a borrow built inside a [`BorrowScope`], as the callback's arguments are
+    /// read, or memory that lies in one.
+    pub(crate) fn is_lent(&self) -> bool {
+        matches!(
+            self.memory_owner().inner.kind,
+            HandleKind::Borrowed { lent: true, .. }
+        )
     }
 
     pub(crate) fn set_pointer_storage(&self, storage: Handle, is_callback: bool) {
@@ -811,7 +827,7 @@ impl Handle {
                 |type_| format!("a {type_} value"),
             ),
             HandleKind::Fundamental(_) => "a fundamental instance".to_owned(),
-            HandleKind::Struct { .. } | HandleKind::Borrowed(_) => "a native record".to_owned(),
+            HandleKind::Struct { .. } | HandleKind::Borrowed { .. } => "a native record".to_owned(),
             HandleKind::Static(_) => "a class structure".to_owned(),
             HandleKind::CallbackData { .. } => "callback user data".to_owned(),
             HandleKind::OwnedOpaque(_) | HandleKind::Pointer { .. } => {
@@ -1031,7 +1047,7 @@ impl Handle {
                 self.inner.released.set(Some(reason));
                 boxed.free();
             }
-            HandleKind::Struct { .. } | HandleKind::Borrowed(_) => {
+            HandleKind::Struct { .. } | HandleKind::Borrowed { .. } => {
                 self.inner.released.set(Some(reason));
             }
             _ => anyhow::bail!(
@@ -1105,7 +1121,7 @@ impl Handle {
             HandleKind::Boxed(_) => HandleClass::Boxed,
             HandleKind::Fundamental(_) => HandleClass::Fundamental,
             HandleKind::Struct { .. } => HandleClass::Struct,
-            HandleKind::Borrowed(_)
+            HandleKind::Borrowed { .. }
             | HandleKind::OwnedOpaque(_)
             | HandleKind::Static(_)
             | HandleKind::Field { .. }
@@ -1264,7 +1280,7 @@ impl Handle {
 
         match &self.inner.kind {
             HandleKind::Object { ptr, .. } | HandleKind::Struct { ptr, .. } => ptr.get(),
-            HandleKind::Borrowed(ptr)
+            HandleKind::Borrowed { ptr, .. }
             | HandleKind::OwnedOpaque(ptr)
             | HandleKind::Static(ptr)
             | HandleKind::Pointer { ptr, .. }
@@ -1291,7 +1307,7 @@ impl Handle {
             HandleKind::Boxed(_) => Boxed::SIZE_HINT,
             HandleKind::Fundamental(_) => Fundamental::SIZE_HINT,
             HandleKind::Struct { .. } => STRUCT_SIZE_HINT,
-            HandleKind::Borrowed(_)
+            HandleKind::Borrowed { .. }
             | HandleKind::OwnedOpaque(_)
             | HandleKind::Static(_)
             | HandleKind::Field { .. }

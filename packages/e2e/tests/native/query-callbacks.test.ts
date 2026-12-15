@@ -43,16 +43,23 @@ type Query = {
     addAllocationPool: (pool: null, size: number, minBuffers: number, maxBuffers: number) => void;
     getNAllocationPools: () => number;
 };
+type Event = { getSeqnum: () => number };
+type PadProbeInfo = { getQuery: () => Query; getEvent: () => Event };
 type Pad = {
     setQueryFunctionFull: (query: (pad: Pad, parent: unknown, query: Query) => boolean) => void;
     query: (query: Query) => boolean;
     setActive: (active: boolean) => boolean;
+    addProbe: (mask: number, callback: (pad: Pad, info: PadProbeInfo) => number) => bigint;
+    sendEvent: (event: Event) => boolean;
 };
 const Gst = (await import(join(linkDir, "gst", "index.js"))) as {
     init: (argv?: string[]) => string[];
     Caps: { fromString: (string: string) => Caps | null; newAny: () => Caps };
+    Event: { newReconfigure: () => Event };
     Pad: new (props: { name: string; direction: number }) => Pad;
     PadDirection: { SRC: number };
+    PadProbeReturn: { DROP: number; HANDLED: number };
+    PadProbeType: { QUERY_UPSTREAM: number; EVENT_UPSTREAM: number };
     Query: { newCaps: (filter: Caps | null) => Query; newAllocation: (caps: Caps | null, needPool: boolean) => Query };
 };
 const GstApp = (await import(join(linkDir, "gstapp", "index.js"))) as {
@@ -73,6 +80,19 @@ const askPad = (answer: (query: Query) => void): Query => {
     pad.setQueryFunctionFull((_pad, _parent, query) => {
         answer(query);
         return true;
+    });
+    const query = Gst.Query.newCaps(Gst.Caps.newAny());
+    expect(pad.query(query)).toBe(true);
+
+    return query;
+};
+
+const probeQuery = (answer: (query: Query) => void): Query => {
+    const pad = new Gst.Pad({ name: "src", direction: Gst.PadDirection.SRC });
+    pad.setQueryFunctionFull(() => false);
+    pad.addProbe(Gst.PadProbeType.QUERY_UPSTREAM, (_pad, info) => {
+        answer(info.getQuery());
+        return Gst.PadProbeReturn.HANDLED;
     });
     const query = Gst.Query.newCaps(Gst.Caps.newAny());
     expect(pad.query(query)).toBe(true);
@@ -128,6 +148,14 @@ test("a handler of a signal its bindings do not declare answers the query the si
     ).toBe("audio/x-raw");
 });
 
+test("a pad probe answers the caps query its info lends it, and the caller reads the answer", () => {
+    const query = probeQuery((lent) => {
+        lent.setCapsResult(Gst.Caps.fromString("audio/x-raw"));
+    });
+
+    expect(query.parseCapsResult()?.toString()).toBe("audio/x-raw");
+});
+
 test("a query kept past the handler it was lent to cannot be used", () => {
     const uses: (() => unknown)[] = [];
     askPad((lent) => {
@@ -139,9 +167,27 @@ test("a query kept past the handler it was lent to cannot be used", () => {
     askEmitter((lent) => {
         uses.push(() => lent.parseCapsResult());
     });
+    probeQuery((lent) => {
+        uses.push(() => lent.parseCapsResult());
+    });
 
-    expect(uses).toHaveLength(3);
+    expect(uses).toHaveLength(4);
     for (const use of uses) {
         expect(use).toThrow();
     }
+});
+
+test("an event a pad probe reads from its info stays usable once the probe returns", () => {
+    const pad = new Gst.Pad({ name: "src", direction: Gst.PadDirection.SRC });
+    expect(pad.setActive(true)).toBe(true);
+    const kept: Event[] = [];
+    pad.addProbe(Gst.PadProbeType.EVENT_UPSTREAM, (_pad, info) => {
+        kept.push(info.getEvent());
+        return Gst.PadProbeReturn.DROP;
+    });
+    const event = Gst.Event.newReconfigure();
+    const seqnum = event.getSeqnum();
+
+    expect(pad.sendEvent(event)).toBe(true);
+    expect(kept.map((each) => each.getSeqnum())).toEqual([seqnum]);
 });

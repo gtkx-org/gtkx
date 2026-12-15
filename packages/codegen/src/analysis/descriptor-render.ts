@@ -1,5 +1,6 @@
 import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
 import type { GirCallback } from "../gir/callback.js";
+import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
@@ -877,6 +878,16 @@ const isBorrowedMiniObject = (
     isMiniObjectRecord(context.library, type) &&
     (borrower === "vfunc" || (type.namespace.name === "Gst" && type.value.name === "Query"));
 
+/**
+ * Whether a method lends its result for as long as a callback is lent the instance it is called on, rather than taking
+ * a reference to it: a `Gst.Query` it returns without handing it over, such as the one `Gst.PadProbeInfo.getQuery`
+ * reads, which the callback borrows as it would an argument, so that it can answer it.
+ */
+const isLentResult = (context: ModuleContext, fn: GirFunction): boolean =>
+    fn.instance !== undefined &&
+    transferOwnership(fn.returnValue.transferOwnership) === "borrowed" &&
+    isBorrowedMiniObject(context, underlyingType(context.library, fn.returnValue.type), "callback");
+
 const boxedRecordExpression = (options: {
     context: ModuleContext;
     resolved: Extract<EntityType, { kind: "record" }>;
@@ -1255,6 +1266,7 @@ export {
     callbackBorrower,
     isBorrowedMiniObject,
     isConstRecordPosition,
+    isLentResult,
     isReadonlyArgument,
     isReadonlyResult,
     isUnownableStruct,
