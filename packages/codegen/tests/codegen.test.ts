@@ -7728,6 +7728,8 @@ describe("generated bindings", () => {
         );
         expect(page("Gtk.Widget")).toContain("`new Gtk.Widget(...)` runs `constructor`.\n");
         expect(page("Gtk.Widget")).not.toContain("Static constructors are called");
+        expect(page("Gio.FileEnumerator")).toContain("only its subclasses can be constructed");
+        expect(page("Gio.FileEnumerator")).not.toContain("runs `constructor`");
     });
 
     it("documents the members and types the bindings add with the text the reference gives them", async () => {

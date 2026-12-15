@@ -27,7 +27,7 @@ import {
 import { callbackSignature } from "../store/gi/callback.js";
 import { enumStaticFunctions } from "../store/gi/function.js";
 import { constantLiteral } from "../store/gi/constant.js";
-import { requiresFactoryInitialization } from "../store/gi/constructor-props.js";
+import { isSubclassOnly, requiresFactoryInitialization } from "../store/gi/constructor-props.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
@@ -643,14 +643,16 @@ const generatedMemberSections = (entry: GiSymbolEntry, library: Library): Member
     }
 };
 
+/** Whether `new` on the entry's own class throws: only a factory or a subclass constructs its instances. */
+const rejectsNew = (entry: GiSymbolEntry, library: Library): boolean =>
+    entry.kind === "class" &&
+    (isSubclassOnly(entry.klass, entry.namespace.name) ||
+        requiresFactoryInitialization(docsSignatureContext(entry.namespace, library), entry.klass));
+
 /**
  * The member sections of a class, interface, record or enum page in page order, with the members the overrides declare
  * on it, and empty for any other kind.
  */
-const rejectsNew = (entry: GiSymbolEntry, library: Library): boolean =>
-    entry.kind === "class" &&
-    requiresFactoryInitialization(docsSignatureContext(entry.namespace, library), entry.klass);
-
 const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] => {
     const overrides = overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name);
     const isNewRejected =
