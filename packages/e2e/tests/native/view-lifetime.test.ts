@@ -205,6 +205,16 @@ describe("a typed array a callback returns", () => {
         expect(sum).toBe(LENGTH);
     });
 
+    test("of the wrong length makes the call throw", () => {
+        expect(() =>
+            sumReturnedArray(
+                () => new Uint8Array(3),
+                LENGTH,
+                () => {},
+            ),
+        ).toThrow();
+    });
+
     test("as a pointer makes the call throw", () => {
         const produced = ones();
         expect(() =>

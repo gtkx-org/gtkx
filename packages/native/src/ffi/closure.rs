@@ -750,7 +750,7 @@ impl ClosureData {
 
         if CallbackErrorScope::has_error() {
             // SAFETY: `args` is the argument array of the invocation being dispatched.
-            unsafe { self.write_return(&env, args, result, &Err(())) };
+            let _ = unsafe { self.write_return(&env, args, result, &Err(())) };
             return state_ptr;
         }
 
@@ -772,11 +772,13 @@ impl ClosureData {
                     .map_err(|e| CallbackError::Infrastructure(e.into()))?)
             };
             // SAFETY: `args` is the argument array of the invocation being dispatched.
-            if let Some(extent) = unsafe { self.write_return(&env, args, result, &ret) } {
+            let returned = unsafe { self.write_return(&env, args, result, &ret) };
+            if let Ok(Some(extent)) = returned {
                 written.push((CountedArray::Return, extent));
             }
             // SAFETY: `args` is the argument array of the invocation being dispatched.
             unsafe { self.write_counts(args, &written) }.map_err(CallbackError::Infrastructure)?;
+            returned.map_err(|error| self.rejected_result(env, error))?;
             Ok(())
         })();
 
@@ -784,7 +786,7 @@ impl ClosureData {
             Ok(()) => {}
             Err(CallbackError::Thrown(error)) => {
                 // SAFETY: `args` is the argument array of the invocation being dispatched.
-                unsafe { self.write_return(&env, args, result, &Err(())) };
+                let _ = unsafe { self.write_return(&env, args, result, &Err(())) };
                 if let Some(word) = self.error_return {
                     // SAFETY: an integer result is a full `u64` word, as `closure_entry` writes it.
                     unsafe { result.cast::<u64>().write(word) };
@@ -793,7 +795,7 @@ impl ClosureData {
             }
             Err(CallbackError::Infrastructure(e)) => {
                 // SAFETY: `args` is the argument array of the invocation being dispatched.
-                unsafe { self.write_return(&env, args, result, &Err(())) };
+                let _ = unsafe { self.write_return(&env, args, result, &Err(())) };
                 let error = napi::Error::new(
                     Status::GenericFailure,
                     format!("callback: {e:#} (return type: {})", self.return_codec),
@@ -839,7 +841,7 @@ impl ClosureData {
             JsRangeError::from(rejection).into_unknown(env)
         } else {
             return CallbackError::Infrastructure(
-                error.context("callback: failed to write out-parameter"),
+                error.context("callback: failed to write a result"),
             );
         };
 
@@ -892,7 +894,8 @@ impl ClosureData {
     }
 
     /// Writes the callback's result into `result`, and returns the number of elements of an
-    /// array it wrote there.
+    /// array it wrote there, or the error that kept a container the callback keeps alive from
+    /// being encoded.
     ///
     /// # Safety
     ///
@@ -903,12 +906,12 @@ impl ClosureData {
         args: *const *const c_void,
         result: *mut c_void,
         value: &Result<Unknown<'_>, ()>,
-    ) -> Option<usize> {
+    ) -> anyhow::Result<Option<usize>> {
         if let Codec::Bytes(bytes_codec) = &self.return_codec
             && bytes_codec.ownership.is_borrowed()
         {
             self.write_retained_bytes_return(result, value);
-            return None;
+            return Ok(None);
         }
         if self.return_type_is_borrowed_container() {
             // SAFETY: the caller passes the argument array of the invocation being handled.
@@ -916,10 +919,10 @@ impl ClosureData {
         }
         let slot = unsafe { crate::ffi::Slot::new(result) };
         if let Codec::Array(array) = &self.return_codec {
-            return array.write_counted_return(*env, slot, value);
+            return Ok(array.write_counted_return(*env, slot, value));
         }
         self.return_codec.write_return_to_ptr(env, slot, value);
-        None
+        Ok(None)
     }
 
     /// Writes the element count of each array the callback returned or wrote back into the
@@ -1016,7 +1019,7 @@ impl ClosureData {
     }
 
     /// Writes a returned container the callback keeps alive, and returns the number of elements
-    /// of an array it wrote.
+    /// of an array it wrote, or the error that kept the container from being encoded.
     ///
     /// # Safety
     ///
@@ -1027,29 +1030,29 @@ impl ClosureData {
         args: *const *const c_void,
         result: *mut c_void,
         value: &Result<Unknown<'_>, ()>,
-    ) -> Option<usize> {
+    ) -> anyhow::Result<Option<usize>> {
         let built = match (value, &self.return_codec) {
-            (Ok(value), Codec::Array(array)) => array
-                .encode_owned_counted(*env, *value)
-                .ok()
-                .map(|(stash, extent)| (stash, Some(extent))),
-            (Ok(value), codec) => codec
-                .encode_owned(env, *value)
-                .ok()
-                .map(|stash| (stash, None)),
+            (Ok(value), Codec::Array(array)) => {
+                let (stash, extent) = array.encode_owned_counted(*env, *value)?;
+                Some((stash, Some(extent)))
+            }
+            (Ok(value), codec) => Some((codec.encode_owned(env, *value)?, None)),
             (Err(()), _) => None,
         };
-        let (ptr, extent) = built.map_or((std::ptr::null_mut(), None), |(stash, extent)| {
+        let (ptr, extent) = match built {
             // SAFETY: the caller passes the argument array of the invocation being handled.
-            let ptr = unsafe { self.keep_returned_container(args, stash) };
-            (ptr.unwrap_or(std::ptr::null_mut()), extent)
-        });
+            Some((stash, extent)) => (
+                unsafe { self.keep_returned_container(args, stash) }?,
+                extent,
+            ),
+            None => (std::ptr::null_mut(), None),
+        };
         unsafe { crate::ffi::Slot::new(result).store(ptr) };
-        if ptr.is_null() {
+        Ok(if ptr.is_null() {
             matches!(self.return_codec, Codec::Array(_)).then_some(0)
         } else {
             extent
-        }
+        })
     }
 
     /// Keeps the storage of a returned container for as long as its C caller can read it, and
