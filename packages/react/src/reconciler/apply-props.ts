@@ -3,7 +3,14 @@ import type { SignalHandler } from "@gtkx/runtime";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { coerceObjectProperty, getInstanceType, signalForHandlerName, TYPE_INVALID, typeFromName } from "@gtkx/runtime";
+import {
+    coerceObjectProperty,
+    getInstanceType,
+    isReadableProperty as isReadableObjectProperty,
+    signalForHandlerName,
+    TYPE_INVALID,
+    typeFromName,
+} from "@gtkx/runtime";
 import { getExactWrapperClass, getObjectPropertyDefault } from "@gtkx/runtime/internal";
 import {
     camelCase,
@@ -27,6 +34,7 @@ import {
     hasProperty,
     isKnownProp,
     isReadableProperty,
+    propertyNameFor,
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
@@ -150,12 +158,20 @@ const unknownPropError = (typeName: string, info: TypeInfo, name: string, consum
     return new Error(`<${typeName}> has no prop '${name}'. ${hint}`);
 };
 
+const unknownNotifyError = (typeName: string, info: TypeInfo, name: string): Error => {
+    const nearest = nearestProp(notifiedAccessor(name), Object.keys(info.properties));
+    const hint =
+        nearest === undefined ? `Name a property of ${typeName}.` : `Did you mean 'onNotify${upperFirst(nearest)}'?`;
+
+    return new Error(`The handler prop '${name}' of <${typeName}> names no property of ${typeName}. ${hint}`);
+};
+
 /**
  * Throws for a prop named in `names` that the lazy element `typeName` does not take, including the construct-only
- * props its container sets and handlers for signals it does not carry. It runs before the container creates the
- * object, which a page with no children never gets, so the prop is reported whether or not the page has a child. A
- * behavior whose `update` may consume props it does not name leaves the other names to the check
- * {@link applyAdoptedProps} makes once the object exists.
+ * props its container sets and handlers for signals it does not carry or properties it does not have. It runs before
+ * the container creates the object, which a page with no children never gets, so the prop is reported whether or not
+ * the page has a child. A behavior whose `update` may consume props it does not name leaves the other names to the
+ * check {@link applyAdoptedProps} makes once the object exists.
  */
 const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void => {
     const info = typeInfoFor(typeName);
@@ -166,13 +182,7 @@ const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void
 
     for (const name of names) {
         if (isHandlerName(name) && !hasProperty(info, name)) {
-            if (
-                !name.startsWith(NOTIFY_PREFIX) &&
-                info.signals[name] === undefined &&
-                signalForHandlerName(typeFromName(typeName), name) === undefined
-            ) {
-                throw unknownSignalError(typeName, name);
-            }
+            signalForHandler(typeName, info, name, null);
         } else {
             const isTaken =
                 !info.omittedProps.has(name) &&
@@ -216,30 +226,39 @@ const assertKnownProp = (
     }
 };
 
-const lookedUpSignal = (target: SignalTarget, name: string): string => {
-    const type = getInstanceType(target.object);
-    const signal = type === TYPE_INVALID ? undefined : signalForHandlerName(type, name);
-
-    if (signal === undefined) {
-        throw unknownSignalError(target.typeName, name);
-    }
-
-    return signal;
-};
-
-const signalForProp = (target: SignalTarget, info: TypeInfo, name: string): string => {
+/**
+ * The signal that the handler prop `name` of `typeName` connects to on `object`, or on an object of that type before
+ * it exists. An `onNotify…` handler names a property of the element or a readable property GObject finds on its type.
+ * Throws for a handler naming no such property or signal.
+ */
+const signalForHandler = (typeName: string, info: TypeInfo, name: string, object: GObject.Object | null): string => {
     if (name === NOTIFY_PREFIX) {
         return "notify";
     }
 
-    if (name.startsWith(NOTIFY_PREFIX) && name.length > NOTIFY_PREFIX.length) {
+    const type = object === null ? typeFromName(typeName) : getInstanceType(object);
+
+    if (name.startsWith(NOTIFY_PREFIX)) {
         const accessor = notifiedAccessor(name);
-        const property = getPropertyName(target.object, accessor) ?? unsanitizeIdentifier(kebabCase(accessor));
+        const property =
+            (object === null ? undefined : getPropertyName(object, accessor)) ??
+            propertyNameFor(info, accessor) ??
+            unsanitizeIdentifier(kebabCase(accessor));
+
+        if (!hasProperty(info, accessor) && (type === TYPE_INVALID || !isReadableObjectProperty(type, property))) {
+            throw unknownNotifyError(typeName, info, name);
+        }
 
         return `notify::${property}`;
     }
 
-    return info.signals[name] ?? lookedUpSignal(target, name);
+    const signal = info.signals[name] ?? (type === TYPE_INVALID ? undefined : signalForHandlerName(type, name));
+
+    if (signal === undefined) {
+        throw unknownSignalError(typeName, name);
+    }
+
+    return signal;
 };
 
 const isReservedName = (name: string, info: TypeInfo): boolean =>
@@ -735,7 +754,8 @@ const applyHandler = (target: SignalTarget, info: TypeInfo, name: string, next: 
     const value = next[name];
 
     if (typeof value === "function") {
-        connectHandler(target, name, signalForProp(target, info, name), value as SignalHandler);
+        const signal = signalForHandler(target.typeName, info, name, target.object);
+        connectHandler(target, name, signal, value as SignalHandler);
     } else {
         disconnectHandler(target, name);
     }

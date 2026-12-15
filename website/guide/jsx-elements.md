@@ -127,7 +127,7 @@ Each of those props has a `default*` counterpart, such as `defaultText` or `defa
 
 ## Unknown props
 
-A prop the element does not have, such as a typo, a C-style name like `margin_top` or a prop from another toolkit, throws an error that names the element and, where it can, the closest prop it does have.
+A prop the element does not have, such as a typo, a C-style name like `margin_top`, a prop from another toolkit or a handler for a signal or property it lacks, throws an error that names the element and, where it can, the closest prop it does have.
 
 An element also throws for a prop its library does not support, such as `titlebar` or `child` on `AdwWindow` and `AdwApplicationWindow`, where libadwaita aborts the process, or `child` on `GtkComboBox`, where GTK logs criticals; their props types leave these out. Pass an Adwaita window's content as `content` or as its children. A widget that builds its own content, such as `GtkEmojiChooser` or `GtkPopoverMenu`, takes no children, and its props type leaves `children` out as well.
 
