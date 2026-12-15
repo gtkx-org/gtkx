@@ -4,7 +4,7 @@ import type { ModuleContext } from "../../writer/context.js";
 import { getSharedLibrary } from "../../gir/namespace.js";
 import { tFn } from "../../analysis/descriptor.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
-import { takesOmittedRecord } from "../../analysis/record-admission.js";
+import { takesUnobtainableArgument } from "../../analysis/record-admission.js";
 import { inputParameters } from "../../analysis/param-structure.js";
 import { arrayLiteral, privateName, renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
@@ -81,7 +81,7 @@ const renderFnExpression = (context: ModuleContext, fn: GirFunction): string | u
     });
 };
 
-/** Whether GTKX can call a namespace function, whatever the records it takes. */
+/** Whether GTKX can call a namespace function, whatever the records and handles it takes. */
 const isBindableNamespaceFunction = (context: ModuleContext, fn: GirFunction): boolean =>
     fn.introspectable &&
     fn.shadowedBy === undefined &&
@@ -89,7 +89,7 @@ const isBindableNamespaceFunction = (context: ModuleContext, fn: GirFunction): b
     !hasUnmarshalableParam(context, fn);
 
 const isEmittableNamespaceFunction = (context: ModuleContext, fn: GirFunction): boolean =>
-    isBindableNamespaceFunction(context, fn) && !takesOmittedRecord(context.library, fn);
+    isBindableNamespaceFunction(context, fn) && !takesUnobtainableArgument(context.library, fn);
 
 type EnumStaticFunction = {
     name: string;

@@ -1747,6 +1747,145 @@ describe("generated bindings", () => {
         expect(reference.lookup("Gtk.RecentManager.addFull").outcome).toBe("page");
     });
 
+    it("omits calls that require a handle JavaScript cannot obtain", async () => {
+        using directory = createProject();
+        const type = (name: string) => `<type name="${name}" c:type="Handles${name}"/>`;
+        const returns = (name: string) => `<return-value transfer-ownership="none">${type(name)}</return-value>`;
+        const takes = (name: string, attributes = "") =>
+            `<parameters><parameter name="handle" transfer-ownership="none" ${attributes}>${type(name)}</parameter></parameters>`;
+        const userData = (attributes: string) =>
+            `<parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1" ${attributes}>
+               <type name="gpointer" c:type="gpointer"/>
+             </parameter>`;
+        writeFileSync(
+            join(directory.path, "Handles-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <namespace name="Handles" version="1.0" shared-library="libhandles.so.0"
+                 c:identifier-prefixes="Handles" c:symbol-prefixes="handles">
+                 <alias name="Made" c:type="HandlesMade"><type name="gpointer" c:type="gpointer"/></alias>
+                 <alias name="Received" c:type="HandlesReceived"><type name="guintptr" c:type="guintptr"/></alias>
+                 <alias name="Foreign" c:type="HandlesForeign"><type name="gpointer" c:type="gpointer"/></alias>
+                 <alias name="Derived" c:type="HandlesDerived"><type name="gpointer" c:type="gpointer"/></alias>
+                 <callback name="Visit" c:type="HandlesVisit">
+                   ${returns("none")}
+                   <parameters>
+                     <parameter name="handle" transfer-ownership="none">${type("Received")}</parameter>
+                     ${userData('closure="1"')}
+                   </parameters>
+                 </callback>
+                 <function name="make" c:identifier="handles_make">${returns("Made")}</function>
+                 <function name="use_made" c:identifier="handles_use_made">${returns("none")}${takes("Made")}</function>
+                 <function name="visit" c:identifier="handles_visit">
+                   ${returns("none")}
+                   <parameters>
+                     <parameter name="func" transfer-ownership="none" scope="call" closure="1">${type("Visit")}</parameter>
+                     ${userData("")}
+                   </parameters>
+                 </function>
+                 <function name="use_received" c:identifier="handles_use_received">
+                   ${returns("none")}${takes("Received")}
+                 </function>
+                 <function name="use_foreign" c:identifier="handles_use_foreign">
+                   ${returns("none")}${takes("Foreign")}
+                 </function>
+                 <function name="try_foreign" c:identifier="handles_try_foreign">
+                   ${returns("none")}${takes("Foreign", 'nullable="1" allow-none="1"')}
+                 </function>
+                 <function name="derive" c:identifier="handles_derive">${returns("Derived")}${takes("Foreign")}</function>
+                 <function name="use_derived" c:identifier="handles_use_derived">
+                   ${returns("none")}${takes("Derived")}
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Handles-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as Handles from "@gtkx/gi/handles";
+            export const calls = [
+                Handles.useMade(Handles.make()),
+                Handles.visit((received: Handles.Received) => Handles.useReceived(received)),
+                Handles.tryForeign(null),
+                // @ts-expect-error no call hands out a Handles.Foreign
+                Handles.useForeign,
+                // @ts-expect-error no call hands out a Handles.Foreign
+                Handles.derive,
+                // @ts-expect-error only a call no application can make hands out a Handles.Derived
+                Handles.useDerived,
+            ];`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "handles", "handles.js"), "utf8");
+        const binds = (name: string): boolean => module.includes(`"handles_${name}"`);
+        expect(["use_foreign", "derive", "use_derived"].filter(binds)).toEqual([]);
+        expect(["make", "use_made", "visit", "use_received", "try_foreign"].every(binds)).toBe(true);
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(reference.lookup("Handles.useForeign").outcome).toBe("notFound");
+        expect(reference.lookup("Handles.tryForeign").outcome).toBe("page");
+    });
+
+    it("omits a handle behind more pointers than its alias", async () => {
+        using directory = createProject();
+        const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+        const returns = (body: string) => `<return-value transfer-ownership="none">${body}</return-value>`;
+        const parameter = (name: string, body: string, attributes = "") =>
+            `<parameter name="${name}" transfer-ownership="none" ${attributes}>${body}</parameter>`;
+        const none = returns(type("none", "void"));
+        const userData = (attributes: string) =>
+            parameter("user_data", type("gpointer", "gpointer"), `nullable="1" allow-none="1" ${attributes}`);
+        writeFileSync(
+            join(directory.path, "Slots-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <namespace name="Slots" version="1.0" shared-library="libslots.so.0"
+                 c:identifier-prefixes="Slots" c:symbol-prefixes="slots">
+                 <alias name="Slot" c:type="SlotsSlot">${type("gpointer", "gpointer")}</alias>
+                 <callback name="Visit" c:type="SlotsVisit">
+                   ${none}
+                   <parameters>${parameter("slot", type("Slot", "SlotsSlot*"))}${userData('closure="1"')}</parameters>
+                 </callback>
+                 <function name="get" c:identifier="slots_get">${returns(type("Slot", "SlotsSlot"))}</function>
+                 <function name="use" c:identifier="slots_use">
+                   ${none}<parameters>${parameter("slot", type("Slot", "SlotsSlot"))}</parameters>
+                 </function>
+                 <function name="pop" c:identifier="slots_pop">
+                   ${none}<parameters>${parameter("slot", type("Slot", "SlotsSlot*"))}</parameters>
+                 </function>
+                 <function name="peek" c:identifier="slots_peek">${returns(type("Slot", "SlotsSlot*"))}</function>
+                 <function name="visit" c:identifier="slots_visit">
+                   ${none}
+                   <parameters>
+                     ${parameter("func", type("Visit", "SlotsVisit"), 'scope="call" closure="1"')}${userData("")}
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["Slots-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as Slots from "@gtkx/gi/slots";
+            export const calls = [
+                Slots.use(Slots.get()),
+                // @ts-expect-error C reads or writes handles through the pointer it takes
+                Slots.pop,
+                // @ts-expect-error C returns a pointer to handles
+                Slots.peek,
+                // @ts-expect-error the callback receives a pointer to handles
+                Slots.visit,
+            ];`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "slots", "slots.js"), "utf8");
+        expect(["pop", "peek", "visit"].filter((name) => module.includes(`"slots_${name}"`))).toEqual([]);
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+        expect(reference.lookup("Slots.pop").outcome).toBe("notFound");
+        expect(reference.lookup("Slots.use").outcome).toBe("page");
+    });
+
     it("types the result of a call from the class it is given, as a tag name types querySelector", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

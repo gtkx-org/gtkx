@@ -11,17 +11,11 @@ import {
 import { hasInoutHandleIndirectionMismatch } from "./inout-handle.js";
 import {
     hasUnsupportedInputIndirection,
+    hasUnsupportedReturnPointer,
     hasUnsupportedScalarParameter,
     hasUnsupportedOpaquePointer,
-    isOpaquePointer,
 } from "./scalar-pointer.js";
-import {
-    hasInstancelessClass,
-    hasScalarPointer,
-    hasTypeMatching,
-    hasUnknownLengthArray,
-    primitiveCategoryFor,
-} from "./type-shape.js";
+import { hasInstancelessClass, hasTypeMatching, hasUnknownLengthArray, primitiveCategoryFor } from "./type-shape.js";
 
 const userDataIndexByName = (library: Library, parameters: GirParameter[]): number | undefined => {
     let userDataIndex: number | undefined;
@@ -62,8 +56,7 @@ const isSupportedCallback = (
         !callback.introspectable ||
         hasUnsupportedHashTableSlot(library, callback.returnValue.type) ||
         hasTransferredNumericHashTable(library, callback.returnValue.type, callback.returnValue.transferOwnership) ||
-        (!isOpaquePointer(library, callback.returnValue.type) &&
-            hasScalarPointer(library, callback.returnValue.type, callback.returnValue.cType)) ||
+        hasUnsupportedReturnPointer(library, callback.returnValue.type, callback.returnValue.cType) ||
         hasUnknownLengthArray(library, callback.returnValue.type) ||
         hasInstancelessClass(library, callback.returnValue.type) ||
         hasUnsupportedOpaquePointer(library, callback.returnValue.type, callback.returnValue.transferOwnership) ||

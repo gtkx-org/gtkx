@@ -52,6 +52,31 @@ const hasUnsupportedFunctionPointer = (
         ? transfer !== "none" && transfer !== "full"
         : hasPrimitivePointer(library, type);
 
+/**
+ * Whether a position typed with a pointer alias, such as `CudaGst.context`, has a C type behind more pointers than the
+ * alias, such as a `CUcontext *`. GIR gives that pointer no length, so C can read or write any number of handles
+ * through it.
+ */
+const isOpaquePointerBehindPointers = (
+    library: Library,
+    type: TypeId | undefined,
+    cType: string | undefined,
+): boolean => {
+    const alias = type === undefined ? undefined : library.typeFor(type);
+
+    return (
+        alias?.kind === "alias" &&
+        isOpaquePointer(library, type) &&
+        cTypePointerDepth(cType) > cTypePointerDepth(alias.value.cType ?? alias.value.targetCType)
+    );
+};
+
+/** Whether a return value is a scalar behind a pointer, or a handle behind more pointers than its alias. */
+const hasUnsupportedReturnPointer = (library: Library, type: TypeId | undefined, cType: string | undefined): boolean =>
+    isOpaquePointer(library, type)
+        ? isOpaquePointerBehindPointers(library, type, cType)
+        : hasScalarPointer(library, type, cType);
+
 const isPointerValueParameter = (library: Library, parameter: GirParameter): boolean =>
     parameter.direction === "in" &&
     !isOpaquePointer(library, parameter.type) &&
@@ -60,12 +85,12 @@ const isPointerValueParameter = (library: Library, parameter: GirParameter): boo
 
 /**
  * Whether a parameter is unbindable as a scalar. This includes a scalar behind more pointers than its direction
- * accounts for, such as a `const guchar *` input or a `gint **` output: GIR gives that pointer no length, so C can
- * read or write any number of elements through it.
+ * accounts for, such as a `const guchar *` input or a `gint **` output, and a handle behind more pointers than its
+ * alias: GIR gives that pointer no length, so C can read or write any number of elements through it.
  */
 const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter): boolean => {
     if (isOpaquePointer(library, parameter.type)) {
-        return parameter.direction !== "in";
+        return parameter.direction !== "in" || isOpaquePointerBehindPointers(library, parameter.type, parameter.cType);
     }
     if (isPointerValueParameter(library, parameter)) return false;
     const hasOutIndirection =
@@ -99,6 +124,7 @@ const hasUnsupportedInputIndirection = (library: Library, parameter: GirParamete
 export {
     declaresPointerType,
     hasUnsupportedInputIndirection,
+    hasUnsupportedReturnPointer,
     hasUnsupportedScalarParameter,
     isHandleBehindPointers,
     isPointerValueParameter,
