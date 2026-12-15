@@ -93,9 +93,12 @@ const startDevSession = (root: string, { hasTerminal = false }: { hasTerminal?: 
         hasTerminal ? ["--quiet", "--flush", "--return", "--command", command, "/dev/null"] : args,
         {
             cwd: root,
-            env: Object.fromEntries(
-                Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && name !== "DISPLAY"),
-            ),
+            env: {
+                ...Object.fromEntries(
+                    Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && name !== "DISPLAY"),
+                ),
+                SHELL: "/bin/sh",
+            },
         },
     );
     let output = "";
