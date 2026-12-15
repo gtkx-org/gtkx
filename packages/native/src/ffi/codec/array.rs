@@ -9,7 +9,7 @@ use null_terminated::terminated_ptrs;
 use strings::ByteStrings;
 
 use super::prelude::*;
-use crate::ffi::codec::{Codec, FloatCodec};
+use crate::ffi::codec::{ArgumentRangeError, Codec, FloatCodec};
 use crate::value::TypedView;
 
 mod byte_array;
@@ -1009,21 +1009,27 @@ impl ArrayCodec {
     ) -> anyhow::Result<ffi::Stash> {
         anyhow::ensure!(
             self.ownership.is_borrowed(),
-            "A transfer-full array argument cannot be encoded from an ArrayBufferView: the callee would free the JavaScript buffer"
+            ArgumentTypeError(
+                "A transfer-full array argument cannot be encoded from an ArrayBufferView: the callee would free the JavaScript buffer".to_owned()
+            )
         );
         if let Some(length) = expected_length {
             anyhow::ensure!(
                 view.length() == length,
-                "Expected a view of exactly {length} elements for a fixed-size array, got {}",
-                view.length()
+                ArgumentRangeError(format!(
+                    "Expected a view of exactly {length} elements for a fixed-size array, got {}",
+                    view.length()
+                ))
             );
         }
         let codec = self.item_codec("array")?;
         anyhow::ensure!(
             codec.accepts_buffer_view(view.kind()),
-            "A {} cannot supply {} array elements",
-            view.kind(),
-            self.item_codec
+            ArgumentTypeError(format!(
+                "A {} cannot supply {} array elements",
+                view.kind(),
+                self.item_codec
+            ))
         );
         if self.zero_terminated || view.length() == 0 {
             // The terminator cannot be written into the JavaScript buffer, so a zero-terminated

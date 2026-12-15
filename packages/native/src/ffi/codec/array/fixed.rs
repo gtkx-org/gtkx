@@ -2,6 +2,7 @@ use super::super::prelude::*;
 use super::container::{ArrayContainer, ArrayRead, BufferViewSupport};
 use super::null_terminated::NullTerminatedArrayEncoder;
 use super::{ArrayCodec, ArrayItems};
+use crate::ffi::codec::ArgumentRangeError;
 
 #[derive(Debug, Clone)]
 pub(crate) struct FixedArrayCodec {
@@ -28,8 +29,10 @@ impl ArrayContainer for FixedArrayCodec {
         let expected = self.fixed_size as usize;
         anyhow::ensure!(
             items.len() == expected,
-            "Expected an array of exactly {expected} elements for a fixed-size array, got {}",
-            items.len()
+            ArgumentRangeError(format!(
+                "Expected an array of exactly {expected} elements for a fixed-size array, got {}",
+                items.len()
+            ))
         );
 
         codec.encode_items(env, &NullTerminatedArrayEncoder, items)

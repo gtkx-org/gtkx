@@ -57,7 +57,7 @@ const reportMissingNote = (callback: Gio.AsyncReadyCallback) => {
 
 ## Values of the wrong type
 
-A value that a binding cannot convert throws before it reaches the library: a `TypeError` for a value of the wrong type or class, such as a `Gio.Menu` passed where a widget is expected, and a `RangeError` for a number its type cannot hold, such as a fraction for an integer. Arguments, signal arguments, property writes and record fields follow the same rule, and so does a record of another type, such as a `Graphene.Point` passed where a `Gdk.Rectangle` is expected. A callback or virtual function that returns or fills in a value of the wrong type throws a `TypeError` that names it, and the library receives no value from it, as when the callback throws an error of its own.
+A value that a binding cannot convert throws before it reaches the library: a `TypeError` for a value of the wrong type or class, such as a `Gio.Menu` passed where a widget is expected, and a `RangeError` for a number its type cannot hold, such as a fraction for an integer, or for an array of the wrong length, such as two numbers for a fixed-size array of four. Arguments, signal arguments, property writes and record fields follow the same rule, and so does a record of another type, such as a `Graphene.Point` passed where a `Gdk.Rectangle` is expected. A callback or virtual function that returns or fills in a value of the wrong type or length throws a `TypeError` or `RangeError` that names it, and the library receives no value from it, as when the callback throws an error of its own.
 
 ## GLib criticals and warnings
 

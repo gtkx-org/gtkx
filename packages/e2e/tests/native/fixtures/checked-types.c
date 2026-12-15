@@ -51,6 +51,11 @@ typedef const GtkxCheckedQuad *(*GtkxCheckedQuadFactory) (gpointer user_data);
 typedef void (*GtkxCheckedItemFiller) (GtkxCheckedItem **item, gpointer user_data);
 typedef GList *(*GtkxCheckedItemListFactory) (gpointer user_data);
 typedef GPtrArray *(*GtkxCheckedItemArrayFactory) (gpointer user_data);
+typedef const gint *(*GtkxCheckedFixedFactory) (gpointer user_data);
+typedef void (*GtkxCheckedFixedFiller) (gint **values, gpointer user_data);
+typedef GByteArray *(*GtkxCheckedBytesFactory) (gpointer user_data);
+typedef GList *(*GtkxCheckedIntListFactory) (gpointer user_data);
+typedef GHashTable *(*GtkxCheckedItemArrayTableFactory) (gpointer user_data);
 
 static gboolean received_null;
 static gint finalized_items;
@@ -244,6 +249,65 @@ gtkx_checked_run_item_array_factory (GtkxCheckedItemArrayFactory factory, gpoint
   return count;
 }
 
+gint
+gtkx_checked_run_fixed_factory (GtkxCheckedFixedFactory factory, gpointer user_data)
+{
+  const gint *values = factory (user_data);
+
+  received_null = values == NULL;
+
+  return values == NULL ? -1 : values[0] + values[1] + values[2] + values[3];
+}
+
+gint
+gtkx_checked_run_fixed_filler (GtkxCheckedFixedFiller filler, gpointer user_data)
+{
+  gint *values = NULL;
+  gint sum;
+
+  filler (&values, user_data);
+  received_null = values == NULL;
+  if (values == NULL)
+    return -1;
+  sum = values[0] + values[1] + values[2] + values[3];
+  g_free (values);
+
+  return sum;
+}
+
+gint
+gtkx_checked_run_bytes_factory (GtkxCheckedBytesFactory factory, gpointer user_data)
+{
+  GByteArray *bytes = factory (user_data);
+
+  received_null = bytes == NULL;
+
+  return bytes == NULL ? -1 : (gint) bytes->len;
+}
+
+gint
+gtkx_checked_run_int_list_factory (GtkxCheckedIntListFactory factory, gpointer user_data)
+{
+  GList *values = factory (user_data);
+  gint sum = 0;
+
+  received_null = values == NULL;
+  for (GList *link = values; link != NULL; link = link->next)
+    sum += GPOINTER_TO_INT (link->data);
+
+  return sum;
+}
+
+gint
+gtkx_checked_run_item_array_table_factory (GtkxCheckedItemArrayTableFactory factory, gpointer user_data)
+{
+  GHashTable *table = factory (user_data);
+
+  received_null = table == NULL;
+
+  return table == NULL ? -1 : (gint) g_hash_table_size (table);
+}
+
 gboolean
 gtkx_checked_received_null (void)
 {
@@ -267,6 +331,22 @@ gtkx_checked_take_pair_values (GHashTable *table)
 }
 
 static gint table_calls;
+
+gint
+gtkx_checked_count_item_arrays (GHashTable *table)
+{
+  GHashTableIter iter;
+  gpointer key;
+  gpointer value;
+  gint count = 0;
+
+  table_calls++;
+  g_hash_table_iter_init (&iter, table);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    count += (gint) ((GPtrArray *) value)->len;
+
+  return count;
+}
 
 gint
 gtkx_checked_sum_item_values (GHashTable *table)

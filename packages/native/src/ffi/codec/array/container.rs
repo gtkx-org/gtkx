@@ -120,12 +120,14 @@ pub(super) trait ArrayContainer {
             BufferViewSupport::Rejected => {
                 anyhow::ensure!(
                     codec.ownership.is_borrowed(),
-                    "A transfer-full array argument cannot be encoded from an ArrayBufferView: the callee would free the JavaScript buffer"
+                    ArgumentTypeError(
+                        "A transfer-full array argument cannot be encoded from an ArrayBufferView: the callee would free the JavaScript buffer".to_owned()
+                    )
                 );
-                bail!(
+                bail!(ArgumentTypeError(format!(
                     "{} arrays cannot be encoded from an ArrayBufferView; only contiguous arrays support zero-copy passthrough",
                     self.name()
-                )
+                )))
             }
         }
     }

@@ -128,7 +128,7 @@ impl HashTableEntryCodec {
             Self::PtrArray(item_codec) => {
                 anyhow::ensure!(
                     value.is_array()?,
-                    "Expected Array for GPtrArray in GHashTable"
+                    ArgumentTypeError("Expected Array for GPtrArray in GHashTable".to_owned())
                 );
                 let items: Array<'_> = value::read_napi(value)?;
                 let elem_destroy = item_codec.transfer_destroy()?;
