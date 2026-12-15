@@ -55,6 +55,7 @@ import {
     registerElements,
 } from "./reconciler/registry.js";
 import { focusWithin } from "./reconciler/focus.js";
+import { typeInfoFor } from "./reconciler/metadata.js";
 import { recordWhileHidden, revealedVisibility, screenWait } from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
 import { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
@@ -274,24 +275,27 @@ const CONTENT_BUILDING_TYPES = [
 const buildsOwnContent = (object: GObject.Object): boolean =>
     CONTENT_BUILDING_TYPES.some((name) => typeIsA(getInstanceType(object), typeFromName(name)));
 
-/**
- * A slot for a child of a widget that builds its own content. Its library shows the child in place of that content, as
- * `show` does, so the slot reports the child as a place its library does not support.
- */
-const contentReplacingChild = <P extends Gtk.Widget>(
-    show: (parent: P, child: Gtk.Widget | null) => void,
+type ShowContent<P extends Gtk.Widget> = (parent: P, child: Gtk.Widget | null) => void;
+
+const reportReplacedContent = (parent: GObject.Object, child: Gtk.Widget, placement: string): void => {
+    reportUnsupportedPlacement(
+        new Error(
+            `<${getTypeName(child)}> ${placement} <${getTypeName(parent)}>: <${getTypeName(parent)}> builds its own ` +
+                "content, and its library shows this child in place of it.",
+        ),
+    );
+};
+
+const contentReplacingSlot = <P extends Gtk.Widget>(
+    slotName: string,
+    placement: string,
+    show: ShowContent<P>,
 ): ElementBehavior =>
     holdingOneChild(
-        slot<P, Gtk.Widget>("children", Gtk.Widget, {
+        slot<P, Gtk.Widget>(slotName, Gtk.Widget, {
             accepts: buildsOwnContent,
             attach: (parent, child) => {
-                reportUnsupportedPlacement(
-                    new Error(
-                        `<${getTypeName(child)}> cannot be a child of <${getTypeName(parent)}>: ` +
-                            `<${getTypeName(parent)}> builds its own content, and its library shows this child in ` +
-                            "place of it.",
-                    ),
-                );
+                reportReplacedContent(parent, child, placement);
                 show(parent, child);
             },
             detach: (parent, _child, info) => {
@@ -299,6 +303,45 @@ const contentReplacingChild = <P extends Gtk.Widget>(
             },
         }),
     );
+
+/**
+ * Behaviors for the widget prop `prop` of a widget that builds its own content, given an element or a widget. Its
+ * library shows the widget in place of that content, as `show` does, so they report it as a place its library does not
+ * support.
+ */
+const contentReplacingProp = <P extends Gtk.Widget>(prop: string, show: ShowContent<P>): ElementBehavior[] => {
+    const placement = `cannot be passed as ${prop} of`;
+
+    return [
+        contentReplacingSlot(prop, placement, show),
+        {
+            update: (parent, prev, next) => {
+                const child = next[prop];
+
+                if (
+                    child instanceof Gtk.Widget &&
+                    child !== prev[prop] &&
+                    buildsOwnContent(parent) &&
+                    !typeInfoFor(getTypeName(parent)).unsupportedProps.has(prop)
+                ) {
+                    reportReplacedContent(parent, child, placement);
+                }
+
+                return undefined;
+            },
+        },
+    ];
+};
+
+/**
+ * Behaviors for a child, and for the widget prop `prop` its children fill, of a widget that builds its own content. Its
+ * library shows either in place of that content, as `show` does, so they report it as a place its library does not
+ * support.
+ */
+const contentReplacingChild = <P extends Gtk.Widget>(prop: string, show: ShowContent<P>): ElementBehavior[] => [
+    contentReplacingSlot("children", "cannot be a child of", show),
+    ...contentReplacingProp(prop, show),
+];
 
 const setPageTab = (page: Gtk.NotebookPage, tab: Gtk.Widget | null): void => {
     const child = page.getChild();
@@ -1022,7 +1065,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         },
     ),
     GtkListBoxRow: {
-        behaviors: [childSetterSlot<Gtk.ListBoxRow>((row) => !buildsOwnContent(row))],
+        behaviors: [
+            childSetterSlot<Gtk.ListBoxRow>((row) => !buildsOwnContent(row)),
+            ...contentReplacingProp<Gtk.ListBoxRow>("child", (row, child) => {
+                row.setChild(child);
+            }),
+        ],
     },
     GtkHeaderBar: {
         behaviors: barPacking,
@@ -1032,7 +1080,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkWindow: {
         behaviors: [
-            contentReplacingChild<Gtk.Window>((window, child) => {
+            ...contentReplacingChild<Gtk.Window>("child", (window, child) => {
                 window.setChild(child);
             }),
             childSetterSlot<Gtk.Window>(isPlainWindow),
@@ -1660,7 +1708,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     }),
     AdwDialog: {
         behaviors: [
-            contentReplacingChild<Adw.Dialog>((dialog, child) => {
+            ...contentReplacingChild<Adw.Dialog>("child", (dialog, child) => {
                 dialog.setChild(child);
             }),
             childSetter,
@@ -1672,7 +1720,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     AdwWindow: {
         behaviors: [
-            contentReplacingChild<Adw.Window>((window, child) => {
+            ...contentReplacingChild<Adw.Window>("content", (window, child) => {
                 window.setContent(child);
             }),
             contentSetter,

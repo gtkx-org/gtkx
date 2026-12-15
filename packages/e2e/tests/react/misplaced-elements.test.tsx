@@ -12,6 +12,7 @@ import {
     AdwAboutDialog,
     AdwAboutWindow,
     AdwActionRow,
+    AdwAlertDialog,
     AdwApplication,
     AdwApplicationWindow,
     AdwBreakpoint,
@@ -37,6 +38,7 @@ import {
 } from "@gtkx/jsx/adw";
 import {
     GtkAboutDialog,
+    GtkAssistant,
     GtkBox,
     GtkButton,
     GtkComboBox,
@@ -408,6 +410,51 @@ const MISPLACED = [
                 </GtkMessageDialog>,
                 rootElement,
             ),
+    },
+    {
+        name: "a label as the child prop of a preferences dialog",
+        tree: () => (
+            <AdwPreferencesDialog {...untyped({ child: <GtkLabel label="Shown" /> })}>
+                <AdwPreferencesPage title="Page">
+                    <AdwPreferencesGroup title="Group" />
+                </AdwPreferencesPage>
+            </AdwPreferencesDialog>
+        ),
+    },
+    {
+        name: "a label widget as the child prop of an about dialog",
+        tree: () => (
+            <AdwAboutDialog applicationName="Notes" {...untyped({ child: new Gtk.Label({ label: "Shown" }) })} />
+        ),
+    },
+    {
+        name: "a label as the content prop of a preferences window",
+        tree: () =>
+            createPortal(<AdwPreferencesWindow {...untyped({ content: <GtkLabel label="Shown" /> })} />, rootElement),
+    },
+    {
+        name: "a label as the child prop of a GTK about dialog",
+        tree: () =>
+            createPortal(
+                <GtkAboutDialog programName="Notes" {...untyped({ child: <GtkLabel label="Shown" /> })} />,
+                rootElement,
+            ),
+    },
+    {
+        name: "a label as the child prop of an assistant",
+        tree: () => createPortal(<GtkAssistant {...untyped({ child: <GtkLabel label="Shown" /> })} />, rootElement),
+    },
+    {
+        name: "a label as the child prop of an alert dialog",
+        tree: () => <AdwAlertDialog heading="Save?" {...untyped({ child: <GtkLabel label="Shown" /> })} />,
+    },
+    {
+        name: "a label as the child prop of an action row",
+        tree: () => (
+            <GtkListBox>
+                <AdwActionRow title="Row" {...untyped({ child: <GtkLabel label="Shown" /> })} />
+            </GtkListBox>
+        ),
     },
 ];
 
