@@ -49,6 +49,13 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      */
     ["polkit_agent_listener_register:object_path", true],
     ["polkit_agent_listener_register_with_options:object_path", true],
+    /* TODO: Accept NULL, which passes GST_ANALYTICS_MTD_TYPE_ANY, the wildcard that matches any type of analytics
+     * metadata, until GStreamer annotates these parameters as nullable.
+     * Remove once every GStreamer release GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/2106
+     */
+    ["gst_analytics_mtd_type_get_name:type", true],
+    ["gst_analytics_relation_meta_get_mtd:type", true],
     /* Unregistering reads through the registration handle, but GIR marks every gpointer parameter nullable.
      */
     ["polkit_agent_listener_unregister:registration_handle", false],

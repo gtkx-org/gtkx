@@ -4777,6 +4777,74 @@ describe("generated bindings", () => {
         });
     });
 
+    it("passes GStreamer's analytics type wildcard as null where an analytics type is taken", async () => {
+        using directory = createProject();
+        const typeParameter =
+            '<parameter name="type" transfer-ownership="none"><type name="MtdType" c:type="GstAnalyticsMtdType"/></parameter>';
+        writeFileSync(
+            join(directory.path, "GstAnalytics-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <namespace name="GstAnalytics" version="1.0" shared-library="libgstanalytics-1.0.so.0"
+                 c:identifier-prefixes="GstAnalytics" c:symbol-prefixes="gst_analytics">
+                 <alias name="MtdType" c:type="GstAnalyticsMtdType"><type name="guintptr" c:type="guintptr"/></alias>
+                 <constant name="MTD_TYPE_ANY" value="0" c:type="GST_ANALYTICS_MTD_TYPE_ANY">
+                   <type name="gint" c:type="gint"/>
+                 </constant>
+                 <record name="RelationMeta" c:type="GstAnalyticsRelationMeta">
+                   <field name="rel_order" writable="1"><type name="guint" c:type="guint"/></field>
+                   <method name="get_mtd" c:identifier="gst_analytics_relation_meta_get_mtd">
+                     <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                     <parameters>
+                       <instance-parameter name="meta" transfer-ownership="none">
+                         <type name="RelationMeta" c:type="GstAnalyticsRelationMeta*"/>
+                       </instance-parameter>
+                       <parameter name="an_meta_id" transfer-ownership="none"><type name="guint" c:type="guint"/></parameter>
+                       ${typeParameter}
+                     </parameters>
+                   </method>
+                 </record>
+                 <function name="mtd_type_get_name" c:identifier="gst_analytics_mtd_type_get_name">
+                   <return-value transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></return-value>
+                   <parameters>${typeParameter}</parameters>
+                 </function>
+                 <function name="od_mtd_get_mtd_type" c:identifier="gst_analytics_od_mtd_get_mtd_type">
+                   <return-value transfer-ownership="none"><type name="MtdType" c:type="GstAnalyticsMtdType"/></return-value>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const libraries = ["GstAnalytics-1.0"];
+        const girPath = resolveGirPath([directory.path], directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const consumer = `import * as GstAnalytics from "@gtkx/gi/gstanalytics";
+            declare const meta: GstAnalytics.RelationMeta;
+            export const find = (type: GstAnalytics.MtdType): boolean[] =>
+                [meta.getMtd(0, GstAnalytics.MTD_TYPE_ANY), meta.getMtd(0, type)];
+            const wildcard: null = GstAnalytics.MTD_TYPE_ANY;
+            console.log(JSON.stringify({
+                wildcard,
+                any: GstAnalytics.mtdTypeGetName(GstAnalytics.MTD_TYPE_ANY),
+                objectDetection: GstAnalytics.mtdTypeGetName(GstAnalytics.odMtdGetMtdType()),
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({ wildcard: null, any: "ANY", objectDetection: "object-detection" });
+        const page = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup(
+            "GstAnalytics.MTD_TYPE_ANY",
+        );
+        expect(page.outcome === "page" ? page.markdown : "").toContain(
+            "const MTD_TYPE_ANY: GstAnalytics.MtdType | null = null",
+        );
+    });
+
     it("reads read-only container properties by name through the descriptors their GIR declares", async () => {
         using directory = createProject();
         const library = join(directory.path, "libgtkx-shelf.so");

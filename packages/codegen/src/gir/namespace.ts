@@ -3,6 +3,7 @@ import type { ParseContext, TypeId } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
 import { callbackFromNode, type GirCallback } from "./callback.js";
 import { classFromNode, type GirClass } from "./class.js";
+import { CONSTANT_TYPE_OVERRIDES } from "./constant-type-overrides.js";
 import { enumFromNode, type GirEnum } from "./enum.js";
 import { functionFromNode, type GirFunction } from "./function.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
@@ -137,12 +138,16 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
 
     shell.constants = getChildren(namespaceNode, "constant")
         .filter((constant) => !HIDDEN_SYMBOLS.has(attr(constant, "c:type") ?? ""))
-        .map((constant) => ({
-            ...documentedFromNode(constant),
-            value: rawAttr(constant, "value") ?? "",
-            type: typeRefFromNode(constant, context),
-            cType: typeCTypeFromNode(constant),
-        }));
+        .map((constant) => {
+            const typeOverride = CONSTANT_TYPE_OVERRIDES.get(attr(constant, "c:type") ?? "");
+
+            return {
+                ...documentedFromNode(constant),
+                value: rawAttr(constant, "value") ?? "",
+                type: typeOverride === undefined ? typeRefFromNode(constant, context) : context.findType(typeOverride),
+                cType: typeCTypeFromNode(constant),
+            };
+        });
 
     shell.aliases = [
         ...getChildren(namespaceNode, "alias").map((alias) => aliasFromNode(alias, context)),

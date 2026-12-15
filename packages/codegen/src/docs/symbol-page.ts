@@ -11,8 +11,9 @@ import { ModuleContext } from "../writer/context.js";
 import type { JsDocSpec } from "../writer/doc.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
+import { isOpaquePointerAlias } from "../analysis/scalar-pointer.js";
 import { isEmittableSignal } from "../analysis/signal-admission.js";
-import { renderAliasTargetTsType } from "../analysis/ts-type.js";
+import { renderAliasTargetTsType, renderTsType } from "../analysis/ts-type.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { type GirAlias, type GirConstant, type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { callableNote, callableSpec } from "../store/gi/callable-doc.js";
@@ -1034,7 +1035,9 @@ const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction 
 
 const constantPage = (entry: GiSymbolBase & { kind: "constant"; constant: GirConstant }, library: Library): string => {
     const docsContext = docsSignatureContext(entry.namespace, library);
-    const type = renderDocsType(library, entry.constant.type, false);
+    const type = isOpaquePointerAlias(library, entry.constant.type)
+        ? renderTsType(docsContext, entry.constant.type, true)
+        : renderDocsType(library, entry.constant.type, false);
 
     return joinSections([
         ...pageHeader(entry, "constant", library),
