@@ -5,7 +5,7 @@ import type { Library } from "../../gir/library.js";
 import type { GirNamespace } from "../../gir/namespace.js";
 import type { GirCallable } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
-import type { JsDocSpec } from "../../writer/doc.js";
+import type { DocLinks } from "../../writer/gtk-doc.js";
 import { requiredConstructPropNames } from "../../analysis/construct-properties.js";
 import { forEachAncestor } from "../../analysis/inheritance.js";
 import {
@@ -20,7 +20,7 @@ import { ancestorChain } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { docLinksFor } from "../gi/doc-links.js";
-import { annotationSpec, selfHandlerSpec } from "../gi/doc-spec.js";
+import { annotationSpec, notifySpec, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isLazyElement } from "./element-prop-types.js";
@@ -90,12 +90,12 @@ type IntrinsicElementMemberWalk = IntrinsicElementScope & {
     acceptSignal: (signal: GirCallable) => void;
 };
 
-const notifyDoc = (property: GirProperty, jsName: string, spec: JsDocSpec): string => {
+const notifyDoc = (property: GirProperty, jsName: string, links: DocLinks): string => {
     const note = `Called with the new value when \`${jsName}\` changes.`;
     const doc = property.doc;
     const text = doc === undefined || doc.length === 0 ? note : `${note}\n\n${doc}`;
 
-    return renderJsDoc(text, undefined, spec);
+    return renderJsDoc(text, undefined, notifySpec(links, property));
 };
 
 /** Whether `jsName` is a controlled prop of the type named `glibName`, which gives it a `default*` prop. */
@@ -195,7 +195,7 @@ const appendPropertyLines = (
 
     const handlerType = `((value: ${readType}, self: Self) => void) | null | undefined`;
 
-    state.propLines.push(`${notifyDoc(property, jsName, spec)}onNotify${upperFirst(jsName)}?: ${handlerType};`);
+    state.propLines.push(`${notifyDoc(property, jsName, spec.links)}onNotify${upperFirst(jsName)}?: ${handlerType};`);
 };
 
 function appendDefaultPropLine(state: PropCollectorState, property: GirProperty, jsName: string): void {

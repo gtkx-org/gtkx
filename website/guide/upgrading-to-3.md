@@ -54,3 +54,5 @@ Your editor strikes through a deprecated name and shows its replacement, and `ts
 | `SettingsSchemaOf`                                                         | [`TypedSettingsSchema`](/reference/@gtkx/react/index/type-aliases/TypedSettingsSchema)                | `@gtkx/react`      | 2.5   |
 | `indentOf`                                                                 | `getIndent`                                                                                           | `@gtkx/utils`      | 2.5   |
 | `SignalBaseClass`                                                          | [`SignalClass`](/reference/@gtkx/runtime/type-aliases/SignalClass), the type `withSignals` returns    | `@gtkx/runtime`    | 2.5   |
+| An `onNotify…` prop of a write-only property, such as `onNotifyBackground` | Remove it; GObject never notifies a write-only property                                               | `@gtkx/jsx`        | 2.5   |
+| The `notify::` name of a write-only property, such as `notify::background` | Remove it; GObject never notifies a write-only property                                               | `@gtkx/gi`         | 2.5   |

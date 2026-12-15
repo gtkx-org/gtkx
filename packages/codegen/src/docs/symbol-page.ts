@@ -428,8 +428,8 @@ const propertiesSection = (entry: ClassPageSymbol, library: Library): MemberSect
 
     const intro =
         "Properties are normally read and written as instance fields. Collision exceptions are marked with " +
-        "their `GObject.getProperty` or `GObject.setProperty` escape hatch. Changes can be observed " +
-        'with `GObject.signalConnect(instance, "notify::<property-name>", handler)`. Properties inherited ' +
+        "their `GObject.getProperty` or `GObject.setProperty` escape hatch. Changes to a readable property can be " +
+        'observed with `GObject.signalConnect(instance, "notify::<property-name>", handler)`. Properties inherited ' +
         "from ancestors are documented on their own pages.";
 
     return { kind: "property", title: "## Properties", intro, members: metaMembers(entries) };

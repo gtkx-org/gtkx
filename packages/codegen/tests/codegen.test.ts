@@ -6886,6 +6886,56 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("deprecates the notify handlers and notify details of properties that cannot be read", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Tags-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Tags" version="1.0" shared-library="libgobject-2.0.so.0"
+                 c:identifier-prefixes="Tags" c:symbol-prefixes="tags">
+                 <class name="Tag" c:type="TagsTag" parent="GObject.Object" glib:type-name="TagsTag"
+                   glib:get-type="tags_tag_get_type">
+                   <property name="name" writable="1" transfer-ownership="none">
+                     <doc xml:space="preserve">The name of the tag.</doc><type name="utf8" c:type="gchar*"/>
+                   </property>
+                   <property name="background" readable="0" writable="1" transfer-ownership="none">
+                     <doc xml:space="preserve">The background color.</doc><type name="utf8" c:type="gchar*"/>
+                   </property>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({
+            libraries: ["Tags-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+            jsx,
+        });
+        const docBefore = (storeDir: string, member: string) => {
+            const declarations = readFileSync(join(realpathSync(storeDir), "tags", "tags.d.ts"), "utf8");
+            const end = declarations.indexOf(member);
+            return end === -1 ? undefined : declarations.slice(0, end).split("/**").at(-1);
+        };
+        const deprecation = "@deprecated Since 2.5.";
+        expect(docBefore(jsx.storeDir, "onNotifyBackground?:")).toContain(deprecation);
+        expect(docBefore(jsx.storeDir, "onNotifyName?:")).not.toContain("@deprecated");
+        expect(docBefore(gi.storeDir, '"notify::background":')).toContain(deprecation);
+        expect(docBefore(gi.storeDir, '"notify::name":')).not.toContain("@deprecated");
+        expect(
+            diagnostics(
+                directory.path,
+                `import { createElement } from "react";
+                import { TagsTag } from "@gtkx/jsx/tags";
+                export const tag = createElement(TagsTag, { onNotifyBackground: () => {}, onNotifyName: () => {} });`,
+            ),
+        ).toEqual([]);
+    });
+
     it("types a default prop beside every controlled prop, inherited by the elements that implement it", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
