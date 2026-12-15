@@ -1,3 +1,4 @@
+import { ValueMarshalError } from "@gtkx/runtime";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
@@ -9,7 +10,7 @@ import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-checked-types-"));
 const library = join(directory, "libgtkx-checked-types.so");
-const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gio-2.0"], {
     encoding: "utf8",
 })
     .trim()
@@ -53,6 +54,8 @@ const tableFunction = (name: string, transfer: string, key: string, value: strin
          </parameter>
        </parameters>
      </function>`;
+const valueParameter =
+    '<parameter name="value" transfer-ownership="none"><type name="GObject.Value" c:type="const GValue*"/></parameter>';
 const userData =
     '<parameter name="user_data" transfer-ownership="none" closure="0"><type name="gpointer" c:type="gpointer"/></parameter>';
 writeFileSync(
@@ -61,6 +64,7 @@ writeFileSync(
      <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
        xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
        <include name="GObject" version="2.0"/>
+       <include name="Gio" version="2.0"/>
        <namespace name="GtkxChecked" version="1.0" shared-library="${library}" c:identifier-prefixes="GtkxChecked"
          c:symbol-prefixes="gtkx_checked">
          <record name="Pair" c:type="GtkxCheckedPair">${intField("first")}${intField("second")}</record>
@@ -78,6 +82,14 @@ writeFileSync(
            <constructor name="new" c:identifier="gtkx_checked_item_new">
              <return-value transfer-ownership="full"><type name="Item" c:type="GtkxCheckedItem*"/></return-value>
            </constructor>
+           <constructor name="new_for_value" c:identifier="gtkx_checked_item_new_for_value">
+             <return-value transfer-ownership="full"><type name="Item" c:type="GtkxCheckedItem*"/></return-value>
+             <parameters>${valueParameter}</parameters>
+           </constructor>
+           <function name="value_int" c:identifier="gtkx_checked_item_value_int">
+             ${intReturn}
+             <parameters>${valueParameter}</parameters>
+           </function>
            <method name="is_item" c:identifier="gtkx_checked_item_is_item">
              <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
              <parameters>
@@ -119,6 +131,27 @@ writeFileSync(
          ${callbackRunner("run_quad_factory", "QuadFactory", intReturn)}
          ${callbackRunner("run_item_filler", "ItemFiller", voidReturn)}
          ${callbackRunner("run_item_list_factory", "ItemListFactory", intReturn)}
+         <function name="value_int_async" c:identifier="gtkx_checked_value_int_async" glib:finish-func="value_int_finish">
+           ${voidReturn}
+           <parameters>
+             ${valueParameter}
+             <parameter name="cancellable" transfer-ownership="none" nullable="1" allow-none="1">
+               <type name="Gio.Cancellable" c:type="GCancellable*"/>
+             </parameter>
+             <parameter name="callback" transfer-ownership="none" nullable="1" allow-none="1" scope="async" closure="3">
+               <type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/>
+             </parameter>
+             <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1">
+               <type name="gpointer" c:type="gpointer"/>
+             </parameter>
+           </parameters>
+         </function>
+         <function name="value_int_finish" c:identifier="gtkx_checked_value_int_finish" throws="1">
+           ${intReturn}
+           <parameters>
+             <parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>
+           </parameters>
+         </function>
          <function name="received_null" c:identifier="gtkx_checked_received_null">
            <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
          </function>
@@ -158,7 +191,11 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     Span: RecordClass<Span>;
     Frame: RecordClass<Quad>;
     Holder: new () => Holder;
-    Item: { new: () => { isItem: () => boolean } };
+    Item: {
+        new: () => { isItem: () => boolean };
+        newForValue: (value: unknown) => { isItem: () => boolean };
+        valueInt: (value: unknown) => number;
+    };
     pairSum: (record: unknown) => number;
     quadSum: (record: unknown) => number;
     spanLength: (record: unknown) => number;
@@ -168,6 +205,7 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     runItemFiller: (filler: () => unknown) => void;
     runItemListFactory: (factory: () => unknown) => number;
     receivedNull: () => boolean;
+    valueIntAsync: (value: unknown) => Promise<number>;
     takePairValues: (table: Map<unknown, unknown>) => number;
     sumItemValues: (table: Map<unknown, unknown>) => number;
     sumItemKeys: (table: Map<unknown, unknown>) => number;
@@ -424,4 +462,23 @@ test("an instance of another type in a hash table throws a TypeError before reac
     }
     expect(GtkxChecked.tableCalls()).toBe(calls);
     expect(item.isItem()).toBe(true);
+});
+
+test("a wrong value for a value parameter of a constructor, static method or async function throws a ValueMarshalError naming the function and the parameter", async () => {
+    const cases: [(...inputs: never[]) => unknown, string][] = [
+        [GtkxChecked.Item.newForValue, "gtkx_checked_item_new_for_value"],
+        [GtkxChecked.Item.valueInt, "gtkx_checked_item_value_int"],
+        [GtkxChecked.valueIntAsync, "gtkx_checked_value_int_async"],
+    ];
+
+    for (const [fn, name] of cases) {
+        const call = async (): Promise<void> => {
+            await Reflect.apply(fn, undefined, [Symbol("value")]);
+        };
+        await expect(call()).rejects.toThrow(ValueMarshalError);
+        await expect(call()).rejects.toThrow(`${name}: argument "value"`);
+    }
+    expect(GtkxChecked.Item.newForValue(5).isItem()).toBe(true);
+    expect(GtkxChecked.Item.valueInt(5)).toBe(5);
+    await expect(GtkxChecked.valueIntAsync(5)).resolves.toBe(5);
 });

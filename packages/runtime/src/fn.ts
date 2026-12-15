@@ -15,6 +15,8 @@ import {
 import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall, keepError } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import { wrapCallbackValue } from "./callback.js";
+import { toClosure, tryToClosure } from "./closure.js";
+import { toArrayItems, toHashTableEntries } from "./collections.js";
 import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
@@ -22,7 +24,7 @@ import { fromNative, isInstanceDescriptor, toNative } from "./native-value.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
-import { unpackValueHandle } from "./value.js";
+import { toValueHandle, tryToValueHandle, unpackValueHandle } from "./value.js";
 
 /** The signature a native function is bound against. */
 type FnSpec = {
@@ -61,7 +63,15 @@ type ArgSpec = {
     isOutParam: boolean;
     /** The call passes the input through `toNative`, which turns wrappers into their handles and classes into GTypes. */
     isConverted: boolean;
+    /**
+     * What the call turns the input into before anything else: a new `GValue` holding a value, or a closure wrapping
+     * a function. Undefined for an input the call takes as it is.
+     */
+    wrapInput: ((input: unknown) => unknown) | undefined;
 };
+
+/** An argument whose input the call wraps before anything else. */
+type WrappedArgSpec = ArgSpec & { wrapInput: (input: unknown) => unknown };
 
 const NO_OUT_PARAMS: unknown[] = [];
 const objectCallbacks: WeakMap<object, ExternalObject<Handle>[]> = new WeakMap();
@@ -73,6 +83,31 @@ const isConvertedInput = (descriptor: Descriptor): boolean =>
     (descriptor.kind === "array" && isConvertedInput(descriptor.itemDescriptor)) ||
     (descriptor.kind === "hashtable" &&
         (isConvertedInput(descriptor.keyDescriptor) || isConvertedInput(descriptor.valueDescriptor)));
+
+/** Stores the value, or every value an array or hash table holds, in a new `GValue`. */
+const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
+    if (arg.type.kind === "array") {
+        return (input) => toArrayItems(input)?.map(toValueHandle);
+    }
+
+    if (arg.type.kind === "hashtable") {
+        return (input) => toHashTableEntries(input)?.map(([key, value]) => [key, toValueHandle(value)]) ?? null;
+    }
+
+    return arg.isRequired === true ? toValueHandle : tryToValueHandle;
+};
+
+const inputWrapperFor = (arg: Arg): ((input: unknown) => unknown) | undefined => {
+    if (arg.isClosureInvoked === true) {
+        const { closureSignature } = arg;
+
+        return arg.isRequired === true
+            ? (input) => toClosure(input, closureSignature)
+            : (input) => tryToClosure(input, closureSignature);
+    }
+
+    return arg.isValueRead === true ? valueWrapperFor(arg) : undefined;
+};
 
 const callerAllocatedType = (type: Descriptor): Descriptor =>
     type.kind === "boxed" || type.kind === "struct" ? { ...type, isCallerAllocated: true } : type;
@@ -115,6 +150,7 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
             isCount,
             isOutParam,
             isConverted: isConvertedInput(arg.type),
+            wrapInput: inputWrapperFor(arg),
         };
     });
 };
@@ -235,6 +271,20 @@ const isPassThroughPlan = (plan: ArgSpec, index: number): boolean =>
 const requiredInputs = (plans: ArgSpec[]): ArgSpec[] =>
     plans.filter((plan) => plan.requiresInput && plan.arg.isRequired === true);
 
+const wrappedInputs = (plans: ArgSpec[]): WrappedArgSpec[] =>
+    plans.filter((plan): plan is WrappedArgSpec => plan.wrapInput !== undefined);
+
+/** Wraps in place the inputs the call converts before anything else, such as a value stored in a new `GValue`. */
+const wrapInputs = (wrapped: WrappedArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): void => {
+    for (const { index, inputIndex, wrapInput } of wrapped) {
+        try {
+            inputs[inputIndex] = wrapInput(inputs[inputIndex]);
+        } catch (error) {
+            throw rejectArgument(index, error);
+        }
+    }
+};
+
 const assertRequiredInputs = (required: ArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): void => {
     for (const { arg, index, inputIndex } of required) {
         if (isMissingArg(arg, inputs[inputIndex])) {
@@ -281,13 +331,16 @@ const directCallable = (
     rejectArgument: ArgumentRejection,
 ): ((...inputs: unknown[]) => unknown) => {
     const argCount = plans.length;
+    const wrapped = wrappedInputs(plans);
     const required = requiredInputs(plans);
     const converted = plans.filter((plan) => plan.isConverted);
 
     const marshal = (inputs: unknown[]): unknown => {
+        resizeInputs(inputs, argCount);
+        wrapInputs(wrapped, inputs, rejectArgument);
         assertRequiredInputs(required, inputs, rejectArgument);
 
-        return readReturn(invoke(convertInputs(converted, resizeInputs(inputs, argCount), rejectArgument)));
+        return readReturn(invoke(convertInputs(converted, inputs, rejectArgument)));
     };
 
     if (hasPrimary) {
@@ -318,6 +371,7 @@ function fromNativeCallable(
         return directCallable(invoke, readReturn, hasPrimary, plans, rejectArgument);
     }
 
+    const wrapped = wrappedInputs(plans);
     const required = requiredInputs(plans);
     const releasedOnFailure = plans.filter((plan) => plan.arg.isReleasedOnFailure === true);
 
@@ -333,6 +387,7 @@ function fromNativeCallable(
 
     if (canThrow) {
         return (...inputs) => {
+            wrapInputs(wrapped, inputs, rejectArgument);
             assertRequiredInputs(required, inputs, rejectArgument);
             const nativeValues = buildNativeValues(plans, inputs, getRefSeeds?.(), rejectArgument);
             const errorRef: Ref = { value: null };
@@ -345,6 +400,7 @@ function fromNativeCallable(
     }
 
     return (...inputs) => {
+        wrapInputs(wrapped, inputs, rejectArgument);
         assertRequiredInputs(required, inputs, rejectArgument);
         const nativeValues = buildNativeValues(plans, inputs, getRefSeeds?.(), rejectArgument);
 

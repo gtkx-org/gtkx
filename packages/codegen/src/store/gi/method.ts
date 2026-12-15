@@ -93,14 +93,6 @@ type CallExpressionOptions = {
     fn: GirFunction;
 };
 
-type MarshalledArgumentOptions = {
-    context: ModuleContext;
-    ref: TypeId;
-    name: string;
-    isNullable: boolean;
-    isValueMarshalled: boolean;
-};
-
 type PromisifiedSignature = {
     signature: string;
     returnType: string;
@@ -143,6 +135,9 @@ type ParamDescriptorOptions = {
     isRequired?: boolean;
     isReleased?: boolean;
     isReleasedOnFailure?: boolean;
+    isValueRead?: boolean;
+    isClosureInvoked?: boolean;
+    closureSignature?: string;
     name?: string;
 };
 
@@ -587,9 +582,7 @@ const adaptedArgument = (
     }
 
     if (isAsyncReadyCallback(promisify.context, parameter)) {
-        return parameter.closureSignature === undefined
-            ? "__callback"
-            : closureArgument(promisify.context, "__callback", false, parameter.closureSignature);
+        return "__callback";
     }
 
     if (index === promisify.cancellableIndex) {
@@ -819,6 +812,18 @@ const paramDescriptorLiteral = (descriptor: string, options: ParamDescriptorOpti
 
     if (options.isReleasedOnFailure === true) {
         parts.push("isReleasedOnFailure: true");
+    }
+
+    if (options.isValueRead === true) {
+        parts.push("isValueRead: true");
+    }
+
+    if (options.isClosureInvoked === true) {
+        parts.push("isClosureInvoked: true");
+    }
+
+    if (options.closureSignature !== undefined) {
+        parts.push(`closureSignature: ${options.closureSignature}`);
     }
 
     if (options.name !== undefined) {
@@ -1052,6 +1057,7 @@ const planInoutParam = (
             direction: "inout",
             isConsumed,
             isRequired: !isCount && isRequiredParameter(parameter),
+            ...inputConversionOptions(context, parameter, fn),
             ...(isCount ? {} : { name: parameterIdentifier(parameter, index) }),
         }),
         inputExpr: isCount ? undefined : parameterCallExpression(context, parameter, index, { fn }),
@@ -1092,49 +1098,57 @@ const planInParam = (
         paramLiteral: paramDescriptorLiteral(descriptor, {
             isRequired: isRequiredParameter(parameter),
             isReleased: parameter.isReleased,
+            ...inputConversionOptions(context, parameter, fn),
             name: parameterIdentifier(parameter, index),
         }),
         inputExpr: parameterCallExpression(context, parameter, index, { fn }),
     };
 };
 
-const closureArgument = (
-    context: ModuleContext,
-    name: string,
-    isNullable: boolean,
-    signature: TypeId | undefined,
-): string => {
-    const helper = isNullable ? "tryToClosure" : "toClosure";
-    context.addRuntimeInternalImport(helper);
+/** Whether the type is a `GValue`, or an array or hash table of them. */
+const holdsValues = (context: ModuleContext, ref: TypeId): boolean => {
+    const type = context.library.typeFor(ref);
+    const element = type?.kind === "hashtable" ? type.value : collectionElement(type);
 
-    return signature === undefined
-        ? `${helper}(${name})`
-        : `${helper}(${name}, ${context.hoistDescriptor(renderDescriptor(context, signature))})`;
+    return isValueType(context, ref) || (element !== undefined && isValueType(context, element));
 };
 
-const valueArgument = (context: ModuleContext, name: string, isNullable: boolean): string => {
-    const helper = isNullable ? "tryToValueHandle" : "toValueHandle";
-    context.addRuntimeInternalImport(helper);
+/** Whether the call itself converts the argument, to a new `GValue` or to a closure, before anything else. */
+const isConvertedByCall = (context: ModuleContext, parameter: GirParameter, fn: GirFunction): boolean => {
+    const ref = parameter.type;
 
-    return `${helper}(${name})`;
+    return (
+        ref !== undefined &&
+        (requiresClosureMarshal(context, fn, ref) || (isValueRead(parameter) && holdsValues(context, ref)))
+    );
+};
+
+/** The conversion the call makes to the argument before anything else: to a new `GValue`, or to a closure. */
+const inputConversionOptions = (
+    context: ModuleContext,
+    parameter: GirParameter,
+    fn: GirFunction,
+): Pick<ParamDescriptorOptions, "isValueRead" | "isClosureInvoked" | "closureSignature"> => {
+    const ref = parameter.type;
+
+    if (ref !== undefined && requiresClosureMarshal(context, fn, ref)) {
+        const signature = parameter.closureSignature;
+
+        return signature === undefined
+            ? { isClosureInvoked: true }
+            : {
+                  isClosureInvoked: true,
+                  closureSignature: context.hoistDescriptor(renderDescriptor(context, signature)),
+              };
+    }
+
+    return ref !== undefined && isValueRead(parameter) && holdsValues(context, ref) ? { isValueRead: true } : {};
 };
 
 const bytesArgument = (context: ModuleContext, name: string): string =>
     `${name} instanceof Uint8Array ? ${context.qualify("GLib", "Bytes")}.new(${name}) : ${name}`;
 
-const hashtableArgument = (
-    context: ModuleContext,
-    valueRef: TypeId,
-    name: string,
-    isValueMarshalled: boolean,
-): string => {
-    if (isValueMarshalled && isValueType(context, valueRef)) {
-        context.addRuntimeInternalImport("toHashTableEntries");
-        context.addRuntimeInternalImport("toValueHandle");
-
-        return `toHashTableEntries(${name})?.map(([k, v]) => [k, toValueHandle(v)]) ?? null`;
-    }
-
+const hashtableArgument = (context: ModuleContext, valueRef: TypeId, name: string): string => {
     if (isHandlePassing(context, valueRef)) {
         return name;
     }
@@ -1147,79 +1161,26 @@ const hashtableArgument = (
 const collectionElement = (type: GirType | undefined): TypeId | undefined =>
     type?.kind === "carray" || type?.kind === "list" ? type.element : undefined;
 
-const collectionArgument = (options: MarshalledArgumentOptions & { type: GirType | undefined }): string | undefined => {
-    const { context, type, name, isValueMarshalled } = options;
-
-    if (type?.kind === "hashtable") {
-        return hashtableArgument(context, type.value, name, isValueMarshalled);
-    }
-
-    const element = collectionElement(type);
-
-    if (element === undefined || !isValueMarshalled || !isValueType(context, element)) {
-        return undefined;
-    }
-
-    context.addRuntimeInternalImport("toArrayItems");
-    context.addRuntimeInternalImport("toValueHandle");
-
-    return `toArrayItems(${name})?.map((item) => toValueHandle(item))`;
-};
-
 const parameterCallExpression = (
     context: ModuleContext,
     parameter: GirParameter,
     index: number,
     options: CallExpressionOptions,
 ): string => {
-    const { fn } = options;
     const name = parameterIdentifier(parameter, index);
     const ref = parameter.type;
 
-    if (ref === undefined) {
+    if (ref === undefined || isConvertedByCall(context, parameter, options.fn)) {
         return name;
-    }
-
-    const isNullable = isNullableInput(parameter);
-
-    if (requiresClosureMarshal(context, fn, ref)) {
-        return closureArgument(context, name, isNullable, parameter.closureSignature);
     }
 
     if (isBytesRead(parameter) && isBytesType(context, ref)) {
         return bytesArgument(context, name);
     }
 
-    const marshalled = marshalledArgument({
-        context,
-        ref,
-        name,
-        isNullable,
-        isValueMarshalled: isValueRead(parameter),
-    });
-
-    if (marshalled !== undefined) {
-        return marshalled;
-    }
-
     const type = context.library.typeFor(ref);
 
-    return (
-        collectionArgument({
-            context,
-            ref,
-            type,
-            name,
-            isNullable,
-            isValueMarshalled: isValueRead(parameter),
-        }) ?? name
-    );
-};
-
-const marshalledArgument = (options: MarshalledArgumentOptions): string | undefined => {
-    const { context, ref, name, isNullable, isValueMarshalled } = options;
-
-    return isValueMarshalled && isValueType(context, ref) ? valueArgument(context, name, isNullable) : undefined;
+    return type?.kind === "hashtable" ? hashtableArgument(context, type.value, name) : name;
 };
 
 export {

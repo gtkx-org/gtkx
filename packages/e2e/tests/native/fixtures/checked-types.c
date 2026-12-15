@@ -1,4 +1,4 @@
-#include <glib-object.h>
+#include <gio/gio.h>
 #include <string.h>
 
 typedef struct
@@ -84,6 +84,36 @@ GtkxCheckedItem *
 gtkx_checked_item_new (void)
 {
   return g_object_new (gtkx_checked_item_get_type (), NULL);
+}
+
+GtkxCheckedItem *
+gtkx_checked_item_new_for_value (const GValue *value)
+{
+  g_return_val_if_fail (G_VALUE_HOLDS_INT (value), NULL);
+
+  return gtkx_checked_item_new ();
+}
+
+gint
+gtkx_checked_item_value_int (const GValue *value)
+{
+  return G_VALUE_HOLDS_INT (value) ? g_value_get_int (value) : -1;
+}
+
+void
+gtkx_checked_value_int_async (const GValue *value, GCancellable *cancellable, GAsyncReadyCallback callback,
+                              gpointer user_data)
+{
+  GTask *task = g_task_new (NULL, cancellable, callback, user_data);
+
+  g_task_return_int (task, gtkx_checked_item_value_int (value));
+  g_object_unref (task);
+}
+
+gint
+gtkx_checked_value_int_finish (GAsyncResult *result, GError **error)
+{
+  return (gint) g_task_propagate_int (G_TASK (result), error);
 }
 
 gint
