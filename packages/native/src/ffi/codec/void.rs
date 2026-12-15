@@ -37,6 +37,7 @@ impl PtrWriter for VoidCodec {
         _env: &Env,
         _ret: ffi::Slot,
         _value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
+    ) -> anyhow::Result<()> {
+        Ok(())
     }
 }

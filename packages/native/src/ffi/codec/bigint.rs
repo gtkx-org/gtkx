@@ -257,7 +257,7 @@ impl PtrWriter for BigIntCodec {
         env: &Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
+    ) -> anyhow::Result<()> {
         let stash = match value {
             Ok(unknown) => Self::integer_from_value(*unknown)
                 .and_then(|integer| self.checked_to_stash(integer))
@@ -268,6 +268,7 @@ impl PtrWriter for BigIntCodec {
             Err(()) => self.zero_stash(),
         };
         let _ = unsafe { stash.write_scalar_to_ptr(ret.as_ptr()) };
+        Ok(())
     }
 
     fn write_value_to_ptr(

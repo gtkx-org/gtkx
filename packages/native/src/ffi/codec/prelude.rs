@@ -8,7 +8,6 @@ pub(super) use super::{
     ArgumentTypeError, Decoder, Encoder, Ownership, PtrWriter, ReadCtx, ReadSource, SlotInit,
 };
 use crate::handle::Handle;
-use crate::host::error_reporter::ReportErr as _;
 pub(super) use crate::{ffi, value};
 
 macro_rules! bail_expected {
@@ -26,27 +25,6 @@ pub(super) fn reject_callback_return(env: Env, error: &anyhow::Error) {
         env,
         Error::new(Status::InvalidArg, error.to_string()),
     );
-}
-
-fn callback_exception_pending() -> bool {
-    if crate::host::callback_error::CallbackErrorScope::has_error() {
-        return true;
-    }
-    crate::host::node_env::try_env().is_some_and(|env| {
-        let mut pending = false;
-        let status = unsafe { sys::napi_is_exception_pending(env.raw(), &raw mut pending) };
-        status == sys::Status::napi_ok && pending
-    })
-}
-
-pub(super) fn callback_acquisition<T>(
-    result: anyhow::Result<T>,
-    context: &'static str,
-) -> Option<T> {
-    if result.is_err() && callback_exception_pending() {
-        return None;
-    }
-    result.report_err(context)
 }
 
 macro_rules! reject_return_codec {
@@ -115,20 +93,16 @@ where
 }
 
 macro_rules! write_return_transferred {
-    ($label:expr) => {
+    () => {
         fn write_return_to_ptr(
             &self,
-            env: &::napi::Env,
+            _env: &::napi::Env,
             ret: $crate::ffi::Slot,
             value: &::std::result::Result<::napi::bindgen_prelude::Unknown<'_>, ()>,
-        ) {
-            self.write_return_with_ownership(env, ret, value, self.ownership, |ptr| {
-                $crate::ffi::codec::prelude::callback_acquisition(
-                    unsafe { self.ref_for_transfer(ptr) },
-                    $label,
-                )
-                .unwrap_or(::std::ptr::null_mut())
-            });
+        ) -> ::anyhow::Result<()> {
+            $crate::ffi::codec::prelude::write_return_object_ptr(ret, value, |ptr| unsafe {
+                self.ref_for_transfer(ptr)
+            })
         }
     };
 }
@@ -180,15 +154,17 @@ pub(super) fn write_return_object_ptr<F>(
     ret: ffi::Slot,
     value: &std::result::Result<Unknown<'_>, ()>,
     transfer: F,
-) where
-    F: FnOnce(*mut c_void) -> *mut c_void,
+) -> anyhow::Result<()>
+where
+    F: FnOnce(*mut c_void) -> anyhow::Result<*mut c_void>,
 {
     let ptr = match value {
-        Ok(unknown) => value::handle_ptr(*unknown, "object return").unwrap_or(std::ptr::null_mut()),
+        Ok(unknown) => value::handle_ptr(*unknown, "object return")?,
         Err(()) => std::ptr::null_mut(),
     };
-    let owned = if ptr.is_null() { ptr } else { transfer(ptr) };
+    let owned = if ptr.is_null() { ptr } else { transfer(ptr)? };
     unsafe { ret.store(owned) };
+    Ok(())
 }
 
 pub(super) fn store_acquired_slot<A, C>(
@@ -273,20 +249,16 @@ fn aliases_stash_backing(stash: &ffi::Stash) -> bool {
 
 pub(super) fn encode_and_leak_container<F>(
     value: &std::result::Result<Unknown<'_>, ()>,
-    context: &'static str,
+    context: &str,
     encode: F,
-) -> *mut c_void
+) -> anyhow::Result<*mut c_void>
 where
     F: FnOnce(Unknown<'_>) -> anyhow::Result<ffi::Stash>,
 {
     let Ok(unknown) = value else {
-        return std::ptr::null_mut();
+        return Ok(std::ptr::null_mut());
     };
-    callback_acquisition(
-        encode(*unknown).and_then(|stash| transfer_container(stash, context)),
-        context,
-    )
-    .unwrap_or(std::ptr::null_mut())
+    encode(*unknown).and_then(|stash| transfer_container(stash, context))
 }
 
 pub(super) fn transfer_container(stash: ffi::Stash, context: &str) -> anyhow::Result<*mut c_void> {

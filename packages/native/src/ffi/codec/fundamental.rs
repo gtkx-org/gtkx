@@ -175,7 +175,7 @@ impl Decoder for FundamentalCodec {
 }
 
 impl PtrWriter for FundamentalCodec {
-    write_return_transferred!("Fundamental return: cannot transfer ownership");
+    write_return_transferred!();
 
     fn write_value_to_ptr(
         &self,

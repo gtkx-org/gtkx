@@ -452,10 +452,11 @@ impl PtrWriter for HashTableCodec {
         env: &Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
+    ) -> anyhow::Result<()> {
         let table =
-            encode_and_leak_container(value, "hashtable vfunc return", |v| self.encode(env, v));
+            encode_and_leak_container(value, "hashtable vfunc return", |v| self.encode(env, v))?;
         unsafe { ret.store(table) };
+        Ok(())
     }
 
     fn write_value_to_ptr(

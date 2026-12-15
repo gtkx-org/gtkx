@@ -26,3 +26,45 @@ gboolean gtkx_returned_is_freed(void)
 {
     return __asan_address_is_poisoned(recorded);
 }
+
+/* Sums the numbers of the array `produce` hands over, which it counts in its argument. */
+gdouble gtkx_returned_sum_owned(gdouble *(*produce)(gint *length))
+{
+    gint length = 0;
+    g_autofree gdouble *values = produce(&length);
+    gdouble sum = 0;
+
+    for (gint index = 0; index < length; index++)
+        sum += values[index];
+    return sum;
+}
+
+/* Whether `produce` handed over a record, which this frees. */
+gboolean gtkx_returned_take_owned(gpointer (*produce)(void))
+{
+    g_autofree gpointer record = produce();
+
+    return record != NULL;
+}
+
+/* Whether `produce` returned a record, which it keeps. */
+gboolean gtkx_returned_has_borrowed(gpointer (*produce)(void))
+{
+    return produce() != NULL;
+}
+
+/* Lends `use` a record for the duration of the call. */
+void gtkx_returned_lend(void (*use)(gint64 *record))
+{
+    gint64 record[2] = {1, 2};
+
+    use(record);
+}
+
+/* Counts the entries of the table `produce` hands over. */
+guint gtkx_returned_count_owned(GHashTable *(*produce)(void))
+{
+    g_autoptr(GHashTable) table = produce();
+
+    return table == NULL ? 0 : g_hash_table_size(table);
+}

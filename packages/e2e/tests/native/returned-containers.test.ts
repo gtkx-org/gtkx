@@ -1,7 +1,7 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { registerClass } from "@gtkx/runtime";
-import { getHandle, t } from "@gtkx/runtime/internal";
+import { alloc, getHandle, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -35,6 +35,46 @@ const record = t.bind(library, "gtkx_returned_record", [t.object()], t.void);
 const isCurrent = t.bind(library, "gtkx_returned_is_current", [t.object()], t.boolean);
 const read = t.bind(library, "gtkx_returned_read", [], t.string("full"));
 const isFreed = t.bind(library, "gtkx_returned_is_freed", [], t.boolean);
+const sumOwned = t.bind(
+    library,
+    "gtkx_returned_sum_owned",
+    [t.callback([t.ref(t.int32)], t.sizedArray(t.float64, 0, "full"), { scope: "call" })],
+    t.float64,
+);
+const countOwned = t.bind(
+    library,
+    "gtkx_returned_count_owned",
+    [
+        t.callback([], t.hashTable(t.string("full"), t.object("full", undefined, "GCancellable"), "full"), {
+            scope: "call",
+        }),
+    ],
+    t.uint32,
+);
+const takeRecord = t.bind(
+    library,
+    "gtkx_returned_take_owned",
+    [t.callback([], t.struct("full"), { scope: "call" })],
+    t.boolean,
+);
+const takeSizedRecord = t.bind(
+    library,
+    "gtkx_returned_take_owned",
+    [t.callback([], t.struct("full", { size: 16, isValueSafe: true }), { scope: "call" })],
+    t.boolean,
+);
+const hasBorrowedRecord = t.bind(
+    library,
+    "gtkx_returned_has_borrowed",
+    [t.callback([], t.struct("borrowed", { size: 16 }), { scope: "call" })],
+    t.boolean,
+);
+const lendRecord = t.bind(
+    library,
+    "gtkx_returned_lend",
+    [t.callback([t.struct("borrowed", { size: 16 })], t.void, { scope: "call" })],
+    t.void,
+);
 
 let nextType = 0;
 const appInfoType = () =>
@@ -79,4 +119,35 @@ test("a vfunc's borrowed array belongs to the instance it was called on until th
     expect(read()).toBe("text/plain");
 
     expect(await didSettle(() => isFreed() === true)).toBe(true);
+});
+
+test("an owned array a callback returns that cannot be encoded makes the call throw", () => {
+    expect(() => sumOwned(() => Float64Array.of(0, 0.5, 1))).toThrow();
+    expect(sumOwned(() => [0, 0.5, 1])).toBe(1.5);
+});
+
+test("an owned table a callback returns that cannot be encoded makes the call throw", () => {
+    const object = new GObject.Object();
+    const cancellable = new Gio.Cancellable();
+
+    expect(() => countOwned(() => new Map([["object", getHandle(object)]]))).toThrow();
+    expect(countOwned(() => new Map([["cancellable", getHandle(cancellable)]]))).toBe(1);
+});
+
+test("an owned record a callback returns that cannot be handed over makes the call throw", () => {
+    const record = alloc(16);
+
+    expect(() => takeRecord(() => record)).toThrow();
+    expect(takeSizedRecord(() => record)).toBe(true);
+});
+
+test("a record a callback returns after the call that lent it has ended makes the call throw", () => {
+    let lent: unknown = null;
+    lendRecord((record: unknown) => {
+        lent = record;
+    });
+
+    expect(() => hasBorrowedRecord(() => lent)).toThrow();
+    expect(() => takeSizedRecord(() => lent)).toThrow();
+    expect(hasBorrowedRecord(() => alloc(16))).toBe(true);
 });

@@ -88,7 +88,7 @@ impl PtrWriter for MatchInfoCodec {
         env: &Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
+    ) -> anyhow::Result<()> {
         if value.is_ok() {
             reject_callback_return(
                 *env,
@@ -98,6 +98,7 @@ impl PtrWriter for MatchInfoCodec {
             );
         }
         unsafe { ret.store(std::ptr::null_mut()) };
+        Ok(())
     }
 
     fn write_value_to_ptr(

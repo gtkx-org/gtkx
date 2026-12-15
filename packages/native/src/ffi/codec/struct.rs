@@ -351,17 +351,7 @@ impl Decoder for StructCodec {
 }
 
 impl PtrWriter for StructCodec {
-    fn write_return_to_ptr(
-        &self,
-        _env: &Env,
-        ret: ffi::Slot,
-        value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
-        write_return_object_ptr(ret, value, |ptr| {
-            callback_acquisition(unsafe { self.ref_for_transfer(ptr) }, "Struct return")
-                .unwrap_or(std::ptr::null_mut())
-        });
-    }
+    write_return_transferred!();
 
     fn write_value_to_ptr(
         &self,

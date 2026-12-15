@@ -292,7 +292,7 @@ impl PtrWriter for BytesCodec {
         _env: &Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
+    ) -> anyhow::Result<()> {
         let ptr = match value {
             Ok(unknown) => read_bytes(*unknown)
                 .ok()
@@ -302,6 +302,7 @@ impl PtrWriter for BytesCodec {
             Err(()) => std::ptr::null_mut(),
         };
         unsafe { ret.store(ptr) };
+        Ok(())
     }
 
     fn write_value_to_ptr(
