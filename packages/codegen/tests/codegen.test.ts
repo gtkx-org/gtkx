@@ -4126,6 +4126,69 @@ describe("generated bindings", () => {
         ]);
     });
 
+    it("returns the record a callee stores through a caller-allocated pointer type, such as a HarfBuzz language", async () => {
+        using directory = createProject();
+        const getter = (name: string, record: string, attributes = "") => `
+            <function name="${name}" c:identifier="tags_${name}">
+              <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              <parameters>
+                <parameter name="tag" transfer-ownership="none"><type name="guint32" c:type="guint32"/></parameter>
+                <parameter name="script" direction="out" caller-allocates="0" transfer-ownership="full" optional="1">
+                  <type name="guint32" c:type="guint32*"/>
+                </parameter>
+                <parameter name="out" direction="out" caller-allocates="1" transfer-ownership="none" ${attributes}>
+                  <type name="${record}" c:type="tags_${record}*"/>
+                </parameter>
+              </parameters>
+            </function>`;
+        writeFileSync(
+            join(directory.path, "Tags-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Tags" version="1.0" shared-library="libtags.so.0" c:identifier-prefixes="tags"
+                 c:symbol-prefixes="tags">
+                 <record name="language_t" c:type="tags_language_t" disguised="1" pointer="1"/>
+                 <record name="extents_t" c:type="tags_extents_t">
+                   <field name="width" writable="1"><type name="gint" c:type="int"/></field>
+                 </record>
+                 <function name="language_to_string" c:identifier="tags_language_to_string">
+                   <return-value transfer-ownership="none"><type name="utf8" c:type="const char*"/></return-value>
+                   <parameters>
+                     <parameter name="language" transfer-ownership="none">
+                       <type name="language_t" c:type="tags_language_t"/>
+                     </parameter>
+                   </parameters>
+                 </function>
+                 ${getter("get_language", "language_t")}
+                 ${getter("get_optional_language", "language_t", 'optional="1" allow-none="1"')}
+                 ${getter("find_language", "language_t", 'nullable="1" optional="1"')}
+                 ${getter("get_extents", "extents_t")}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Tags-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as Tags from "@gtkx/gi/tags";
+            const [script, language] = Tags.getLanguage(1);
+            const [, optional] = Tags.getOptionalLanguage(1);
+            const [, found] = Tags.findLanguage(1);
+            export const names: string[] = [Tags.languageToString(language), Tags.languageToString(optional)];
+            export const scripts: number = script;
+            export const isFoundNullable: null extends typeof found ? true : false = true;
+            export const isLanguageNullable: null extends typeof language ? true : false = false;
+            export const extents: [number, Tags.extents_t] = Tags.getExtents(1);`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "tags", "tags.js"), "utf8");
+        const callerAllocated = (cIdentifier: string): boolean => {
+            const [, call = ""] = module.split(`"${cIdentifier}"`);
+
+            return call.slice(0, call.indexOf("returns:")).includes("isCallerAllocated: true");
+        };
+        expect(["tags_get_language", "tags_get_extents"].map(callerAllocated)).toEqual([false, true]);
+    });
+
     it("omits the free functions of values their wrapper frees", async () => {
         using directory = createProject();
         const repository = (namespace: string, attributes: string, body: string) =>

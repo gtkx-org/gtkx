@@ -18,9 +18,16 @@ const isCalleeAllocatedContainer = (type: GirType | undefined, cType: string | u
     (type?.kind === "list" || type?.kind === "hashtable") && (cType?.match(/\*/gu)?.length ?? 0) > 1;
 
 /**
+ * Whether a type is a record that GIR declares a pointer type, such as HarfBuzz's `hb_language_t`, so that an output
+ * of it points to the record's pointer, through which the callee stores the record.
+ */
+const isPointerRecord = (type: GirType | undefined): boolean => type?.kind === "record" && type.value.pointer;
+
+/**
  * Corrects the caller-allocated parameters whose GIR types rule out caller allocation. A caller-allocated opaque
  * boxed record is an argument the caller passes and keeps, which may be null where the output was optional. A
- * caller-allocated container that the C type passes through a pointer to its pointer is a result the callee allocates.
+ * caller-allocated container that the C type passes through a pointer to its pointer, or a caller-allocated record
+ * that GIR declares a pointer type, is a result the callee stores.
  */
 const normalizeCallerAllocations = (library: Library, namespace: GirNamespace): void => {
     for (const parameter of getCallables(namespace).flatMap((callable) => callable.parameters)) {
@@ -34,7 +41,7 @@ const normalizeCallerAllocations = (library: Library, namespace: GirNamespace): 
             parameter.nullable ||= parameter.optional;
         }
 
-        if (isCalleeAllocatedContainer(type, parameter.cType)) {
+        if (isCalleeAllocatedContainer(type, parameter.cType) || isPointerRecord(type)) {
             parameter.callerAllocates = false;
         }
     }

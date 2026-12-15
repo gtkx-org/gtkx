@@ -17,6 +17,7 @@ type GirRecord = {
     freeFunc: string | undefined;
     disguised: boolean;
     opaque: boolean;
+    pointer: boolean;
     introspectable: boolean;
     fields: GirField[];
     methods: GirFunction[];
@@ -61,6 +62,7 @@ const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, cont
         freeFunc,
         disguised: isAttrTrue(node, "disguised"),
         opaque: isAttrTrue(node, "opaque"),
+        pointer: isAttrTrue(node, "pointer"),
         introspectable: isAttrTrue(node, "introspectable", true),
         fields,
         methods,

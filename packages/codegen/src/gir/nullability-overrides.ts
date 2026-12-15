@@ -175,6 +175,11 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["xdp_portal_dynamic_launcher_get_icon:out_icon_size", false],
     /* A tag demuxer that asks for more data stores no tags. */
     ["GstTagDemuxClass.parse_tag:tags", true],
+    /* TODO: Type the language as nullable, since HarfBuzz stores NULL for the default language tag, until HarfBuzz
+     * annotates the output as nullable. Remove once every HarfBuzz release GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/2107
+     */
+    ["hb_ot_tags_to_script_and_language:language", true],
 ]);
 
 /**
