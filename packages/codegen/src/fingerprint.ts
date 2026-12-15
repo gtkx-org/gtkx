@@ -2,6 +2,7 @@ import {
     CONTROLLED_PROPS,
     type ElementPropsExport,
     type ModuleExport,
+    PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,
 } from "@gtkx/config/elements";
 import { createHash, type Hash } from "node:crypto";
@@ -173,6 +174,7 @@ const computeCodegenHash = (): string => {
     hash.update(dependencyVersions().join(","));
     hash.update(JSON.stringify(CONTROLLED_PROPS));
     hash.update(JSON.stringify(REQUIRED_CONSTRUCT_PROPS));
+    hash.update(JSON.stringify(PROVIDED_OBJECTS));
     hashPackageCode(hash, "codegen", PACKAGE_ROOT);
     hashTree(hash, "overrides", OVERRIDES_ROOT);
     const utilsRoot = packageRootFor("@gtkx/utils");

@@ -12,20 +12,28 @@ import {
 import { GtkBox, GtkDragIcon, GtkLabel, GtkStyleContext } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
-import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { createElement, type JSX, type ReactNode } from "react";
+import { describe, expect, expectTypeOf, it } from "vitest";
+
+const LIBRARY_CREATED = [
+    GAppInfoMonitor,
+    GDBusActionGroup,
+    GDBusMenuModel,
+    GDBusMethodInvocation,
+    GFileEnumerator,
+    GFileIOStream,
+    GInetAddress,
+    GdkDmabufTexture,
+    GdkGLTexture,
+    GdkMemoryTexture,
+    GdkPixbufSimpleAnimIter,
+    GtkStyleContext,
+];
 
 const icons: { name: string; icon: ReactNode }[] = [
-    { name: "empty", icon: <GtkDragIcon /> },
-    { name: "shown", icon: <GtkDragIcon visible /> },
-    {
-        name: "with a child",
-        icon: (
-            <GtkDragIcon>
-                <GtkLabel label="Dragged" />
-            </GtkDragIcon>
-        ),
-    },
+    { name: "empty", icon: createElement(GtkDragIcon) },
+    { name: "shown", icon: createElement(GtkDragIcon, { visible: true }) },
+    { name: "with a child", icon: createElement(GtkDragIcon, null, <GtkLabel label="Dragged" />) },
 ];
 
 describe("GtkDragIcon elements", () => {
@@ -45,20 +53,28 @@ describe("GtkDragIcon elements", () => {
 });
 
 describe("elements of objects only their library creates", () => {
-    it.each([
-        { name: "GAppInfoMonitor", element: <GAppInfoMonitor /> },
-        { name: "GDBusActionGroup", element: <GDBusActionGroup /> },
-        { name: "GDBusMenuModel", element: <GDBusMenuModel /> },
-        { name: "GDBusMethodInvocation", element: <GDBusMethodInvocation /> },
-        { name: "GFileEnumerator", element: <GFileEnumerator /> },
-        { name: "GFileIOStream", element: <GFileIOStream /> },
-        { name: "GInetAddress", element: <GInetAddress /> },
-        { name: "GdkDmabufTexture", element: <GdkDmabufTexture /> },
-        { name: "GdkGLTexture", element: <GdkGLTexture /> },
-        { name: "GdkMemoryTexture", element: <GdkMemoryTexture /> },
-        { name: "GdkPixbufSimpleAnimIter", element: <GdkPixbufSimpleAnimIter /> },
-        { name: "GtkStyleContext", element: <GtkStyleContext /> },
-    ])("refuses a $name element", async ({ element }) => {
-        await expect(render(createPortal(element, rootElement))).rejects.toThrow();
+    it("are not JSX elements", () => {
+        type Provided =
+            | "GAppInfoMonitor"
+            | "GDBusActionGroup"
+            | "GDBusMenuModel"
+            | "GDBusMethodInvocation"
+            | "GFileEnumerator"
+            | "GFileIOStream"
+            | "GInetAddress"
+            | "GdkDmabufTexture"
+            | "GdkGLTexture"
+            | "GdkMemoryTexture"
+            | "GdkPixbufSimpleAnimIter"
+            | "GtkDragIcon"
+            | "GtkSettings"
+            | "GtkStyleContext";
+
+        expectTypeOf<Extract<keyof JSX.IntrinsicElements, Provided>>().toBeNever();
+        expectTypeOf<JSX.IntrinsicElements>().toHaveProperty("AdwStyleManager");
+    });
+
+    it.each(LIBRARY_CREATED)("refuses a %s element", async (name) => {
+        await expect(render(createPortal(createElement(name), rootElement))).rejects.toThrow();
     });
 });
