@@ -91,7 +91,7 @@ const BINDING_ARGS = [
     { type: t.string("borrowed"), isRequired: true },
     { type: t.object("borrowed", undefined, "GObject"), isRequired: true },
     { type: t.string("borrowed"), isRequired: true },
-    { type: t.flags(LIBRARY, "g_binding_flags_get_type", false), isRequired: true },
+    { type: t.flags(LIBRARY, "g_binding_flags_get_type", false) },
     CLOSURE_ARG,
     CLOSURE_ARG,
 ];

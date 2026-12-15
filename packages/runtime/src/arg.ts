@@ -26,8 +26,8 @@ type Arg = {
      */
     isReleasedOnFailure?: boolean;
     /**
-     * When true, the caller must provide the argument: `undefined` is rejected instead of reaching
-     * C as `NULL`, and so is `null` for a type that reaches C as a pointer.
+     * When true, the argument reaches C as a pointer the caller must provide: `null` and `undefined`
+     * are rejected instead of reaching C as `NULL`.
      */
     isRequired?: boolean;
     /**
@@ -53,27 +53,8 @@ type Arg = {
 /** A class of error built from a message and options, as `TypeError`, `RangeError` and their subclasses are. */
 type RejectionClass = new (message: string, options: ErrorOptions) => TypeError | RangeError;
 
-const KINDS_PASSED_AS_POINTER: ReadonlySet<Descriptor["kind"]> = new Set<Descriptor["kind"]>([
-    "array",
-    "boxed",
-    "matchInfo",
-    "buffer",
-    "indirect",
-    "pointerValue",
-    "callback",
-    "fundamental",
-    "hashtable",
-    "object",
-    "string",
-    "struct",
-]);
-
-/**
- * Whether `value` leaves out an argument the caller must provide: `undefined`, or `null` for a type
- * that reaches C as a pointer.
- */
-const isMissingArg = (arg: Arg, value: unknown): boolean =>
-    arg.isRequired === true && (value === undefined || (value === null && KINDS_PASSED_AS_POINTER.has(arg.type.kind)));
+/** Whether `value` leaves out an argument the caller must provide, as `null` or `undefined`. */
+const isMissingArg = (arg: Arg, value: unknown): boolean => arg.isRequired === true && value == null;
 
 /** Names the argument at `index` in an error: by its parameter name, or else by its position counting from 1. */
 const argLabel = (arg: Pick<Arg, "name"> | undefined, index: number): string =>

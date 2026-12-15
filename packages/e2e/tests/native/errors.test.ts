@@ -210,10 +210,6 @@ test("gerror arguments reject values of the wrong type", () => {
     // @ts-expect-error a symbol is not a GLib.Error
     expect(() => GIMarshallingTests.nullableGerror(Symbol("nope"))).toThrow();
     expect(() => {
-        // @ts-expect-error a string is not an int array
-        GIMarshallingTests.gerrorArrayIn("nope");
-    }).toThrow();
-    expect(() => {
         GIMarshallingTests.gerrorArrayIn([1.5]);
     }).toThrow();
     expect(() => {

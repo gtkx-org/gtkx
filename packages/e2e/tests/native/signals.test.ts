@@ -716,10 +716,6 @@ test("signal emission rejects arguments of the wrong type", () => {
     expect(() => obj.emit("sig-with-inout-int", 1.5)).toThrow();
     // @ts-expect-error a string is not an inout int
     expect(() => obj.emit("sig-with-inout-int", "nope")).toThrow();
-    expect(() => {
-        // @ts-expect-error a number is not a strv
-        obj.emit("sig-with-strv", 42);
-    }).toThrow();
 });
 
 test("an emission with an argument of the wrong type throws naming the signal and the argument", () => {
@@ -735,8 +731,6 @@ test("an emission with an argument of the wrong type throws naming the signal an
             `'action-enabled-changed': argument "enabled"`,
         ],
         [obj, "sig-with-obj", [{}], `'sig-with-obj': argument "obj"`],
-        [obj, "sig-with-strv", [42], `'sig-with-strv': argument "strs"`],
-        [obj, "sig-with-hash-prop", [42], `'sig-with-hash-prop': argument "hash"`],
         [
             obj,
             "test-with-static-scope-arg",
@@ -830,27 +824,6 @@ test("a declared signal rejects the wrong argument count and types", () => {
     expect(() => instance.emit("pick", "a", "b")).toThrow();
     expect(() => instance.emit("pick", 42)).toThrow();
     expect(() => instance.emit("pick", {})).toThrow();
-});
-
-test("overriding a class closure with a value that is not a closure throws", () => {
-    const signalId = GObject.signalLookup("hum", Muting);
-    expect(signalId > 0).toBeTruthy();
-    expect(() => {
-        // @ts-expect-error a number is not a closure
-        GObject.signalOverrideClassClosure(signalId, Muting, 42);
-    }).toThrow();
-    expect(() => {
-        // @ts-expect-error a string is not a closure
-        GObject.signalOverrideClassClosure(signalId, Muting, "nope");
-    }).toThrow();
-    expect(() => {
-        // @ts-expect-error a plain object is not a closure
-        GObject.signalOverrideClassClosure(signalId, Muting, {});
-    }).toThrow();
-    expect(() => {
-        // @ts-expect-error a symbol is not a closure
-        GObject.signalOverrideClassClosure(signalId, Muting, Symbol("nope"));
-    }).toThrow();
 });
 
 test.each([0, 1, 3])("transfer-full native string-vector signals support %i listeners", (listeners) => {

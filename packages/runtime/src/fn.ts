@@ -16,7 +16,7 @@ import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall } fr
 import { callLayout } from "./call-layout.js";
 import { wrapCallbackValue } from "./callback.js";
 import { toClosure, tryToClosure } from "./closure.js";
-import { toArrayItems, toHashTableEntries } from "./collections.js";
+import { toHashTableEntries } from "./collections.js";
 import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
@@ -90,7 +90,7 @@ const isConvertedInput = (descriptor: Descriptor): boolean =>
 /** Stores the value, or every value an array or hash table holds, in a new `GValue`. */
 const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
     if (arg.type.kind === "array") {
-        return (input) => toArrayItems(input)?.map(toValueHandle);
+        return (input) => (input as readonly unknown[] | null | undefined)?.map(toValueHandle);
     }
 
     if (arg.type.kind === "hashtable") {

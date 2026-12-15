@@ -457,9 +457,7 @@ test("a callback result or output argument holding an array its caller cannot ta
         [GtkxChecked.runFixedFactory, new Int32Array(2), RangeError, "FixedFactory"],
         [GtkxChecked.runFixedFactory, new Float64Array(4), TypeError, "FixedFactory"],
         [GtkxChecked.runFixedFiller, new Int32Array(4), TypeError, "FixedFiller"],
-        [GtkxChecked.runBytesFactory, new Float64Array(2), TypeError, "BytesFactory"],
         [GtkxChecked.runIntListFactory, new Int32Array(2), TypeError, "IntListFactory"],
-        [GtkxChecked.runItemArrayTableFactory, new Map([["a", new Uint8Array(1)]]), TypeError, "ItemArrayTableFactory"],
     ];
 
     for (const [run, result, ErrorClass, callback] of cases) {
@@ -475,14 +473,9 @@ test("a callback result or output argument holding an array its caller cannot ta
     expect(GtkxChecked.runItemArrayTableFactory(() => new Map([["a", [item]]]))).toBe(1);
 });
 
-test("a typed array for the arrays in a hash table throws a TypeError naming the function and the parameter before reaching C", () => {
+test("a hash table of arrays passes each array to C", () => {
     const item = GtkxChecked.Item.new();
-    const calls = GtkxChecked.tableCalls();
-    const call = () => GtkxChecked.countItemArrays(new Map([["a", new Uint8Array(1)]]));
 
-    expect(call).toThrow(TypeError);
-    expect(call).toThrow('gtkx_checked_count_item_arrays: argument "table"');
-    expect(GtkxChecked.tableCalls()).toBe(calls);
     expect(GtkxChecked.countItemArrays(new Map([["a", [item, item]]]))).toBe(2);
 });
 

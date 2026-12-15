@@ -126,10 +126,6 @@ impl HashTableEntryCodec {
                 unsafe { codec.ref_for_transfer(ptr) }
             }
             Self::PtrArray(item_codec) => {
-                anyhow::ensure!(
-                    value.is_array()?,
-                    ArgumentTypeError("Expected Array for GPtrArray in GHashTable".to_owned())
-                );
                 let items: Array<'_> = value::read_napi(value)?;
                 let elem_destroy = item_codec.transfer_destroy()?;
                 let ptr_array = unsafe { glib::ffi::g_ptr_array_new_with_free_func(elem_destroy) };

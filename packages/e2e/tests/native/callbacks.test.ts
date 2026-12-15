@@ -488,40 +488,6 @@ test("an exception thrown inside a callback propagates out of the C call", () =>
     expect(GIMarshallingTests.callbackMultipleOutParameters(() => [4.5, 5.5])).toEqual([4.5, 5.5]);
 });
 
-test("a non function where a callback is expected throws", () => {
-    // @ts-expect-error a number is not a callback
-    expect(() => Regress.testCallback(42)).toThrow();
-    // @ts-expect-error an object is not a callback
-    expect(() => Regress.testCallback({})).toThrow();
-    // @ts-expect-error a string is not a callback
-    expect(() => Regress.testCallback("nope")).toThrow();
-    // @ts-expect-error a symbol is not a callback
-    expect(() => Regress.testCallback(Symbol("nope"))).toThrow();
-    // @ts-expect-error a number is not a callback
-    expect(() => Regress.testCallbackUserData(7)).toThrow();
-    // @ts-expect-error an array is not a callback
-    expect(() => Regress.testMultiCallback([])).toThrow();
-    // @ts-expect-error an object is not a callback
-    expect(() => GIMarshallingTests.callbackReturnValueOnly({})).toThrow();
-    expect(() => {
-        // @ts-expect-error a string is not a callback
-        Regress.TestObj.staticMethodCallback("nope");
-    }).toThrow();
-});
-
-test("a non function handed to a deferred callback throws at the call site", () => {
-    // @ts-expect-error a number is not a source function
-    expect(() => GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 5, 42)).toThrow();
-    // @ts-expect-error a string is not a source function
-    expect(() => GLib.idleAdd(GLib.PRIORITY_DEFAULT, "nope")).toThrow();
-    expect(() => {
-        // @ts-expect-error an object is not a callback
-        Regress.testCallbackAsync({});
-    }).toThrow();
-    // @ts-expect-error an array is not a callback
-    expect(() => Regress.testCallbackDestroyNotify([])).toThrow();
-});
-
 test("array callback arguments arrive without the lengths that size them", () => {
     const seen: [number[], string[]][] = [];
     const sum = Regress.testArrayCallback((...args) => {

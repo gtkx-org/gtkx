@@ -20,7 +20,7 @@ import { identity, numericPlan } from "./numeric-plan.js";
 import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
 import { callbackFailure } from "./callback-error.js";
 import { isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
-import { toArrayItems, toHashTableEntries } from "./collections.js";
+import { toHashTableEntries } from "./collections.js";
 import { LIB } from "./library.js";
 import { decodeText, decodeTextArray, encodeText } from "./text.js";
 import {
@@ -93,12 +93,9 @@ const encodeByteArray: Conversion = (value) => {
     if (value == null || ArrayBuffer.isView(value)) {
         return value;
     }
-    if (!Array.isArray(value)) {
-        throw new TypeError("Expected a byte array");
-    }
 
-    return Uint8Array.from(value, (item: unknown) => {
-        if (typeof item !== "number" || !Number.isSafeInteger(item) || item < 0 || item > 255) {
+    return Uint8Array.from(value as readonly number[], (item) => {
+        if (!Number.isSafeInteger(item) || item < 0 || item > 255) {
             throw new TypeError("Expected an integer byte between 0 and 255");
         }
 
@@ -177,18 +174,19 @@ const enumPlan = (descriptor: EnumDescriptor): PlanDefinition => {
     return {
         abi,
         encode(value) {
-            if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+            if (!Number.isSafeInteger(value)) {
                 throw new TypeError("Expected an integer enumeration value");
             }
-            if (value < minimum || value > maximum) {
+            const number = value as number;
+            if (number < minimum || number > maximum) {
                 throw new RangeError("Enumeration value exceeds its storage range");
             }
             contains ??= enumMembership(descriptor);
-            if (!contains(value)) {
+            if (!contains(number)) {
                 throw new RangeError("Enumeration value is not declared by its type");
             }
 
-            return value;
+            return number;
         },
         decode: identity,
     };
@@ -209,11 +207,9 @@ const encodeUnichar: Conversion = (value) => {
     if (typeof value === "number") {
         return codepoint(value);
     }
-    if (typeof value !== "string") {
-        throw new TypeError("Expected a character or codepoint");
-    }
-    const point = value.toWellFormed().codePointAt(0) ?? 0;
-    if (value.length !== (point > 0xff_ff ? 2 : 1)) {
+    const text = value as string;
+    const point = text.toWellFormed().codePointAt(0) ?? 0;
+    if (text.length !== (point > 0xff_ff ? 2 : 1)) {
         throw new TypeError("Expected a single Unicode character");
     }
 
@@ -241,10 +237,10 @@ const hasByteTransport = (descriptor: Extract<Descriptor, { kind: "array" }>, it
 
 /** Encodes a string array into one buffer that holds each string followed by a NUL, which native code splits. */
 const encodeTextArray: Conversion = (value) => {
-    const items = toArrayItems(value);
-    if (items === null) {
-        return items;
+    if (value == null) {
+        return value;
     }
+    const items = value as readonly unknown[];
     for (const item of items) {
         textValue(item);
     }
@@ -261,7 +257,7 @@ const arrayEncoder = (descriptor: Extract<Descriptor, { kind: "array" }>, encode
     }
 
     const convert = mapCollection(encode);
-    return (value) => (ArrayBuffer.isView(value) ? value : convert(toArrayItems(value)));
+    return (value) => (ArrayBuffer.isView(value) ? value : convert(value));
 };
 
 /** The typed arrays native code returns an array of numbers as. */
@@ -470,9 +466,6 @@ const adaptCallback = (
 const encodeCallback = (descriptor: CallbackShape, plans: DescriptorPlans, value: unknown): unknown => {
     if (value == null) {
         return value;
-    }
-    if (typeof value !== "function") {
-        throw new TypeError("Expected a callback function");
     }
 
     return adaptCallback(descriptor, value as Callback, plans);

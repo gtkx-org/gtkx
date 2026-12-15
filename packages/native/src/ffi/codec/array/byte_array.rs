@@ -35,12 +35,6 @@ impl ArrayContainer for GByteArrayCodec {
         view: &TypedView,
         _encoding: ViewEncoding,
     ) -> anyhow::Result<ffi::Stash> {
-        let item = codec.item_codec("GByteArray")?;
-
-        anyhow::ensure!(
-            item.accepts_buffer_view(view.kind()),
-            ArgumentTypeError(format!("A {} cannot supply GByteArray bytes", view.kind()))
-        );
         anyhow::ensure!(
             u32::try_from(view.byte_length()).is_ok(),
             ArgumentRangeError(format!(

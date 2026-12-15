@@ -23,7 +23,7 @@ import {
     type StructDescriptor,
 } from "./descriptors.js";
 import { checkError } from "./error.js";
-import { toArrayItems, toHashTableEntries } from "./collections.js";
+import { toHashTableEntries } from "./collections.js";
 import { ERROR_T } from "./library.js";
 import {
     coerceGType,
@@ -259,9 +259,8 @@ function collectionToNative(descriptor: ArrayDescriptor, value: unknown): unknow
     if (ArrayBuffer.isView(value)) {
         return value;
     }
-    const items = toArrayItems(value);
 
-    return items === null ? null : mapCollection(descriptor, items, itemToNative);
+    return value == null ? null : mapCollection(descriptor, value, itemToNative);
 }
 
 /** Converts an array element, refusing a missing native instance, since an array cannot hold null in its place. */

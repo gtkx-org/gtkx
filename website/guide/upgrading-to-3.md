@@ -56,3 +56,4 @@ Your editor strikes through a deprecated name and shows its replacement, and `ts
 | `SignalBaseClass`                                                          | [`SignalClass`](/reference/@gtkx/runtime/type-aliases/SignalClass), the type `withSignals` returns    | `@gtkx/runtime`    | 2.5   |
 | An `onNotify…` prop of a write-only property, such as `onNotifyBackground` | Remove it; GObject never notifies a write-only property                                               | `@gtkx/jsx`        | 2.5   |
 | The `notify::` name of a write-only property, such as `notify::background` | Remove it; GObject never notifies a write-only property                                               | `@gtkx/gi`         | 2.5   |
+| `CallbackMarshalError` and `ClosureMarshalError`                           | Remove the code that catches them; nothing throws them                                                | `@gtkx/runtime`    | 2.5   |

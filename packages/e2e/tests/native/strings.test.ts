@@ -146,9 +146,7 @@ test("a nullable parameter still accepts null", () => {
     expect(Regress.TestBoxedD.new("ok", 1).getMagic()).toBe(3);
 });
 
-test("string array arguments reject non-arrays and non-string elements", () => {
-    // @ts-expect-error a bare string is not a string array
-    expect(() => Regress.testStrvIn("123")).toThrow();
+test("string array arguments reject non-string elements", () => {
     // @ts-expect-error a number array is not a string array
     expect(() => Regress.testStrvIn([1, 2, 3])).toThrow();
     // @ts-expect-error a number is not a string element
