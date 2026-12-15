@@ -1613,6 +1613,22 @@ describe("generated bindings", () => {
         expect(reference.lookup("Gio.OutputStream.writev").outcome).toBe("page");
     });
 
+    it("names parameters in the API reference's prose as its signatures name them", () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+        const reference = loadApiReference({ libraries: ["Gtk-4.0"], girPath, resolveFrom: directory.path });
+        const label = reference.lookup("Gtk.Label");
+        const labelPage = label.outcome === "page" ? label.markdown : "";
+        expect(labelPage).toContain("selectRegion(startOffset: number, endOffset: number): void");
+        expect(labelPage).toContain("If `startOffset` or");
+        expect(labelPage).not.toContain("`start_offset`");
+        const widget = reference.lookup("Gtk.Widget");
+        const widgetPage = widget.outcome === "page" ? widget.markdown : "";
+        expect(widgetPage).toContain("if `keyboardMode`");
+        expect(widgetPage).not.toContain("`keyboard_mode`");
+        expect(widgetPage).toContain("`destWidget`");
+    });
+
     it("omits calls that require a record JavaScript can neither create nor obtain", async () => {
         using directory = createProject();
         const libraries = ["Gtk-4.0"];

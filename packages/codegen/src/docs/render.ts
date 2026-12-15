@@ -8,7 +8,7 @@ import type { GirNamespace } from "../gir/namespace.js";
 import type { GirCallable } from "../gir/parameter.js";
 import type { GirProperty } from "../gir/property.js";
 import type { TypeId } from "../gir/type-id.js";
-import type { JsDocDeprecation, JsDocParam, JsDocSpec } from "../writer/doc-tags.js";
+import type { JsDocSpec } from "../writer/doc-tags.js";
 import {
     renderHandlerResultType,
     renderSignalHandlerParameters,
@@ -188,19 +188,28 @@ const demoteHeadings = (markdown: string): string => {
     return lines.join("\n");
 };
 
-const convertDocMarkdown = (links: DocLinks, doc: string, sanitize: (markdown: string) => string): string => {
-    const markdown = gtkDocToMarkdown(doc, links);
+const convertDocMarkdown = (
+    links: DocLinks,
+    doc: string,
+    sanitize: (markdown: string) => string,
+    identifiers: Map<string, string> | undefined,
+): string => {
+    const markdown = gtkDocToMarkdown(doc, links, identifiers);
     const withoutMedia = stripDocMedia(markdown);
     const demoted = demoteHeadings(withoutMedia);
 
     return sanitize(demoted);
 };
 
-const docMarkdown = (links: DocLinks, doc: string | undefined): string =>
-    doc === undefined || doc.length === 0 ? "" : convertDocMarkdown(links, doc, stripStandaloneMemoryManagement);
+const docMarkdown = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
+    doc === undefined || doc.length === 0
+        ? ""
+        : convertDocMarkdown(links, doc, stripStandaloneMemoryManagement, identifiers);
 
-const valueDocMarkdown = (links: DocLinks, doc: string | undefined): string =>
-    doc === undefined || doc.length === 0 ? "" : convertDocMarkdown(links, doc, stripManualMemoryManagement);
+const valueDocMarkdown = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
+    doc === undefined || doc.length === 0
+        ? ""
+        : convertDocMarkdown(links, doc, stripManualMemoryManagement, identifiers);
 
 const stripMarkdown = (markdown: string): string =>
     markdown
@@ -211,14 +220,14 @@ const stripMarkdown = (markdown: string): string =>
         .replaceAll(WHITESPACE_RUN, " ")
         .trim();
 
-const inlineMarkdown = (links: DocLinks, doc: string | undefined): string =>
-    docMarkdown(links, doc).replaceAll(WHITESPACE_RUN, " ").trim();
-const inlineValueMarkdown = (links: DocLinks, doc: string | undefined): string =>
-    valueDocMarkdown(links, doc).replaceAll(WHITESPACE_RUN, " ").trim();
+const inlineMarkdown = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
+    docMarkdown(links, doc, identifiers).replaceAll(WHITESPACE_RUN, " ").trim();
+const inlineValueMarkdown = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
+    valueDocMarkdown(links, doc, identifiers).replaceAll(WHITESPACE_RUN, " ").trim();
 const plainText = (links: DocLinks, doc: string | undefined): string => stripMarkdown(docMarkdown(links, doc));
 
-const callableDocMarkdown = (links: DocLinks, doc: string | undefined, note: string | undefined): string =>
-    [docMarkdown(links, doc), note ?? ""].filter((text) => text.length > 0).join("\n\n");
+const callableDocMarkdown = (tags: JsDocSpec, doc: string | undefined, note: string | undefined): string =>
+    [docMarkdown(tags.links, doc, tags.identifiers), note ?? ""].filter((text) => text.length > 0).join("\n\n");
 
 const markdownSummary = (markdown: string): string => {
     const text = stripMarkdown(markdown);
@@ -254,9 +263,9 @@ const implementsLine = (names: string[]): string[] => {
 const joinSections = (sections: string[]): string =>
     `${sections.filter((section) => section.length > 0).join("\n\n")}\n`;
 
-const paramNotes = (links: DocLinks, params: JsDocParam[] | undefined): string[] => {
-    const entries = (params ?? [])
-        .map((param) => ({ name: param.name, text: inlineValueMarkdown(links, param.doc) }))
+const paramNotes = (spec: JsDocSpec): string[] => {
+    const entries = (spec.params ?? [])
+        .map((param) => ({ name: param.name, text: inlineValueMarkdown(spec.links, param.doc, spec.identifiers) }))
         .filter((entry) => entry.text.length > 0);
 
     if (entries.length === 0) {
@@ -270,14 +279,16 @@ const paramNotes = (links: DocLinks, params: JsDocParam[] | undefined): string[]
 
 const labelledNote = (label: string, text: string): string[] => (text.length === 0 ? [] : [`${label} ${text}`]);
 
-const deprecationNote = (links: DocLinks, deprecation: JsDocDeprecation | undefined): string[] => {
+const deprecationNote = (spec: JsDocSpec): string[] => {
+    const deprecation = spec.deprecated;
+
     if (deprecation === undefined) {
         return [];
     }
 
     const since = deprecation.since;
     const heading = since === undefined ? "**Deprecated.**" : `**Deprecated since ${since}.**`;
-    const text = inlineMarkdown(links, deprecation.doc);
+    const text = inlineMarkdown(spec.links, deprecation.doc, spec.identifiers);
     const body = text.length === 0 ? heading : `${heading} ${text}`;
 
     return [`> ${body}`];
@@ -292,10 +303,10 @@ const tagNotes = (spec: JsDocSpec | undefined): string[] => {
     }
 
     return [
-        ...paramNotes(spec.links, spec.params),
-        ...labelledNote("**Returns**", valueDocMarkdown(spec.links, spec.returns)),
-        ...labelledNote("**Throws**", inlineMarkdown(spec.links, spec.throws)),
-        ...deprecationNote(spec.links, spec.deprecated),
+        ...paramNotes(spec),
+        ...labelledNote("**Returns**", valueDocMarkdown(spec.links, spec.returns, spec.identifiers)),
+        ...labelledNote("**Throws**", inlineMarkdown(spec.links, spec.throws, spec.identifiers)),
+        ...deprecationNote(spec),
         ...sinceNote(spec.since),
     ];
 };
@@ -394,16 +405,13 @@ const staticEntry = (options: StaticSectionOptions, callable: GirFunction): Sign
     }
 
     const finishFn = matchStaticFinishFunction(options.context, callable, options.siblings);
+    const tags = callableSpec(options.context, callable, { finishFn });
 
     return {
         name: signature.name,
         signature: signature.signature,
-        doc: callableDocMarkdown(
-            options.context.docLinks,
-            callable.doc,
-            callableNote(options.context, callable, finishFn),
-        ),
-        tags: callableSpec(options.context, callable, { finishFn }),
+        doc: callableDocMarkdown(tags, callable.doc, callableNote(options.context, callable, finishFn)),
+        tags,
     };
 };
 
@@ -472,15 +480,13 @@ const instanceMethodEntries = (signatureContext: ModuleContext, klass: GirClass)
             continue;
         }
 
+        const tags = instanceMemberSpec(signatureContext, method, scope);
+
         entries.push({
             name: methodExportName(method),
             signature: signatureText(rendered),
-            doc: callableDocMarkdown(
-                signatureContext.docLinks,
-                method.doc,
-                instanceMemberNote(signatureContext, method, scope),
-            ),
-            tags: instanceMemberSpec(signatureContext, method, scope),
+            doc: callableDocMarkdown(tags, method.doc, instanceMemberNote(signatureContext, method, scope)),
+            tags,
         });
     }
 

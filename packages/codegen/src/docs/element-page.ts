@@ -492,11 +492,13 @@ const ownerSignalEntries = (
             continue;
         }
 
+        const tags = signalTags(ownerLinks(context, owner), context.library, signal, true);
+
         entries.push({
             name,
             signature: renderDocsSignalSignature(context.library, signal, selfType),
-            doc: docMarkdown(ownerLinks(context, owner), signal.doc),
-            tags: signalTags(ownerLinks(context, owner), context.library, signal, true),
+            doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
+            tags,
             origin: owner.origin,
         });
     }
