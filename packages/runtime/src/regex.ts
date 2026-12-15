@@ -16,7 +16,6 @@ import {
 } from "./descriptors.js";
 import { fn } from "./fn.js";
 import { LIB } from "./library.js";
-import { getHandle } from "./registry.js";
 
 type MatchParams = {
     regex: object;
@@ -72,7 +71,7 @@ const matchWithSubject =
     <MatchInfo extends object>(boundFn: (...inputs: unknown[]) => unknown): RegexMatch<MatchInfo> =>
     (regex, subject, startPosition, matchOptions) => {
         const input = createSubject(subject);
-        return boundFn(getHandle(regex), input.data, input.length, startPosition, matchOptions) as [boolean, MatchInfo];
+        return boundFn(regex, input.data, input.length, startPosition, matchOptions) as [boolean, MatchInfo];
     };
 
 /** Binds regex operations while retaining the generated MatchInfo wrapper and each searched subject. */
@@ -81,6 +80,7 @@ function createRegexBindings<MatchInfo extends object>(cls: AnyClass<MatchInfo>)
     const matchArgs: Arg[] = [
         {
             type: boxedT("GRegex", { ownership: "borrowed", sharedLibrary: LIB, getTypeFnName: "g_regex_get_type" }),
+            isRequired: true,
         },
         { type: bufferT },
         { type: int64T },
@@ -125,7 +125,7 @@ function createRegexBindings<MatchInfo extends object>(cls: AnyClass<MatchInfo>)
         replaceRegexEval({ regex, subject, startPosition, matchOptions }, shouldStop) {
             const input = createSubject(subject);
             return gRegexReplaceEval(
-                getHandle(regex),
+                regex,
                 input.data,
                 input.length,
                 startPosition,

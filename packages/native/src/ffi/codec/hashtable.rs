@@ -107,6 +107,7 @@ impl HashTableEntryCodec {
                     )
                 })
             }
+            Codec::Struct(record) if record.ownership.is_full() => record.copy_free_fn().map(Some),
             Codec::Boxed(boxed) if boxed.ownership.is_full() => bail!(
                 "Boxed GHashTable elements with full ownership are unsupported: a GHashTable destroy notify cannot release a boxed copy"
             ),

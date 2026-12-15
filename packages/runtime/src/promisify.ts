@@ -2,7 +2,8 @@ import { normalizeError } from "@gtkx/utils";
 import { bind } from "./bind.js";
 import { objectT, voidT } from "./descriptors.js";
 import { holdEventLoop } from "./keep-alive.js";
-import { getHandle } from "./registry.js";
+import type { ExternalObject, Handle } from "./native.js";
+import { setHandle } from "./registry.js";
 
 /**
  * Extracts the value of a completed asynchronous operation from its `GAsyncResult`, throwing when
@@ -72,15 +73,20 @@ const trimFinish =
         return (rest.length === 1 ? rest[0] : rest) as TrimmedFinish<T>;
     };
 
-/** A `GCancellable` that the signal cancels when it aborts, and a function that stops listening to the signal. */
-const cancellableFor = (signal: AbortSignal): { handle: unknown; detach: () => void } => {
-    const handle = gCancellableNew();
+/**
+ * A wrapper for a new `GCancellable` that the signal cancels when it aborts, and a function that stops listening to the
+ * signal. The wrapper has no class: a call only takes its handle.
+ */
+const cancellableFor = (signal: AbortSignal): { cancellable: object; detach: () => void } => {
+    const handle = gCancellableNew() as ExternalObject<Handle>;
+    const cancellable = {};
     const cancel = (): void => {
         gCancellableCancel(handle);
     };
+    setHandle(cancellable, handle);
     signal.addEventListener("abort", cancel, { once: true });
 
-    return { handle, detach: () => signal.removeEventListener("abort", cancel) };
+    return { cancellable, detach: () => signal.removeEventListener("abort", cancel) };
 };
 
 /**
@@ -114,7 +120,6 @@ const promisify = <R extends object, T>(
         const creationStack =
             process.env.NODE_ENV === "production" ? undefined : new Error("GTKX async operation started here");
         const abortable = signal === undefined ? undefined : cancellableFor(signal);
-        const cancellableHandle = abortable?.handle ?? (cancellable == null ? null : getHandle(cancellable));
         const release = holdEventLoop();
         const complete = (_source: object | null, asyncResult: object): void => {
             release();
@@ -123,7 +128,7 @@ const promisify = <R extends object, T>(
         };
 
         try {
-            asyncFn(...leading, cancellableHandle, complete);
+            asyncFn(...leading, abortable?.cancellable ?? cancellable ?? null, complete);
         } catch (error) {
             release();
             abortable?.detach();

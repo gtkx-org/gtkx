@@ -97,21 +97,21 @@ const filledCount = t.bind(library, "gtkx_view_filled_count", [t.int32], t.int32
 const released = t.bind(library, "gtkx_view_released", [], t.int32) as () => number;
 const bindPart = <Result>(name: string, type: Descriptor, returns: Descriptor, isReleased = false) => {
     const call = t.fn(library, name, { args: [{ type, isReleased }], returns });
-    return (record: ViewPart): Result => call(getHandle(record)) as Result;
+    return (record: ViewPart): Result => call(record) as Result;
 };
 const bump = bindPart<void>("gtkx_view_part_bump", part, t.void);
 const readPart = bindPart<number>("gtkx_view_part_read", constPart, t.int32);
 const release = bindPart<void>("gtkx_view_part_release", part, t.void, true);
 const bumpPartsCall = t.fn(library, "gtkx_view_parts_bump", { args: [{ type: t.array(part) }], returns: t.void });
 const bumpParts = (records: ViewPart[]): void => {
-    bumpPartsCall(records.map(getHandle));
+    bumpPartsCall(records);
 };
 const fillTableCall = t.fn(library, "gtkx_view_table_fill", {
     args: [{ type: t.struct("borrowed", { size: TABLE_SIZE, wrapperClass: ViewTable }) }],
     returns: t.void,
 });
 const fillTable = (table: ViewTable): void => {
-    fillTableCall(getHandle(table));
+    fillTableCall(table);
 };
 
 test("a record a library returns behind a pointer to const refuses every field write", () => {

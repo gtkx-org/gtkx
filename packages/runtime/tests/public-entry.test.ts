@@ -83,13 +83,11 @@ const INTERNAL_VALUES = [
     "resolveType",
     "setHandle",
     "t",
-    "toArrayItems",
     "toClosure",
     "toHashTableEntries",
     "toNative",
     "toValueHandle",
     "tryToClosure",
-    "tryToValueHandle",
     "wrapHandle",
     "write",
 ];

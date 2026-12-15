@@ -10,7 +10,7 @@ import * as Regress from "@gtkx/gi/regress";
 
 import { registerClass } from "@gtkx/runtime";
 
-import { alloc, getHandle, t, wrapHandle } from "@gtkx/runtime/internal";
+import { alloc, t, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, test } from "vitest";
 
@@ -412,13 +412,12 @@ test("a virtual method fills the records of an array its caller passes in, until
         typeName: "GtkxFilledDatagrams",
         implements: [Gio.DatagramBased],
     }))();
-    const received = alloc(56);
-    const sent = alloc(40);
+    const input = wrapHandle(alloc(56), Gio.InputMessage);
+    const output = wrapHandle(alloc(40), Gio.OutputMessage);
 
-    expect(receiveMessages(getHandle(datagrams), received, 1, 0, 0n, null)).toBe(1);
-    expect(sendMessages(getHandle(datagrams), sent, 1, 0, 0n, null)).toBe(1);
-    const input = wrapHandle(received, Gio.InputMessage);
-    expect([input.bytesReceived, input.flags, wrapHandle(sent, Gio.OutputMessage).bytesSent]).toEqual([5, 2, 3]);
+    expect(receiveMessages(datagrams, input, 1, 0, 0n, null)).toBe(1);
+    expect(sendMessages(datagrams, output, 1, 0, 0n, null)).toBe(1);
+    expect([input.bytesReceived, input.flags, output.bytesSent]).toEqual([5, 2, 3]);
     expect(kept).toHaveLength(1);
     for (const message of kept) {
         expect(() => {

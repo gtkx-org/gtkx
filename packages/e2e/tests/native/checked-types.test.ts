@@ -1,3 +1,4 @@
+import { ValueMarshalError } from "@gtkx/runtime";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
@@ -9,7 +10,7 @@ import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-checked-types-"));
 const library = join(directory, "libgtkx-checked-types.so");
-const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gio-2.0"], {
     encoding: "utf8",
 })
     .trim()
@@ -44,6 +45,17 @@ const callbackRunner = (name: string, callback: string, returns: string) =>
          <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1"><type name="gpointer" c:type="gpointer"/></parameter>
        </parameters>
      </function>`;
+const tableFunction = (name: string, transfer: string, key: string, value: string) =>
+    `<function name="${name}" c:identifier="gtkx_checked_${name}">
+       ${intReturn}
+       <parameters>
+         <parameter name="table" transfer-ownership="${transfer}">
+           <type name="GLib.HashTable" c:type="GHashTable*"><type name="${key}"/><type name="${value}"/></type>
+         </parameter>
+       </parameters>
+     </function>`;
+const valueParameter =
+    '<parameter name="value" transfer-ownership="none"><type name="GObject.Value" c:type="const GValue*"/></parameter>';
 const userData =
     '<parameter name="user_data" transfer-ownership="none" closure="0"><type name="gpointer" c:type="gpointer"/></parameter>';
 writeFileSync(
@@ -52,6 +64,7 @@ writeFileSync(
      <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
        xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
        <include name="GObject" version="2.0"/>
+       <include name="Gio" version="2.0"/>
        <namespace name="GtkxChecked" version="1.0" shared-library="${library}" c:identifier-prefixes="GtkxChecked"
          c:symbol-prefixes="gtkx_checked">
          <record name="Pair" c:type="GtkxCheckedPair">${intField("first")}${intField("second")}</record>
@@ -69,6 +82,14 @@ writeFileSync(
            <constructor name="new" c:identifier="gtkx_checked_item_new">
              <return-value transfer-ownership="full"><type name="Item" c:type="GtkxCheckedItem*"/></return-value>
            </constructor>
+           <constructor name="new_for_value" c:identifier="gtkx_checked_item_new_for_value">
+             <return-value transfer-ownership="full"><type name="Item" c:type="GtkxCheckedItem*"/></return-value>
+             <parameters>${valueParameter}</parameters>
+           </constructor>
+           <function name="value_int" c:identifier="gtkx_checked_item_value_int">
+             ${intReturn}
+             <parameters>${valueParameter}</parameters>
+           </function>
            <method name="is_item" c:identifier="gtkx_checked_item_is_item">
              <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
              <parameters>
@@ -110,8 +131,44 @@ writeFileSync(
          ${callbackRunner("run_quad_factory", "QuadFactory", intReturn)}
          ${callbackRunner("run_item_filler", "ItemFiller", voidReturn)}
          ${callbackRunner("run_item_list_factory", "ItemListFactory", intReturn)}
+         <function name="value_int_async" c:identifier="gtkx_checked_value_int_async" glib:finish-func="value_int_finish">
+           ${voidReturn}
+           <parameters>
+             ${valueParameter}
+             <parameter name="cancellable" transfer-ownership="none" nullable="1" allow-none="1">
+               <type name="Gio.Cancellable" c:type="GCancellable*"/>
+             </parameter>
+             <parameter name="callback" transfer-ownership="none" nullable="1" allow-none="1" scope="async" closure="3">
+               <type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/>
+             </parameter>
+             <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1">
+               <type name="gpointer" c:type="gpointer"/>
+             </parameter>
+           </parameters>
+         </function>
+         <function name="value_int_finish" c:identifier="gtkx_checked_value_int_finish" throws="1">
+           ${intReturn}
+           <parameters>
+             <parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>
+           </parameters>
+         </function>
          <function name="received_null" c:identifier="gtkx_checked_received_null">
            <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+         </function>
+         ${tableFunction("take_pair_values", "full", "utf8", "Pair")}
+         ${tableFunction("sum_item_values", "none", "utf8", "Item")}
+         ${tableFunction("sum_item_keys", "none", "Item", "gint")}
+         ${tableFunction("sum_span_values", "none", "utf8", "Span")}
+         ${tableFunction("sum_span_keys", "none", "Span", "gint")}
+         ${tableFunction("sum_pair_keys", "none", "Pair", "gint")}
+         ${tableFunction("take_item_values", "full", "utf8", "Item")}
+         ${tableFunction("take_item_keys", "full", "Item", "gint")}
+         ${tableFunction("take_item_keys_container", "container", "Item", "gint")}
+         ${tableFunction("take_span_values", "full", "utf8", "Span")}
+         ${tableFunction("take_span_keys", "full", "Span", "gint")}
+         ${tableFunction("take_pair_keys", "full", "Pair", "gint")}
+         <function name="table_calls" c:identifier="gtkx_checked_table_calls">
+           ${intReturn}
          </function>
        </namespace>
      </repository>`,
@@ -134,7 +191,11 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     Span: RecordClass<Span>;
     Frame: RecordClass<Quad>;
     Holder: new () => Holder;
-    Item: { new: () => { isItem: () => boolean } };
+    Item: {
+        new: () => { isItem: () => boolean };
+        newForValue: (value: unknown) => { isItem: () => boolean };
+        valueInt: (value: unknown) => number;
+    };
     pairSum: (record: unknown) => number;
     quadSum: (record: unknown) => number;
     spanLength: (record: unknown) => number;
@@ -144,6 +205,20 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     runItemFiller: (filler: () => unknown) => void;
     runItemListFactory: (factory: () => unknown) => number;
     receivedNull: () => boolean;
+    valueIntAsync: (value: unknown) => Promise<number>;
+    takePairValues: (table: Map<unknown, unknown>) => number;
+    sumItemValues: (table: Map<unknown, unknown>) => number;
+    sumItemKeys: (table: Map<unknown, unknown>) => number;
+    sumSpanValues: (table: Map<unknown, unknown>) => number;
+    sumSpanKeys: (table: Map<unknown, unknown>) => number;
+    sumPairKeys: (table: Map<unknown, unknown>) => number;
+    takeItemValues: (table: Map<unknown, unknown>) => number;
+    takeItemKeys: (table: Map<unknown, unknown>) => number;
+    takeItemKeysContainer: (table: Map<unknown, unknown>) => number;
+    takeSpanValues: (table: Map<unknown, unknown>) => number;
+    takeSpanKeys: (table: Map<unknown, unknown>) => number;
+    takePairKeys: (table: Map<unknown, unknown>) => number;
+    tableCalls: () => number;
 };
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as { Object: new () => object };
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -233,4 +308,177 @@ test("a callback that returns a list holding an object of another class throws a
     expect(GtkxChecked.receivedNull()).toBe(true);
 
     expect(GtkxChecked.runItemListFactory(() => [GtkxChecked.Item.new(), GtkxChecked.Item.new()])).toBe(2);
+});
+
+test("a hash table that takes plain records frees the copies it holds with the table", () => {
+    const pair = new GtkxChecked.Pair({ first: 1, second: 2 });
+
+    expect(
+        GtkxChecked.takePairValues(
+            new Map([
+                ["ab", pair],
+                ["cd", new GtkxChecked.Pair({ first: 3, second: 4 })],
+            ]),
+        ),
+    ).toBe(10);
+    expect(() =>
+        GtkxChecked.takePairValues(
+            new Map<string, unknown>([
+                ["ab", pair],
+                ["cd", new GtkxChecked.Span({ start: 1, end: 4 })],
+            ]),
+        ),
+    ).toThrow(TypeError);
+    expect(GtkxChecked.pairSum(pair)).toBe(3);
+});
+
+test("hash tables keyed or valued by native instances reach C, which reads every entry back", () => {
+    const first = GtkxChecked.Item.new();
+    const second = GtkxChecked.Item.new();
+    const span = new GtkxChecked.Span({ start: 1, end: 4 });
+    const calls = GtkxChecked.tableCalls();
+
+    expect(
+        GtkxChecked.sumItemValues(
+            new Map([
+                ["ab", first],
+                ["cde", second],
+            ]),
+        ),
+    ).toBe(5);
+    expect(
+        GtkxChecked.sumItemKeys(
+            new Map([
+                [first, 2],
+                [second, 3],
+            ]),
+        ),
+    ).toBe(5);
+    expect(GtkxChecked.sumSpanValues(new Map([["ab", span]]))).toBe(6);
+    expect(GtkxChecked.sumSpanKeys(new Map([[span, 2]]))).toBe(6);
+    expect(
+        GtkxChecked.sumPairKeys(
+            new Map([
+                [new GtkxChecked.Pair({ first: 1, second: 2 }), 2],
+                [new GtkxChecked.Pair({ first: 3, second: 4 }), 3],
+            ]),
+        ),
+    ).toBe(27);
+    expect(GtkxChecked.tableCalls()).toBe(calls + 5);
+});
+
+test("hash tables that take their native instances or plain records leave the wrappers usable", () => {
+    const first = GtkxChecked.Item.new();
+    const second = GtkxChecked.Item.new();
+    const pair = new GtkxChecked.Pair({ first: 1, second: 2 });
+    const table = new Map([
+        [first, 2],
+        [second, 3],
+    ]);
+
+    expect(
+        GtkxChecked.takeItemValues(
+            new Map([
+                ["ab", first],
+                ["cde", second],
+            ]),
+        ),
+    ).toBe(5);
+    expect(GtkxChecked.takeItemKeys(table)).toBe(5);
+    expect(GtkxChecked.takeItemKeysContainer(table)).toBe(5);
+    expect(GtkxChecked.takePairKeys(new Map([[pair, 2]]))).toBe(6);
+    expect(first.isItem()).toBe(true);
+    expect(second.isItem()).toBe(true);
+    expect(GtkxChecked.pairSum(pair)).toBe(3);
+});
+
+test("hash tables that would take boxed instances still throw before reaching C", () => {
+    const span = new GtkxChecked.Span({ start: 1, end: 4 });
+    const calls = GtkxChecked.tableCalls();
+
+    expect(() => GtkxChecked.takeSpanValues(new Map([["ab", span]]))).toThrow();
+    expect(() => GtkxChecked.takeSpanKeys(new Map([[span, 2]]))).toThrow();
+    expect(GtkxChecked.tableCalls()).toBe(calls);
+});
+
+test("a wrong key or value in a hash table of native instances throws a TypeError naming the function and the parameter before reaching C", () => {
+    const item = GtkxChecked.Item.new();
+    const calls = GtkxChecked.tableCalls();
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>, string][] = [
+        [GtkxChecked.sumItemKeys, new Map([[{}, 2]]), "gtkx_checked_sum_item_keys"],
+        [GtkxChecked.sumPairKeys, new Map([[5, 2]]), "gtkx_checked_sum_pair_keys"],
+        [GtkxChecked.sumItemValues, new Map([["ab", {}]]), "gtkx_checked_sum_item_values"],
+        [GtkxChecked.sumSpanValues, new Map([["ab", 5]]), "gtkx_checked_sum_span_values"],
+        [
+            GtkxChecked.takeItemKeys,
+            new Map<unknown, number>([
+                [item, 2],
+                [{}, 3],
+            ]),
+            "gtkx_checked_take_item_keys",
+        ],
+    ];
+
+    for (const [fn, table, name] of cases) {
+        expect(() => fn(table)).toThrow(TypeError);
+        expect(() => fn(table)).toThrow(`${name}: argument "table"`);
+    }
+    expect(GtkxChecked.tableCalls()).toBe(calls);
+    expect(item.isItem()).toBe(true);
+});
+
+test("an instance of another type in a hash table throws a TypeError before reaching C and releases the entries taken so far", () => {
+    const item = GtkxChecked.Item.new();
+    const calls = GtkxChecked.tableCalls();
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>][] = [
+        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]])],
+        [GtkxChecked.sumSpanKeys, new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]])],
+        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]])],
+        [
+            GtkxChecked.takeItemKeys,
+            new Map<object, number>([
+                [item, 2],
+                [new GObject.Object(), 3],
+            ]),
+        ],
+        [
+            GtkxChecked.takeItemValues,
+            new Map<string, object>([
+                ["ab", item],
+                ["cd", new GObject.Object()],
+            ]),
+        ],
+        [
+            GtkxChecked.takePairKeys,
+            new Map<object, number>([
+                [new GtkxChecked.Pair({ first: 1, second: 2 }), 2],
+                [new GtkxChecked.Span({ start: 1, end: 4 }), 3],
+            ]),
+        ],
+    ];
+
+    for (const [fn, table] of cases) {
+        expect(() => fn(table)).toThrow(TypeError);
+    }
+    expect(GtkxChecked.tableCalls()).toBe(calls);
+    expect(item.isItem()).toBe(true);
+});
+
+test("a wrong value for a value parameter of a constructor, static method or async function throws a ValueMarshalError naming the function and the parameter", async () => {
+    const cases: [(...inputs: never[]) => unknown, string][] = [
+        [GtkxChecked.Item.newForValue, "gtkx_checked_item_new_for_value"],
+        [GtkxChecked.Item.valueInt, "gtkx_checked_item_value_int"],
+        [GtkxChecked.valueIntAsync, "gtkx_checked_value_int_async"],
+    ];
+
+    for (const [fn, name] of cases) {
+        const call = async (): Promise<void> => {
+            await Reflect.apply(fn, undefined, [Symbol("value")]);
+        };
+        await expect(call()).rejects.toThrow(ValueMarshalError);
+        await expect(call()).rejects.toThrow(`${name}: argument "value"`);
+    }
+    expect(GtkxChecked.Item.newForValue(5).isItem()).toBe(true);
+    expect(GtkxChecked.Item.valueInt(5)).toBe(5);
+    await expect(GtkxChecked.valueIntAsync(5)).resolves.toBe(5);
 });

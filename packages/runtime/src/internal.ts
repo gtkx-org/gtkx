@@ -24,6 +24,7 @@ type SignalMethodReceiver<T, K extends SignalMethodMember> = NonNullable<
     (T & { [naturalSignalMember]?: Record<SignalMethodMember, unknown> })[typeof naturalSignalMember]
 >[K];
 
+export { argumentRejection } from "./arg.js";
 export { toClosure, tryToClosure } from "./closure.js";
 export type { Descriptor } from "./descriptor-types.js";
 export { opaquePointerT, preserveArrayNull } from "./descriptors.js";
@@ -47,7 +48,7 @@ export {
     write,
     writePointerField,
 } from "./field.js";
-export { toArrayItems, toHashTableEntries } from "./collections.js";
+export { toHashTableEntries } from "./collections.js";
 export { markSyntheticSignalMembers };
 export { fromNative, toNative } from "./native-value.js";
 export {
@@ -129,16 +130,7 @@ export { defineEnumType, defineStatics } from "./statics.js";
 export { t } from "./t.js";
 export { resolveType } from "./type.js";
 export { undeclared, type UndeclaredName } from "./undeclared.js";
-export {
-    fromValue,
-    getBoxedValue,
-    getValueType,
-    intoValue,
-    setBoxedValue,
-    toValue,
-    toValueHandle,
-    tryToValueHandle,
-} from "./value.js";
+export { fromValue, getBoxedValue, getValueType, intoValue, setBoxedValue, toValue, toValueHandle } from "./value.js";
 export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
 export { sharedClass } from "./register-class.js";

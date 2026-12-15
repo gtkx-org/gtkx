@@ -1,15 +1,13 @@
 import type { AnyClass } from "@gtkx/utils";
 import { bindVfunc, type BindVfuncOptions } from "./native.js";
-import { type Arg, isCallerAllocatedArg, requiresInputArg } from "./arg.js";
+import { type Arg, argumentRejection, requiresInputArg } from "./arg.js";
 import { type CallPlan, compileCallPlan } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { buildNativeArgTypes, fromNativeCallable } from "./fn.js";
 import { foldedInputLengthIndices } from "./folded-lengths.js";
-import { toNative } from "./native-value.js";
 import {
     getClassType,
-    getHandle,
     getInterfaceVfuncRegistry,
     getVfuncRegistry,
     instanceClassName,
@@ -39,10 +37,6 @@ const SEEDED_SLOTS: Record<string, RefSeeds> = {
 
 const parentInvokers: InvokerCache = new WeakMap();
 const vfuncInvokers: InvokerCache = new WeakMap();
-
-function toNativeInput(arg: Arg, input: unknown): unknown {
-    return isCallerAllocatedArg(arg) ? input : toNative(arg.type, input);
-}
 
 function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): Arg[] {
     const counts = foldedInputLengthIndices(descriptor);
@@ -96,8 +90,7 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
     const argDescriptors = buildNativeArgTypes(args, canThrow);
     const plans = compileCallPlan(argDescriptors, descriptor.returnDescriptor);
     const label = `${descriptor.className}.${descriptor.vfuncName}`;
-    const inputPlan = vfuncInputs(args, descriptor);
-    const inputCount = inputPlan.length;
+    const inputCount = vfuncInputs(args, descriptor).length;
     let pendingSeeds: RefSeeds | undefined;
 
     const takeRefSeeds = (): RefSeeds | undefined => {
@@ -116,22 +109,22 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
         },
         plans,
         takeRefSeeds,
+        argumentRejection(label, args, invoke),
     );
 
-    return (instance, inputs) => {
+    function invoke(instance: object, inputs: unknown[]): unknown {
         if (inputs.length !== inputCount) {
             throw new Error(
                 `${caller}: ${label} expects ${String(inputCount)} arguments, ` + `received ${String(inputs.length)}`,
             );
         }
 
-        const nativeInputs = inputPlan.map((arg, index) => toNativeInput(arg, inputs[index]));
         pendingSeeds = SEEDED_SLOTS[label] ?? seedsFor(descriptor.argDescriptors, instance);
 
-        return descriptor.hasInstanceArg === false
-            ? shaped(...nativeInputs)
-            : shaped(getHandle(instance), ...nativeInputs);
-    };
+        return descriptor.hasInstanceArg === false ? shaped(...inputs) : shaped(instance, ...inputs);
+    }
+
+    return invoke;
 }
 
 function cachedInvoker(cache: InvokerCache, owner: AnyClass, key: string, build: () => Invoker): Invoker {

@@ -29,10 +29,14 @@ function vfuncArg(descriptor: Descriptor, isFoldedLength: boolean): Arg {
     return { type: descriptor };
 }
 
+/** The arguments of a virtual function's call, with the instance, unless the slot takes none, first and required. */
 function vfuncArgs(descriptor: VfuncDescriptor): Arg[] {
     const lengths = foldedOutputLengthIndices(descriptor);
 
-    return descriptor.argDescriptors.map((argDescriptor, index) => vfuncArg(argDescriptor, lengths.has(index)));
+    return descriptor.argDescriptors.map((argDescriptor, index) => ({
+        ...vfuncArg(argDescriptor, lengths.has(index)),
+        isRequired: index === 0 && descriptor.hasInstanceArg !== false,
+    }));
 }
 
 export { findClassVfuncDescriptor, findInterfaceVfuncDescriptor, vfuncArgs };

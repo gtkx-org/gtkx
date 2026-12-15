@@ -1,5 +1,5 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { type Descriptor, getHandle, t } from "@gtkx/runtime/internal";
+import { type Descriptor, t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const bindRecord = (descriptor: Descriptor) =>
@@ -30,11 +30,7 @@ test.each(["boxed", "struct"])("%s record ABI fields accept public scalar descri
     boolean.init(GObject.TYPE_BOOLEAN);
     boolean.setBoolean(true);
 
-    const [copiedInteger, copiedNumber, copiedBoolean] = roundTrip(
-        getHandle(integer),
-        getHandle(number),
-        getHandle(boolean),
-    ) as GObject.Value[];
+    const [copiedInteger, copiedNumber, copiedBoolean] = roundTrip(integer, number, boolean) as GObject.Value[];
     if (copiedInteger === undefined || copiedNumber === undefined || copiedBoolean === undefined) {
         throw new Error("Missing copied GValue");
     }

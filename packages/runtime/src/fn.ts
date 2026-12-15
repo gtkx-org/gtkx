@@ -4,7 +4,7 @@ import type { Descriptor } from "./descriptor-types.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
 import {
     type Arg,
-    argLabel,
+    argumentRejection,
     isCallerAllocatedArg,
     isMissingArg,
     isOutputArg,
@@ -15,14 +15,16 @@ import {
 import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall, keepError } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import { wrapCallbackValue } from "./callback.js";
+import { toClosure, tryToClosure } from "./closure.js";
+import { toArrayItems, toHashTableEntries } from "./collections.js";
 import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
-import { fromNative, toNative } from "./native-value.js";
+import { fromNative, isInstanceDescriptor, toNative } from "./native-value.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
-import { unpackValueHandle } from "./value.js";
+import { toValueHandle, tryToValueHandle, unpackValueHandle } from "./value.js";
 
 /** The signature a native function is bound against. */
 type FnSpec = {
@@ -59,14 +61,56 @@ type ArgSpec = {
     inputIndex: number;
     isCount: boolean;
     isOutParam: boolean;
-    carriesGtype: boolean;
+    /**
+     * The call passes the input through `toNative`, which turns wrappers into their handles and classes into GTypes.
+     * Never set for an input the call wraps, which the wrapper already turns into its native form.
+     */
+    isConverted: boolean;
+    /**
+     * What the call turns the input into before anything else: a new `GValue` holding a value, or a closure wrapping
+     * a function. Undefined for an input the call takes as it is.
+     */
+    wrapInput: ((input: unknown) => unknown) | undefined;
 };
+
+/** An argument whose input the call wraps before anything else. */
+type WrappedArgSpec = ArgSpec & { wrapInput: (input: unknown) => unknown };
 
 const NO_OUT_PARAMS: unknown[] = [];
 const objectCallbacks: WeakMap<object, ExternalObject<Handle>[]> = new WeakMap();
 
-const hasGtypeInput = (descriptor: Descriptor): boolean =>
-    isGtypeDescriptor(descriptor) || (descriptor.kind === "array" && isGtypeDescriptor(descriptor.itemDescriptor));
+/** Whether an input of this type is a GType, a native instance, or a container holding either. */
+const isConvertedInput = (descriptor: Descriptor): boolean =>
+    isGtypeDescriptor(descriptor) ||
+    isInstanceDescriptor(descriptor) ||
+    (descriptor.kind === "array" && isConvertedInput(descriptor.itemDescriptor)) ||
+    (descriptor.kind === "hashtable" &&
+        (isConvertedInput(descriptor.keyDescriptor) || isConvertedInput(descriptor.valueDescriptor)));
+
+/** Stores the value, or every value an array or hash table holds, in a new `GValue`. */
+const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
+    if (arg.type.kind === "array") {
+        return (input) => toArrayItems(input)?.map(toValueHandle);
+    }
+
+    if (arg.type.kind === "hashtable") {
+        return (input) => toHashTableEntries(input)?.map(([key, value]) => [key, toValueHandle(value)]) ?? null;
+    }
+
+    return arg.isRequired === true ? toValueHandle : tryToValueHandle;
+};
+
+const inputWrapperFor = (arg: Arg): ((input: unknown) => unknown) | undefined => {
+    if (arg.isClosureInvoked === true) {
+        const { closureSignature } = arg;
+
+        return arg.isRequired === true
+            ? (input) => toClosure(input, closureSignature)
+            : (input) => tryToClosure(input, closureSignature);
+    }
+
+    return arg.isValueRead === true ? valueWrapperFor(arg) : undefined;
+};
 
 const callerAllocatedType = (type: Descriptor): Descriptor =>
     type.kind === "boxed" || type.kind === "struct" ? { ...type, isCallerAllocated: true } : type;
@@ -97,6 +141,7 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
         const isCount = countIndices.has(index);
         const requiresInput = requiresInputArg(arg) && !isCount;
         const isOutParam = isOutputArg(arg) && arg.isConsumed !== true;
+        const wrapInput = inputWrapperFor(arg);
 
         return {
             arg,
@@ -108,7 +153,8 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
             inputIndex: requiresInput ? inputCursor++ : -1,
             isCount,
             isOutParam,
-            carriesGtype: hasGtypeInput(arg.type),
+            isConverted: wrapInput === undefined && isConvertedInput(arg.type),
+            wrapInput,
         };
     });
 };
@@ -120,7 +166,7 @@ const resolveCallerAllocated = (inputs: unknown[], inputIndex: number): unknown 
 };
 
 const inputValueFor = (spec: ArgSpec, inputs: unknown[]): unknown =>
-    spec.carriesGtype ? toNative(spec.arg.type, inputs[spec.inputIndex]) : inputs[spec.inputIndex];
+    spec.isConverted ? toNative(spec.arg.type, inputs[spec.inputIndex]) : inputs[spec.inputIndex];
 
 const buildRefValue = (spec: ArgSpec, inputs: unknown[], seeds: RefSeeds | undefined): Ref => ({
     value: spec.requiresInput ? inputValueFor(spec, inputs) : (seeds?.get(spec.index) ?? null),
@@ -224,14 +270,24 @@ const readOutParams = (outPlans: ArgSpec[], inputs: unknown[], nativeValues: unk
 };
 
 const isPassThroughPlan = (plan: ArgSpec, index: number): boolean =>
-    plan.inputIndex === index &&
-    !plan.isRef &&
-    !plan.isCallerAllocated &&
-    !plan.carriesGtype &&
-    plan.arg.type.kind !== "callback";
+    plan.inputIndex === index && !plan.isRef && !plan.isCallerAllocated && plan.arg.type.kind !== "callback";
 
 const requiredInputs = (plans: ArgSpec[]): ArgSpec[] =>
     plans.filter((plan) => plan.requiresInput && plan.arg.isRequired === true);
+
+const wrappedInputs = (plans: ArgSpec[]): WrappedArgSpec[] =>
+    plans.filter((plan): plan is WrappedArgSpec => plan.wrapInput !== undefined);
+
+/** Wraps in place the inputs the call converts before anything else, such as a value stored in a new `GValue`. */
+const wrapInputs = (wrapped: WrappedArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): void => {
+    for (const { index, inputIndex, wrapInput } of wrapped) {
+        try {
+            inputs[inputIndex] = wrapInput(inputs[inputIndex]);
+        } catch (error) {
+            throw rejectArgument(index, error);
+        }
+    }
+};
 
 const assertRequiredInputs = (required: ArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): void => {
     for (const { arg, index, inputIndex } of required) {
@@ -240,25 +296,6 @@ const assertRequiredInputs = (required: ArgSpec[], inputs: unknown[], rejectArgu
         }
     }
 };
-
-/**
- * Names the function and the parameter in the error for an argument a call rejects, and starts its
- * stack at the caller of `entry`, the function the bindings call.
- */
-const argumentRejection =
-    (label: string, args: Arg[], entry: (...inputs: unknown[]) => unknown): ArgumentRejection =>
-    (index, error) => {
-        if (!(error instanceof TypeError || error instanceof RangeError)) {
-            return error;
-        }
-        const Rejection = error instanceof RangeError ? RangeError : TypeError;
-        const rejection = new Rejection(`${label}: argument ${argLabel(args[index], index)}: ${error.message}`, {
-            cause: error,
-        });
-        Error.captureStackTrace(rejection, entry);
-
-        return rejection;
-    };
 
 const resizeInputs = (inputs: unknown[], argCount: number): unknown[] => {
     while (inputs.length < argCount) {
@@ -277,6 +314,19 @@ const returnReader = (spec: FnSpec): ((nativeResult: unknown) => unknown) =>
         ? (nativeResult) => unpackValueHandle((nativeResult ?? null) as ExternalObject<Handle> | null)
         : (nativeResult) => fromNative(spec.returns, nativeResult);
 
+/** Converts in place the inputs of a call whose arguments each take the input at their own position. */
+const convertInputs = (converted: ArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): unknown[] => {
+    for (const { arg, index } of converted) {
+        try {
+            inputs[index] = toNative(arg.type, inputs[index]);
+        } catch (error) {
+            throw rejectArgument(index, error);
+        }
+    }
+
+    return inputs;
+};
+
 const directCallable = (
     invoke: ReturnType<typeof createCall>,
     readReturn: (nativeResult: unknown) => unknown,
@@ -285,12 +335,16 @@ const directCallable = (
     rejectArgument: ArgumentRejection,
 ): ((...inputs: unknown[]) => unknown) => {
     const argCount = plans.length;
+    const wrapped = wrappedInputs(plans);
     const required = requiredInputs(plans);
+    const converted = plans.filter((plan) => plan.isConverted);
 
     const marshal = (inputs: unknown[]): unknown => {
+        resizeInputs(inputs, argCount);
+        wrapInputs(wrapped, inputs, rejectArgument);
         assertRequiredInputs(required, inputs, rejectArgument);
 
-        return readReturn(invoke(resizeInputs(inputs, argCount)));
+        return readReturn(invoke(convertInputs(converted, inputs, rejectArgument)));
     };
 
     if (hasPrimary) {
@@ -321,6 +375,7 @@ function fromNativeCallable(
         return directCallable(invoke, readReturn, hasPrimary, plans, rejectArgument);
     }
 
+    const wrapped = wrappedInputs(plans);
     const required = requiredInputs(plans);
     const releasedOnFailure = plans.filter((plan) => plan.arg.isReleasedOnFailure === true);
 
@@ -336,6 +391,7 @@ function fromNativeCallable(
 
     if (canThrow) {
         return (...inputs) => {
+            wrapInputs(wrapped, inputs, rejectArgument);
             assertRequiredInputs(required, inputs, rejectArgument);
             const nativeValues = buildNativeValues(plans, inputs, getRefSeeds?.(), rejectArgument);
             const errorRef: Ref = { value: null };
@@ -348,6 +404,7 @@ function fromNativeCallable(
     }
 
     return (...inputs) => {
+        wrapInputs(wrapped, inputs, rejectArgument);
         assertRequiredInputs(required, inputs, rejectArgument);
         const nativeValues = buildNativeValues(plans, inputs, getRefSeeds?.(), rejectArgument);
 
@@ -359,29 +416,34 @@ function fromNativeCallable(
 const releasingCallable = (
     callable: (...inputs: unknown[]) => unknown,
     plans: ArgSpec[],
+    rejectArgument: ArgumentRejection,
 ): ((...inputs: unknown[]) => unknown) => {
-    const released = plans.filter((plan) => plan.arg.isReleased === true).map((plan) => plan.inputIndex);
+    const released = plans.filter((plan) => plan.arg.isReleased === true);
 
     if (released.length === 0) {
         return callable;
     }
 
     return (...inputs) => {
-        for (const index of released) {
-            const handle = inputs[index];
+        const handles = released.map(({ arg, index, inputIndex }) => {
+            try {
+                return toNative(arg.type, inputs[inputIndex]) as ExternalObject<Handle> | null;
+            } catch (error) {
+                throw rejectArgument(index, error);
+            }
+        });
 
-            if (handle != null) {
-                checkReleasable(handle as ExternalObject<Handle>);
+        for (const handle of handles) {
+            if (handle !== null) {
+                checkReleasable(handle);
             }
         }
 
         const result = callable(...inputs);
 
-        for (const index of released) {
-            const handle = inputs[index];
-
-            if (handle != null) {
-                releaseHandle(handle as ExternalObject<Handle>);
+        for (const handle of handles) {
+            if (handle !== null) {
+                releaseHandle(handle);
             }
         }
 
@@ -409,9 +471,12 @@ const bindNativeCallable = (
         callLayout(nativeArgTypes, spec.fixedArgCount),
     );
 
+    const rejectArgument = argumentRejection(symbol, spec.args, entry);
+
     return releasingCallable(
-        fromNativeCallable(descriptor, spec, plans, undefined, argumentRejection(symbol, spec.args, entry)),
+        fromNativeCallable(descriptor, spec, plans, undefined, rejectArgument),
         buildArgSpecs(spec.args, plans.countIndices),
+        rejectArgument,
     );
 };
 
@@ -466,7 +531,8 @@ const bindCallbackOwner = (
  * Throws the reported `GError` when `spec.canThrow` is set. An argument that holds the element
  * count of a sized input or inout array takes no input: the call passes the number of elements
  * the array was encoded with, and throws a `RangeError` when arrays sharing one count differ in
- * length. A `TypeError` or `RangeError` for an argument the call rejects names the symbol and the
+ * length. An argument whose type is a native instance takes its wrapper, never a handle. A
+ * `TypeError` or `RangeError` for an argument the call rejects names the symbol and the
  * parameter, and its stack starts where the returned function was called.
  *
  * @remarks

@@ -16,7 +16,7 @@ import { LIB, VALUE_SIZE, VALUE_T } from "./library.js";
 import { describeValueKind, getClassType, getHandle, getRecordDescriptor } from "./registry.js";
 import { resolveBoxedType, typeIsA } from "./type.js";
 import { fromValue, getLentBoxedValue, getValueType, intoValue } from "./value.js";
-import { compileDescriptor } from "./scalar-plan.js";
+import { compileDescriptor, resultRejection } from "./scalar-plan.js";
 
 /**
  * Handler backing a `GClosure`. It receives the closure's parameters already converted from their
@@ -90,6 +90,7 @@ function marshalFor(
     callback: ClosureCallback,
     kind: ClosureKind,
     staticScopes: readonly boolean[],
+    owner: string | undefined,
 ): (...args: unknown[]) => void {
     return (_closure: unknown, returnValue: unknown, _count: unknown, paramValues: unknown): void => {
         const values = paramValues as ExternalObject<Handle>[];
@@ -106,8 +107,14 @@ function marshalFor(
 
         if (result === undefined && kind === "signal") {
             gValueReset(returnValue);
-        } else {
+
+            return;
+        }
+
+        try {
             intoValue(returnValue as ExternalObject<Handle>, result);
+        } catch (error) {
+            throw owner === undefined ? error : resultRejection(owner, error);
         }
     };
 }
@@ -116,9 +123,10 @@ function createClosure(
     callback: ClosureCallback,
     kind: ClosureKind,
     staticScopes: readonly boolean[],
+    owner: string | undefined,
     release?: ClosureRelease,
 ): ExternalObject<Handle> {
-    const marshal = marshalFor(callback, kind, staticScopes);
+    const marshal = marshalFor(callback, kind, staticScopes, owner);
     if (marshalPlan.abi.kind !== "callback") throw new TypeError("A closure requires a callback signature");
     const handle = createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
         kind: "closure",
@@ -133,19 +141,21 @@ function createClosure(
 }
 
 function newClosure(callback: ClosureCallback, release?: ClosureRelease): ExternalObject<Handle> {
-    return createClosure(callback, "callback", [], release);
+    return createClosure(callback, "callback", [], undefined, release);
 }
 
 /**
- * Builds the closure of a signal handler that receives its parameters from their `GValue`s. `staticScopes` says, for
- * each parameter after the emitter, whether the signal passes it by reference.
+ * Builds the closure of a signal handler that receives its parameters from their `GValue`s. `owner` names the handler
+ * in the error for a result the signal cannot take, and `staticScopes` says, for each parameter after the emitter,
+ * whether the signal passes it by reference.
  */
 function newSignalClosure(
     callback: ClosureCallback,
+    owner: string,
     staticScopes: readonly boolean[],
     release?: ClosureRelease,
 ): ExternalObject<Handle> {
-    return createClosure(callback, "signal", staticScopes, release);
+    return createClosure(callback, "signal", staticScopes, owner, release);
 }
 
 function newCCallbackClosure(

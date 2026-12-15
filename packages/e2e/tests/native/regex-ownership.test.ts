@@ -185,11 +185,11 @@ test("replacement callback failures leave later matches with their own subject",
 
 test("MatchInfo descriptors reject unowned and unterminated subjects before matching", () => {
     const match = bindMatch(1);
-    const regex = getHandle(compile("a"));
+    const regex = compile("a");
     const subject = alloc(2);
     write(subject, t.uint8, 0, 97);
 
-    expect(() => match(regex, regex, 1, 0, 0)).toThrow(/native-owned regex subject storage/);
+    expect(() => match(regex, getHandle(regex), 1, 0, 0)).toThrow(/native-owned regex subject storage/);
     expect(() => match(regex, encoder.encode("a\0"), 1, 0, 0)).toThrow(/native-owned regex subject storage/);
     expect(() => match(regex, alloc(0), 0, 0, 0)).toThrow(/subject storage has no bounded bytes/);
     write(subject, t.uint8, 1, 1);
@@ -202,7 +202,7 @@ test("MatchInfo descriptors reject unowned and unterminated subjects before matc
 });
 
 test.each([0, 99])("MatchInfo descriptors reject subject argument index %s", (subjectArgIndex) => {
-    const regex = getHandle(compile("a"));
+    const regex = compile("a");
     const subject = alloc(2);
     write(subject, t.uint8, 0, 97);
 
@@ -210,7 +210,7 @@ test.each([0, 99])("MatchInfo descriptors reject subject argument index %s", (su
 });
 
 test("MatchInfo output decoding requires a retained subject and releases failed outputs", async () => {
-    const regex = getHandle(compile("a"));
+    const regex = compile("a");
     const subject = alloc(2);
     write(subject, t.uint8, 0, 97);
 
@@ -229,14 +229,14 @@ test("MatchInfo inputs preserve their subject when a native function returns ano
     });
     const retained = (() => {
         const [, info] = compile("\\d+").match("retained 42", 0);
-        return retain(getHandle(info)) as GLib.MatchInfo;
+        return retain(info) as GLib.MatchInfo;
     })();
     await drainGC();
 
     expect(retained).toBeInstanceOf(GLib.MatchInfo);
     expect(retained.getString()).toBe("retained 42");
     expect(retained.fetch(0)).toBe("42");
-    expect(() => retain(alloc(8))).toThrow(/MatchInfo/);
+    expect(() => retain(compile("a"))).toThrow(/MatchInfo/);
 });
 
 test.each(["array", "hash table"] as const)("MatchInfo %s descriptors reject escaping into native fields", (kind) => {

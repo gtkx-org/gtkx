@@ -22,10 +22,10 @@ declare module "../gdk.js" {
 }
 
 const deserializerValue = t.fn("libgtk-4.so.1", "gdk_content_deserializer_get_value", () => ({
-    args: [{ type: t.object("borrowed", undefined, "GdkContentDeserializer") }],
+    args: [{ type: t.object("borrowed", undefined, "GdkContentDeserializer"), isRequired: true }],
     returns: t.struct("borrowed", { size: 24, wrapperClass: Value }),
 }));
 
 ContentDeserializer.prototype.setValue = function (this: ContentDeserializer, value: JsValue): void {
-    intoValue(getHandle(deserializerValue(getHandle(this)) as Value), value);
+    intoValue(getHandle(deserializerValue(this) as Value), value);
 };

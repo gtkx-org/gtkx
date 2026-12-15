@@ -1,4 +1,6 @@
+import type { ArgumentRejection } from "./call.js";
 import type { Descriptor } from "./descriptor-types.js";
+import type { CallbackDescriptor } from "./descriptors.js";
 
 /** How one argument of a native call or signal emission is marshalled and which way it flows. */
 type Arg = {
@@ -29,11 +31,27 @@ type Arg = {
      */
     isRequired?: boolean;
     /**
+     * When true, the argument is a `GValue` the callee only reads, or an array or hash table of them,
+     * so the call also takes any value a `GObject.Value` can hold in its place and stores it in a new
+     * `GValue`.
+     */
+    isValueRead?: boolean;
+    /**
+     * When true, the argument is a `GObject.Closure` the callee invokes, so the call also takes a
+     * function in its place and wraps it in a new closure.
+     */
+    isClosureInvoked?: boolean;
+    /** The signature a function passed for a closure the callee invokes is called with. */
+    closureSignature?: CallbackDescriptor;
+    /**
      * The parameter's name, which an error for a value the call rejects names. Without it, the
      * error gives the argument's position among the C arguments, counting from 1.
      */
     name?: string;
 };
+
+/** A class of error built from a message and options, as `TypeError`, `RangeError` and their subclasses are. */
+type RejectionClass = new (message: string, options: ErrorOptions) => TypeError | RangeError;
 
 const KINDS_PASSED_AS_POINTER: ReadonlySet<Descriptor["kind"]> = new Set<Descriptor["kind"]>([
     "array",
@@ -58,8 +76,28 @@ const isMissingArg = (arg: Arg, value: unknown): boolean =>
     arg.isRequired === true && (value === undefined || (value === null && KINDS_PASSED_AS_POINTER.has(arg.type.kind)));
 
 /** Names the argument at `index` in an error: by its parameter name, or else by its position counting from 1. */
-const argLabel = (arg: Arg | undefined, index: number): string =>
+const argLabel = (arg: Pick<Arg, "name"> | undefined, index: number): string =>
     arg?.name === undefined ? String(index + 1) : `"${arg.name}"`;
+
+/**
+ * Names what `label` calls, such as a function's symbol or a signal emission, and the parameter in the error for an
+ * argument it rejects, and starts the error's stack at the caller of `entry`. The error keeps the class of the one it
+ * replaces, such as `ValueMarshalError`, and holds that one as its cause.
+ */
+const argumentRejection =
+    (label: string, args: readonly Pick<Arg, "name">[], entry: (...inputs: never[]) => unknown): ArgumentRejection =>
+    (index, error) => {
+        if (!(error instanceof TypeError || error instanceof RangeError)) {
+            return error;
+        }
+        const Rejection = error.constructor as RejectionClass;
+        const rejection = new Rejection(`${label}: argument ${argLabel(args[index], index)}: ${error.message}`, {
+            cause: error,
+        });
+        Error.captureStackTrace(rejection, entry);
+
+        return rejection;
+    };
 
 const isOutputArg = (arg: Arg): boolean => arg.direction !== undefined;
 const isInoutArg = (arg: Arg): boolean => arg.direction === "inout";
@@ -69,7 +107,7 @@ const isRefArg = (arg: Arg): boolean => arg.direction !== undefined && arg.isCal
 const requiresInputArg = (arg: Arg): boolean => !isRefArg(arg) || isInoutArg(arg);
 
 export {
-    argLabel,
+    argumentRejection,
     isMissingArg,
     isOutputArg,
     isInoutArg,

@@ -6,6 +6,8 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
+import { ClosureMarshalError, registerClass, ValueMarshalError } from "@gtkx/runtime";
+
 import { expect, test } from "vitest";
 
 test("marshalling objects construct with their int property", () => {
@@ -180,6 +182,106 @@ test("an object argument of another class throws a TypeError", () => {
         Reflect.set(obj, "bare", boxed);
     }).toThrow(TypeError);
     expect(obj.bare).toBeNull();
+});
+
+test("an object argument of the wrong type throws a TypeError naming the function and the parameter", () => {
+    const obj = new Regress.TestObj({});
+    const value = new GObject.Value();
+    value.init(GObject.Object);
+    const store = Gio.ListStore.new(GObject.Object);
+    const calls: [(...inputs: never[]) => unknown, unknown[], string][] = [
+        [Regress.TestObj.new, [5], 'regress_test_obj_new: argument "obj"'],
+        [Regress.FooObject.aGlobalMethod, [{}], 'regress_foo_object_a_global_method: argument "obj"'],
+        [obj.setBare.bind(obj), [5], 'regress_test_obj_set_bare: argument "bare"'],
+        [Regress.funcObjNullIn, [{}], 'regress_func_obj_null_in: argument "obj"'],
+        [value.setObject.bind(value), [5], 'g_value_set_object: argument "vObject"'],
+        [store.splice.bind(store), [0, 0, [5]], 'g_list_store_splice: argument "additions"'],
+        [store.splice.bind(store), [0, 0, [null]], 'g_list_store_splice: argument "additions"'],
+        [store.splice.bind(store), [0, 0, 5], 'g_list_store_splice: argument "additions"'],
+    ];
+
+    for (const [fn, args, label] of calls) {
+        const call = (): void => {
+            Reflect.apply(fn, undefined, args);
+        };
+        expect(call).toThrow(TypeError);
+        expect(call).toThrow(label);
+    }
+    expect(obj.bare).toBeNull();
+    expect(store.getNItems()).toBe(0);
+});
+
+test("a wrong value, closure or parent virtual function argument throws an error of its own class naming the function and the parameter", async () => {
+    class Chained extends GIMarshallingTests.Object {
+        chainUps(): [(...inputs: never[]) => unknown, unknown[], new () => Error, string][] {
+            return [
+                [
+                    super.vfuncMethodWithDefaultImplementation.bind(this),
+                    ["x"],
+                    TypeError,
+                    "ObjectClass.method_with_default_implementation: argument 2",
+                ],
+                [
+                    super.vfuncVfuncInObjectTransferNone.bind(this),
+                    [5],
+                    TypeError,
+                    "ObjectClass.vfunc_in_object_transfer_none: argument 2",
+                ],
+            ];
+        }
+    }
+    const Registered = registerClass(Chained, { typeName: `GtkxChainedLabels${String(process.pid)}` });
+    const instance = new GObject.Object({});
+    const values = GObject.ValueArray.new(0);
+    const boxed = new GObject.Value();
+    boxed.init(GIMarshallingTests.BoxedStruct);
+    const group = GObject.SignalGroup.new(GObject.Object);
+    const calls: [(...inputs: never[]) => unknown, unknown[], new () => Error, string][] = [
+        [Regress.testIntValueArg, [Symbol("v")], ValueMarshalError, 'regress_test_int_value_arg: argument "v"'],
+        [
+            GIMarshallingTests.gvalueFlatArray,
+            [[1, Symbol("v")]],
+            ValueMarshalError,
+            'gi_marshalling_tests_gvalue_flat_array: argument "values"',
+        ],
+        [values.append.bind(values), [Symbol("v")], ValueMarshalError, 'g_value_array_append: argument "value"'],
+        [boxed.setBoxed.bind(boxed), [5], ValueMarshalError, 'g_value_set_boxed: argument "vBoxed"'],
+        [
+            GObject.signalConnectClosure,
+            [instance, "notify", 5, false],
+            ClosureMarshalError,
+            'g_signal_connect_closure: argument "closure"',
+        ],
+        [
+            group.connectClosure.bind(group),
+            ["notify", 5, false],
+            ClosureMarshalError,
+            'g_signal_group_connect_closure: argument "closure"',
+        ],
+        ...new Registered({}).chainUps(),
+    ];
+
+    for (const [fn, args, ErrorClass, label] of calls) {
+        const call = async (): Promise<void> => {
+            await Reflect.apply(fn, undefined, args);
+        };
+        await expect(call()).rejects.toThrow(ErrorClass);
+        await expect(call()).rejects.toThrow(label);
+    }
+});
+
+test("a method called without its instance throws a TypeError naming the function before reaching C", () => {
+    const calls: [() => unknown, string][] = [
+        [() => Regress.TestObj.prototype.setBare.call(undefined, null), "regress_test_obj_set_bare: argument 1"],
+        [() => Regress.TestObj.prototype.setBare.call(null, null), "regress_test_obj_set_bare: argument 1"],
+        [() => Regress.TestObj.prototype.setBare.call({}, null), "regress_test_obj_set_bare: argument 1"],
+        [() => GObject.Value.prototype.setObject.call(undefined, null), "g_value_set_object: argument 1"],
+    ];
+
+    for (const [call, label] of calls) {
+        expect(call).toThrow(TypeError);
+        expect(call).toThrow(label);
+    }
 });
 
 test("an object argument that is not optional rejects null itself rather than failing to read a property of it", () => {

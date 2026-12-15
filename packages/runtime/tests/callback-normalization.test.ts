@@ -76,6 +76,7 @@ test("callbacks copy returned records into caller-owned storage on repeated call
         returns: t.void,
     });
     const storage = alloc(8);
+    const list = [wrapHandle(storage, Record)];
     const source = alloc(8);
     const replacement = wrapHandle(source, Record);
     const seen: number[] = [];
@@ -87,22 +88,22 @@ test("callbacks copy returned records into caller-owned storage on repeated call
 
     write(source, t.int32, 0, 42);
     write(source, t.int32, 4, -7);
-    visit([storage], replace);
+    visit(list, replace);
     expect(read(storage, t.int32, 0)).toBe(42);
     expect(read(storage, t.int32, 4)).toBe(-7);
 
     write(source, t.int32, 0, 81);
     write(source, t.int32, 4, 19);
-    visit([storage], replace);
+    visit(list, replace);
     expect(read(storage, t.int32, 0)).toBe(81);
     expect(read(storage, t.int32, 4)).toBe(19);
     expect(seen).toEqual([0, 42]);
 
-    visit([storage], (record: Record) => record);
+    visit(list, (record: Record) => record);
     expect(read(storage, t.int32, 0)).toBe(81);
     expect(read(storage, t.int32, 4)).toBe(19);
 
-    expect(() => visit([storage], () => wrapHandle(alloc(4), Record))).toThrow();
+    expect(() => visit(list, () => wrapHandle(alloc(4), Record))).toThrow();
     expect(read(storage, t.int32, 0)).toBe(81);
     expect(read(storage, t.int32, 4)).toBe(19);
 });
@@ -123,7 +124,7 @@ test.each([-1, 0.5, 2 ** 32, Number.NaN])("callback record output rejects an inv
     const source = alloc(8);
     write(source, t.int32, 0, 42);
 
-    expect(() => visit([target], () => wrapHandle(source, Record))).toThrow("record size must fit");
+    expect(() => visit([wrapHandle(target, Record)], () => wrapHandle(source, Record))).toThrow("record size must fit");
     expect(read(target, t.int32, 0)).toBe(0);
 });
 

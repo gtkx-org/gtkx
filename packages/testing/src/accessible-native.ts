@@ -1,9 +1,9 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { getHandle, t } from "@gtkx/runtime/internal";
+import { t } from "@gtkx/runtime/internal";
 
-type CheckInt = (handle: unknown, attribute: number, expected: number) => string | null;
-type CheckString = (handle: unknown, attribute: number, expected: string | null) => string | null;
-type CheckDouble = (handle: unknown, attribute: number, expected: number) => string | null;
+type CheckInt = (accessible: Gtk.Accessible, attribute: number, expected: number) => string | null;
+type CheckString = (accessible: Gtk.Accessible, attribute: number, expected: string | null) => string | null;
+type CheckDouble = (accessible: Gtk.Accessible, attribute: number, expected: number) => string | null;
 type CheckRelation = (...args: unknown[]) => string | null;
 /** A value GTK holds for an accessible property: a string, a number, a token, or a boolean. */
 type AccessibleAttributeValue = boolean | number | string;
@@ -99,6 +99,7 @@ const NUMBER_PROPERTIES: Set<Gtk.AccessibleProperty> = new Set<Gtk.AccessiblePro
 ]);
 
 const OBJECT_ARG = { type: t.object("borrowed") };
+const ACCESSIBLE_ARG = { ...OBJECT_ARG, isRequired: true };
 const INT_ARG = { type: t.int32 };
 const DOUBLE_ARG = { type: t.float64 };
 const STRING_ARG = { type: t.string("borrowed") };
@@ -110,7 +111,7 @@ const checkPropertyString = buildAccessibleCheck(CHECK_PROPERTY, [STRING_ARG]) a
 
 function buildAccessibleCheck(symbol: string, varargs: CheckArg[]): NativeCall {
     return t.fn(GTK_LIB, symbol, {
-        args: [OBJECT_ARG, INT_ARG, ...varargs],
+        args: [ACCESSIBLE_ARG, INT_ARG, ...varargs],
         returns: t.string("full"),
         fixedArgCount: 2,
     });
@@ -142,9 +143,9 @@ const isRelationExactly = (
     targetCount: number,
 ): boolean => {
     const call = relationBindingFor(targetCount);
-    const repeated = Array.from({ length: targetCount }, () => getHandle(candidate));
+    const repeated = Array.from({ length: targetCount }, () => candidate);
 
-    return call(getHandle(accessible), relation, ...repeated, null) === null;
+    return call(accessible, relation, ...repeated, null) === null;
 };
 
 const relationSizeWith = (
@@ -212,9 +213,14 @@ const readAccessibleRelation = (
     return targets;
 };
 
-const memberOfDomain = (check: CheckInt, handle: unknown, attribute: number, domain: number[]): number | null => {
+const memberOfDomain = (
+    check: CheckInt,
+    accessible: Gtk.Accessible,
+    attribute: number,
+    domain: number[],
+): number | null => {
     for (const candidate of domain) {
-        if (check(handle, attribute, candidate) === null) {
+        if (check(accessible, attribute, candidate) === null) {
             return candidate;
         }
     }
@@ -229,7 +235,7 @@ const readAccessibleState = (accessible: Gtk.Accessible, state: Gtk.AccessibleSt
         return null;
     }
 
-    const member = memberOfDomain(checkStateInt, getHandle(accessible), state, domain);
+    const member = memberOfDomain(checkStateInt, accessible, state, domain);
 
     return member === UNDEFINED_VALUE ? null : member;
 };
@@ -245,7 +251,7 @@ const readAccessibleString = (accessible: Gtk.Accessible, property: Gtk.Accessib
         return null;
     }
 
-    return checkPropertyString(getHandle(accessible), property, null);
+    return checkPropertyString(accessible, property, null);
 };
 
 const readAccessibleToken = (
@@ -257,7 +263,7 @@ const readAccessibleToken = (
         return null;
     }
 
-    return memberOfDomain(checkPropertyInt, getHandle(accessible), property, domain);
+    return memberOfDomain(checkPropertyInt, accessible, property, domain);
 };
 
 const readAccessibleBooleanProperty = (
@@ -279,7 +285,7 @@ const readAgainstSentinel = (
         return null;
     }
 
-    const reported = check(getHandle(accessible), property, sentinel);
+    const reported = check(accessible, property, sentinel);
 
     return reported === null ? sentinel : Number(reported);
 };
@@ -299,9 +305,7 @@ const readAccessibleNumberText = (accessible: Gtk.Accessible, property: Gtk.Acce
         return null;
     }
 
-    const handle = getHandle(accessible);
-
-    return checkPropertyDouble(handle, property, NUMBER_SENTINEL) ?? checkPropertyDouble(handle, property, 0);
+    return checkPropertyDouble(accessible, property, NUMBER_SENTINEL) ?? checkPropertyDouble(accessible, property, 0);
 };
 
 const isAccessibleNumberProperty = (property: Gtk.AccessibleProperty): boolean => NUMBER_PROPERTIES.has(property);
@@ -311,8 +315,7 @@ const isAccessibleNumberMatch = (
     property: Gtk.AccessibleProperty,
     expected: number,
 ): boolean =>
-    Gtk.testAccessibleHasProperty(accessible, property) &&
-    checkPropertyDouble(getHandle(accessible), property, expected) === null;
+    Gtk.testAccessibleHasProperty(accessible, property) && checkPropertyDouble(accessible, property, expected) === null;
 
 const tokenReaderFor =
     (domain: number[]): PropertyReader =>
