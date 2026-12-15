@@ -18,7 +18,6 @@ export {
     type RegisterClassOptions,
     type RegisteredClass,
     type RegisteredInstance,
-    type RegisteredInstanceMembers,
     type SignalBaseClass,
     type SignalGType,
     type SignalSpec,

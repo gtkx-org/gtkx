@@ -685,6 +685,13 @@ describe("generated bindings", () => {
             const parentNode: TreeNode | null = leaf.parentNode ?? leaf.root;
             // @ts-expect-error a cancellable is not a tree node
             leaf.owner = new Cancellable();
+            class SceneNodeBase extends GObject {
+                parentNode: SceneNode | null = null;
+                children: SceneNode[] = [];
+            }
+            const SceneNode = registerClass(SceneNodeBase, { typeName: "ConsumerSceneNode" });
+            type SceneNode = InstanceType<typeof SceneNode>;
+            const sceneParent: SceneNode | null = new SceneNode().children[0]?.parentNode ?? null;
             class ServiceBase extends Application {
                 declare count: number;
                 pulse(): boolean {
@@ -1714,46 +1721,6 @@ describe("generated bindings", () => {
             export const view: WrapperClass<typeof Gtk.Button, ButtonView> = Gtk.Button;
             export const button: typeof Gtk.Button = view;`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
-    });
-
-    it("keeps the documentation and every overload of a registered class's constructors", async () => {
-        using directory = createProject();
-        const { gi } = resolveStore(directory.path);
-        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
-        const consumer = `import * as Gtk from "@gtkx/gi/gtk";
-            import { registerClass } from "@gtkx/runtime";
-            class TaggedButtonBase extends Gtk.Button {
-                /** Creates a tagged button. */
-                constructor() {
-                    super({ label: "tagged" });
-                }
-            }
-            class CaptionedButtonBase extends Gtk.Button {
-                /** Creates a button showing a caption. */
-                constructor(caption: string);
-                /** Creates a button showing a caption and a tooltip. */
-                constructor(caption: string, tooltip: string);
-                constructor(caption: string, tooltip?: string) {
-                    super({ label: caption, tooltipText: tooltip ?? null });
-                }
-            }
-            class PlainButtonBase extends Gtk.Button {}
-            const TaggedButton = registerClass(TaggedButtonBase, { typeName: "ConsumerDocumentedTaggedButton" });
-            const CaptionedButton = registerClass(CaptionedButtonBase, { typeName: "ConsumerCaptionedButton" });
-            const PlainButton = registerClass(PlainButtonBase, { typeName: "ConsumerPlainButton" });
-            export const tagged = new TaggedButton();
-            export const captioned = new CaptionedButton("caption");
-            export const tooltipped = new CaptionedButton("caption", "tooltip");
-            export const plain = new PlainButton({ label: "plain" });`;
-        expect(diagnostics(directory.path, consumer)).toEqual([]);
-        expect(signatureHelp(directory.path, consumer).map(({ documentation }) => documentation)).toEqual([
-            expect.stringContaining("Gtk.Button"),
-            expect.stringContaining("Gtk.Button"),
-            "Creates a tagged button.",
-            "Creates a button showing a caption.",
-            "Creates a button showing a caption and a tooltip.",
-            expect.stringContaining("Gtk.Button"),
-        ]);
     });
 
     it("types the handlers of Gio.File.copyAsync and moveAsync as the callbacks GIO invokes them as", async () => {

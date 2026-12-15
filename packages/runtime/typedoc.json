@@ -2,9 +2,6 @@
     "intentionallyNotExported": [
         "ErrorLike",
         "FinishResult",
-        "InstalledNames",
-        "InterfaceWritableProperties",
-        "MembersMixin",
         "MixinReceiver",
         "NativeIdentityKeys",
         "PropertySpec",
