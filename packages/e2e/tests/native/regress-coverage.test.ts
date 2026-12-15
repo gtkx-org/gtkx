@@ -7,7 +7,7 @@ import * as Utility from "@gtkx/gi/utility";
 import { registerClass } from "@gtkx/runtime";
 import { alloc, type ExternalObject, type Handle, t, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
-import { drainGC } from "./helpers/memory.js";
+import { drainGC, expectReleased } from "./helpers/memory.js";
 
 test("annotation list and hash ownership preserves object identity", () => {
     const object = new Regress.AnnotationObject({});
@@ -23,6 +23,27 @@ test("annotation list and hash ownership preserves object identity", () => {
     );
     expect(object.createObject()).toBe(object);
     expect(object.method()).toBe(1);
+});
+
+test("call.return gslist<object> container: the list C hands over borrows its object, which is released", async () => {
+    await expectReleased(() => {
+        const object = new Regress.AnnotationObject({});
+        expect(object.getObjects()).toEqual([object]);
+        return [object];
+    });
+});
+
+test("call.return ghashtable<string,object> full: the caller owns the table's references, and its object is released", async () => {
+    await expectReleased(() => {
+        const object = new Regress.AnnotationObject({});
+        expect(object.getHash()).toEqual(
+            new Map([
+                ["one", object],
+                ["two", object],
+            ]),
+        );
+        return [object];
+    });
 });
 
 test("annotation outputs initialize missing values and preserve nullable input", () => {
@@ -176,6 +197,16 @@ test("object async constructors and methods execute their generated finish bindi
     });
     expect(object.functionThawAsync()).toBe(1);
     await expect(completed).resolves.toEqual([true, true, null]);
+});
+
+test("async-finish.return object full: the caller owns the object an async constructor finishes with, and it is released", async () => {
+    await expectReleased(async () => {
+        const pending = Regress.TestObj.newAsync("fixture");
+        expect(Regress.TestObj.constructorThawAsync()).toBe(1);
+        const object = await pending;
+        expect(object).toBeInstanceOf(Regress.TestObj);
+        return [object];
+    });
 });
 
 test("native property aliases and acronym names retain their behavior", () => {

@@ -2,7 +2,7 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import { expect, test } from "vitest";
-import { drainGC } from "./helpers/memory.js";
+import { drainGC, expectReleased } from "./helpers/memory.js";
 
 test("string pointer replacement preserves borrowed input and owns transferred output", () => {
     expect(GIMarshallingTests.utf8NoneInout(GIMarshallingTests.CONSTANT_UTF8)).toBe("");
@@ -107,6 +107,15 @@ test("handle replacement preserves the caller's objects and owns returned instan
     expect(object.int).toBe(42);
     expect(borrowed.int).toBe(0);
     expect(owned.int).toBe(0);
+});
+
+test("call.inout object full: C drops the caller's object and hands back one the caller owns, and both are released", async () => {
+    await expectReleased(() => {
+        const original = new GIMarshallingTests.Object({ int: 42 });
+        const replacement = GIMarshallingTests.Object.fullInout(original);
+        expect([original.int, replacement.int]).toEqual([42, 0]);
+        return [original, replacement];
+    });
 });
 
 test("GValue double pointers expose native mutation through the returned value", () => {

@@ -10,6 +10,8 @@ import { registerClass, ValueMarshalError } from "@gtkx/runtime";
 
 import { expect, test } from "vitest";
 
+import { expectReleased } from "./helpers/memory.js";
+
 test("marshalling objects construct with their int property", () => {
     const built = GIMarshallingTests.Object.new(42);
     expect(built.int).toBe(42);
@@ -66,6 +68,14 @@ test("transfer none returns the same instance and transfer full returns fresh on
     expect(GIMarshallingTests.Object.fullOutUninitialized()).toEqual([false, null]);
 });
 
+test("call.out object full: the caller owns the object C hands over, and it is released", async () => {
+    await expectReleased(() => {
+        const object = GIMarshallingTests.Object.fullOut();
+        expect(object.int).toBe(0);
+        return [object];
+    });
+});
+
 test("subclass instances pass wherever the parent type is expected", () => {
     const sub = new GIMarshallingTests.SubObject({});
     expect(sub instanceof GIMarshallingTests.SubObject).toBeTruthy();
@@ -114,6 +124,15 @@ test("object instance and static methods return their documented values", () => 
 
     obj.instanceMethodFull();
     expect(obj.instanceMethod()).toBe(-1);
+});
+
+test("call.in object full: C drops the reference it takes, and the instance is released", async () => {
+    await expectReleased(() => {
+        const object = new Regress.TestObj({});
+        object.instanceMethodFull();
+        expect(object.instanceMethod()).toBe(-1);
+        return [object];
+    });
 });
 
 test("torture signatures return every out value", () => {

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
-import { didSettle, drainGC } from "./helpers/memory.js";
+import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-checked-types-"));
 const library = join(directory, "libgtkx-checked-types.so");
@@ -534,6 +534,32 @@ test("hash tables keyed or valued by native instances reach C, which reads every
         ),
     ).toBe(27);
     expect(GtkxChecked.tableCalls()).toBe(calls + 5);
+});
+
+const itemsByName = (first: object, second: object) =>
+    new Map<unknown, unknown>([
+        ["ab", first],
+        ["cde", second],
+    ]);
+const countsByItem = (first: object, second: object) =>
+    new Map<unknown, unknown>([
+        [first, 2],
+        [second, 3],
+    ]);
+
+test.each([
+    { cell: "ghashtable<string,object> none", sum: GtkxChecked.sumItemValues, table: itemsByName },
+    { cell: "ghashtable<object,scalar> none", sum: GtkxChecked.sumItemKeys, table: countsByItem },
+    { cell: "ghashtable<string,object> full", sum: GtkxChecked.takeItemValues, table: itemsByName },
+    { cell: "ghashtable<object,scalar> full", sum: GtkxChecked.takeItemKeys, table: countsByItem },
+    { cell: "ghashtable<object,scalar> container", sum: GtkxChecked.takeItemKeysContainer, table: countsByItem },
+])("call.in $cell: C reads every object the table holds, and they are released", async ({ sum, table }) => {
+    await expectReleased(() => {
+        const first = GtkxChecked.Item.new();
+        const second = GtkxChecked.Item.new();
+        expect(sum(table(first, second))).toBe(5);
+        return [first, second];
+    });
 });
 
 test("hash tables that take their native instances or plain records leave the wrappers usable", () => {
