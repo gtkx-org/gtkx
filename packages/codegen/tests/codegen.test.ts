@@ -2500,7 +2500,7 @@ describe("generated bindings", () => {
             // @ts-expect-error the memory keeps the array until its destroy notify runs
             void Memory.newWrapped;
             const data = new Uint8Array([1, 2, 3]);
-            const variant = Variant.newFromBytes(new VariantType("ay"), Bytes.new(data), true);
+            const variant = Variant.newFromBytes(new VariantType("ay"), Bytes.new(data));
             password.setValue(data);
             data.fill(9);
             console.log(JSON.stringify({

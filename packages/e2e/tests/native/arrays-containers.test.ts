@@ -142,7 +142,7 @@ test("a Uint8Array passed for a GBytes argument is copied into new bytes", async
 
 const variantFromView = (contents: number[]): GLib.Variant => {
     const view = new Uint8Array(contents);
-    const variant = GLib.Variant.newFromBytes(new GLib.VariantType("u"), view, true);
+    const variant = GLib.Variant.newFromBytes(new GLib.VariantType("u"), view);
     view.fill(42);
     return variant;
 };

@@ -285,7 +285,7 @@ function getScriptName(value: GLib.UnicodeScript): string {
 function readUcdVariant(): GLib.Variant {
     const bytes = Gio.resourcesLookupData(ucdDataPath, Gio.ResourceLookupFlags.NONE);
 
-    return GLib.Variant.newFromBytes(GLib.VariantType.new("a(us)"), bytes, true);
+    return GLib.Variant.newFromBytes(GLib.VariantType.new("a(us)"), bytes);
 }
 
 function appendUcdEntry(entries: UcdEntry[], cp: number, name: string) {
