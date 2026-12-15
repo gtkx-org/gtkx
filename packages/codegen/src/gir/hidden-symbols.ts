@@ -168,7 +168,6 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "json_object_iter_init",
     "json_object_iter_init_ordered",
     "ostree_repo_traverse_reachable_refs",
-    "panel_widget_class_install_action",
     "pango_attr_break",
     "pango_attr_iterator_destroy",
     "pango_break",

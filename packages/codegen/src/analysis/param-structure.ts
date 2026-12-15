@@ -192,6 +192,17 @@ const handlerParameters = (
 ): GirParameter[] =>
     parameters.filter((parameter) => !parameter.isVarargs && !isOutParameter(parameter) && !shouldExclude(parameter));
 
+/** A parameter's documentation, which for a GVariant type string also says that a call refuses an invalid one. */
+const parameterDoc = (parameter: GirParameter): string => {
+    const doc = parameter.doc ?? "";
+
+    if (!parameter.isVariantTypeString) {
+        return doc;
+    }
+
+    return `${doc.length === 0 ? "" : `${doc.replace(/\.?$/u, ".")} `}An invalid GVariant type string throws an \`Error\`.`;
+};
+
 const documentedParameters = (
     library: Library,
     fn: GirFunction,
@@ -202,7 +213,7 @@ const documentedParameters = (
         .filter(({ parameter }) => !shouldSkip(parameter))
         .map(({ parameter, index }) => ({
             name: renames?.get(parameter.name) ?? parameterIdentifier(parameter, index),
-            doc: parameter.doc ?? "",
+            doc: parameterDoc(parameter),
         }))
         .filter((entry) => entry.doc.length > 0);
 

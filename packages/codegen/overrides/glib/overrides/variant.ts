@@ -1,5 +1,5 @@
 import { t } from "@gtkx/runtime/internal";
-import { Bytes, Variant as GeneratedVariant, VariantType as GeneratedVariantType } from "../glib.js";
+import { Bytes, Variant as GeneratedVariant, VariantType } from "../glib.js";
 
 /** JavaScript type every GVariant basic type code unpacks to, with a nested variant held as `Nested`. */
 type BasicValueMap<Nested> = {
@@ -190,32 +190,6 @@ type VariantConstructor = VariantStatics & {
     new <S extends string>(typeString: S, value: VariantInput<S>): Variant<S>;
 };
 
-type VariantType = GeneratedVariantType;
-
-type VariantTypeStatics = Omit<typeof GeneratedVariantType, "new"> & {
-    /**
-     * Creates a `GLib.VariantType` from a GVariant type string.
-     *
-     * @param typeString a GVariant type string
-     * @returns a new `GLib.VariantType`
-     * @throws An `Error` when `GLib.VariantType.stringIsValid` rejects `typeString`.
-     */
-    new: (typeString: string) => VariantType;
-};
-
-/** The native variant type class, whose construction refuses an invalid type string. */
-type VariantTypeConstructor = VariantTypeStatics & {
-    /**
-     * Creates a `GLib.VariantType` from a GVariant type string.
-     *
-     * `new GLib.VariantType(...)` calls `GLib.VariantType.new(...)` with the same arguments.
-     *
-     * @param typeString a GVariant type string
-     * @throws An `Error` when `GLib.VariantType.stringIsValid` rejects `typeString`.
-     */
-    new (typeString: string): VariantType;
-};
-
 type VariantTypeNode =
     | { kind: "basic"; code: BasicCode }
     | { kind: "array"; elementTypeString: string; element: VariantTypeNode }
@@ -274,19 +248,6 @@ const packBasic: Record<BasicCode, (value: unknown) => Variant> = {
 const isBasicCode = (code: string): code is BasicCode => BASIC_CODES.includes(code);
 const isStringKeyed = (key: VariantTypeNode): boolean => key.kind === "basic" && STRING_KEY_CODES.has(key.code);
 const invalidType = (source: string): Error => new Error(`Invalid GVariant type string "${source}"`);
-
-const { new: newVariantType } = GeneratedVariantType;
-
-const createVariantType = (typeString: string): VariantType => {
-    if (!GeneratedVariantType.stringIsValid(typeString)) {
-        throw invalidType(typeString);
-    }
-
-    return newVariantType(typeString);
-};
-
-/** The variant type class, whose constructors throw for a string `GLib.VariantType.stringIsValid` rejects. */
-const VariantType: VariantTypeConstructor = Object.assign(GeneratedVariantType, { new: createVariantType });
 
 const parsePair = (source: string, start: number): [VariantTypeNode, VariantTypeNode, number] => {
     const [key, keyEnd] = parseNode(source, start);
@@ -712,6 +673,5 @@ export {
     Variant,
     type VariantConstructor,
     type VariantInput,
-    VariantType,
     type VariantValue,
 };

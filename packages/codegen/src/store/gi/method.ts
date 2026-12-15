@@ -751,6 +751,23 @@ const isAsyncReadyCallback = (context: ModuleContext, parameter: GirParameter): 
     );
 };
 
+/** Refuses each GVariant type string the callee would hand to GLib unchecked, before the call. */
+const renderVariantTypeChecks = (context: ModuleContext, fn: GirFunction): string[] =>
+    fn.parameters.flatMap((parameter, index) => {
+        if (!parameter.isVariantTypeString) {
+            return [];
+        }
+
+        const name = parameterIdentifier(parameter, index);
+
+        return [
+            renderBlock(
+                `if (typeof ${name} === "string" && !${context.qualify("GLib", "VariantType")}.stringIsValid(${name}))`,
+                `throw new globalThis.Error(\`Invalid GVariant type string "\${${name}}"\`);`,
+            ),
+        ];
+    });
+
 const renderMethodBody = (context: ModuleContext, fn: GirFunction, options: WriteMethodBodyOptions): string => {
     const { bindingExpression, returnTypeOverride } = options;
 
@@ -760,8 +777,9 @@ const renderMethodBody = (context: ModuleContext, fn: GirFunction, options: Writ
 
     const callExpression = `${bindingExpression}(${inputs.join(", ")})`;
     const annotation = returnTypeOverride ?? renderMethodReturnType(context, fn);
+    const call = annotation === "void" ? `${callExpression};` : `return ${callExpression} as ${annotation};`;
 
-    return annotation === "void" ? `${callExpression};` : `return ${callExpression} as ${annotation};`;
+    return [...renderVariantTypeChecks(context, fn), call].join("\n");
 };
 
 const paramDescriptorLiteral = (descriptor: string, options: ParamDescriptorOptions): string => {

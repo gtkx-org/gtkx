@@ -19,6 +19,7 @@ import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
 import { RELEASED_ON_FAILURE_PARAMETERS, RELEASED_PARAMETERS } from "./released-parameters.js";
 import { PARAMETER_STRING_LENGTH_OVERRIDES } from "./string-length-overrides.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
+import { VARIANT_TYPE_PARAMETERS } from "./variant-type-parameters.js";
 import { typeRefFromNode } from "./type-ref.js";
 
 type GirFunction = {
@@ -69,6 +70,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
         parameter.direction = direction === undefined ? parameter.direction : OVERRIDDEN_DIRECTIONS[direction];
         parameter.callerAllocates ||= direction?.endsWith(" caller-allocates") === true;
         parameter.nullable = NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
+        parameter.isVariantTypeString = VARIANT_TYPE_PARAMETERS.has(key);
     }
 };
 

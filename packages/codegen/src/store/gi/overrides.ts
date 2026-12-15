@@ -67,7 +67,6 @@ const OVERRIDES: Record<string, Override[]> = {
                 "type VariantByteArray",
                 "type VariantConstructor",
                 "type VariantInput",
-                "VariantType",
                 "type VariantValue",
             ],
             needsBootstrap: true,
