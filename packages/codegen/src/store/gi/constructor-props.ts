@@ -2,7 +2,7 @@ import { sourceStringLiteral, toCamelIdentifier, uniqBy } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { requiredConstructPropNames } from "../../analysis/construct-properties.js";
+import { constructPropAlternatives, requiredConstructPropNames } from "../../analysis/construct-properties.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { collectInterfaceProperties } from "../../analysis/inheritance.js";
 import { inputParameters, parameterIdentifier } from "../../analysis/param-structure.js";
@@ -67,20 +67,44 @@ const isNullableConstructorProp = (
     (CONSTRUCT_NULLABILITY_OVERRIDES.get(`${context.namespace.name}.${klass.name}:${property.name}`) ??
         isNullablePropertyWrite(context, property));
 
+/** The properties each set of alternatives `klass` must be constructed with one of names, found on it or an ancestor. */
+const alternativeProps = (context: ModuleContext, klass: GirClass): GirProperty[][] => {
+    const properties = [...ancestorChain(context.library, klass, context.namespace.name)].flatMap(
+        ({ klass: ancestor }) => ancestor.properties,
+    );
+
+    return constructPropAlternatives(context.library, klass, context.namespace.name).map((names) =>
+        properties.filter((property) => names.includes(toCamelIdentifier(property.name))),
+    );
+};
+
 const DISJUNCTION_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
+const CONJUNCTION_FORMAT = new Intl.ListFormat("en", { type: "conjunction" });
+
+const codeName = (name: string): string => `\`${name}\``;
 
 /**
  * The JSDoc of a constructor that creates an instance and sets the properties or fields its `props` gives, and throws
- * when `props` lacks one of the `required` properties.
+ * when `props` lacks one of the `required` properties or every property of one set of `alternatives`.
  */
 const renderPropsConstructorDoc = (
     context: ModuleContext,
     className: string,
     settings: "fields" | "properties",
     required: ReadonlySet<string> = new Set(),
+    alternatives: GirProperty[][] = [],
 ): string => {
-    const names = DISJUNCTION_FORMAT.format([...required].map((name) => `\`${name}\``));
-    const refusal = required.size === 0 ? "" : ` It throws a \`TypeError\` when \`props\` lacks ${names}.`;
+    const missing = [
+        ...[...required].map(codeName),
+        ...alternatives.map(
+            (group) =>
+                `every one of ${CONJUNCTION_FORMAT.format(group.map((property) => codeName(toCamelIdentifier(property.name))))}`,
+        ),
+    ];
+    const refusal =
+        missing.length === 0
+            ? ""
+            : ` It throws a \`TypeError\` when \`props\` lacks ${DISJUNCTION_FORMAT.format(missing)}.`;
 
     return renderJsDoc(
         undefined,
@@ -195,16 +219,43 @@ const SINGLETON_ACTIONS: Set<string> = new Set(["Gtk.ActivateAction", "Gtk.Mnemo
 
 const INITIALIZATION_INTERFACES: Set<string> = new Set(["AsyncInitable", "Initable"]);
 const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set([
+    "Atspi.Relation",
+    "Gck.Enumerator",
+    "Gdk.DmabufTexture",
+    "Gdk.GLTexture",
+    "Gdk.MemoryTexture",
+    "GdkWayland.WaylandMonitor",
+    "GdkWayland.WaylandSeat",
     "GdkWayland.WaylandSurface",
     "GdkX11.X11DeviceManagerXI2",
+    "GdkX11.X11Display",
     "GdkX11.X11Surface",
+    "Gio.DBusMenuModel",
     "Gio.InetAddress",
+    "GstGL.GLUpload",
+    "GstVulkan.VulkanFullScreenQuad",
     "Gtk.CallbackAction",
     "Gtk.StackPage",
     "GUPnP.Service",
     "PangoXft.Renderer",
+    "WebKit.AuthenticationRequest",
+    "WebKit.CookieManager",
+    "WebKit.DeviceInfoPermissionRequest",
+    "WebKit.FileChooserRequest",
+    "WebKit.FormSubmissionRequest",
+    "WebKit.GeolocationManager",
+    "WebKit.GeolocationPermissionRequest",
+    "WebKit.MediaKeySystemPermissionRequest",
+    "WebKit.NotificationPermissionRequest",
+    "WebKit.UserMediaPermissionRequest",
+    "WebKit.WebInspector",
     "Wp.ImplNode",
+    "Xdp.Session",
 ]);
+const SUBCLASS_ONLY_CLASSES: Set<string> = new Set(["Gio.FileEnumerator", "Gio.FileIOStream", "WebKit.WebViewBase"]);
+
+const isSubclassOnly = (klass: GirClass, namespaceName: string): boolean =>
+    SUBCLASS_ONLY_CLASSES.has(`${namespaceName}.${klass.name}`);
 
 const requiresFactoryInitialization = (
     context: ModuleContext,
@@ -234,6 +285,7 @@ const isAbstractClass = (
     namespaceName: string = context.namespace.name,
 ): boolean =>
     klass.isAbstract ||
+    isSubclassOnly(klass, namespaceName) ||
     isFundamentalClass(context, klass, namespaceName) ||
     requiresFactoryInitialization(context, klass, namespaceName);
 
@@ -286,7 +338,7 @@ const renderClassConstructorDoc = (context: ModuleContext, klass: GirClass, clas
     if (!SINGLETON_ACTIONS.has(`${context.namespace.name}.${klass.name}`)) {
         const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
 
-        return renderPropsConstructorDoc(context, className, "properties", required);
+        return renderPropsConstructorDoc(context, className, "properties", required, alternativeProps(context, klass));
     }
 
     const qualified = `${context.namespace.name}.${className}`;
@@ -320,7 +372,7 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
 
     const props = collectConstructableProps(context, klass);
 
-    if (props.length === 0) {
+    if (props.length === 0 && !isSubclassOnly(klass, context.namespace.name)) {
         return undefined;
     }
 
@@ -339,38 +391,62 @@ const renderRootConstructor = (context: ModuleContext, className: string): strin
 
 /**
  * The flags a construct binding ends with: whether a write of the property refuses `null`, whether its constructor prop
- * does, and whether the constructor requires it. The runtime throws for such a `null`, or for the property missing,
- * before the library sees it. A property that cannot hold `null` refuses none.
+ * does, and, when the constructor requires the property or one of its `alternatives`, the canonical names of the
+ * properties it requires one of. The runtime throws for such a `null`, or for all of those properties missing, before
+ * the library sees it. A property that cannot hold `null` refuses none.
  */
 const renderBindingFlags = (
     context: ModuleContext,
     klass: GirClass,
     property: GirProperty,
     required: ReadonlySet<string>,
+    alternatives: GirProperty[][],
 ): string => {
     const holdsNull = !isScalarRef(context.library, property.type);
-    const flags = [
+    const refusals = [
         holdsNull && !isNullablePropertyWrite(context, property),
         holdsNull && !isNullableConstructorProp(context, klass, property, required),
-        required.has(toCamelIdentifier(property.name)),
     ];
+    const group = required.has(toCamelIdentifier(property.name))
+        ? [property]
+        : alternatives.find((members) => members.some((member) => member.name === property.name));
+    const flags =
+        group === undefined
+            ? refusals.slice(0, refusals.lastIndexOf(true) + 1).map(String)
+            : [...refusals.map(String), `[${group.map((member) => sourceStringLiteral(member.name)).join(", ")}]`];
 
-    return flags
-        .slice(0, flags.lastIndexOf(true) + 1)
-        .map((flag) => `, ${flag}`)
-        .join("");
+    return flags.map((flag) => `, ${flag}`).join("");
 };
+
+/** The intersection that makes a constructor's `props` give one property of each set of `alternatives`, not `null`. */
+const renderAlternativesType = (context: ModuleContext, alternatives: GirProperty[][]): string =>
+    alternatives
+        .map((group) => {
+            const members = group.map((property) => {
+                const type = renderParameterTsType(context, property.type, {
+                    isNullable: false,
+                    isValueWidened: false,
+                    canAcceptTypedArrayViews: property.transferOwnership === "none",
+                });
+
+                return `{ ${toCamelIdentifier(property.name)}: ${type} }`;
+            });
+
+            return ` & (${members.join(" | ")})`;
+        })
+        .join("");
 
 const renderConstructBindings = (
     context: ModuleContext,
     klass: GirClass,
     props: GirProperty[],
     required: ReadonlySet<string>,
+    alternatives: GirProperty[][],
 ): string => {
     const entries = props.map((property) => {
         const descriptor = renderDescriptor(context, property.type, property.transferOwnership);
         const key = sourceStringLiteral(toCamelIdentifier(property.name));
-        const flags = renderBindingFlags(context, klass, property, required);
+        const flags = renderBindingFlags(context, klass, property, required, alternatives);
 
         return `${key}: [${sourceStringLiteral(property.name)}, ${descriptor}${flags}],`;
     });
@@ -385,20 +461,32 @@ const renderTranslatingConstructor = (
 ): string => {
     const { klass, className } = spec;
     const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
-    const defaultProps = required.size === 0 ? " = {}" : "";
+    const alternatives = alternativeProps(context, klass);
+    const defaultProps = required.size === 0 && alternatives.length === 0 ? " = {}" : "";
     const admitted = props.filter((property) => isEmittableProperty(context.library, property));
 
     if (admitted.length > 0) {
         context.addRuntimeInternalImport("t");
         context.addRuntimeInternalImport("registerConstructProperties");
-        const bindings = renderConstructBindings(context, klass, admitted, required);
+        const bindings = renderConstructBindings(context, klass, admitted, required, alternatives);
         const target = privateName(className);
         context.collectRegistration(`registerConstructProperties(${target}, ${bindings});`);
     }
 
-    const header = `constructor(props: ${constructorPropsRef(context, className)}${defaultProps})`;
+    const propsType = `${constructorPropsRef(context, className)}${renderAlternativesType(context, alternatives)}`;
+    const header = `constructor(props: ${propsType}${defaultProps})`;
 
-    const doc = renderPropsConstructorDoc(context, className, "properties", required);
+    if (isSubclassOnly(klass, context.namespace.name)) {
+        const message = `Cannot construct ${context.namespace.name}.${className} with new: only its subclasses can be constructed.`;
+        const guard = renderBlock(
+            `if (new.target === ${privateName(className)})`,
+            `throw new globalThis.Error(${sourceStringLiteral(message)});`,
+        );
+
+        return `${renderRejectingConstructorDoc(context, className, message)}${renderBlock(header, `${guard}\nsuper(props);`)}`;
+    }
+
+    const doc = renderPropsConstructorDoc(context, className, "properties", required, alternatives);
 
     return `${doc}${renderBlock(header, "super(props);")}`;
 };
