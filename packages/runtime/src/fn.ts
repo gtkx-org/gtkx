@@ -12,7 +12,7 @@ import {
     isUnpackedArg,
     requiresInputArg,
 } from "./arg.js";
-import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall, keepError } from "./call.js";
+import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import { wrapCallbackValue } from "./callback.js";
 import { toClosure, tryToClosure } from "./closure.js";
@@ -360,8 +360,8 @@ function fromNativeCallable(
     descriptor: BoundCall,
     spec: FnSpec,
     callPlan: CallPlan,
-    getRefSeeds?: () => RefSeeds | undefined,
-    rejectArgument: ArgumentRejection = keepError,
+    getRefSeeds: (() => RefSeeds | undefined) | undefined,
+    rejectArgument: ArgumentRejection,
 ): (...inputs: unknown[]) => unknown {
     const { args, returns: returnDescriptor, canThrow = false } = spec;
     const hasPrimary = hasSurfacedPrimary(returnDescriptor, spec.isReturnSkipped);

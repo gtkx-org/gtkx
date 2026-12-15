@@ -140,7 +140,8 @@ const call = (
     values: unknown[] | ((index: number) => unknown),
     completionIndex?: number,
     outputs?: unknown[],
-): unknown => nativeCall(descriptor.signature, descriptor.resolve(), values, completionIndex, outputs);
+    rejectArgument?: (index: number, error: Error) => unknown,
+): unknown => nativeCall(descriptor.signature, descriptor.resolve(), values, completionIndex, outputs, rejectArgument);
 
 export { bind, bindFunctionPointer, bindVfunc, call, openLibraries, resolveFunction, resolveFunctionOptional };
 export type { BoundCall, BindVfuncOptions };

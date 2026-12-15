@@ -184,6 +184,25 @@ test("an object argument of another class throws a TypeError", () => {
     expect(obj.bare).toBeNull();
 });
 
+test("an object of another class throws a TypeError naming the function and the parameter", () => {
+    const other = GIMarshallingTests.Object.new(0);
+    const boxed = new GIMarshallingTests.BoxedStruct({ long: 1n });
+    const calls: [(...inputs: never[]) => unknown, unknown[], string][] = [
+        [Regress.funcObjNullIn, [other], 'regress_func_obj_null_in: argument "obj"'],
+        [Regress.TestObj.new, [other], 'regress_test_obj_new: argument "obj"'],
+        [Regress.funcObjNullIn, [boxed], 'regress_func_obj_null_in: argument "obj"'],
+        [Regress.TestObj.prototype.instanceMethod.bind(other), [], "regress_test_obj_instance_method: argument 1"],
+    ];
+
+    for (const [fn, args, label] of calls) {
+        const call = (): void => {
+            Reflect.apply(fn, undefined, args);
+        };
+        expect(call).toThrow(TypeError);
+        expect(call).toThrow(label);
+    }
+});
+
 test("an object argument of the wrong type throws a TypeError naming the function and the parameter", () => {
     const obj = new Regress.TestObj({});
     const value = new GObject.Value();

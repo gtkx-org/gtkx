@@ -638,19 +638,24 @@ test("a wrong key or value in a hash table of native instances throws a TypeErro
     expect(item.isItem()).toBe(true);
 });
 
-test("an instance of another type in a hash table throws a TypeError before reaching C and releases the entries taken so far", () => {
+test("an instance of another type in a hash table throws a TypeError naming the function and the parameter before reaching C and releases the entries taken so far", () => {
     const item = GtkxChecked.Item.new();
     const calls = GtkxChecked.tableCalls();
-    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>][] = [
-        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]])],
-        [GtkxChecked.sumSpanKeys, new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]])],
-        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]])],
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>, string][] = [
+        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]]), "gtkx_checked_sum_item_keys"],
+        [
+            GtkxChecked.sumSpanKeys,
+            new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]]),
+            "gtkx_checked_sum_span_keys",
+        ],
+        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]]), "gtkx_checked_sum_item_values"],
         [
             GtkxChecked.takeItemKeys,
             new Map<object, number>([
                 [item, 2],
                 [new GObject.Object(), 3],
             ]),
+            "gtkx_checked_take_item_keys",
         ],
         [
             GtkxChecked.takeItemValues,
@@ -658,6 +663,7 @@ test("an instance of another type in a hash table throws a TypeError before reac
                 ["ab", item],
                 ["cd", new GObject.Object()],
             ]),
+            "gtkx_checked_take_item_values",
         ],
         [
             GtkxChecked.takePairKeys,
@@ -665,11 +671,13 @@ test("an instance of another type in a hash table throws a TypeError before reac
                 [new GtkxChecked.Pair({ first: 1, second: 2 }), 2],
                 [new GtkxChecked.Span({ start: 1, end: 4 }), 3],
             ]),
+            "gtkx_checked_take_pair_keys",
         ],
     ];
 
-    for (const [fn, table] of cases) {
+    for (const [fn, table, name] of cases) {
         expect(() => fn(table)).toThrow(TypeError);
+        expect(() => fn(table)).toThrow(`${name}: argument "table"`);
     }
     expect(GtkxChecked.tableCalls()).toBe(calls);
     expect(item.isItem()).toBe(true);
