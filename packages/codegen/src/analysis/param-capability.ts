@@ -129,14 +129,20 @@ const baseIndirection = (
     return type === undefined ? undefined : typeIndirection(context, type, hasOutIndirection);
 };
 
-const declaredIndirection = (parameter: GirParameter): number | undefined => {
+/**
+ * The pointers a parameter's C type declares, including the one inside the C type of a record that GIR declares a
+ * pointer type, such as HarfBuzz's `hb_language_t`.
+ */
+const declaredIndirection = (context: ModuleContext, parameter: GirParameter): number | undefined => {
     const cType = parameter.cType;
 
     if (cType === undefined) {
         return undefined;
     }
 
-    return cTypePointerDepth(cType);
+    const type = underlyingType(context.library, parameter.type);
+
+    return cTypePointerDepth(cType) + (type?.kind === "record" && type.value.pointer ? POINTER_DEPTH : 0);
 };
 
 const marshalledIndirection = (context: ModuleContext, parameter: GirParameter): number | undefined => {
@@ -184,7 +190,7 @@ const isUnmarshalableCallerOut = (context: ModuleContext, parameter: GirParamete
 
 const hasIndirectionMismatch = (context: ModuleContext, parameter: GirParameter): boolean => {
     if (isPointerValueParameter(context.library, parameter)) return false;
-    const declared = declaredIndirection(parameter);
+    const declared = declaredIndirection(context, parameter);
     const marshalled = marshalledIndirection(context, parameter);
 
     if (declared === undefined || marshalled === undefined) {
