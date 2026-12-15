@@ -1,5 +1,5 @@
 import type { Library } from "./library.js";
-import type { GirNamespace } from "./namespace.js";
+import { getCallables, type GirNamespace } from "./namespace.js";
 import type { GirParameter } from "./parameter.js";
 import type { TypeId } from "./type-id.js";
 import type { GirType } from "./type.js";
@@ -68,13 +68,7 @@ const inferCallbackClosures = (library: Library, parameters: GirParameter[]): vo
 };
 
 const inferNamespaceClosures = (library: Library, namespace: GirNamespace): void => {
-    const owners = [...namespace.classes, ...namespace.interfaces, ...namespace.records];
-    const callables = [
-        ...namespace.functions,
-        ...owners.flatMap((owner) => [...owner.constructors, ...owner.methods, ...owner.functions]),
-    ];
-
-    for (const callable of callables) {
+    for (const callable of getCallables(namespace)) {
         inferCallbackClosures(library, callable.parameters);
     }
 };

@@ -3513,6 +3513,55 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("takes a caller-allocated opaque boxed record, such as a HarfBuzz set, as an argument the caller passes", async () => {
+        using directory = createProject();
+        const collector = (name: string, record: string, attributes = 'transfer-ownership="none"') => `
+            <function name="${name}" c:identifier="sets_${name}">
+              <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              <parameters>
+                <parameter name="out" direction="out" caller-allocates="1" ${attributes}>
+                  <type name="${record}" c:type="sets_${record}*"/>
+                </parameter>
+              </parameters>
+            </function>`;
+        writeFileSync(
+            join(directory.path, "Sets-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Sets" version="1.0" shared-library="libsets.so.0" c:identifier-prefixes="sets"
+                 c:symbol-prefixes="sets">
+                 <record name="set_t" c:type="sets_set_t" opaque="1" glib:type-name="sets_set_t"
+                   glib:get-type="sets_set_get_type"/>
+                 <record name="language_t" c:type="sets_language_t" opaque="1"/>
+                 <function name="set_create" c:identifier="sets_set_create">
+                   <return-value transfer-ownership="full"><type name="set_t" c:type="sets_set_t*"/></return-value>
+                 </function>
+                 ${collector("collect", "set_t")}
+                 ${collector("collect_nullable", "set_t", 'transfer-ownership="none" nullable="1"')}
+                 ${collector("collect_optional", "set_t", 'transfer-ownership="none" optional="1" allow-none="1"')}
+                 ${collector("collect_owned", "set_t", 'transfer-ownership="full"')}
+                 ${collector("collect_language", "language_t")}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Sets-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as Sets from "@gtkx/gi/sets";
+            const set = Sets.setCreate();
+            export const collected: void[] = [Sets.collect(set), Sets.collectOwned(set)];
+            export const skipped: void[] = [Sets.collectNullable(null), Sets.collectOptional(null)];
+            // @ts-expect-error the caller passes the set to add to
+            Sets.collect(null);
+            // @ts-expect-error the caller cannot allocate a record GLib cannot copy, whose size it does not know
+            void Sets.collectLanguage;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "sets", "sets.js"), "utf8");
+        const [, ownedCall = ""] = module.split('"sets_collect_owned"');
+        expect(ownedCall.slice(0, ownedCall.indexOf("returns:"))).toContain('ownership: "borrowed"');
+    });
+
     it("omits the free functions of values their wrapper frees", async () => {
         using directory = createProject();
         const repository = (namespace: string, attributes: string, body: string) =>
