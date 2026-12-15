@@ -563,8 +563,9 @@ static void mark_floating_closure_finalized(gpointer data, GClosure *closure)
 }
 
 /* Returns a new floating closure, as gtk_builder_create_closure does: C documents the result as
- * (transfer floating), which GIR records as transfer none. The closure counts the notify
- * emissions it is connected to. */
+ * (transfer floating), which GIR records as transfer none, and a GIR that leaves the result
+ * unannotated records as transfer full, as gi_marshalling_tests_gclosure_return's does. The
+ * closure counts the notify emissions it is connected to. */
 GClosure *gtkx_closure_new_floating(void)
 {
     GClosure *closure = g_cclosure_new(G_CALLBACK(count_floating_closure_call), NULL, NULL);
@@ -573,6 +574,22 @@ GClosure *gtkx_closure_new_floating(void)
     floating_closure_finalized = FALSE;
     g_closure_add_finalize_notifier(closure, NULL, mark_floating_closure_finalized);
     return closure;
+}
+
+/* Returns a new value that holds a new floating closure, which it releases when unset. */
+GValue *gtkx_closure_value_new_floating(void)
+{
+    GValue *value = g_new0(GValue, 1);
+
+    g_value_init(value, G_TYPE_CLOSURE);
+    g_value_take_boxed(value, gtkx_closure_new_floating());
+    return value;
+}
+
+/* Returns a new list that holds a new floating closure. */
+GList *gtkx_closure_list_new_floating(void)
+{
+    return g_list_prepend(NULL, gtkx_closure_new_floating());
 }
 
 guint gtkx_closure_floating_calls(void)

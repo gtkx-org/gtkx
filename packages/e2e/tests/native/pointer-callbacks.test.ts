@@ -423,39 +423,57 @@ test.each([false, true])(
     },
 );
 
-const newFloatingClosure = t.fn(library, "gtkx_closure_new_floating", {
+const newFloatingClosure = {
+    borrowed: t.fn(library, "gtkx_closure_new_floating", { args: [], returns: closureDescriptor("borrowed") }),
+    full: t.fn(library, "gtkx_closure_new_floating", { args: [], returns: closureDescriptor("full") }),
+};
+const newFloatingClosureValue = t.fn(library, "gtkx_closure_value_new_floating", {
     args: [],
-    returns: closureDescriptor("borrowed"),
+    returns: t.boxed("GValue", {
+        ownership: "full",
+        sharedLibrary: "libgobject-2.0.so.0",
+        getTypeFnName: "g_value_get_type",
+        size: 24,
+    }),
+    isReturnUnpacked: true,
+});
+const newFloatingClosureList = t.fn(library, "gtkx_closure_list_new_floating", {
+    args: [],
+    returns: t.list(closureDescriptor("full"), "full"),
 });
 const floatingClosureCalls = t.bind(library, "gtkx_closure_floating_calls", [], t.uint32);
 const floatingClosureWasFinalized = t.bind(library, "gtkx_closure_floating_was_finalized", [], t.boolean);
+const floatingClosureSources: [string, () => GObject.Closure][] = [
+    ["returned with borrowed ownership", () => newFloatingClosure.borrowed() as GObject.Closure],
+    ["returned with full ownership", () => newFloatingClosure.full() as GObject.Closure],
+    ["read from a value", () => newFloatingClosureValue() as GObject.Closure],
+    ["read from a list returned with full ownership", () => (newFloatingClosureList() as [GObject.Closure])[0]],
+];
 
-test("a floating closure a call returns is released with its handle", async () => {
-    newFloatingClosure();
-
-    expect(await didSettle(() => floatingClosureWasFinalized() === true)).toBe(true);
-});
-
-test("a floating closure a call returns runs while connected and is released once disconnected", async () => {
-    const source = new CallbackObject();
-    const handlerId = GObject.signalConnectClosure(
-        source,
-        "notify::callback",
-        newFloatingClosure() as GObject.Closure,
-        false,
-    );
-
-    try {
-        await drainGC();
-        source.notify("callback");
-        expect(floatingClosureCalls()).toBe(1);
-        expect(floatingClosureWasFinalized()).toBe(false);
-    } finally {
-        disconnectSignal(source, handlerId);
-    }
+test.each(floatingClosureSources)("a floating closure %s is released with its handle", async (_, read) => {
+    read();
 
     expect(await didSettle(() => floatingClosureWasFinalized() === true)).toBe(true);
 });
+
+test.each(floatingClosureSources)(
+    "a floating closure %s runs while connected and is released once disconnected",
+    async (_, read) => {
+        const source = new CallbackObject();
+        const handlerId = GObject.signalConnectClosure(source, "notify::callback", read(), false);
+
+        try {
+            await drainGC();
+            expect(floatingClosureWasFinalized()).toBe(false);
+            source.notify("callback");
+            expect(floatingClosureCalls()).toBe(1);
+        } finally {
+            disconnectSignal(source, handlerId);
+        }
+
+        expect(await didSettle(() => floatingClosureWasFinalized() === true)).toBe(true);
+    },
+);
 
 test.each([
     ["generic", "generic"],

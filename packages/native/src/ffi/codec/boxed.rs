@@ -1,3 +1,5 @@
+use std::ffi::c_int;
+
 use anyhow::bail;
 use glib::prelude::StaticType as _;
 use glib::translate::IntoGlib as _;
@@ -13,6 +15,30 @@ const POINTER_TYPE: &str = "it is registered as a plain pointer type rather than
 
 fn is_boxed_type(type_: glib::Type) -> bool {
     type_.is_a(glib::Type::BOXED)
+}
+
+/// Whether a closure is floating. `GLib` has no accessor for the flag, so it is read from the word
+/// of bit fields a `GClosure` starts with, which `GLib` changes only atomically and in which GCC
+/// and Clang place the flag at bit 28 on the little-endian targets GTKX builds for.
+unsafe fn is_floating_closure(closure: *mut glib::gobject_ffi::GClosure) -> bool {
+    const FLOATING: c_int = 1 << 28;
+    // SAFETY: the caller passes a live closure, whose first field is an aligned `guint`.
+    (unsafe { glib::ffi::g_atomic_int_get(closure.cast()) } & FLOATING) != 0
+}
+
+/// Takes a closure's floating reference as the real one a transfer hands over, as
+/// `acquire_decoded_ref` does for an object: GIR cannot mark a return as floating, so a closure
+/// returned in full may be floating, and a consumer that sinks it would then take the reference
+/// the handle owns.
+unsafe fn sink_transferred_closure(closure: *mut glib::gobject_ffi::GClosure) {
+    // SAFETY: the caller passes a live closure it holds a reference to, which the sink can only
+    // trade for the floating one once `g_closure_ref` has taken another.
+    if unsafe { is_floating_closure(closure) } {
+        unsafe {
+            glib::gobject_ffi::g_closure_ref(closure);
+            glib::gobject_ffi::g_closure_sink(closure);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,6 +186,10 @@ impl BoxedCodec {
         let type_ = self.type_()?;
 
         if let Some(type_) = type_.filter(|type_| is_boxed_type(*type_)) {
+            if type_ == glib::Closure::static_type() {
+                // SAFETY: the transfer hands the handle a reference to the live closure `ptr`.
+                unsafe { sink_transferred_closure(ptr.cast()) };
+            }
             return Ok(Boxed::from_glib_full(type_, ptr).into());
         }
         if let Some(handle) = self.with_free_fn(ptr, Ownership::Full)? {
