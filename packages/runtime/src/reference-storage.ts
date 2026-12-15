@@ -38,7 +38,7 @@ const arrayCapacity = (value: unknown): number => {
 };
 
 const allocateArray = (descriptor: Extract<NativeDescriptor, { kind: "array" }>, capacity: unknown): Ref => {
-    if (descriptor.arrayKind === "garray") {
+    if (descriptor.arrayKind === "garray" || descriptor.arrayKind === "gbytearray") {
         return { value: null };
     }
     const item = descriptor.itemDescriptor;

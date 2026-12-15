@@ -20,6 +20,10 @@ impl ArrayContainer for GByteArrayCodec {
         bail!("Expected a byte view for GByteArray")
     }
 
+    fn encode_empty(&self, codec: &ArrayCodec, _env: Env) -> anyhow::Result<ffi::Stash> {
+        Ok(Self::stash_bytes(codec, &[]))
+    }
+
     fn buffer_view_support(&self) -> BufferViewSupport {
         BufferViewSupport::Contiguous(None)
     }

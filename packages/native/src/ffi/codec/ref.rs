@@ -62,7 +62,7 @@ impl RefCodec {
     }
 
     pub(crate) fn is_caller_allocated_buffer(&self) -> bool {
-        matches!(&*self.inner_codec, Codec::Array(array) if array.caller_allocated && !array.is_garray_container())
+        matches!(&*self.inner_codec, Codec::Array(array) if array.caller_allocated && !array.is_growable_container())
     }
 
     /// Prepares the storage the callee writes through, and returns with it the element count of
@@ -91,14 +91,11 @@ impl RefCodec {
             && array.caller_allocated
         {
             anyhow::ensure!(!self.inout, "Caller-allocated array storage is output-only");
-            if array.is_garray_container() {
+            if array.is_growable_container() {
                 let mut allocation = array.clone();
                 allocation.ownership = Ownership::Borrowed;
                 allocation.caller_allocated = false;
-                return Ok((
-                    allocation.encode_owned(env, value::js_array(env, Vec::new())?)?,
-                    None,
-                ));
+                return Ok((allocation.encode_empty(*env)?, None));
             }
             let handle = value::read_handle(seed)?;
             let byte_len = handle.allocated_bytes().ok_or_else(|| {
@@ -336,7 +333,7 @@ impl Decoder for RefCodec {
                 return Ok(value::js_null(env)?);
             };
 
-            if array_codec.caller_allocated && array_codec.is_garray_container() {
+            if array_codec.caller_allocated && array_codec.is_growable_container() {
                 return array_codec.decode_with_context(env, stash, ffi_args, arg_codecs);
             }
 

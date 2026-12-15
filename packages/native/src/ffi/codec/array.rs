@@ -96,13 +96,13 @@ impl ArrayCodec {
     }
 
     /// Marks the array as a caller-allocated out parameter: the runtime allocates the buffer the
-    /// callee fills in, using a bounded buffer or an initially empty `GArray`.
+    /// callee fills in, using a bounded buffer or an initially empty `GArray` or `GByteArray`.
     pub fn caller_allocated(mut self) -> anyhow::Result<Self> {
         anyhow::ensure!(
             self.container.fixed_extent().is_some()
                 || matches!(self.container, ArrayContainerCodec::Sized(_))
-                || self.is_garray_container(),
-            "A caller-allocated array descriptor needs a fixed size, a capacity or a GArray container"
+                || self.is_growable_container(),
+            "A caller-allocated array descriptor needs a fixed size, a capacity, or a GArray or GByteArray container"
         );
         self.element_stride()?;
         self.caller_allocated = true;
@@ -113,7 +113,7 @@ impl ArrayCodec {
         &self,
         capacity: Option<usize>,
     ) -> anyhow::Result<Option<usize>> {
-        if !self.caller_allocated || self.is_garray_container() {
+        if !self.caller_allocated || self.is_growable_container() {
             return Ok(None);
         }
         let Some(extent) = self.container.fixed_extent().or(capacity) else {
@@ -151,6 +151,20 @@ impl ArrayCodec {
 
     pub(crate) fn is_garray_container(&self) -> bool {
         matches!(self.container, ArrayContainerCodec::GArray(_))
+    }
+
+    /// Whether the array is a `GArray` or `GByteArray`, a container a caller can allocate empty
+    /// for the callee to grow in place.
+    pub(crate) fn is_growable_container(&self) -> bool {
+        matches!(
+            self.container,
+            ArrayContainerCodec::GArray(_) | ArrayContainerCodec::ByteArray(_)
+        )
+    }
+
+    /// Allocates the empty container a caller-allocated output hands the callee to grow.
+    pub(crate) fn encode_empty(&self, env: Env) -> anyhow::Result<ffi::Stash> {
+        self.container.encode_empty(self, env)
     }
 
     pub(crate) fn decode_borrowed_with_context<'e>(
