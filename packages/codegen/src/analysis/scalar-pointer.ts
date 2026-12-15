@@ -8,6 +8,7 @@ import {
     cTypePointerDepth,
     hasPrimitivePointer,
     hasScalarPointer,
+    isOpaqueCType,
     isScalarRef,
     primitiveCategoryThroughAliases,
     underlyingType,
@@ -55,7 +56,7 @@ const hasUnsupportedFunctionPointer = (
 /**
  * Whether a position typed with a pointer alias, such as `CudaGst.context`, has a C type behind more pointers than the
  * alias, such as a `CUcontext *`. GIR gives that pointer no length, so C can read or write any number of handles
- * through it.
+ * through it. A position whose C type is the untyped pointer itself, such as `gpointer`, is the handle.
  */
 const isOpaquePointerBehindPointers = (
     library: Library,
@@ -67,6 +68,7 @@ const isOpaquePointerBehindPointers = (
     return (
         alias?.kind === "alias" &&
         isOpaquePointer(library, type) &&
+        !isOpaqueCType(cType) &&
         cTypePointerDepth(cType) > cTypePointerDepth(alias.value.cType ?? alias.value.targetCType)
     );
 };
