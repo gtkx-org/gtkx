@@ -5331,7 +5331,7 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toBeNull();
     });
 
-    it("types nullable lists and sized arrays as arrays and keeps null where C can return it", async () => {
+    it("types nullable lists, sized arrays and arrays the caller allocates as arrays and keeps null where C can return it", async () => {
         using directory = createProject();
         writeFileSync(
             join(directory.path, "Results-1.0.gir"),
@@ -5369,6 +5369,14 @@ describe("generated bindings", () => {
                      </parameter>
                    </parameters>
                  </function>
+                 <function name="filled_values" c:identifier="results_filled_values">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="values" direction="out" caller-allocates="1" transfer-ownership="full" nullable="1" optional="1">
+                       <array name="GLib.Array" c:type="GArray*"><type name="gint"/></array>
+                     </parameter>
+                   </parameters>
+                 </function>
                  <function name="terminated_names" c:identifier="results_terminated_names">
                    <return-value transfer-ownership="full" nullable="1">
                      <array c:type="gchar**"><type name="utf8"/></array>
@@ -5390,9 +5398,9 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GLib-2.0", "Results-1.0"], girPath, gi });
-        const consumer = `import { arrayValues, fixedValues, listNames, pointerNames, sizedValues, slistNames, terminatedNames } from "@gtkx/gi/results";
+        const consumer = `import { arrayValues, filledValues, fixedValues, listNames, pointerNames, sizedValues, slistNames, terminatedNames } from "@gtkx/gi/results";
             export const lists: string[][] = [listNames(), slistNames()];
-            export const values: number[][] = [sizedValues(), fixedValues()];
+            export const values: number[][] = [sizedValues(), fixedValues(), filledValues()];
             // @ts-expect-error a zero-terminated array can be null
             export const terminated: string[] = terminatedNames();
             // @ts-expect-error a GPtrArray can be null
