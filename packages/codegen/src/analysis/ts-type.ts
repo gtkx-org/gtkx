@@ -14,7 +14,7 @@ import {
     type TypeId,
 } from "../gir/type-id.js";
 import { gtypeParamTsType, gtypeTsType } from "../store/gi/gtype-binding.js";
-import { isBytesTypeName, isValueTypeName } from "../store/gi/param-marshal.js";
+import { isBytesTypeName, isClosureTypeName, isValueTypeName } from "../store/gi/param-marshal.js";
 import { isAdmittedRecord } from "./record-admission.js";
 import { declaresPointerType } from "./scalar-pointer.js";
 import { isByteSequence, primitiveCategoryThroughAliases, underlyingType } from "./type-shape.js";
@@ -38,6 +38,7 @@ type ModuleTypeOptions = {
     byteArrayType: string;
     isValueWidened: boolean;
     isBytesWidened: boolean;
+    isClosureWidened: boolean;
     isGtypeWidened: boolean;
     isInput: boolean;
     canAcceptTypedArrayViews: boolean;
@@ -47,6 +48,7 @@ type ParameterTsTypeOptions = {
     isNullable?: boolean;
     isValueWidened?: boolean;
     isBytesWidened?: boolean;
+    isClosureWidened?: boolean;
     canAcceptTypedArrayViews?: boolean;
 };
 
@@ -263,6 +265,10 @@ const renderNamedModuleType = (
         return `${qualified} | Uint8Array`;
     }
 
+    if (options.isClosureWidened && isClosureTypeName(name)) {
+        return `${qualified} | ${context.addRuntimeTypeImport("ClosureCallback")}`;
+    }
+
     if (options.isInput && isNativeInstanceType(context.library, resolved)) {
         return `${context.addRuntimeTypeImport("NativeInstance")}<${qualified}>`;
     }
@@ -296,6 +302,7 @@ const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullabl
         byteArrayType: BYTE_ARRAY_TYPE,
         isValueWidened: false,
         isBytesWidened: false,
+        isClosureWidened: false,
         isGtypeWidened: false,
         isInput: false,
         canAcceptTypedArrayViews: false,
@@ -343,6 +350,7 @@ const renderParameterTsType = (
         isNullable = false,
         isValueWidened = true,
         isBytesWidened = false,
+        isClosureWidened = false,
         canAcceptTypedArrayViews = true,
     } = options;
 
@@ -350,6 +358,7 @@ const renderParameterTsType = (
         byteArrayType: BYTE_ARRAY_INPUT_TYPE,
         isValueWidened,
         isBytesWidened,
+        isClosureWidened,
         isGtypeWidened: true,
         isInput: true,
         canAcceptTypedArrayViews,

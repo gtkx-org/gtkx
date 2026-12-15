@@ -37,8 +37,8 @@ type Arg = {
      */
     isValueRead?: boolean;
     /**
-     * When true, the argument is a `GObject.Closure` the callee invokes, so the call also takes a
-     * function in its place and wraps it in a new closure.
+     * When true, the argument is a `GObject.Closure`, so the call also takes a function in its place
+     * and wraps it in a new closure.
      */
     isClosureInvoked?: boolean;
     /** The signature a function passed for a closure the callee invokes is called with. */

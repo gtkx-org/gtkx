@@ -425,3 +425,93 @@ void gtkx_meta_list_clear(void)
         g_clear_pointer(&meta_list[index], g_free);
     }
 }
+
+typedef struct {
+    GObject parent_instance;
+    GClosure *closure;
+} GtkxClosureHook;
+
+typedef struct {
+    GObjectClass parent_class;
+} GtkxClosureHookClass;
+
+static GClosure *kept_closure;
+
+G_DEFINE_TYPE(GtkxClosureHook, gtkx_closure_hook, G_TYPE_OBJECT)
+
+static void gtkx_closure_hook_set_property(GObject *object, guint property_id, const GValue *value,
+                                           GParamSpec *pspec)
+{
+    GtkxClosureHook *self = (GtkxClosureHook *)object;
+
+    if (property_id == 1) {
+        g_clear_pointer(&self->closure, g_closure_unref);
+        self->closure = g_value_dup_boxed(value);
+    } else {
+        G_OBJECT_WARN_INVALID_PROPERTY_ID(object, property_id, pspec);
+    }
+}
+
+static void gtkx_closure_hook_finalize(GObject *object)
+{
+    GtkxClosureHook *self = (GtkxClosureHook *)object;
+
+    g_clear_pointer(&self->closure, g_closure_unref);
+    G_OBJECT_CLASS(gtkx_closure_hook_parent_class)->finalize(object);
+}
+
+static void gtkx_closure_hook_class_init(GtkxClosureHookClass *klass)
+{
+    GObjectClass *object_class = G_OBJECT_CLASS(klass);
+
+    object_class->set_property = gtkx_closure_hook_set_property;
+    object_class->finalize = gtkx_closure_hook_finalize;
+    g_object_class_install_property(object_class, 1,
+        g_param_spec_boxed("closure", "Closure", "Closure the hook runs", G_TYPE_CLOSURE,
+                           G_PARAM_WRITABLE | G_PARAM_CONSTRUCT));
+}
+
+static void gtkx_closure_hook_init(GtkxClosureHook *self)
+{
+    (void)self;
+}
+
+static gint invoke_closure_with_int(GClosure *closure, GObject *source, gint value)
+{
+    GValue arguments[2] = { G_VALUE_INIT, G_VALUE_INIT };
+    GValue result = G_VALUE_INIT;
+    gint answer;
+
+    g_value_init(&arguments[0], G_TYPE_OBJECT);
+    g_value_set_object(&arguments[0], source);
+    g_value_init(&arguments[1], G_TYPE_INT);
+    g_value_set_int(&arguments[1], value);
+    g_value_init(&result, G_TYPE_INT);
+    g_closure_invoke(closure, &result, 2, arguments, NULL);
+    answer = g_value_get_int(&result);
+    g_value_unset(&arguments[0]);
+    g_value_unset(&arguments[1]);
+    g_value_unset(&result);
+    return answer;
+}
+
+gint gtkx_closure_hook_run(GtkxClosureHook *self, gint value)
+{
+    return self->closure == NULL ? -1 : invoke_closure_with_int(self->closure, G_OBJECT(self), value);
+}
+
+void gtkx_closure_keep(GClosure *closure)
+{
+    g_clear_pointer(&kept_closure, g_closure_unref);
+    kept_closure = closure;
+}
+
+gint gtkx_closure_run_kept(GObject *source, gint value)
+{
+    return kept_closure == NULL ? -1 : invoke_closure_with_int(kept_closure, source, value);
+}
+
+void gtkx_closure_release_kept(void)
+{
+    g_clear_pointer(&kept_closure, g_closure_unref);
+}
