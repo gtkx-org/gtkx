@@ -8,13 +8,17 @@ import { createTypeNameFactory } from "../helpers/unique-name.js";
 
 const uniqueName = createTypeNameFactory("_");
 
-type Request = { name: string; isSwapped: boolean; object: GObject.Object | null };
+type Request = {
+    name: string;
+    isSwapped: boolean;
+    object: Parameters<NonNullable<Gtk.BuilderScopeImpl["vfuncCreateClosure"]>>[3];
+};
 
 class HandlerScope extends GObject.Object implements Gtk.BuilderScopeImpl {
     handlers = new Map<string, ClosureCallback>();
     requests: Request[] = [];
 
-    vfuncCreateClosure(_builder: Gtk.Builder, name: string, flags: Gtk.BuilderClosureFlags, object: GObject.Object) {
+    vfuncCreateClosure(_builder: Gtk.Builder, name: string, flags: Gtk.BuilderClosureFlags, object: Request["object"]) {
         this.requests.push({ name, isSwapped: (flags & Gtk.BuilderClosureFlags.SWAPPED) !== 0, object });
         const handler = this.handlers.get(name);
 
@@ -58,7 +62,9 @@ it("connects the function a JavaScript scope returns for a handler", () => {
 
     button.emit("clicked");
 
-    expect(scope.requests).toEqual([{ name: "on_clicked", isSwapped: false, object: null }]);
+    const requests: Request[] = [{ name: "on_clicked", isSwapped: false, object: null }];
+
+    expect(scope.requests).toEqual(requests);
     expect(calls).toEqual([[button]]);
 });
 
