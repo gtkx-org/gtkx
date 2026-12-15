@@ -13,7 +13,7 @@ import { constructFitted, toClosure, wrapHandle } from "@gtkx/runtime/internal";
 
 import { expect, expectTypeOf, test } from "vitest";
 
-import { didSettle } from "./helpers/memory.js";
+import { expectReleased } from "./helpers/memory.js";
 
 const intGvalue = (contents: number): GObject.Value => {
     const value = new GObject.Value();
@@ -645,16 +645,14 @@ test("construction refuses a class that only a subclass implementing its virtual
     expect(() => new FileEnumerator()).toThrow(Error);
     expect(() => new FileIOStream()).toThrow(Error);
 
-    const listing = (() => {
+    await expectReleased(() => {
         const enumerator = new Subclass();
 
         expect(enumerator.nextFile(null)?.getName()).toBe("entry");
         expect(enumerator.nextFile(null)).toBeNull();
 
-        return new WeakRef(enumerator);
-    })();
-
-    expect(await didSettle(() => listing.deref() === undefined)).toBe(true);
+        return [enumerator];
+    });
 });
 
 test("PropertiesAccessorsObject accessor methods round trip scalar properties", () => {

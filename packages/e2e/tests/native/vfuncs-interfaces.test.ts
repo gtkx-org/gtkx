@@ -12,7 +12,7 @@ import { callParent, getClassType, getInstanceType, registerClass, typeIsA } fro
 
 import { assert, expect, test } from "vitest";
 
-import { didSettle, drainGC } from "./helpers/memory.js";
+import { drainGC, expectReleased } from "./helpers/memory.js";
 
 type Holder<T> = { value: T | null };
 
@@ -142,18 +142,14 @@ test("a dispose override runs on explicit disposal and is skipped once its JavaS
     explicit.label = "explicit";
     explicit.runDispose();
 
-    const references = (() => {
+    await expectReleased(() => {
         const instance = new Registered({});
         const bare = new GObject.Object({});
         instance.label = "collected";
         instance.setBare(bare);
 
-        return { instance: new WeakRef(instance), bare: new WeakRef(bare) };
-    })();
-
-    expect(
-        await didSettle(() => references.instance.deref() === undefined && references.bare.deref() === undefined),
-    ).toBe(true);
+        return [instance, bare];
+    });
     expect(disposed).toEqual(["explicit"]);
 });
 

@@ -19,7 +19,7 @@ import { connectSignal, findNativeSignalHandler, getHandle, t } from "@gtkx/runt
 
 import { getEventListeners } from "node:events";
 import { assert, expect, expectTypeOf, test } from "vitest";
-import { didSettle, drainGC } from "./helpers/memory.js";
+import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
 const suffix = String(process.pid);
 
@@ -247,16 +247,12 @@ test.each(["on", "once"] as const)("%s releases its callback after native discon
 });
 
 test.each(["on", "once"] as const)("%s permits self-capturing listeners to be collected", async (method) => {
-    const references = (() => {
+    await expectReleased(() => {
         const obj = new Regress.TestObj({});
         const handler = () => obj.int;
         obj[method]("test", handler);
-        return { object: new WeakRef(obj), handler: new WeakRef(handler) };
-    })();
-
-    expect(
-        await didSettle(() => references.object.deref() === undefined && references.handler.deref() === undefined),
-    ).toBe(true);
+        return [obj, handler];
+    });
 });
 
 test("an object signal argument arrives as the very wrapper it was emitted with", () => {
