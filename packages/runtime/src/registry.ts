@@ -9,7 +9,6 @@ import {
     setWrapper,
 } from "./native.js";
 import { type AnyClass, walkClassChain } from "@gtkx/utils";
-import { isExternal } from "node:util/types";
 import { markAsUncloneable } from "node:worker_threads";
 import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
@@ -846,16 +845,6 @@ function getHandle(instance: object): ExternalObject<Handle> {
 }
 
 /**
- * Returns the native handle for a value passed where a native instance is expected: the handle bound to a wrapper
- * instance, or the value itself when it is a native handle already.
- *
- * @throws {TypeError} When the value is neither, such as a plain object passed where a widget is expected.
- */
-function toHandle(value: object): ExternalObject<Handle> {
-    return isExternal(value) ? (value as ExternalObject<Handle>) : getHandle(value);
-}
-
-/**
  * Associates a native handle with a wrapper instance. The instance can no longer be posted to a worker or
  * structured-cloned: `postMessage` throws a `DataCloneError` for it, as it does for other objects that wrap native
  * resources.
@@ -973,7 +962,6 @@ export {
     resolveWrapperClass,
     getHandle,
     setHandle,
-    toHandle,
     getVfuncRegistry,
     interfaceMembersFor,
     getInterfaceProperties,

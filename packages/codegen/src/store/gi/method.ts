@@ -170,9 +170,6 @@ const withNullableReceiver = (context: ModuleContext, fn: GirFunction, parameter
     return parameters === "" ? receiver : `${receiver}, ${parameters}`;
 };
 
-const instanceHandleExpression = (instance: GirParameter): string =>
-    instance.nullable ? "this == null ? null : getHandle(this)" : "getHandle(this)";
-
 const renderMethodSignature = (
     context: ModuleContext,
     fn: GirFunction,
@@ -551,8 +548,7 @@ const promisifiedCall = (
     const leadingExpressions: string[] = [];
 
     if (asyncFn.instance !== undefined) {
-        context.addRuntimeInternalImport("getHandle");
-        leadingExpressions.push(instanceHandleExpression(asyncFn.instance));
+        leadingExpressions.push("this");
     }
 
     leadingExpressions.push(...collectPromisifiedArguments(promisifyContext, cancellableIndex));
@@ -610,8 +606,7 @@ const adaptedArguments = (context: ModuleContext, asyncFn: GirFunction, cancella
     const expressions = collectAdaptedArguments(promisify);
 
     if (asyncFn.instance !== undefined) {
-        context.addRuntimeInternalImport("getHandle");
-        expressions.unshift(instanceHandleExpression(asyncFn.instance));
+        expressions.unshift("this");
     }
 
     return expressions;
@@ -860,13 +855,12 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction): CallArgPlan[] =>
     const plan: CallArgPlan[] = [];
 
     if (fn.instance !== undefined) {
-        context.addRuntimeInternalImport("getHandle");
-
         plan.push({
             paramLiteral: paramDescriptorLiteral(renderSelfDescriptor(context, fn.instance), {
+                isRequired: !fn.instance.nullable,
                 isReleased: fn.instance.isReleased,
             }),
-            inputExpr: instanceHandleExpression(fn.instance),
+            inputExpr: "this",
         });
     }
 

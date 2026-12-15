@@ -61,7 +61,10 @@ type ArgSpec = {
     inputIndex: number;
     isCount: boolean;
     isOutParam: boolean;
-    /** The call passes the input through `toNative`, which turns wrappers into their handles and classes into GTypes. */
+    /**
+     * The call passes the input through `toNative`, which turns wrappers into their handles and classes into GTypes.
+     * Never set for an input the call wraps, which the wrapper already turns into its native form.
+     */
     isConverted: boolean;
     /**
      * What the call turns the input into before anything else: a new `GValue` holding a value, or a closure wrapping
@@ -138,6 +141,7 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
         const isCount = countIndices.has(index);
         const requiresInput = requiresInputArg(arg) && !isCount;
         const isOutParam = isOutputArg(arg) && arg.isConsumed !== true;
+        const wrapInput = inputWrapperFor(arg);
 
         return {
             arg,
@@ -149,8 +153,8 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
             inputIndex: requiresInput ? inputCursor++ : -1,
             isCount,
             isOutParam,
-            isConverted: isConvertedInput(arg.type),
-            wrapInput: inputWrapperFor(arg),
+            isConverted: wrapInput === undefined && isConvertedInput(arg.type),
+            wrapInput,
         };
     });
 };
@@ -527,7 +531,8 @@ const bindCallbackOwner = (
  * Throws the reported `GError` when `spec.canThrow` is set. An argument that holds the element
  * count of a sized input or inout array takes no input: the call passes the number of elements
  * the array was encoded with, and throws a `RangeError` when arrays sharing one count differ in
- * length. A `TypeError` or `RangeError` for an argument the call rejects names the symbol and the
+ * length. An argument whose type is a native instance takes its wrapper, never a handle. A
+ * `TypeError` or `RangeError` for an argument the call rejects names the symbol and the
  * parameter, and its stack starts where the returned function was called.
  *
  * @remarks

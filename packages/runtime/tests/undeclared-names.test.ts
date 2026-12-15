@@ -1,5 +1,5 @@
 import * as GObject from "@gtkx/gi/gobject";
-import { getHandle, getProperty, setProperty, t } from "@gtkx/runtime/internal";
+import { getProperty, setProperty, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -30,7 +30,7 @@ const playNative = t.fn(library, "gtkx_undeclared_player_play", {
     returns: t.void,
 });
 const play = (player: GObject.Object): void => {
-    playNative(getHandle(player));
+    playNative(player);
 };
 
 const createPlayer = (): GObject.Object => {

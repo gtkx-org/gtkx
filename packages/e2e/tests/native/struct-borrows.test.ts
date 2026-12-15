@@ -163,42 +163,44 @@ const filled = (size: number) =>
         isCallerAllocated: true,
     }) as const;
 const view = t.struct("borrowed", { size: VIEW_SIZE });
+class BorrowList {}
 class View {}
 class ViewIter {}
 const mapView = t.fn(library, "gtkx_borrow_view_map", {
     args: [{ type: list("borrowed") }, filled(VIEW_SIZE)],
     returns: t.void,
-}) as (list: NativeValue, filled: View) => View;
+}) as (list: BorrowList, filled: View) => View;
 const tryMapView = t.fn(library, "gtkx_borrow_view_try_map", {
     args: [{ type: list("borrowed") }, { type: t.boolean }, { ...filled(VIEW_SIZE), isReleasedOnFailure: true }],
     returns: t.boolean,
-}) as (list: NativeValue, fail: boolean, filled: View) => [boolean, View];
+}) as (list: BorrowList, fail: boolean, filled: View) => [boolean, View];
 const unmapView = t.fn(library, "gtkx_borrow_view_unmap", {
     args: [{ type: view, isReleased: true }],
     returns: t.void,
-}) as (mapped: NativeValue) => void;
+}) as (mapped: View) => void;
 const viewGet = t.fn(library, "gtkx_borrow_view_get", {
     args: [{ type: view }, { type: t.int32 }],
     returns: t.int32,
-}) as (mapped: NativeValue, index: number) => number;
+}) as (mapped: View, index: number) => number;
 const viewGetStart = t.fn(library, "gtkx_borrow_view_get_start", {
     args: [{ type: view }, filled(ITER_SIZE)],
     returns: t.void,
-}) as (mapped: NativeValue, filled: ViewIter) => ViewIter;
+}) as (mapped: View, filled: ViewIter) => ViewIter;
 const viewIterGet = t.fn(library, "gtkx_borrow_view_iter_get", {
     args: [{ type: t.struct("borrowed", { size: ITER_SIZE }) }],
     returns: t.int32,
-}) as (iter: NativeValue) => number;
+}) as (iter: ViewIter) => number;
 class PeekedNumber {}
 const viewPeek = t.fn(library, "gtkx_borrow_view_peek", {
     args: [{ type: view }, { type: t.int32 }],
     returns: t.struct("borrowed", { size: 4, wrapperClass: PeekedNumber }),
-}) as (mapped: NativeValue, index: number) => PeekedNumber;
+}) as (mapped: View, index: number) => PeekedNumber;
 const numberGet = t.fn(library, "gtkx_borrow_number_get", {
     args: [{ type: t.struct("borrowed", { size: 4 }) }],
     returns: t.int32,
-}) as (peeked: NativeValue) => number;
-const newView = (): View => mapView(newList(3), wrapHandle(alloc(VIEW_SIZE, undefined, true), View));
+}) as (peeked: PeekedNumber) => number;
+const newBorrowList = (length: number): BorrowList => wrapHandle(newList(length), BorrowList);
+const newView = (): View => mapView(newBorrowList(3), wrapHandle(alloc(VIEW_SIZE, undefined, true), View));
 
 const walk = (walked: NativeValue): unknown[] => [next(walked), next(walked), next(walked), next(walked)];
 const readName = (read: NativeValue): unknown => readPointerField(read, t.string(), 0);
@@ -322,45 +324,45 @@ test("a struct a call returns from a struct read through a field keeps the recor
 
 test("a record a call releases refuses every later use, as does every record a call filled from it", () => {
     const mapped = newView();
-    const iter = viewGetStart(getHandle(mapped), wrapHandle(alloc(ITER_SIZE, undefined, true), ViewIter));
+    const iter = viewGetStart(mapped, wrapHandle(alloc(ITER_SIZE, undefined, true), ViewIter));
 
-    expect([viewGet(getHandle(mapped), 1), viewIterGet(getHandle(iter))]).toEqual([20, 10]);
+    expect([viewGet(mapped, 1), viewIterGet(iter)]).toEqual([20, 10]);
 
-    unmapView(getHandle(mapped));
+    unmapView(mapped);
 
-    expect(() => viewGet(getHandle(mapped), 1)).toThrow();
-    expect(() => viewIterGet(getHandle(iter))).toThrow();
-    expect(() => unmapView(getHandle(mapped))).toThrow();
+    expect(() => viewGet(mapped, 1)).toThrow();
+    expect(() => viewIterGet(iter)).toThrow();
+    expect(() => unmapView(mapped)).toThrow();
 });
 
 test("a record a call returns without a copy from a released record refuses every later use", () => {
     const mapped = newView();
-    const peeked = viewPeek(getHandle(mapped), 2);
+    const peeked = viewPeek(mapped, 2);
 
-    expect(numberGet(getHandle(peeked))).toBe(30);
+    expect(numberGet(peeked)).toBe(30);
 
-    unmapView(getHandle(mapped));
+    unmapView(mapped);
 
-    expect(() => numberGet(getHandle(peeked))).toThrow();
+    expect(() => numberGet(peeked)).toThrow();
 });
 
 test("a record that ends with the record it points into reports that it was released, as that record does", () => {
     const mapped = newView();
-    const peeked = viewPeek(getHandle(mapped), 2);
-    const released = viewPeek(getHandle(mapped), 1);
+    const peeked = viewPeek(mapped, 2);
+    const released = viewPeek(mapped, 1);
 
     releaseHandle(getHandle(released));
-    unmapView(getHandle(mapped));
+    unmapView(mapped);
 
-    expect(() => numberGet(getHandle(peeked))).toThrow(failure(() => numberGet(getHandle(released))));
+    expect(() => numberGet(peeked)).toThrow(failure(() => numberGet(released)));
 });
 
 test("a record a call fills only on success ends when the call fails", () => {
-    const [mapped, view] = tryMapView(newList(3), false, wrapHandle(alloc(VIEW_SIZE, undefined, true), View));
-    const [failed, unfilled] = tryMapView(newList(3), true, wrapHandle(alloc(VIEW_SIZE, undefined, true), View));
+    const [mapped, view] = tryMapView(newBorrowList(3), false, wrapHandle(alloc(VIEW_SIZE, undefined, true), View));
+    const [failed, unfilled] = tryMapView(newBorrowList(3), true, wrapHandle(alloc(VIEW_SIZE, undefined, true), View));
 
-    expect([mapped, viewGet(getHandle(view), 2), failed]).toEqual([true, 30, false]);
-    expect(() => viewGet(getHandle(unfilled), 2)).toThrow();
+    expect([mapped, viewGet(view, 2), failed]).toEqual([true, 30, false]);
+    expect(() => viewGet(unfilled, 2)).toThrow();
 
-    unmapView(getHandle(view));
+    unmapView(view);
 });

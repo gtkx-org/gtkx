@@ -3,10 +3,7 @@ import { keepAlive, quit } from "@gtkx/runtime";
 import { getHandle, isNativeHandleAlive, t } from "@gtkx/runtime/internal";
 
 keepAlive(true);
-const isFloating = t.fn("libgobject-2.0.so.0", "g_object_is_floating", {
-    args: [{ type: t.object("borrowed") }],
-    returns: t.boolean,
-});
+const isFloating = t.bind("libgobject-2.0.so.0", "g_object_is_floating", [t.object("borrowed")], t.boolean);
 const collect = (globalThis as { gc?: () => void }).gc;
 
 if (collect === undefined) {

@@ -270,6 +270,20 @@ test("a wrong value, closure or parent virtual function argument throws an error
     }
 });
 
+test("a method called without its instance throws a TypeError naming the function before reaching C", () => {
+    const calls: [() => unknown, string][] = [
+        [() => Regress.TestObj.prototype.setBare.call(undefined, null), "regress_test_obj_set_bare: argument 1"],
+        [() => Regress.TestObj.prototype.setBare.call(null, null), "regress_test_obj_set_bare: argument 1"],
+        [() => Regress.TestObj.prototype.setBare.call({}, null), "regress_test_obj_set_bare: argument 1"],
+        [() => GObject.Value.prototype.setObject.call(undefined, null), "g_value_set_object: argument 1"],
+    ];
+
+    for (const [call, label] of calls) {
+        expect(call).toThrow(TypeError);
+        expect(call).toThrow(label);
+    }
+});
+
 test("an object argument that is not optional rejects null itself rather than failing to read a property of it", () => {
     const missing: unknown = null;
     const failure = (action: () => unknown): string => {

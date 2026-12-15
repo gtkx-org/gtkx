@@ -16,8 +16,6 @@ import {
     type SignalMethodReceiver,
     type SignalName,
     t,
-    toClosure,
-    tryToClosure,
 } from "@gtkx/runtime/internal";
 import { Binding, BindingGroup, type Closure, Object as GObject, type Value } from "../gobject.js";
 
@@ -87,6 +85,7 @@ type Transform<TFrom, TTo> = BindingTransform<Binding, TFrom, TTo> | Closure | n
 const LIBRARY = "libgobject-2.0.so.0";
 const CLOSURE_ARG = {
     type: t.boxed("GClosure", { ownership: "borrowed", sharedLibrary: LIBRARY, getTypeFnName: "g_closure_get_type" }),
+    isClosureInvoked: true,
 };
 const BINDING_ARGS = [
     { type: t.string("borrowed"), isRequired: true },
@@ -98,24 +97,26 @@ const BINDING_ARGS = [
 ];
 
 const bindPropertyWithClosures = t.fn(LIBRARY, "g_object_bind_property_with_closures", () => ({
-    args: [{ type: t.object("borrowed", undefined, "GObject") }, ...BINDING_ARGS],
+    args: [{ type: t.object("borrowed", undefined, "GObject"), isRequired: true }, ...BINDING_ARGS],
     returns: t.object("borrowed", () => Binding, "GBinding"),
 }));
 
 const bindingGroupBindWithClosures = t.fn(LIBRARY, "g_binding_group_bind_with_closures", () => ({
-    args: [{ type: t.object("borrowed", undefined, "GBindingGroup") }, ...BINDING_ARGS],
+    args: [{ type: t.object("borrowed", undefined, "GBindingGroup"), isRequired: true }, ...BINDING_ARGS],
     returns: t.void,
 }));
 
 const isTransformResult = (result: unknown): result is [boolean, unknown] =>
     Array.isArray(result) && typeof result[0] === "boolean";
 
-const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): ReturnType<typeof tryToClosure> => {
+type BindingClosure = Closure | ((binding: Binding, from: Value, to: Value) => boolean) | null | undefined;
+
+const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): BindingClosure => {
     if (typeof transform !== "function") {
-        return tryToClosure(transform);
+        return transform;
     }
 
-    return toClosure((binding: Binding, from: Value, to: Value): boolean => {
+    return (binding: Binding, from: Value, to: Value): boolean => {
         const result: unknown = transform(binding, fromValue(getHandle(from)) as TFrom);
 
         if (!isTransformResult(result)) {
@@ -129,7 +130,7 @@ const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): ReturnT
         }
 
         return succeeded;
-    });
+    };
 };
 
 GObject.prototype.bindPropertyFull = function (
@@ -141,9 +142,9 @@ GObject.prototype.bindPropertyFull = function (
     transformFrom,
 ): Binding {
     return bindPropertyWithClosures(
-        getHandle(this),
+        this,
         sourceProperty,
-        getHandle(target),
+        target,
         targetProperty,
         flags,
         transformClosure(transformTo),
@@ -160,9 +161,9 @@ BindingGroup.prototype.bindFull = function (
     transformFrom,
 ): void {
     bindingGroupBindWithClosures(
-        getHandle(this),
+        this,
         sourceProperty,
-        getHandle(target),
+        target,
         targetProperty,
         flags,
         transformClosure(transformTo),

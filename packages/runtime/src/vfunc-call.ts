@@ -1,15 +1,13 @@
 import type { AnyClass } from "@gtkx/utils";
 import { bindVfunc, type BindVfuncOptions } from "./native.js";
-import { type Arg, argumentRejection, isCallerAllocatedArg, requiresInputArg } from "./arg.js";
+import { type Arg, argumentRejection, requiresInputArg } from "./arg.js";
 import { type CallPlan, compileCallPlan } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { buildNativeArgTypes, fromNativeCallable } from "./fn.js";
 import { foldedInputLengthIndices } from "./folded-lengths.js";
-import { toNative } from "./native-value.js";
 import {
     getClassType,
-    getHandle,
     getInterfaceVfuncRegistry,
     getVfuncRegistry,
     instanceClassName,
@@ -40,17 +38,11 @@ const SEEDED_SLOTS: Record<string, RefSeeds> = {
 const parentInvokers: InvokerCache = new WeakMap();
 const vfuncInvokers: InvokerCache = new WeakMap();
 
-function toNativeInput(arg: Arg, input: unknown): unknown {
-    return isCallerAllocatedArg(arg) ? input : toNative(arg.type, input);
-}
-
-/** The arguments a call of the virtual function takes an input for, in input order, with their positions in `args`. */
-function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): { arg: Arg; index: number }[] {
+function vfuncInputs(args: Arg[], descriptor: VfuncDescriptor): Arg[] {
     const counts = foldedInputLengthIndices(descriptor);
 
     return args
-        .map((arg, index) => ({ arg, index }))
-        .filter(({ arg, index }) => requiresInputArg(arg) && !counts.has(index))
+        .filter((arg, index) => requiresInputArg(arg) && !counts.has(index))
         .slice(descriptor.hasInstanceArg === false ? 0 : 1);
 }
 
@@ -98,9 +90,7 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
     const argDescriptors = buildNativeArgTypes(args, canThrow);
     const plans = compileCallPlan(argDescriptors, descriptor.returnDescriptor);
     const label = `${descriptor.className}.${descriptor.vfuncName}`;
-    const inputPlan = vfuncInputs(args, descriptor);
-    const inputCount = inputPlan.length;
-    const rejectArgument = argumentRejection(label, args, invoke);
+    const inputCount = vfuncInputs(args, descriptor).length;
     let pendingSeeds: RefSeeds | undefined;
 
     const takeRefSeeds = (): RefSeeds | undefined => {
@@ -119,7 +109,7 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
         },
         plans,
         takeRefSeeds,
-        rejectArgument,
+        argumentRejection(label, args, invoke),
     );
 
     function invoke(instance: object, inputs: unknown[]): unknown {
@@ -129,18 +119,9 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
             );
         }
 
-        const nativeInputs = inputPlan.map(({ arg, index }, position) => {
-            try {
-                return toNativeInput(arg, inputs[position]);
-            } catch (error) {
-                throw rejectArgument(index, error);
-            }
-        });
         pendingSeeds = SEEDED_SLOTS[label] ?? seedsFor(descriptor.argDescriptors, instance);
 
-        return descriptor.hasInstanceArg === false
-            ? shaped(...nativeInputs)
-            : shaped(getHandle(instance), ...nativeInputs);
+        return descriptor.hasInstanceArg === false ? shaped(...inputs) : shaped(instance, ...inputs);
     }
 
     return invoke;

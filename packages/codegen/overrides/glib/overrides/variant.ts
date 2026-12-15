@@ -1,4 +1,4 @@
-import { getHandle, t } from "@gtkx/runtime/internal";
+import { t } from "@gtkx/runtime/internal";
 import { Bytes, Variant as GeneratedVariant, VariantType } from "../glib.js";
 
 /** JavaScript type every GVariant basic type code unpacks to, with a nested variant held as `Nested`. */
@@ -595,8 +595,7 @@ const variantParse = t.fn(LIBRARY, "g_variant_parse", () => ({
     canThrow: true,
 }));
 
-const parse = (type: VariantType | null, text: string): Variant =>
-    variantParse(type === null ? null : getHandle(type), text, null, null) as Variant;
+const parse = (type: VariantType | null, text: string): Variant => variantParse(type, text, null, null) as Variant;
 
 /**
  * Packs JavaScript values using GJS-compatible construction. Strings for `ay` become NUL-terminated UTF-8;

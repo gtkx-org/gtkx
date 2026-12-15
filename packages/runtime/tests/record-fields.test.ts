@@ -129,7 +129,7 @@ test("a view its library declares const passes to calls that take it as const, a
     });
     const color = new Gdk.RGBA({ red: 1, alpha: 1 });
     const node = Gsk.ColorNode.new(color, new Graphene.Rect());
-    const view = colorOf(getHandle(node));
+    const view = colorOf(node);
     assert(view instanceof Gdk.RGBA);
 
     expect(view.equal(color)).toBe(true);

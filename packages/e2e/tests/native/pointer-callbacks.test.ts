@@ -17,7 +17,6 @@ import {
     registerWrapperClass,
     setProperty,
     t,
-    toClosure,
     toValue,
 } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
@@ -183,7 +182,7 @@ test.each(["borrowed", "full"] as const)(
                 isAfter: false,
             });
             for (let index = 0; index < 3; index++) {
-                expect(emitNative(getHandle(source), ownership === "full")).toBe(target);
+                expect(emitNative(source, ownership === "full")).toBe(target);
                 expect(emitSignal(source, signal, [], t.object(ownership))).toBe(target);
                 await drainGC();
                 expect(target.id).toBe(id);
@@ -261,7 +260,7 @@ test("an inherited typed class closure preserves object and null returns", async
     const references = await (async () => {
         const target = new CallbackObject();
         source.returned = new WeakRef(target);
-        expect(emitNative(getHandle(source), false)).toBe(target);
+        expect(emitNative(source, false)).toBe(target);
         expect(emitSignal(source, "return-object-borrowed", [], t.object())).toBe(target);
         await drainGC();
         expect(wasFinalized(target.id)).toBe(false);
@@ -301,6 +300,7 @@ test.each([false, true])(
                         sharedLibrary: "libgobject-2.0.so.0",
                         getTypeFnName: "g_closure_get_type",
                     }),
+                    isClosureInvoked: true,
                 },
                 { type: t.object() },
                 { type: t.boolean },
@@ -309,13 +309,7 @@ test.each([false, true])(
         });
         const references = (() => {
             const target = new CallbackObject();
-            expect(
-                invokeClosure(
-                    toClosure(() => target),
-                    getHandle(source),
-                    boxed,
-                ),
-            ).toBe(target);
+            expect(invokeClosure(() => target, source, boxed)).toBe(target);
             return { object: new WeakRef(target), id: target.id };
         })();
         expect(
@@ -383,7 +377,7 @@ test("native re-emission of the same signal stays separate from its synthetic pa
         returns: t.uint32,
     });
     const source = new CallbackObject();
-    const nativeHandler = connectReentrant(getHandle(source)) as bigint;
+    const nativeHandler = connectReentrant(source) as bigint;
     const references = await (async () => {
         const target = new CallbackObject();
         let calls = 0;
@@ -404,7 +398,7 @@ test("native re-emission of the same signal stays separate from its synthetic pa
         try {
             expect(emitSignal(source, "return-object-reentrant", [], t.object())).toBe(target);
             expect(calls).toBe(2);
-            expect(nestedReturnId(getHandle(source))).toBe(target.id);
+            expect(nestedReturnId(source)).toBe(target.id);
             await drainGC();
             expect(wasFinalized(target.id)).toBe(false);
         } finally {
@@ -1196,7 +1190,7 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
 
         try {
             expect(
-                visitMetaList(getHandle(box), (owner, meta, index) => {
+                visitMetaList(box, (owner, meta, index) => {
                     counts.push(boxRefCount(getHandle(owner)));
                     seen.push(meta === null ? null : metaValue(getHandle(meta)));
                     return [true, meta === null ? null : writeBack(meta, index)];
@@ -1218,9 +1212,7 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
         fillMetaList();
 
         try {
-            expect(() =>
-                visitMetaList(getHandle(box), (_owner, meta, index) => [true, index === 1 ? other() : meta]),
-            ).toThrow();
+            expect(() => visitMetaList(box, (_owner, meta, index) => [true, index === 1 ? other() : meta])).toThrow();
             expect(metaListValues()).toEqual([0, 1, 2]);
         } finally {
             clearMetaList();
@@ -1234,7 +1226,7 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
         fillMetaList();
 
         try {
-            visitMetaList(getHandle(box), (owner, meta) => {
+            visitMetaList(box, (owner, meta) => {
                 owners.push(owner);
                 if (meta !== null) metas.push(meta);
                 return [false, meta];

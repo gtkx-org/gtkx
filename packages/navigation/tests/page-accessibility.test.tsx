@@ -10,7 +10,7 @@ import {
     NavigationContainer,
     useNavigation,
 } from "@gtkx/navigation";
-import { getHandle, t } from "@gtkx/runtime/internal";
+import { t } from "@gtkx/runtime/internal";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { expect, test } from "vitest";
 import { sidebarRow } from "./helpers/drawer-fixtures.js";
@@ -111,7 +111,7 @@ const expectAccessiblePage = async (title: string): Promise<void> => {
             }
 
             const hidden = Number(page.getTitle() !== title);
-            expect(checkState(getHandle(page), Gtk.AccessibleState.HIDDEN, hidden)).toBeNull();
+            expect(checkState(page, Gtk.AccessibleState.HIDDEN, hidden)).toBeNull();
         }
     });
 };
