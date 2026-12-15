@@ -66,6 +66,10 @@ const arrayFunction = (name: string, transfer: string, element: string) =>
      </function>`;
 const keptFunction = (name: string) =>
     `<function name="${name}" c:identifier="gtkx_checked_${name}">${intReturn}</function>`;
+const fixedInts = (cType: string) =>
+    `<array zero-terminated="0" fixed-size="4" c:type="${cType}"><type name="gint" c:type="gint"/></array>`;
+const itemArrayTable =
+    '<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="GLib.PtrArray"><type name="Item"/></type></type>';
 const valueParameter =
     '<parameter name="value" transfer-ownership="none"><type name="GObject.Value" c:type="const GValue*"/></parameter>';
 const userData =
@@ -151,6 +155,35 @@ writeFileSync(
            </return-value>
            <parameters>${userData}</parameters>
          </callback>
+         <callback name="FixedFactory" c:type="GtkxCheckedFixedFactory">
+           <return-value transfer-ownership="none" nullable="1">${fixedInts("const gint*")}</return-value>
+           <parameters>${userData}</parameters>
+         </callback>
+         <callback name="FixedFiller" c:type="GtkxCheckedFixedFiller">
+           ${voidReturn}
+           <parameters>
+             <parameter name="values" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1">
+               ${fixedInts("gint**")}
+             </parameter>
+             ${userData.replace('closure="0"', 'closure="1"')}
+           </parameters>
+         </callback>
+         <callback name="BytesFactory" c:type="GtkxCheckedBytesFactory">
+           <return-value transfer-ownership="none" nullable="1">
+             <array name="GLib.ByteArray" c:type="GByteArray*"><type name="guint8" c:type="guint8"/></array>
+           </return-value>
+           <parameters>${userData}</parameters>
+         </callback>
+         <callback name="IntListFactory" c:type="GtkxCheckedIntListFactory">
+           <return-value transfer-ownership="none" nullable="1">
+             <type name="GLib.List" c:type="GList*"><type name="gint"/></type>
+           </return-value>
+           <parameters>${userData}</parameters>
+         </callback>
+         <callback name="ItemArrayTableFactory" c:type="GtkxCheckedItemArrayTableFactory">
+           <return-value transfer-ownership="none" nullable="1">${itemArrayTable}</return-value>
+           <parameters>${userData}</parameters>
+         </callback>
          ${recordFunction("pair_sum", "Pair")}
          ${recordFunction("quad_sum", "Quad")}
          ${recordFunction("span_length", "Span")}
@@ -160,6 +193,11 @@ writeFileSync(
          ${callbackRunner("run_item_filler", "ItemFiller", voidReturn)}
          ${callbackRunner("run_item_list_factory", "ItemListFactory", intReturn)}
          ${callbackRunner("run_item_array_factory", "ItemArrayFactory", intReturn)}
+         ${callbackRunner("run_fixed_factory", "FixedFactory", intReturn)}
+         ${callbackRunner("run_fixed_filler", "FixedFiller", intReturn)}
+         ${callbackRunner("run_bytes_factory", "BytesFactory", intReturn)}
+         ${callbackRunner("run_int_list_factory", "IntListFactory", intReturn)}
+         ${callbackRunner("run_item_array_table_factory", "ItemArrayTableFactory", intReturn)}
          <function name="value_int_async" c:identifier="gtkx_checked_value_int_async" glib:finish-func="value_int_finish">
            ${voidReturn}
            <parameters>
@@ -196,6 +234,12 @@ writeFileSync(
          ${tableFunction("take_span_values", "full", "utf8", "Span")}
          ${tableFunction("take_span_keys", "full", "Span", "gint")}
          ${tableFunction("take_pair_keys", "full", "Pair", "gint")}
+         <function name="count_item_arrays" c:identifier="gtkx_checked_count_item_arrays">
+           ${intReturn}
+           <parameters>
+             <parameter name="table" transfer-ownership="none">${itemArrayTable}</parameter>
+           </parameters>
+         </function>
          <function name="table_calls" c:identifier="gtkx_checked_table_calls">
            ${intReturn}
          </function>
@@ -270,6 +314,12 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     runItemFiller: (filler: () => unknown) => void;
     runItemListFactory: (factory: () => unknown) => number;
     runItemArrayFactory: (factory: () => unknown) => number;
+    runFixedFactory: (factory: () => unknown) => number;
+    runFixedFiller: (filler: () => unknown) => number;
+    runBytesFactory: (factory: () => unknown) => number;
+    runIntListFactory: (factory: () => unknown) => number;
+    runItemArrayTableFactory: (factory: () => unknown) => number;
+    countItemArrays: (table: Map<unknown, unknown>) => number;
     receivedNull: () => boolean;
     valueIntAsync: (value: unknown) => Promise<number>;
     takePairValues: (table: Map<unknown, unknown>) => number;
@@ -398,6 +448,42 @@ test("a callback that returns a list holding an object of another class throws a
     expect(GtkxChecked.receivedNull()).toBe(true);
 
     expect(GtkxChecked.runItemListFactory(() => [GtkxChecked.Item.new(), GtkxChecked.Item.new()])).toBe(2);
+});
+
+test("a callback result or output argument holding an array its caller cannot take throws an error naming the callback, and the caller receives null", () => {
+    const item = GtkxChecked.Item.new();
+    const cases: [(callback: () => unknown) => unknown, unknown, new () => Error, string][] = [
+        [GtkxChecked.runFixedFactory, [1, 2], RangeError, "FixedFactory"],
+        [GtkxChecked.runFixedFactory, new Int32Array(2), RangeError, "FixedFactory"],
+        [GtkxChecked.runFixedFactory, new Float64Array(4), TypeError, "FixedFactory"],
+        [GtkxChecked.runFixedFiller, new Int32Array(4), TypeError, "FixedFiller"],
+        [GtkxChecked.runBytesFactory, new Float64Array(2), TypeError, "BytesFactory"],
+        [GtkxChecked.runIntListFactory, new Int32Array(2), TypeError, "IntListFactory"],
+        [GtkxChecked.runItemArrayTableFactory, new Map([["a", new Uint8Array(1)]]), TypeError, "ItemArrayTableFactory"],
+    ];
+
+    for (const [run, result, ErrorClass, callback] of cases) {
+        const call = () => run(() => result);
+        expect(call).toThrow(ErrorClass);
+        expect(call).toThrow(`GtkxChecked.${callback} returned a value its native caller cannot take`);
+        expect(GtkxChecked.receivedNull()).toBe(true);
+    }
+    expect(GtkxChecked.runFixedFactory(() => new Int32Array([1, 2, 3, 4]))).toBe(10);
+    expect(GtkxChecked.runFixedFiller(() => [1, 2, 3, 4])).toBe(10);
+    expect(GtkxChecked.runBytesFactory(() => new Uint8Array(3))).toBe(3);
+    expect(GtkxChecked.runIntListFactory(() => [1, 2, 3])).toBe(6);
+    expect(GtkxChecked.runItemArrayTableFactory(() => new Map([["a", [item]]]))).toBe(1);
+});
+
+test("a typed array for the arrays in a hash table throws a TypeError naming the function and the parameter before reaching C", () => {
+    const item = GtkxChecked.Item.new();
+    const calls = GtkxChecked.tableCalls();
+    const call = () => GtkxChecked.countItemArrays(new Map([["a", new Uint8Array(1)]]));
+
+    expect(call).toThrow(TypeError);
+    expect(call).toThrow('gtkx_checked_count_item_arrays: argument "table"');
+    expect(GtkxChecked.tableCalls()).toBe(calls);
+    expect(GtkxChecked.countItemArrays(new Map([["a", [item, item]]]))).toBe(2);
 });
 
 test("a hash table that takes plain records frees the copies it holds with the table", () => {
@@ -638,19 +724,24 @@ test("a wrong key or value in a hash table of native instances throws a TypeErro
     expect(item.isItem()).toBe(true);
 });
 
-test("an instance of another type in a hash table throws a TypeError before reaching C and releases the entries taken so far", () => {
+test("an instance of another type in a hash table throws a TypeError naming the function and the parameter before reaching C and releases the entries taken so far", () => {
     const item = GtkxChecked.Item.new();
     const calls = GtkxChecked.tableCalls();
-    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>][] = [
-        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]])],
-        [GtkxChecked.sumSpanKeys, new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]])],
-        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]])],
+    const cases: [(table: Map<unknown, unknown>) => number, Map<unknown, unknown>, string][] = [
+        [GtkxChecked.sumItemKeys, new Map([[new GObject.Object(), 2]]), "gtkx_checked_sum_item_keys"],
+        [
+            GtkxChecked.sumSpanKeys,
+            new Map([[new GtkxChecked.Pair({ first: 1, second: 2 }), 2]]),
+            "gtkx_checked_sum_span_keys",
+        ],
+        [GtkxChecked.sumItemValues, new Map([["ab", new GObject.Object()]]), "gtkx_checked_sum_item_values"],
         [
             GtkxChecked.takeItemKeys,
             new Map<object, number>([
                 [item, 2],
                 [new GObject.Object(), 3],
             ]),
+            "gtkx_checked_take_item_keys",
         ],
         [
             GtkxChecked.takeItemValues,
@@ -658,6 +749,7 @@ test("an instance of another type in a hash table throws a TypeError before reac
                 ["ab", item],
                 ["cd", new GObject.Object()],
             ]),
+            "gtkx_checked_take_item_values",
         ],
         [
             GtkxChecked.takePairKeys,
@@ -665,11 +757,13 @@ test("an instance of another type in a hash table throws a TypeError before reac
                 [new GtkxChecked.Pair({ first: 1, second: 2 }), 2],
                 [new GtkxChecked.Span({ start: 1, end: 4 }), 3],
             ]),
+            "gtkx_checked_take_pair_keys",
         ],
     ];
 
-    for (const [fn, table] of cases) {
+    for (const [fn, table, name] of cases) {
         expect(() => fn(table)).toThrow(TypeError);
+        expect(() => fn(table)).toThrow(`${name}: argument "table"`);
     }
     expect(GtkxChecked.tableCalls()).toBe(calls);
     expect(item.isItem()).toBe(true);

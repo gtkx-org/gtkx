@@ -283,6 +283,5 @@ export {
     isSizedArrayCallerOut,
     isGrowableArrayCallerOut,
     isRecordInout,
-    isHandlePassing,
     renderCallerOutInstance,
 };

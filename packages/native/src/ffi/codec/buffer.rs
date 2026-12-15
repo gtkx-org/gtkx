@@ -22,11 +22,13 @@ impl BufferCodec {
         value::handle_ptr_checked(value, "buffer", |handle| {
             anyhow::ensure!(
                 matches!(handle.declared_type(), Some(DeclaredType::Pointer(name)) if name == expected),
-                "Expected a {expected} handle, got {}",
-                handle.declared_type().map_or_else(
-                    || "a handle of no named type".to_owned(),
-                    |type_| format!("a {type_} handle")
-                )
+                ArgumentTypeError(format!(
+                    "Expected a {expected} handle, got {}",
+                    handle.declared_type().map_or_else(
+                        || "a handle of no named type".to_owned(),
+                        |type_| format!("a {type_} handle")
+                    )
+                ))
             );
 
             Ok(())
@@ -46,7 +48,10 @@ impl BufferCodec {
     fn encode_stored(&self, env: Env, value: Unknown<'_>) -> anyhow::Result<ffi::Stash> {
         anyhow::ensure!(
             !value.is_typedarray()? && !value.is_dataview()?,
-            "A typed array or DataView can lend its memory only to an argument of a native call"
+            ArgumentTypeError(
+                "A typed array or DataView can lend its memory only to an argument of a native call"
+                    .to_owned()
+            )
         );
         self.encode(&env, value)
     }
@@ -61,7 +66,13 @@ impl BufferCodec {
                 Ok(ffi::Stash::Ptr(pointer))
             }
             ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
-            other => bail_expected!(format!("a native handle or null, got {other:?}"), "buffer"),
+            other => bail_expected!(
+                format!(
+                    "a native handle or null, got {}",
+                    value::type_description(other)
+                ),
+                "buffer"
+            ),
         }
     }
 }
@@ -79,10 +90,19 @@ impl Encoder for BufferCodec {
             ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
             other => match &self.name {
                 Some(name) => {
-                    bail_expected!(format!("a {name} handle or null, got {other:?}"), "buffer")
+                    bail_expected!(
+                        format!(
+                            "a {name} handle or null, got {}",
+                            value::type_description(other)
+                        ),
+                        "buffer"
+                    )
                 }
                 None => bail_expected!(
-                    format!("an ArrayBufferView, native handle, or null, got {other:?}"),
+                    format!(
+                        "an ArrayBufferView, native handle, or null, got {}",
+                        value::type_description(other)
+                    ),
                     "buffer"
                 ),
             },
@@ -166,13 +186,7 @@ impl PtrWriter for BufferCodec {
         value: &std::result::Result<Unknown<'_>, ()>,
     ) -> anyhow::Result<()> {
         let pointer = match value {
-            Ok(value) => self
-                .encode_stored(*env, *value)
-                .and_then(|encoded| encoded.as_ptr("pointer return"))
-                .unwrap_or_else(|error| {
-                    reject_callback_return(*env, &error);
-                    std::ptr::null_mut()
-                }),
+            Ok(value) => self.encode_stored(*env, *value)?.as_ptr("pointer return")?,
             Err(()) => std::ptr::null_mut(),
         };
         unsafe { ret.store(pointer) };

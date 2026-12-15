@@ -265,9 +265,9 @@ impl Encoder for BoxedCodec {
                 HandleClass::Object | HandleClass::Fundamental
             ),
             ArgumentTypeError(format!(
-                "Expected a boxed value of type {}, got a {:?} handle",
+                "Expected a boxed value of type {}, got {}",
                 self.type_name,
-                handle.class()
+                handle.type_description()
             ))
         );
 

@@ -714,21 +714,21 @@ impl Codec {
 impl std::fmt::Display for Codec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Integer(kind) => write!(f, "Integer({kind:?})"),
-            Self::BigInt(kind) => write!(f, "BigInt({kind:?})"),
-            Self::Float(kind) => write!(f, "Float({kind:?})"),
-            Self::Bytes(_) => write!(f, "Bytes"),
-            Self::Void(_) => write!(f, "Void"),
-            Self::Object(_) => write!(f, "Object"),
-            Self::Boxed(t) => write!(f, "Boxed({})", t.type_name),
-            Self::MatchInfo(_) => write!(f, "MatchInfo"),
-            Self::Struct(t) => write!(f, "Struct({})", t.ownership),
-            Self::Fundamental(t) => write!(f, "Fundamental({})", t.unref_label),
-            Self::Array(_) => write!(f, "Array"),
-            Self::Buffer(_) => write!(f, "Buffer"),
-            Self::HashTable(_) => write!(f, "HashTable"),
-            Self::Callback(_) => write!(f, "Callback"),
-            Self::Ref(t) => write!(f, "Ref({})", t.inner_codec()),
+            Self::Integer(kind) => f.write_str(kind.name()),
+            Self::BigInt(kind) => f.write_str(kind.name()),
+            Self::Float(kind) => f.write_str(kind.name()),
+            Self::Bytes(_) => f.write_str("string"),
+            Self::Void(_) => f.write_str("void"),
+            Self::Object(_) => f.write_str("object"),
+            Self::Boxed(t) => f.write_str(&t.type_name),
+            Self::MatchInfo(_) => f.write_str("GMatchInfo"),
+            Self::Struct(_) => f.write_str("record"),
+            Self::Fundamental(_) => f.write_str("fundamental instance"),
+            Self::Array(_) => f.write_str("array"),
+            Self::Buffer(_) => f.write_str("pointer"),
+            Self::HashTable(_) => f.write_str("hash table"),
+            Self::Callback(_) => f.write_str("callback"),
+            Self::Ref(t) => write!(f, "reference to a {}", t.inner_codec()),
         }
     }
 }

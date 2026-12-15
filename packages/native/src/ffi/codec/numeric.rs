@@ -226,7 +226,10 @@ macro_rules! impl_numeric_codecs {
 fn coerce_number(value: Unknown<'_>, label: &str) -> anyhow::Result<f64> {
     match value.get_type()? {
         ValueType::Number => Ok(value::read_napi::<f64>(value)?),
-        other => bail!("Expected a Number for {label}, got {other:?}"),
+        other => bail!(
+            "Expected a Number for {label}, got {}",
+            value::type_description(other)
+        ),
     }
 }
 
@@ -240,14 +243,15 @@ impl IntegerCodec {
         }
     }
 
-    fn name(self) -> &'static str {
+    /// The name JavaScript descriptors give the type, such as `int32`.
+    pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::U8 => "u8",
-            Self::I8 => "i8",
-            Self::U16 => "u16",
-            Self::I16 => "i16",
-            Self::U32 => "u32",
-            Self::I32 => "i32",
+            Self::U8 => "uint8",
+            Self::I8 => "int8",
+            Self::U16 => "uint16",
+            Self::I16 => "int16",
+            Self::U32 => "uint32",
+            Self::I32 => "int32",
         }
     }
 
@@ -366,6 +370,14 @@ pub enum FloatCodec {
 }
 
 impl FloatCodec {
+    /// The name JavaScript descriptors give the type, such as `float64`.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::F32 => "float32",
+            Self::F64 => "float64",
+        }
+    }
+
     #[must_use]
     pub fn ffi_type(self) -> libffi::Type {
         match self {

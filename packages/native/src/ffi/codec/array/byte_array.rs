@@ -4,6 +4,7 @@ use glib::translate::{IntoGlibPtr, ToGlibPtr};
 use super::super::prelude::*;
 use super::container::{ArrayContainer, ArrayRead, BufferViewSupport, ViewEncoding};
 use super::{ArrayCodec, ArrayItems};
+use crate::ffi::codec::ArgumentRangeError;
 use crate::ffi::{StashData, StashStorage};
 use crate::value::TypedView;
 
@@ -38,13 +39,14 @@ impl ArrayContainer for GByteArrayCodec {
 
         anyhow::ensure!(
             item.accepts_buffer_view(view.kind()),
-            "A {} cannot supply GByteArray bytes",
-            view.kind()
+            ArgumentTypeError(format!("A {} cannot supply GByteArray bytes", view.kind()))
         );
         anyhow::ensure!(
             u32::try_from(view.byte_length()).is_ok(),
-            "GByteArray length {} does not fit in a guint",
-            view.byte_length()
+            ArgumentRangeError(format!(
+                "GByteArray length {} does not fit in a guint",
+                view.byte_length()
+            ))
         );
 
         Ok(Self::stash_bytes(codec, &view.to_vec::<u8>()))

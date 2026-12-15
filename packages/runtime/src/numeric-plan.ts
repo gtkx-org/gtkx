@@ -102,7 +102,7 @@ const numericPlan = (descriptor: NumericDescriptor): NumericPlan => {
                     throw new TypeError(`Expected a Number for ${kind}`);
                 }
                 if (kind === "float32" && Number.isFinite(value) && Math.abs(value) > float32Maximum) {
-                    throw new RangeError(`Value ${value} is out of range for f32`);
+                    throw new RangeError(`Value ${value} is out of range for ${kind}`);
                 }
                 return value;
             },

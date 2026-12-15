@@ -33,12 +33,10 @@ const compileCallPlan = (argDescriptors: Descriptor[], returnDescriptor: Descrip
 /** Turns the error thrown for the argument at `index` into the one the call throws. */
 type ArgumentRejection = (index: number, error: unknown) => unknown;
 
-const keepError: ArgumentRejection = (_, error) => error;
-
 const createCall = (
     descriptor: BoundCall,
     { args, returns, completionIndex, countIndices }: CallPlan,
-    rejectArgument: ArgumentRejection = keepError,
+    rejectArgument?: ArgumentRejection,
 ): ((values: unknown[]) => unknown) => {
     const hasReferences = args.some((plan) => plan.referenceStorage !== undefined);
     const outputs = args.flatMap(({ inner }, index) => (inner === undefined ? [] : [{ index, inner }]));
@@ -53,7 +51,7 @@ const createCall = (
         try {
             return plan.encode(values[index]);
         } catch (error) {
-            throw rejectArgument(index, error);
+            throw rejectArgument === undefined ? error : rejectArgument(index, error);
         }
     };
 
@@ -62,11 +60,11 @@ const createCall = (
             ? (index: number) => encode(values, index)
             : values.map((_, index) => encode(values, index));
         if (outputs.length === 0) {
-            return returns.decode(nativeCall(descriptor, normalized, completionIndex));
+            return returns.decode(nativeCall(descriptor, normalized, completionIndex, undefined, rejectArgument));
         }
 
         const written: unknown[] = [];
-        const returned = returns.decode(nativeCall(descriptor, normalized, completionIndex, written));
+        const returned = returns.decode(nativeCall(descriptor, normalized, completionIndex, written, rejectArgument));
         const decoded = outputs.flatMap(({ index, inner }) =>
             Object.hasOwn(written, index) ? [{ index, value: inner.decode(written[index]) }] : [],
         );
@@ -86,4 +84,4 @@ const createCall = (
     };
 };
 
-export { compileCallPlan, createCall, keepError, type ArgumentRejection, type CallPlan };
+export { compileCallPlan, createCall, type ArgumentRejection, type CallPlan };

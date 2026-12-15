@@ -836,9 +836,7 @@ impl ClosureData {
         } else if error.downcast_ref::<ArgumentRangeError>().is_some() {
             JsRangeError::from(rejection).into_unknown(env)
         } else {
-            return CallbackError::Infrastructure(
-                error.context("callback: failed to write a result"),
-            );
+            return CallbackError::Infrastructure(error.context("failed to write a result"));
         };
 
         CallbackError::Thrown(napi::Error::from_unknown_without_coercion(thrown))

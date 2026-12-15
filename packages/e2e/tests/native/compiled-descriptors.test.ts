@@ -137,5 +137,5 @@ test("descriptor compilation rejects invalid nested storage before native use", 
             isCallerAllocated: false,
             isZeroTerminated: false,
         }),
-    ).toThrow(/byte array descriptor needs a u8 item codec/);
+    ).toThrow(/byte array descriptor needs a uint8 item codec/);
 });

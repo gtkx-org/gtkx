@@ -12,7 +12,8 @@ use super::bind::FunctionSignature;
 use super::reference::ReferenceRequest;
 use crate::ffi::closure::ClosureData;
 use crate::ffi::codec::{
-    BytesCodec, CallbackScope, Codec, Decoder as _, Encoder as _, Ownership, ViewScope,
+    ArgumentRangeError, ArgumentTypeError, BytesCodec, CallbackScope, Codec, Decoder as _,
+    Encoder as _, Ownership, ViewScope,
 };
 use crate::ffi::{self};
 use crate::handle::Handle;
@@ -33,6 +34,54 @@ fn execute_call<'e>(
         "A native callback threw an exception"
     );
     result
+}
+
+/// Turns the `TypeError` or `RangeError` refusing the value of the argument at an index into the
+/// error the call throws.
+type ArgumentRejection<'a> = Function<'a, FnArgs<(u32, Unknown<'a>)>, Unknown<'a>>;
+
+/// The argument of a call whose value failed to encode, the context of the error it failed with.
+#[derive(Debug)]
+struct EncodedArgument {
+    index: usize,
+    label: String,
+}
+
+impl std::fmt::Display for EncodedArgument {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "encoding arg {} of {}", self.index, self.label)
+    }
+}
+
+/// The error to throw for an argument whose value `error` refuses as of the wrong type or length:
+/// what `reject_argument` returns for the argument's index and a `TypeError` or `RangeError` with
+/// the refusal's message. `None` for any other error.
+fn rejected_argument<'e>(
+    env: &'e Env,
+    error: &anyhow::Error,
+    reject_argument: &ArgumentRejection<'e>,
+) -> Option<Result<Unknown<'e>>> {
+    let argument = error.downcast_ref::<EncodedArgument>()?;
+    let message = error
+        .chain()
+        .skip(1)
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(": ");
+    let refusal = Error::new(Status::InvalidArg, message);
+    let thrown = if error.downcast_ref::<ArgumentTypeError>().is_some() {
+        JsTypeError::from(refusal).into_unknown(*env)
+    } else if error.downcast_ref::<ArgumentRangeError>().is_some() {
+        JsRangeError::from(refusal).into_unknown(*env)
+    } else {
+        return None;
+    };
+
+    Some(
+        u32::try_from(argument.index)
+            .map_err(|error| Error::from_reason(error.to_string()))
+            .and_then(|index| reject_argument.call(FnArgs::from((index, thrown)))),
+    )
 }
 
 fn encode_arguments(
@@ -76,7 +125,10 @@ fn encode_arguments(
             } else {
                 codec.encode(&env, value)
             };
-            encoded.with_context(|| format!("encoding arg {i} of {}", signature.label))
+            encoded.with_context(|| EncodedArgument {
+                index: i,
+                label: signature.label.clone(),
+            })
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
     for count in &signature.call_counts {
@@ -484,6 +536,8 @@ fn decode_outputs<'env>(
 /// `outputs` at the reference's argument index when `outputs` is given.
 /// An argument producer normalizes arguments in order; each reference seed is retained before
 /// requesting the next argument. Native buffers are prepared after all arguments are normalized.
+/// A value refused as of the wrong type or length throws what `rejectArgument` returns for the
+/// argument's index and the `TypeError` or `RangeError` that refuses it, when it is given.
 #[napi(catch_unwind)]
 pub fn call<'env>(
     env: &'env Env,
@@ -492,20 +546,27 @@ pub fn call<'env>(
     values: Either<Array<'env>, Function<'env, u32, Unknown<'env>>>,
     completion_index: Option<u32>,
     mut outputs: Option<Array<'env>>,
+    #[napi(ts_arg_type = "(index: number, error: Error) => unknown")] reject_argument: Option<
+        ArgumentRejection<'env>,
+    >,
 ) -> Result<Unknown<'env>> {
     let signature: &FunctionSignature = crate::value::read_external(signature)?;
     let target = crate::value::read_handle(target)?;
     signature.ensure_callable()?;
-    argument_native_result(
-        *env,
-        "FFI call",
-        execute_call(
-            env,
-            signature,
-            target,
-            values,
-            completion_index.map(|index| index as usize),
-            outputs.as_mut(),
-        ),
-    )
+    let result = execute_call(
+        env,
+        signature,
+        target,
+        values,
+        completion_index.map(|index| index as usize),
+        outputs.as_mut(),
+    );
+    if let Err(error) = &result
+        && let Some(rejection) = reject_argument
+            .and_then(|reject_argument| rejected_argument(env, error, &reject_argument))
+    {
+        env.throw(rejection?)?;
+        return Err(Error::new(Status::PendingException, format!("{error:#}")));
+    }
+    argument_native_result(*env, "FFI call", result)
 }

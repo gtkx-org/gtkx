@@ -15,7 +15,8 @@ pub enum BigIntCodec {
 }
 
 impl BigIntCodec {
-    fn name(self) -> &'static str {
+    /// The name JavaScript descriptors give the type, such as `bigint64`.
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::I64 | Self::I64Word => "bigint64",
             Self::U64 | Self::U64Word => "biguint64",

@@ -148,6 +148,33 @@ test("a call that takes a named handle refuses one of another name, an unnamed o
     expect(GtkxNames.tokenRef(GtkxNames.tokenLend())).toBeGreaterThan(1);
 });
 
+test("a handle of another name or of none throws a TypeError naming the function and the parameter, or the callback that returned it", () => {
+    const ticket = GtkxNames.ticketLend();
+    const unnamed = t.bind(library, "gtkx_names_ticket_lend", [], t.buffer)();
+
+    for (const handle of [ticket, unnamed]) {
+        expect(() => GtkxNames.tokenRef(handle)).toThrow(TypeError);
+        expect(() => GtkxNames.tokenRef(handle)).toThrow('gtkx_names_ref: argument "token"');
+        expect(() => GtkxNames.sourceRefs(() => handle)).toThrow(TypeError);
+        expect(() => GtkxNames.sourceRefs(() => handle)).toThrow(
+            "GtkxNames.Source returned a value its native caller cannot take",
+        );
+    }
+});
+
+test("a typed array returned for a pointer throws a TypeError naming the callback", () => {
+    const sourceRefs = t.fn(library, "gtkx_names_source_refs", {
+        args: [{ type: t.callback([t.buffer], t.buffer, { hasUserData: true, userDataIndex: 0, scope: "call" }) }],
+        returns: t.int32,
+    });
+
+    expect(() => sourceRefs(() => new Uint8Array(4))).toThrow(TypeError);
+    expect(() => sourceRefs(() => new Uint8Array(4))).toThrow(
+        "callback returned a value its native caller cannot take",
+    );
+    expect(sourceRefs(() => GtkxNames.tokenLend())).toBeGreaterThan(0);
+});
+
 test("a call that takes a named handle over refuses one of another name and leaves it usable", () => {
     const ticket = GtkxNames.ticketNew();
     const before = GtkxNames.freed();
