@@ -3,6 +3,7 @@ import type { Library } from "../../gir/library.js";
 import type { GirConstant } from "../../gir/namespace.js";
 import type { PrimitiveCategory } from "../../gir/primitives.js";
 import type { ModuleContext } from "../../writer/context.js";
+import { isOpaquePointerAlias } from "../../analysis/scalar-pointer.js";
 import { hasPrimitivePointer, hasScalarPointer, primitiveCategoryThroughAliases } from "../../analysis/type-shape.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { getDoc } from "./doc-spec.js";
@@ -10,10 +11,15 @@ import { getDoc } from "./doc-spec.js";
 const TRUE_VALUES: Set<string> = new Set(["true", "1"]);
 const BIGINT_CATEGORIES: Set<PrimitiveCategory> = new Set(["bigint64", "biguint64", "gtype"]);
 
+/**
+ * Whether a constant is bound. One typed with a pointer alias, such as `GstAnalytics.MtdType`, is bound only when it is
+ * 0, as `null`: any other value would be an address.
+ */
 const isEmittableConstant = (library: Library, constant: GirConstant): boolean =>
     isEmittableEntity(constant) &&
-    !hasPrimitivePointer(library, constant.type) &&
-    !hasScalarPointer(library, constant.type, constant.cType);
+    (isOpaquePointerAlias(library, constant.type)
+        ? constant.value.trim() === "0"
+        : !hasPrimitivePointer(library, constant.type) && !hasScalarPointer(library, constant.type, constant.cType));
 
 const generateConstant = (context: ModuleContext, constant: GirConstant): void => {
     if (!isEmittableConstant(context.library, constant)) {
@@ -32,6 +38,10 @@ const generateConstant = (context: ModuleContext, constant: GirConstant): void =
 };
 
 const constantLiteral = (context: ModuleContext, constant: GirConstant): string => {
+    if (isOpaquePointerAlias(context.library, constant.type)) {
+        return "null";
+    }
+
     const category = primitiveCategoryThroughAliases(context.library, constant.type);
 
     if (category === "string") {
