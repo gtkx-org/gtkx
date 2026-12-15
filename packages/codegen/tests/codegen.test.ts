@@ -6400,7 +6400,7 @@ describe("generated bindings", () => {
             calls: [["zoom-in", true, true, null], ["open", "README"], ["size", "small"], ["quit"]],
             states: { size: "small", hidden: false, depth: ["i", 2] },
             failures: [
-                expect.stringContaining('parameterType "zz" is not a valid VariantType'),
+                expect.stringContaining('Invalid GVariant type string "zz"'),
                 expect.stringContaining("unknown keyword"),
                 expect.stringContaining("action entry name must be a string"),
             ],

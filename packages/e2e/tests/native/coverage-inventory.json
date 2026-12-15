@@ -73,6 +73,7 @@
         "transfer-matrix.test.ts",
         "transfer-overrides.test.ts",
         "value-transforms.test.ts",
+        "variant-type-strings.test.ts",
         "vfuncs-interfaces.test.ts",
         "view-lifetime.test.ts",
         "vtable-handles.test.ts",

@@ -428,8 +428,8 @@ const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
  * @param implementation the object implementing it, called with `this` set to it
  * @returns the exported interface, which emits its signals and property changes and unexports when disposed
  * @throws A `GLib.Error` when the XML is malformed or the connection already exports the interface at the path, an
- * `Error` when the XML does not declare the interface, and a `TypeError` when the path is invalid or the implementation
- * lacks a method or property of the interface.
+ * `Error` when the XML declares an invalid GVariant type or does not declare the interface, and a `TypeError` when the
+ * path is invalid or the implementation lacks a method or property of the interface.
  * @example
  * const COUNTER_XML = `<node>
  *   <interface name="com.example.Counter">
@@ -643,9 +643,9 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * @param interfaceName the interface to use
  * @param options the proxy's flags, and a cancellable or `AbortSignal` that cancels its creation
  * @returns a promise of the proxy, once it has loaded the properties unless its flags say otherwise
- * @throws A `GLib.Error` when the XML is malformed, an `Error` when it does not declare the interface, and a
- * `TypeError` when the bus name or path is invalid or a member of the interface has the name of a member the proxy
- * already has, such as `call`.
+ * @throws A `GLib.Error` when the XML is malformed, an `Error` when it declares an invalid GVariant type or does not
+ * declare the interface, and a `TypeError` when the bus name or path is invalid or a member of the interface has the
+ * name of a member the proxy already has, such as `call`.
  * @example
  * const counter = await Gio.createDBusProxy(
  *     connection,

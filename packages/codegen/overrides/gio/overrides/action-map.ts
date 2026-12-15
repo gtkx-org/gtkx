@@ -1,5 +1,5 @@
 import type { AnyClass } from "@gtkx/runtime";
-import { Variant, VariantType, variantTypeStringIsValid } from "@gtkx/gi/glib";
+import { Variant, VariantType } from "@gtkx/gi/glib";
 import { type ActionMap, SimpleAction } from "../gio.js";
 
 /**
@@ -66,10 +66,6 @@ const entryName = (method: string, entry: Pick<ActionEntryObj, "name">): string 
 
 const entryParameterType = ({ parameterType }: ActionEntryObj): VariantType | null => {
     if (typeof parameterType === "string") {
-        if (!variantTypeStringIsValid(parameterType)) {
-            throw new Error(`addActionEntries: parameterType "${parameterType}" is not a valid VariantType`);
-        }
-
         return new VariantType(parameterType);
     }
 
