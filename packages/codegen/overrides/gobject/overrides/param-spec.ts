@@ -7,7 +7,7 @@ import type {
     ReadableProperties,
     WritableProperties,
 } from "@gtkx/runtime/internal";
-import { ParamSpec as GeneratedParamSpec } from "../gobject.js";
+import { type $ParamSpec, ParamSpec as GeneratedParamSpec } from "../gobject.js";
 
 /** A parameter specification describing a GObject property. */
 interface ParamSpec extends GeneratedParamSpec {}
@@ -52,7 +52,7 @@ function overrideProperty<const TName extends string, const TSource extends bigi
 }
 
 /** The native parameter specification class, including GJS-compatible property overrides. */
-const ParamSpec: WrapperClass<typeof GeneratedParamSpec, ParamSpec> & {
+const ParamSpec: WrapperClass<typeof $ParamSpec, ParamSpec> & {
     /** Creates a property specification overriding a property declared by a parent class or interface. */
     override: typeof overrideProperty;
 } = Object.assign(GeneratedParamSpec, { override: overrideProperty });

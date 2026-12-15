@@ -1,6 +1,7 @@
 import { getClassType, type WrapperClass } from "@gtkx/runtime";
 import { getVfuncRegistry, registerWrapperClass } from "@gtkx/runtime/internal";
 import {
+    type $Settings,
     Settings as GeneratedSettings,
     SettingsSchema,
     type SettingsConstructorProps,
@@ -168,7 +169,7 @@ const wrapSettingsConstructor = <C extends WrapperClass<typeof GeneratedSettings
 
 /** The settings class, with GJS-compatible checks that throw where GLib would abort the process. */
 const Settings: WrapperClass<
-    typeof GeneratedSettings,
+    typeof $Settings,
     Settings,
     {
         /**
@@ -177,7 +178,7 @@ const Settings: WrapperClass<
          * @throws when `props` names no installed schema, omits the path that a relocatable schema needs, or gives
          * a path other than the schema's own
          */
-        new (...args: ConstructorParameters<typeof GeneratedSettings>): Settings;
+        new (...args: ConstructorParameters<typeof $Settings>): Settings;
     }
 > = wrapSettingsConstructor(GeneratedSettings);
 

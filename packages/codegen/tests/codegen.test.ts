@@ -786,6 +786,21 @@ describe("generated bindings", () => {
             declare const either: Application | ServiceBase;
             either.emit("activate");
             either.on("startup", () => {}).disconnect(either.connect("shutdown", () => {}));
+            class ListNodeBase extends GObject {
+                next: ListNode | null = null;
+                get last(): ListNode | null { return this.next?.last ?? this.next; }
+            }
+            const ListNode = withSignals(ListNodeBase, { linked: {} });
+            type ListNode = InstanceType<typeof ListNode>;
+            const lastNode: ListNode | null = new ListNode().last;
+            new ListNode().on("linked", () => {});
+            class OutlineBase extends withSignals(GObject, {}) {
+                parentItem: Outline | null = null;
+                children: Outline[] = [];
+            }
+            const Outline = registerClass(OutlineBase, { typeName: "ConsumerOutline" });
+            type Outline = InstanceType<typeof Outline>;
+            const outlineParent: Outline | null = new Outline().children[0]?.parentItem ?? null;
             export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);
@@ -1788,6 +1803,43 @@ describe("generated bindings", () => {
             // @ts-expect-error a button has no such method
             new SpreadButton().noSuchMethod();`;
         expect(diagnostics(directory.path, spread)).toEqual([]);
+    });
+
+    it("keeps the documentation and every overload of the constructors of a class extending withSignals", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Gtk from "@gtkx/gi/gtk";
+            import { withSignals } from "@gtkx/runtime";
+            class CaptionedButtonBase extends Gtk.Button {
+                /** Creates a button showing a caption. */
+                constructor(caption: string);
+                /** Creates a button showing a caption and a tooltip. */
+                constructor(caption: string, tooltip: string);
+                constructor(caption: string, tooltip?: string) {
+                    super({ label: tooltip === undefined ? caption : \`\${caption} (\${tooltip})\` });
+                }
+            }
+            export class SignalButton extends withSignals(Gtk.Button, { tagged: {} }) {}
+            export class SignalCaptioned extends withSignals(CaptionedButtonBase, { tagged: {} }) {}
+            export const button = new SignalButton({ label: "signal" });
+            export const captioned = new SignalCaptioned("caption");
+            export const tooltipped = new SignalCaptioned("caption", "tooltip");`;
+        expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+        expect(signatureHelp(directory.path, consumer).map(({ documentation }) => documentation)).toEqual([
+            expect.stringContaining("Gtk.Button"),
+            expect.stringContaining("Gtk.Button"),
+            "Creates a button showing a caption.",
+            "Creates a button showing a caption and a tooltip.",
+        ]);
+        const abstract = `import * as Gtk from "@gtkx/gi/gtk";
+            import { withSignals } from "@gtkx/runtime";
+            const AbstractBase = withSignals(Gtk.Widget, { poked: {} });
+            // @ts-expect-error an abstract class cannot be constructed
+            new AbstractBase();
+            export class PokedWidget extends AbstractBase {}
+            new PokedWidget().on("poked", () => {});`;
+        expect(diagnostics(directory.path, abstract, { declaration: true })).toEqual([]);
     });
 
     it("types the handlers of Gio.File.copyAsync and moveAsync as the callbacks GIO invokes them as", async () => {
@@ -6831,6 +6883,14 @@ describe("generated bindings", () => {
             "`Gio.MemoryInputStream` inherits it from `Gio.InputStream`.",
         );
         expect(reference.lookup("GObject.ObjectClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
+        expect(reference.lookup("Gio.$Application")).toMatchObject({
+            outcome: "page",
+            symbol: { name: "Application", kind: "class" },
+        });
+        expect(reference.lookup("Gio.$File")).toMatchObject({ outcome: "page", symbol: { kind: "interface" } });
+        expect(reference.lookup("GObject.$ObjectClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
+        expect(reference.lookup("Gio.$ApplicationFlags")).toMatchObject({ outcome: "notFound" });
+        expect(reference.lookup("Gio.$busOwnName")).toMatchObject({ outcome: "notFound" });
         expect(reference.search({ query: "listProperties" })).toEqual(
             expect.arrayContaining([expect.objectContaining({ name: "ObjectClass.listProperties", kind: "method" })]),
         );
@@ -7719,6 +7779,22 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
+    it("names generated classes, interfaces and records that consumer declarations export", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import * as Adw from "@gtkx/gi/adw";
+            import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
+            import * as Gtk from "@gtkx/gi/gtk";
+            export const ButtonClass = Gtk.Button;
+            export const widgets = [Gtk.Label, Gtk.Widget, Gtk.Application, Gtk.WidgetClass, Adw.Application] as const;
+            export const types = { color: Gdk.RGBA, model: Gio.ListModel, settings: Gio.Settings, app: Gio.Application };
+            export const objects = [GObject.Object, GObject.ObjectClass, GObject.ParamSpec] as const;`;
+        expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
     it("emits declarations for exported classes that declare signals with withSignals", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -7750,6 +7826,37 @@ describe("generated bindings", () => {
             new Counter().connect("cycle-completed", () => {});
             new Service({ applicationId: "org.example.Service" }).on("ticked", () => {});`;
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
+    it("emits declarations for an exported instance of a class that withSignals returns", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { Application } from "@gtkx/gi/gio";
+            import { withSignals } from "@gtkx/runtime";
+            export const app = new (withSignals(Application, { ticked: {} }))({ applicationId: "a.b" });
+            app.on("ticked", () => {}).on("activate", () => {});`;
+        expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
+    it("compiles declarations that name the deprecated SignalBaseClass", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        writeFileSync(
+            join(directory.path, "service.ts"),
+            `import { Application, type ApplicationConstructorProps } from "@gtkx/gi/gio";
+            import type { SignalBaseClass, SignalSpec } from "@gtkx/runtime";
+            declare const ServiceBase_base: SignalBaseClass<Application, [props?: ApplicationConstructorProps | undefined], Record<"ticked", SignalSpec>, false>;
+            export declare class ServiceBase extends ServiceBase_base {}`,
+        );
+        const consumer = `import { ServiceBase } from "./service.js";
+            const service = new ServiceBase({ applicationId: "org.example.Service" });
+            service.on("ticked", () => {}).on("activate", () => {});
+            export const id: string | null = service.getApplicationId();
+            // @ts-expect-error unknown signal
+            service.on("tickd", () => {});`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("emits declarations for the element of a registered class that another module exports", async () => {

@@ -1,6 +1,6 @@
 import { type AnyClass, callParent, getClassType, registerClass, typeName, type WrapperClass } from "@gtkx/runtime";
 import { getVfuncRegistry, keepAlive, onTerminationSignal, registerWrapperClass } from "@gtkx/runtime/internal";
-import { Application as GeneratedApplication, ApplicationFlags } from "../gio.js";
+import { type $Application, Application as GeneratedApplication, ApplicationFlags } from "../gio.js";
 
 /** An application with GTKX-managed asynchronous lifecycle methods. */
 interface Application extends GeneratedApplication {}
@@ -248,11 +248,11 @@ const wrapApplicationConstructor = <C extends AnyClass<Application>>(base: C): C
 
 /** The application class, with GJS-compatible construction and asynchronous execution. */
 const Application: WrapperClass<
-    typeof GeneratedApplication,
+    typeof $Application,
     Application,
     {
         /** `new Gio.Application(props)` creates an instance and sets the properties that `props` gives. */
-        new (...args: ConstructorParameters<typeof GeneratedApplication>): Application;
+        new (...args: ConstructorParameters<typeof $Application>): Application;
     }
 > = wrapApplicationConstructor(GeneratedApplication);
 

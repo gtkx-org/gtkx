@@ -1,17 +1,17 @@
 import type { WrapperClass } from "@gtkx/runtime";
 import { Application as GioApplication } from "../../gio/gio.js";
 import { updateApplicationActivity, wrapApplicationConstructor } from "../../gio/overrides/application.js";
-import { Application as GeneratedApplication } from "../gtk.js";
+import { type $Application, Application as GeneratedApplication } from "../gtk.js";
 
 interface Application extends GeneratedApplication {}
 
 /** The GTK application class, with GJS-compatible construction and asynchronous execution. */
 const Application: WrapperClass<
-    typeof GeneratedApplication,
+    typeof $Application,
     Application,
     {
         /** `new Gtk.Application(props)` creates an instance and sets the properties that `props` gives. */
-        new (...args: ConstructorParameters<typeof GeneratedApplication>): Application;
+        new (...args: ConstructorParameters<typeof $Application>): Application;
     }
 > = wrapApplicationConstructor(GeneratedApplication);
 

@@ -106,7 +106,11 @@ const generateInterface = (context: ModuleContext, iface: GirClass): void => {
     }
 
     const classCode = renderInterfaceClass(context, { iface, className, callables, gtypeExpr, implRef });
-    context.declare({ name: className, code: `${getDoc(context.docLinks, iface)}${classCode}`, owner: iface.name });
+    context.declare({
+        name: className,
+        code: `${getDoc(context.docLinks, iface)}${classCode}\n\nexport type { ${className} as ${privateName(className)} };`,
+        owner: iface.name,
+    });
 
     for (const declaration of renderSignalDeclarations(context, iface, className, true)) {
         context.declare(declaration);
