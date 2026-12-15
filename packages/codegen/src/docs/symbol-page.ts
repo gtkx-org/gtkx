@@ -449,11 +449,13 @@ const ownerSignalEntries = (owner: MemberOwner, library: Library, seen: Set<stri
             continue;
         }
 
+        const tags = signalTags(docLinksFor(library, owner.namespace), library, signal, false);
+
         entries.push({
             name: signal.name,
             signature: renderDocsSignalHandlerType(library, signal),
-            doc: docMarkdown(docLinksFor(library, owner.namespace), signal.doc),
-            tags: signalTags(docLinksFor(library, owner.namespace), library, signal, false),
+            doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
+            tags,
             origin: owner.origin,
         });
     }
@@ -754,11 +756,13 @@ const recordInstanceEntries = (context: ModuleContext, record: GirRecord): Signa
             continue;
         }
 
+        const tags = callableSpec(context, callable, {});
+
         entries.push({
             name: rendered.name,
             signature: rendered.signature,
-            doc: callableDocMarkdown(context.docLinks, callable.doc, callableNote(context, callable, undefined)),
-            tags: callableSpec(context, callable, {}),
+            doc: callableDocMarkdown(tags, callable.doc, callableNote(context, callable, undefined)),
+            tags,
         });
     }
 
@@ -876,11 +880,13 @@ const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): Signa
         const siblings = entry.namespace.functions;
         const finishFn = matchStaticFinishFunction(context, fn, siblings);
 
+        const tags = callableSpec(context, fn, { finishFn });
+
         return {
             name,
             signature: functionSignature({ context, name, fn, siblings, keyword: "" }),
-            doc: callableDocMarkdown(context.docLinks, fn.doc, callableNote(context, fn, finishFn)),
-            tags: callableSpec(context, fn, { finishFn }),
+            doc: callableDocMarkdown(tags, fn.doc, callableNote(context, fn, finishFn)),
+            tags,
         };
     });
 
