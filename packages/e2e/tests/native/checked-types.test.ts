@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
+import { didSettle, drainGC } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-checked-types-"));
 const library = join(directory, "libgtkx-checked-types.so");
@@ -54,6 +55,17 @@ const tableFunction = (name: string, transfer: string, key: string, value: strin
          </parameter>
        </parameters>
      </function>`;
+const arrayFunction = (name: string, transfer: string, element: string) =>
+    `<function name="${name}" c:identifier="gtkx_checked_${name}">
+       ${intReturn}
+       <parameters>
+         <parameter name="array" transfer-ownership="${transfer}">
+           <array name="GLib.PtrArray" c:type="GPtrArray*"><type name="${element}"/></array>
+         </parameter>
+       </parameters>
+     </function>`;
+const keptFunction = (name: string) =>
+    `<function name="${name}" c:identifier="gtkx_checked_${name}">${intReturn}</function>`;
 const valueParameter =
     '<parameter name="value" transfer-ownership="none"><type name="GObject.Value" c:type="const GValue*"/></parameter>';
 const userData =
@@ -123,6 +135,12 @@ writeFileSync(
            </return-value>
            <parameters>${userData}</parameters>
          </callback>
+         <callback name="ItemArrayFactory" c:type="GtkxCheckedItemArrayFactory">
+           <return-value transfer-ownership="full">
+             <array name="GLib.PtrArray" c:type="GPtrArray*"><type name="Item"/></array>
+           </return-value>
+           <parameters>${userData}</parameters>
+         </callback>
          ${recordFunction("pair_sum", "Pair")}
          ${recordFunction("quad_sum", "Quad")}
          ${recordFunction("span_length", "Span")}
@@ -131,6 +149,7 @@ writeFileSync(
          ${callbackRunner("run_quad_factory", "QuadFactory", intReturn)}
          ${callbackRunner("run_item_filler", "ItemFiller", voidReturn)}
          ${callbackRunner("run_item_list_factory", "ItemListFactory", intReturn)}
+         ${callbackRunner("run_item_array_factory", "ItemArrayFactory", intReturn)}
          <function name="value_int_async" c:identifier="gtkx_checked_value_int_async" glib:finish-func="value_int_finish">
            ${voidReturn}
            <parameters>
@@ -170,6 +189,20 @@ writeFileSync(
          <function name="table_calls" c:identifier="gtkx_checked_table_calls">
            ${intReturn}
          </function>
+         ${arrayFunction("keep_spans", "full", "Span")}
+         ${arrayFunction("keep_spans_container", "container", "Span")}
+         ${arrayFunction("keep_pairs", "full", "Pair")}
+         ${arrayFunction("keep_pairs_container", "container", "Pair")}
+         ${arrayFunction("keep_items", "full", "Item")}
+         ${arrayFunction("keep_items_container", "container", "Item")}
+         ${arrayFunction("keep_strings", "full", "utf8")}
+         ${arrayFunction("take_spans_container", "container", "Span")}
+         ${keptFunction("kept_span_sum")}
+         ${keptFunction("kept_pair_sum")}
+         ${keptFunction("kept_item_count")}
+         ${keptFunction("kept_string_length")}
+         ${keptFunction("finalized_items")}
+         <function name="release_kept" c:identifier="gtkx_checked_release_kept">${voidReturn}</function>
        </namespace>
      </repository>`,
 );
@@ -204,6 +237,7 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     runQuadFactory: (factory: () => unknown) => number;
     runItemFiller: (filler: () => unknown) => void;
     runItemListFactory: (factory: () => unknown) => number;
+    runItemArrayFactory: (factory: () => unknown) => number;
     receivedNull: () => boolean;
     valueIntAsync: (value: unknown) => Promise<number>;
     takePairValues: (table: Map<unknown, unknown>) => number;
@@ -219,6 +253,20 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     takeSpanKeys: (table: Map<unknown, unknown>) => number;
     takePairKeys: (table: Map<unknown, unknown>) => number;
     tableCalls: () => number;
+    keepSpans: (array: unknown[]) => number;
+    keepSpansContainer: (array: unknown[]) => number;
+    keepPairs: (array: unknown[]) => number;
+    keepPairsContainer: (array: unknown[]) => number;
+    keepItems: (array: unknown[]) => number;
+    keepItemsContainer: (array: unknown[]) => number;
+    keepStrings: (array: string[]) => number;
+    takeSpansContainer: (array: unknown[]) => number;
+    keptSpanSum: () => number;
+    keptPairSum: () => number;
+    keptItemCount: () => number;
+    keptStringLength: () => number;
+    finalizedItems: () => number;
+    releaseKept: () => void;
 };
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as { Object: new () => object };
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -392,13 +440,86 @@ test("hash tables that take their native instances or plain records leave the wr
     expect(GtkxChecked.pairSum(pair)).toBe(3);
 });
 
-test("hash tables that would take boxed instances still throw before reaching C", () => {
+test("hash tables that take boxed instances free the copies they hold with the table", () => {
     const span = new GtkxChecked.Span({ start: 1, end: 4 });
-    const calls = GtkxChecked.tableCalls();
 
-    expect(() => GtkxChecked.takeSpanValues(new Map([["ab", span]]))).toThrow();
-    expect(() => GtkxChecked.takeSpanKeys(new Map([[span, 2]]))).toThrow();
-    expect(GtkxChecked.tableCalls()).toBe(calls);
+    expect(GtkxChecked.takeSpanValues(new Map([["ab", span]]))).toBe(6);
+    expect(GtkxChecked.takeSpanKeys(new Map([[span, 2]]))).toBe(6);
+    expect(GtkxChecked.spanLength(span)).toBe(3);
+});
+
+const spans = () => [new GtkxChecked.Span({ start: 1, end: 4 }), new GtkxChecked.Span({ start: 2, end: 7 })];
+const pairs = () => [new GtkxChecked.Pair({ first: 1, second: 2 }), new GtkxChecked.Pair({ first: 3, second: 4 })];
+const items = () => [GtkxChecked.Item.new(), GtkxChecked.Item.new()];
+
+test("a pointer array that takes boxed records frees its copies when the callee releases it", async () => {
+    const records = spans();
+
+    expect(GtkxChecked.keepSpans(records)).toBe(2);
+    GtkxChecked.releaseKept();
+    expect(records.map((span) => GtkxChecked.spanLength(span))).toEqual([3, 5]);
+    expect(GtkxChecked.keepSpans(spans())).toBe(2);
+    await drainGC();
+    expect(GtkxChecked.keptSpanSum()).toBe(8);
+    GtkxChecked.releaseKept();
+});
+
+test("pointer arrays that take plain records or strings free them when the callee releases them", () => {
+    const records = pairs();
+
+    expect(GtkxChecked.keepPairs(records)).toBe(2);
+    expect(GtkxChecked.keptPairSum()).toBe(10);
+    expect(GtkxChecked.keepStrings(["ab", "cde"])).toBe(2);
+    expect(GtkxChecked.keptStringLength()).toBe(5);
+    GtkxChecked.releaseKept();
+    expect(records.map((pair) => GtkxChecked.pairSum(pair))).toEqual([3, 7]);
+});
+
+test("a pointer array that takes instances releases them when the callee releases it", async () => {
+    const finalized = GtkxChecked.finalizedItems();
+
+    expect(GtkxChecked.keepItems(items())).toBe(2);
+    expect(GtkxChecked.keptItemCount()).toBe(2);
+    GtkxChecked.releaseKept();
+    expect(await didSettle(() => GtkxChecked.finalizedItems() === finalized + 2)).toBe(true);
+});
+
+test("a pointer array a callback returns releases the instances it holds when its caller releases it", async () => {
+    const finalized = GtkxChecked.finalizedItems();
+
+    expect(GtkxChecked.runItemArrayFactory(items)).toBe(2);
+    expect(await didSettle(() => GtkxChecked.finalizedItems() === finalized + 2)).toBe(true);
+});
+
+test("a pointer array the callee keeps holds its own copies of the boxed records it borrows", async () => {
+    expect(GtkxChecked.keepSpansContainer(spans())).toBe(2);
+    await drainGC();
+    expect(GtkxChecked.keptSpanSum()).toBe(8);
+    GtkxChecked.releaseKept();
+});
+
+test("a pointer array the callee keeps holds its own copies of the plain records it borrows", async () => {
+    expect(GtkxChecked.keepPairsContainer(pairs())).toBe(2);
+    await drainGC();
+    expect(GtkxChecked.keptPairSum()).toBe(10);
+    GtkxChecked.releaseKept();
+});
+
+test("a pointer array the callee keeps holds references to the instances it borrows", async () => {
+    const finalized = GtkxChecked.finalizedItems();
+
+    expect(GtkxChecked.keepItemsContainer(items())).toBe(2);
+    await drainGC();
+    expect(GtkxChecked.keptItemCount()).toBe(2);
+    GtkxChecked.releaseKept();
+    expect(await didSettle(() => GtkxChecked.finalizedItems() === finalized + 2)).toBe(true);
+});
+
+test("a pointer array that borrows boxed records frees its copies when the callee releases it at once", () => {
+    const records = spans();
+
+    expect(GtkxChecked.takeSpansContainer(records)).toBe(8);
+    expect(records.map((span) => GtkxChecked.spanLength(span))).toEqual([3, 5]);
 });
 
 test("a wrong key or value in a hash table of native instances throws a TypeError naming the function and the parameter before reaching C", () => {

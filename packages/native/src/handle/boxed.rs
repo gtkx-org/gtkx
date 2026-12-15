@@ -1,9 +1,36 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::c_void;
 
+use ::libffi::{low as libffi_low, middle as libffi};
 use glib::translate::IntoGlib as _;
 
 pub type BoxedFreeFn = unsafe extern "C" fn(*mut c_void);
+
+/// A closure that frees values of one boxed type, and the type it frees them as.
+type FreeClosure = (&'static glib::ffi::GType, &'static libffi::Closure<'static>);
+
+thread_local! {
+    /// The free closure of each boxed type made so far. Each lives as long as the process, since
+    /// a container may call it for as long as it holds a value.
+    static FREE_CLOSURES: RefCell<HashMap<glib::ffi::GType, FreeClosure>> =
+        RefCell::new(HashMap::new());
+}
+
+unsafe extern "C" fn free_boxed(
+    _cif: &libffi_low::ffi_cif,
+    _result: &mut u64,
+    args: *const *const c_void,
+    type_: &glib::ffi::GType,
+) {
+    // SAFETY: the closure's only argument is the value to free, a pointer.
+    let ptr = unsafe { *(*args).cast::<*mut c_void>() };
+    if !ptr.is_null() {
+        // SAFETY: a container calls its free function with a value it holds, which is of the
+        // type this closure was made for.
+        unsafe { glib::gobject_ffi::g_boxed_free(*type_, ptr) };
+    }
+}
 
 #[derive(Debug)]
 pub struct Boxed {
@@ -39,6 +66,28 @@ impl Boxed {
 
     pub(crate) unsafe fn boxed_copy(type_: glib::Type, ptr: *mut c_void) -> *mut c_void {
         unsafe { glib::gobject_ffi::g_boxed_copy(type_.into_glib(), ptr.cast_const()) }
+    }
+
+    /// A function that frees a value of `type_` given the value alone, as the free function of a
+    /// container must. `GLib` frees a boxed value only given its type as well, so each type gets a
+    /// closure that lives as long as the process.
+    pub(crate) fn free_fn_for(type_: glib::Type) -> BoxedFreeFn {
+        let (_, closure) = FREE_CLOSURES.with_borrow_mut(|closures| {
+            *closures
+                .entry(type_.into_glib())
+                .or_insert_with_key(|&type_| {
+                    let type_: &'static glib::ffi::GType = Box::leak(Box::new(type_));
+                    let closure = libffi::Closure::new(
+                        libffi::Cif::new([libffi::Type::pointer()], libffi::Type::void()),
+                        free_boxed,
+                        type_,
+                    );
+                    (type_, Box::leak(Box::new(closure)))
+                })
+        });
+        // SAFETY: the closure takes one pointer and returns nothing, as `BoxedFreeFn` does, and
+        // it is never freed.
+        unsafe { std::mem::transmute::<unsafe extern "C" fn(), BoxedFreeFn>(*closure.code_ptr()) }
     }
 
     /// # Safety
