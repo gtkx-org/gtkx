@@ -53,7 +53,6 @@ import {
     isSizedArrayCallerOut,
     isGArrayCallerOut,
     isHandlePassedInPlace,
-    isHandlePassing,
     isValueType,
     renderCallerOutInstance,
 } from "./param-marshal.js";
@@ -1116,16 +1115,6 @@ const inputConversionOptions = (
 const bytesArgument = (context: ModuleContext, name: string): string =>
     `${name} instanceof Uint8Array ? ${context.qualify("GLib", "Bytes")}.new(${name}) : ${name}`;
 
-const hashtableArgument = (context: ModuleContext, valueRef: TypeId, name: string): string => {
-    if (isHandlePassing(context, valueRef)) {
-        return name;
-    }
-
-    context.addRuntimeInternalImport("toHashTableEntries");
-
-    return `toHashTableEntries(${name})`;
-};
-
 const collectionElement = (type: GirType | undefined): TypeId | undefined =>
     type?.kind === "carray" || type?.kind === "list" ? type.element : undefined;
 
@@ -1137,13 +1126,7 @@ const parameterCallExpression = (context: ModuleContext, parameter: GirParameter
         return name;
     }
 
-    if (isBytesRead(parameter) && isBytesType(context, ref)) {
-        return bytesArgument(context, name);
-    }
-
-    const type = context.library.typeFor(ref);
-
-    return type?.kind === "hashtable" ? hashtableArgument(context, type.value, name) : name;
+    return isBytesRead(parameter) && isBytesType(context, ref) ? bytesArgument(context, name) : name;
 };
 
 export {

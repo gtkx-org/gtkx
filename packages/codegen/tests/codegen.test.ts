@@ -1563,6 +1563,63 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ text: "hello", digest: 32 });
     });
 
+    it("takes a Map for a hash table argument and names the parameter when refusing another value", async () => {
+        using directory = createProject();
+        writeFileSync(
+            join(directory.path, "Tables-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Tables" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Tables" c:symbol-prefixes="tables">
+                 <function name="size" c:identifier="g_hash_table_size">
+                   <return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>
+                   <parameters>
+                     <parameter name="table" transfer-ownership="none">
+                       <type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>
+                     </parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Tables-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+        const consumer = `import * as Tables from "@gtkx/gi/tables";
+            const refusals = [
+                // @ts-expect-error a number is not a hash table
+                () => Tables.size(42),
+                // @ts-expect-error an entry must be a key and a value
+                () => Tables.size([["key"]]),
+            ].map((call) => {
+                try {
+                    call();
+                    return null;
+                } catch (error) {
+                    return error instanceof TypeError ? error.message : "not a TypeError";
+                }
+            });
+            console.log(JSON.stringify({
+                sizes: [Tables.size(new Map([["a", "b"]])), Tables.size(new Map([["a", "b"], ["c", "d"]]))],
+                refusals,
+            }));`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+        expect(JSON.parse(output)).toEqual({
+            sizes: [1, 2],
+            refusals: [
+                expect.stringContaining('g_hash_table_size: argument "table"'),
+                expect.stringContaining('g_hash_table_size: argument "table"'),
+            ],
+        });
+    });
+
     it("omits asynchronous reads into caller-allocated buffers like GJS", async () => {
         using directory = createProject();
         const libraries = ["Gio-2.0"];

@@ -84,7 +84,6 @@ const INTERNAL_VALUES = [
     "setHandle",
     "t",
     "toClosure",
-    "toHashTableEntries",
     "toNative",
     "toValueHandle",
     "tryToClosure",

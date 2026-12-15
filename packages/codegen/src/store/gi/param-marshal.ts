@@ -275,6 +275,5 @@ export {
     isSizedArrayCallerOut,
     isGArrayCallerOut,
     isRecordInout,
-    isHandlePassing,
     renderCallerOutInstance,
 };

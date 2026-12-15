@@ -48,7 +48,6 @@ export {
     write,
     writePointerField,
 } from "./field.js";
-export { toHashTableEntries } from "./collections.js";
 export { markSyntheticSignalMembers };
 export { fromNative, toNative } from "./native-value.js";
 export {
