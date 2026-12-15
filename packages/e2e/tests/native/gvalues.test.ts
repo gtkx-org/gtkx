@@ -271,6 +271,14 @@ test("flat gvalue array arguments accept built values", () => {
     GIMarshallingTests.gvalueFlatArray([intValue(42), "42", true]);
 });
 
+test("getv returns a value holding each property it reads", () => {
+    const owned = new GObject.Object({});
+    const po = new GIMarshallingTests.PropertiesObject({ someString: "read", someBoolean: true, someObject: owned });
+    const [text, flag, object] = po.getv(["some-string", "some-boolean", "some-object"]);
+
+    expect([text?.getString(), flag?.getBoolean(), object?.getObject()]).toEqual(["read", true, owned]);
+});
+
 test("regress gvalue helpers return their documented payloads", () => {
     const date = Regress.testDateInGvalue();
 

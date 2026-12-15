@@ -996,7 +996,7 @@ const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex
     }
 
     if (isFixedArrayCallerOut(context, parameter) || isSizedArrayCallerOut(context, parameter)) {
-        const descriptor = renderDescriptor(context, parameter.type, "none", {
+        const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, {
             ...argIndex,
             isCallerAllocated: true,
         });
