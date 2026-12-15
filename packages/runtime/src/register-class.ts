@@ -272,6 +272,31 @@ type RegisteredInstance<
     TInterfaces extends readonly Interface<TInstance>[],
 > = TInstance & RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>;
 
+/**
+ * The members {@link RegisteredInstance} adds to an instance of the class passed to {@link registerClass}, as one object
+ * type that declarations can name.
+ */
+type RegisteredInstanceMembers<
+    TInstance,
+    TProperties,
+    TSignals,
+    TInterfaces extends readonly Interface<TInstance>[],
+> = {
+    [K in keyof RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>]: RegisteredMembers<
+        TInstance,
+        TProperties,
+        TSignals,
+        TInterfaces
+    >[K];
+};
+
+/**
+ * A mixin constructor: intersected with a class, it adds `TMembers` to the instances the class's own construct
+ * signatures create, and those signatures keep their documentation. TypeScript recognizes a mixin constructor only by
+ * a single `any[]` rest parameter.
+ */
+type MembersMixin<TMembers> = abstract new (...args: any[]) => TMembers;
+
 /** A registered class's construct signature and prototype. */
 type RegisteredConstructor<TClass, TArgs extends unknown[], TInstance> = {
     /** Object the class's instances inherit from. */
@@ -311,17 +336,25 @@ type RegisteredConstructorArgs<TArgs extends unknown[], TInstance, TProperties, 
           : [props: RegisteredProps<TProps, TInstance, TProperties, TInterfaces>]
     : TArgs;
 
-/** The registered class with its declared properties and signals. */
+/**
+ * The registered class with its declared properties and signals. A registration that adds no property to the class's
+ * props bag keeps the class's own construct signatures, and their documentation.
+ */
 type RegisteredClass<
     TClass extends AnyClass,
     TProperties,
     TSignals,
     TInterfaces extends readonly Interface<TClass["prototype"]>[],
-> = RegisteredParts<
-    TClass,
-    RegisteredConstructorArgs<ConstructorParameters<TClass>, InstanceType<TClass>, TProperties, TInterfaces>,
-    RegisteredInstance<InstanceType<TClass>, TProperties, TSignals, TInterfaces>
->;
+> = [InstalledNames<TProperties> | keyof InterfaceWritableProperties<TInterfaces>] extends [never]
+    ? TClass & {
+          /** Object the class's instances inherit from. */
+          prototype: RegisteredInstanceMembers<InstanceType<TClass>, TProperties, TSignals, TInterfaces>;
+      } & MembersMixin<RegisteredInstanceMembers<InstanceType<TClass>, TProperties, TSignals, TInterfaces>>
+    : RegisteredParts<
+          TClass,
+          RegisteredConstructorArgs<ConstructorParameters<TClass>, InstanceType<TClass>, TProperties, TInterfaces>,
+          RegisteredInstance<InstanceType<TClass>, TProperties, TSignals, TInterfaces>
+      >;
 
 /** An instance of the base class {@link withSignals} returns. */
 type SignalBaseInstance<TInstance extends object, TSignals> = RegisteredInstance<
@@ -1213,6 +1246,7 @@ export {
     type RegisterClassOptions,
     type RegisteredClass,
     type RegisteredInstance,
+    type RegisteredInstanceMembers,
     sharedClass,
     type SignalBaseClass,
     type SignalGType,

@@ -143,6 +143,13 @@
             "plugins": ["typescript"]
         },
         {
+            "files": ["packages/runtime/src/register-class.ts"],
+            "rules": {
+                "typescript/no-explicit-any": ["error", { "ignoreRestArgs": true }]
+            },
+            "plugins": ["typescript"]
+        },
+        {
             "files": ["packages/runtime/src/**/*.ts"],
             "rules": {
                 "no-restricted-imports": [
