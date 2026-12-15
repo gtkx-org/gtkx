@@ -176,6 +176,7 @@ const shortcutsLevels: {
 ];
 
 const builtinContainers = containers.filter(({ name }) => name !== "GtkAspectFrame");
+const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
@@ -399,6 +400,26 @@ describe("default child adapters", () => {
         await rerender(view("second"));
         expect(ref.current?.getChild()).not.toBe(first);
         expect(first?.getParent()).toBeNull();
+    });
+
+    it.each([
+        { name: "a widget", child: () => new Gtk.TextView() },
+        { name: "an element", child: () => <GtkTextView /> },
+    ])("accepts a scrollable widget given as $name in its child prop", async ({ child }) => {
+        const ref = createRef<Adw.ClampScrollable>();
+        const criticals = await collectCriticals(async () => {
+            await render(<AdwClampScrollable ref={ref} {...untyped({ child: child() })} />);
+        });
+
+        expect(criticals).toEqual([]);
+        expect(ref.current?.getChild()).toBeInstanceOf(Gtk.TextView);
+    });
+
+    it.each([
+        { name: "a widget", child: () => new Gtk.Label({ label: "Not scrollable" }) },
+        { name: "an element", child: () => <GtkLabel label="Not scrollable" /> },
+    ])("refuses a widget that is not scrollable given as $name in its child prop", async ({ child }) => {
+        await expect(render(<AdwClampScrollable {...untyped({ child: child() })} />)).rejects.toThrow();
     });
 
     it.each([

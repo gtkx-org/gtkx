@@ -642,6 +642,32 @@ const scrollableWidget = {
         value instanceof Gtk.Scrollable && value instanceof Gtk.Widget,
 };
 
+const refuseUnscrollableChild = (clamp: GObject.Object, child: unknown): void => {
+    if (child instanceof Gtk.Widget && !(child instanceof scrollableWidget)) {
+        throw new Error(
+            `<${getTypeName(child)}> cannot be passed as child: <${getTypeName(clamp)}> takes only GtkScrollable ` +
+                "widgets as child.",
+        );
+    }
+};
+
+/**
+ * Refuses a widget that is not `GtkScrollable` as the `child` prop of an `AdwClampScrollable`, given as an element or a
+ * widget, as the slot for its children does: libadwaita binds the scrolling properties of its child.
+ */
+const scrollableChildProp: ElementBehavior = {
+    attach: (clamp, child, info) => {
+        if (info.slot === "child") {
+            refuseUnscrollableChild(clamp, child);
+        }
+    },
+    update: (clamp, _prev, next) => {
+        refuseUnscrollableChild(clamp, next.child);
+
+        return undefined;
+    },
+};
+
 const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     attach: (view, child, info) => {
         const id = getSlotId(info.slot);
@@ -1674,6 +1700,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     AdwClampScrollable: {
         behaviors: [
             setterSlot<Adw.ClampScrollable, Gtk.Scrollable & Gtk.Widget>("children", scrollableWidget, "setChild"),
+            scrollableChildProp,
         ],
     },
     ...forTypes(CONTENT_SETTER_TYPES, {
