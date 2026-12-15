@@ -361,7 +361,8 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
     return renderReceivedTsType(context, parameter.type, {
         isNullable:
             isNullableResult(context, parameter) &&
-            !(isCallerAllocatedOut(parameter) && isCollectibleCallerOut(context, parameter)),
+            !(isCallerAllocatedOut(parameter) && isCollectibleCallerOut(context, parameter)) &&
+            !isGArrayCallerOut(context, parameter),
         isReadonly: isReadonlyResult(context, parameter),
     });
 };
