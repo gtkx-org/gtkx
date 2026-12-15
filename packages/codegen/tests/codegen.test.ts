@@ -4779,6 +4779,21 @@ describe("generated bindings", () => {
 
     it("passes GStreamer's analytics type wildcard as null where an analytics type is taken", async () => {
         using directory = createProject();
+        const library = join(directory.path, "libgtkx-analytics.so");
+        const flags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
+            encoding: "utf8",
+        });
+        execFileSync(resolveExecutable("gcc"), [
+            "-shared",
+            "-fPIC",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            join(import.meta.dirname, "fixtures/analytics.c"),
+            "-o",
+            library,
+            ...flags.trim().split(/\s+/),
+        ]);
         const typeParameter =
             '<parameter name="type" transfer-ownership="none"><type name="MtdType" c:type="GstAnalyticsMtdType"/></parameter>';
         writeFileSync(
@@ -4786,7 +4801,7 @@ describe("generated bindings", () => {
             `<?xml version="1.0"?>
              <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
                xmlns:c="http://www.gtk.org/introspection/c/1.0">
-               <namespace name="GstAnalytics" version="1.0" shared-library="libgstanalytics-1.0.so.0"
+               <namespace name="GstAnalytics" version="1.0" shared-library="${library}"
                  c:identifier-prefixes="GstAnalytics" c:symbol-prefixes="gst_analytics">
                  <alias name="MtdType" c:type="GstAnalyticsMtdType"><type name="guintptr" c:type="guintptr"/></alias>
                  <constant name="MTD_TYPE_ANY" value="0" c:type="GST_ANALYTICS_MTD_TYPE_ANY">
