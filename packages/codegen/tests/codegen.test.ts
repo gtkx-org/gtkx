@@ -801,6 +801,53 @@ describe("generated bindings", () => {
             const Outline = registerClass(OutlineBase, { typeName: "ConsumerOutline" });
             type Outline = InstanceType<typeof Outline>;
             const outlineParent: Outline | null = new Outline().children[0]?.parentItem ?? null;
+            class BoxBase<T> extends GObject {
+                item: T | null = null;
+                next: Box | null = null;
+            }
+            const Box = registerClass(BoxBase, { typeName: "ConsumerBox" });
+            type Box = InstanceType<typeof Box>;
+            const boxed: Box | null = new Box().next;
+            const boxedItem: string | null = new Box<string>().item;
+            // @ts-expect-error the item of a string box is a string
+            const boxedNumber: number | null = new Box<string>().item;
+            class EntryBase<K, V> extends GObject {
+                key: K | null = null;
+                value: V | null = null;
+                declare owner: Entry | null;
+                next: Entry | null = null;
+            }
+            const Entry = registerClass(EntryBase, {
+                typeName: "ConsumerEntry",
+                properties: { owner: paramSpecObject("owner", null, null, GObject, ParamFlags.READWRITE) },
+            });
+            type Entry = InstanceType<typeof Entry>;
+            const nextEntry: Entry | null = new Entry({ owner: new Entry() }).next ?? new Entry().owner;
+            class SlotBase<T extends GObject> extends GObject {
+                item: T | null = null;
+                children: Slot[] = [];
+            }
+            const Slot = registerClass(SlotBase, { typeName: "ConsumerSlot" });
+            type Slot = InstanceType<typeof Slot>;
+            const slotItem: GObject | null = new Slot().children[0]?.item ?? null;
+            class FeedBase<T> extends withSignals(GObject, { pushed: { paramTypes: [TYPE_INT] } }) {
+                pending: T[] = [];
+                next: Feed | null = null;
+                push(): void { this.emit("pushed", this.pending.length); }
+            }
+            const Feed = registerClass(FeedBase, { typeName: "ConsumerFeed" });
+            type Feed = InstanceType<typeof Feed>;
+            new Feed().next?.on("pushed", () => {});
+            class ShelfBase<T extends GObject> extends GObject implements ListModelImpl {
+                items: T[] = [];
+                next: Shelf | null = null;
+                vfuncGetItemType(): bigint { return TYPE_OBJECT; }
+                vfuncGetNItems(): number { return this.items.length; }
+                vfuncGetItem(position: number): GObject | null { return this.items[position] ?? this.next; }
+            }
+            const Shelf = registerClass(ShelfBase, { typeName: "ConsumerShelf", implements: [ListModel] });
+            type Shelf = InstanceType<typeof Shelf>;
+            const shelfModel: ListModel | null = new Shelf().next;
             export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);

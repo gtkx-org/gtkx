@@ -583,7 +583,7 @@ function registerClass<
     T extends AnyClass,
     TProperties extends Record<string, PropertySpec> = Record<never, PropertySpec>,
     TSignals extends Record<string, SignalSpec> = Record<never, SignalSpec>,
-    const TInterfaces extends readonly Interface<T["prototype"]>[] = readonly Interface<T["prototype"]>[],
+    const TInterfaces extends readonly Interface<T["prototype"]>[] = readonly [],
 >(
     klass: T,
     options?: RegisterClassOptions<T["prototype"], TProperties, TSignals, TInterfaces>,
