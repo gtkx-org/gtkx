@@ -68,6 +68,24 @@ pub fn handle_ptr_checked(
     })
 }
 
+/// A JavaScript value of `value_type` as an error message names it, such as `a string` or `null`.
+#[must_use]
+pub fn type_description(value_type: ValueType) -> &'static str {
+    match value_type {
+        ValueType::Undefined => "undefined",
+        ValueType::Null => "null",
+        ValueType::Boolean => "a boolean",
+        ValueType::Number => "a number",
+        ValueType::String => "a string",
+        ValueType::Symbol => "a symbol",
+        ValueType::Object => "an object",
+        ValueType::Function => "a function",
+        ValueType::External => "a native handle",
+        ValueType::BigInt => "a bigint",
+        ValueType::Unknown => "a value of unknown type",
+    }
+}
+
 pub fn opaque_ptr(value: Unknown<'_>, type_name: &str) -> anyhow::Result<*mut c_void> {
     extract_handle_ptr(value, type_name, |_| Ok(()))
 }
@@ -91,7 +109,8 @@ fn extract_handle_ptr(
         }
         ValueType::Null | ValueType::Undefined => Ok(std::ptr::null_mut()),
         other => anyhow::bail!(ArgumentTypeError(format!(
-            "Expected a native handle for {type_name} type, got {other:?}"
+            "Expected a native handle for {type_name} type, got {}",
+            type_description(other)
         ))),
     }
 }

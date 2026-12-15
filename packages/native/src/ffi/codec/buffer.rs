@@ -66,7 +66,13 @@ impl BufferCodec {
                 Ok(ffi::Stash::Ptr(pointer))
             }
             ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
-            other => bail_expected!(format!("a native handle or null, got {other:?}"), "buffer"),
+            other => bail_expected!(
+                format!(
+                    "a native handle or null, got {}",
+                    value::type_description(other)
+                ),
+                "buffer"
+            ),
         }
     }
 }
@@ -84,10 +90,19 @@ impl Encoder for BufferCodec {
             ValueType::Null | ValueType::Undefined => Ok(ffi::Stash::Ptr(std::ptr::null_mut())),
             other => match &self.name {
                 Some(name) => {
-                    bail_expected!(format!("a {name} handle or null, got {other:?}"), "buffer")
+                    bail_expected!(
+                        format!(
+                            "a {name} handle or null, got {}",
+                            value::type_description(other)
+                        ),
+                        "buffer"
+                    )
                 }
                 None => bail_expected!(
-                    format!("an ArrayBufferView, native handle, or null, got {other:?}"),
+                    format!(
+                        "an ArrayBufferView, native handle, or null, got {}",
+                        value::type_description(other)
+                    ),
                     "buffer"
                 ),
             },

@@ -155,12 +155,7 @@ fn record_abi_fields(
     let mut layout = libffi::middle::Type::structure(fields.iter().map(Encoder::libffi_type));
     layout
         .struct_offsets(libffi::low::ffi_abi_FFI_DEFAULT_ABI)
-        .map_err(|error| {
-            Error::new(
-                Status::InvalidArg,
-                format!("Invalid record ABI layout: {error:?}"),
-            )
-        })?;
+        .map_err(|_| invalid("libffi cannot lay out the record ABI fields"))?;
     let native_size = unsafe { (*layout.as_raw_ptr()).size };
     if native_size != size as usize {
         return Err(Error::new(

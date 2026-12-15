@@ -39,7 +39,17 @@ impl std::fmt::Display for Stash {
             Self::Inline(_) => write!(f, "Inline"),
             Self::Storage(_) => write!(f, "Storage"),
             Self::Callback(_) => write!(f, "Callback"),
-            scalar => write!(f, "{scalar:?}"),
+            Self::U8(value) => write!(f, "uint8 {value}"),
+            Self::I8(value) => write!(f, "int8 {value}"),
+            Self::U16(value) => write!(f, "uint16 {value}"),
+            Self::I16(value) => write!(f, "int16 {value}"),
+            Self::U32(value) => write!(f, "uint32 {value}"),
+            Self::I32(value) => write!(f, "int32 {value}"),
+            Self::U64(value) => write!(f, "uint64 {value}"),
+            Self::I64(value) => write!(f, "int64 {value}"),
+            Self::F32(value) => write!(f, "float32 {value}"),
+            Self::F64(value) => write!(f, "float64 {value}"),
+            Self::Void => f.write_str("void"),
         }
     }
 }

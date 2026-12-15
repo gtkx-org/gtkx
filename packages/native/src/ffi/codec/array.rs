@@ -57,7 +57,7 @@ impl ArrayCodec {
         );
         anyhow::ensure!(
             !is_bytes || ItemCodec::from_codec(&item_codec).is_some_and(ItemCodec::is_byte),
-            "A byte array descriptor needs a u8 item codec, got {item_codec}"
+            "A byte array descriptor needs a uint8 item codec, got {item_codec}"
         );
 
         if element_ownership == ElementOwnership::Container {
@@ -591,7 +591,7 @@ impl ArrayCodec {
             .iter()
             .map(|&v| match v.get_type()? {
                 ValueType::Number => Ok(value::read_napi::<f64>(v)?),
-                other => bail!("Expected a Number, got {other:?}"),
+                other => bail!("Expected a Number, got {}", value::type_description(other)),
             })
             .collect()
     }
