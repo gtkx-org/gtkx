@@ -36,7 +36,7 @@ impl ArrayContainer for GArrayCodec {
         _env: Env,
         items: ArrayItems<'_, '_>,
     ) -> anyhow::Result<ffi::Stash> {
-        let element_free = codec.container_destroy(true)?;
+        let element_free = codec.container_destroy()?;
         let inline_size = codec.inline_element_size();
         let item_size = codec.item_element_size();
         let element_size = codec.element_size.or(item_size).ok_or_else(|| {

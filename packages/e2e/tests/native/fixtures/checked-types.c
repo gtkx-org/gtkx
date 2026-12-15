@@ -49,8 +49,10 @@ typedef GtkxCheckedItem *(*GtkxCheckedItemFactory) (gpointer user_data);
 typedef const GtkxCheckedQuad *(*GtkxCheckedQuadFactory) (gpointer user_data);
 typedef void (*GtkxCheckedItemFiller) (GtkxCheckedItem **item, gpointer user_data);
 typedef GList *(*GtkxCheckedItemListFactory) (gpointer user_data);
+typedef GPtrArray *(*GtkxCheckedItemArrayFactory) (gpointer user_data);
 
 static gboolean received_null;
+static gint finalized_items;
 
 static gpointer
 span_copy (gpointer span)
@@ -69,9 +71,22 @@ G_DEFINE_BOXED_TYPE (GtkxCheckedFrame, gtkx_checked_frame, frame_copy, g_free)
 G_DEFINE_TYPE (GtkxCheckedItem, gtkx_checked_item, G_TYPE_OBJECT)
 
 static void
+gtkx_checked_item_finalize (GObject *object)
+{
+  finalized_items++;
+  G_OBJECT_CLASS (gtkx_checked_item_parent_class)->finalize (object);
+}
+
+static void
 gtkx_checked_item_class_init (GtkxCheckedItemClass *klass)
 {
-  (void) klass;
+  G_OBJECT_CLASS (klass)->finalize = gtkx_checked_item_finalize;
+}
+
+gint
+gtkx_checked_finalized_items (void)
+{
+  return finalized_items;
 }
 
 static void
@@ -185,6 +200,19 @@ gtkx_checked_run_item_list_factory (GtkxCheckedItemListFactory factory, gpointer
   for (GList *link = items; link != NULL; link = link->next)
     count += gtkx_checked_item_is_item (link->data) ? 1 : 0;
   g_list_free_full (items, g_object_unref);
+
+  return count;
+}
+
+gint
+gtkx_checked_run_item_array_factory (GtkxCheckedItemArrayFactory factory, gpointer user_data)
+{
+  GPtrArray *items = factory (user_data);
+  gint count = 0;
+
+  for (guint i = 0; i < items->len; i++)
+    count += gtkx_checked_item_is_item (g_ptr_array_index (items, i)) ? 1 : 0;
+  g_ptr_array_unref (items);
 
   return count;
 }
@@ -353,4 +381,119 @@ gint
 gtkx_checked_table_calls (void)
 {
   return table_calls;
+}
+
+static GPtrArray *kept;
+
+static gint
+keep (GPtrArray *array)
+{
+  g_clear_pointer (&kept, g_ptr_array_unref);
+  kept = array;
+
+  return (gint) array->len;
+}
+
+gint
+gtkx_checked_keep_spans (GPtrArray *spans)
+{
+  return keep (spans);
+}
+
+gint
+gtkx_checked_keep_spans_container (GPtrArray *spans)
+{
+  return keep (spans);
+}
+
+gint
+gtkx_checked_keep_pairs (GPtrArray *pairs)
+{
+  return keep (pairs);
+}
+
+gint
+gtkx_checked_keep_pairs_container (GPtrArray *pairs)
+{
+  return keep (pairs);
+}
+
+gint
+gtkx_checked_keep_items (GPtrArray *items)
+{
+  return keep (items);
+}
+
+gint
+gtkx_checked_keep_items_container (GPtrArray *items)
+{
+  return keep (items);
+}
+
+gint
+gtkx_checked_keep_strings (GPtrArray *strings)
+{
+  return keep (strings);
+}
+
+gint
+gtkx_checked_take_spans_container (GPtrArray *spans)
+{
+  gint sum = 0;
+
+  for (guint i = 0; i < spans->len; i++)
+    sum += gtkx_checked_span_length (g_ptr_array_index (spans, i));
+  g_ptr_array_unref (spans);
+
+  return sum;
+}
+
+gint
+gtkx_checked_kept_span_sum (void)
+{
+  gint sum = 0;
+
+  for (guint i = 0; i < kept->len; i++)
+    sum += gtkx_checked_span_length (g_ptr_array_index (kept, i));
+
+  return sum;
+}
+
+gint
+gtkx_checked_kept_pair_sum (void)
+{
+  gint sum = 0;
+
+  for (guint i = 0; i < kept->len; i++)
+    sum += gtkx_checked_pair_sum (g_ptr_array_index (kept, i));
+
+  return sum;
+}
+
+gint
+gtkx_checked_kept_item_count (void)
+{
+  gint count = 0;
+
+  for (guint i = 0; i < kept->len; i++)
+    count += gtkx_checked_item_is_item (g_ptr_array_index (kept, i)) ? 1 : 0;
+
+  return count;
+}
+
+gint
+gtkx_checked_kept_string_length (void)
+{
+  gint length = 0;
+
+  for (guint i = 0; i < kept->len; i++)
+    length += (gint) strlen (g_ptr_array_index (kept, i));
+
+  return length;
+}
+
+void
+gtkx_checked_release_kept (void)
+{
+  g_clear_pointer (&kept, g_ptr_array_unref);
 }

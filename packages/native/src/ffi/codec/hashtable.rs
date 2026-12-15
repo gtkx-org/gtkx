@@ -1,7 +1,6 @@
 use anyhow::bail;
 
 use super::bytes::bytes_to_glib_full;
-use super::object::g_object_unref_wrapper;
 use super::prelude::*;
 use crate::ffi::codec::{BigIntCodec, Codec, FloatCodec, IntegerCodec};
 use crate::ffi::{HashTableData, StashData, StashStorage};
@@ -76,7 +75,7 @@ impl HashTableEntryCodec {
             Self::BigInt(kind) if kind.is_direct_word() => Ok(None),
             Self::Bytes | Self::Float(_) | Self::BigInt(_) => Ok(Some(glib::ffi::g_free)),
             Self::Integer(_) => Ok(None),
-            Self::Handle(codec) => Self::transferred_entry_destroy(codec),
+            Self::Handle(codec) => codec.transfer_destroy(),
             Self::PtrArray(_) => Ok(Some(g_ptr_array_unref_wrapper)),
         }
     }
@@ -91,28 +90,6 @@ impl HashTableEntryCodec {
         codec.check_range(n)?;
 
         Ok(direct_pointer(codec, n))
-    }
-
-    fn transferred_entry_destroy(codec: &Codec) -> anyhow::Result<glib::ffi::GDestroyNotify> {
-        match codec {
-            Codec::Object(object) if object.ownership.is_full() => Ok(Some(g_object_unref_wrapper)),
-            Codec::Fundamental(fundamental) if fundamental.ownership.is_full() => {
-                let (ref_fn, unref_fn) = fundamental.lookup_fns()?;
-                if ref_fn.is_none() {
-                    return Ok(None);
-                }
-                unref_fn.map(Some).ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "Fundamental GHashTable element takes a reference but declares no unref function to release it"
-                    )
-                })
-            }
-            Codec::Struct(record) if record.ownership.is_full() => record.copy_free_fn().map(Some),
-            Codec::Boxed(boxed) if boxed.ownership.is_full() => bail!(
-                "Boxed GHashTable elements with full ownership are unsupported: a GHashTable destroy notify cannot release a boxed copy"
-            ),
-            _ => Ok(None),
-        }
     }
 
     pub fn encode(&self, value: Unknown<'_>) -> anyhow::Result<*mut c_void> {
@@ -143,7 +120,7 @@ impl HashTableEntryCodec {
                     "Expected Array for GPtrArray in GHashTable"
                 );
                 let items: Array<'_> = value::read_napi(value)?;
-                let elem_destroy = Self::transferred_entry_destroy(item_codec)?;
+                let elem_destroy = item_codec.transfer_destroy()?;
                 let ptr_array = unsafe { glib::ffi::g_ptr_array_new_with_free_func(elem_destroy) };
                 let build: anyhow::Result<()> = (|| {
                     for i in 0..items.len() {

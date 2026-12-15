@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ffi::c_void;
 
 use anyhow::bail;
@@ -506,6 +507,48 @@ impl Codec {
             self,
             Self::Object(_) | Self::Boxed(_) | Self::Struct(_) | Self::Fundamental(_)
         )
+    }
+
+    /// This codec, taking a copy of or a reference to every instance or record it encodes, which
+    /// is how a container that owns its elements receives them.
+    pub(crate) fn transferred(&self) -> Cow<'_, Self> {
+        if !self.holds_handles() || self.transfer().is_full() {
+            return Cow::Borrowed(self);
+        }
+        let mut codec = self.clone();
+        if let Self::Object(ObjectCodec { ownership, .. })
+        | Self::Boxed(BoxedCodec { ownership, .. })
+        | Self::Struct(StructCodec { ownership, .. })
+        | Self::Fundamental(FundamentalCodec { ownership, .. }) = &mut codec
+        {
+            *ownership = Ownership::Full;
+        }
+        Cow::Owned(codec)
+    }
+
+    /// The function a container calls to release an element it received from this codec: the
+    /// one that releases the copy or reference [`Encoder::ref_for_transfer`] hands over, or none
+    /// for an element handed over as it is.
+    pub(crate) fn transfer_destroy(&self) -> anyhow::Result<glib::ffi::GDestroyNotify> {
+        match self {
+            Self::Object(object) if object.ownership.is_full() => {
+                Ok(Some(object::g_object_unref_wrapper))
+            }
+            Self::Fundamental(fundamental) if fundamental.ownership.is_full() => {
+                let (ref_fn, unref_fn) = fundamental.lookup_fns()?;
+                if ref_fn.is_none() {
+                    return Ok(None);
+                }
+                unref_fn.map(Some).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "A fundamental element takes a reference but declares no unref function to release it"
+                    )
+                })
+            }
+            Self::Struct(record) if record.ownership.is_full() => record.copy_free_fn().map(Some),
+            Self::Boxed(boxed) if boxed.ownership.is_full() => boxed.copy_free_fn().map(Some),
+            _ => Ok(None),
+        }
     }
 
     /// The type a handle this codec decodes declares: a record's, by its `GType` or its name.

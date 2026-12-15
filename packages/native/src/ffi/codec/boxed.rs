@@ -117,6 +117,29 @@ impl BoxedCodec {
             .map_err(|e| anyhow::anyhow!("Cannot decode boxed '{}': {e}", self.type_name))
     }
 
+    /// The boxed type a copy for the callee is made and freed through.
+    fn copy_type(&self) -> anyhow::Result<glib::Type> {
+        let Some(type_) = self.type_()? else {
+            bail!(
+                "Cannot transfer ownership of boxed '{}': its GType cannot be resolved, so no copy can be made for the callee",
+                self.type_name
+            );
+        };
+        anyhow::ensure!(
+            is_boxed_type(type_),
+            "Cannot transfer ownership of '{}': {POINTER_TYPE}",
+            self.type_name
+        );
+
+        Ok(type_)
+    }
+
+    /// The function that releases what [`Encoder::ref_for_transfer`] hands back, given the copy
+    /// alone.
+    pub(crate) fn copy_free_fn(&self) -> anyhow::Result<BoxedFreeFn> {
+        Ok(Boxed::free_fn_for(self.copy_type()?))
+    }
+
     fn with_free_fn(
         &self,
         ptr: *mut c_void,
@@ -300,19 +323,7 @@ impl Encoder for BoxedCodec {
 
     unsafe fn ref_for_transfer(&self, ptr: *mut c_void) -> anyhow::Result<*mut c_void> {
         ref_for_full_transfer(self.ownership, ptr, |ptr| {
-            let Some(type_) = self.type_()? else {
-                anyhow::bail!(
-                    "Cannot transfer ownership of boxed '{}': its GType cannot be resolved, so no copy can be made for the callee",
-                    self.type_name
-                );
-            };
-            if !is_boxed_type(type_) {
-                anyhow::bail!(
-                    "Cannot transfer ownership of '{}': {POINTER_TYPE}",
-                    self.type_name
-                );
-            }
-            Ok(unsafe { Boxed::boxed_copy(type_, ptr) })
+            Ok(unsafe { Boxed::boxed_copy(self.copy_type()?, ptr) })
         })
     }
 }

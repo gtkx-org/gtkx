@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use super::super::prelude::*;
 use super::container::{ArrayContainer, ArrayRead, ElementOwnership};
 use super::item::ItemCodec;
@@ -42,8 +44,9 @@ impl ArrayContainer for GPtrArrayCodec {
         );
 
         let encoder = GPtrArrayEncoder {
-            element_free: codec.container_destroy(false)?,
-            owns_elements: codec.element_ownership == ElementOwnership::Container,
+            owned_elements: (codec.ownership.is_full()
+                || codec.element_ownership == ElementOwnership::Container)
+                .then(|| codec.item_codec.transferred()),
         };
         codec.encode_items(env, &encoder, items)
     }
@@ -73,35 +76,25 @@ impl ArrayContainer for GPtrArrayCodec {
     }
 }
 
-struct GPtrArrayEncoder {
-    element_free: glib::ffi::GDestroyNotify,
-    owns_elements: bool,
+/// Builds the `GPtrArray` a call or a callback hands over. An array the callee takes owns the
+/// elements put into it, a copy of or a reference to each, and its free function releases them
+/// however the callee lets it go. The strings it holds are copies it frees either way.
+struct GPtrArrayEncoder<'c> {
+    /// The codec of the elements the array owns, when it owns them.
+    owned_elements: Option<Cow<'c, Codec>>,
 }
 
-impl GPtrArrayEncoder {
+impl GPtrArrayEncoder<'_> {
     fn build(
-        &self,
         ptrs: &[*mut c_void],
         element_free: glib::ffi::GDestroyNotify,
         ownership: Ownership,
-        mut acquired: Vec<ffi::PendingTransfer>,
+        acquired: Vec<ffi::PendingTransfer>,
     ) -> anyhow::Result<ffi::Stash> {
-        let initial_free = if self.owns_elements {
-            None
-        } else {
-            element_free
-        };
         let ptr_array =
-            unsafe { glib::ffi::g_ptr_array_new_full(element_count(ptrs.len())?, initial_free) };
+            unsafe { glib::ffi::g_ptr_array_new_full(element_count(ptrs.len())?, element_free) };
         for &ptr in ptrs {
             unsafe { glib::ffi::g_ptr_array_add(ptr_array, ptr) };
-        }
-
-        if self.owns_elements {
-            unsafe { glib::ffi::g_ptr_array_set_free_func(ptr_array, self.element_free) };
-            for transfer in acquired.drain(..) {
-                transfer.disarm();
-            }
         }
 
         let should_free = ownership.is_borrowed();
@@ -122,28 +115,19 @@ impl GPtrArrayEncoder {
     }
 }
 
-impl ArrayKindEncoder for GPtrArrayEncoder {
+impl ArrayKindEncoder for GPtrArrayEncoder<'_> {
     fn encode_byte_strings(
         &self,
         strings: ByteStrings,
-        dup_items: bool,
+        _dup_items: bool,
         ownership: Ownership,
     ) -> anyhow::Result<ffi::Stash> {
-        let dups = strings.dup_to_glib();
-
-        // The callee frees the duplicates itself only when it takes both the container and its
-        // elements. Everywhere else they stay this side's allocations, and the array's own free
-        // function releases them whichever side drops the last reference.
-        if dup_items && (ownership.is_full() || self.owns_elements) {
-            let acquired = dups
-                .iter()
-                .map(|&dup| ffi::PendingTransfer::new(dup, ffi::ReleaseKind::GFree))
-                .collect();
-
-            return self.build(&dups, None, ownership, acquired);
-        }
-
-        self.build(&dups, Some(glib::ffi::g_free), ownership, Vec::new())
+        Self::build(
+            &strings.dup_to_glib(),
+            Some(glib::ffi::g_free),
+            ownership,
+            Vec::new(),
+        )
     }
 
     fn encode_handles(
@@ -152,9 +136,18 @@ impl ArrayKindEncoder for GPtrArrayEncoder {
         item_codec: &Codec,
         ownership: Ownership,
     ) -> anyhow::Result<ffi::Stash> {
-        let (ptrs, acquired) = transfer_items(&handles, item_codec, "GPtrArray")?;
+        let Some(elements) = &self.owned_elements else {
+            let (ptrs, acquired) = transfer_items(&handles, item_codec, "GPtrArray")?;
+            return Self::build(&ptrs, None, ownership, acquired);
+        };
+        let element_free = elements.transfer_destroy()?;
+        let (ptrs, acquired) = transfer_items(&handles, elements, "GPtrArray")?;
+        let stash = Self::build(&ptrs, element_free, ownership, Vec::new())?;
+        for transfer in acquired {
+            transfer.disarm();
+        }
 
-        self.build(&ptrs, None, ownership, acquired)
+        Ok(stash)
     }
 
     fn holds_pointer_slots(&self) -> bool {
@@ -166,6 +159,6 @@ impl ArrayKindEncoder for GPtrArrayEncoder {
         words: Vec<*mut c_void>,
         ownership: Ownership,
     ) -> anyhow::Result<ffi::Stash> {
-        self.build(&words, None, ownership, Vec::new())
+        Self::build(&words, None, ownership, Vec::new())
     }
 }

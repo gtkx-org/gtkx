@@ -247,10 +247,9 @@ unsafe extern "C" fn unref_object_slot(slot: *mut c_void) {
 }
 
 impl ArrayCodec {
-    pub(super) fn container_destroy(
-        &self,
-        indirect: bool,
-    ) -> anyhow::Result<glib::ffi::GDestroyNotify> {
+    /// The clear function of a `GArray` that owns its elements, which `GLib` hands each element's
+    /// slot.
+    pub(super) fn container_destroy(&self) -> anyhow::Result<glib::ffi::GDestroyNotify> {
         if self.element_ownership == ElementOwnership::Separate {
             return Ok(None);
         }
@@ -261,16 +260,8 @@ impl ArrayCodec {
         match &*self.item_codec {
             Codec::Integer(_) | Codec::BigInt(_) | Codec::Float(_) => Ok(None),
             Codec::Bytes(_) | Codec::Object(_) => match self.item_codec.owned_release()? {
-                Some(ffi::ReleaseKind::GFree) => Ok(Some(if indirect {
-                    free_element_slot
-                } else {
-                    glib::ffi::g_free
-                })),
-                Some(ffi::ReleaseKind::ObjectUnref) => Ok(Some(if indirect {
-                    unref_object_slot
-                } else {
-                    g_object_unref_wrapper
-                })),
+                Some(ffi::ReleaseKind::GFree) => Ok(Some(free_element_slot)),
+                Some(ffi::ReleaseKind::ObjectUnref) => Ok(Some(unref_object_slot)),
                 _ => bail!("Container-owned item has no supported destructor"),
             },
             _ => bail!("Container-owned encoding requires string, Object or scalar items"),
