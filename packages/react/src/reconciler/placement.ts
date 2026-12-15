@@ -205,10 +205,17 @@ const findLayoutChild = (parent: ElementNode, node: LazyNode, child: GObject.Obj
 
 /**
  * The layout child that the layout manager of the widget's parent keeps for it, whichever container placed it, as
- * GtkBuilder's `<layout>` element finds it.
+ * GtkBuilder's `<layout>` element finds it, or `null` when that layout manager makes no layout children.
  */
-const getLayoutChild = (child: GObject.Object): Gtk.LayoutChild | null =>
-    child instanceof Gtk.Widget ? (child.getParent()?.getLayoutManager()?.getLayoutChild(child) ?? null) : null;
+const getLayoutChild = (child: GObject.Object): Gtk.LayoutChild | null => {
+    if (!(child instanceof Gtk.Widget)) {
+        return null;
+    }
+
+    const manager = child.getParent()?.getLayoutManager() ?? null;
+
+    return manager !== null && makesLayoutChildren(manager) ? manager.getLayoutChild(child) : null;
+};
 
 /**
  * Sets the layout child of `entry` that the layout manager of its widget's parent keeps. When that manager makes no

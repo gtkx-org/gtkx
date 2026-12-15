@@ -20,13 +20,14 @@ import {
     flushControlledProps,
     flushDefaultProps,
     flushDependentProps,
+    flushObjectProps,
     flushPlacedPositions,
     hasControlledChanges,
     refuseUnknownLazyProps,
     restoreControlledProps,
 } from "./apply-props.js";
 import { attachChild, detachChild } from "./child-routing.js";
-import { settleCommit, throwKeptError } from "./commit-errors.js";
+import { runCommitWork, settleCommit, throwKeptError } from "./commit-errors.js";
 import { releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
 import { typeInfoFor } from "./metadata.js";
@@ -175,6 +176,10 @@ const hostConfig = {
     prepareForCommit: (): null => null,
     resetAfterCommit: (containerInfo: Container): void => {
         settleCommit(containerInfo, () => {
+            for (const node of flushObjectProps()) {
+                runCommitWork(node, readoptLayoutChildren);
+            }
+
             flushReattaches();
             flushSlotClears();
             flushLayoutChildren();

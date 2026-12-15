@@ -14,6 +14,9 @@ import {
     GtkNotebookPage,
     GtkStack,
     GtkStackPage,
+    GtkTextBuffer,
+    GtkTextTag,
+    GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { WebKitSettings, WebKitWebView } from "@gtkx/jsx/webkit";
 import { createPortal, rootElement, useProperty } from "@gtkx/react";
@@ -183,6 +186,42 @@ describe("unknown props", () => {
             render(
                 <GtkStack>
                     <GtkStackPage title="Welcome" {...{ onBogus: () => {} }} />
+                </GtkStack>,
+            ),
+        ).rejects.toThrow();
+    });
+
+    it("rejects a notify handler for a property the element does not have", async () => {
+        await expect(render(<GtkLabel label="Known" {...{ onNotifyLable: () => {} }} />)).rejects.toThrow();
+    });
+
+    it("rejects a notify handler for a property the element does not have added on a later render", async () => {
+        const { rerender } = await render(<GtkLabel label="Known" />);
+        await expect(rerender(<GtkLabel label="Known" {...{ onNotifyWrapp: () => {} }} />)).rejects.toThrow();
+    });
+
+    it("accepts a notify handler for a property the element can only write", async () => {
+        const tag = createRef<Gtk.TextTag>();
+        await render(
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer>
+                        <GtkTextTag ref={tag} name="highlight" background="yellow" onNotifyBackground={() => {}}>
+                            Marked
+                        </GtkTextTag>
+                    </GtkTextBuffer>
+                }
+            />,
+        );
+
+        expect(tag.current?.backgroundSet).toBe(true);
+    });
+
+    it("rejects a notify handler for a property that a stack page with no children does not have", async () => {
+        await expect(
+            render(
+                <GtkStack>
+                    <GtkStackPage title="Welcome" {...{ onNotifyTitel: () => {} }} />
                 </GtkStack>,
             ),
         ).rejects.toThrow();

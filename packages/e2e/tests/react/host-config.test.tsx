@@ -4,6 +4,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwCarousel,
+    AdwNavigationSplitView,
     AdwPreferencesGroup,
     AdwPreferencesPage,
     AdwSwitchRow,
@@ -41,6 +42,7 @@ import { getWidgetText, render, screen, waitFor, within } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { Component, createRef, useLayoutEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { buildPlainNotebook } from "../helpers/notebook-render.js";
@@ -255,6 +257,7 @@ const LayoutEffect = ({ onLayout }: { onLayout: () => void }): ReactNode => {
 };
 
 const notText: unknown = 42;
+const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
 
 const isPopover = (item: string): boolean => item.startsWith("p");
 
@@ -895,6 +898,19 @@ describe("a write that throws while React commits", () => {
         expect(onCaughtError).toHaveBeenCalledOnce();
     });
 
+    it("reaches an error boundary React inserts with it for a widget prop its property refuses", async () => {
+        const onCaughtError = vi.fn();
+        await render(
+            <Boundary>
+                <AdwNavigationSplitView {...untyped({ content: new Gtk.Label({ label: "Not a page" }) })} />
+            </Boundary>,
+            { onCaughtError },
+        );
+
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(onCaughtError).toHaveBeenCalledOnce();
+    });
+
     it("renders again after a default prop write throws outside an error boundary", async () => {
         const { rerender } = await render(<GtkBox />);
 
@@ -949,6 +965,45 @@ describe("a ref callback that throws while React commits", () => {
 
         expect(onLayout).toHaveBeenCalledOnce();
         expect(screen.getByText("Again")).toBeVisible();
+    });
+});
+
+describe("a render React abandons", () => {
+    it.each<[string, () => ReactNode]>([
+        ["a widget", () => <GtkButton {...untyped({ child: new Gtk.Label({ label: "Child" }), bogus: 1 })} />],
+        ["a layout manager", () => <GtkBox {...untyped({ layoutManager: new Gtk.BoxLayout(), bogus: 1 })} />],
+    ])("fails without a critical on an element given %s as a prop", async (_name, tree) => {
+        const criticals = await collectCriticals(async () => {
+            await expect(render(tree())).rejects.toThrow();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("gives a widget prop to the element React commits when it renders again", async () => {
+        const child = new Gtk.Label({ label: "Child" });
+        const button = createRef<Gtk.Button>();
+        let attempts = 0;
+        const FailingOnce = (): ReactNode => {
+            attempts += 1;
+
+            if (attempts === 1) {
+                throw new Error("The first render fails");
+            }
+
+            return null;
+        };
+        const criticals = await collectCriticals(async () => {
+            await render(
+                <GtkBox>
+                    <GtkButton ref={button} {...untyped({ child })} />
+                    <FailingOnce />
+                </GtkBox>,
+            );
+        });
+
+        expect(criticals).toEqual([]);
+        expect(button.current?.getChild()).toBe(child);
     });
 });
 
