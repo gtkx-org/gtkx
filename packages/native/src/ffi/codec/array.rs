@@ -221,26 +221,26 @@ impl ArrayCodec {
         Ok((transfer, written))
     }
 
-    /// Writes a callback's returned array into `ret`, as [`PtrWriter::write_return_to_ptr`] does,
-    /// and returns the number of elements written.
+    /// Writes a callback's returned array into `ret`, which takes ownership of it, and returns the
+    /// number of elements written, or the error that kept the array from being encoded.
     pub(crate) fn write_counted_return(
         &self,
         env: Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
-    ) -> Option<usize> {
+    ) -> anyhow::Result<Option<usize>> {
         let mut written = None;
         let container = encode_and_leak_container(value, "array vfunc return", |value| {
             let (stash, extent) = self.encode_counted(env, value)?;
             written = Some(extent);
             Ok(stash)
-        });
+        })?;
         unsafe { ret.store(container) };
-        if container.is_null() {
+        Ok(if container.is_null() {
             Some(0)
         } else {
             written
-        }
+        })
     }
 
     fn container_release(
@@ -511,15 +511,6 @@ impl Decoder for ArrayCodec {
 }
 
 impl PtrWriter for ArrayCodec {
-    fn write_return_to_ptr(
-        &self,
-        env: &Env,
-        ret: ffi::Slot,
-        value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
-        self.write_counted_return(*env, ret, value);
-    }
-
     fn write_value_to_ptr(
         &self,
         env: &Env,

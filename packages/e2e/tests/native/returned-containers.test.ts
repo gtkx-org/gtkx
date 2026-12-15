@@ -35,6 +35,22 @@ const record = t.bind(library, "gtkx_returned_record", [t.object()], t.void);
 const isCurrent = t.bind(library, "gtkx_returned_is_current", [t.object()], t.boolean);
 const read = t.bind(library, "gtkx_returned_read", [], t.string("full"));
 const isFreed = t.bind(library, "gtkx_returned_is_freed", [], t.boolean);
+const sumOwned = t.bind(
+    library,
+    "gtkx_returned_sum_owned",
+    [t.callback([t.ref(t.int32)], t.sizedArray(t.float64, 0, "full"), { scope: "call" })],
+    t.float64,
+);
+const countOwned = t.bind(
+    library,
+    "gtkx_returned_count_owned",
+    [
+        t.callback([], t.hashTable(t.string("full"), t.object("full", undefined, "GCancellable"), "full"), {
+            scope: "call",
+        }),
+    ],
+    t.uint32,
+);
 
 let nextType = 0;
 const appInfoType = () =>
@@ -79,4 +95,17 @@ test("a vfunc's borrowed array belongs to the instance it was called on until th
     expect(read()).toBe("text/plain");
 
     expect(await didSettle(() => isFreed() === true)).toBe(true);
+});
+
+test("an owned array a callback returns that cannot be encoded makes the call throw", () => {
+    expect(() => sumOwned(() => Float64Array.of(0, 0.5, 1))).toThrow();
+    expect(sumOwned(() => [0, 0.5, 1])).toBe(1.5);
+});
+
+test("an owned table a callback returns that cannot be encoded makes the call throw", () => {
+    const object = new GObject.Object();
+    const cancellable = new Gio.Cancellable();
+
+    expect(() => countOwned(() => new Map([["object", getHandle(object)]]))).toThrow();
+    expect(countOwned(() => new Map([["cancellable", getHandle(cancellable)]]))).toBe(1);
 });

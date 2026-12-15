@@ -273,20 +273,16 @@ fn aliases_stash_backing(stash: &ffi::Stash) -> bool {
 
 pub(super) fn encode_and_leak_container<F>(
     value: &std::result::Result<Unknown<'_>, ()>,
-    context: &'static str,
+    context: &str,
     encode: F,
-) -> *mut c_void
+) -> anyhow::Result<*mut c_void>
 where
     F: FnOnce(Unknown<'_>) -> anyhow::Result<ffi::Stash>,
 {
     let Ok(unknown) = value else {
-        return std::ptr::null_mut();
+        return Ok(std::ptr::null_mut());
     };
-    callback_acquisition(
-        encode(*unknown).and_then(|stash| transfer_container(stash, context)),
-        context,
-    )
-    .unwrap_or(std::ptr::null_mut())
+    encode(*unknown).and_then(|stash| transfer_container(stash, context))
 }
 
 pub(super) fn transfer_container(stash: ffi::Stash, context: &str) -> anyhow::Result<*mut c_void> {

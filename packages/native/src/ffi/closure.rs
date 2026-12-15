@@ -894,8 +894,7 @@ impl ClosureData {
     }
 
     /// Writes the callback's result into `result`, and returns the number of elements of an
-    /// array it wrote there, or the error that kept a container the callback keeps alive from
-    /// being encoded.
+    /// array it wrote there, or the error that kept a returned container from being encoded.
     ///
     /// # Safety
     ///
@@ -918,11 +917,14 @@ impl ClosureData {
             return unsafe { self.write_retained_container_return(env, args, result, value) };
         }
         let slot = unsafe { crate::ffi::Slot::new(result) };
-        if let Codec::Array(array) = &self.return_codec {
-            return Ok(array.write_counted_return(*env, slot, value));
+        match &self.return_codec {
+            Codec::Array(array) => array.write_counted_return(*env, slot, value),
+            Codec::HashTable(table) => table.write_return(env, slot, value).map(|()| None),
+            codec => {
+                codec.write_return_to_ptr(env, slot, value);
+                Ok(None)
+            }
         }
-        self.return_codec.write_return_to_ptr(env, slot, value);
-        Ok(None)
     }
 
     /// Writes the element count of each array the callback returned or wrote back into the
