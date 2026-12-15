@@ -7964,6 +7964,16 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
+    it("lets a package that emits declarations re-export the signal functions", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GObject-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+        const consumer = `import { signalConnect, signalEmit } from "@gtkx/gi/gobject";
+            export const connect = signalConnect;
+            export const emit = signalEmit;`;
+        expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
     it("emits declarations for exported classes that declare signals with withSignals", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

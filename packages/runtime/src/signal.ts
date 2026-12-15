@@ -866,13 +866,11 @@ function emitSignalByName(instance: object, signal: string, args: unknown[]): un
     return emitDispatcherFor(instance, signal)(instance, signal, args);
 }
 
-function signalEmit<T extends object, K extends SignalEmitName<NoInfer<T>>>(
+const signalEmit: <T extends object, K extends SignalEmitName<NoInfer<T>>>(
     instance: T,
     signal: K,
     ...args: SignalEmitArguments<NoInfer<T>, K>
-): SignalEmitResult<NoInfer<T>, K> {
-    return emitSignalByName(instance, signal, args);
-}
+) => SignalEmitResult<NoInfer<T>, K> = (instance, signal, ...args) => emitSignalByName(instance, signal, args);
 
 export {
     canonicalSignalName,
