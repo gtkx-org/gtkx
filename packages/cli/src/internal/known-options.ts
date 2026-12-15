@@ -118,6 +118,9 @@ const unknownOptionsError = (
     );
 };
 
+const misplacedOptionsError = (command: string, name: string, rawArgs: string[]): Error =>
+    new Error(`Put the options of ${command} after "${name}", as in "${[command, ...rawArgs].join(" ")}".`);
+
 const assertKnownOptions = async (
     command: string,
     definition: CommandShape,
@@ -138,10 +141,21 @@ const assertKnownOptions = async (
         firstPositional !== undefined && Object.hasOwn(subCommands, firstPositional.value)
             ? { name: firstPositional.value, index: firstPositional.index }
             : undefined;
-    const unknown = tokens.filter(
-        (token): token is OptionToken =>
-            token.kind === "option" && token.index < (subCommand?.index ?? rawArgs.length) && !isKnown(token, options),
-    );
+    const selected = subCommand === undefined ? undefined : subCommands[subCommand.name];
+
+    if (subCommand !== undefined && selected !== undefined) {
+        const subCommandName = `${command} ${subCommand.name}`;
+        const subCommandArgs = rawArgs.toSpliced(subCommand.index, 1);
+        await assertKnownOptions(subCommandName, await resolveValue(selected), subCommandArgs, undefined);
+
+        if (subCommand.index > 0) {
+            throw misplacedOptionsError(subCommandName, subCommand.name, subCommandArgs);
+        }
+
+        return;
+    }
+
+    const unknown = tokens.filter((token): token is OptionToken => token.kind === "option" && !isKnown(token, options));
     const [first] = unknown;
 
     if (first !== undefined) {
@@ -150,22 +164,11 @@ const assertKnownOptions = async (
 
         throw unknownOptionsError(command, unknown, options, hint);
     }
-
-    const selected = subCommand === undefined ? undefined : subCommands[subCommand.name];
-
-    if (subCommand !== undefined && selected !== undefined) {
-        await assertKnownOptions(
-            `${command} ${subCommand.name}`,
-            await resolveValue(selected),
-            rawArgs.slice(subCommand.index + 1),
-            undefined,
-        );
-    }
 };
 
 /**
- * Makes a `gtkx` command reject options that neither it nor the subcommand it runs defines, before anything
- * runs. Arguments after `--` are left to the application.
+ * Makes a `gtkx` command reject options that neither it nor the subcommand it runs defines, and options placed
+ * before that subcommand's name, before anything runs. Arguments after `--` are left to the application.
  */
 const withKnownOptions = <T extends ArgsDef>(
     name: string,

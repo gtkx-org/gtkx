@@ -28,10 +28,24 @@ const withSubCommands = <T extends ArgsDef>(
     onError?: (cause: unknown) => never,
     path: string[] = [],
 ): CommandDef<T> => {
-    const { subCommands } = command;
+    const { subCommands, run } = command;
     if (subCommands === undefined) return command;
     return {
         ...command,
+        /* TODO: citty runs a command's own `run` after the subcommand it dispatched, so `run` is skipped when the
+         * first argument names a subcommand; `withKnownOptions` rejects anything before that name. Remove once citty
+         * skips it itself.
+         * https://github.com/gtkx-org/gtkx/issues/2040
+         */
+        ...(run !== undefined && {
+            run: async (context): Promise<unknown> => {
+                const [first] = context.rawArgs;
+
+                return first !== undefined && Object.hasOwn(await resolveValue(subCommands), first)
+                    ? undefined
+                    : await run(context);
+            },
+        }),
         subCommands: async () =>
             Object.fromEntries(
                 Object.entries(await resolveValue(subCommands)).map(([name, subCommand]) => [

@@ -8,12 +8,18 @@ import { createCommand } from "../dist/command.js";
 import { createProject } from "./project.js";
 import { invoke } from "./invoke.js";
 
-const runCli = (root: string, args: string[]) =>
-    spawnSync(process.execPath, [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), ...args], {
-        cwd: root,
-        env: { ...process.env, NO_COLOR: "1" },
+const runCli = (root: string, args: string[], cwd = root) => {
+    const runtime = join(root, "runtime");
+    mkdirSync(runtime, { recursive: true, mode: 0o700 });
+
+    return spawnSync(process.execPath, [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), ...args], {
+        cwd,
+        env: { ...process.env, NO_COLOR: "1", XDG_RUNTIME_DIR: runtime, GTKX_MCP_SOCKET_PATH: undefined },
+        stdio: ["ignore", "pipe", "pipe"],
         encoding: "utf8",
+        timeout: 30_000,
     });
+};
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -128,6 +134,36 @@ describe("CLI commands", () => {
         const { status, stderr } = runCli(project.root, ["mcp", "init", "--cwd", project.root, "--client", "missing"]);
         expect(status).toBe(1);
         expect(stderr).not.toMatch(/^\s+at /m);
+    });
+
+    it.each([
+        ["the subcommand declares", (root: string) => ["--cwd", root, "init", "--client", "vscode"]],
+        ["only the command declares", (root: string) => ["--read-only", "init", "--cwd", root, "--client", "vscode"]],
+    ])("refuses an option %s before a subcommand's name without running either command", (_, args) => {
+        using project = createProject();
+        const elsewhere = join(project.root, "elsewhere");
+        mkdirSync(elsewhere);
+        const { status } = runCli(project.root, ["mcp", ...args(project.root)], elsewhere);
+        expect(status).toBe(1);
+        expect(existsSync(join(elsewhere, ".vscode"))).toBe(false);
+        expect(existsSync(join(project.root, ".vscode"))).toBe(false);
+        expect(readdirSync(join(project.root, "runtime"))).toEqual([]);
+    });
+
+    it("rejects application arguments after a subcommand before the subcommand runs", () => {
+        using project = createProject();
+        const { status } = runCli(project.root, [
+            "mcp",
+            "init",
+            "--cwd",
+            project.root,
+            "--client",
+            "vscode",
+            "--",
+            "notes.txt",
+        ]);
+        expect(status).toBe(1);
+        expect(existsSync(join(project.root, ".vscode"))).toBe(false);
     });
 
     it("keeps an editor MCP configuration's indentation and prints the server for one with comments", async () => {

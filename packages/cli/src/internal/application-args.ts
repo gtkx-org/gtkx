@@ -21,15 +21,13 @@ const withoutApplicationArgs = <T extends ArgsDef>(
     command: CommandDef<T>,
     applicationArgs: string[] | undefined,
 ): CommandDef<T> => {
-    const run = command.run;
-
-    if (run === undefined) {
+    if (command.run === undefined) {
         return command;
     }
 
     return {
         ...command,
-        run: async (context): Promise<unknown> => {
+        setup: async (context): Promise<void> => {
             const ignored = (applicationArgs ?? splitApplicationArgs(context.rawArgs).applicationArgs).join(" ");
 
             if (ignored !== "") {
@@ -39,7 +37,7 @@ const withoutApplicationArgs = <T extends ArgsDef>(
                 );
             }
 
-            return await run(context);
+            await command.setup?.(context);
         },
     };
 };
