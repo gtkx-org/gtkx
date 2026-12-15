@@ -55,6 +55,7 @@
         "regress-coverage.test.ts",
         "regress-properties.test.ts",
         "regress-records.test.ts",
+        "relation-paths.test.ts",
         "returned-containers.test.ts",
         "runloop.test.ts",
         "scalar-abi.test.ts",

@@ -185,6 +185,16 @@ const getSharedLibrary = (namespace: GirNamespace): string | undefined => {
     return namespace.sharedLibrary;
 };
 
+/** The functions a namespace declares, with the constructors, methods and functions of its classes, interfaces and records. */
+const getCallables = (namespace: GirNamespace): GirFunction[] => {
+    const owners = [...namespace.classes, ...namespace.interfaces, ...namespace.records];
+
+    return [
+        ...namespace.functions,
+        ...owners.flatMap((owner) => [...owner.constructors, ...owner.methods, ...owner.functions]),
+    ];
+};
+
 const declaredTypeNames = (namespace: GirNamespace): Set<string> =>
     new Set(
         [
@@ -199,6 +209,7 @@ const declaredTypeNames = (namespace: GirNamespace): Set<string> =>
 
 export {
     declaredTypeNames,
+    getCallables,
     namespaceDirectory,
     parseNamespaceHeader,
     createNamespaceShell,
