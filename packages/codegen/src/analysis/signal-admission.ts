@@ -3,10 +3,13 @@ import type { GirCallable, ParameterTransfer } from "../gir/parameter.js";
 import type { TypeId } from "../gir/type-id.js";
 import { hasCallbackType } from "./callback-shape.js";
 import { hasUnsupportedHashTableSlot } from "./hash-table-admission.js";
-import { hasUnsupportedScalarParameter, hasUnsupportedOpaquePointer, isOpaquePointer } from "./scalar-pointer.js";
+import {
+    hasUnsupportedReturnPointer,
+    hasUnsupportedScalarParameter,
+    hasUnsupportedOpaquePointer,
+} from "./scalar-pointer.js";
 import {
     hasInstancelessClass,
-    hasScalarPointer,
     hasUnknownLengthArray,
     isUnboundedArray,
     primitiveCategoryThroughAliases,
@@ -23,8 +26,7 @@ const isSupportedSignalType = (library: Library, type: TypeId | undefined, trans
 const isEmittableSignal = (library: Library, signal: GirCallable): boolean =>
     signal.introspectable &&
     isSupportedSignalType(library, signal.returnValue.type, signal.returnValue.transferOwnership) &&
-    (isOpaquePointer(library, signal.returnValue.type) ||
-        !hasScalarPointer(library, signal.returnValue.type, signal.returnValue.cType)) &&
+    !hasUnsupportedReturnPointer(library, signal.returnValue.type, signal.returnValue.cType) &&
     signal.parameters.every(
         (parameter) =>
             isSupportedSignalType(library, parameter.type, parameter.transferOwnership) &&

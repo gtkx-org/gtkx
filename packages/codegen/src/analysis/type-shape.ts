@@ -140,6 +140,7 @@ export {
     hasTypeMatching,
     hasPrimitivePointer,
     isByteSequence,
+    isOpaqueCType,
     isUnboundedArray,
     primitiveCategoryFor,
     primitiveCategoryThroughAliases,

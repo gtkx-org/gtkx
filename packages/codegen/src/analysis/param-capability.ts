@@ -28,16 +28,15 @@ import { hasUnsupportedNestedArrayOutput, hasUnsupportedNestedArrayParameter } f
 import { closureAndDestroyIndices } from "./param-structure.js";
 import {
     hasUnsupportedInputIndirection,
+    hasUnsupportedReturnPointer,
     hasUnsupportedScalarParameter,
     hasUnsupportedFunctionPointer,
-    isOpaquePointer,
     isPointerValueParameter,
 } from "./scalar-pointer.js";
 import {
     carrayFor,
     cTypePointerDepth,
     hasInstancelessClass,
-    hasScalarPointer,
     hasUnknownLengthArray,
     isScalarRef,
     underlyingType,
@@ -370,8 +369,7 @@ const hasUnboundPointer = (context: ModuleContext, callable: GirFunction): boole
         hasUnsupportedHashTableSlot(context.library, callable.returnValue.type) ||
         hasUnsupportedHashTableSlot(context.library, callable.instance?.type) ||
         hasUnsupportedNestedArrayOutput(context.library, callable.returnValue.type) ||
-        (!isOpaquePointer(context.library, callable.returnValue.type) &&
-            hasScalarPointer(context.library, callable.returnValue.type, callable.returnValue.cType)) ||
+        hasUnsupportedReturnPointer(context.library, callable.returnValue.type, callable.returnValue.cType) ||
         hasUnknownLengthArray(context.library, callable.returnValue.type) ||
         hasUnknownLengthArray(context.library, callable.instance?.type) ||
         hasInstancelessClass(context.library, callable.returnValue.type) ||

@@ -3,7 +3,7 @@ import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
-import { takesOmittedRecord } from "../../analysis/record-admission.js";
+import { takesUnobtainableArgument } from "../../analysis/record-admission.js";
 import { getSharedLibrary } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
@@ -482,7 +482,7 @@ const indexMethodsByName = (methods: GirFunction[]): Map<string, GirFunction> =>
     return map;
 };
 
-/** Whether GTKX can call a callable, whatever the records it takes. */
+/** Whether GTKX can call a callable, whatever the records and handles it takes. */
 const isBindableCallable = (context: ModuleContext, callable: GirFunction): boolean =>
     callable.introspectable &&
     callable.shadowedBy === undefined &&
@@ -492,7 +492,7 @@ const isBindableCallable = (context: ModuleContext, callable: GirFunction): bool
     !hasUnmarshalableParam(context, callable);
 
 const isEmittableCallable = (context: ModuleContext, callable: GirFunction): boolean =>
-    isBindableCallable(context, callable) && !takesOmittedRecord(context.library, callable);
+    isBindableCallable(context, callable) && !takesUnobtainableArgument(context.library, callable);
 
 const constructorMemberName = (girName: string): string | undefined => {
     const camel = memberName(girName);

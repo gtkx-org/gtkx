@@ -3,7 +3,7 @@ import type { GirClass } from "../gir/class.js";
 import type { GirField } from "../gir/field.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
-import type { GirNamespace } from "../gir/namespace.js";
+import type { GirAlias, GirNamespace } from "../gir/namespace.js";
 import { type GirCallable, type GirParameter, isOutParameter } from "../gir/parameter.js";
 import type { GirRecord } from "../gir/record.js";
 import type { TypeId } from "../gir/type-id.js";
@@ -22,35 +22,40 @@ import { isConstructibleRecord } from "../store/gi/value-marshalable.js";
 import { vfuncSlotCallbacks } from "../store/gi/vtable.js";
 import { ModuleContext } from "../writer/context.js";
 import { isEmittableProperty } from "./property-admission.js";
+import { declaresPointerType } from "./scalar-pointer.js";
 import { isEmittableSignal } from "./signal-admission.js";
+
+/** A type a call can require: a record, or a handle a library names with a pointer alias, such as `Gst.ClockID`. */
+type RequiredType = GirRecord | GirAlias;
 
 /**
  * One pass over the library, which binds only the calls whose record arguments are all `passable` and whose required
- * records are all `obtainable`, unless an override redeclares the call. A declaring pass collects the records the
- * bindings declare; any other pass collects the records an application can construct or receive.
+ * records and handles are all `obtainable`, unless an override redeclares the call. A declaring pass collects the
+ * records the bindings declare; any other pass collects the records and handles an application can construct or
+ * receive.
  */
 type Reach = {
     library: Library;
     interfaceStructs: ReadonlySet<GirRecord>;
     constructible: ReadonlySet<GirRecord>;
-    passable: ReadonlySet<GirRecord>;
-    obtainable: ReadonlySet<GirRecord>;
+    passable: ReadonlySet<RequiredType>;
+    obtainable: ReadonlySet<RequiredType>;
     redeclared: ReadonlySet<GirFunction>;
     isDeclaring: boolean;
-    reached: Set<GirRecord>;
+    reached: Set<RequiredType>;
     pending: { context: ModuleContext; record: GirRecord }[];
     contexts: Map<GirNamespace, ModuleContext>;
 };
 
 type Admission = {
-    declared: ReadonlySet<GirRecord>;
-    obtainable: ReadonlySet<GirRecord>;
+    declared: ReadonlySet<RequiredType>;
+    obtainable: ReadonlySet<RequiredType>;
     redeclared: ReadonlySet<GirFunction>;
 };
 
 const admissionByLibrary: WeakMap<Library, Admission> = new WeakMap();
 
-const holdsRecordOutside = (library: Library, ref: TypeId | undefined, records: ReadonlySet<GirRecord>): boolean => {
+const holdsRecordOutside = (library: Library, ref: TypeId | undefined, records: ReadonlySet<RequiredType>): boolean => {
     const type = ref === undefined ? undefined : library.typeFor(ref);
 
     switch (type?.kind) {
@@ -73,7 +78,7 @@ const holdsRecordOutside = (library: Library, ref: TypeId | undefined, records: 
     }
 };
 
-const takesRecordOutside = (library: Library, callable: GirFunction, records: ReadonlySet<GirRecord>): boolean =>
+const takesRecordOutside = (library: Library, callable: GirFunction, records: ReadonlySet<RequiredType>): boolean =>
     [...(callable.instance === undefined ? [] : [callable.instance]), ...callable.parameters].some(
         (parameter) => parameter.direction === "in" && holdsRecordOutside(library, parameter.type, records),
     );
@@ -81,17 +86,30 @@ const takesRecordOutside = (library: Library, callable: GirFunction, records: Re
 const isEmptyArrayParameter = (callable: GirFunction, parameter: GirParameter): boolean =>
     EMPTY_ARRAY_PARAMETERS.has(`${callable.cIdentifier ?? ""}:${parameter.name}`);
 
+/** Whether a value of this type is a handle outside `types` that a library names with a pointer alias. */
+const isHandleOutside = (library: Library, ref: TypeId | undefined, types: ReadonlySet<RequiredType>): boolean => {
+    const type = ref === undefined ? undefined : library.typeFor(ref);
+
+    if (type?.kind !== "alias") {
+        return false;
+    }
+
+    return declaresPointerType(library, type.value)
+        ? !types.has(type.value)
+        : isHandleOutside(library, type.value.target, types);
+};
+
 /**
- * Whether a call requires, as its instance or an argument that does not accept `null`, a record outside `records`, or
- * an array, list or hash table of them, which it could only be given empty.
+ * Whether a call requires, as its instance or an argument that does not accept `null`, a record outside `types`, or
+ * an array, list or hash table of them, which it could only be given empty, or a handle outside `types`.
  */
-const requiresRecordOutside = (library: Library, callable: GirFunction, records: ReadonlySet<GirRecord>): boolean =>
+const requiresTypeOutside = (library: Library, callable: GirFunction, types: ReadonlySet<RequiredType>): boolean =>
     [...(callable.instance === undefined ? [] : [callable.instance]), ...callable.parameters].some(
         (parameter) =>
             parameter.direction !== "out" &&
             !parameter.nullable &&
             !isEmptyArrayParameter(callable, parameter) &&
-            holdsRecordOutside(library, parameter.type, records),
+            (holdsRecordOutside(library, parameter.type, types) || isHandleOutside(library, parameter.type, types)),
     );
 
 const isReachableCall = (
@@ -99,7 +117,7 @@ const isReachableCall = (
     callable: GirFunction,
 ): boolean =>
     !takesRecordOutside(scope.library, callable, scope.passable) &&
-    (scope.redeclared.has(callable) || !requiresRecordOutside(scope.library, callable, scope.obtainable));
+    (scope.redeclared.has(callable) || !requiresTypeOutside(scope.library, callable, scope.obtainable));
 
 const contextFor = (reach: Reach, namespace: GirNamespace): ModuleContext => {
     const existing = reach.contexts.get(namespace);
@@ -121,7 +139,7 @@ const reachRecord = (reach: Reach, namespace: GirNamespace, record: GirRecord): 
     }
 };
 
-/** Marks the records a value of this type can hold when it reaches the application. */
+/** Marks the records and the handle a value of this type can hold when it reaches the application. */
 const reachValue = (reach: Reach, ref: TypeId | undefined): void => {
     const type = ref === undefined ? undefined : reach.library.typeFor(ref);
 
@@ -131,7 +149,11 @@ const reachValue = (reach: Reach, ref: TypeId | undefined): void => {
             break;
         }
         case "alias": {
-            reachValue(reach, type.value.target);
+            if (declaresPointerType(reach.library, type.value)) {
+                reach.reached.add(type.value);
+            } else {
+                reachValue(reach, type.value.target);
+            }
             break;
         }
         case "carray":
@@ -344,12 +366,12 @@ const redeclaredCalls = (library: Library): Set<GirFunction> => {
     );
 };
 
-const reachRecords = (
+const reachTypes = (
     scope: Pick<
         Reach,
         "library" | "interfaceStructs" | "constructible" | "passable" | "obtainable" | "redeclared" | "isDeclaring"
     >,
-): Set<GirRecord> => {
+): Set<RequiredType> => {
     const reach: Reach = { ...scope, reached: new Set(), pending: [], contexts: new Map() };
 
     for (const namespace of reach.library.namespaces.values()) {
@@ -366,17 +388,18 @@ const reachRecords = (
 };
 
 /**
- * The records an application can obtain when calls may take only `passable` records: grown from the records it can
- * construct or receive in a `GObject.Value`, through the calls whose required records it already obtains, until no
- * further call hands out another, so two records whose calls only hand out each other stay out.
+ * The records and handles an application can obtain when calls may take only `passable` records: grown from the
+ * records it can construct or receive in a `GObject.Value`, through the calls whose required records and handles it
+ * already obtains, until no further call hands out another, so two records whose calls only hand out each other stay
+ * out.
  */
-const obtainableRecords = (
+const obtainableTypes = (
     scope: Pick<Reach, "library" | "interfaceStructs" | "constructible" | "passable" | "redeclared">,
-): Set<GirRecord> => {
-    let obtainable: Set<GirRecord> = new Set();
+): Set<RequiredType> => {
+    let obtainable: Set<RequiredType> = new Set();
 
     for (;;) {
-        const next = reachRecords({ ...scope, obtainable, isDeclaring: false });
+        const next = reachTypes({ ...scope, obtainable, isDeclaring: false });
 
         if (next.size === obtainable.size) {
             return next;
@@ -388,15 +411,17 @@ const obtainableRecords = (
 
 /**
  * Narrows the records the calls may take until it reaches the records the remaining calls hand out: a call that takes
- * a record the bindings leave out, or requires one no application can obtain, is not bound, so it hands out nothing
- * either.
+ * a record the bindings leave out, or requires a record or handle no application can obtain, is not bound, so it hands
+ * out nothing either.
  */
 const collectAdmission = (library: Library): Admission => {
     const interfaceStructs = interfaceTypeStructs(library);
     const constructible = constructibleRecords(library);
     const redeclared = redeclaredCalls(library);
-    const allRecords: ReadonlySet<GirRecord> = new Set(library.namespaces.values().flatMap(({ records }) => records));
-    let admitted: Admission = { declared: allRecords, obtainable: allRecords, redeclared };
+    const allTypes: ReadonlySet<RequiredType> = new Set(
+        library.namespaces.values().flatMap(({ records, aliases }) => [...records, ...aliases]),
+    );
+    let admitted: Admission = { declared: allTypes, obtainable: allTypes, redeclared };
 
     for (;;) {
         const scope = {
@@ -407,8 +432,8 @@ const collectAdmission = (library: Library): Admission => {
             passable: admitted.declared,
             obtainable: admitted.obtainable,
         };
-        const declared = reachRecords({ ...scope, isDeclaring: true });
-        const obtainable = obtainableRecords({ ...scope, passable: declared });
+        const declared = reachTypes({ ...scope, isDeclaring: true });
+        const obtainable = obtainableTypes({ ...scope, passable: declared });
 
         if (declared.size === admitted.declared.size && obtainable.size === admitted.obtainable.size) {
             return admitted;
@@ -441,13 +466,15 @@ const isAdmittedRecord = (library: Library, record: GirRecord): boolean => admis
 /**
  * Whether a call takes a record the bindings leave out, or requires, as its instance or an argument, a record, or an
  * array, list or hash table of records, that no application can construct, nor receive from a call, a field, a
- * property, a `GObject.Value` or the arguments of a callback, signal or virtual method it implements, so no application
- * can call it, or only with an empty array. A call that an override redeclares keeps the form the override gives it.
+ * property, a `GObject.Value` or the arguments of a callback, signal or virtual method it implements, or a handle that
+ * a library names with a pointer alias, such as `CudaGst.context`, that no application can receive that way, so no
+ * application can call it, or only with an empty array. A call that an override redeclares keeps the form the override
+ * gives it.
  */
-const takesOmittedRecord = (library: Library, callable: GirFunction): boolean => {
+const takesUnobtainableArgument = (library: Library, callable: GirFunction): boolean => {
     const { declared, obtainable, redeclared } = admissionFor(library);
 
     return !isReachableCall({ library, passable: declared, obtainable, redeclared }, callable);
 };
 
-export { isAdmittedRecord, takesOmittedRecord };
+export { isAdmittedRecord, takesUnobtainableArgument };
