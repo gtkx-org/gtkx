@@ -35,7 +35,7 @@ import { isCallerAllocatedOut, isOutParameter } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
-import { getDoc, signalHandlerSpec } from "./doc-spec.js";
+import { notifySpec, signalHandlerSpec } from "./doc-spec.js";
 import { isRequiredParameter } from "./method.js";
 
 import { isAllocatableCallerOut, isRecordInout, renderCallerOutInstance } from "./param-marshal.js";
@@ -254,7 +254,7 @@ const renderNotifyDetailEntries = (context: ModuleContext, klass: GirClass, suff
 
     return collectNotifyDetails(context, klass).map((property) => {
         const detailedSignal = `notify::${property.name}`;
-        const doc = getDoc(context.docLinks, property);
+        const doc = renderJsDoc(property.doc, undefined, notifySpec(context.docLinks, property));
 
         return `${doc}${sourceStringLiteral(detailedSignal)}: ${notifyValue};`;
     });

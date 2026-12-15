@@ -459,7 +459,7 @@ const propsSection = (entry: GlibNamedClass, context: ElementPageContext, selfTy
     ];
     const intro = [
         `\`ref\` receives the \`${selfType}\` instance.`,
-        "Every mutable property also has an `onNotify<Prop>` handler prop called with the new value " +
+        "Every readable property also has an `onNotify<Prop>` handler prop called with the new value " +
             "when the property changes.",
         "Props inherited from ancestor elements are documented on their own pages.",
     ].join(" ");
