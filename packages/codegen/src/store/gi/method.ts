@@ -9,6 +9,7 @@ import {
     callbackBorrower,
     isConstRecordPosition,
     isEmptyWhenNull,
+    isLentResult,
     isReadonlyArgument,
     isReadonlyResult,
     isSkippedPrimaryReturn,
@@ -838,6 +839,7 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
             isNewlyCreated: fn.instance === undefined,
             isReceived: true,
             isConst: isConstRecordPosition(context, fn.returnValue),
+            isWritableWhenUnique: isLentResult(context, fn),
         }),
     );
 

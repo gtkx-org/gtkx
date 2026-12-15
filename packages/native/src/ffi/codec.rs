@@ -552,6 +552,18 @@ impl Codec {
         }
     }
 
+    /// Whether a call made on an instance lent to a running callback lends the result it returns
+    /// without handing it over for as long, instead of taking a reference to it: a mini object
+    /// writable only while unique, such as the `GstQuery` a probe reads from its
+    /// `GstPadProbeInfo`, so that the callback can answer it.
+    pub(crate) fn is_lent_with_receiver(&self) -> bool {
+        matches!(
+            self,
+            Self::Boxed(codec) if codec.ownership.is_borrowed()
+                && matches!(codec.lending, Lending::BorrowUnique | Lending::BorrowUniqueReadonly)
+        )
+    }
+
     /// Whether the argument this codec encodes is storage the callee fills, such as a struct the
     /// caller allocates for an out parameter.
     pub(crate) fn is_caller_allocated(&self) -> bool {
