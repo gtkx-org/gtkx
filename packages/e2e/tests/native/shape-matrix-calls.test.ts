@@ -1,0 +1,103 @@
+import { expect, test } from "vitest";
+import { expectReleased } from "./helpers/memory.js";
+import { expectFixtureReleased, GObject, returnedContainers, Shapes } from "./helpers/shape-matrix.js";
+
+const getValues = (values: { getValue: () => number }[]): number[] => values.map((value) => value.getValue());
+
+test.each(returnedContainers)(
+    "call.return $cell: the values stay readable once C lets go of its own, and are released",
+    async ({ call }) => {
+        await expectFixtureReleased(() => {
+            const values = call();
+            Shapes.release();
+            expect(getValues(values)).toEqual([1, 2, 3]);
+            return values;
+        });
+    },
+);
+
+test.each([
+    { cell: "glist<object> none", sum: Shapes.sumItemList },
+    { cell: "carray-sized<object> none", sum: Shapes.sumItemArray },
+    { cell: "gptrarray<object> none", sum: Shapes.sumItemPtrArray },
+])("call.in $cell: C reads every object it borrows, and they are released", async ({ sum }) => {
+    await expectFixtureReleased(() => {
+        const items = [1, 2, 3].map((value) => Shapes.Item.new(value));
+        expect(sum(items)).toBe(6);
+        return items;
+    });
+});
+
+test("call.in gvalue full: C frees the value it takes, and the object the value held is released", async () => {
+    await expectFixtureReleased(() => {
+        const item = Shapes.Item.new(7);
+        const value = new GObject.Value();
+        value.init(Shapes.Item);
+        value.setObject(item);
+        expect(Shapes.takeValue(value)).toBe(7);
+        return [item, value];
+    });
+});
+
+test("call.in carray-sized<scalar> full: C frees the array it takes", () => {
+    expect(Shapes.takeBytes([1, 2, 3, 250])).toBe(256);
+});
+
+test("call.out variant full: the caller owns the variant C hands over, and it is released", async () => {
+    await expectReleased(() => {
+        const variant = Shapes.outVariant(9);
+        expect(variant.getUint32()).toBe(9);
+        return [variant];
+    });
+});
+
+test("call.out boxed-refcounted full: the caller owns the record C hands over, and it is released", async () => {
+    await expectFixtureReleased(() => {
+        const counted = Shapes.outCounted(4);
+        expect(counted.getValue()).toBe(4);
+        return [counted];
+    });
+});
+
+test("call.inout boxed none: C updates the caller's record in place", () => {
+    const plain = new Shapes.Plain({ value: 4 });
+    Shapes.doublePlain(plain);
+    expect(plain.value).toBe(8);
+});
+
+test("call.inout boxed-refcounted full: C takes the caller's record, hands back another, and both are released", async () => {
+    await expectFixtureReleased(() => {
+        const original = Shapes.Counted.new(4);
+        const replacement = Shapes.replaceCounted(original);
+        expect([original.getValue(), replacement.getValue()]).toEqual([4, 5]);
+        return [original, replacement];
+    });
+});
+
+test("async-finish.return glist<object> full: the caller owns the list and its objects, and they are released", async () => {
+    await expectFixtureReleased(async () => {
+        const items = await Shapes.itemListAsync();
+        expect(getValues(items)).toEqual([1, 2, 3]);
+        return items;
+    });
+});
+
+test("async-finish.return variant full: the caller owns the variant, and it is released", async () => {
+    await expectReleased(async () => {
+        const variant = await Shapes.variantAsync(5);
+        expect(variant.getUint32()).toBe(5);
+        return [variant];
+    });
+});
+
+test("async-finish.return boxed-refcounted full: the caller owns the record, and it is released", async () => {
+    await expectFixtureReleased(async () => {
+        const counted = await Shapes.countedAsync(6);
+        expect(counted.getValue()).toBe(6);
+        return [counted];
+    });
+});
+
+test("async-finish.out string full: the caller owns the string the finish function hands over", async () => {
+    await expect(Shapes.labelAsync(3)).resolves.toBe("label 3");
+});
