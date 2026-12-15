@@ -43,7 +43,6 @@ import {
 import { resultClassParameter } from "../../gir/result-class-parameters.js";
 import type { TypeId } from "../../gir/type-id.js";
 import { getCallbackType, keptReadyCallback } from "./async.js";
-import { areClosuresInvoked } from "./closure-invocation.js";
 import { gtypeParamTsType } from "./gtype-binding.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
 import {
@@ -87,10 +86,6 @@ type MethodReturnTypeOptions = {
     primaryTypeOverride?: string;
     excludedParameters?: ReadonlySet<GirParameter>;
     direction?: TypeDirection;
-};
-
-type CallExpressionOptions = {
-    fn: GirFunction;
 };
 
 type PromisifiedSignature = {
@@ -187,22 +182,6 @@ const renderMethodSignature = (
     return withNullableReceiver(context, fn, parameters);
 };
 
-const closureAnnotation = (context: ModuleContext, base: string, signature: TypeId | undefined): string => {
-    if (signature !== undefined) {
-        return `${base} | ${renderParameterTsType(context, signature)}`;
-    }
-
-    context.addRuntimeTypeImport("ClosureCallback");
-
-    return `${base} | ClosureCallback`;
-};
-
-const requiresClosureMarshal = (context: ModuleContext, fn: GirFunction, ref: TypeId): boolean =>
-    isClosureType(context, ref) && areClosuresInvoked(fn);
-
-const requiresClosureAnnotation = (context: ModuleContext, fn: GirFunction, parameter: GirParameter): boolean =>
-    parameter.type !== undefined && requiresClosureMarshal(context, fn, parameter.type);
-
 const isValueRead = (parameter: GirParameter): boolean =>
     !isInoutParameter(parameter) && parameter.cType?.includes("const ") === true;
 
@@ -232,6 +211,7 @@ const parameterAnnotation = (
                   isNullable,
                   isValueWidened: isValueRead(parameter),
                   isBytesWidened: isBytesRead(parameter),
+                  isClosureWidened: parameter.closureSignature === undefined,
                   canAcceptTypedArrayViews: parameter.transferOwnership === "none",
               })
             : renderReceivedTsType(context, parameter.type, {
@@ -239,9 +219,9 @@ const parameterAnnotation = (
                   isReadonly: isReadonlyArgument(context, parameter, callbackBorrower(parameter)),
               });
 
-    return requiresClosureAnnotation(context, fn, parameter)
-        ? closureAnnotation(context, base, parameter.closureSignature)
-        : base;
+    return parameter.closureSignature === undefined
+        ? base
+        : `${base} | ${renderParameterTsType(context, parameter.closureSignature)}`;
 };
 
 const omittableParameters = (
@@ -651,13 +631,13 @@ const sideCallbackArgument = (parameter: GirParameter, index: number): string =>
 };
 
 const promisifiedArgument = (promisify: PromisifyContext, parameter: GirParameter, index: number): string => {
-    const { context, asyncFn } = promisify;
+    const { context } = promisify;
 
     if (isSideCallbackParameter(context, parameter) && !parameter.nullable) {
         return sideCallbackArgument(parameter, index);
     }
 
-    return parameterCallExpression(context, parameter, index, { fn: asyncFn });
+    return parameterCallExpression(context, parameter, index);
 };
 
 const findCancellableIndex = (context: ModuleContext, parameters: GirParameter[]): number =>
@@ -928,10 +908,9 @@ const planInoutArgument = (
     index: number,
     planContext: PlanArgsContext,
 ): CallArgPlan => {
-    const { fn, folded, lengthSources } = planContext;
+    const { folded, lengthSources } = planContext;
 
     return planInoutParam(context, parameter, {
-        fn,
         index,
         argIndex: planContext.argIndex,
         isConsumed: folded.has(index),
@@ -1017,14 +996,13 @@ const planInoutParam = (
     context: ModuleContext,
     parameter: GirParameter,
     options: {
-        fn: GirFunction;
         index: number;
         argIndex: ArgIndexOptions;
         isConsumed: boolean;
         isCount: boolean;
     },
 ): CallArgPlan => {
-    const { fn, index, argIndex, isConsumed, isCount } = options;
+    const { index, argIndex, isConsumed, isCount } = options;
 
     if (isHandlePassedInPlace(context, parameter)) {
         const descriptor = renderDescriptor(context, parameter.type, "none", argIndex);
@@ -1051,10 +1029,10 @@ const planInoutParam = (
             direction: "inout",
             isConsumed,
             isRequired: !isCount && isRequiredParameter(parameter),
-            ...inputConversionOptions(context, parameter, fn),
+            ...inputConversionOptions(context, parameter),
             ...(isCount ? {} : { name: parameterIdentifier(parameter, index) }),
         }),
-        inputExpr: isCount ? undefined : parameterCallExpression(context, parameter, index, { fn }),
+        inputExpr: isCount ? undefined : parameterCallExpression(context, parameter, index),
     };
 };
 
@@ -1092,10 +1070,10 @@ const planInParam = (
         paramLiteral: paramDescriptorLiteral(descriptor, {
             isRequired: isRequiredParameter(parameter),
             isReleased: parameter.isReleased,
-            ...inputConversionOptions(context, parameter, fn),
+            ...inputConversionOptions(context, parameter),
             name: parameterIdentifier(parameter, index),
         }),
-        inputExpr: parameterCallExpression(context, parameter, index, { fn }),
+        inputExpr: parameterCallExpression(context, parameter, index),
     };
 };
 
@@ -1108,24 +1086,20 @@ const holdsValues = (context: ModuleContext, ref: TypeId): boolean => {
 };
 
 /** Whether the call itself converts the argument, to a new `GValue` or to a closure, before anything else. */
-const isConvertedByCall = (context: ModuleContext, parameter: GirParameter, fn: GirFunction): boolean => {
+const isConvertedByCall = (context: ModuleContext, parameter: GirParameter): boolean => {
     const ref = parameter.type;
 
-    return (
-        ref !== undefined &&
-        (requiresClosureMarshal(context, fn, ref) || (isValueRead(parameter) && holdsValues(context, ref)))
-    );
+    return ref !== undefined && (isClosureType(context, ref) || (isValueRead(parameter) && holdsValues(context, ref)));
 };
 
 /** The conversion the call makes to the argument before anything else: to a new `GValue`, or to a closure. */
 const inputConversionOptions = (
     context: ModuleContext,
     parameter: GirParameter,
-    fn: GirFunction,
 ): Pick<ParamDescriptorOptions, "isValueRead" | "isClosureInvoked" | "closureSignature"> => {
     const ref = parameter.type;
 
-    if (ref !== undefined && requiresClosureMarshal(context, fn, ref)) {
+    if (ref !== undefined && isClosureType(context, ref)) {
         const signature = parameter.closureSignature;
 
         return signature === undefined
@@ -1155,16 +1129,11 @@ const hashtableArgument = (context: ModuleContext, valueRef: TypeId, name: strin
 const collectionElement = (type: GirType | undefined): TypeId | undefined =>
     type?.kind === "carray" || type?.kind === "list" ? type.element : undefined;
 
-const parameterCallExpression = (
-    context: ModuleContext,
-    parameter: GirParameter,
-    index: number,
-    options: CallExpressionOptions,
-): string => {
+const parameterCallExpression = (context: ModuleContext, parameter: GirParameter, index: number): string => {
     const name = parameterIdentifier(parameter, index);
     const ref = parameter.type;
 
-    if (ref === undefined || isConvertedByCall(context, parameter, options.fn)) {
+    if (ref === undefined || isConvertedByCall(context, parameter)) {
         return name;
     }
 

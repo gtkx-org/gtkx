@@ -3,7 +3,7 @@ import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import { setObjectProperty } from "@gtkx/native";
-import { disconnectSignal, offSignal, onSignal, registerClass } from "@gtkx/runtime";
+import { type ClosureCallback, disconnectSignal, offSignal, onSignal, registerClass } from "@gtkx/runtime";
 import {
     alloc,
     connectSignal,
@@ -111,6 +111,40 @@ for (const ownership of ["borrowed", "full"] as const) {
         emit: (instance) => emitSignal(instance, signal, [], t.object(ownership)),
     });
 }
+
+const closureDescriptor = (ownership: "borrowed" | "full") =>
+    t.boxed("GClosure", {
+        ownership,
+        sharedLibrary: "libgobject-2.0.so.0",
+        getTypeFnName: "g_closure_get_type",
+        isRefCounted: true,
+        size: 32,
+    });
+const closureHookType = t.bind(library, "gtkx_closure_hook_get_type", [], t.biguint64)() as bigint;
+const runClosureHook = t.bind(library, "gtkx_closure_hook_run", [t.object(), t.int32], t.int32);
+const keepClosure = t.fn(library, "gtkx_closure_keep", {
+    args: [{ type: closureDescriptor("full"), isRequired: true, isClosureInvoked: true }],
+    returns: t.void,
+});
+const runKeptClosure = t.bind(library, "gtkx_closure_run_kept", [t.object(), t.int32], t.int32);
+const releaseKeptClosure = t.bind(library, "gtkx_closure_release_kept", [], t.void);
+
+class ClosureHook extends GObject.Object {
+    constructor(props: { closure?: ClosureCallback | null } = {}) {
+        super(props);
+    }
+
+    set closure(closure: ClosureCallback | null) {
+        setProperty(this, "closure", closureDescriptor("borrowed"), closure);
+    }
+
+    run(value: number): number {
+        return runClosureHook(getHandle(this), value) as number;
+    }
+}
+
+registerWrapperClass(ClosureHook, closureHookType, getVfuncRegistry(GObject.Object));
+registerConstructProperties(ClosureHook, { closure: ["closure", closureDescriptor("borrowed")] });
 
 test("factory callbacks survive native ownership and release when the returned object is finalized", async () => {
     const references = (() => {
@@ -317,6 +351,42 @@ test.each([false, true])(
         ).toBe(true);
     },
 );
+
+test("a closure property takes functions that its object invokes with values and a result until it drops them", async () => {
+    const references = (() => {
+        const doubled = (hook: ClosureHook, value: number): number => (hook instanceof ClosureHook ? value * 2 : -1);
+        const incremented = (_hook: ClosureHook, value: number): number => value + 1;
+        const hook = new ClosureHook({ closure: doubled });
+        expect(hook.run(21)).toBe(42);
+        hook.closure = incremented;
+        expect(hook.run(41)).toBe(42);
+        return { hook: new WeakRef(hook), doubled: new WeakRef(doubled), incremented: new WeakRef(incremented) };
+    })();
+
+    expect(await didSettle(() => references.doubled.deref() === undefined)).toBe(true);
+    expect(
+        await didSettle(() => references.hook.deref() === undefined && references.incremented.deref() === undefined),
+    ).toBe(true);
+});
+
+test("a function given for a closure the callee owns lives until the callee releases it", async () => {
+    const source = new CallbackObject();
+    const reference = (() => {
+        const tripled = (_source: CallbackObject, value: number): number => value * 3;
+        keepClosure(tripled);
+        return new WeakRef(tripled);
+    })();
+
+    try {
+        await drainGC();
+        expect(runKeptClosure(getHandle(source), 14)).toBe(42);
+        expect(reference.deref()).toBeDefined();
+    } finally {
+        releaseKeptClosure();
+    }
+
+    expect(await didSettle(() => reference.deref() === undefined)).toBe(true);
+});
 
 test.each([
     ["generic", "generic"],

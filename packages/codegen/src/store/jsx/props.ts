@@ -21,6 +21,7 @@ import { type GirProperty, isConstructableProperty } from "../../gir/property.js
 import { renderJsDoc } from "../../writer/doc.js";
 import { docLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, selfHandlerSpec } from "../gi/doc-spec.js";
+import { isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isLazyElement } from "./element-prop-types.js";
 import { getGlibName, giNamespaceAlias, isIntrinsicElementClass, signalHandlerName } from "./intrinsic-elements.js";
@@ -479,6 +480,10 @@ const reactTarget = (
         ...target,
         renderNamed: (resolved, name) => {
             const qualified = target.renderNamed(resolved, name);
+
+            if (isInput && isClosureTypeName(name)) {
+                return `${qualified} | import("@gtkx/runtime").ClosureCallback`;
+            }
 
             return isInput && isNativeInstanceType(context.library, resolved)
                 ? `import("@gtkx/runtime").NativeInstance<${qualified}>`

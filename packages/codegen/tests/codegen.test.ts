@@ -569,6 +569,74 @@ describe("generated bindings", () => {
         ]);
     });
 
+    it("takes a function for every closure parameter and property and passes received closures as closures", async () => {
+        using directory = createProject();
+        const closure = `<type name="GObject.Closure" c:type="GClosure*"/>`;
+        writeFileSync(
+            join(directory.path, "Hooks-1.0.gir"),
+            `<?xml version="1.0"?>
+            <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+              xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+              <include name="GObject" version="2.0"/>
+              <namespace name="Hooks" version="1.0" shared-library="libhooks.so" c:identifier-prefixes="Hooks" c:symbol-prefixes="hooks">
+                <callback name="ClosureFunc" c:type="HooksClosureFunc">
+                  <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                  <parameters>
+                    <parameter name="closure" transfer-ownership="none">${closure}</parameter>
+                  </parameters>
+                </callback>
+                <class name="Hook" c:type="HooksHook" parent="GObject.Object" glib:type-name="HooksHook" glib:get-type="hooks_hook_get_type">
+                  <constructor name="new" c:identifier="hooks_hook_new">
+                    <return-value transfer-ownership="full"><type name="Hook" c:type="HooksHook*"/></return-value>
+                    <parameters>
+                      <parameter name="closure" transfer-ownership="none">${closure}</parameter>
+                    </parameters>
+                  </constructor>
+                  <method name="keep" c:identifier="hooks_hook_keep">
+                    <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                    <parameters>
+                      <instance-parameter name="self" transfer-ownership="none"><type name="Hook" c:type="HooksHook*"/></instance-parameter>
+                      <parameter name="closure" transfer-ownership="full" nullable="1">${closure}</parameter>
+                    </parameters>
+                  </method>
+                  <property name="closure" readable="0" writable="1" construct-only="1" transfer-ownership="none">${closure}</property>
+                  <property name="fallback" writable="1" transfer-ownership="none">${closure}</property>
+                </class>
+              </namespace>
+            </repository>`,
+        );
+        const { gi, jsx } = resolveStore(directory.path);
+        if (jsx === null) throw new Error("JSX store was not resolved");
+        await runCodegen({
+            libraries: ["Hooks-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+            jsx,
+        });
+        expect(sourceDiagnostics(gi.storeDir, "hooks")).toEqual([]);
+        const consumer = `import type * as GObject from "@gtkx/gi/gobject";
+            import * as Hooks from "@gtkx/gi/hooks";
+            import { HooksHook } from "@gtkx/jsx/hooks";
+            import { createElement } from "react";
+            declare const closure: GObject.Closure;
+            declare const received: Parameters<Hooks.ClosureFunc>[0];
+            const hook = Hooks.Hook.new((value: number) => value + 1);
+            hook.keep(() => {});
+            hook.keep(closure);
+            hook.keep(null);
+            hook.fallback = () => 0;
+            hook.fallback = closure;
+            export const kept = [
+                new Hooks.Hook({ closure: (source: Hooks.Hook) => source }),
+                createElement(HooksHook, { closure: () => 0, fallback: closure }),
+            ];
+            export const read: GObject.Closure | null = hook.fallback;
+            export const passed: GObject.Closure = received;`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "hooks", "hooks.js"), "utf8");
+        expect(module.match(/isClosureInvoked: true/gu)).toHaveLength(2);
+    });
+
     it("honors the requested store lock timeout and generates after the lock is released", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

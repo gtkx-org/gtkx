@@ -150,6 +150,7 @@ const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass
         const type = renderParameterTsType(context, property.type, {
             isNullable: isNullableConstructorProp(context, klass, property, required),
             isValueWidened: false,
+            isClosureWidened: true,
             canAcceptTypedArrayViews: property.transferOwnership === "none",
         });
 
@@ -426,6 +427,7 @@ const renderAlternativesType = (context: ModuleContext, alternatives: GirPropert
                 const type = renderParameterTsType(context, property.type, {
                     isNullable: false,
                     isValueWidened: false,
+                    isClosureWidened: true,
                     canAcceptTypedArrayViews: property.transferOwnership === "none",
                 });
 

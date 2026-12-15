@@ -124,6 +124,7 @@ const declaredWriteType = (context: ModuleContext, property: GirProperty): strin
     renderParameterTsType(context, property.type, {
         isNullable: isNullablePropertyWrite(context, property),
         isValueWidened: false,
+        isClosureWidened: true,
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
 

@@ -33,6 +33,7 @@ import { readPointerField, writePointerField } from "./field.js";
 import { CONST_VALUE_T, LIB, PARAM_T, VALUE_SIZE, VALUE_T, VARIANT_T } from "./library.js";
 import { fromNative, toNative } from "./native-value.js";
 import { wrapCallbackValue } from "./callback.js";
+import { toClosure } from "./closure.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import {
     INT32_MAXIMUM,
@@ -56,6 +57,7 @@ import {
 } from "./registry.js";
 import {
     getByteArrayType,
+    getClosureType,
     getStrvType,
     isObjectPtrArray,
     isResolvableDescriptor,
@@ -430,8 +432,9 @@ function getBoxedValue(value: ExternalObject<Handle>): object | null {
 /**
  * Stores a boxed object, or null, into a GValue that holds a boxed type. A GValue holding
  * `G_TYPE_VALUE` also takes any other {@link JsValue}, which is boxed into a nested `GObject.Value`
- * of the GType inferred from it, and one holding a `GByteArray` also takes the bytes as a
- * `Uint8Array` or an array of byte values.
+ * of the GType inferred from it, one holding a `GByteArray` also takes the bytes as a
+ * `Uint8Array` or an array of byte values, and one holding a `GClosure` also takes a function,
+ * which becomes a closure that receives its arguments from their `GValue`s.
  * @param value Handle of an initialized value to write into.
  * @param boxed The boxed instance, bytes, or {@link JsValue} to store.
  * @throws {ValueMarshalError} When the value cannot hold what was passed.
@@ -447,6 +450,12 @@ function setBoxedValue(value: ExternalObject<Handle>, boxed: JsValue | object): 
 
     if (type === getByteArrayType() && isByteArraySource(boxed)) {
         setByteArrayBoxed(value, boxed);
+
+        return;
+    }
+
+    if (type === getClosureType() && typeof boxed === "function") {
+        setBoxedBind("GClosure")(value, toClosure(boxed));
 
         return;
     }
@@ -844,6 +853,9 @@ const tryToValueHandle = (jsValue: unknown): ExternalObject<Handle> | undefined 
 const isValueDescriptor = (descriptor: Descriptor): boolean =>
     descriptor.kind === "boxed" && descriptor.typeName === "GValue";
 
+const isClosureDescriptor = (descriptor: Descriptor): boolean =>
+    descriptor.kind === "boxed" && descriptor.typeName === "GClosure";
+
 const resolveNativeValue = (descriptor: Descriptor, value: unknown): unknown => {
     const isHandleKind = descriptor.kind === "object" || descriptor.kind === "boxed";
 
@@ -853,6 +865,10 @@ const resolveNativeValue = (descriptor: Descriptor, value: unknown): unknown => 
 
     if (value == null) {
         return null;
+    }
+
+    if (isClosureDescriptor(descriptor)) {
+        return toClosure(value);
     }
 
     return isValueDescriptor(descriptor) ? toValueHandle(value) : getHandle(value);
@@ -1101,9 +1117,16 @@ const inferredValueGuard: ValueGuard = (jsValue) => inferValueGType(jsValue, wra
 const byteArrayValueGuard: ValueGuard = (jsValue) =>
     jsValue == null || isByteArraySource(jsValue) || typeIsA(resolveGtype(jsValue), getByteArrayType());
 
+const closureValueGuard: ValueGuard = (jsValue) =>
+    jsValue == null || typeof jsValue === "function" || typeIsA(resolveGtype(jsValue), getClosureType());
+
 const valueGuardOverrideFor = (valueType: bigint): ValueGuard | undefined => {
     if (valueType === resolveBoxedType(VALUE_T)) {
         return inferredValueGuard;
+    }
+
+    if (valueType === getClosureType()) {
+        return closureValueGuard;
     }
 
     return valueType === getByteArrayType() ? byteArrayValueGuard : undefined;

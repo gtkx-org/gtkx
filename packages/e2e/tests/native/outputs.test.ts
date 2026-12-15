@@ -2,11 +2,11 @@ import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as GObject from "@gtkx/gi/gobject";
 import * as GLib from "@gtkx/gi/glib";
 import * as Regress from "@gtkx/gi/regress";
-import { toClosure, wrapHandle } from "@gtkx/runtime/internal";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { didSettle } from "./helpers/memory.js";
 
 test("multiple outputs retain their declared order", () => {
     expect(GIMarshallingTests.intOutOut()).toEqual([6, 7]);
@@ -39,28 +39,22 @@ test("uninitialized enum and flags outputs have a deterministic zero value", () 
     expect(GIMarshallingTests.genumOutUninitialized()).toEqual([false, 0]);
 });
 
-test("upstream closures invoke JavaScript and return native closures", () => {
-    const constant = wrapHandle(
-        toClosure(() => 42),
-        GObject.Closure,
-    );
-    const increment = wrapHandle(
-        toClosure((value: number) => value + 1),
-        GObject.Closure,
-    );
-    GIMarshallingTests.gclosureIn(constant);
-    expect(Regress.testClosure(constant)).toBe(42);
-    expect(Regress.testClosureOneArg(increment, 41)).toBe(42);
+test("upstream closure parameters take functions, release them after the call and take native closures", async () => {
+    const references = (() => {
+        const constant = (): number => 42;
+        const increment = (value: number): number => value + 1;
+        GIMarshallingTests.gclosureIn(constant);
+        expect(Regress.testClosure(constant)).toBe(42);
+        expect(Regress.testClosureOneArg(increment, 41)).toBe(42);
+        return [new WeakRef(constant), new WeakRef(increment)];
+    })();
     expect(Regress.testClosure(GIMarshallingTests.gclosureReturn())).toBe(42);
+    expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
 });
 
 test("a closure returns the variant received through its native argument", () => {
-    const closure = wrapHandle(
-        toClosure((value: GLib.Variant) => value),
-        GObject.Closure,
-    );
     const value = new GLib.Variant("s", "through closure");
-    expect(Regress.testClosureVariant(closure, value).unpack()).toBe("through closure");
+    expect(Regress.testClosureVariant((received: GLib.Variant) => received, value).unpack()).toBe("through closure");
 });
 
 test("floating point and uninitialized record outputs decode their native values", () => {
