@@ -23,7 +23,7 @@ Release preparation runs only on request and never writes to `main`. The same wo
 | `specifier=2.0.0` | Prepare version 2.0.0, even without pending plans.                                                                                                                                            |
 | `preid=rc`        | Change the prerelease identifier, even without pending plans.                                                                                                                                 |
 
-The workflow versions all packages, sets the `@gtkx/*` ranges of the tutorial to the new version, prepends release notes to `CHANGELOG.md`, and deletes consumed plans. It opens or refreshes `release/next` as the release bot, with a GitHub-signed commit. Preview those preparation steps locally without writing files:
+The workflow versions all packages, prepends release notes to `CHANGELOG.md`, and deletes consumed plans. It opens or refreshes `release/next` as the release bot, with a GitHub-signed commit. Preview those preparation steps locally without writing files:
 
 ```bash
 pnpm prepare-release --dry-run
@@ -56,6 +56,8 @@ Both native binaries and their generated JavaScript and type declarations are bu
 Every Publish run shares a single queue, including different versions and retries. Each package is published directly to its stable or prerelease channel with `pnpm publish --tag`, and its exact version and channel tag must become visible before publication continues. The channel can only move forward. npm cannot publish multiple packages atomically, so channel tags advance package by package.
 
 The final job runs `node scripts/release/publish-release.ts --verify-only` to freshly check every exact package version and channel before publishing the GitHub draft, preserving its notes, and dispatching Website for that tag. A retry of that job fails if a newer release has advanced any package channel.
+
+The tutorial installs published packages, so it moves to a release only after Publish, in a pull request that updates `tutorial/package.json` and `tutorial/package-lock.json` together. Lint fails when `npm ci` would reject the tutorial's lockfile.
 
 ## Retry a failed publish
 

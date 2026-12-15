@@ -131,7 +131,7 @@ The `tutorial/` application consumes registry packages outside the workspace. Ru
 
 ## Other checks
 
-Lint includes formatting, unused-code checks, workflow checks, rustfmt and Clippy. The root Vitest suite covers release tooling, native artifact restoration and the CI environment hash.
+Lint includes formatting, unused-code checks, workflow checks, rustfmt and Clippy, and checks that `npm ci` accepts the tutorial's lockfile. The root Vitest suite covers release tooling, native artifact restoration and the CI environment hash.
 
 CI builds the website for documentation changes. Inspect affected pages when changing layout or navigation. For a visible widget or application change, run the affected example and inspect its live widget tree, interactions and screenshots.
 
