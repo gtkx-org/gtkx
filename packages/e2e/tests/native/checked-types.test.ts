@@ -44,6 +44,15 @@ const callbackRunner = (name: string, callback: string, returns: string) =>
          <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1"><type name="gpointer" c:type="gpointer"/></parameter>
        </parameters>
      </function>`;
+const tableFunction = (name: string, transfer: string, key: string, value: string) =>
+    `<function name="${name}" c:identifier="gtkx_checked_${name}">
+       ${intReturn}
+       <parameters>
+         <parameter name="table" transfer-ownership="${transfer}">
+           <type name="GLib.HashTable" c:type="GHashTable*"><type name="${key}"/><type name="${value}"/></type>
+         </parameter>
+       </parameters>
+     </function>`;
 const userData =
     '<parameter name="user_data" transfer-ownership="none" closure="0"><type name="gpointer" c:type="gpointer"/></parameter>';
 writeFileSync(
@@ -113,6 +122,7 @@ writeFileSync(
          <function name="received_null" c:identifier="gtkx_checked_received_null">
            <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
          </function>
+         ${tableFunction("take_pair_values", "full", "utf8", "Pair")}
        </namespace>
      </repository>`,
 );
@@ -144,6 +154,7 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     runItemFiller: (filler: () => unknown) => void;
     runItemListFactory: (factory: () => unknown) => number;
     receivedNull: () => boolean;
+    takePairValues: (table: Map<unknown, unknown>) => number;
 };
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as { Object: new () => object };
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -233,4 +244,26 @@ test("a callback that returns a list holding an object of another class throws a
     expect(GtkxChecked.receivedNull()).toBe(true);
 
     expect(GtkxChecked.runItemListFactory(() => [GtkxChecked.Item.new(), GtkxChecked.Item.new()])).toBe(2);
+});
+
+test("a hash table that takes plain records frees the copies it holds with the table", () => {
+    const pair = new GtkxChecked.Pair({ first: 1, second: 2 });
+
+    expect(
+        GtkxChecked.takePairValues(
+            new Map([
+                ["ab", pair],
+                ["cd", new GtkxChecked.Pair({ first: 3, second: 4 })],
+            ]),
+        ),
+    ).toBe(10);
+    expect(() =>
+        GtkxChecked.takePairValues(
+            new Map<string, unknown>([
+                ["ab", pair],
+                ["cd", new GtkxChecked.Span({ start: 1, end: 4 })],
+            ]),
+        ),
+    ).toThrow(TypeError);
+    expect(GtkxChecked.pairSum(pair)).toBe(3);
 });

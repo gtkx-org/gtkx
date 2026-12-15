@@ -163,3 +163,19 @@ gtkx_checked_received_null (void)
 {
   return received_null;
 }
+
+gint
+gtkx_checked_take_pair_values (GHashTable *table)
+{
+  GHashTableIter iter;
+  gpointer key;
+  gpointer value;
+  gint sum = 0;
+
+  g_hash_table_iter_init (&iter, table);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    sum += gtkx_checked_pair_sum (value);
+  g_hash_table_unref (table);
+
+  return sum;
+}

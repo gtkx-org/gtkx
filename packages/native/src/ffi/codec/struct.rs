@@ -174,6 +174,25 @@ impl StructCodec {
         }
     }
 
+    /// The function that releases what [`Self::duplicate`] hands back: the declared free function
+    /// for a converted or declared copy, `g_free` for a byte copy, and an error where no copy can
+    /// be made.
+    pub(crate) fn copy_free_fn(&self) -> anyhow::Result<BoxedFreeFn> {
+        if self.copy_converter.is_some() {
+            return self.free_fn()?.ok_or_else(|| {
+                anyhow::anyhow!("A foreign record conversion requires a free function")
+            });
+        }
+        if let Some((_, free_fn)) = self.lifecycle_fns()? {
+            return Ok(free_fn);
+        }
+
+        match self.copy_size() {
+            Some(_) => Ok(glib::ffi::g_free),
+            None => bail!("{LENT_ONLY}"),
+        }
+    }
+
     /// Wraps a pointer the callee handed over, owning it through the declared free function when
     /// there is one and through `g_free` when only the size vouches for the allocation.
     fn take_ownership(&self, ptr: *mut c_void) -> anyhow::Result<Handle> {
