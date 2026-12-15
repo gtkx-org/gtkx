@@ -40,6 +40,12 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["hb_ot_tags_from_script_and_language:script_tags", "none"],
     ["hb_ot_var_normalize_coords:normalized_coords", "none"],
     ["nm_utils_base64secret_decode:out_key", "none"],
+    /* The callee initializes each value in these arrays, which the caller must unset, but their metadata only lends
+     * them.
+     */
+    ["g_object_getv:values", "full"],
+    ["gst_control_binding_get_g_value_array:values", "full"],
+    ["gst_object_get_g_value_array:values", "full"],
     /* This constructor copies the array and takes each element, but its metadata transfers the array too.
      */
     ["gdk_content_provider_new_union:providers", "elements"],

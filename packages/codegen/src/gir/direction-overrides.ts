@@ -29,11 +29,13 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
      * caller provides, as many elements as its length parameter says.
      */
     ["ch_device_write_command:buffer_out", "out caller-allocates"],
+    ["g_object_getv:values", "out caller-allocates"],
     ["gst_av1_bit_writer_frame_header_obu:data", "out caller-allocates"],
     ["gst_av1_bit_writer_frame_header_obu_with_offsets:data", "out caller-allocates"],
     ["gst_av1_bit_writer_metadata_obu:data", "out caller-allocates"],
     ["gst_av1_bit_writer_sequence_header_obu:data", "out caller-allocates"],
     ["gst_av1_bit_writer_temporal_delimiter_obu:data", "out caller-allocates"],
+    ["gst_control_binding_get_g_value_array:values", "out caller-allocates"],
     ["gst_h264_bit_writer_aud:data", "out caller-allocates"],
     ["gst_h264_bit_writer_filler:data", "out caller-allocates"],
     ["gst_h264_bit_writer_pps:data", "out caller-allocates"],
@@ -46,6 +48,7 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["gst_jpeg_bit_writer_restart_interval:data", "out caller-allocates"],
     ["gst_jpeg_bit_writer_scan_header:data", "out caller-allocates"],
     ["gst_jpeg_bit_writer_segment_with_data:data", "out caller-allocates"],
+    ["gst_object_get_g_value_array:values", "out caller-allocates"],
     ["hb_ot_tags_from_script_and_language:language_tags", "out caller-allocates"],
     ["hb_ot_tags_from_script_and_language:script_tags", "out caller-allocates"],
     ["hb_ot_var_normalize_coords:normalized_coords", "out caller-allocates"],

@@ -81,10 +81,6 @@ const isUnsupportedFromNative = (
         return false;
     }
 
-    if (options.isCallerAllocated === true) {
-        return true;
-    }
-
     const { value } = array.record;
 
     if (!hasOwnCopySemantics(value)) {
