@@ -807,22 +807,18 @@ impl ClosureData {
         state_ptr
     }
 
-    /// Refuses a value the callback returned that is not an instance of the type its native caller
-    /// expects, or an array holding one, before anything is written for that caller.
+    /// Refuses a value the callback returned that its native caller cannot take, such as an
+    /// instance of another type or a handle that refers to nothing, or an array holding one,
+    /// before anything is written for that caller.
     fn check_result(&self, env: Env, value: Unknown<'_>) -> Result<(), CallbackError> {
-        let checked = match &self.return_codec {
+        match &self.return_codec {
             Codec::Array(array) => array.check_handle_items(value),
             codec if codec.holds_handles() => codec
                 .checked_handle_ptr(value, "callback result", |_| Ok(()))
                 .map(drop),
-            _ => return Ok(()),
-        };
-        match checked {
-            Err(error) if error.downcast_ref::<ArgumentTypeError>().is_some() => {
-                Err(self.rejected_result(env, error))
-            }
             _ => Ok(()),
         }
+        .map_err(|error| self.rejected_result(env, error))
     }
 
     /// Turns a value the callback returned or wrote to an output argument that its native caller

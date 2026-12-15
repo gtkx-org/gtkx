@@ -159,7 +159,7 @@ where
     F: FnOnce(*mut c_void) -> anyhow::Result<*mut c_void>,
 {
     let ptr = match value {
-        Ok(unknown) => value::handle_ptr(*unknown, "object return").unwrap_or(std::ptr::null_mut()),
+        Ok(unknown) => value::handle_ptr(*unknown, "object return")?,
         Err(()) => std::ptr::null_mut(),
     };
     let owned = if ptr.is_null() { ptr } else { transfer(ptr)? };

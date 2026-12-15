@@ -47,6 +47,20 @@ gboolean gtkx_returned_take_owned(gpointer (*produce)(void))
     return record != NULL;
 }
 
+/* Whether `produce` returned a record, which it keeps. */
+gboolean gtkx_returned_has_borrowed(gpointer (*produce)(void))
+{
+    return produce() != NULL;
+}
+
+/* Lends `use` a record for the duration of the call. */
+void gtkx_returned_lend(void (*use)(gint64 *record))
+{
+    gint64 record[2] = {1, 2};
+
+    use(record);
+}
+
 /* Counts the entries of the table `produce` hands over. */
 guint gtkx_returned_count_owned(GHashTable *(*produce)(void))
 {

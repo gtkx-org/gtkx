@@ -63,6 +63,18 @@ const takeSizedRecord = t.bind(
     [t.callback([], t.struct("full", { size: 16, isValueSafe: true }), { scope: "call" })],
     t.boolean,
 );
+const hasBorrowedRecord = t.bind(
+    library,
+    "gtkx_returned_has_borrowed",
+    [t.callback([], t.struct("borrowed", { size: 16 }), { scope: "call" })],
+    t.boolean,
+);
+const lendRecord = t.bind(
+    library,
+    "gtkx_returned_lend",
+    [t.callback([t.struct("borrowed", { size: 16 })], t.void, { scope: "call" })],
+    t.void,
+);
 
 let nextType = 0;
 const appInfoType = () =>
@@ -127,4 +139,15 @@ test("an owned record a callback returns that cannot be handed over makes the ca
 
     expect(() => takeRecord(() => record)).toThrow();
     expect(takeSizedRecord(() => record)).toBe(true);
+});
+
+test("a record a callback returns after the call that lent it has ended makes the call throw", () => {
+    let lent: unknown = null;
+    lendRecord((record: unknown) => {
+        lent = record;
+    });
+
+    expect(() => hasBorrowedRecord(() => lent)).toThrow();
+    expect(() => takeSizedRecord(() => lent)).toThrow();
+    expect(hasBorrowedRecord(() => alloc(16))).toBe(true);
 });
