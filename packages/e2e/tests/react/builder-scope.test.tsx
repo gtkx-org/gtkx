@@ -1,0 +1,115 @@
+import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
+import { type ClosureCallback, registerClass } from "@gtkx/runtime";
+import { expect, it } from "vitest";
+import { gcUntil } from "../helpers/native-utils.js";
+import { createTypeNameFactory } from "../helpers/unique-name.js";
+
+const uniqueName = createTypeNameFactory("_");
+
+type Request = { name: string; isSwapped: boolean; object: GObject.Object | null };
+
+class HandlerScope extends GObject.Object implements Gtk.BuilderScopeImpl {
+    handlers = new Map<string, ClosureCallback>();
+    requests: Request[] = [];
+
+    vfuncCreateClosure(_builder: Gtk.Builder, name: string, flags: Gtk.BuilderClosureFlags, object: GObject.Object) {
+        this.requests.push({ name, isSwapped: (flags & Gtk.BuilderClosureFlags.SWAPPED) !== 0, object });
+        const handler = this.handlers.get(name);
+
+        if (handler === undefined) {
+            throw new Error(`No handler is named ${name}`);
+        }
+
+        return handler;
+    }
+}
+
+const Scope = registerClass(HandlerScope, { typeName: uniqueName("GtkxHandlerScope"), implements: [Gtk.BuilderScope] });
+
+const CLICKED_BUTTON = '<object class="GtkButton" id="button"><signal name="clicked" handler="on_clicked"/></object>';
+
+const build = (scope: InstanceType<typeof Scope>, objects: string): Gtk.Builder => {
+    const builder = new Gtk.Builder();
+    builder.setScope(scope);
+    builder.addFromString(`<interface>${objects}</interface>`, -1);
+
+    return builder;
+};
+
+const getButton = (builder: Gtk.Builder): Gtk.Button => {
+    const button = builder.getObject("button");
+
+    if (!(button instanceof Gtk.Button)) {
+        throw new Error("The UI definition builds no button");
+    }
+
+    return button;
+};
+
+it("connects the function a JavaScript scope returns for a handler", () => {
+    const scope = new Scope();
+    const calls: unknown[][] = [];
+    scope.handlers.set("on_clicked", (...args: unknown[]) => {
+        calls.push(args);
+    });
+    const button = getButton(build(scope, CLICKED_BUTTON));
+
+    button.emit("clicked");
+
+    expect(scope.requests).toEqual([{ name: "on_clicked", isSwapped: false, object: null }]);
+    expect(calls).toEqual([[button]]);
+});
+
+it.each([
+    { attributes: 'swapped="yes"', isSwapped: true, hasObject: false },
+    { attributes: 'object="label"', isSwapped: true, hasObject: true },
+    { attributes: 'object="label" swapped="no"', isSwapped: false, hasObject: true },
+])(
+    "hands the scope the flags and object of a signal with $attributes and the handler only the emitter",
+    ({ attributes, isSwapped, hasObject }) => {
+        const scope = new Scope();
+        const calls: unknown[][] = [];
+        scope.handlers.set("on_clicked", (...args: unknown[]) => {
+            calls.push(args);
+        });
+        const builder = build(
+            scope,
+            `<object class="GtkLabel" id="label"/>
+        <object class="GtkButton" id="button"><signal name="clicked" handler="on_clicked" ${attributes}/></object>`,
+        );
+        const button = getButton(builder);
+
+        button.emit("clicked");
+
+        expect(scope.requests).toEqual([
+            { name: "on_clicked", isSwapped, object: hasObject ? builder.getObject("label") : null },
+        ]);
+        expect(calls).toEqual([[button]]);
+    },
+);
+
+it("keeps the handler while its object lives and releases it once the object is finalized", async () => {
+    const scope = new Scope();
+    const { handler, retained } = (() => {
+        const onClicked = (): void => {};
+        scope.handlers.set("on_clicked", onClicked);
+        const button = getButton(build(scope, CLICKED_BUTTON));
+        scope.handlers.clear();
+
+        return { handler: new WeakRef(onClicked), retained: new Set([button]) };
+    })();
+    await gcUntil(() => handler.deref() === undefined, 10);
+
+    expect(handler.deref()).toBeDefined();
+
+    retained.clear();
+    await gcUntil(() => handler.deref() === undefined);
+
+    expect(handler.deref()).toBeUndefined();
+});
+
+it("fails to build a UI definition whose handler the scope throws for", () => {
+    expect(() => build(new Scope(), CLICKED_BUTTON)).toThrow(GLib.Error);
+});

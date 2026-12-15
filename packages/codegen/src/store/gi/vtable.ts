@@ -637,6 +637,7 @@ const vfuncSlotSignature = (context: ModuleContext, slot: VtableSlot, isOptional
             renderParameterTsType(context, ref, {
                 isNullable: nullable,
                 isValueWidened: false,
+                isClosureWidened: true,
                 canAcceptTypedArrayViews: transfer === "none",
             }),
         shouldIncludeCallerAllocated: true,

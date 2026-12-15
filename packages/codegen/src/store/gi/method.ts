@@ -307,6 +307,7 @@ const renderReturnedTsType = (
         ? renderParameterTsType(context, ref, {
               isNullable,
               isValueWidened: false,
+              isClosureWidened: true,
               canAcceptTypedArrayViews: transferOwnership === "none",
           })
         : renderReceivedTsType(context, ref, { isNullable, isReadonly });
@@ -326,6 +327,7 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
         return renderParameterTsType(context, parameter.type, {
             isNullable: parameter.nullable,
             isValueWidened: false,
+            isClosureWidened: true,
             canAcceptTypedArrayViews: parameter.transferOwnership === "none",
         });
     }

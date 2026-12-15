@@ -126,11 +126,16 @@ unsafe extern "C" fn marshal_borrowed_object(
 #[derive(Clone, Copy)]
 pub enum FunctionOptions {
     Pointer,
-    Closure { generic_marshal: bool },
+    Closure {
+        generic_marshal: bool,
+        is_floating: bool,
+    },
 }
 
-/// Creates an owned callback pointer or a non-floating `GClosure` from a compiled signature.
+/// Creates an owned callback pointer or a `GClosure` from a compiled signature.
 /// For closures, a generic marshal calls the typed callback; otherwise the callback is the marshal.
+/// A floating closure stays as `g_cclosure_new` returns it, for C to adopt by sinking it. Any other
+/// is sunk, so that C sinking it cannot take the handle's own reference.
 #[napi(catch_unwind, ts_return_type = "ExternalObject<Handle>")]
 pub fn create_function<'e>(
     env: &'e Env,
@@ -163,8 +168,11 @@ pub fn create_function<'e>(
         FunctionOptions::Pointer => {
             super::value_pointer::create_callback(env, &Codec::Callback(codec), callback)
         }
-        FunctionOptions::Closure { generic_marshal } => {
-            let handle = create_closure(env, &codec, callback, generic_marshal)?;
+        FunctionOptions::Closure {
+            generic_marshal,
+            is_floating,
+        } => {
+            let handle = create_closure(env, &codec, callback, generic_marshal, is_floating)?;
             crate::value::handle_to_unknown(env, handle)
         }
     }
@@ -175,6 +183,7 @@ fn create_closure(
     codec: &CallbackCodec,
     callback: Unknown<'_>,
     generic_marshal: bool,
+    is_floating: bool,
 ) -> Result<Handle> {
     let Stash::Callback(encoded) = native_result("create_function", codec.encode(env, callback))?
     else {
@@ -224,8 +233,10 @@ fn create_closure(
         unsafe { std::mem::transmute::<*mut c_void, MarshalFn>(function) }
     };
     unsafe {
-        gobject_ffi::g_closure_ref(closure);
-        gobject_ffi::g_closure_sink(closure);
+        if !is_floating {
+            gobject_ffi::g_closure_ref(closure);
+            gobject_ffi::g_closure_sink(closure);
+        }
         gobject_ffi::g_closure_set_marshal(closure, Some(marshal));
     }
     Ok(handle)

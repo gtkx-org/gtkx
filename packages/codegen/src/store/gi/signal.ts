@@ -377,6 +377,7 @@ const renderResultType = (context: ModuleContext, signal: GirCallable, options: 
                 ? renderParameterTsType(context, ref, {
                       isNullable: nullable,
                       isValueWidened: false,
+                      isClosureWidened: true,
                       canAcceptTypedArrayViews: transfer === "none",
                   })
                 : renderTsType(context, ref, nullable),

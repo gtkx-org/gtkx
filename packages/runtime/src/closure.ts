@@ -125,12 +125,14 @@ function createClosure(
     staticScopes: readonly boolean[],
     owner: string | undefined,
     release?: ClosureRelease,
+    isFloating = false,
 ): ExternalObject<Handle> {
     const marshal = marshalFor(callback, kind, staticScopes, owner);
     if (marshalPlan.abi.kind !== "callback") throw new TypeError("A closure requires a callback signature");
     const handle = createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
         kind: "closure",
         genericMarshal: false,
+        isFloating,
     });
 
     if (release !== undefined) {
@@ -140,8 +142,13 @@ function createClosure(
     return handle;
 }
 
-function newClosure(callback: ClosureCallback, release?: ClosureRelease): ExternalObject<Handle> {
-    return createClosure(callback, "callback", [], undefined, release);
+/**
+ * Builds a closure that receives its parameters from their `GValue`s. A floating one is what
+ * `g_cclosure_new()` returns: C that takes ownership of it sinks it, as it sinks a closure a C
+ * implementation returns.
+ */
+function newClosure(callback: ClosureCallback, isFloating = false): ExternalObject<Handle> {
+    return createClosure(callback, "callback", [], undefined, undefined, isFloating);
 }
 
 /**
@@ -166,7 +173,11 @@ function newCCallbackClosure(
 ): ExternalObject<Handle> {
     const plan = callbackPlans.getOrInsertComputed(key, () => compileDescriptor(callback));
     if (plan.abi.kind !== "callback") throw new TypeError("A closure requires a callback signature");
-    const handle = createFunction(plan.abi.signature, plan.encode(fn), { kind: "closure", genericMarshal: true });
+    const handle = createFunction(plan.abi.signature, plan.encode(fn), {
+        kind: "closure",
+        genericMarshal: true,
+        isFloating: false,
+    });
 
     if (release !== undefined && typeof fn === "function") {
         closureReleaseRegistry.register(fn, release);
@@ -208,4 +219,12 @@ class ClosureMarshalError extends TypeError {
     public override name = "ClosureMarshalError";
 }
 
-export { type ClosureCallback, ClosureMarshalError, newCCallbackClosure, newSignalClosure, toClosure, tryToClosure };
+export {
+    type ClosureCallback,
+    ClosureMarshalError,
+    newCCallbackClosure,
+    newClosure,
+    newSignalClosure,
+    toClosure,
+    tryToClosure,
+};

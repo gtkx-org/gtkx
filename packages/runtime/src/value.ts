@@ -853,7 +853,9 @@ const tryToValueHandle = (jsValue: unknown): ExternalObject<Handle> | undefined 
 const isValueDescriptor = (descriptor: Descriptor): boolean =>
     descriptor.kind === "boxed" && descriptor.typeName === "GValue";
 
-const isClosureDescriptor = (descriptor: Descriptor): boolean =>
+const isClosureDescriptor = (
+    descriptor: Descriptor,
+): descriptor is Extract<Descriptor, { kind: "boxed" }> & { typeName: "GClosure" } =>
     descriptor.kind === "boxed" && descriptor.typeName === "GClosure";
 
 const resolveNativeValue = (descriptor: Descriptor, value: unknown): unknown => {
@@ -1165,6 +1167,7 @@ class ValueMarshalError extends TypeError {
 export {
     getValueType,
     intoStaticValue,
+    isClosureDescriptor,
     intoValue,
     copyValue,
     getBoxedValue,

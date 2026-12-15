@@ -637,6 +637,89 @@ describe("generated bindings", () => {
         expect(module.match(/isClosureInvoked: true/gu)).toHaveLength(2);
     });
 
+    it("takes a function for every closure a callback, vfunc or signal handler gives C", async () => {
+        using directory = createProject();
+        const closure = `<type name="GObject.Closure" c:type="GClosure*"/>`;
+        const closureOut = `<parameter name="closure" direction="out" caller-allocates="0" transfer-ownership="full">
+            <type name="GObject.Closure" c:type="GClosure**"/></parameter>`;
+        const name = `<parameter name="name" transfer-ownership="none"><type name="utf8" c:type="const char*"/></parameter>`;
+        const returnsClosure = `<return-value transfer-ownership="full">${closure}</return-value>`;
+        const returnsNothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+        const scope = `<type name="Scope" c:type="FactoriesScope*"/>`;
+        const source = `<type name="Source" c:type="FactoriesSource*"/>`;
+        writeFileSync(
+            join(directory.path, "Factories-1.0.gir"),
+            `<?xml version="1.0"?>
+            <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+              xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+              <include name="GObject" version="2.0"/>
+              <namespace name="Factories" version="1.0" shared-library="libfactories.so" c:identifier-prefixes="Factories" c:symbol-prefixes="factories">
+                <callback name="ClosureFunc" c:type="FactoriesClosureFunc">
+                  ${returnsClosure}
+                  <parameters>${name}${closureOut}</parameters>
+                </callback>
+                <interface name="Scope" c:type="FactoriesScope" glib:type-name="FactoriesScope" glib:get-type="factories_scope_get_type" glib:type-struct="ScopeInterface">
+                  <prerequisite name="GObject.Object"/>
+                  <virtual-method name="create_closure">
+                    ${returnsClosure}
+                    <parameters><instance-parameter name="self" transfer-ownership="none">${scope}</instance-parameter>${name}</parameters>
+                  </virtual-method>
+                </interface>
+                <record name="ScopeInterface" c:type="FactoriesScopeInterface" glib:is-gtype-struct-for="Scope">
+                  <field name="g_iface"><type name="GObject.TypeInterface" c:type="GTypeInterface"/></field>
+                  <field name="create_closure"><callback name="create_closure">
+                    ${returnsClosure}
+                    <parameters><parameter name="self" transfer-ownership="none">${scope}</parameter>${name}</parameters>
+                  </callback></field>
+                </record>
+                <class name="Source" c:type="FactoriesSource" parent="GObject.Object" glib:type-name="FactoriesSource" glib:get-type="factories_source_get_type" glib:type-struct="SourceClass">
+                  <virtual-method name="fill">
+                    ${returnsNothing}
+                    <parameters><instance-parameter name="self" transfer-ownership="none">${source}</instance-parameter>${closureOut}</parameters>
+                  </virtual-method>
+                  <glib:signal name="resolve" when="last">
+                    ${returnsClosure}
+                    <parameters>${name}</parameters>
+                  </glib:signal>
+                </class>
+                <record name="SourceClass" c:type="FactoriesSourceClass" glib:is-gtype-struct-for="Source">
+                  <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+                  <field name="fill"><callback name="fill">
+                    ${returnsNothing}
+                    <parameters><parameter name="self" transfer-ownership="none">${source}</parameter>${closureOut}</parameters>
+                  </callback></field>
+                </record>
+              </namespace>
+            </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Factories-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi: { ...gi, shouldKeepSources: true },
+        });
+        expect(sourceDiagnostics(gi.storeDir, "factories")).toEqual([]);
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import * as Factories from "@gtkx/gi/factories";
+            import { registerClass } from "@gtkx/runtime";
+            declare const closure: GObject.Closure;
+            class ScopeBase extends GObject.Object implements Factories.ScopeImpl {
+                vfuncCreateClosure(name: string) {
+                    return name === "kept" ? closure : (value: number) => value + 1;
+                }
+            }
+            class SourceBase extends Factories.Source {
+                override vfuncFill() {
+                    return () => 0;
+                }
+            }
+            const Source = registerClass(SourceBase, { typeName: "FactoriesConsumerSource" });
+            const make: Factories.ClosureFunc = (name) => [() => name, closure];
+            new Source().connect("resolve", (name) => () => name);
+            export const kept = [registerClass(ScopeBase, { typeName: "FactoriesConsumerScope", implements: [Factories.Scope] }), make];`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("honors the requested store lock timeout and generates after the lock is released", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);

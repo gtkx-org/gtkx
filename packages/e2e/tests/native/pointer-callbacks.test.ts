@@ -388,6 +388,41 @@ test("a function given for a closure the callee owns lives until the callee rele
     expect(await didSettle(() => reference.deref() === undefined)).toBe(true);
 });
 
+const makeClosures = t.fn(library, "gtkx_closure_make", {
+    args: [
+        { type: t.callback([t.ref(closureDescriptor("full"))], closureDescriptor("full"), { scope: "call" }) },
+        { type: t.boolean },
+    ],
+    returns: t.void,
+});
+const runMadeClosure = t.bind(library, "gtkx_closure_run_made", [t.uint32, t.object(), t.int32], t.int32);
+const releaseMadeClosures = t.bind(library, "gtkx_closure_release_made", [], t.void);
+
+test.each([false, true])(
+    "functions a callback gives for closures C owns live until C releases them, which C sinks: %s",
+    async (sinks) => {
+        const source = new CallbackObject();
+        const references = (() => {
+            const tripled = (_source: CallbackObject, value: number): number => value * 3;
+            const halved = (_source: CallbackObject, value: number): number => value / 2;
+            makeClosures(() => [tripled, halved], sinks);
+            return [new WeakRef(tripled), new WeakRef(halved)];
+        })();
+
+        try {
+            await drainGC();
+            expect([runMadeClosure(0, getHandle(source), 14), runMadeClosure(1, getHandle(source), 84)]).toEqual([
+                42, 42,
+            ]);
+            expect(references.every((reference) => reference.deref() !== undefined)).toBe(true);
+        } finally {
+            releaseMadeClosures();
+        }
+
+        expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
+    },
+);
+
 test.each([
     ["generic", "generic"],
     ["typed", "generic"],
