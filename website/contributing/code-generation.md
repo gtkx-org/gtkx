@@ -39,7 +39,7 @@ The stores normally live under `node_modules/.gtkx/gi` and `node_modules/.gtkx/j
 
 The parsed model in `src/gir` represents classes, interfaces, records, callbacks, callable parameters, properties, enums, and container types. A `TypeId` identifies a slot within a namespace's type table. Subsequent passes resolve those identities through the `Library` instead of repeatedly interpreting XML or comparing raw type strings.
 
-[GIR annotations](https://gi.readthedocs.io/en/latest/annotations/giannotations.html) affect runtime correctness as well as documentation. Targeted annotation corrections live alongside the parser in files such as `transfer-overrides.ts` and `direction-overrides.ts`. `caller-allocated-parameters.ts` corrects caller allocations that the GIR's own types rule out. A caller-allocated opaque boxed record, such as HarfBuzz's `hb_set_t`, is an argument the caller creates and passes, since the caller cannot know its size.
+[GIR annotations](https://gi.readthedocs.io/en/latest/annotations/giannotations.html) affect runtime correctness as well as documentation. Targeted annotation corrections live alongside the parser in files such as `transfer-overrides.ts` and `direction-overrides.ts`. `caller-allocated-parameters.ts` corrects caller allocations that the GIR's own types rule out. A caller-allocated opaque boxed record, such as HarfBuzz's `hb_set_t`, is an argument the caller creates and passes, since the caller cannot know its size. A caller-allocated list, array or hash table whose C type points to the container's pointer, such as a `GArray**`, is a result the callee allocates.
 
 ## Type analysis and callable shaping
 

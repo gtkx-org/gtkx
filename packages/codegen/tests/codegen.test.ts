@@ -3562,6 +3562,57 @@ describe("generated bindings", () => {
         expect(ownedCall.slice(0, ownedCall.indexOf("returns:"))).toContain('ownership: "borrowed"');
     });
 
+    it("returns the array a callee allocates through a caller-allocated GArray** as a result that may be null", async () => {
+        using directory = createProject();
+        const pathFunction = (name: string, cType: string) => `
+            <function name="${name}" c:identifier="paths_${name}">
+              <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+              <parameters>
+                <parameter name="path" direction="out" caller-allocates="1" transfer-ownership="full" nullable="1">
+                  <array zero-terminated="0" name="GLib.Array" c:type="${cType}"><type name="gint"/></array>
+                </parameter>
+              </parameters>
+            </function>`;
+        writeFileSync(
+            join(directory.path, "Paths-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Paths" version="1.0" shared-library="libpaths.so.0" c:identifier-prefixes="Paths"
+                 c:symbol-prefixes="paths">
+                 ${pathFunction("find", "GArray**")}
+                 ${pathFunction("fill", "GArray*")}
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["Paths-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+            future: { v3NullArrayReturns: true },
+        });
+        const consumer = `import * as Paths from "@gtkx/gi/paths";
+            export const found: [boolean, number[] | null] = Paths.find();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "paths", "paths.js"), "utf8");
+        const pathArgument = (cIdentifier: string): string => {
+            const [, call = ""] = module.split(`"${cIdentifier}"`);
+
+            return call.slice(0, call.indexOf("returns:"));
+        };
+        expect(
+            ["paths_find", "paths_fill"].map((cIdentifier) => ({
+                callerAllocated: pathArgument(cIdentifier).includes("isCallerAllocated: true"),
+                null: pathArgument(cIdentifier).includes("preserveArrayNull("),
+            })),
+        ).toEqual([
+            { callerAllocated: false, null: true },
+            { callerAllocated: true, null: false },
+        ]);
+    });
+
     it("omits the free functions of values their wrapper frees", async () => {
         using directory = createProject();
         const repository = (namespace: string, attributes: string, body: string) =>
