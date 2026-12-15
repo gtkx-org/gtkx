@@ -193,7 +193,7 @@ macro_rules! impl_numeric_codecs {
                 env: &Env,
                 ret: ffi::Slot,
                 value: &std::result::Result<Unknown<'_>, ()>,
-            ) {
+            ) -> anyhow::Result<()> {
                 let n = match value {
                     Ok(unknown) => <$kind>::number_from_value(*unknown)
                         .and_then(|number| self.checked_to_stash(number).map(|_| number))
@@ -204,6 +204,7 @@ macro_rules! impl_numeric_codecs {
                     Err(()) => 0.0,
                 };
                 unsafe { self.write_return_widened(ret.as_ptr(), n) };
+                Ok(())
             }
 
             fn write_value_to_ptr(

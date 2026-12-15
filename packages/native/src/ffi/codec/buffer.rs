@@ -164,7 +164,7 @@ impl PtrWriter for BufferCodec {
         env: &Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
-    ) {
+    ) -> anyhow::Result<()> {
         let pointer = match value {
             Ok(value) => self
                 .encode_stored(*env, *value)
@@ -176,5 +176,6 @@ impl PtrWriter for BufferCodec {
             Err(()) => std::ptr::null_mut(),
         };
         unsafe { ret.store(pointer) };
+        Ok(())
     }
 }

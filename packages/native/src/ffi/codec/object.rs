@@ -244,7 +244,7 @@ impl Decoder for ObjectCodec {
 }
 
 impl PtrWriter for ObjectCodec {
-    write_return_transferred!("Object return: cannot transfer ownership");
+    write_return_transferred!();
 
     fn write_value_to_ptr(
         &self,

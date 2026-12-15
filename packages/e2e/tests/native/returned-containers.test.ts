@@ -1,7 +1,7 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import { registerClass } from "@gtkx/runtime";
-import { getHandle, t } from "@gtkx/runtime/internal";
+import { alloc, getHandle, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -50,6 +50,18 @@ const countOwned = t.bind(
         }),
     ],
     t.uint32,
+);
+const takeRecord = t.bind(
+    library,
+    "gtkx_returned_take_owned",
+    [t.callback([], t.struct("full"), { scope: "call" })],
+    t.boolean,
+);
+const takeSizedRecord = t.bind(
+    library,
+    "gtkx_returned_take_owned",
+    [t.callback([], t.struct("full", { size: 16, isValueSafe: true }), { scope: "call" })],
+    t.boolean,
 );
 
 let nextType = 0;
@@ -108,4 +120,11 @@ test("an owned table a callback returns that cannot be encoded makes the call th
 
     expect(() => countOwned(() => new Map([["object", getHandle(object)]]))).toThrow();
     expect(countOwned(() => new Map([["cancellable", getHandle(cancellable)]]))).toBe(1);
+});
+
+test("an owned record a callback returns that cannot be handed over makes the call throw", () => {
+    const record = alloc(16);
+
+    expect(() => takeRecord(() => record)).toThrow();
+    expect(takeSizedRecord(() => record)).toBe(true);
 });

@@ -343,20 +343,6 @@ impl HashTableCodec {
             && (matches!(encoder, HashTableEntryCodec::Bytes) || is_boxed_scalar(codec))
             && !entry_ownership_is_full(codec)
     }
-
-    /// Writes a callback's returned table into `ret`, which takes ownership of it, or returns the
-    /// error that kept the table from being encoded.
-    pub(crate) fn write_return(
-        &self,
-        env: &Env,
-        ret: ffi::Slot,
-        value: &std::result::Result<Unknown<'_>, ()>,
-    ) -> anyhow::Result<()> {
-        let table =
-            encode_and_leak_container(value, "hashtable vfunc return", |v| self.encode(env, v))?;
-        unsafe { ret.store(table) };
-        Ok(())
-    }
 }
 
 impl Encoder for HashTableCodec {
@@ -461,6 +447,18 @@ impl Decoder for HashTableCodec {
 }
 
 impl PtrWriter for HashTableCodec {
+    fn write_return_to_ptr(
+        &self,
+        env: &Env,
+        ret: ffi::Slot,
+        value: &std::result::Result<Unknown<'_>, ()>,
+    ) -> anyhow::Result<()> {
+        let table =
+            encode_and_leak_container(value, "hashtable vfunc return", |v| self.encode(env, v))?;
+        unsafe { ret.store(table) };
+        Ok(())
+    }
+
     fn write_value_to_ptr(
         &self,
         env: &Env,

@@ -370,7 +370,7 @@ impl Decoder for BoxedCodec {
 }
 
 impl PtrWriter for BoxedCodec {
-    write_return_transferred!("Boxed return: cannot transfer ownership");
+    write_return_transferred!();
 
     fn write_value_to_ptr(
         &self,

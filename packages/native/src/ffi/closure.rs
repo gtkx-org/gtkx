@@ -917,14 +917,11 @@ impl ClosureData {
             return unsafe { self.write_retained_container_return(env, args, result, value) };
         }
         let slot = unsafe { crate::ffi::Slot::new(result) };
-        match &self.return_codec {
-            Codec::Array(array) => array.write_counted_return(*env, slot, value),
-            Codec::HashTable(table) => table.write_return(env, slot, value).map(|()| None),
-            codec => {
-                codec.write_return_to_ptr(env, slot, value);
-                Ok(None)
-            }
+        if let Codec::Array(array) = &self.return_codec {
+            return array.write_counted_return(*env, slot, value);
         }
+        self.return_codec.write_return_to_ptr(env, slot, value)?;
+        Ok(None)
     }
 
     /// Writes the element count of each array the callback returned or wrote back into the

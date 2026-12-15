@@ -39,6 +39,14 @@ gdouble gtkx_returned_sum_owned(gdouble *(*produce)(gint *length))
     return sum;
 }
 
+/* Whether `produce` handed over a record, which this frees. */
+gboolean gtkx_returned_take_owned(gpointer (*produce)(void))
+{
+    g_autofree gpointer record = produce();
+
+    return record != NULL;
+}
+
 /* Counts the entries of the table `produce` hands over. */
 guint gtkx_returned_count_owned(GHashTable *(*produce)(void))
 {

@@ -434,9 +434,15 @@ pub trait Decoder {
 
 #[enum_dispatch]
 pub trait PtrWriter {
-    fn write_return_to_ptr(&self, env: &Env, ret: ffi::Slot, value: &Result<Unknown<'_>, ()>) {
+    fn write_return_to_ptr(
+        &self,
+        env: &Env,
+        ret: ffi::Slot,
+        value: &Result<Unknown<'_>, ()>,
+    ) -> anyhow::Result<()> {
         let _ = (env, value);
         unsafe { ret.store(std::ptr::null_mut()) };
+        Ok(())
     }
 
     fn write_value_to_ptr(
@@ -448,25 +454,6 @@ pub trait PtrWriter {
     ) -> anyhow::Result<Option<ffi::PendingTransfer>> {
         let _ = (env, slot, value, init);
         bail!("This type cannot be written to a raw pointer")
-    }
-
-    fn write_return_with_ownership<F>(
-        &self,
-        _env: &Env,
-        ret: ffi::Slot,
-        value: &Result<Unknown<'_>, ()>,
-        ownership: Ownership,
-        acquire: F,
-    ) where
-        F: FnOnce(*mut c_void) -> *mut c_void,
-    {
-        prelude::write_return_object_ptr(ret, value, |ptr| {
-            if ownership.is_borrowed() {
-                ptr
-            } else {
-                acquire(ptr)
-            }
-        });
     }
 }
 
