@@ -13,11 +13,12 @@ const logReading = t.bind(library, "gtkx_log_reading", [t.buffer, t.string()], t
 const logAtExit = t.bind(library, "gtkx_log_at_exit", [t.string()], t.void);
 const decoder = new TextDecoder();
 const written: string[] = [];
-
-GLib.logSetWriterFunc((_logLevel, fields) => {
+const record = (_logLevel: number, fields: Record<string, Uint8Array | null>) => {
     written.push(decoder.decode(fields.MESSAGE ?? new Uint8Array()));
     return written.length === 1 ? GLib.LogWriterOutput.UNHANDLED : GLib.LogWriterOutput.HANDLED;
-});
+};
+
+GLib.logSetWriterFunc(record);
 logWarning("passed on by the writer");
 logWarning("kept by the writer");
 logFromThread("logged on another thread");
@@ -30,6 +31,10 @@ try {
 } catch {
     written.push("the call threw");
 }
+GLib.logSetWriterFunc(record);
+logWarning("after the failure");
+GLib.logSetWriterDefault();
+logWarning("logged once the writer is removed");
 logAtExit("logged once the application has quit");
 process.stdout.write(`${JSON.stringify(written)}\n`);
 quit();

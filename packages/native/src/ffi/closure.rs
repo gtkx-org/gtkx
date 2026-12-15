@@ -1413,9 +1413,14 @@ impl ClosureData {
     }
 
     /// Reports, once per callback, a call from a thread other than the one that owns the JavaScript
-    /// environment that was skipped because the owning thread could not run it.
+    /// environment that was skipped because the owning thread could not run it. A log handler, which
+    /// `GLib`'s default handler stands in for, reports nothing: `GLib` calls it from inside its
+    /// logging, where a message logged on the same thread aborts the process, and the default
+    /// handler prints the message the handler would have received.
     unsafe fn warn_foreign_thread(&self, args: &[*const c_void]) {
-        if self.warned_foreign_thread.swap(true, Ordering::Relaxed) {
+        if self.stand_in.get() == glib::ffi::g_log_default_handler as *mut c_void
+            || self.warned_foreign_thread.swap(true, Ordering::Relaxed)
+        {
             return;
         }
         let subject = unsafe { self.describe_foreign_call(args) };

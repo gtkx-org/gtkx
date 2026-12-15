@@ -460,3 +460,48 @@ void gtkx_foreign_pad_job_free(GtkxForeignPadJob *job)
     gst_object_unref(job->relay);
     g_free(job);
 }
+
+static gpointer log_warning(gpointer message)
+{
+    g_log("GtkxForeignLog", G_LOG_LEVEL_WARNING, "%s", (const gchar *)message);
+    g_free(message);
+    return NULL;
+}
+
+/* Logs a warning in the GtkxForeignLog domain on a new thread, which gtkx_foreign_log_join waits for. */
+GThread *gtkx_foreign_log_start(const gchar *message)
+{
+    main_thread = g_thread_self();
+    return g_thread_new("gtkx-foreign-log", log_warning, g_strdup(message));
+}
+
+void gtkx_foreign_log_join(GThread *thread)
+{
+    g_thread_join(thread);
+}
+
+static gint caught_warnings;
+static guint warning_handler;
+
+static void count_warning(const gchar *domain, GLogLevelFlags level, const gchar *message, gpointer data)
+{
+    (void)domain;
+    (void)level;
+    (void)message;
+    (void)data;
+    g_atomic_int_inc(&caught_warnings);
+}
+
+/* Counts the warnings logged in the Gtkx domain on any thread, which then print nothing, until
+ * gtkx_foreign_caught_warnings returns how many there were. */
+void gtkx_foreign_catch_warnings(void)
+{
+    g_atomic_int_set(&caught_warnings, 0);
+    warning_handler = g_log_set_handler("Gtkx", G_LOG_LEVEL_WARNING, count_warning, NULL);
+}
+
+gint gtkx_foreign_caught_warnings(void)
+{
+    g_log_remove_handler("Gtkx", warning_handler);
+    return g_atomic_int_get(&caught_warnings);
+}
