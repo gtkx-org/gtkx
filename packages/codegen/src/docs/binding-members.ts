@@ -9,7 +9,6 @@ import { type GirRecord, isGErrorRecord } from "../gir/record.js";
 import { type Callables, dedupeCallables } from "../store/gi/callables.js";
 import { renderClassConstructor } from "../store/gi/constructor-props.js";
 import { gtypeMemberDeclaration, hasSourceGtype } from "../store/gi/gtype-binding.js";
-import { renderInterfaceGuard } from "../store/gi/interface.js";
 import { renderRecordConstructor } from "../store/gi/record-constructor.js";
 import { ERROR_NAME_GETTER } from "../store/gi/record.js";
 import { renderSignalMembers } from "../store/gi/signal.js";
@@ -168,7 +167,7 @@ const runtimeMemberBlock = (typeName: string, memberName: string): string => {
 
 const enumGtypeBlock = (): string => (enumGtypeCache.block ??= runtimeMemberBlock("TypedEnum", "__type__"));
 
-const callablesFor = (source: GirClass | GirRecord): Callables => ({
+const callablesFor = (source: GirClass): Callables => ({
     constructors: dedupeCallables(source.constructors),
     functions: dedupeCallables(source.functions),
     methods: dedupeCallables(source.methods),
@@ -190,23 +189,20 @@ const classBlocks = (context: ModuleContext, klass: GirClass): string[] => {
     ];
 };
 
-const interfaceBlocks = (context: ModuleContext, iface: GirClass): string[] => [
-    ...(hasSourceGtype(context.namespace, iface) ? [gtypeMemberDeclaration(context)] : []),
-    renderInterfaceGuard(context, sanitizeTypeIdentifier(iface.name)),
-];
+const interfaceBlocks = (context: ModuleContext, iface: GirClass): string[] =>
+    hasSourceGtype(context.namespace, iface) ? [gtypeMemberDeclaration(context)] : [];
 
 const recordBlocks = (context: ModuleContext, record: GirRecord): string[] => {
     const isErrorSubclass = isGErrorRecord(context.namespace.name, record);
-    const { doc, member } = renderRecordConstructor(context, {
+    const recordConstructor = renderRecordConstructor(context, {
         record,
         className: sanitizeTypeIdentifier(record.name),
-        callables: callablesFor(record),
         isErrorSubclass,
     });
 
     return [
         ...(record.glibGetType === undefined ? [] : [gtypeMemberDeclaration(context)]),
-        `${doc}${member}`,
+        ...(recordConstructor === undefined ? [] : [`${recordConstructor.doc}${recordConstructor.member}`]),
         ...(isErrorSubclass ? [ERROR_NAME_GETTER] : []),
     ];
 };

@@ -10,7 +10,7 @@ import { resolveClassOrInterface, resolveInterfaces } from "../../gir/ancestry.j
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredTypeNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
-import { privateName, renderBlock, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
+import { privateName, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import {
     type Callables,
     dedupeCallables,
@@ -26,7 +26,6 @@ import {
     resolveInstanceMember,
 } from "./callables.js";
 import { annotationSpec, getDoc } from "./doc-spec.js";
-import { renderRejectingConstructorDoc } from "./constructor-props.js";
 import { appendElementMetadata } from "./element-metadata.js";
 import { declareFoldedClass } from "./folded.js";
 import { gtypeMemberDeclaration, renderSourceGtype } from "./gtype-binding.js";
@@ -493,25 +492,10 @@ const renderInterfaceClass = (context: ModuleContext, options: InterfaceClassOpt
         members.push(gtypeMemberDeclaration(context));
     }
 
-    members.push(
-        renderInterfaceGuard(context, className),
-        ...renderStaticHead(context, callables, className),
-        renderInterfaceBrand(context, className, implRef),
-    );
+    members.push(...renderStaticHead(context, callables, className), renderInterfaceBrand(context, className, implRef));
     const head = localName === undefined ? `export abstract class ${className}` : `abstract class ${localName}`;
 
     return renderBracedOrEmpty(head, members.join("\n\n"));
-};
-
-const renderInterfaceGuard = (context: ModuleContext, className: string): string => {
-    const qualified = `${context.namespace.name}.${className}`;
-
-    const message =
-        `Cannot construct ${qualified} with new: an interface describes what a class implements, ` +
-        "so it has no instances of its own.";
-    const doc = renderRejectingConstructorDoc(context, className, message);
-
-    return `${doc}${renderBlock("constructor()", `throw new globalThis.Error(${sourceStringLiteral(message)});`)}`;
 };
 
 const renderInterfaceBrand = (context: ModuleContext, className: string, implRef: string): string => {
@@ -566,4 +550,4 @@ const renderInterfaceInstanceMembers = (context: ModuleContext, iface: GirClass,
     ...renderSignalMembers(context, iface),
 ];
 
-export { generateInterface, renderInterfaceGuard, renderInterfaceImplDeclaration };
+export { generateInterface, renderInterfaceImplDeclaration };

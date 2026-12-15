@@ -27,7 +27,7 @@ import {
 import { callbackSignature } from "../store/gi/callback.js";
 import { enumStaticFunctions } from "../store/gi/function.js";
 import { constantLiteral } from "../store/gi/constant.js";
-import { rejectsClassConstruction } from "../store/gi/constructor-props.js";
+import { requiresFactoryInitialization } from "../store/gi/constructor-props.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
 import {
@@ -46,9 +46,7 @@ import {
 } from "../store/gi/property-accessor.js";
 import { instanceFieldOwner, instanceFieldSlots } from "../store/gi/class.js";
 import { type FieldOwner, recordFieldOwner, resolveRecordFieldEntry } from "../store/gi/record-field-accessor.js";
-import { delegatedRecordConstructor } from "../store/gi/record-constructor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/record-layout.js";
-import { isConstructibleRecord } from "../store/gi/value-marshalable.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
 import { type BindingMemberOwner, bindingMembersFor } from "./binding-members.js";
@@ -649,27 +647,9 @@ const generatedMemberSections = (entry: GiSymbolEntry, library: Library): Member
  * The member sections of a class, interface, record or enum page in page order, with the members the overrides declare
  * on it, and empty for any other kind.
  */
-const rejectsNew = (entry: GiSymbolEntry, library: Library): boolean => {
-    const context = docsSignatureContext(entry.namespace, library);
-
-    switch (entry.kind) {
-        case "interface": {
-            return true;
-        }
-        case "class": {
-            return rejectsClassConstruction(context, entry.klass);
-        }
-        case "record": {
-            return (
-                !isConstructibleRecord(context, entry.namespace.name, entry.record) &&
-                delegatedRecordConstructor(context, entry.namespace.name, entry.record) === undefined
-            );
-        }
-        default: {
-            return false;
-        }
-    }
-};
+const rejectsNew = (entry: GiSymbolEntry, library: Library): boolean =>
+    entry.kind === "class" &&
+    requiresFactoryInitialization(docsSignatureContext(entry.namespace, library), entry.klass);
 
 const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] => {
     const overrides = overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name);

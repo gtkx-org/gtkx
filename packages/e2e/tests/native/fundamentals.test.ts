@@ -286,25 +286,6 @@ test("fundamental constructors reject data that is not a string", () => {
     expect(() => Regress.TestFundamentalSubObjectNoGetSetFunc.new(Symbol("nope"))).toThrow();
 });
 
-test("fundamental types are not constructible with new", () => {
-    const fundamentalClasses: (new (props: object) => object)[] = [
-        // @ts-expect-error TestFundamentalObject is abstract
-        Regress.TestFundamentalObject,
-        // @ts-expect-error TestFundamentalSubObject is abstract
-        Regress.TestFundamentalSubObject,
-        // @ts-expect-error TestFundamentalObjectNoGetSetFunc is abstract
-        Regress.TestFundamentalObjectNoGetSetFunc,
-        // @ts-expect-error TestFundamentalSubObjectNoGetSetFunc is abstract
-        Regress.TestFundamentalSubObjectNoGetSetFunc,
-        // @ts-expect-error ParamSpecInt is abstract
-        GObject.ParamSpecInt,
-    ];
-
-    for (const FundamentalClass of fundamentalClasses) {
-        expect(() => new FundamentalClass({})).toThrow();
-    }
-});
-
 test("fundamental instances still come from their own constructors", () => {
     const sub = Regress.TestFundamentalSubObject.new("payload");
     expect(sub instanceof Regress.TestFundamentalObject).toBeTruthy();
@@ -317,9 +298,6 @@ test("fundamental instances still come from their own constructors", () => {
     expect(spec.getName()).toBe("count");
 });
 
-test("a fundamental type without instances keeps its GType but cannot be constructed", () => {
-    // @ts-expect-error Bitmask is abstract
-    const Bitmask: new () => object = Regress.Bitmask;
+test("a fundamental type without instances keeps its GType", () => {
     expect(typeName(getClassType(Regress.Bitmask))).toBe("RegressBitmask");
-    expect(() => new Bitmask()).toThrow();
 });

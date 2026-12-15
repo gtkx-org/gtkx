@@ -204,18 +204,6 @@ const constructionHint = (context: ModuleContext, klass: GirClass, callables: Ca
     return `${candidate.name}(${args.join(", ")})`;
 };
 
-const fundamentalMessage = (qualified: string, klass: GirClass, hint: string | undefined): string => {
-    const reason = `Cannot construct ${qualified} with new: it is a GType fundamental rather than a GObject`;
-
-    if (klass.isInstanceless) {
-        return `${reason}, and it has no instances.`;
-    }
-
-    return hint === undefined
-        ? `${reason}, so its instances come from the functions that return them.`
-        : `${reason}; use ${qualified}.${hint} instead.`;
-};
-
 const SINGLETON_ACTIONS: Set<string> = new Set(["Gtk.ActivateAction", "Gtk.MnemonicAction", "Gtk.NothingAction"]);
 
 const INITIALIZATION_INTERFACES: Set<string> = new Set(["AsyncInitable", "Initable"]);
@@ -258,6 +246,7 @@ const SUBCLASS_ONLY_CLASSES: Set<string> = new Set(["Gio.FileEnumerator", "Gio.F
 const isSubclassOnly = (klass: GirClass, namespaceName: string): boolean =>
     SUBCLASS_ONLY_CLASSES.has(`${namespaceName}.${klass.name}`);
 
+/** Whether a factory function has to create the class's instances, so `new` on the class throws. */
 const requiresFactoryInitialization = (
     context: ModuleContext,
     klass: GirClass,
@@ -316,17 +305,6 @@ const renderInitializationGuard = (context: ModuleContext, spec: ClassConstructo
     return renderConstructionGuard(context, spec, initializationMessage(qualified, hint));
 };
 
-const renderFundamentalGuard = (context: ModuleContext, spec: ClassConstructorSpec): string => {
-    const qualified = `${context.namespace.name}.${spec.className}`;
-    const hint = constructionHint(context, spec.klass, spec.callables);
-
-    return renderConstructionGuard(context, spec, fundamentalMessage(qualified, spec.klass, hint));
-};
-
-/** Whether `new` on the class throws, because GLib or a factory function has to create its instances. */
-const rejectsClassConstruction = (context: ModuleContext, klass: GirClass): boolean =>
-    isFundamentalClass(context, klass) || requiresFactoryInitialization(context, klass);
-
 /**
  * The JSDoc of the construct signature a class's exported constant declares: the props constructor's, which a class
  * without constructable props inherits, or the shared instance a singleton's `new` returns. An abstract class has none.
@@ -352,7 +330,7 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
     const { klass, className, hasParent } = spec;
 
     if (isFundamentalClass(context, klass)) {
-        return renderFundamentalGuard(context, spec);
+        return undefined;
     }
 
     if (requiresFactoryInitialization(context, klass)) {
@@ -497,11 +475,10 @@ export {
     constructorPropsRef,
     isAbstractClass,
     isFundamentalClass,
-    rejectsClassConstruction,
     renderConstructorPropsDoc,
     renderConstructorPropsInterface,
     renderClassConstructor,
     renderClassConstructorDoc,
     renderPropsConstructorDoc,
-    renderRejectingConstructorDoc,
+    requiresFactoryInitialization,
 };

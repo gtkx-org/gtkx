@@ -418,9 +418,6 @@ describe("MCP server", () => {
         expect(await docs("GLib.Error.name")).toContain("get name(): string\n");
         expect(await docs("Gtk.Widget.vfuncSnapshot")).toContain("vfuncSnapshot(snapshot: Gtk.Snapshot): void\n");
         expect(await docs("Gtk.Button.constructor")).toContain("constructor(props?: Gtk.ButtonConstructorProps)\n");
-        expect(await docs("Gio.ListModel.constructor")).toContain(
-            "`new Gio.ListModel()` throws an `Error`: Cannot construct Gio.ListModel with new",
-        );
         expect(await docs("GObject.ParamSpec.__type__")).toContain("__type__: GObject.Type\n");
         expect(await docs("Gtk.Orientation.HORIZONTAL")).toContain("### `HORIZONTAL`\n\n`0`\n");
         expect(await docs("Gio.DBusError.getRemoteError")).toContain(
