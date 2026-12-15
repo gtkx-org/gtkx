@@ -3,8 +3,8 @@ import type { SignalHandler } from "@gtkx/runtime";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { coerceObjectProperty, getInstanceType, signalForHandlerName, TYPE_INVALID } from "@gtkx/runtime";
-import { getObjectPropertyDefault } from "@gtkx/runtime/internal";
+import { coerceObjectProperty, getInstanceType, signalForHandlerName, TYPE_INVALID, typeFromName } from "@gtkx/runtime";
+import { getExactWrapperClass, getObjectPropertyDefault } from "@gtkx/runtime/internal";
 import {
     camelCase,
     CONSTRUCT_ONLY_PROP_CHANGE,
@@ -20,7 +20,7 @@ import { closestMatch } from "leven";
 import type { ElementBehavior, Props } from "./registry.js";
 import { applyAccessibleProps, isAccessibleProp, updateAccessibleProps } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal } from "../utils/dismissal.js";
-import { slotNameFor } from "./behaviors.js";
+import { slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork } from "./commit-errors.js";
 import {
     getPropertyName,
@@ -114,8 +114,11 @@ const unknownSignalError = (typeName: string, name: string): Error =>
     );
 
 const FOREIGN_PROPS: Map<string, string> = new Map([
+    ["child", "children"],
+    ["childWidget", "children"],
     ["class", "cssClasses"],
     ["className", "cssClasses"],
+    ["content", "children"],
     ["disabled", "sensitive"],
     ["hidden", "visible"],
 ]);
@@ -133,17 +136,55 @@ const nearestProp = (name: string, candidates: string[]): string | undefined => 
 const isSlotName = (info: TypeInfo, name: string): boolean =>
     info.behaviors.some((behavior) => slotNameFor(behavior) === name);
 
-const unknownPropError = (target: SignalTarget, info: TypeInfo, name: string, consumed: Set<string>): Error => {
-    const candidates = [...Object.keys(info.properties), ...consumed].filter(
+const unknownPropError = (typeName: string, info: TypeInfo, name: string, consumed: Set<string>): Error => {
+    const candidates = [...Object.keys(info.properties), ...consumed, ...(info.isLazy ? ["children"] : [])].filter(
         (candidate) => !info.omittedProps.has(candidate),
     );
     const nearest = nearestProp(name, candidates);
     const hint =
         nearest === undefined
-            ? `Check the element reference for the props <${target.typeName}> takes.`
+            ? `Check the element reference for the props <${typeName}> takes.`
             : `Did you mean '${nearest}'?`;
 
-    return new Error(`<${target.typeName}> has no prop '${name}'. ${hint}`);
+    return new Error(`<${typeName}> has no prop '${name}'. ${hint}`);
+};
+
+/**
+ * Throws for a prop named in `names` that the lazy element `typeName` does not take, including the construct-only
+ * props its container sets and handlers for signals it does not carry. It runs before the container creates the
+ * object, which a page with no children never gets, so the prop is reported whether or not the page has a child. A
+ * behavior whose `update` may consume props it does not name leaves the other names to the check
+ * {@link applyAdoptedProps} makes once the object exists.
+ */
+const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void => {
+    const info = typeInfoFor(typeName);
+    const consumed = new Set(info.behaviors.map(valuePropFor).filter((name) => name !== undefined));
+    const takesUnnamedProps = info.behaviors.some(
+        (behavior) => behavior.update !== undefined && valuePropFor(behavior) === undefined,
+    );
+
+    for (const name of names) {
+        if (isHandlerName(name) && !hasProperty(info, name)) {
+            if (
+                !name.startsWith(NOTIFY_PREFIX) &&
+                info.signals[name] === undefined &&
+                signalForHandlerName(typeFromName(typeName), name) === undefined
+            ) {
+                throw unknownSignalError(typeName, name);
+            }
+        } else {
+            const isTaken =
+                !info.omittedProps.has(name) &&
+                (takesUnnamedProps ||
+                    isReservedName(name, info) ||
+                    consumed.has(name) ||
+                    isKnownProp(info, getExactWrapperClass(typeFromName(typeName), typeName).prototype, name));
+
+            if (!isTaken && !isSlotName(info, name)) {
+                throw unknownPropError(typeName, info, name, consumed);
+            }
+        }
+    }
 };
 
 /** The error for a prop that `typeName` inherits but its library does not support. */
@@ -169,8 +210,8 @@ const assertKnownProp = (
         throw unsupportedPropError(target.typeName, name);
     }
 
-    if (!isKnownProp(info, target.object, name) && !isSlotName(info, name)) {
-        throw unknownPropError(target, info, name, consumed);
+    if (!isKnownProp(info, Reflect.getPrototypeOf(target.object), name) && !isSlotName(info, name)) {
+        throw unknownPropError(target.typeName, info, name, consumed);
     }
 };
 
@@ -1395,5 +1436,6 @@ export {
     assertPropsCanChange,
     isSameNativeValue,
     propChangeError,
+    refuseUnknownLazyProps,
     unsupportedPropError,
 };

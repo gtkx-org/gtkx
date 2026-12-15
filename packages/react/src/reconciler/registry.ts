@@ -96,7 +96,12 @@ type ModuleExport = NonNullable<ProjectElementConfig["component"]>;
 type ElementPropsExport = NonNullable<ProjectElementConfig["props"]>;
 
 /** How one GLib type is rendered. */
-type ElementConfig<T extends GObject.Object = GObject.Object> = ProjectElementConfig & {
+type ElementConfig<T extends GObject.Object = GObject.Object> = Omit<ProjectElementConfig, "props"> & {
+    /**
+     * The type's props declaration. The renderer reads its `constructOnly` and `composition`; `module` and `export`
+     * matter only in `elements.config` in `gtkx.config.ts`, where codegen reads them.
+     */
+    props?: Partial<ElementPropsExport> | undefined;
     /**
      * Behaviors bound to the type, inherited by its subtypes. A child is offered to the behaviors of the element's
      * own type first, then to those of its interfaces and ancestor classes; within one type, project behaviors come

@@ -724,7 +724,10 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
         }
     }
 
-    if (entry.slot === DEFAULT_SLOT || !isKnownProp(typeInfoFor(parent.typeName), parent.object, entry.slot)) {
+    if (
+        entry.slot === DEFAULT_SLOT ||
+        !isKnownProp(typeInfoFor(parent.typeName), Reflect.getPrototypeOf(parent.object), entry.slot)
+    ) {
         throw unclaimedChildError(parent, entry);
     }
 

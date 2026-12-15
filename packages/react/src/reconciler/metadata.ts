@@ -221,6 +221,18 @@ const resolveCreateProps = (info: TypeInfo): void => {
     }
 };
 
+/**
+ * Omits the construct-only props of a lazy type that it does not declare, as its generated props do: its container
+ * creates the object, so they have no way to reach it.
+ */
+const omitContainerConstructedProps = (info: TypeInfo): void => {
+    for (const name of info.constructOnly) {
+        if (info.isLazy && !info.declaredConstructOnly.has(name)) {
+            info.omittedProps.add(name);
+        }
+    }
+};
+
 const buildTypeInfo = (name: string): TypeInfo => {
     const chain = ancestryFor(name);
 
@@ -272,6 +284,7 @@ const buildTypeInfo = (name: string): TypeInfo => {
     }
 
     resolveProperties(info);
+    omitContainerConstructedProps(info);
     info.isRebuilt = isRebuiltType(info);
 
     return info;
@@ -291,24 +304,25 @@ const getTypeInfo = (object: object): TypeInfo | undefined => {
 
 const hasProperty = (info: TypeInfo, accessor: string): boolean => Object.hasOwn(info.properties, accessor);
 
-const hasSetter = (object: object, name: string): boolean => {
-    let prototype = Reflect.getPrototypeOf(object);
+const hasSetter = (prototype: object | null, name: string): boolean => {
+    let current = prototype;
 
-    while (prototype !== null) {
-        const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+    while (current !== null) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, name);
 
         if (descriptor !== undefined) {
             return descriptor.set !== undefined;
         }
 
-        prototype = Reflect.getPrototypeOf(prototype);
+        current = Reflect.getPrototypeOf(current);
     }
 
     return false;
 };
 
-const isKnownProp = (info: TypeInfo, object: object, name: string): boolean =>
-    hasProperty(info, name) || hasSetter(object, name);
+/** Whether `name` is a property of the type `info` describes, or has a setter on `prototype` or the prototypes it inherits. */
+const isKnownProp = (info: TypeInfo, prototype: object | null, name: string): boolean =>
+    hasProperty(info, name) || hasSetter(prototype, name);
 
 const isReadableProperty = (info: TypeInfo, accessor: string): boolean =>
     ((info.properties[accessor]?.[FLAGS] ?? 0) & READABLE) !== 0;
