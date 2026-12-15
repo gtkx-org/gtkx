@@ -32,6 +32,8 @@ class HandlerScope extends GObject.Object implements Gtk.BuilderScopeImpl {
 
 const Scope = registerClass(HandlerScope, { typeName: uniqueName("GtkxHandlerScope"), implements: [Gtk.BuilderScope] });
 
+const NO_FLAGS = 0 as Gtk.BuilderClosureFlags;
+
 const CLICKED_BUTTON = '<object class="GtkButton" id="button"><signal name="clicked" handler="on_clicked"/></object>';
 
 const build = (scope: InstanceType<typeof Scope>, objects: string): Gtk.Builder => {
@@ -111,6 +113,54 @@ it("keeps the handler while its object lives and releases it once the object is 
     expect(handler.deref()).toBeDefined();
 
     retained.clear();
+    await gcUntil(() => handler.deref() === undefined);
+
+    expect(handler.deref()).toBeUndefined();
+});
+
+it("releases the handler of a closure createClosure returns once the closure is collected", async () => {
+    const scope = new Scope();
+    const handler = (() => {
+        const onClicked = (): void => {};
+        scope.handlers.set("on_clicked", onClicked);
+        build(scope, "").createClosure("on_clicked", NO_FLAGS, null);
+        scope.handlers.clear();
+
+        return new WeakRef(onClicked);
+    })();
+    await gcUntil(() => handler.deref() === undefined);
+
+    expect(handler.deref()).toBeUndefined();
+});
+
+it("runs a closure createClosure returns while a signal holds it and releases it once disconnected", async () => {
+    const scope = new Scope();
+    const calls: unknown[][] = [];
+    const builder = build(scope, '<object class="GtkButton" id="button"/>');
+    const button = getButton(builder);
+    const { handler, handlerId } = (() => {
+        const onClicked = (...args: unknown[]): void => {
+            calls.push(args);
+        };
+        scope.handlers.set("on_clicked", onClicked);
+        const closure = builder.createClosure("on_clicked", NO_FLAGS, null);
+        scope.handlers.clear();
+
+        if (closure === null) {
+            throw new Error("The scope creates no closure");
+        }
+
+        return {
+            handler: new WeakRef(onClicked),
+            handlerId: GObject.signalConnectClosure(button, "clicked", closure, false),
+        };
+    })();
+    await gcUntil(() => handler.deref() === undefined, 10);
+    button.emit("clicked");
+
+    expect(calls).toEqual([[button]]);
+
+    GObject.signalHandlerDisconnect(button, handlerId);
     await gcUntil(() => handler.deref() === undefined);
 
     expect(handler.deref()).toBeUndefined();
