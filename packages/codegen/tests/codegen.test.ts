@@ -1045,6 +1045,13 @@ describe("generated bindings", () => {
             class PlainBase {}
             // @ts-expect-error a registered class extends a GObject class
             registerClass(PlainBase, { typeName: "ConsumerPlain" });
+            // @ts-expect-error a declared signal name is lower case
+            registerClass(class extends GObject {}, { typeName: "ConsumerCamelSignal", signals: { itemMoved: {} } });
+            // @ts-expect-error a declared signal name is lower case
+            withSignals(GObject, { itemMoved: {} });
+            withSignals(GObject, { "item-moved": {}, item_added: {}, moved2: {} });
+            declare const wideSignals: Record<string, { paramTypes?: bigint[] }>;
+            registerClass(class extends GObject {}, { typeName: "ConsumerWideSignals", signals: wideSignals });
             export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);

@@ -7,7 +7,7 @@ import {
     type RegisterClassOptions as NativeRegisterClassOptions,
     type RegisterClassVfunc as NativeRegisterClassVfunc,
 } from "./native.js";
-import { type AnyClass, getParentClass, kebabCase, walkClassChain } from "@gtkx/utils";
+import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import type { Camelized, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
 import { wrapCallback } from "./callback.js";
@@ -407,6 +407,14 @@ type SignalSpec = {
 };
 
 /**
+ * `TSignals` with each name that holds an upper-case letter mapped to `never`: GObject keeps a signal under the exact
+ * name it was declared with, which its dashed spelling does not reach.
+ */
+type LowerCaseSignals<TSignals> = {
+    [K in keyof TSignals]: string extends K ? SignalSpec : K extends Lowercase<K & string> ? SignalSpec : never;
+};
+
+/**
  * The class struct `classInit` receives for a subclass of the class whose instances are `TInstance`: the generated
  * class-struct wrapper of that class, such as `GstTag.TagDemuxClass`, with the members of its ancestors' class
  * structs, or `object` for a class whose ancestors register none.
@@ -452,10 +460,10 @@ type RegisterClassOptions<
      */
     properties?: TProperties;
     /**
-     * New canonical signal names and specs. Declared GTypes validate emissions, and a matching
+     * New canonical signal names, in lower case, and specs. Declared GTypes validate emissions, and a matching
      * `on<SignalName>` method becomes the default handler.
      */
-    signals?: TSignals;
+    signals?: TSignals & NoInfer<LowerCaseSignals<TSignals>>;
 };
 
 /** {@link RegisterClassOptions} with the widest instance and property types {@link registerClass} accepts. */
@@ -509,7 +517,6 @@ const PROPERTY_VFUNC_SPECS: PropertyVfuncSpec[] = [
 const PROPERTY_VFUNC_NAMES: Set<string> = new Set(PROPERTY_VFUNC_SPECS.map((spec) => spec.methodName));
 const VFUNC_METHOD_PATTERN = /^vfunc[A-Z0-9]/;
 const TYPE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9\-_+]{2,}$/;
-const UPPER_CASE_PATTERN = /[A-Z]/;
 const SIGNAL_OVERRIDE_PATTERN = /^on[A-Z]/;
 
 /**
@@ -535,7 +542,7 @@ const SIGNAL_OVERRIDE_PATTERN = /^on[A-Z]/;
  */
 function withSignals<T extends AnyClass, TSignals extends Record<string, SignalSpec>>(
     base: T,
-    signals: TSignals,
+    signals: TSignals & NoInfer<LowerCaseSignals<TSignals>>,
 ): SignalClass<T, Record<keyof TSignals & string, SignalSpec>>;
 
 function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyClass {
@@ -1012,18 +1019,6 @@ function buildPropertyVfunc(
     };
 }
 
-function assertLowerCaseSignalName(klass: AnyClass, name: string): void {
-    if (!UPPER_CASE_PATTERN.test(name)) {
-        return;
-    }
-
-    throw new TypeError(
-        `registerClass: ${klass.name} declares the signal '${name}'; GObject would carry it under that ` +
-            "exact spelling, out of reach of both its dashed spelling and its default handler; " +
-            `declare it as '${kebabCase(name)}'`,
-    );
-}
-
 function overriddenSignalId(type: bigint, methodName: string): number {
     if (!SIGNAL_OVERRIDE_PATTERN.test(methodName)) {
         return 0;
@@ -1123,7 +1118,6 @@ function resolveDeclaredSignals(klass: AnyClass, entries: SignalEntry[]): Declar
     const table: Map<string, DeclaredSignalTypes> = new Map();
 
     for (const [name, spec] of entries) {
-        assertLowerCaseSignalName(klass, name);
         const canonicalName = canonicalSignalName(name);
 
         if (table.has(canonicalName)) {
@@ -1249,6 +1243,7 @@ function sharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
 export {
     type ClassStruct,
     type Interface,
+    type LowerCaseSignals,
     registerClass,
     type RegisterClassOptions,
     type RegisteredClass,

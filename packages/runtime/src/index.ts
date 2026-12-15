@@ -14,6 +14,7 @@ export { coerceObjectProperty, getDeclaredPropertyName, isReadableProperty } fro
 export {
     type ClassStruct,
     type Interface,
+    type LowerCaseSignals,
     registerClass,
     type RegisterClassOptions,
     type RegisteredClass,
