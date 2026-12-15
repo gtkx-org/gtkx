@@ -762,6 +762,8 @@ describe("generated bindings", () => {
                 DBusError,
                 dbusErrorGetRemoteError,
                 File,
+                Icon,
+                type IconImpl,
                 ListModel,
                 type ListModelImpl,
                 NetworkMonitor,
@@ -999,6 +1001,42 @@ describe("generated bindings", () => {
             const Shelf = registerClass(ShelfBase, { typeName: "ConsumerShelf", implements: [ListModel] });
             type Shelf = InstanceType<typeof Shelf>;
             const shelfModel: ListModel | null = new Shelf().next;
+            class GroveBase<T> extends GObject implements ListModelImpl {
+                value: T | null = null;
+                children: Grove[] = [];
+                vfuncGetItemType(): bigint { return TYPE_OBJECT; }
+                vfuncGetNItems(): number { return this.children.length; }
+                vfuncGetItem(position: number): Grove | null { return this.children[position] ?? null; }
+            }
+            const Grove = registerClass(GroveBase, { typeName: "ConsumerGrove", implements: [ListModel] });
+            type Grove = InstanceType<typeof Grove>;
+            const firstGrove: Grove | null = new Grove().vfuncGetItem(0);
+            const groveModel: ListModel = new Grove();
+            class LedgerBase<K, V> extends GObject implements ListModelImpl {
+                key: K | null = null;
+                value: V | null = null;
+                entries: Ledger[] = [];
+                vfuncGetItem(position: number): Ledger | null { return this.entries[position] ?? null; }
+            }
+            const Ledger = registerClass(LedgerBase, { typeName: "ConsumerLedger", implements: [ListModel] });
+            type Ledger = InstanceType<typeof Ledger>;
+            const firstEntry: Ledger | null = new Ledger().vfuncGetItem(0);
+            class RackBase<T extends GObject> extends GObject implements ListModelImpl {
+                items: T[] = [];
+                racks: Rack[] = [];
+                vfuncGetItem(position: number): Rack | null { return this.racks[position] ?? null; }
+            }
+            const Rack = registerClass(RackBase, { typeName: "ConsumerRack", implements: [ListModel] });
+            type Rack = InstanceType<typeof Rack>;
+            const firstRack: Rack | null = new Rack().vfuncGetItem(0);
+            class BadgeBase<T> extends GObject implements IconImpl {
+                value: T | null = null;
+                vfuncHash(): number { return 0; }
+                vfuncEqual(other: Badge | null): boolean { return other === this; }
+            }
+            const Badge = registerClass(BadgeBase, { typeName: "ConsumerBadge", implements: [Icon] });
+            type Badge = InstanceType<typeof Badge>;
+            const sameBadge: boolean = new Badge().vfuncEqual(new Badge());
             export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);

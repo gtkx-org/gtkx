@@ -152,7 +152,7 @@ type RegisteredMembers<
     TInstance,
     TProperties,
     TSignals,
-    TRemainingInterfaces extends readonly Interface<TInstance>[],
+    TRemainingInterfaces extends readonly Interface<never>[],
     TMemberSurface = object,
     TSignalSurface = TInstance extends { [signalMapOverride]?: infer TResolver }
         ? TResolver extends () => infer TMap
@@ -197,8 +197,8 @@ type RegisteredMembers<
             >
         >,
 > = TRemainingInterfaces extends readonly [
-    infer TInterface extends Interface<TInstance>,
-    ...infer TRest extends readonly Interface<TInstance>[],
+    infer TInterface extends Interface<never>,
+    ...infer TRest extends readonly Interface<never>[],
 ]
     ? ReturnType<TInterface["__impl__"]> extends infer TInterfaceInstance extends object
         ? RegisteredMembers<
@@ -265,23 +265,14 @@ type RegisteredMembers<
  * The instance type of a class that {@link registerClass} returns: the instance type of the class it registered, with
  * the members of the interfaces it implements and the properties and signals its registration declares.
  */
-type RegisteredInstance<
-    TInstance,
-    TProperties,
-    TSignals,
-    TInterfaces extends readonly Interface<TInstance>[],
-> = TInstance & RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>;
+type RegisteredInstance<TInstance, TProperties, TSignals, TInterfaces extends readonly Interface<never>[]> = TInstance &
+    RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>;
 
 /**
  * The members {@link RegisteredInstance} adds to an instance of the class passed to {@link registerClass}, as one object
  * type that declarations can name.
  */
-type RegisteredInstanceMembers<
-    TInstance,
-    TProperties,
-    TSignals,
-    TInterfaces extends readonly Interface<TInstance>[],
-> = {
+type RegisteredInstanceMembers<TInstance, TProperties, TSignals, TInterfaces extends readonly Interface<never>[]> = {
     [K in keyof RegisteredMembers<TInstance, TProperties, TSignals, TInterfaces>]: RegisteredMembers<
         TInstance,
         TProperties,
@@ -352,7 +343,7 @@ type RegisteredClass<
     TClass extends AnyClass,
     TProperties,
     TSignals,
-    TInterfaces extends readonly Interface<TClass["prototype"]>[],
+    TInterfaces extends readonly Interface<never>[],
 > = [InstalledNames<TProperties> | keyof InterfaceWritableProperties<TInterfaces>] extends [never]
     ? unknown[] extends ConstructorParameters<TClass>
         ? RegisteredParts<
@@ -429,7 +420,7 @@ type RegisterClassOptions<
     TInstance extends object,
     TProperties extends Record<string, PropertySpec>,
     TSignals extends Record<string, SignalSpec>,
-    TInterfaces extends readonly Interface<TInstance>[],
+    TInterfaces extends readonly Interface<never>[],
 > = {
     /** Registered GType name, defaulting to the class name. */
     typeName?: string;
@@ -446,9 +437,10 @@ type RegisterClassOptions<
      */
     classInit?(typeStruct: ClassStruct<TInstance>): void;
     /**
-     * Interfaces implemented through matching `vfunc` methods. To connect to or emit an interface's own signals
-     * inside the class body, declare its signal maps there, as in `declare __signals__?: Gio.NetworkMonitorSignals;`
-     * and `declare __signalEmit__?: Gio.NetworkMonitorSignalEmit;`.
+     * Interfaces implemented through matching `vfunc` methods. TypeScript checks the signatures of those methods
+     * through the class's own `implements` clause, such as `implements Gio.ListModelImpl`, not through this list.
+     * To connect to or emit an interface's own signals inside the class body, declare its signal maps there, as in
+     * `declare __signals__?: Gio.NetworkMonitorSignals;` and `declare __signalEmit__?: Gio.NetworkMonitorSignalEmit;`.
      */
     implements?: TInterfaces;
     /**
@@ -583,7 +575,7 @@ function registerClass<
     T extends AnyClass,
     TProperties extends Record<string, PropertySpec> = Record<never, PropertySpec>,
     TSignals extends Record<string, SignalSpec> = Record<never, SignalSpec>,
-    const TInterfaces extends readonly Interface<T["prototype"]>[] = readonly [],
+    const TInterfaces extends readonly Interface<never>[] = readonly [],
 >(
     klass: T,
     options?: RegisterClassOptions<T["prototype"], TProperties, TSignals, TInterfaces>,
