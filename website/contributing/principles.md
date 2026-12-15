@@ -26,7 +26,7 @@ Rust manages native storage, allocation lifetimes, and ABI operations. JavaScrip
 
 Omit upstream APIs that require raw pointer manipulation, or retain a throwing stub when an explicit unsupported entry point is useful. Do not expand the native layer or invent wrappers just to expose them. Keep implementation, declarations, and reference documentation consistent with that decision.
 
-Preserve native memory safety without adding checks for states excluded by the supported type model.
+Preserve native memory safety without adding checks for states excluded by the supported type model, except where such a state would reach C.
 
 ### Put binding semantics in the runtime
 
@@ -83,6 +83,11 @@ Apply this during review too: replace existing custom implementations when a mai
 Express invariants through types, constructors, ownership, and control flow. Do not use TypeScript non-null or definite-assignment assertions, or `as unknown as` casts.
 
 Avoid checks for types or nullability already guaranteed by the model, and fallbacks, retries, synchronization, or compatibility paths for unsupported states. Supported edge cases need behavior and tests; imagined use cases and impossible typed states do not justify machinery.
+
+Never check at run time what the public types enforce, or could enforce at little cost to callers: tighten the type instead. A value the types exclude then fails with whatever the next layer throws. Two kinds of check stay:
+
+- A check that keeps a value the types exclude from reaching C, such as `null` for a required object or an object of the wrong class. A cast or untyped JavaScript must end in a JavaScript error, never in a crash.
+- A check of something TypeScript cannot check, such as a range, a string's format, runtime state, or a key that arrives through a spread.
 
 Use `Rc` for Rust state confined to one thread. Do not add `Arc` for that state or a directory lockfile when the supported process model guarantees one owner.
 
