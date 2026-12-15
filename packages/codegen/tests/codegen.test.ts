@@ -3519,6 +3519,31 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `setSync`");
     });
 
+    it("omits the OSTree traversal that adds to a map the caller passes and keeps the one that returns its map", async () => {
+        using directory = createProject();
+        const libraries = ["OSTree-1.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries, girPath, gi });
+        const declarations = `import type * as OSTree from "@gtkx/gi/ostree";
+            export const traversals = (repo: OSTree.Repo) => [
+                repo.traverseCommit,
+                // @ts-expect-error listed as not generated
+                repo.traverseReachableRefs,
+            ];`;
+        expect(diagnostics(directory.path, declarations)).toEqual([]);
+        const module = readFileSync(join(gi.storeDir, "ostree", "ostree.js"), "utf8");
+        expect(
+            ['"ostree_repo_traverse_commit"', '"ostree_repo_traverse_reachable_refs"'].map((symbol) =>
+                module.includes(symbol),
+            ),
+        ).toEqual([true, false]);
+        const result = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup("OSTree.Repo");
+        const page = result.outcome === "page" ? result.markdown : "";
+        expect(page).toContain("### `traverseCommit`");
+        expect(page).not.toContain("### `traverseReachableRefs`");
+    });
+
     it("omits the VTE text getters that return null whenever they are given an attributes array", async () => {
         using directory = createProject();
         const getter = (name: string, extra = "") => `
