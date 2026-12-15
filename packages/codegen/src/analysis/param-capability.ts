@@ -12,7 +12,7 @@ import {
     isCollectibleCallerOut,
     isFixedArrayCallerOut,
     isSizedArrayCallerOut,
-    isGArrayCallerOut,
+    isGrowableArrayCallerOut,
     isHandlePassedInPlace,
     isRecordInout,
 } from "../store/gi/param-marshal.js";
@@ -174,7 +174,7 @@ const isUnmarshalableCallerOut = (context: ModuleContext, parameter: GirParamete
     if (
         isFixedArrayCallerOut(context, parameter) ||
         isSizedArrayCallerOut(context, parameter) ||
-        isGArrayCallerOut(context, parameter)
+        isGrowableArrayCallerOut(context, parameter)
     ) {
         return false;
     }

@@ -52,7 +52,7 @@ import {
     isCollectibleCallerOut,
     isFixedArrayCallerOut,
     isSizedArrayCallerOut,
-    isGArrayCallerOut,
+    isGrowableArrayCallerOut,
     isHandlePassedInPlace,
     isHandlePassing,
     isValueType,
@@ -290,7 +290,7 @@ const isReturnedOutParameter = (context: ModuleContext, parameter: GirParameter)
         (isCollectibleCallerOut(context, parameter) ||
             isFixedArrayCallerOut(context, parameter) ||
             isSizedArrayCallerOut(context, parameter) ||
-            isGArrayCallerOut(context, parameter))) ||
+            isGrowableArrayCallerOut(context, parameter))) ||
     (isInoutParameter(parameter) && !isInPlaceInout(context, parameter));
 
 const returnedOutParameters = (
@@ -355,7 +355,7 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
         isNullable:
             isNullableResult(context, parameter) &&
             !(isCallerAllocatedOut(parameter) && isCollectibleCallerOut(context, parameter)) &&
-            !isGArrayCallerOut(context, parameter),
+            !isGrowableArrayCallerOut(context, parameter),
         isReadonly: isReadonlyResult(context, parameter),
     });
 };
@@ -987,7 +987,7 @@ const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex
         };
     }
 
-    if (isGArrayCallerOut(context, parameter)) {
+    if (isGrowableArrayCallerOut(context, parameter)) {
         const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, argIndex);
         return {
             paramLiteral: paramDescriptorLiteral(`{ ...${descriptor}, isCallerAllocated: true }`, { direction: "out" }),

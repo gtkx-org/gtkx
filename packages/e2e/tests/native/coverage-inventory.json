@@ -14,6 +14,7 @@
         "cairo-conversion.test.ts",
         "cairo-coverage.test.ts",
         "callbacks.test.ts",
+        "channel-binding.test.ts",
         "checked-types.test.ts",
         "compiled-descriptors.test.ts",
         "diagnostics.test.ts",

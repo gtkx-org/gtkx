@@ -81,6 +81,10 @@ pub(super) trait ArrayContainer {
         codec.encode_items(env, &NullTerminatedArrayEncoder, items)
     }
 
+    fn encode_empty(&self, codec: &ArrayCodec, env: Env) -> anyhow::Result<ffi::Stash> {
+        self.encode(codec, env, ArrayItems::Values(&[]))
+    }
+
     fn decode<'e>(
         &self,
         codec: &ArrayCodec,

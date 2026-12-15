@@ -176,9 +176,17 @@ const hasInlineElementStride = (context: ModuleContext, array: CArrayType): bool
     }
 };
 
-const isGArrayCallerOut = (context: ModuleContext, parameter: GirParameter): boolean => {
+/**
+ * Whether a parameter is a caller-allocated `GArray` or `GByteArray`, which the caller creates empty and the callee
+ * grows in place.
+ */
+const isGrowableArrayCallerOut = (context: ModuleContext, parameter: GirParameter): boolean => {
     const type = underlyingType(context.library, parameter.type);
-    return isCallerAllocatedOut(parameter) && type?.kind === "list" && type.flavor === "garray";
+    return (
+        isCallerAllocatedOut(parameter) &&
+        type?.kind === "list" &&
+        (type.flavor === "garray" || type.flavor === "gbytearray")
+    );
 };
 
 const isSizedArrayCallerOut = (context: ModuleContext, parameter: GirParameter): boolean => {
@@ -271,7 +279,7 @@ export {
     isCollectibleCallerOut,
     isFixedArrayCallerOut,
     isSizedArrayCallerOut,
-    isGArrayCallerOut,
+    isGrowableArrayCallerOut,
     isRecordInout,
     isHandlePassing,
     renderCallerOutInstance,
