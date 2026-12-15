@@ -5,7 +5,6 @@ import type {
     RegisteredSignalName,
     TypedSignalHandler,
 } from "@gtkx/runtime/internal";
-import { isRecord } from "@gtkx/utils";
 import {
     createElement,
     type ElementType,
@@ -252,7 +251,7 @@ const createElementComponent: <P = unknown>(
     cls?: unknown,
 ) => (props: ElementComponentProps<P>) => ReactNode = (typeName) => {
     const ElementComponent = (props: unknown): ReactNode => {
-        const record = isRecord(props) ? props : {};
+        const record = props as Props;
         const ref = record.ref as Ref<GObject.Object> | undefined;
         const accessibleRef = useAccessibleMap(record);
         const mergedRef = useMergedRef(ref, accessibleRef);

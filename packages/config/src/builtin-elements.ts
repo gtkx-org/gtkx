@@ -184,8 +184,7 @@ const UNRESETTABLE_PROPS: Record<string, string[]> = {
  * process or logs a critical when the object is constructed, released or used. Subtypes inherit an entry.
  * A nested list names alternatives, any one of which will do. Generated props require each property that has no
  * alternative, and generated constructors also require one of each set of alternatives. Constructors throw a `TypeError`
- * before constructing an object without a property, or with every one of its alternatives missing or `null`. Elements
- * throw before constructing an object when a property, or every one of its alternatives, is missing or `null`.
+ * before constructing an object without a property, or with every one of its alternatives missing or `null`.
  */
 const REQUIRED_CONSTRUCT_PROPS: Record<string, (string | string[])[]> = {
     AdwAnimation: ["target"],

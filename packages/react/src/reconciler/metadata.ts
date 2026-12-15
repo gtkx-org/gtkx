@@ -20,7 +20,6 @@ import {
     defaultPropName,
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
-    REQUIRED_CONSTRUCT_PROPS,
     REQUIRED_PARENTS,
     UNRESETTABLE_PROPS,
     UNSUPPORTED_PROPS,
@@ -43,7 +42,6 @@ type TypeInfo = {
     omittedProps: Set<string>;
     unsupportedProps: Set<string>;
     unresettableProps: Set<string>;
-    requiredProps: string[][];
     requiredParents: Set<string>;
     expectedParents: Set<string>;
     expectedAncestors: Set<string>;
@@ -130,9 +128,6 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     addAll(info.userEventSignals, userEventSignals[ancestor]);
     addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
     addAll(info.unresettableProps, UNRESETTABLE_PROPS[ancestor]);
-    info.requiredProps.push(
-        ...(REQUIRED_CONSTRUCT_PROPS[ancestor] ?? []).map((entry) => (typeof entry === "string" ? [entry] : entry)),
-    );
     addAll(info.requiredParents, REQUIRED_PARENTS[ancestor]);
     addAll(info.expectedParents, EXPECTED_PARENTS[ancestor]);
     addAll(info.expectedAncestors, EXPECTED_ANCESTORS[ancestor]);
@@ -250,7 +245,6 @@ const buildTypeInfo = (name: string): TypeInfo => {
         omittedProps: new Set(),
         unsupportedProps: new Set(),
         unresettableProps: new Set(),
-        requiredProps: [],
         requiredParents: new Set(),
         expectedParents: new Set(),
         expectedAncestors: new Set(),

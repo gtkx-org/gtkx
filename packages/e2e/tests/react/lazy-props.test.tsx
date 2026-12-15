@@ -10,8 +10,6 @@ import { createRef } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
-const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
-
 describe("lazy element props", () => {
     it("mounts, replaces and removes JSX icons on an adopted tab page", async () => {
         const page = createRef<Adw.TabPage>();
@@ -112,70 +110,6 @@ describe("props that hold an object a container creates for its child", () => {
             NativeInstance<Adw.ViewStackPage> | undefined
         >();
         expectTypeOf<AdwMultiLayoutViewProps["layout"]>().toEqualTypeOf<NativeInstance<Adw.Layout> | undefined>();
-    });
-
-    it.each([
-        {
-            name: "a tab page element as the selected page",
-            tree: () => (
-                <AdwTabView
-                    {...untyped({
-                        selectedPage: (
-                            <AdwTabPage title="General">
-                                <GtkLabel label="General" />
-                            </AdwTabPage>
-                        ),
-                    })}
-                />
-            ),
-        },
-        {
-            name: "a tab page element without a child as the selected page",
-            tree: () => <AdwTabView {...untyped({ selectedPage: <AdwTabPage title="General" /> })} />,
-        },
-        {
-            name: "a widget element as the selected page",
-            tree: () => <AdwTabView {...untyped({ selectedPage: <GtkLabel label="General" /> })} />,
-        },
-        {
-            name: "a tab page element as the parent of a tab page",
-            tree: () => (
-                <AdwTabView>
-                    <AdwTabPage
-                        title="Duplicate"
-                        {...untyped({
-                            parent: (
-                                <AdwTabPage title="General">
-                                    <GtkLabel label="General" />
-                                </AdwTabPage>
-                            ),
-                        })}
-                    >
-                        <GtkLabel label="Duplicate" />
-                    </AdwTabPage>
-                </AdwTabView>
-            ),
-        },
-        {
-            name: "a layout element as the layout of a multi-layout view",
-            tree: () => (
-                <AdwMultiLayoutView
-                    {...untyped({
-                        layout: (
-                            <AdwLayout name="wide">
-                                <GtkLabel label="Wide" />
-                            </AdwLayout>
-                        ),
-                    })}
-                />
-            ),
-        },
-    ])("refuse $name without a critical", async ({ tree }) => {
-        const criticals = await collectCriticals(async () => {
-            await expect(render(tree())).rejects.toThrow();
-        });
-
-        expect(criticals).toEqual([]);
     });
 
     it("select the tab page whose instance the selected page prop holds", async () => {

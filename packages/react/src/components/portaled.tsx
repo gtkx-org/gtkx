@@ -1,6 +1,6 @@
 import type { ElementType, ReactNode } from "react";
-import { isRecord } from "@gtkx/utils";
 import type { Container } from "../reconciler/host-config.js";
+import type { Props } from "../reconciler/registry.js";
 import { rootElement } from "../reconciler/root-element.js";
 import { createPortal } from "../reconciler/root.js";
 
@@ -11,7 +11,7 @@ const createPortaledComponent = (
     useContainer: () => Container = useRootContainer,
 ): ((props: unknown) => ReactNode) => {
     const PortaledComponent = (props: unknown): ReactNode =>
-        createPortal(<Component {...(isRecord(props) ? props : {})} />, useContainer());
+        createPortal(<Component {...(props as Props)} />, useContainer());
 
     if (process.env.NODE_ENV !== "production") {
         PortaledComponent.displayName = typeof Component === "string" ? Component : Component.displayName;
