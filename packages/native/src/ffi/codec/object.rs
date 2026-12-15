@@ -123,7 +123,7 @@ impl ObjectCodec {
         }
     }
 
-    fn expected_type(&self) -> anyhow::Result<Option<glib::Type>> {
+    pub(crate) fn expected_type(&self) -> anyhow::Result<Option<glib::Type>> {
         self.type_resolver
             .as_ref()
             .map_or(Ok(None), TypeResolver::get)

@@ -155,6 +155,14 @@ impl StructCodec {
         self.size.filter(|_| self.value_safe)
     }
 
+    /// Whether [`Self::duplicate`] can hand back a copy: a converted record, one that declares its
+    /// copy and free functions, or one whose layout makes a byte copy sound.
+    pub(crate) fn is_duplicable(&self) -> bool {
+        self.copy_converter.is_some()
+            || (self.copy_resolver.is_some() && self.free_resolver.is_some())
+            || self.copy_size().is_some()
+    }
+
     /// Hands back a pointer this side no longer owns: the declared copy function when there is
     /// one, a byte copy when the size makes that sound, and an error when neither is available.
     fn duplicate(&self, ptr: *mut c_void) -> anyhow::Result<*mut c_void> {
