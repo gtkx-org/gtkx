@@ -10,7 +10,6 @@ import { getDoc } from "./doc-spec.js";
 import { declareFoldedClass } from "./folded.js";
 import { renderSourceGtype } from "./gtype-binding.js";
 import {
-    delegatedRecordConstructor,
     type RecordConstructor,
     renderRecordConstructor,
     renderRecordConstructorPropsInterface,
@@ -28,7 +27,7 @@ type FoldedRecordOptions = {
     heritage: string;
     body: string;
     gtypeExpr: string;
-    recordConstructor: RecordConstructor;
+    recordConstructor: RecordConstructor | undefined;
 };
 
 /** The getter that names a `GLib.Error` in messages and stack traces, as `name` does for other JavaScript errors. */
@@ -48,11 +47,6 @@ const recordHeritage = (context: ModuleContext, isErrorSubclass: boolean): strin
 
     return ` extends ${base}`;
 };
-
-const recordModifier = (context: ModuleContext, record: GirRecord, isConstructible: boolean): string =>
-    isConstructible || delegatedRecordConstructor(context, context.namespace.name, record) !== undefined
-        ? ""
-        : "abstract ";
 
 /**
  * The descriptor a boxed record's class registers, so a value converted from a `GValue` carries the record's size, and
@@ -89,8 +83,8 @@ const declareFoldedRecord = (context: ModuleContext, options: FoldedRecordOption
         localDeclaration: `${modifier}class ${localName}${heritage} {\n${body}\n}`,
         registrations: context.takeRegistrations(),
         hasInstanceInterface: true,
-        constructorDoc: modifier === "" ? recordConstructor.doc : undefined,
-        constructorParameters: recordConstructor.parameters,
+        constructorDoc: recordConstructor?.doc,
+        constructorParameters: recordConstructor?.parameters,
     });
 };
 
@@ -114,7 +108,7 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
     const heritage = recordHeritage(context, isErrorSubclass);
     const doc = getDoc(context.docLinks, record);
     const isConstructible = isConstructibleRecord(context, context.namespace.name, record);
-    const modifier = recordModifier(context, record, isConstructible);
+    const modifier = recordConstructor === undefined ? "abstract " : "";
     const gtypeExpr = renderSourceGtype(context, record);
 
     if (gtypeExpr === undefined) {
@@ -159,7 +153,7 @@ const renderRecordMembers = (
     record: GirRecord,
     className: string,
     callables: Callables,
-): { members: string[]; embedded: string[]; recordConstructor: RecordConstructor } => {
+): { members: string[]; embedded: string[]; recordConstructor: RecordConstructor | undefined } => {
     const isErrorSubclass = isGErrorRecord(context.namespace.name, record);
 
     const { members, claimedNames } = renderPlainTypeMembers({
@@ -169,8 +163,11 @@ const renderRecordMembers = (
         hasGtype: record.glibGetType !== undefined,
     });
 
-    const recordConstructor = renderRecordConstructor(context, { record, className, callables, isErrorSubclass });
-    members.unshift(`${recordConstructor.doc}${recordConstructor.member}`);
+    const recordConstructor = renderRecordConstructor(context, { record, className, isErrorSubclass });
+
+    if (recordConstructor !== undefined) {
+        members.unshift(`${recordConstructor.doc}${recordConstructor.member}`);
+    }
 
     if (isTypeInstanceRecord(context, record)) {
         members.unshift("declare private __typeInstance: void;");

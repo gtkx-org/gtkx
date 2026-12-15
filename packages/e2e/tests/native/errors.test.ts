@@ -187,20 +187,12 @@ test("regress calls with a trailing gerror throw the io error they set", () => {
     }).toThrow();
 });
 
-test("constructing an abstract or non instantiable type throws", () => {
+test("constructing an abstract class throws", () => {
     const abstractClasses: (new (props?: object) => object)[] = [
         // @ts-expect-error TestInheritDrawable is abstract
         Regress.TestInheritDrawable,
-        // @ts-expect-error TestFundamentalObject is abstract
-        Regress.TestFundamentalObject,
         // @ts-expect-error InputStream is abstract
         Gio.InputStream,
-        // @ts-expect-error TestObjClass is abstract
-        Regress.TestObjClass,
-        // @ts-expect-error TestInheritDrawableClass is abstract
-        Regress.TestInheritDrawableClass,
-        // @ts-expect-error HashTable is abstract
-        GLib.HashTable,
     ];
 
     for (const AbstractClass of abstractClasses) {

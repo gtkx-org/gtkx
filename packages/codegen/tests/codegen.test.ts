@@ -209,7 +209,12 @@ const unresolvedBindingNames = (
                     names.add(`${qualified}.${member.name}`);
                 }
             }
-            if (isClass) {
+            const declaresConstructor =
+                isClass &&
+                (value.aliasTypeArguments?.[0] ?? value)
+                    .getConstructSignatures()
+                    .some((signature) => signature.declaration?.getSourceFile().fileName.startsWith(storeDir) === true);
+            if (declaresConstructor) {
                 names.add(`${qualified}.constructor`);
             }
         }
@@ -1457,13 +1462,13 @@ describe("generated bindings", () => {
             const type: VariantType = new VariantType("s");
             const file: KeyFile = new KeyFile();
             const checksum: Checksum = new Checksum(ChecksumType.SHA256);
+            // @ts-expect-error a zero-argument constructor other than new keeps the record abstract
+            void (() => new TimeZone("UTC"));
             const failures: string[] = [];
             for (const construct of [
                 // @ts-expect-error the new constructor takes a type string
                 () => new VariantType(),
                 () => new Checksum(-1),
-                // @ts-expect-error a zero-argument constructor other than new keeps the record abstract
-                () => new TimeZone("UTC"),
             ]) {
                 try {
                     construct();
@@ -1491,7 +1496,6 @@ describe("generated bindings", () => {
             failures: [
                 expect.stringContaining("Missing required argument"),
                 expect.stringContaining("Cannot construct Digest.Checksum: Digest.Checksum.new returned null."),
-                expect.stringContaining("Cannot construct GLib.TimeZone with new"),
             ],
         });
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
@@ -1519,24 +1523,13 @@ describe("generated bindings", () => {
             const empty = new HarfBuzz.font_extents_t();
             const face = HarfBuzz.faceCreate(HarfBuzz.blobCreateFromFile(${JSON.stringify(fontFile)}), 0);
             const [found, extents] = HarfBuzz.fontGetHExtents(HarfBuzz.fontCreate(face));
-            const throws = (attempt: () => unknown) => {
-                try {
-                    attempt();
-                    return false;
-                } catch {
-                    return true;
-                }
-            };
-            const refused = [
-                // @ts-expect-error a struct that holds pointers is not allocated zero-filled
-                throws(() => new Queue()),
-                // @ts-expect-error a struct that holds pointers is not allocated zero-filled
-                throws(() => new HashTableIter()),
-            ];
+            // @ts-expect-error a struct that holds pointers is not allocated zero-filled
+            void (() => new Queue());
+            // @ts-expect-error a struct that holds pointers is not allocated zero-filled
+            void (() => new HashTableIter());
             console.log(JSON.stringify({
                 empty: [empty.ascender, empty.descender, read(getHandle(empty), t.int32, 0)],
                 found: [found, extents.ascender > 0],
-                refused,
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -1545,7 +1538,7 @@ describe("generated bindings", () => {
             stdio: "pipe",
             timeout: 20_000,
         });
-        expect(JSON.parse(output)).toEqual({ empty: [0, 0, 0], found: [1, true], refused: [true, true] });
+        expect(JSON.parse(output)).toEqual({ empty: [0, 0, 0], found: [1, true] });
     });
 
     it("reads the range of numeric param specs and the values of enum and flags param specs", async () => {
@@ -6065,22 +6058,14 @@ describe("generated bindings", () => {
             const structure = Gst.Structure.newEmpty("probe");
             structure.setValue("list", list);
             structure.setValue("fraction", fraction);
-            const throws = (action: () => unknown): boolean => {
-                try {
-                    action();
-                } catch {
-                    return true;
-                }
-                return false;
-            };
+            // @ts-expect-error a fraction cannot be constructed
+            void (() => new Gst.Fraction());
             console.log(JSON.stringify({
                 size: Gst.ValueList.getSize(list),
                 entries: [Gst.ValueList.getValue(list, 0), Gst.ValueList.getValue(list, 1)],
                 fraction: [Gst.valueGetFractionNumerator(fraction), Gst.valueGetFractionDenominator(fraction)],
                 read: [structure.getValue("list"), structure.getValue("fraction")],
                 flagSet: typeIsA(Gst.FlagSet.register(Gst.SeekFlags), getClassType(Gst.FlagSet)),
-                // @ts-expect-error a fraction cannot be constructed
-                constructed: throws(() => new Gst.Fraction()),
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -6095,7 +6080,6 @@ describe("generated bindings", () => {
             fraction: [3, 4],
             read: ["{ 1, 2 }", "3/4"],
             flagSet: true,
-            constructed: true,
         });
     });
 
@@ -7638,16 +7622,6 @@ describe("generated bindings", () => {
             "constructor(props?: Gtk.ButtonConstructorProps)\n```\n\n`new Gtk.Button(props)` creates an instance and sets the properties",
         );
         expectMember(
-            "GObject.ParamSpecInt.constructor",
-            "constructor",
-            "constructor()\n```\n\n`new GObject.ParamSpecInt()` throws an `Error`: Cannot construct GObject.ParamSpecInt with new",
-        );
-        expectMember(
-            "Gio.ListModel.constructor",
-            "constructor",
-            "`new Gio.ListModel()` throws an `Error`: Cannot construct Gio.ListModel with new",
-        );
-        expectMember(
             "Gdk.RGBA.constructor",
             "constructor",
             "constructor(props?: Gdk.RGBAConstructorProps)\n```\n\n`new Gdk.RGBA(props)` creates an instance and sets the fields",
@@ -7754,8 +7728,6 @@ describe("generated bindings", () => {
         );
         expect(page("Gtk.Widget")).toContain("`new Gtk.Widget(...)` runs `constructor`.\n");
         expect(page("Gtk.Widget")).not.toContain("Static constructors are called");
-        expect(page("Gio.ListModel.constructor")).toContain("`new Gio.ListModel()` throws an `Error`");
-        expect(page("Gio.ListModel.constructor")).not.toContain("runs `constructor`");
     });
 
     it("documents the members and types the bindings add with the text the reference gives them", async () => {
@@ -7799,9 +7771,7 @@ describe("generated bindings", () => {
             "GObject.Object.emit",
             "GObject.Object.__type__",
             "GObject.Object.constructor",
-            "GObject.ParamSpecInt.constructor",
             "Gio.Application.constructor",
-            "Gio.ListModel.constructor",
             "Gio.ListModel.__type__",
             "GLib.Error.name",
             "GLib.MainLoop.constructor",

@@ -11,20 +11,13 @@ import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { callableNote, callableSpec } from "./callable-doc.js";
 import {
-    type Callables,
     constructorMemberName,
     dedupeCallables,
     getEmittableCIdentifier,
     isEmittableCallable,
     matchStaticFinishFunction,
-    staticMembers,
 } from "./callables.js";
-import {
-    constructorPropsRef,
-    renderConstructorPropsDoc,
-    renderPropsConstructorDoc,
-    renderRejectingConstructorDoc,
-} from "./constructor-props.js";
+import { constructorPropsRef, renderConstructorPropsDoc, renderPropsConstructorDoc } from "./constructor-props.js";
 import { getDoc } from "./doc-spec.js";
 import { nativeBindingName } from "./function.js";
 import { renderMethodSignature, returnedOutParameters } from "./method.js";
@@ -55,7 +48,6 @@ type WritableFieldSlot = RecordFieldSlot & { field: GirField & { type: TypeId } 
 type RecordConstructorSpec = {
     record: GirRecord;
     className: string;
-    callables: Callables;
     isErrorSubclass: boolean;
 };
 
@@ -132,34 +124,12 @@ const returnsRecord = (
     return name?.namespaceName === namespaceName && name.typeName === record.name;
 };
 
-const isSelfReturning = (context: ModuleContext, record: GirRecord, callable: GirFunction): boolean =>
-    returnsRecord(context, context.namespace.name, record, callable);
-
 const renderStaticCall = (context: ModuleContext, callable: GirFunction, name: string): string => {
     const args = inputParameters(context.library, callable).map(({ parameter, index }) =>
         parameterIdentifier(parameter, index),
     );
 
     return `${name}(${args.join(", ")})`;
-};
-
-const constructionHint = (context: ModuleContext, spec: RecordConstructorSpec): string | undefined => {
-    const candidates = staticMembers(context, spec.callables).filter(({ callable }) =>
-        isSelfReturning(context, spec.record, callable),
-    );
-
-    const candidate = candidates.find(({ name }) => name === "new") ?? candidates[0];
-
-    return candidate === undefined ? undefined : renderStaticCall(context, candidate.callable, candidate.name);
-};
-
-const unconstructibleMessage = (context: ModuleContext, spec: RecordConstructorSpec): string => {
-    const qualified = `${context.namespace.name}.${spec.className}`;
-    const hint = constructionHint(context, spec);
-
-    return hint === undefined
-        ? `Cannot construct ${qualified} with new: its instances come from the functions that return them.`
-        : `Cannot construct ${qualified} with new: use ${qualified}.${hint} instead.`;
 };
 
 const isDelegableConstructor = (
@@ -227,15 +197,6 @@ const renderDelegatingConstructor = (
     });
 
     return { doc, member: renderBlock(header, [...superCall, ...statements].join("\n")), parameters };
-};
-
-const renderUnconstructibleGuard = (context: ModuleContext, spec: RecordConstructorSpec): RecordConstructor => {
-    const superCall = spec.isErrorSubclass ? ["super();"] : [];
-    const message = unconstructibleMessage(context, spec);
-    const doc = renderRejectingConstructorDoc(context, spec.className, message);
-    const body = [...superCall, `throw new globalThis.Error(${sourceStringLiteral(message)});`].join("\n");
-
-    return { doc, member: renderBlock("constructor()", body) };
 };
 
 const defaultConstructorCall = (context: ModuleContext, spec: RecordConstructorSpec): string | undefined => {
@@ -311,15 +272,16 @@ const renderConstructedRecord = (
     );
 };
 
-const renderRecordConstructor = (context: ModuleContext, spec: RecordConstructorSpec): RecordConstructor => {
+const renderRecordConstructor = (
+    context: ModuleContext,
+    spec: RecordConstructorSpec,
+): RecordConstructor | undefined => {
     const { record, className, isErrorSubclass } = spec;
 
     if (!isConstructibleRecord(context, context.namespace.name, record)) {
         const delegated = delegatedRecordConstructor(context, context.namespace.name, record);
 
-        return delegated === undefined
-            ? renderUnconstructibleGuard(context, spec)
-            : renderDelegatingConstructor(context, spec, delegated);
+        return delegated === undefined ? undefined : renderDelegatingConstructor(context, spec, delegated);
     }
 
     const { slots, size } = computeRecordFieldSlots(context, record.fields, record.isUnion);
@@ -377,9 +339,4 @@ const renderFieldWrite = (context: ModuleContext, entry: WritableFieldSlot): str
     return `if (props.${name} !== undefined) ${write}`;
 };
 
-export {
-    delegatedRecordConstructor,
-    type RecordConstructor,
-    renderRecordConstructorPropsInterface,
-    renderRecordConstructor,
-};
+export { type RecordConstructor, renderRecordConstructorPropsInterface, renderRecordConstructor };

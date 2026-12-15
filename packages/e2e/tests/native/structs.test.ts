@@ -298,27 +298,6 @@ test("struct field writes reject out-of-range and mistyped values", () => {
     }).toThrow();
 });
 
-test("abstract structs and unions cannot be constructed", () => {
-    const abstractRecords: (new () => object)[] = [
-        // @ts-expect-error NotSimpleStruct is abstract
-        GIMarshallingTests.NotSimpleStruct,
-        // @ts-expect-error UnregisteredUnion is abstract
-        GIMarshallingTests.UnregisteredUnion,
-        // @ts-expect-error TestStructC is abstract
-        Regress.TestStructC,
-        // @ts-expect-error TestStructD is abstract
-        Regress.TestStructD,
-        // @ts-expect-error TestStructE is abstract
-        Regress.TestStructE,
-        // @ts-expect-error TestStructF is abstract
-        Regress.TestStructF,
-    ];
-
-    for (const AbstractRecord of abstractRecords) {
-        expect(() => new AbstractRecord()).toThrow();
-    }
-});
-
 test("a struct that holds no pointer and has no constructor is allocated zero-filled", () => {
     const empty = new Regress.TestPrivateStruct();
     const filled = new Regress.TestPrivateStruct({ thisIsPublicBefore: 5 });
