@@ -17,7 +17,11 @@ import {
     renderInstanceMethodReturnType,
 } from "../store/gi/callables.js";
 import { memberName, methodExportName } from "../store/gi/method.js";
-import { type InheritedAccessorTypes, resolveAccessorTypes } from "../store/gi/property-accessor.js";
+import {
+    type InheritedAccessorTypes,
+    isNullablePropertyRead,
+    resolveAccessorTypes,
+} from "../store/gi/property-accessor.js";
 import { vfuncMemberNames } from "../store/gi/vtable.js";
 import { comparisonContextFor } from "../writer/comparison-context.js";
 import { inputParameters } from "./param-structure.js";
@@ -31,7 +35,8 @@ type AncestryContext = {
 type OwnedProperty = { owner: GirClass; property: GirProperty };
 type PropertyFilter = (owner: GirClass, property: GirProperty) => boolean;
 type DeclaredAccessorType = { type: string; owner: string };
-type DeclaredAccessorTypes = { read: DeclaredAccessorType | undefined; write: DeclaredAccessorType | undefined };
+type DeclaredReadType = DeclaredAccessorType & { holdsNull: boolean };
+type DeclaredAccessorTypes = { read: DeclaredReadType | undefined; write: DeclaredAccessorType | undefined };
 type MethodSignature = { returnType: string; arity: number };
 
 type InheritedMethod = { method: GirFunction; returnType: string };
@@ -113,15 +118,6 @@ const forEachAncestorProperty = (
 
         visitInterfaceProperties(interfaces, visit);
     });
-};
-
-const forEachInheritedProperty = (
-    context: ModuleContext,
-    klass: GirClass,
-    visit: (owner: GirClass, property: GirProperty) => void,
-): void => {
-    visitInterfaceProperties(resolveDirectInterfaces(context, klass, context.namespace.name), visit);
-    forEachAncestorProperty(context, klass, visit);
 };
 
 const collectSeenPropertyNames = (context: ModuleContext, klass: GirClass): Set<string> => {
@@ -295,12 +291,34 @@ const collectInterfaceMergeOmissions = (
 const declaredBy = (type: string | undefined, owner: string): DeclaredAccessorType | undefined =>
     type === undefined ? undefined : { type, owner };
 
-const reconcileAccessorType = (
+const declaredAccessorTypes = (
+    context: ModuleContext,
+    owner: GirClass,
+    property: GirProperty,
+): DeclaredAccessorTypes | undefined => {
+    const accessorTypes = resolveAccessorTypes(context, property);
+
+    if (accessorTypes === undefined) {
+        return undefined;
+    }
+
+    const { readType, writeType } = accessorTypes;
+
+    return {
+        read:
+            readType === undefined
+                ? undefined
+                : { type: readType, owner: owner.name, holdsNull: isNullablePropertyRead(context, property) },
+        write: declaredBy(writeType, owner.name),
+    };
+};
+
+const reconcileAccessorType = <T extends DeclaredAccessorType>(
     jsName: string,
     direction: string,
-    declared: DeclaredAccessorType | undefined,
-    candidate: DeclaredAccessorType | undefined,
-): DeclaredAccessorType | undefined => {
+    declared: T | undefined,
+    candidate: T | undefined,
+): T | undefined => {
     if (candidate === undefined) {
         return declared;
     }
@@ -322,9 +340,9 @@ const recordInheritedPropertyType = (
     owner: GirClass,
     property: GirProperty,
 ): void => {
-    const accessorTypes = resolveAccessorTypes(context, property);
+    const declaration = declaredAccessorTypes(context, owner, property);
 
-    if (accessorTypes === undefined) {
+    if (declaration === undefined) {
         return;
     }
 
@@ -332,9 +350,66 @@ const recordInheritedPropertyType = (
     const declared = types.get(jsName);
 
     types.set(jsName, {
-        read: reconcileAccessorType(jsName, "read", declared?.read, declaredBy(accessorTypes.readType, owner.name)),
-        write: reconcileAccessorType(jsName, "write", declared?.write, declaredBy(accessorTypes.writeType, owner.name)),
+        read: reconcileAccessorType(jsName, "read", declared?.read, declaration.read),
+        write: reconcileAccessorType(jsName, "write", declared?.write, declaration.write),
     });
+};
+
+const redeclaredReadType = (
+    jsName: string,
+    inherited: DeclaredReadType | undefined,
+    own: DeclaredReadType | undefined,
+): DeclaredReadType | undefined => {
+    if (inherited === undefined || own === undefined || inherited.holdsNull || !own.holdsNull) {
+        return inherited;
+    }
+
+    throw new Error(
+        `Cannot type the read accessor of ${jsName}: ${own.owner} declares it as ${own.type} and its base ` +
+            `${inherited.owner} declares it as ${inherited.type}. A subclass cannot read null where its base does not, ` +
+            "so no member satisfies both; correct the GIR, or the override, that types one of them.",
+    );
+};
+
+const recordRedeclaredPropertyType = (
+    context: ModuleContext,
+    types: Map<string, DeclaredAccessorTypes>,
+    klass: GirClass,
+    property: GirProperty,
+): void => {
+    const jsName = toCamelIdentifier(property.name);
+    const inherited = types.get(jsName);
+    const own = declaredAccessorTypes(context, klass, property);
+
+    if (inherited === undefined || own === undefined) {
+        return;
+    }
+
+    types.set(jsName, {
+        read: redeclaredReadType(jsName, inherited.read, own.read),
+        write: own.write ?? inherited.write,
+    });
+};
+
+const recordInterfacePropertyTypes = (
+    context: ModuleContext,
+    types: Map<string, DeclaredAccessorTypes>,
+    visited: Set<string>,
+    implementer: { klass: GirClass; namespaceName: string },
+): void => {
+    for (const iface of resolveDirectInterfaces(context, implementer.klass, implementer.namespaceName)) {
+        const key = `${iface.namespaceName}.${iface.klass.name}`;
+
+        if (visited.has(key)) {
+            continue;
+        }
+
+        visited.add(key);
+
+        for (const property of iface.klass.properties) {
+            recordInheritedPropertyType(context, types, iface.klass, property);
+        }
+    }
 };
 
 const collectInheritedPropertyTypes = (
@@ -342,10 +417,29 @@ const collectInheritedPropertyTypes = (
     klass: GirClass,
 ): Map<string, InheritedAccessorTypes> => {
     const declared: Map<string, DeclaredAccessorTypes> = new Map();
+    const visitedInterfaces: Set<string> = new Set();
+    const [, ...ancestors] = ancestorChain(context.library, klass, context.namespace.name).toArray();
 
-    forEachInheritedProperty(context, klass, (owner, property) => {
-        recordInheritedPropertyType(context, declared, owner, property);
+    for (const ancestor of ancestors.toReversed()) {
+        recordInterfacePropertyTypes(context, declared, visitedInterfaces, ancestor);
+
+        for (const property of ancestor.klass.properties) {
+            if (declared.has(toCamelIdentifier(property.name))) {
+                recordRedeclaredPropertyType(context, declared, ancestor.klass, property);
+            } else {
+                recordInheritedPropertyType(context, declared, ancestor.klass, property);
+            }
+        }
+    }
+
+    recordInterfacePropertyTypes(context, declared, visitedInterfaces, {
+        klass,
+        namespaceName: context.namespace.name,
     });
+
+    for (const property of klass.properties) {
+        recordRedeclaredPropertyType(context, declared, klass, property);
+    }
 
     const types: Map<string, InheritedAccessorTypes> = new Map();
 
