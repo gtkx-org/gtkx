@@ -444,8 +444,9 @@ test("a vfunc that returns a count and throws reports failure to a C caller that
     expect(error.code).toBe(Gio.IOErrorEnum.PERMISSION_DENIED);
 });
 
-test("object returning vfuncs report the ref counts their transfer annotations imply", async () => {
+test("object returning vfuncs report the ref counts their transfer annotations imply, and every object is released", async () => {
     const holder: Holder<GIMarshallingTests.Object> = { value: null };
+    const created: GIMarshallingTests.Object[] = [];
 
     class Returning extends GIMarshallingTests.Object {
         override vfuncVfuncReturnObjectTransferNone(): GObject.Object {
@@ -457,53 +458,66 @@ test("object returning vfuncs report the ref counts their transfer annotations i
         }
 
         override vfuncVfuncReturnObjectTransferFull(): GObject.Object {
-            return new GIMarshallingTests.Object({ int: 4 });
+            const object = new GIMarshallingTests.Object({ int: 4 });
+            created.push(object);
+            return object;
         }
 
         override vfuncVfuncOutObjectTransferFull(): GObject.Object {
-            return new GIMarshallingTests.Object({ int: 5 });
+            const object = new GIMarshallingTests.Object({ int: 5 });
+            created.push(object);
+            return object;
         }
     }
 
     const Registered = registerClass(Returning, { typeName: uniqueName("GtkxObjectReturning") });
-    const instance = new Registered({});
-    holder.value = new GIMarshallingTests.Object({ int: 3 });
+    await expectReleased(() => {
+        const instance = new Registered({});
+        const lent = new GIMarshallingTests.Object({ int: 3 });
+        holder.value = lent;
 
-    expect(instance.getRefInfoForVfuncReturnObjectTransferNone()).toEqual([1, false]);
-    expect(instance.getRefInfoForVfuncOutObjectTransferNone()).toEqual([1, false]);
-    expect(instance.getRefInfoForVfuncReturnObjectTransferFull()).toEqual([2, false]);
-    expect(instance.getRefInfoForVfuncOutObjectTransferFull()).toEqual([2, false]);
-    expect(held(holder).int).toBe(3);
-    holder.value = null;
-    await drainGC();
+        expect(instance.getRefInfoForVfuncReturnObjectTransferNone()).toEqual([1, false]);
+        expect(instance.getRefInfoForVfuncOutObjectTransferNone()).toEqual([1, false]);
+        expect(instance.getRefInfoForVfuncReturnObjectTransferFull()).toEqual([2, false]);
+        expect(instance.getRefInfoForVfuncOutObjectTransferFull()).toEqual([2, false]);
+        expect(lent.int).toBe(3);
+        holder.value = null;
+        return [instance, lent, ...created.splice(0)];
+    });
 });
 
-test("objects passed into a vfunc arrive as wrappers of their registered class", () => {
+test("objects passed into a vfunc arrive as wrappers of their registered class, and are released", async () => {
     const seen: [string, boolean, boolean, number][] = [];
+    const received: GIMarshallingTests.Object[] = [];
 
     class Claiming extends GIMarshallingTests.Object {
         override vfuncVfuncInObjectTransferNone(object: GIMarshallingTests.Object): void {
+            received.push(object);
             seen.push(["none", object instanceof Claiming, object === this, object.int]);
         }
 
         override vfuncVfuncInObjectTransferFull(object: GIMarshallingTests.Object): void {
+            received.push(object);
             seen.push(["full", object instanceof Claiming, object === this, object.int]);
         }
     }
 
     const Registered = registerClass(Claiming, { typeName: uniqueName("GtkxClaiming") });
-    const instance = new Registered({});
+    await expectReleased(() => {
+        const instance = new Registered({});
 
-    expect(instance.getRefInfoForVfuncInObjectTransferNone(Registered)).toEqual([2, false]);
-    expect(instance.getRefInfoForVfuncInObjectTransferFull(Registered)).toEqual([1, false]);
-    expect(seen).toEqual([
-        ["none", true, false, 0],
-        ["full", true, false, 0],
-    ]);
+        expect(instance.getRefInfoForVfuncInObjectTransferNone(Registered)).toEqual([2, false]);
+        expect(instance.getRefInfoForVfuncInObjectTransferFull(Registered)).toEqual([1, false]);
+        expect(seen).toEqual([
+            ["none", true, false, 0],
+            ["full", true, false, 0],
+        ]);
 
-    expect(instance.getRefInfoForVfuncInObjectTransferNone(GIMarshallingTests.Object)).toEqual([2, false]);
-    expect(seen).toHaveLength(3);
-    expect(seen[2]).toEqual(["none", false, false, 0]);
+        expect(instance.getRefInfoForVfuncInObjectTransferNone(GIMarshallingTests.Object)).toEqual([2, false]);
+        expect(seen).toHaveLength(3);
+        expect(seen[2]).toEqual(["none", false, false, 0]);
+        return [instance, ...received.splice(0)];
+    });
 });
 
 test("a floating object lent to a vfunc keeps its floating reference for the caller to release", async () => {
@@ -598,13 +612,15 @@ test("a second interface with the same slot name is adopted alongside the first"
     expect(seen).toEqual([11]);
 });
 
-test("an interface slot taking a variant array is dispatched from C", () => {
+test("an interface slot taking a variant array is dispatched from C, and the variants are released", async () => {
     const seen: number[][] = [];
+    const received: GLib.Variant[] = [];
 
     class Collector extends GObject.Object implements GIMarshallingTests.Interface3Impl {
         declare testVariantArrayIn: GIMarshallingTests.Interface3["testVariantArrayIn"];
 
         vfuncTestVariantArrayIn(values: GLib.Variant[]): void {
+            received.push(...values);
             seen.push(values.map((variant) => variant.getInt32()));
         }
     }
@@ -614,12 +630,16 @@ test("an interface slot taking a variant array is dispatched from C", () => {
         implements: [GIMarshallingTests.Interface3],
     });
 
-    const instance = new Registered({});
-    instance.testVariantArrayIn([GLib.Variant.newInt32(1), GLib.Variant.newInt32(2)]);
-    expect(seen).toEqual([[1, 2]]);
+    await expectReleased(() => {
+        const instance = new Registered({});
+        const values = [GLib.Variant.newInt32(1), GLib.Variant.newInt32(2)];
+        instance.testVariantArrayIn(values);
+        expect(seen).toEqual([[1, 2]]);
 
-    instance.testVariantArrayIn([]);
-    expect(seen[1]).toEqual([]);
+        instance.testVariantArrayIn([]);
+        expect(seen[1]).toEqual([]);
+        return [instance, ...values, ...received.splice(0)];
+    });
 });
 
 test("a class adopting no slot keeps the interface default implementation", () => {

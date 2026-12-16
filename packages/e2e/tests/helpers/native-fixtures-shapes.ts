@@ -47,6 +47,23 @@ const shapeExclusions: { reason: string; cells: string[] }[] = [
     },
 ];
 
+/**
+ * Cells that need a release check but that no test can check, each group with the reason, in the form of
+ * `shapeExclusions`.
+ */
+const releaseExclusions: { reason: string; cells: string[] }[] = [];
+
+/**
+ * Whether a cell carries a GObject or a fundamental, such as a variant or a param spec. LeakSanitizer cannot report
+ * such a value while a JavaScript wrapper still points at it, so a test that marshals the cell must then await
+ * `expectReleased`.
+ */
+const needsReleaseCheck = (cell: string): boolean =>
+    cell
+        .split(/[ <>,]/)
+        .slice(1, -1)
+        .some((kind) => kind === "object" || kind === "fundamental" || Object.values(fundamentalKinds).includes(kind));
+
 const listNames: { [Name in ListDescriptorName]: Name } = {
     list: "list",
     slist: "slist",
@@ -149,4 +166,4 @@ const getShapeVocabulary = (): Set<string> => {
     );
 };
 
-export { getShapeVocabulary, shapeExclusions, shapePositions, withoutElements };
+export { getShapeVocabulary, needsReleaseCheck, releaseExclusions, shapeExclusions, shapePositions, withoutElements };

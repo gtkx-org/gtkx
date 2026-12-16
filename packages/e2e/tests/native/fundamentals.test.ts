@@ -11,7 +11,7 @@ import { fromValue, getHandle } from "@gtkx/runtime/internal";
 
 import { assert, expect, test } from "vitest";
 
-import { didSettle, drainGC } from "./helpers/memory.js";
+import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
 test("fundamental sub objects construct through their static constructor", () => {
     const sub = Regress.TestFundamentalSubObject.new("foo");
@@ -92,29 +92,36 @@ test("a fundamental instance's identity is a sequence number rather than its add
     expect(second.key - first.key).toBe(1);
 });
 
-test("a transfer full fundamental argument leaves the wrapper usable", () => {
-    const sub = Regress.TestFundamentalSubObject.new("foo");
-    expect(Regress.testFundamentalArgumentIn(sub)).toBe(true);
-    expect(Regress.testFundamentalArgumentIn(sub)).toBe(true);
-    expect(Regress.testFundamentalArgumentOut(sub)).toBe(sub);
-    expect(Regress.testArrayOfFundamentalObjectsIn([sub])).toBe(true);
+test("a transfer full fundamental argument leaves the wrapper usable, and it is released", async () => {
+    await expectReleased(() => {
+        const sub = Regress.TestFundamentalSubObject.new("foo");
+        expect(Regress.testFundamentalArgumentIn(sub)).toBe(true);
+        expect(Regress.testFundamentalArgumentIn(sub)).toBe(true);
+        expect(Regress.testFundamentalArgumentOut(sub)).toBe(sub);
+        expect(Regress.testArrayOfFundamentalObjectsIn([sub])).toBe(true);
+        return [sub];
+    });
 });
 
-test("arrays of fundamentals marshal in both directions", () => {
-    const first = Regress.TestFundamentalSubObject.new("a");
-    const second = Regress.TestFundamentalSubObject.new("b");
-    expect(Regress.testArrayOfFundamentalObjectsIn([first, second])).toBe(true);
-    expect(Regress.testArrayOfFundamentalObjectsIn([first, first])).toBe(true);
-    expect(Regress.testArrayOfFundamentalObjectsIn([])).toBe(true);
+test("arrays of fundamentals marshal in both directions, and their elements are released", async () => {
+    await expectReleased(() => {
+        const first = Regress.TestFundamentalSubObject.new("a");
+        const second = Regress.TestFundamentalSubObject.new("b");
+        expect(Regress.testArrayOfFundamentalObjectsIn([first, second])).toBe(true);
+        expect(Regress.testArrayOfFundamentalObjectsIn([first, first])).toBe(true);
+        expect(Regress.testArrayOfFundamentalObjectsIn([])).toBe(true);
 
-    const out = Regress.testArrayOfFundamentalObjectsOut();
-    expect(out).toHaveLength(2);
-    expect(out[0] instanceof Regress.TestFundamentalSubObject).toBeTruthy();
-    expect(out[1] instanceof Regress.TestFundamentalSubObject).toBeTruthy();
-    expect(out[0]).not.toBe(out[1]);
-    expect(Regress.testFundamentalArgumentOut(out[0] as Regress.TestFundamentalObject)).toBe(out[0]);
-    expect(Regress.testArrayOfFundamentalObjectsIn(out)).toBe(true);
-    expect(Regress.testArrayOfFundamentalObjectsOut()[0]).not.toBe(out[0]);
+        const out = Regress.testArrayOfFundamentalObjectsOut();
+        expect(out).toHaveLength(2);
+        expect(out[0] instanceof Regress.TestFundamentalSubObject).toBeTruthy();
+        expect(out[1] instanceof Regress.TestFundamentalSubObject).toBeTruthy();
+        expect(out[0]).not.toBe(out[1]);
+        expect(Regress.testFundamentalArgumentOut(out[0] as Regress.TestFundamentalObject)).toBe(out[0]);
+        expect(Regress.testArrayOfFundamentalObjectsIn(out)).toBe(true);
+        const again = Regress.testArrayOfFundamentalObjectsOut();
+        expect(again[0]).not.toBe(out[0]);
+        return [first, second, ...out, ...again];
+    });
 });
 
 test("an instance of an unregistered subclass wraps as its nearest registered ancestor", () => {

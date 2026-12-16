@@ -15,6 +15,15 @@ test.each(returnedContainers)(
     },
 );
 
+test("call.return carray-sized<paramspec> container: the param specs stay readable after C drops what it keeps, and are released", async () => {
+    await expectFixtureReleased(() => {
+        const params = Shapes.returnParamsContainer();
+        Shapes.release();
+        expect(params.map((param) => Shapes.getParamValue(param))).toEqual([1, 2, 3]);
+        return params;
+    });
+});
+
 test.each([
     { cell: "glist<object> none", sum: Shapes.sumItemList },
     { cell: "carray-sized<object> none", sum: Shapes.sumItemArray },
@@ -71,6 +80,14 @@ test("call.inout boxed none: C updates the caller's record in place", () => {
     const plain = new Shapes.Plain({ value: 4 });
     Shapes.doublePlain(plain);
     expect(plain.value).toBe(8);
+});
+
+test("call.inout carray-fixed<object> none: C lends back the caller's objects in another order, and they are released", async () => {
+    await expectFixtureReleased(() => {
+        const items = [1, 2].map((value) => Shapes.Item.new(value));
+        expect(getValues(Shapes.swapItems(items))).toEqual([2, 1]);
+        return items;
+    });
 });
 
 test("call.inout struct none: C updates the caller's record in place", () => {

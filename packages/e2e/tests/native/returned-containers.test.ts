@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
-import { didSettle } from "./helpers/memory.js";
+import { didSettle, expectReleased } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-returned-containers-"));
 const library = join(directory, "libgtkx-returned-containers.so");
@@ -126,12 +126,15 @@ test("an owned array a callback returns that cannot be encoded makes the call th
     expect(sumOwned(() => [0, 0.5, 1])).toBe(1.5);
 });
 
-test("an owned table a callback returns that cannot be encoded makes the call throw", () => {
-    const object = new GObject.Object();
-    const cancellable = new Gio.Cancellable();
+test("an owned table a callback returns that cannot be encoded makes the call throw, and both objects are released", async () => {
+    await expectReleased(() => {
+        const object = new GObject.Object();
+        const cancellable = new Gio.Cancellable();
 
-    expect(() => countOwned(() => new Map([["object", getHandle(object)]]))).toThrow();
-    expect(countOwned(() => new Map([["cancellable", getHandle(cancellable)]]))).toBe(1);
+        expect(() => countOwned(() => new Map([["object", getHandle(object)]]))).toThrow();
+        expect(countOwned(() => new Map([["cancellable", getHandle(cancellable)]]))).toBe(1);
+        return [object, cancellable];
+    });
 });
 
 test("an owned record a callback returns that cannot be handed over makes the call throw", () => {

@@ -431,27 +431,34 @@ test("a callback that returns a record of another type throws a TypeError and it
     expect(GtkxChecked.runQuadFactory(() => quad)).toBe(10);
 });
 
-test("a callback that fills an output argument with an object of another class throws a TypeError", () => {
-    expect(() => {
-        GtkxChecked.runItemFiller(() => new GObject.Object());
-    }).toThrow(TypeError);
-    expect(GtkxChecked.receivedNull()).toBe(true);
+test("a callback that fills an output argument with an object of another class throws a TypeError, and both objects are released", async () => {
+    await expectReleased(() => {
+        const other = new GObject.Object();
+        expect(() => {
+            GtkxChecked.runItemFiller(() => other);
+        }).toThrow(TypeError);
+        expect(GtkxChecked.receivedNull()).toBe(true);
 
-    GtkxChecked.runItemFiller(() => GtkxChecked.Item.new());
-    expect(GtkxChecked.receivedNull()).toBe(false);
+        const item = GtkxChecked.Item.new();
+        GtkxChecked.runItemFiller(() => item);
+        expect(GtkxChecked.receivedNull()).toBe(false);
+        return [other, item];
+    });
 });
 
-test("a callback that returns a list holding an object of another class throws a TypeError and its caller receives null", () => {
-    expect(() => GtkxChecked.runItemListFactory(() => [GtkxChecked.Item.new(), new GObject.Object()])).toThrow(
-        TypeError,
-    );
-    expect(GtkxChecked.receivedNull()).toBe(true);
+test("a callback that returns a list holding an object of another class throws a TypeError and its caller receives null, and every object is released", async () => {
+    await expectReleased(() => {
+        const refused = [GtkxChecked.Item.new(), new GObject.Object()];
+        expect(() => GtkxChecked.runItemListFactory(() => refused)).toThrow(TypeError);
+        expect(GtkxChecked.receivedNull()).toBe(true);
 
-    expect(GtkxChecked.runItemListFactory(() => [GtkxChecked.Item.new(), GtkxChecked.Item.new()])).toBe(2);
+        const taken = items();
+        expect(GtkxChecked.runItemListFactory(() => taken)).toBe(2);
+        return [...refused, ...taken];
+    });
 });
 
-test("a callback result or output argument holding an array its caller cannot take throws an error naming the callback, and the caller receives null", () => {
-    const item = GtkxChecked.Item.new();
+test("a callback result or output argument holding an array its caller cannot take throws an error naming the callback, and the caller receives null", async () => {
     const cases: [(callback: () => unknown) => unknown, unknown, new () => Error, string][] = [
         [GtkxChecked.runFixedFactory, [1, 2], RangeError, "FixedFactory"],
         [GtkxChecked.runFixedFactory, new Int32Array(2), RangeError, "FixedFactory"],
@@ -470,13 +477,19 @@ test("a callback result or output argument holding an array its caller cannot ta
     expect(GtkxChecked.runFixedFiller(() => [1, 2, 3, 4])).toBe(10);
     expect(GtkxChecked.runBytesFactory(() => new Uint8Array(3))).toBe(3);
     expect(GtkxChecked.runIntListFactory(() => [1, 2, 3])).toBe(6);
-    expect(GtkxChecked.runItemArrayTableFactory(() => new Map([["a", [item]]]))).toBe(1);
+    await expectReleased(() => {
+        const item = GtkxChecked.Item.new();
+        expect(GtkxChecked.runItemArrayTableFactory(() => new Map([["a", [item]]]))).toBe(1);
+        return [item];
+    });
 });
 
-test("a hash table of arrays passes each array to C", () => {
-    const item = GtkxChecked.Item.new();
-
-    expect(GtkxChecked.countItemArrays(new Map([["a", [item, item]]]))).toBe(2);
+test("a hash table of arrays passes each array to C, and the objects in it are released", async () => {
+    await expectReleased(() => {
+        const item = GtkxChecked.Item.new();
+        expect(GtkxChecked.countItemArrays(new Map([["a", [item, item]]]))).toBe(2);
+        return [item];
+    });
 });
 
 test("a hash table that takes plain records frees the copies it holds with the table", () => {
@@ -625,16 +638,24 @@ test("pointer arrays that take plain records or strings free them when the calle
 test("a pointer array that takes instances releases them when the callee releases it", async () => {
     const finalized = GtkxChecked.finalizedItems();
 
-    expect(GtkxChecked.keepItems(items())).toBe(2);
-    expect(GtkxChecked.keptItemCount()).toBe(2);
-    GtkxChecked.releaseKept();
+    await expectReleased(() => {
+        const taken = items();
+        expect(GtkxChecked.keepItems(taken)).toBe(2);
+        expect(GtkxChecked.keptItemCount()).toBe(2);
+        GtkxChecked.releaseKept();
+        return taken;
+    });
     expect(await didSettle(() => GtkxChecked.finalizedItems() === finalized + 2)).toBe(true);
 });
 
 test("a pointer array a callback returns releases the instances it holds when its caller releases it", async () => {
     const finalized = GtkxChecked.finalizedItems();
 
-    expect(GtkxChecked.runItemArrayFactory(items)).toBe(2);
+    await expectReleased(() => {
+        const returned = items();
+        expect(GtkxChecked.runItemArrayFactory(() => returned)).toBe(2);
+        return returned;
+    });
     expect(await didSettle(() => GtkxChecked.finalizedItems() === finalized + 2)).toBe(true);
 });
 
@@ -652,7 +673,7 @@ test("a pointer array the callee keeps holds its own copies of the plain records
     GtkxChecked.releaseKept();
 });
 
-test("a pointer array the callee keeps holds references to the instances it borrows", async () => {
+test("a pointer array the callee keeps holds references to the instances it borrows, and releases them with the array", async () => {
     const finalized = GtkxChecked.finalizedItems();
 
     expect(GtkxChecked.keepItemsContainer(items())).toBe(2);
@@ -660,6 +681,13 @@ test("a pointer array the callee keeps holds references to the instances it borr
     expect(GtkxChecked.keptItemCount()).toBe(2);
     GtkxChecked.releaseKept();
     expect(await didSettle(() => GtkxChecked.finalizedItems() === finalized + 2)).toBe(true);
+
+    await expectReleased(() => {
+        const borrowed = items();
+        expect(GtkxChecked.keepItemsContainer(borrowed)).toBe(2);
+        GtkxChecked.releaseKept();
+        return borrowed;
+    });
 });
 
 test("a pointer array that borrows boxed records frees its copies when the callee releases it at once", () => {
@@ -703,14 +731,17 @@ test("a hash table set as a property holds copies of its records", async () => {
     expect(item.spanSum()).toBe(8);
 });
 
-test("a hash table lent to C whose keys and values are one type holds what the callee adds as it is", async () => {
+test("a hash table lent to C whose keys and values are one type holds what the callee adds as it is, and the instance lent in it is released", async () => {
     const finalized = GtkxChecked.finalizedItems();
 
-    expect(GtkxChecked.addItemsToSet(new Map())).toBe(2);
-    await drainGC();
-    expect(GtkxChecked.finalizedItems()).toBe(finalized);
+    await expectReleased(() => {
+        const lent = GtkxChecked.Item.new();
+        expect(GtkxChecked.addItemsToSet(new Map([[lent, lent]]))).toBe(3);
+        return [lent];
+    });
+    expect(await didSettle(() => GtkxChecked.finalizedItems() === finalized + 1)).toBe(true);
     GtkxChecked.releaseSetItems();
-    expect(GtkxChecked.finalizedItems()).toBe(finalized + 2);
+    expect(GtkxChecked.finalizedItems()).toBe(finalized + 3);
 });
 
 test("a pointer array lent to C lends records this side cannot copy", () => {

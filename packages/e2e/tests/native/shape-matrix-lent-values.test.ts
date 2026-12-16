@@ -117,6 +117,10 @@ const Receiver = registerClass(
             see(sumEntries([...table].map(([key, value]) => [key, receive(value).getString()])));
         }
 
+        vfuncParamNone(param: object) {
+            see(Shapes.getParamValue(receive(param)));
+        }
+
         vfuncFloatingUnowned(unowned: Value) {
             see(receive(unowned).getValue());
         }
@@ -171,6 +175,7 @@ test.each([
     { cell: "carray-sized<object> none", hand: Shapes.handSizedItemsNone, read: [1, 2, 3], result: 6 },
     { cell: "carray-sized<gvalue> none", hand: Shapes.handSizedGvaluesNone, read: [1, 2, 3], result: 6 },
     { cell: "ghashtable<string,gvalue> none", hand: Shapes.handGvalueTableNone, read: [12], result: 12 },
+    { cell: "paramspec none", hand: Shapes.handParamNone, read: [74], result: 74 },
 ])(
     "vfunc.in $cell: the JavaScript vfunc reads what C hands it, C still reads it afterwards, and all of it is released",
     async ({ hand, read, result }) => {

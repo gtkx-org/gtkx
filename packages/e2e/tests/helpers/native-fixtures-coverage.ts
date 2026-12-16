@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { collectExecutedCoverage, keyFor } from "./native-fixtures-executed.js";
 import { auditNativeFixtureOmissions } from "./native-fixtures-omissions.js";
-import { getShapeVocabulary, shapeExclusions, shapePositions, withoutElements } from "./native-fixtures-shapes.js";
+import {
+    getShapeVocabulary,
+    needsReleaseCheck,
+    releaseExclusions,
+    shapeExclusions,
+    shapePositions,
+    withoutElements,
+} from "./native-fixtures-shapes.js";
 
 const tests = join(import.meta.dirname, "../native");
 const directory = join(tests, "../../../../build/native-tests/coverage");
@@ -97,12 +104,19 @@ for (const namespace of ["GIMarshallingTests", "Regress"] as const) {
     );
 }
 
-const exercised = new Set(
-    suites.flatMap((suite) => JSON.parse(readFileSync(join(directory, `${suite}.shapes.json`), "utf8")) as string[]),
+const recorded = suites.map(
+    (suite) =>
+        JSON.parse(readFileSync(join(directory, `${suite}.shapes.json`), "utf8")) as {
+            exercised: string[];
+            released: string[];
+        },
 );
+const exercised = new Set(recorded.flatMap((suite) => suite.exercised));
+const released = new Set(recorded.flatMap((suite) => suite.released));
 const positionFor = (cell: string) => cell.slice(0, cell.indexOf(" "));
 const reached = new Set([...exercised].map(withoutElements));
 const excluded = shapeExclusions.flatMap((group) => group.cells);
+const unreleasable = releaseExclusions.flatMap((group) => group.cells);
 const documented = [...reached, ...excluded];
 const handed = new Set(
     documented.flatMap((cell) =>
@@ -122,12 +136,16 @@ const shapeGaps = {
         .flatMap((shape) => directions.map((direction) => `${shape} ${direction}`))
         .filter((shape) => !handed.has(shape)),
     coveredExclusions: excluded.filter((cell) => exercised.has(cell) || reached.has(cell)),
+    unreleasedShapes: [...exercised].filter(
+        (cell) => needsReleaseCheck(cell) && !released.has(cell) && !unreleasable.includes(cell),
+    ),
+    staleReleaseExclusions: unreleasable.filter((cell) => released.has(cell) || !exercised.has(cell)),
 };
 if (Object.values(shapeGaps).some((gap) => gap.length > 0)) {
     throw new Error(JSON.stringify(shapeGaps, null, 4));
 }
 console.info(
-    `Shapes: ${exercised.size} cells exercised in ${Object.keys(shapePositions).length} positions; ${vocabulary.size} generated kinds and transfers in both directions; ${excluded.length} documented exclusions.`,
+    `Shapes: ${exercised.size} cells exercised in ${Object.keys(shapePositions).length} positions; ${vocabulary.size} generated kinds and transfers in both directions; ${excluded.length} documented exclusions; ${unreleasable.length} documented release exclusions.`,
 );
 
 const summarize = (namespace: keyof typeof coverage) => ({

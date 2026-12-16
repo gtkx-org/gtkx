@@ -76,11 +76,14 @@ test.each([
     { name: "borrowed", call: GIMarshallingTests.arrayGvariantNoneIn },
     { name: "container", call: GIMarshallingTests.arrayGvariantContainerIn },
     { name: "full", call: GIMarshallingTests.arrayGvariantFullIn },
-])("$name variant arrays preserve typed contents", ({ call }) => {
-    const source = [new GLib.Variant("i", 27), new GLib.Variant("s", "Hello")];
-    const result = call(source);
-    expect(result.map((value) => value.unpack())).toEqual([27, "Hello"]);
-    expect(source.map((value) => value.unpack())).toEqual([27, "Hello"]);
+])("$name variant arrays preserve typed contents, and both arrays' variants are released", async ({ call }) => {
+    await expectReleased(() => {
+        const source = [new GLib.Variant("i", 27), new GLib.Variant("s", "Hello")];
+        const result = call(source);
+        expect(result.map((value) => value.unpack())).toEqual([27, "Hello"]);
+        expect(source.map((value) => value.unpack())).toEqual([27, "Hello"]);
+        return [...source, ...result];
+    });
 });
 
 test("call.out carray-fixed<object> full: a fixed full-transfer object array yields independent wrappers, which are released", async () => {

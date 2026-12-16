@@ -303,45 +303,49 @@ test("object signal arguments emitted from C decode by transfer", () => {
     full.length = 0;
 });
 
-test("a signal argument of a fundamental type registered outside GLib reaches a typed handler", () => {
+test("a signal argument of a fundamental type registered outside GLib reaches a typed handler, and is released", async () => {
     class Carrier extends Regress.TestObj {}
 
     const Carrying = registerClass(Carrier, {
         typeName: `GtkxSignalsCarrier${suffix}`,
         signals: { carry: { paramTypes: [Regress.TestFundamentalObject] } },
     });
-    const instance = new Carrying({});
-    const payload = Regress.TestFundamentalSubObject.new("payload");
-    const received: unknown[] = [];
-    const handlerId = connectSignal(instance, "carry", {
-        callback: t.callback(
-            [
-                t.object("borrowed"),
-                t.fundamental(
-                    "libregress.so",
-                    "regress_test_fundamental_object_ref",
-                    "regress_test_fundamental_object_unref",
-                    {
-                        typeName: "RegressTestFundamentalObject",
-                        fallbackClass: () => Regress.TestFundamentalObject,
-                    },
-                ),
-                t.void,
-            ],
+    const callback = t.callback(
+        [
+            t.object("borrowed"),
+            t.fundamental(
+                "libregress.so",
+                "regress_test_fundamental_object_ref",
+                "regress_test_fundamental_object_unref",
+                {
+                    typeName: "RegressTestFundamentalObject",
+                    fallbackClass: () => Regress.TestFundamentalObject,
+                },
+            ),
             t.void,
-            { hasDestroy: true, destroyKind: "closureNotify", hasUserData: true, userDataIndex: 2 },
-        ),
-        handler: (argument) => {
-            received.push(argument);
-        },
-        isAfter: false,
+        ],
+        t.void,
+        { hasDestroy: true, destroyKind: "closureNotify", hasUserData: true, userDataIndex: 2 },
+    );
+    await expectReleased(() => {
+        const instance = new Carrying({});
+        const payload = Regress.TestFundamentalSubObject.new("payload");
+        const received: unknown[] = [];
+        const handlerId = connectSignal(instance, "carry", {
+            callback,
+            handler: (argument) => {
+                received.push(argument);
+            },
+            isAfter: false,
+        });
+
+        instance.emit("carry", payload);
+        expect(received).toHaveLength(1);
+        expect(received[0]).toBe(payload);
+
+        disconnectSignal(instance, handlerId);
+        return [instance, payload];
     });
-
-    instance.emit("carry", payload);
-    expect(received).toHaveLength(1);
-    expect(received[0]).toBe(payload);
-
-    disconnectSignal(instance, handlerId);
 });
 
 test("64-bit signal arguments reach the handler as bigints", () => {
