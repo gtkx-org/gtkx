@@ -61,6 +61,7 @@
         "returned-containers.test.ts",
         "runloop.test.ts",
         "scalar-abi.test.ts",
+        "settings-schema-source.test.ts",
         "shape-matrix-calls.test.ts",
         "shape-matrix-js-results.test.ts",
         "shared-buffers.test.ts",
