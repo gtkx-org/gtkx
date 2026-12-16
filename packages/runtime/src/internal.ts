@@ -8,7 +8,35 @@ import {
 
 const markSyntheticSignalMembers: typeof markSyntheticSignalMembersImpl = markSyntheticSignalMembersImpl;
 const emitSignalByName: typeof emitSignalByNameImpl = emitSignalByNameImpl;
+
+/**
+ * Connects `handler` to the signal named `signal` on `instance` and returns the handler id that
+ * `GObject.signalHandlerDisconnect` and the instance's `disconnect` take. The handler receives the arguments the signal
+ * lists, without the emitting instance, and returns the value the signal expects, if any. A detailed name such as
+ * `"notify::label"` connects to one detail of the signal.
+ *
+ * @param instance The object to connect to.
+ * @param signal The signal's name, or one marked with `GObject.undeclared`.
+ * @param handler The function to run on each emission.
+ * @param isAfter Run the handler after the default handler rather than before it.
+ * @returns The handler id.
+ * @throws {TypeError} When `instance` has no signal of that name.
+ */
 const signalConnect: typeof signalConnectImpl = signalConnectImpl;
+
+/**
+ * Emits the signal named `signal` on `instance` with `args`, the arguments the signal lists without the emitting
+ * instance, and returns the signal's return value.
+ *
+ * @param instance The object to emit the signal on.
+ * @param signal The signal's name, or one marked with `GObject.undeclared`.
+ * @param args The signal's arguments.
+ * @returns The signal's return value, or `undefined` for a signal that returns nothing.
+ * @throws {RangeError} When an integer argument is a fractional number or one outside its type's range.
+ * @throws {TypeError} When `instance` has no signal of that name, when an argument has the wrong type, when an
+ * argument that is not nullable and reaches C as a pointer, such as an object or a string, is left out or `null`, or
+ * when a signal no generated class or registered subclass describes gets more or fewer arguments than it takes.
+ */
 const signalEmit: typeof signalEmitImpl = signalEmitImpl;
 
 const retainWrapperClasses = (wrappers: readonly unknown[]): readonly unknown[] => wrappers;

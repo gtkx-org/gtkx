@@ -1896,6 +1896,21 @@ describe("generated bindings", () => {
         expect(reference.lookup("Gio.OutputStream.writev").outcome).toBe("page");
     });
 
+    it("documents a GIR function an override replaces with the override's own documentation", () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+        const reference = loadApiReference({ libraries: ["GObject-2.0"], girPath, resolveFrom: directory.path });
+        const result = reference.lookup("GObject.signalHandlerDisconnect");
+        const page = result.outcome === "page" ? result.markdown : "";
+        expect(page).toContain("An id that names no connected handler is ignored.");
+        expect(page).not.toContain("becomes invalid and may be reused");
+        const symbols = reference
+            .symbols({ namespace: "GObject" })
+            .filter((symbol) => symbol.name === "signalHandlerDisconnect");
+        expect(symbols.map((symbol) => symbol.kind)).toEqual(["function"]);
+        expect(symbols[0]?.summary).toMatch(/^Disconnects the handler connected to instance under handlerId/);
+    });
+
     it("names parameters in the API reference's prose as its signatures name them", () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);

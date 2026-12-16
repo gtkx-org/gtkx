@@ -254,6 +254,8 @@ const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMember
 
 const isDeclaredEntry = (entry: SymbolEntry): entry is DeclaredSymbolEntry => "declaration" in entry;
 
+const qualifiedKey = (entry: SymbolEntry): string => `${entry.namespace.name}.${entry.name}`.toLowerCase();
+
 const isClassOwner = (entry: SymbolEntry): entry is ClassOwnerEntry =>
     entry.kind === "class" || entry.kind === "interface";
 
@@ -586,7 +588,7 @@ class ApiReference {
             map.set(key, list);
         };
 
-        push(this.byQualified, `${entry.namespace.name}.${entry.name}`.toLowerCase());
+        push(this.byQualified, qualifiedKey(entry));
         push(this.byName, entry.name.toLowerCase());
         push(this.byNamespace, entry.namespace.name);
     }
@@ -597,15 +599,22 @@ class ApiReference {
             (namespace) => externalPackageFor(namespace.name) === undefined,
         );
 
+        const exports = overrideExports(namespaces);
+        const documentedFunctions = new Set(
+            exports
+                .filter((entry) => entry.kind === "function" && entry.doc !== undefined && entry.doc.length > 0)
+                .map(qualifiedKey),
+        );
+
         for (const namespace of namespaces) {
             this.byNamespace.set(namespace.name, []);
-            this.indexNamespace(namespace);
+            this.indexNamespace(namespace, documentedFunctions);
         }
 
         this.overrideMembers = overrideMembers(namespaces);
 
-        for (const entry of overrideExports(namespaces)) {
-            if (!this.byQualified.has(`${entry.namespace.name}.${entry.name}`.toLowerCase())) {
+        for (const entry of exports) {
+            if (!this.byQualified.has(qualifiedKey(entry))) {
                 this.add(entry);
             }
         }
@@ -625,7 +634,7 @@ class ApiReference {
         }
     }
 
-    private indexNamespace(namespace: GirNamespace): void {
+    private indexNamespace(namespace: GirNamespace, documentedFunctions: Set<string>): void {
         const entries = [
             ...classEntries(namespace),
             ...recordEntries(namespace, this.library),
@@ -636,10 +645,11 @@ class ApiReference {
             this.add(entry);
         }
 
-        this.indexFunctions(namespace);
+        this.indexFunctions(namespace, documentedFunctions);
     }
 
-    private indexFunctions(namespace: GirNamespace): void {
+    /** Indexes the namespace's functions, except those an override with its own documentation replaces. */
+    private indexFunctions(namespace: GirNamespace, documentedFunctions: Set<string>): void {
         if (namespace.sharedLibrary === undefined) {
             return;
         }
@@ -649,7 +659,7 @@ class ApiReference {
         for (const fn of dedupeCallables(namespace.functions)) {
             const entry = functionEntry(namespace, docsContext, fn);
 
-            if (entry !== undefined) {
+            if (entry !== undefined && !documentedFunctions.has(qualifiedKey(entry))) {
                 this.add(entry);
             }
         }
