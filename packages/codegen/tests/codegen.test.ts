@@ -1507,6 +1507,7 @@ describe("generated bindings", () => {
             "`new GLib.VariantType(...)` calls `GLib.VariantType.new(...)` with the same arguments.",
         );
         expect(page("GLib.VariantType")).toContain("An invalid GVariant type string throws an `Error`.");
+        expect(page("GLib.Variant")).toContain("Ignored since 2.5, as the data is always checked.");
         expect(page("GLib.TimeZone")).toContain("## Constructors");
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });

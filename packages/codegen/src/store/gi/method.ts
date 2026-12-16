@@ -1155,6 +1155,10 @@ const parameterCallExpression = (context: ModuleContext, parameter: GirParameter
     const name = parameterIdentifier(parameter, index);
     const ref = parameter.type;
 
+    if (parameter.isIgnoredTrust) {
+        return "false";
+    }
+
     if (ref === undefined || isConvertedByCall(context, parameter)) {
         return name;
     }

@@ -168,7 +168,7 @@ type ShallowVariantValue<S extends string> =
  */
 type Variant<S extends string = string> = GeneratedVariant<S>;
 
-type VariantStatics = Omit<typeof GeneratedVariant, "new" | "newFromBytes"> & {
+type VariantStatics = Omit<typeof GeneratedVariant, "new"> & {
     /** Packs a value using its GVariant type signature, like the constructor. */
     new: <S extends string>(typeString: S, value: VariantInput<S>) => Variant<S>;
     /**
@@ -182,18 +182,6 @@ type VariantStatics = Omit<typeof GeneratedVariant, "new" | "newFromBytes"> & {
      * `type`.
      */
     parse: (type: VariantType | null, text: string) => Variant;
-    /**
-     * Creates a variant of `type` from its serialized form in `bytes`.
-     *
-     * GLib always checks the data, as it does data it does not trust: a value whose data is not in normal form reads
-     * as its type's default, such as an empty string. Data that is not aligned for `type` is copied.
-     *
-     * @param type the type of the serialized value
-     * @param bytes the serialized value
-     * @returns a new variant
-     * @since 2.36
-     */
-    newFromBytes: (type: VariantType, bytes: Bytes | Uint8Array) => Variant;
 };
 
 /** The native variant class with GJS-compatible construction and its existing native factory methods. */
@@ -609,10 +597,6 @@ const variantParse = t.fn(LIBRARY, "g_variant_parse", () => ({
 
 const parse = (type: VariantType | null, text: string): Variant => variantParse(type, text, null, null) as Variant;
 
-const { newFromBytes: nativeNewFromBytes } = GeneratedVariant;
-
-const newFromBytes = (type: VariantType, bytes: Bytes | Uint8Array): Variant => nativeNewFromBytes(type, bytes, false);
-
 /**
  * Packs JavaScript values using GJS-compatible construction. Strings for `ay` become NUL-terminated UTF-8;
  * dictionaries use plain objects. Unlike GJS, 64-bit integers unpack as exact `bigint` values.
@@ -626,10 +610,6 @@ const Variant: VariantConstructor = /* @__PURE__ */ (() =>
 
             if (property === "parse") {
                 return parse;
-            }
-
-            if (property === "newFromBytes") {
-                return newFromBytes;
             }
 
             const value: unknown = Reflect.get(target, property, receiver);

@@ -147,7 +147,7 @@ const renderSchemaSourceModule = (compiledReferenceId: string): string =>
         `const location = import.meta.ROLLUP_FILE_URL_${compiledReferenceId};`,
         'const compiled = location.startsWith("file:") ? fileURLToPath(location) : location;',
         "export default existsSync(compiled)",
-        "    ? SettingsSchemaSource.newFromDirectory(dirname(compiled), SettingsSchemaSource.getDefault(), true)",
+        "    ? SettingsSchemaSource.newFromDirectory(dirname(compiled), SettingsSchemaSource.getDefault())",
         "    : undefined;",
     ].join("\n");
 

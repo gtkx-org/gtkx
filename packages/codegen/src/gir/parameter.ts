@@ -47,6 +47,8 @@ type GirParameter = {
     stringLengths: StringLengthBound[];
     /** For a string parameter, whether the callee reads it as a GVariant type string, which a call checks first. */
     isVariantTypeString: boolean;
+    /** For a boolean parameter that claims the data needs no check, whether a call ignores it and passes `false`. */
+    isIgnoredTrust: boolean;
     /** For a record parameter, whether the call releases what the record holds, so the record ends when it returns. */
     isReleased: boolean;
     /** For a caller-allocated record, whether the call fills it only when it returns true, so it ends otherwise. */
@@ -118,6 +120,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     closureSignature: undefined,
     stringLengths: [],
     isVariantTypeString: false,
+    isIgnoredTrust: false,
     isReleased: false,
     isReleasedOnFailure: false,
     isBorrowed: false,

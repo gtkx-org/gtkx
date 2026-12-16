@@ -6,6 +6,7 @@ import type { ParseContext } from "./type-id.js";
 import { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES } from "./direction-overrides.js";
 import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
+import { IGNORED_TRUST_PARAMETERS } from "./ignored-trust-parameters.js";
 import { NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import {
@@ -62,7 +63,7 @@ const OVERRIDDEN_DIRECTIONS: Record<DirectionOverride, GirParameter["direction"]
 };
 
 const applyParameterOverrides = (owner: string, parameters: GirParameter[]): void => {
-    for (const parameter of parameters) {
+    for (const [index, parameter] of parameters.entries()) {
         const key = `${owner}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
         parameter.cType = PARAMETER_C_TYPE_OVERRIDES.get(key) ?? parameter.cType;
@@ -71,6 +72,8 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[]): voi
         parameter.callerAllocates ||= direction?.endsWith(" caller-allocates") === true;
         parameter.nullable = NULLABILITY_OVERRIDES.get(key) ?? parameter.nullable;
         parameter.isVariantTypeString = VARIANT_TYPE_PARAMETERS.has(key);
+        parameter.isIgnoredTrust = IGNORED_TRUST_PARAMETERS.has(key);
+        parameter.optional ||= parameter.isIgnoredTrust && index === parameters.length - 1;
     }
 };
 
