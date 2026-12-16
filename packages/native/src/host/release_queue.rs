@@ -13,6 +13,13 @@ type RemoteWork = Box<dyn FnOnce() + Send>;
 /// The bit of [`Owner::activity`] set while the owning thread runs native code.
 const IN_NATIVE: u64 = 1;
 
+/// How long one turn of the main loop runs queued work before it leaves the rest to a later turn, so
+/// that frames and input go on while a large batch is released. The turn after one that left work
+/// may run as long as the rest of the program ran in between, so that work queued faster than one
+/// budget a turn can release does not pile up. A single piece of work, such as the release of a
+/// window with many children, is never split.
+const CLEANUP_BUDGET: Duration = Duration::from_millis(1);
+
 #[derive(Default)]
 struct LocalQueue {
     retiring: bool,
@@ -22,6 +29,8 @@ struct LocalQueue {
     pending: VecDeque<Work>,
     /// Work queued since `source` was attached, which the source attached after it runs.
     later: VecDeque<Work>,
+    /// When the last turn left work for a later one.
+    yielded_at: Option<Instant>,
     owner: Option<Arc<Owner>>,
 }
 
@@ -230,7 +239,8 @@ pub(crate) fn invoke_current(context: &'static str, work: impl FnOnce() + Send +
 /// Queues `work` for this thread's main loop. It runs from an idle source at default idle priority
 /// attached after it was queued, so the idle callbacks already pending then, such as those a library
 /// scheduled for an object being released, run before it, and it takes turns with idle callbacks
-/// that stay ready.
+/// that stay ready. Work runs in the order it was queued, as much of it in one turn of the main loop
+/// as [`CLEANUP_BUDGET`] allows.
 pub(crate) fn defer(work: impl FnOnce() + 'static) {
     let (retiring, needs_source) = LOCAL.with_borrow_mut(|queue| {
         let attached = queue
@@ -270,29 +280,41 @@ fn attach_source() {
     crate::runloop::request_dispatch();
 }
 
-/// Runs the work queued before the source that calls it was attached, then attaches a source for
-/// the work queued since.
+/// Runs the work queued before the source that calls it was attached until the turn's budget is
+/// spent, then attaches a source for the rest and the work queued since.
 fn run_attached() {
     let due = LOCAL.with_borrow_mut(|queue| {
         queue.source.take();
         if std::mem::replace(&mut queue.draining, true) {
             None
         } else {
-            Some(std::mem::take(&mut queue.pending))
+            let budget = queue
+                .yielded_at
+                .take()
+                .map_or(CLEANUP_BUDGET, |yielded_at| {
+                    yielded_at.elapsed().max(CLEANUP_BUDGET)
+                });
+            Some((std::mem::take(&mut queue.pending), budget))
         }
     });
-    let Some(due) = due else {
+    let Some((mut due, budget)) = due else {
         return;
     };
-    for work in due {
+    let started = Instant::now();
+    while let Some(work) = due.pop_front() {
         guard_ffi_boundary("native cleanup", work);
+        if started.elapsed() >= budget {
+            break;
+        }
     }
-    let queued_since = LOCAL.with_borrow_mut(|queue| {
+    let unfinished = LOCAL.with_borrow_mut(|queue| {
         queue.draining = false;
-        queue.pending = std::mem::take(&mut queue.later);
+        queue.yielded_at = (!due.is_empty()).then(Instant::now);
+        due.append(&mut queue.later);
+        queue.pending = due;
         !queue.pending.is_empty()
     });
-    if queued_since {
+    if unfinished {
         attach_source();
     }
 }
