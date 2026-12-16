@@ -1,3 +1,5 @@
+import { expect } from "vitest";
+
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 const drainGC = async (rounds = 3): Promise<void> => {
@@ -26,4 +28,18 @@ const didSettle = async (isSatisfied: () => boolean | Promise<boolean>, rounds =
     return isSatisfied();
 };
 
-export { didSettle, drainGC };
+const track = async (produce: () => Iterable<object> | PromiseLike<Iterable<object>>): Promise<WeakRef<object>[]> =>
+    Array.from(await produce(), (value) => new WeakRef(value));
+
+/**
+ * Fails the test unless garbage collection releases every value `produce` returns. `produce` must keep no other
+ * reference to them, so that a value that outlives it is one native code keeps alive, such as a GObject an extra
+ * reference holds through its toggle reference.
+ */
+const expectReleased = async (produce: () => Iterable<object> | PromiseLike<Iterable<object>>): Promise<void> => {
+    const references = await track(produce);
+
+    expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
+};
+
+export { didSettle, drainGC, expectReleased };
