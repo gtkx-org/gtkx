@@ -5104,6 +5104,39 @@ describe("generated bindings", () => {
         expect(reference.lookup("PolkitAgent.RegistrationHandle")).toMatchObject({ outcome: "page" });
     });
 
+    it("types a constructor whose library documents a NULL result as nullable", async () => {
+        using directory = createProject();
+        const constructor = (name: string, identifier: string) => `
+            <constructor name="${name}" c:identifier="${identifier}">
+              <return-value transfer-ownership="full"><type name="Client" c:type="UpClient*"/></return-value>
+            </constructor>`;
+        writeFileSync(
+            join(directory.path, "UPowerGlib-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="UPowerGlib" version="1.0" shared-library="libupower-glib.so.3"
+                 c:identifier-prefixes="Up" c:symbol-prefixes="up">
+                 <class name="Client" c:symbol-prefix="client" c:type="UpClient" parent="GObject.Object"
+                   glib:type-name="UpClient" glib:get-type="up_client_get_type">
+                   ${constructor("new", "up_client_new")}${constructor("new_full", "up_client_new_full")}
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["UPowerGlib-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+        });
+        const consumer = `import * as UPowerGlib from "@gtkx/gi/upowerglib";
+            export const unreachable: null extends ReturnType<typeof UPowerGlib.Client.new> ? true : false = true;
+            export const always: UPowerGlib.Client = UPowerGlib.Client.newFull();`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("keeps null out of the setters, properties and props whose library refuses it", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);

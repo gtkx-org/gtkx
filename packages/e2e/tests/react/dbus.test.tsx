@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import { once } from "@gtkx/runtime";
-import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
 
 const SHAPES_XML = `<node>
   <!-- Every argument shape the helpers pack and unpack -->
@@ -792,5 +792,45 @@ describe("exportDBusObject and createDBusProxy", () => {
         expectTypeOf<{ Increment: (step: string) => number; Value: number }>().not.toExtend<
             Gio.DBusImplementation<typeof COUNTER_XML, typeof COUNTER>
         >();
+    });
+});
+
+describe("D-Bus proxy and object manager constructors", () => {
+    it("throw for a bus name GIO refuses instead of returning null", async () => {
+        const connection = await connect();
+        const proxyFlags = Gio.DBusProxyFlags.NONE;
+        const managerFlags = Gio.DBusObjectManagerClientFlags.NONE;
+        const handlerId = GLib.logSetHandler("GLib-GIO", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {});
+        onTestFinished(() => {
+            GLib.logRemoveHandler("GLib-GIO", handlerId);
+        });
+
+        expect(() =>
+            Gio.DBusProxy.newSync(connection, proxyFlags, null, "not a name", COUNTER_PATH, COUNTER, null),
+        ).toThrow(Error);
+        expect(() =>
+            Gio.DBusProxy.newForBusSync(
+                Gio.BusType.SESSION,
+                proxyFlags,
+                null,
+                "not a name",
+                COUNTER_PATH,
+                COUNTER,
+                null,
+            ),
+        ).toThrow(Error);
+        expect(() =>
+            Gio.DBusObjectManagerClient.newSync(connection, managerFlags, "not a name", COUNTER_PATH, null, null),
+        ).toThrow(Error);
+        expect(() =>
+            Gio.DBusObjectManagerClient.newForBusSync(
+                Gio.BusType.SESSION,
+                managerFlags,
+                "not a name",
+                COUNTER_PATH,
+                null,
+                null,
+            ),
+        ).toThrow(Error);
     });
 });

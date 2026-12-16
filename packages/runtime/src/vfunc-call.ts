@@ -4,7 +4,7 @@ import { type Arg, argumentRejection, requiresInputArg } from "./arg.js";
 import { type CallPlan, compileCallPlan } from "./call.js";
 import { callLayout } from "./call-layout.js";
 import type { Descriptor } from "./descriptor-types.js";
-import { buildNativeArgTypes, fromNativeCallable } from "./fn.js";
+import { buildNativeArgTypes, fromNativeCallable, nullReturnRejection } from "./fn.js";
 import { foldedInputLengthIndices } from "./folded-lengths.js";
 import {
     getClassType,
@@ -110,6 +110,7 @@ function buildInvoker(slot: ResolvedSlot, instanceType: bigint | undefined, call
         plans,
         takeRefSeeds,
         argumentRejection(label, args, invoke),
+        nullReturnRejection(label, invoke),
     );
 
     function invoke(instance: object, inputs: unknown[]): unknown {

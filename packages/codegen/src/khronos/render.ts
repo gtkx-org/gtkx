@@ -65,6 +65,7 @@ const glFn = (name: string, descriptors: string[], returnType: string): string =
         returns: returnType,
         isReturnSkipped: false,
         isReturnUnpacked: false,
+        isReturnRequired: false,
         canThrow: false,
         returnsCallbackOwner: false,
     });

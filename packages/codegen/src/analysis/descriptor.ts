@@ -47,7 +47,12 @@ type RuntimeFnSpec = Extract<Parameters<RuntimeDescriptors["fn"]>[2], { args: un
 type FnSpecParts = {
     args: string;
     returns: string;
-} & Required<Pick<RuntimeFnSpec, "isReturnSkipped" | "isReturnUnpacked" | "canThrow" | "returnsCallbackOwner">>;
+} & Required<
+    Pick<
+        RuntimeFnSpec,
+        "isReturnSkipped" | "isReturnUnpacked" | "isReturnRequired" | "canThrow" | "returnsCallbackOwner"
+    >
+>;
 
 type CallbackSpecParts = {
     argTypes: string[];
@@ -243,6 +248,7 @@ const tBind = (args: BindArgs): string => call("bind", [args.libExpr, args.symbo
 const tFn = (lib: string, cIdentifier: string, spec: FnSpecParts): string => {
     const skipEntry = spec.isReturnSkipped ? `, ${SKIPPED_RETURN_ENTRY}` : "";
     const unpackEntry = spec.isReturnUnpacked ? `, ${UNPACKED_RETURN_ENTRY}` : "";
+    const requiredEntry = spec.isReturnRequired ? ", isReturnRequired: true" : "";
     const throwsEntry = spec.canThrow ? ", canThrow: true" : "";
     const ownerEntry = spec.returnsCallbackOwner ? ", returnsCallbackOwner: true" : "";
 
@@ -250,7 +256,7 @@ const tFn = (lib: string, cIdentifier: string, spec: FnSpecParts): string => {
         call("fn", [
             sourceStringLiteral(lib),
             sourceStringLiteral(cIdentifier),
-            `() => ({ args: ${spec.args}, returns: ${spec.returns}${skipEntry}${unpackEntry}${throwsEntry}${ownerEntry} })`,
+            `() => ({ args: ${spec.args}, returns: ${spec.returns}${skipEntry}${unpackEntry}${requiredEntry}${throwsEntry}${ownerEntry} })`,
         ]),
     );
 };

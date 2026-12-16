@@ -56,7 +56,8 @@ const DESCRIPTOR_FREE_PROPERTY_SPEC_FACTORIES: Set<string> = new Set([
 
 const CALLBACK_OWNER_FACTORIES: Set<string> = new Set(["gtk_custom_layout_new"]);
 
-const renderFnExpression = (context: ModuleContext, fn: GirFunction): string | undefined => {
+/** The binding of `fn`, which throws for a NULL return when `fn` is a constructor that GIR declares never returns one. */
+const renderFnExpression = (context: ModuleContext, fn: GirFunction, isConstructor = false): string | undefined => {
     if (fn.cIdentifier === undefined) {
         return undefined;
     }
@@ -76,6 +77,7 @@ const renderFnExpression = (context: ModuleContext, fn: GirFunction): string | u
         returns: returnPlan.descriptor,
         isReturnSkipped: returnPlan.isSkipped,
         isReturnUnpacked: returnPlan.isUnpacked,
+        isReturnRequired: isConstructor && !fn.returnValue.nullable,
         canThrow: fn.throws,
         returnsCallbackOwner: CALLBACK_OWNER_FACTORIES.has(fn.cIdentifier),
     });
