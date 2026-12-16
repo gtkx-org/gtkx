@@ -1524,6 +1524,8 @@ describe("generated bindings", () => {
         expect(page("GLib.VariantType")).toContain(
             "`new GLib.VariantType(...)` calls `GLib.VariantType.new(...)` with the same arguments.",
         );
+        expect(page("GLib.VariantType")).toContain("An invalid GVariant type string throws an `Error`.");
+        expect(page("GLib.Variant")).toContain("Ignored since 2.5, as the data is always checked.");
         expect(page("GLib.TimeZone")).toContain("## Constructors");
         expect(page("GLib.TimeZone")).not.toContain("`new GLib.TimeZone(...)`");
     });
@@ -2517,7 +2519,7 @@ describe("generated bindings", () => {
             // @ts-expect-error the memory keeps the array until its destroy notify runs
             void Memory.newWrapped;
             const data = new Uint8Array([1, 2, 3]);
-            const variant = Variant.newFromBytes(new VariantType("ay"), Bytes.new(data), true);
+            const variant = Variant.newFromBytes(new VariantType("ay"), Bytes.new(data));
             password.setValue(data);
             data.fill(9);
             console.log(JSON.stringify({
@@ -6418,7 +6420,7 @@ describe("generated bindings", () => {
             calls: [["zoom-in", true, true, null], ["open", "README"], ["size", "small"], ["quit"]],
             states: { size: "small", hidden: false, depth: ["i", 2] },
             failures: [
-                expect.stringContaining('parameterType "zz" is not a valid VariantType'),
+                expect.stringContaining('Invalid GVariant type string "zz"'),
                 expect.stringContaining("unknown keyword"),
                 expect.stringContaining("action entry name must be a string"),
             ],

@@ -35,6 +35,7 @@ const OVERRIDES: Record<string, Override[]> = {
             needsBootstrap: true,
         },
         { module: "async-iteration", exports: [], needsBootstrap: true },
+        { module: "dbus-node-info", exports: ["DBusNodeInfo"], needsBootstrap: true },
         {
             module: "dbus",
             exports: [

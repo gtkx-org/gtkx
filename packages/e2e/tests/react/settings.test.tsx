@@ -677,7 +677,7 @@ describe("SettingsProvider (schema sources)", () => {
         );
         execFileSync("glib-compile-schemas", [dir]);
 
-        return Gio.SettingsSchemaSource.newFromDirectory(dir, Gio.SettingsSchemaSource.getDefault(), true);
+        return Gio.SettingsSchemaSource.newFromDirectory(dir, Gio.SettingsSchemaSource.getDefault());
     };
 
     it("looks the schema up in the source the schema object carries", async () => {

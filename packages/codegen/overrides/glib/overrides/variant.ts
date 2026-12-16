@@ -528,7 +528,7 @@ const packByteArray = (value: unknown): Variant => {
         throw new TypeError("Expected a string, Uint8Array, or array of byte values for a byte array (ay)");
     }
 
-    return Variant.newFromBytes(VariantType.new(BYTE_ARRAY_TYPE_STRING), Bytes.new(value), true);
+    return Variant.newFromBytes(VariantType.new(BYTE_ARRAY_TYPE_STRING), Bytes.new(value));
 };
 
 const packNode = (node: VariantTypeNode, value: unknown): Variant => {

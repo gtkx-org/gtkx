@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
-import type * as GLib from "@gtkx/gi/glib";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -522,6 +522,24 @@ const RegisteredMenuChildWidget = registerClass(MenuChildWidget, { typeName: "Gt
 
 it("throws a TypeError for an object of another class a virtual function returns", () => {
     expect(() => new RegisteredMenuChildWidget().getFirstAccessibleChild()).toThrow(TypeError);
+});
+
+const activatedTargets: unknown[] = [];
+
+const ActionWidget = registerClass(class extends Gtk.Widget {}, {
+    typeName: "GtkxActionWidget",
+    classInit(klass) {
+        klass.installAction("probe.run", "s", (_widget, _name, parameter) => {
+            activatedTargets.push(parameter?.unpack());
+        });
+    },
+});
+
+it("installs a class action with a parameter type and refuses a type string that is not valid", () => {
+    new ActionWidget().activateAction("probe.run", new GLib.Variant("s", "target"));
+
+    expect(activatedTargets).toEqual(["target"]);
+    expect(() => Gtk.WidgetClass.peek(ActionWidget).installAction("probe.fail", "(", () => undefined)).toThrow(Error);
 });
 
 it("throws a TypeError for an object of another class a list model callback returns, and the row gets no children", () => {
