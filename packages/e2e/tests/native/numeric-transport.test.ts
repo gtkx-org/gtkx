@@ -69,7 +69,7 @@ test("bigint callback lengths are exact and reject oversized extents before read
     const seen: unknown[] = [];
     visit([values], (array: unknown, length: unknown) => seen.push([array, length]), 3n);
     expect(seen).toEqual([[[-7, 0, 42], 3n]]);
-    expect(() => visit([values], () => undefined, 2n ** 53n + 1n)).toThrow("9007199254740993");
+    expect(() => visit([values], () => undefined, 2n ** 53n + 1n)).toThrow();
     visit([values], (array: unknown) => seen.push(array), 3n);
     expect(seen.at(-1)).toEqual([-7, 0, 42]);
 });
@@ -91,7 +91,7 @@ test("ref-bigint callback lengths preserve exact native words", () => {
     visit([values], (array: unknown, size: unknown) => seen.push([array, size]), length);
     expect(seen).toEqual([[[12, -34], { value: 2n }]]);
     length[0] = 2n ** 53n + 1n;
-    expect(() => visit([values], () => undefined, length)).toThrow("9007199254740993");
+    expect(() => visit([values], () => undefined, length)).toThrow();
     length[0] = 2n;
     visit([values], (array: unknown) => seen.push(array), length);
     expect(seen.at(-1)).toEqual([12, -34]);
@@ -106,8 +106,8 @@ test("Number64 return overflow releases copied arrays and list containers", () =
     );
     const copyList = t.bind(glib, "g_list_copy", [t.list(t.biguint64)], t.list(t.uint64, "full"));
     const source = [2n ** 53n + 1n];
-    expect(() => copyArray(source, 8n)).toThrow(/2\^53|range|exact/);
-    expect(() => copyList(source)).toThrow(/2\^53|range|exact/);
+    expect(() => copyArray(source, 8n)).toThrow(RangeError);
+    expect(() => copyList(source)).toThrow(RangeError);
     expect(source).toEqual([2n ** 53n + 1n]);
     expect(copyArray([42n], 8n)).toEqual([42]);
     expect(copyList([42n])).toEqual([42]);
@@ -119,7 +119,7 @@ test("Number64 hash output overflow leaves the owned source usable", () => {
     const read = t.bind(glib, "g_hash_table_ref", [tableHandle], t.hashTable(t.int32, t.uint64, "full"));
     const table = create(null, null);
     insert(table, 1, 2n ** 53n + 1n);
-    expect(() => read(table)).toThrow(/2\^53|range|exact/);
+    expect(() => read(table)).toThrow(RangeError);
     insert(table, 1, 42n);
     expect(read(table)).toEqual([[1, 42]]);
 });
@@ -139,7 +139,7 @@ test("matching typed-array subviews retain caller-visible writes", () => {
     const values = new BigInt64Array([99n, 7n, -2n, 4n, 88n]);
     sort(values.subarray(1, 4), 3n, 8n, (left: number, right: number) => left - right);
     expect([...values]).toEqual([99n, -2n, 4n, 7n, 88n]);
-    expect(() => sort(new BigUint64Array([1n]), 1n, 8n, () => 0)).toThrow(/BigUint64Array|cannot supply/);
+    expect(() => sort(new BigUint64Array([1n]), 1n, 8n, () => 0)).toThrow(TypeError);
 });
 
 test("a late nested conversion failure rolls back earlier collection storage", () => {

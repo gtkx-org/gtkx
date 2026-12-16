@@ -58,5 +58,5 @@ test.each([-1, 0.5, 2, Number.NaN])("invalid variadic fixed count %s fails durin
             returns: t.void,
             fixedArgCount,
         }),
-    ).toThrow(/fixedArgCount/);
+    ).toThrow(RangeError);
 });

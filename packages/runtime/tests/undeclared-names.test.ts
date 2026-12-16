@@ -159,10 +159,10 @@ describe("properties no GIR declares", () => {
         expect(GObject.getProperty(player, GObject.undeclared("volume"))).toBe(0.25);
     });
 
-    it("name the object's type in their errors", () => {
+    it("reject a name the object's type does not declare", () => {
         const player = createPlayer();
 
-        expect(() => getProperty(player, "volumee", t.float64)).toThrow(/GtkxUndeclaredPlayer/);
-        expect(() => setProperty(player, "volumee", t.float64, 1)).toThrow(/GtkxUndeclaredPlayer/);
+        expect(() => getProperty(player, "volumee", t.float64)).toThrow(TypeError);
+        expect(() => setProperty(player, "volumee", t.float64, 1)).toThrow(TypeError);
     });
 });

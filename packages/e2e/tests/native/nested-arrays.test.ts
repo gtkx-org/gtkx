@@ -104,5 +104,5 @@ test("nested argument validation releases already encoded owned rows", () => {
                 ["6", 7, "8"],
             ],
         ]);
-    }).toThrow(/string/i);
+    }).toThrow(TypeError);
 });

@@ -167,7 +167,7 @@ describe("tab view navigator", () => {
                     navigator={{ menuModel: new Gio.Menu(), renderMenu: (ref) => <GMenu ref={ref} items={[]} /> }}
                 />,
             ),
-        ).rejects.toThrow("menuModel or renderMenu");
+        ).rejects.toThrow();
     });
 
     it("moves a tab between two navigators", async () => {

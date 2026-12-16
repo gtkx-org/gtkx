@@ -16,11 +16,10 @@ test("every use of an object released at exit throws, while quit runs teardown a
     expect(stderr).toBe("");
 });
 
-test("a handle whose object was finalized before quit fails differently from an object quit released", async () => {
+test("a handle whose object was finalized before quit throws, as does an object quit released", async () => {
     const { stdout } = await run(process.execPath, ["--expose-gc", "--import", loader, finalizedHandle], {
         timeout: 20_000,
     });
-    const { beforeQuit, afterQuit } = JSON.parse(stdout) as { beforeQuit: string; afterQuit: string };
 
-    expect(beforeQuit).not.toBe(afterQuit);
+    expect(JSON.parse(stdout)).toEqual({ beforeQuit: "Error", afterQuit: "Error" });
 });

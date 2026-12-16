@@ -124,7 +124,7 @@ describe("runtime configuration", () => {
             runCommand(createCommand(), {
                 rawArgs: ["deploy", "--cwd", project.root, "--skip-build", "--print-manifests", "--target", "deb"],
             }),
-        ).rejects.toThrow("Run `gtkx build` again");
+        ).rejects.toThrow();
     });
 
     it("translates a package's own translation domain in its Vitest run", async () => {

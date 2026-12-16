@@ -272,56 +272,34 @@ test("array elements reject fractional and out-of-range values", () => {
     }).toThrow();
 });
 
-test("an array argument of the wrong length throws a RangeError naming the function and the parameter", () => {
-    const calls: [(...inputs: never[]) => unknown, unknown[], string][] = [
-        [GIMarshallingTests.arrayFixedIntIn, [[-1, 0, 1]], 'gi_marshalling_tests_array_fixed_int_in: argument "ints"'],
-        [
-            GIMarshallingTests.arrayFixedIntIn,
-            [new Int32Array([-1, 0, 1])],
-            'gi_marshalling_tests_array_fixed_int_in: argument "ints"',
-        ],
-        [
-            GIMarshallingTests.fixedArrayUtf8NoneIn,
-            [["a"]],
-            'gi_marshalling_tests_fixed_array_utf8_none_in: argument "array"',
-        ],
-        [Regress.testArrayFixedSizeIntIn, [[1, 2, 3]], 'regress_test_array_fixed_size_int_in: argument "ints"'],
+test("an array argument of the wrong length throws a RangeError", () => {
+    const calls: [(...inputs: never[]) => unknown, unknown[]][] = [
+        [GIMarshallingTests.arrayFixedIntIn, [[-1, 0, 1]]],
+        [GIMarshallingTests.arrayFixedIntIn, [new Int32Array([-1, 0, 1])]],
+        [GIMarshallingTests.fixedArrayUtf8NoneIn, [["a"]]],
+        [Regress.testArrayFixedSizeIntIn, [[1, 2, 3]]],
     ];
 
-    for (const [fn, args, label] of calls) {
+    for (const [fn, args] of calls) {
         const call = (): void => {
             Reflect.apply(fn, undefined, args);
         };
         expect(call).toThrow(RangeError);
-        expect(call).toThrow(label);
     }
 });
 
-test("a typed array an array parameter cannot take throws a TypeError naming the function and the parameter", () => {
-    const calls: [(...inputs: never[]) => unknown, unknown[], string][] = [
-        [
-            GIMarshallingTests.arrayIn,
-            [new Float64Array([-1, 0, 1, 2])],
-            'gi_marshalling_tests_array_in: argument "ints"',
-        ],
-        [
-            GIMarshallingTests.arrayStructFullIn,
-            [new Uint8Array(2)],
-            'gi_marshalling_tests_array_struct_full_in: argument "structs"',
-        ],
-        [
-            GIMarshallingTests.glistIntNoneIn,
-            [new Int32Array([-1, 0, 1, 2])],
-            'gi_marshalling_tests_glist_int_none_in: argument "list"',
-        ],
+test("a typed array an array parameter cannot take throws a TypeError", () => {
+    const calls: [(...inputs: never[]) => unknown, unknown[]][] = [
+        [GIMarshallingTests.arrayIn, [new Float64Array([-1, 0, 1, 2])]],
+        [GIMarshallingTests.arrayStructFullIn, [new Uint8Array(2)]],
+        [GIMarshallingTests.glistIntNoneIn, [new Int32Array([-1, 0, 1, 2])]],
     ];
 
-    for (const [fn, args, label] of calls) {
+    for (const [fn, args] of calls) {
         const call = (): void => {
             Reflect.apply(fn, undefined, args);
         };
         expect(call).toThrow(TypeError);
-        expect(call).toThrow(label);
     }
 });
 

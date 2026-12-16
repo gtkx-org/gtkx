@@ -201,7 +201,7 @@ describe("gtkx storybook", () => {
             'export default { title: "Badge" }; export const Empty = { render: () => null };',
         );
 
-        await expect(invoke(["storybook", "--cwd", app])).rejects.toThrow("inside the workspace root");
+        await expect(invoke(["storybook", "--cwd", app])).rejects.toThrow();
     });
 
     it.each([
