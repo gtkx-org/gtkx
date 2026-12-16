@@ -12,6 +12,8 @@ import {
     offSignal,
     once,
     type OnceOptions,
+    onceSignal,
+    onSignal,
     registerClass,
     withSignals,
 } from "@gtkx/runtime";
@@ -19,6 +21,7 @@ import { connectSignal, findNativeSignalHandler, getHandle, t } from "@gtkx/runt
 
 import { getEventListeners } from "node:events";
 import { assert, expect, expectTypeOf, test } from "vitest";
+import { collectLogMessages } from "./helpers/log.js";
 import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
 const suffix = String(process.pid);
@@ -689,6 +692,51 @@ test("connecting to or emitting a signal the type does not have throws", () => {
     expect(() => obj.emit("no-such-signal")).toThrow();
     // @ts-expect-error interface-signal is not a TestObj signal
     expect(() => obj.emit("interface-signal", 1)).toThrow();
+});
+
+test.each(["activate.twice", "", "notify:enabled", "notify::", `activate::unseen-${suffix}`])(
+    "connecting to or emitting %j, a name GLib does not accept, throws without a critical",
+    async (name) => {
+        const action = Gio.SimpleAction.new("save", null);
+        const signal = GObject.undeclared(name);
+        const waits: Promise<unknown>[] = [];
+        const criticals = collectLogMessages("GLib-GObject", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
+            expect(() => {
+                onSignal(action, name, spareHandler);
+            }).toThrow(TypeError);
+            expect(() => {
+                onceSignal(action, name, spareHandler);
+            }).toThrow(TypeError);
+            expect(() => action.connect(signal, spareHandler)).toThrow(TypeError);
+            expect(() => action.on(signal, spareHandler)).toThrow(TypeError);
+            expect(() => action.once(signal, spareHandler)).toThrow(TypeError);
+            expect(() => GObject.signalConnect(action, signal, spareHandler)).toThrow(TypeError);
+            expect(() => action.emit(signal)).toThrow(TypeError);
+            expect(() => GObject.signalEmit(action, signal)).toThrow(TypeError);
+            waits.push(once(action, signal), once(action, "activate", { rejectOn: signal }));
+        });
+
+        for (const waiting of waits) {
+            await expect(waiting).rejects.toThrow(TypeError);
+        }
+        expect(criticals).toEqual([]);
+    },
+);
+
+test("a detailed signal name connects to its detail alone", async () => {
+    const group = new Gio.SimpleActionGroup();
+    const action = Gio.SimpleAction.new(`fresh-detail-${suffix}`, null);
+    const added: string[] = [];
+    onSignal(group, `action-added::${action.getName()}`, (actionName) => added.push(`onSignal ${String(actionName)}`));
+    group.connect(`action-added::${action.getName()}`, (actionName) => added.push(`connect ${actionName}`));
+    GObject.signalConnect(group, "action-added::other", (actionName) => added.push(`other ${actionName}`));
+    const disabled = once(action, "notify::enabled");
+
+    group.addAction(action);
+    action.enabled = false;
+
+    expect(added).toEqual([`onSignal ${action.getName()}`, `connect ${action.getName()}`]);
+    await expect(disabled).resolves.toHaveLength(1);
 });
 
 test("signal emission rejects arguments of the wrong type", () => {
