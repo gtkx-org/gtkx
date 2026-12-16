@@ -45,7 +45,7 @@ During `gtkx dev` and Vitest, a worker started with its own `execArgv` must incl
 
 ## Workers in a component library
 
-A [component library](/guide/workspaces#component-libraries) built with `tsc` names its worker by the `.js` name that `tsc` gives it, because `tsc` copies the URL into the code it emits unchanged:
+A [component library](/guide/workspaces#component-libraries) names its worker by the `.js` name that `tsc` gives it, because [`gtkx build`](/guide/cli#gtkx-build) compiles the library with `tsc`, which copies the URL into the code it emits unchanged:
 
 ```ts [src/sum.ts]
 import { Worker } from "node:worker_threads";
@@ -62,7 +62,7 @@ export const sum = (values: number[]): Promise<number> =>
     });
 ```
 
-`tsc` emits `src/worker.ts` as `dist/worker.js` beside `dist/sum.js`, and the library's `"files": ["dist"]` publishes it. The worker needs no entry in `exports`, since the URL names the file. Write the worker's own relative imports with `.js` names as well, as `tsc` expects.
+`gtkx build` emits `src/worker.ts` as `dist/worker.js` beside `dist/sum.js`, and the library's `"files": ["dist"]` publishes it. The worker needs no entry in `exports`, since the URL names the file. Write the worker's own relative imports with `.js` names as well, as `tsc` expects.
 
 The same line then works wherever the library runs. The library's own tests and Storybook, and an app in its workspace that imports the library's sources, load `src/worker.ts`. An app that installs the published package loads `dist/worker.js` under `gtkx dev` and Vitest, and `gtkx build` bundles it like the app's own workers.
 

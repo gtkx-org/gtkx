@@ -1646,3 +1646,190 @@ describe("gtkx build", () => {
         ]);
     });
 });
+
+describe("gtkx build in a component library", () => {
+    const typescript = fileURLToPath(new URL("../../../node_modules/@typescript/native", import.meta.url));
+
+    const createLibrary = () => {
+        const project = createProject({ applicationId: undefined });
+        linkWorkspaceBindings(project.root);
+        symlinkSync(typescript, join(project.root, "node_modules/typescript"), "dir");
+        project.write(
+            "tsconfig.json",
+            JSON.stringify({
+                compilerOptions: {
+                    target: "ESNext",
+                    module: "NodeNext",
+                    moduleResolution: "NodeNext",
+                    jsx: "react-jsx",
+                    strict: true,
+                    skipLibCheck: true,
+                    allowArbitraryExtensions: true,
+                    lib: ["esnext"],
+                    types: ["node", "react"],
+                    noEmit: true,
+                },
+                include: ["src/**/*", "gtkx.config.ts"],
+            }),
+        );
+        project.write("src/gtkx-env.d.ts", '/// <reference types="@gtkx/cli/env" />');
+        project.write(
+            "src/index.ts",
+            `export { Legend } from "./legend.js";
+            export { pickTone } from "./pick.js";
+            export { default as settings } from "./schemas/org.example.ui.gschema.xml";`,
+        );
+        project.write("src/tone.d.ts", 'export type Tone = "warm" | "cold";');
+        project.write(
+            "src/pick.ts",
+            'import type { Tone } from "./tone.js";\nexport const pickTone = (tone: Tone): Tone => tone;',
+        );
+        project.write(
+            "src/schemas/org.example.ui.gschema.xml",
+            `<schemalist>
+                <schema id="org.example.ui" path="/org/example/ui/">
+                    <key name="tone" type="s"><default>'warm'</default><summary>Swatch tone</summary></key>
+                </schema>
+            </schemalist>`,
+        );
+        project.write(
+            "src/legend.tsx",
+            `import { GtkBox, GtkImage, GtkLabel } from "@gtkx/jsx/gtk";
+            import "./legend.css";
+            import chart from "./images/chart.png?resource";
+            import swatchIcon from "./icons/scalable/actions/example-swatch-symbolic.svg?icon";
+            import { Swatch } from "./parts/swatch.js";
+            export const Legend = ({ label }: { label: string }) => (
+                <GtkBox cssClasses={["legend"]}>
+                    <GtkImage resource={chart} />
+                    <Swatch iconName={swatchIcon} />
+                    <GtkLabel label={label} />
+                </GtkBox>
+            );`,
+        );
+        project.write(
+            "src/parts/swatch.tsx",
+            `import { GtkImage } from "@gtkx/jsx/gtk";
+            export const Swatch = ({ iconName }: { iconName: string }) => <GtkImage iconName={iconName} />;`,
+        );
+        project.write(
+            "src/legend.css",
+            '@import "./base.css";\n.legend { background-image: url("images/paper.png"); }',
+        );
+        project.write("src/base.css", ".legend { padding: 6px; }");
+        project.write("src/images/chart.png", "chart");
+        project.write("src/images/paper.png", "paper");
+        project.write("src/images/unused.png", "unused");
+        project.write("src/icons/scalable/actions/example-swatch-symbolic.svg", "<svg/>");
+        project.write(
+            "src/legend.test.tsx",
+            'import { expect, it } from "vitest";\nit("adds", () => expect(1 + 1).toBe(2));',
+        );
+        project.write(
+            "src/legend.stories.tsx",
+            'import { Legend } from "./legend.js";\nexport default { component: Legend };',
+        );
+        return project;
+    };
+
+    const outputFiles = (root: string): string[] =>
+        readdirSync(join(root, "dist"), { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => relative(join(root, "dist"), join(entry.parentPath, entry.name)))
+            .toSorted();
+
+    it("emits a module and a declaration for each source module but tests and stories, with the files they import and the declarations they refer to beside them, and their imports as written", async () => {
+        using project = createLibrary();
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(outputFiles(project.root)).toEqual(
+            [
+                "base.css",
+                "icons/scalable/actions/example-swatch-symbolic.svg",
+                "images/chart.png",
+                "images/paper.png",
+                "index.d.ts",
+                "index.js",
+                "legend.css",
+                "legend.d.ts",
+                "legend.js",
+                "parts/swatch.d.ts",
+                "parts/swatch.js",
+                "pick.d.ts",
+                "pick.js",
+                "schemas/org.example.ui.gschema.d.xml.ts",
+                "schemas/org.example.ui.gschema.xml",
+                "tone.d.ts",
+            ].toSorted(),
+        );
+        const legend = readFileSync(join(project.root, "dist/legend.js"), "utf8");
+        expect([...legend.matchAll(/^import (?:.* from )?"([^"]+)";$/gm)].map(([, source]) => source)).toEqual([
+            "react/jsx-runtime",
+            "@gtkx/jsx/gtk",
+            "./legend.css",
+            "./images/chart.png?resource",
+            "./icons/scalable/actions/example-swatch-symbolic.svg?icon",
+            "./parts/swatch.js",
+        ]);
+    });
+
+    it("replaces its earlier output, restored without the project's .gtkx directory, and keeps it when a module fails to type-check", async () => {
+        using project = createLibrary();
+        project.write("src/extra.ts", 'export const extra = "extra";');
+        await invoke(["build", "--cwd", project.root]);
+        unlinkSync(join(project.root, "src/extra.ts"));
+        rmSync(join(project.root, ".gtkx"), { recursive: true });
+
+        await invoke(["build", "--cwd", project.root]);
+        const built = outputFiles(project.root);
+        const index = readFileSync(join(project.root, "dist/index.js"), "utf8");
+        expect(built).not.toContain("extra.js");
+        project.write("src/index.ts", 'export { Legend } from "./legend.js";\nexport const count: number = "three";');
+
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(outputFiles(project.root)).toEqual(built);
+        expect(readFileSync(join(project.root, "dist/index.js"), "utf8")).toBe(index);
+    });
+
+    it("fails on an import of a missing file, or of a file outside src, keeping the earlier output", async () => {
+        using project = createLibrary();
+        await invoke(["build", "--cwd", project.root]);
+        const built = outputFiles(project.root);
+        const swatch = readFileSync(join(project.root, "src/parts/swatch.tsx"), "utf8");
+        const stylesheet = readFileSync(join(project.root, "src/legend.css"), "utf8");
+
+        project.write("src/parts/swatch.tsx", `import "./swatch.css";\n${swatch}`);
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(outputFiles(project.root)).toEqual(built);
+
+        project.write("src/parts/swatch.tsx", swatch);
+        project.write("src/legend.css", `${stylesheet}\n.swatch { background-image: url("images/missing.png"); }`);
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(outputFiles(project.root)).toEqual(built);
+
+        project.write("src/legend.css", stylesheet);
+        project.write("data/logo.png", "logo");
+        project.write("src/logo.ts", 'export { default } from "../data/logo.png?resource";');
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(outputFiles(project.root)).toEqual(built);
+    });
+
+    it("refuses to replace a nonempty directory that is not a library build", async () => {
+        using project = createLibrary();
+        project.write("notes/plan.md", "# Plan");
+        project.write("notes/script.js", "export {};");
+
+        await expect(invoke(["build", "--cwd", project.root, "--out", "notes"])).rejects.toThrow();
+        await expect(invoke(["build", "--cwd", project.root, "--out", "src"])).rejects.toThrow();
+        expect(readFileSync(join(project.root, "notes/plan.md"), "utf8")).toBe("# Plan");
+        expect(existsSync(join(project.root, "src/legend.tsx"))).toBe(true);
+    });
+
+    it("refuses an entry file", async () => {
+        using project = createLibrary();
+
+        await expect(invoke(["build", "src/index.ts", "--cwd", project.root])).rejects.toThrow();
+        expect(existsSync(join(project.root, "dist"))).toBe(false);
+    });
+});

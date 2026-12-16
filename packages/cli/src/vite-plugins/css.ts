@@ -183,4 +183,4 @@ function gtkxCss(): Plugin {
     };
 }
 
-export { gtkxCss, INJECTED_CSS_ID_RE, injectedCssId, STYLESHEET_RUNTIME, stylesheetTargets };
+export { bundleStylesheet, gtkxCss, INJECTED_CSS_ID_RE, injectedCssId, STYLESHEET_RUNTIME, stylesheetTargets };

@@ -20,14 +20,14 @@ const isGtkxBuildDirectory = (path: string): boolean => {
     }
 };
 
-const isReusableBuildDirectory = (path: string): boolean => {
+const isReusableBuildDirectory = (path: string, isEarlierBuild: (path: string) => boolean): boolean => {
     const stats = lstatSync(path, { throwIfNoEntry: false });
 
     if (stats === undefined) {
         return true;
     }
 
-    return stats.isDirectory() && (readdirSync(path).length === 0 || isGtkxBuildDirectory(path));
+    return stats.isDirectory() && (readdirSync(path).length === 0 || isEarlierBuild(path));
 };
 
 const outputName = (root: string, path: string): string => relative(root, path) || ".";
@@ -124,13 +124,18 @@ const nonReusableBuildOutputError = (root: string, outDir: string): Error => {
     return new Error(`Build output ${outputName(root, outDir)} is nonempty and is not an earlier GTKX build`);
 };
 
-const resolveBuildOutDir = (root: string, configured: string | undefined, deployOutDir: string): string => {
+const resolveBuildOutDir = (
+    root: string,
+    configured: string | undefined,
+    deployOutDir: string,
+    isEarlierBuild: (path: string) => boolean,
+): string => {
     const selected = configured ?? DEFAULT_BUILD_OUT_DIR;
     const outDir = resolve(root, selected);
 
     assertSafeBuildLocation(root, outDir, deployOutDir);
 
-    if (!isReusableBuildDirectory(outDir)) {
+    if (!isReusableBuildDirectory(outDir, isEarlierBuild)) {
         throw nonReusableBuildOutputError(root, outDir);
     }
 
@@ -143,4 +148,4 @@ const prepareBuildOutDir = (root: string, outDir: string) => {
     });
 };
 
-export { prepareBuildOutDir, resolveBuildOutDir };
+export { isGtkxBuildDirectory, prepareBuildOutDir, resolveBuildOutDir };

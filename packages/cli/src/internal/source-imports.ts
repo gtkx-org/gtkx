@@ -193,6 +193,22 @@ const parseRuntimeImportsIn = (path: string): SourceImport[] | null =>
 
 const importsIn = (path: string): SourceImport[] => parseImportsIn(path) ?? [];
 
+/**
+ * Lists the modules the declaration file at `path` refers to: those it imports or re-exports, type-only ones included,
+ * and those its `import()` types name.
+ */
+const declarationImportsIn = (path: string): SourceImport[] => {
+    const parsed = parseSync(path, readFileSync(path, "utf8"), { lang: "dts" });
+    const sources = staticImportSources(parsed.module);
+    new Visitor({
+        TSImportType: (node) => {
+            sources.push(node.source.value);
+        },
+    }).visit(parsed.program);
+
+    return [...new Set(sources)].map((source) => ({ importer: path, source }));
+};
+
 const importSourcesIn = (path: string, code: string): string[] | null =>
     parseSourceWith(path, code, staticImportSources)?.map((entry) => entry.source) ?? null;
 
@@ -201,6 +217,8 @@ const importKey = (entry: SourceImport): string => `${entry.importer}\0${entry.s
 const sortSourceImports = (imports: SourceImport[]): SourceImport[] => sortStringsBy(imports, importKey);
 
 export {
+    DECLARATION_FILE_RE,
+    declarationImportsIn,
     discoverSourceFiles,
     discoverSourceFilesIn,
     importSourcesIn,

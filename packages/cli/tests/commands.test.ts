@@ -57,7 +57,7 @@ describe("CLI commands", () => {
         await expect(invoke(["build", "--cwd", project.root, "notes.txt"])).rejects.toThrow();
     });
 
-    it.each(["dev", "build", "deploy"])("requires an application ID to %s a project", async (name) => {
+    it.each(["dev", "deploy"])("requires an application ID to %s a project", async (name) => {
         using project = createProject();
         project.write("gtkx.config.ts", `export default ${JSON.stringify({ codegen: false })};`);
         await expect(invoke([name, "--cwd", project.root])).rejects.toThrow();

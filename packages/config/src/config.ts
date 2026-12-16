@@ -80,8 +80,9 @@ type Config = {
      */
     settingsSchemas?: string[] | undefined;
     /**
-     * GApplication identifier, such as `com.example.Tasks`. Required to run, build or deploy the project as an
-     * application; a package that is not an application, such as a component library, leaves it out.
+     * GApplication identifier, such as `com.example.Tasks`. Required to run or deploy the project, and to build it
+     * as an application; a package that is not an application, such as a component library, leaves it out, and
+     * `gtkx build` builds it as a library.
      *
      * @defaultValue None: the project loads as a package, with `isApplication` set to `false`
      */
@@ -608,7 +609,7 @@ const applicationIdSchema = z
     .string({
         error: (issue) =>
             issue.input === undefined
-                ? 'is required to run, build or deploy an application, such as "org.example.MyApp"'
+                ? 'is required to run or deploy an application, such as "org.example.MyApp"'
                 : "must satisfy g_application_id_is_valid",
     })
     .refine(isValidApplicationId, {
