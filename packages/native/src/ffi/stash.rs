@@ -122,6 +122,18 @@ impl CallbackValue {
         }
     }
 
+    /// Drops the callback when it runs once and has not run, keeping its record reachable for the
+    /// life of the process, since C may still call it.
+    pub fn drop_unrun_oneshot(&self) {
+        if let Some(state_ptr) = self.held_state
+            && self
+                .closure_data()
+                .is_some_and(ClosureData::drop_unrun_oneshot)
+        {
+            ClosureState::retain_forever(state_ptr);
+        }
+    }
+
     pub fn closure_data(&self) -> Option<&ClosureData> {
         self.held_state.map(|state| unsafe { (*state).data_ref() })
     }
@@ -168,6 +180,12 @@ impl Stash {
     pub fn retain_forever(&self) {
         if let Self::Callback(callback) = self {
             callback.retain_forever();
+        }
+    }
+
+    pub fn drop_unrun_oneshot(&self) {
+        if let Self::Callback(callback) = self {
+            callback.drop_unrun_oneshot();
         }
     }
 

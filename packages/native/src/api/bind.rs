@@ -33,6 +33,8 @@ pub struct FunctionPlan {
     pub(crate) arg_order: Vec<usize>,
     pub(crate) user_data_index: Option<usize>,
     pub(crate) can_throw: bool,
+    /// The argument a call that can fail writes its `GError` to.
+    pub(crate) error_index: Option<usize>,
     /// The return word of a callback call that cannot run JavaScript.
     pub(crate) fallback_return: u64,
     /// The return word a callback that can throw reports failure with, when not zero.
@@ -119,6 +121,8 @@ pub struct CallbackOptions {
 pub struct CallLayout {
     pub arg_order: Vec<u32>,
     pub fixed_arg_count: Option<u32>,
+    /// The descriptor of the output reference a call that can fail writes its `GError` to.
+    pub error_index: Option<u32>,
 }
 
 fn build_arg_types(arg_codecs: &[Codec]) -> Vec<Type> {
@@ -156,6 +160,33 @@ fn validate_argument_order(layout: CallLayout, count: usize) -> Result<Vec<usize
         ));
     }
     Ok(order)
+}
+
+/// Refuses a variadic callback, and an error index that names no output reference to a record of
+/// a call. Returns the argument a call that can fail writes its `GError` to.
+fn validate_layout(
+    layout: &CallLayout,
+    arg_codecs: &[Codec],
+    is_callback: bool,
+) -> Result<Option<usize>> {
+    if is_callback && layout.fixed_arg_count.is_some() {
+        return Err(Error::from_reason(
+            "A callback cannot have a variadic signature",
+        ));
+    }
+    let error_index = layout.error_index.map(|index| index as usize);
+    if error_index.is_some_and(|index| {
+        is_callback
+            || !matches!(
+                arg_codecs.get(index),
+                Some(Codec::Ref(reference)) if reference.inner_codec().is_handle_backed()
+            )
+    }) {
+        return Err(Error::from_reason(
+            "The error index must name an output reference to a record of a call",
+        ));
+    }
+    Ok(error_index)
 }
 
 /// The return word a callback reports a thrown error with, when its options give one.
@@ -214,11 +245,7 @@ pub(crate) fn prepare(
             "Callback user data index exceeds its argument descriptors",
         ));
     }
-    if callback.is_some() && layout.fixed_arg_count.is_some() {
-        return Err(Error::from_reason(
-            "A callback cannot have a variadic signature",
-        ));
-    }
+    let error_index = validate_layout(&layout, &arg_codecs, callback.is_some())?;
     let call_error = validate_call_signature(&arg_codecs, &return_codec)
         .err()
         .map(|error| error.to_string());
@@ -272,6 +299,7 @@ pub(crate) fn prepare(
         arg_order,
         user_data_index,
         can_throw,
+        error_index,
         fallback_return,
         error_return,
         match_info,

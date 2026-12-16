@@ -531,6 +531,22 @@ impl ClosureData {
         (!ptr.is_null()).then_some(ptr)
     }
 
+    /// Drops a one-shot callback that has not run: releases its JavaScript function, with what
+    /// that function captures, and what the closure retains for C. The native record stays, so
+    /// that C can still call it, and such a call runs no JavaScript. Returns whether the callback
+    /// had not run.
+    pub(crate) fn drop_unrun_oneshot(&self) -> bool {
+        if self.take_oneshot_state().is_none() {
+            return false;
+        }
+        self.js_fn.borrow_mut().take();
+        self.release_retained();
+        LIVE_CALLBACKS.with_borrow_mut(|callbacks| {
+            callbacks.remove(&(std::ptr::from_ref(self) as usize));
+        });
+        true
+    }
+
     fn take_oneshot_state(&self) -> Option<*mut ClosureState> {
         if !self.is_oneshot || self.oneshot_fired.replace(true) {
             return None;

@@ -500,7 +500,7 @@ const bindNativeCallable = (
         symbol,
         plans.args.map((argument) => argument.compiled),
         plans.returns.compiled,
-        callLayout(nativeArgTypes, spec.fixedArgCount),
+        callLayout(nativeArgTypes, spec.fixedArgCount, spec.canThrow),
     );
 
     const rejectArgument = argumentRejection(symbol, spec.args, entry);

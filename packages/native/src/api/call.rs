@@ -13,7 +13,7 @@ use super::reference::ReferenceRequest;
 use crate::ffi::closure::ClosureData;
 use crate::ffi::codec::{
     ArgumentRangeError, ArgumentTypeError, BytesCodec, CallbackScope, Codec, Decoder as _,
-    Encoder as _, Ownership, ViewScope,
+    Encoder as _, Ownership, RefCodec, ViewScope,
 };
 use crate::ffi::{self};
 use crate::handle::Handle;
@@ -250,7 +250,7 @@ fn execute_call_inner<'e>(
     let result = called.with_context(|| format!("calling {label}"))?;
     let restored = views.as_ref().map_or(Ok(()), |views| views.restore(*env));
 
-    commit_pending_transfers(completion.as_ref(), arg_codecs, &stashes);
+    commit_pending_transfers(completion.as_ref(), signature, &stashes);
 
     let decoded = decode_outputs(*env, signature, &parsed_values, &stashes, outputs);
 
@@ -270,12 +270,22 @@ fn execute_call_inner<'e>(
     Ok(return_value)
 }
 
+/// Hands C the callbacks a call has returned from, which C may keep past it.
+///
+/// After a call that fails with a `GError`, a callback that runs once and has not run is dropped,
+/// and a later call from C does nothing: the JavaScript function and what it captures are
+/// released, while the native record C was given stays alive and inert for the life of the
+/// process. Such a call returns the callback's fallback value, releases the arguments C hands it
+/// ownership of, and sets no output, as a call GTKX cannot run does.
 fn commit_pending_transfers(
     completion: Option<&AsyncCompletion>,
-    arg_codecs: &[Codec],
+    signature: &FunctionSignature,
     stashes: &[ffi::Stash],
 ) {
-    for (index, (codec, stash)) in arg_codecs.iter().zip(stashes).enumerate() {
+    let failed = signature
+        .error_index
+        .is_some_and(|index| !RefCodec::written_pointer(&stashes[index]).is_null());
+    for (index, (codec, stash)) in signature.arg_codecs.iter().zip(stashes).enumerate() {
         let releases_with_completion = matches!(
             codec,
             Codec::Callback(callback) if callback.can_release_with_async_completion()
@@ -287,6 +297,8 @@ fn commit_pending_transfers(
 
         if releases_with_completion {
             stash.retain_forever();
+        } else if failed {
+            stash.drop_unrun_oneshot();
         }
 
         stash.disarm_pending_transfer();
