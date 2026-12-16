@@ -153,7 +153,6 @@ const hasInlineElementStride = (context: ModuleContext, array: CArrayType): bool
                 element.category !== "void" &&
                 element.category !== "string" &&
                 element.category !== "pointer" &&
-                element.category !== "unichar" &&
                 element.category !== "gtype"
             );
         }

@@ -127,6 +127,14 @@ const PARAMETER_ARRAY_LENGTH_OVERRIDES: Map<string, ArrayLength> = new Map<strin
     ["ostree_repo_write_content_finish:out_csum", 32],
     /* GIR declares this array without its length. */
     ["g_io_channel_write_chars:buf", "count"],
+    /* GIR declares these channel mappings without their length. codec-utils.c reads one entry for each channel. */
+    ["gst_codec_utils_opus_create_caps:channel_mapping", "channels"],
+    ["gst_codec_utils_opus_create_header:channel_mapping", "channels"],
+    /* GIR types these arrays as a pointer to one element. Their C documentation names the parameter that holds their
+     * length.
+     */
+    ["g_unichar_fully_decompose:result", "result_len"],
+    ["hb_ot_var_normalize_variations:variations", "variations_length"],
     /* GIR types these arrays of strings as one string and leaves their length untied to them. */
     ["gst_hip_rtc_compile:options", "num_options"],
     ["tracker_sparql_connection_update_array_async:sparql", "sparql_length"],
