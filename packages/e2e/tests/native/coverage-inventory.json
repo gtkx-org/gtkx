@@ -63,6 +63,7 @@
         "scalar-abi.test.ts",
         "settings-schema-source.test.ts",
         "shape-matrix-calls.test.ts",
+        "shape-matrix-full-params.test.ts",
         "shape-matrix-js-results.test.ts",
         "shape-matrix-lent-values.test.ts",
         "shared-buffers.test.ts",

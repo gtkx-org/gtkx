@@ -2387,3 +2387,140 @@ gtkx_shapes_hand_fill_gvalue_to_handlers (GtkxShapesSender *sender)
 
   return result;
 }
+
+/* Param specs a call hands over in full, floating or sunk as `floating` says, and a function that
+ * sinks and keeps a spec as g_object_class_install_property does. */
+
+typedef struct
+{
+  GParamSpec parent_instance;
+  guint value;
+} GtkxShapesParam;
+
+GType
+gtkx_shapes_param_get_type (void)
+{
+  static gsize type;
+
+  if (g_once_init_enter (&type))
+    {
+      static const GParamSpecTypeInfo info = {
+        .instance_size = sizeof (GtkxShapesParam),
+        .value_type = G_TYPE_UINT,
+      };
+
+      g_once_init_leave (&type, g_param_type_register_static (g_intern_static_string ("GtkxShapesParam"), &info));
+    }
+
+  return type;
+}
+
+static GParamSpec *
+param_new (guint value, gboolean floating)
+{
+  GtkxShapesParam *param = g_param_spec_internal (gtkx_shapes_param_get_type (), "value", NULL, NULL,
+                                                  G_PARAM_READWRITE);
+
+  param->value = value;
+  live++;
+  g_param_spec_set_qdata_full (&param->parent_instance, g_quark_from_static_string ("gtkx-shapes-live"), param,
+                               release_param);
+
+  return floating ? &param->parent_instance : g_param_spec_ref_sink (&param->parent_instance);
+}
+
+GParamSpec *
+gtkx_shapes_param_new (guint value, gboolean floating)
+{
+  return param_new (value, floating);
+}
+
+GParamSpec *
+gtkx_shapes_param_copy (GtkxShapesParam *self, gboolean floating)
+{
+  return param_new (self->value, floating);
+}
+
+guint
+gtkx_shapes_get_param_value (GParamSpec *param)
+{
+  return ((GtkxShapesParam *) param)->value;
+}
+
+void
+gtkx_shapes_keep_param (GParamSpec *param)
+{
+  keep (g_param_spec_ref_sink (param), (GDestroyNotify) g_param_spec_unref);
+}
+
+GParamSpec *
+gtkx_shapes_return_param (guint value, gboolean floating)
+{
+  return param_new (value, floating);
+}
+
+void
+gtkx_shapes_out_param (guint value, gboolean floating, GParamSpec **param)
+{
+  *param = param_new (value, floating);
+}
+
+void
+gtkx_shapes_replace_param (guint value, gboolean floating, GParamSpec **param)
+{
+  g_param_spec_unref (*param);
+  *param = param_new (value, floating);
+}
+
+GList *
+gtkx_shapes_return_param_list (gboolean floating)
+{
+  GList *list = NULL;
+
+  for (guint value = N_VALUES; value > 0; value--)
+    list = g_list_prepend (list, param_new (value, floating));
+
+  return list;
+}
+
+GValue *
+gtkx_shapes_return_param_value (guint value, gboolean floating)
+{
+  GValue *result = g_new0 (GValue, 1);
+
+  g_value_init (result, gtkx_shapes_param_get_type ());
+  g_value_take_param (result, param_new (value, floating));
+
+  return result;
+}
+
+void
+gtkx_shapes_param_async (guint value, gboolean floating, GCancellable *cancellable, GAsyncReadyCallback callback,
+                         gpointer user_data)
+{
+  GTask *task = g_task_new (NULL, cancellable, callback, user_data);
+
+  g_task_return_pointer (task, param_new (value, floating), (GDestroyNotify) g_param_spec_unref);
+  g_object_unref (task);
+}
+
+GParamSpec *
+gtkx_shapes_param_finish (GAsyncResult *result, GError **error)
+{
+  return g_task_propagate_pointer (G_TASK (result), error);
+}
+
+void
+gtkx_shapes_out_param_async (guint value, gboolean floating, GCancellable *cancellable, GAsyncReadyCallback callback,
+                             gpointer user_data)
+{
+  gtkx_shapes_param_async (value, floating, cancellable, callback, user_data);
+}
+
+gboolean
+gtkx_shapes_out_param_finish (GAsyncResult *result, GParamSpec **param, GError **error)
+{
+  *param = g_task_propagate_pointer (G_TASK (result), error);
+
+  return *param != NULL;
+}

@@ -680,6 +680,42 @@ const lentValues = `
       )
       .join("")}`;
 
+const shapesParam = '<type name="Param" c:type="GtkxShapesParam*"/>';
+const paramSpecSlot = '<type name="GObject.ParamSpec" c:type="GParamSpec**"/>';
+const valueParameter = parameter("value", "none", uint);
+const floatingParameter = parameter("floating", "none", boolean);
+const fullParams = `
+  <class name="Param" c:type="GtkxShapesParam" parent="GObject.ParamSpec" glib:type-name="GtkxShapesParam"
+    glib:get-type="gtkx_shapes_param_get_type" glib:fundamental="1">
+    ${callable("constructor", "new", "param_new", returns("full", shapesParam), [valueParameter, floatingParameter])}
+    ${callable("method", "copy", "param_copy", returns("full", paramSpec), [
+        `<instance-parameter name="self" transfer-ownership="none">${shapesParam}</instance-parameter>`,
+        floatingParameter,
+    ])}
+  </class>
+  ${fn("get_param_value", returns("none", uint), [parameter("param", "none", paramSpec)])}
+  ${fn("keep_param", returns("none", none), [parameter("param", "none", paramSpec)])}
+  ${fn("return_param", returns("full", paramSpec), [valueParameter, floatingParameter])}
+  ${fn("out_param", returns("none", none), [
+      valueParameter,
+      floatingParameter,
+      parameter("param", "full", paramSpecSlot, out),
+  ])}
+  ${fn("replace_param", returns("none", none), [
+      valueParameter,
+      floatingParameter,
+      parameter("param", "full", paramSpecSlot, ' direction="inout" caller-allocates="0"'),
+  ])}
+  ${fn("return_param_list", returns("full", list(paramSpec)), [floatingParameter])}
+  ${fn("return_param_value", returns("full", '<type name="GObject.Value" c:type="GValue*"/>'), [
+      valueParameter,
+      floatingParameter,
+  ])}
+  ${asyncPair("param", [valueParameter, floatingParameter], returns("full", paramSpec))}
+  ${asyncPair("out_param", [valueParameter, floatingParameter], returns("none", boolean), [
+      parameter("param", "full", paramSpecSlot, out),
+  ])}`;
+
 writeFileSync(
     join(directory, "GtkxShapes-1.0.gir"),
     `<?xml version="1.0"?>
@@ -694,6 +730,7 @@ writeFileSync(
          ${callArguments}
          ${jsResults}
          ${lentValues}
+         ${fullParams}
        </namespace>
      </repository>`,
 );
@@ -791,6 +828,16 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     handFloatingVariantToFunc: (func: (variant: Variant) => void) => [number, boolean];
     handFloatingUnownedToHandlers: (sender: Sender) => [number, boolean];
     handFloatingVariantToHandlers: (sender: Sender) => [number, boolean];
+    Param: { new: (value: number, floating: boolean) => { copy: (floating: boolean) => object } };
+    getParamValue: (param: object) => number;
+    keepParam: (param: object) => void;
+    returnParam: (value: number, floating: boolean) => object;
+    outParam: (value: number, floating: boolean) => object;
+    replaceParam: (value: number, floating: boolean, param: object) => object;
+    returnParamList: (floating: boolean) => object[];
+    returnParamValue: (value: number, floating: boolean) => object;
+    paramAsync: (value: number, floating: boolean) => Promise<object>;
+    outParamAsync: (value: number, floating: boolean) => Promise<object>;
 } & Record<(typeof containerReturns)[number]["jsName"], () => Value[]> &
     Record<(typeof providerSlots)[number]["use"], (provider: object) => number> &
     Record<(typeof receiverSlots)[number]["hand"], (receiver: object) => number> &

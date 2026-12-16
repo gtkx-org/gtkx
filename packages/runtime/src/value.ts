@@ -154,7 +154,10 @@ const objectValueType: ValueType = {
     get: bind(LIB, "g_value_dup_object", [CONST_VALUE_T], objectT("full")),
 };
 const objectValueFundamentals: Set<bigint> = new Set([TYPE_OBJECT, TYPE_INTERFACE]);
-const paramValueType = bindValueType("param", PARAM_T);
+const paramValueType: ValueType = {
+    set: bind(LIB, "g_value_set_param", [VALUE_T, PARAM_T], voidT),
+    get: bind(LIB, "g_value_dup_param", [CONST_VALUE_T], { ...PARAM_T, ownership: "full" }),
+};
 const variantValueType = bindValueType("variant", VARIANT_T);
 const pointerValueType: ValueType = {
     set: bind(LIB, "g_value_set_pointer", [VALUE_T, bufferT], voidT),
