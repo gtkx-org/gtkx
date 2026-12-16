@@ -1,7 +1,7 @@
 import { sanitizeTypeIdentifier, sortStringsBy, upperFirst } from "@gtkx/utils";
 import type { ApiMemberKind } from "./api-reference.js";
 import type { GirAnnotations } from "../gir/annotations.js";
-import type { GirCallback } from "../gir/callback.js";
+import { callbackAsFunction, type GirCallback } from "../gir/callback.js";
 import type { GirClass } from "../gir/class.js";
 import { type EnumMember, enumMemberKey, type GirEnum } from "../gir/enum.js";
 import type { GirFunction } from "../gir/function.js";
@@ -16,7 +16,7 @@ import { isEmittableSignal } from "../analysis/signal-admission.js";
 import { renderAliasTargetTsType, renderTsType } from "../analysis/ts-type.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { type GirAlias, type GirConstant, type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
-import { callableNote, callableSpec } from "../store/gi/callable-doc.js";
+import { callableNote, callableSpec, docIdentifiers } from "../store/gi/callable-doc.js";
 import {
     dedupeCallables,
     instanceScope,
@@ -153,8 +153,13 @@ type ResolvedRecordField = NonNullable<ReturnType<typeof resolveRecordFieldEntry
 const qualifiedName = (entry: GiSymbolBase): string => `${entry.namespace.name}.${entry.name}`;
 const pageTagNotes = (spec: JsDocSpec): string[] => tagNotes({ ...spec, deprecated: undefined, since: undefined });
 
-const frontmatter = (entry: GiSymbolBase, kindLabel: string, links: DocLinks): string => {
-    const sentence = firstSentence(links, entry.doc);
+const frontmatter = (
+    entry: GiSymbolBase,
+    kindLabel: string,
+    links: DocLinks,
+    identifiers?: Map<string, string>,
+): string => {
+    const sentence = firstSentence(links, entry.doc, identifiers);
     const description = sentence.length > 0 ? sentence : `API reference for the ${qualifiedName(entry)} ${kindLabel}.`;
 
     return `---\ndescription: ${JSON.stringify(description)}\n---`;
@@ -193,15 +198,31 @@ const entryAnnotations = (entry: GiSymbolEntry): GirAnnotations => {
     }
 };
 
+/** The names the bindings give the parameters a function's or callback's documentation refers to. */
+const entryIdentifiers = (entry: GiSymbolEntry): Map<string, string> | undefined => {
+    switch (entry.kind) {
+        case "function": {
+            return docIdentifiers(entry.fn);
+        }
+        case "callback": {
+            return docIdentifiers(callbackAsFunction(entry.callback));
+        }
+        default: {
+            return undefined;
+        }
+    }
+};
+
 const pageHeader = (entry: GiSymbolEntry, kindLabel: string, library: Library): string[] => {
     const links = docLinksFor(library, entry.namespace);
+    const identifiers = entryIdentifiers(entry);
 
     return [
-        frontmatter(entry, kindLabel, links),
+        frontmatter(entry, kindLabel, links, identifiers),
         `# ${qualifiedName(entry)}`,
         kindLine(kindLabel, entry.namespace),
-        docMarkdown(links, entry.doc),
-        ...annotationNotes(links, entryAnnotations(entry)),
+        docMarkdown(links, entry.doc, identifiers),
+        ...annotationNotes(links, entryAnnotations(entry), identifiers),
         importBlock(entry),
     ];
 };
@@ -298,7 +319,7 @@ const implementingSection = (entry: ClassPageSymbol, context: ModuleContext): Me
         vfuncEntries(context, entry.namespace.name, entry.klass).map((item) => ({
             name: item.name,
             signature: item.signature,
-            doc: docMarkdown(context.docLinks, item.doc),
+            doc: docMarkdown(context.docLinks, item.doc, item.identifiers),
         })),
     ),
 });
@@ -1042,6 +1063,7 @@ const renderDeclarationPage = (entry: DeclaredSymbolEntry, library: Library): st
     ]);
 
 export {
+    entryIdentifiers,
     memberSections,
     renderMemberPage,
     renderDeclarationPage,

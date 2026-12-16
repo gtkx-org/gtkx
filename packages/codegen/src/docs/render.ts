@@ -242,7 +242,8 @@ const markdownSummary = (markdown: string): string => {
     return sentence.length > 220 ? `${sentence.slice(0, 217)}...` : sentence;
 };
 
-const firstSentence = (links: DocLinks, doc: string | undefined): string => markdownSummary(docMarkdown(links, doc));
+const firstSentence = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
+    markdownSummary(docMarkdown(links, doc, identifiers));
 
 const elementSlug = (className: string): string =>
     className
@@ -321,8 +322,8 @@ const deprecationMeta = (annotations: GirAnnotations): string[] => {
     return [since === undefined ? "deprecated" : `deprecated since ${since}`];
 };
 
-const annotationNotes = (links: DocLinks, annotations: GirAnnotations): string[] =>
-    tagNotes(annotationSpec(links, annotations));
+const annotationNotes = (links: DocLinks, annotations: GirAnnotations, identifiers?: Map<string, string>): string[] =>
+    tagNotes({ ...annotationSpec(links, annotations), identifiers });
 
 const signalTags = (links: DocLinks, library: Library, signal: GirCallable, isSelfIncluded: boolean): JsDocSpec =>
     isSelfIncluded ? selfHandlerSpec(links, library, signal) : signalHandlerSpec(links, library, signal);

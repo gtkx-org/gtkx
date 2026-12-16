@@ -95,6 +95,7 @@ type VfuncEntry = {
     name: string;
     signature: string;
     doc: string | undefined;
+    identifiers: Map<string, string>;
 };
 
 type Vtable = {
@@ -562,17 +563,15 @@ const slotDocParameters = (context: ModuleContext, slot: VtableSlot): GirParamet
         }));
 };
 
+const slotIdentifiers = (slot: VtableSlot, parameters: GirParameter[]): Map<string, string> =>
+    renamesWithInstance(parameters, slot.hasInstanceArg ? slot.callback.parameters[0] : undefined);
+
 const slotDocSpec = (context: ModuleContext, slot: VtableSlot): JsDocSpec => {
     const parameters = slotDocParameters(context, slot);
     const source = slot.vfunc ?? slot.callback;
 
     return {
-        ...handlerSpec(
-            context.docLinks,
-            source,
-            parameters,
-            renamesWithInstance(parameters, slot.hasInstanceArg ? slot.callback.parameters[0] : undefined),
-        ),
+        ...handlerSpec(context.docLinks, source, parameters, slotIdentifiers(slot, parameters)),
         returns: slot.vfunc?.returnValue.doc ?? slot.callback.returnValue.doc,
         throws: slot.callback.throws ? THROWS_TEXT : undefined,
     };
@@ -583,6 +582,7 @@ const vfuncEntries = (context: ModuleContext, namespaceName: string, klass: GirC
         name: slot.key,
         signature: vfuncSlotSignature(context, slot).header,
         doc: slotDoc(slot),
+        identifiers: slotIdentifiers(slot, slotDocParameters(context, slot)),
     }));
 
 const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {

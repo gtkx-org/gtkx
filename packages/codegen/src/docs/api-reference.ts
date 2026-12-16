@@ -41,6 +41,7 @@ import {
     type MemberSection,
     memberSections,
     type DeclaredSymbolEntry,
+    entryIdentifiers,
     renderMemberPage,
     renderDeclarationPage,
     renderSymbolPage,
@@ -666,11 +667,13 @@ class ApiReference {
     }
 
     private toApiSymbol(entry: SymbolEntry): ApiSymbol {
+        const identifiers = entry.kind === "element" || isDeclaredEntry(entry) ? undefined : entryIdentifiers(entry);
+
         return {
             namespace: entry.namespace.name,
             name: entry.name,
             kind: entry.kind,
-            summary: firstSentence(docLinksFor(this.library, entry.namespace), entry.doc),
+            summary: firstSentence(docLinksFor(this.library, entry.namespace), entry.doc, identifiers),
         };
     }
 
