@@ -268,56 +268,12 @@ test("boxed element lists round trip across transfer modes", () => {
 
 test("container arguments reject non-array values", () => {
     expect(() => {
-        // @ts-expect-error a string is not an int array
-        GIMarshallingTests.garrayIntNoneIn("nope");
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a plain object is not a string list
-        GIMarshallingTests.glistUtf8NoneIn({});
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a number is not a string array
-        GIMarshallingTests.gptrarrayUtf8NoneIn(123);
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a symbol is not a string list
-        GIMarshallingTests.gslistUtf8NoneIn(Symbol("nope"));
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a plain object is not a byte array
-        GIMarshallingTests.bytearrayNoneIn({});
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a string is not a byte array
-        GIMarshallingTests.bytearrayNoneIn("0123");
-    }).toThrow(TypeError);
-    expect(() => {
         // @ts-expect-error a plain object is not a GBytes
         GIMarshallingTests.gbytesNoneIn({});
     }).toThrow(TypeError);
     expect(() => {
         // @ts-expect-error a string is not a GBytes
         GIMarshallingTests.gbytesNoneIn("bytes");
-    }).toThrow(TypeError);
-});
-
-test("container arguments reject iterables that are not arrays", () => {
-    const strings = new Set(["0", "1", "2"]);
-
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.garrayIntNoneIn, undefined, [new Set([-1, 0, 1, 2])]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.glistUtf8NoneIn, undefined, [strings]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.gslistUtf8NoneIn, undefined, [strings]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.gptrarrayUtf8NoneIn, undefined, [strings]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.garrayUtf8NoneIn, undefined, [strings]);
     }).toThrow(TypeError);
 });
 

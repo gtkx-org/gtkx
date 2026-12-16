@@ -59,6 +59,8 @@ const reportMissingNote = (callback: Gio.AsyncReadyCallback) => {
 
 A value that a binding cannot convert throws before it reaches the library: a `TypeError` for a value of the wrong type or class, such as a `Gio.Menu` passed where a widget is expected, and a `RangeError` for a number its type cannot hold, such as a fraction for an integer, or for an array of the wrong length, such as two numbers for a fixed-size array of four. Arguments, signal arguments, property writes and record fields follow the same rule, and so does a record of another type, such as a `Graphene.Point` passed where a `Gdk.Rectangle` is expected. A callback or virtual function that returns or fills in a value of the wrong type or length throws a `TypeError` or `RangeError` that names it, and the library receives no value from it, as when the callback throws an error of its own.
 
+Two kinds of value are left to the TypeScript types and are not checked at run time: a value that is not an array or a map where an array, a list or a hash table is expected, and a value that is not a function where a callback or signal handler is expected. Such a value fails later with whatever error it meets, or converts to an empty container.
+
 ## GLib criticals and warnings
 
 Some native functions report misuse by logging a `CRITICAL` or `WARNING` instead of returning a `GError`. GTKX leaves these messages to GLib, as C and GJS applications do: GLib prints them to standard error, the binding call returns normally, and the application keeps running. To send them somewhere else, such as a log file, set a writer function with `GLib.logSetWriterFunc`, as in GJS.

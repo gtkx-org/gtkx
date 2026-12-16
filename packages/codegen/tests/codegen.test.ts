@@ -1677,7 +1677,7 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ text: "hello", digest: 32 });
     });
 
-    it("takes a Map for a hash table argument and names the parameter when refusing another value", async () => {
+    it("takes a Map for a hash table argument", async () => {
         using directory = createProject();
         writeFileSync(
             join(directory.path, "Tables-1.0.gir"),
@@ -1701,22 +1701,8 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Tables-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
         const consumer = `import * as Tables from "@gtkx/gi/tables";
-            const refusals = [
-                // @ts-expect-error a number is not a hash table
-                () => Tables.size(42),
-                // @ts-expect-error an entry must be a key and a value
-                () => Tables.size([["key"]]),
-            ].map((call) => {
-                try {
-                    call();
-                    return null;
-                } catch (error) {
-                    return error instanceof TypeError ? error.message : "not a TypeError";
-                }
-            });
             console.log(JSON.stringify({
                 sizes: [Tables.size(new Map([["a", "b"]])), Tables.size(new Map([["a", "b"], ["c", "d"]]))],
-                refusals,
             }));`;
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const output = execFileSync(process.execPath, ["consumer.ts"], {
@@ -1725,13 +1711,7 @@ describe("generated bindings", () => {
             stdio: "pipe",
             timeout: 20_000,
         });
-        expect(JSON.parse(output)).toEqual({
-            sizes: [1, 2],
-            refusals: [
-                expect.stringContaining('g_hash_table_size: argument "table"'),
-                expect.stringContaining('g_hash_table_size: argument "table"'),
-            ],
-        });
+        expect(JSON.parse(output)).toEqual({ sizes: [1, 2] });
     });
 
     it("omits asynchronous reads into caller-allocated buffers like GJS", async () => {

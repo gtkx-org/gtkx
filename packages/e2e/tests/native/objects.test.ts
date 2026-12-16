@@ -6,7 +6,7 @@ import * as GObject from "@gtkx/gi/gobject";
 
 import * as Regress from "@gtkx/gi/regress";
 
-import { ClosureMarshalError, registerClass, ValueMarshalError } from "@gtkx/runtime";
+import { registerClass, ValueMarshalError } from "@gtkx/runtime";
 
 import { expect, test } from "vitest";
 
@@ -230,7 +230,7 @@ test("an object argument of the wrong type throws a TypeError naming the functio
     expect(store.getNItems()).toBe(0);
 });
 
-test("a wrong value, closure or parent virtual function argument throws an error of its own class naming the function and the parameter", async () => {
+test("a wrong value or parent virtual function argument throws an error of its own class naming the function and the parameter", async () => {
     class Chained extends GIMarshallingTests.Object {
         chainUps(): [(...inputs: never[]) => unknown, unknown[], new () => Error, string][] {
             return [
@@ -250,11 +250,7 @@ test("a wrong value, closure or parent virtual function argument throws an error
         }
     }
     const Registered = registerClass(Chained, { typeName: `GtkxChainedLabels${String(process.pid)}` });
-    const instance = new GObject.Object({});
     const values = GObject.ValueArray.new(0);
-    const boxed = new GObject.Value();
-    boxed.init(GIMarshallingTests.BoxedStruct);
-    const group = GObject.SignalGroup.new(GObject.Object);
     const calls: [(...inputs: never[]) => unknown, unknown[], new () => Error, string][] = [
         [Regress.testIntValueArg, [Symbol("v")], ValueMarshalError, 'regress_test_int_value_arg: argument "v"'],
         [
@@ -264,19 +260,6 @@ test("a wrong value, closure or parent virtual function argument throws an error
             'gi_marshalling_tests_gvalue_flat_array: argument "values"',
         ],
         [values.append.bind(values), [Symbol("v")], ValueMarshalError, 'g_value_array_append: argument "value"'],
-        [boxed.setBoxed.bind(boxed), [5], ValueMarshalError, 'g_value_set_boxed: argument "vBoxed"'],
-        [
-            GObject.signalConnectClosure,
-            [instance, "notify", 5, false],
-            ClosureMarshalError,
-            'g_signal_connect_closure: argument "closure"',
-        ],
-        [
-            group.connectClosure.bind(group),
-            ["notify", 5, false],
-            ClosureMarshalError,
-            'g_signal_group_connect_closure: argument "closure"',
-        ],
         ...new Registered({}).chainUps(),
     ];
 

@@ -32,7 +32,12 @@ import {
     parameterIdentifier,
 } from "../../analysis/param-structure.js";
 import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
-import { primitiveCategoryFor, underlyingType } from "../../analysis/type-shape.js";
+import {
+    isScalarRef,
+    primitiveCategoryFor,
+    primitiveCategoryThroughAliases,
+    underlyingType,
+} from "../../analysis/type-shape.js";
 import {
     type GirParameter,
     type GirReturnValue,
@@ -870,7 +875,15 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction): CallArgPlan[] =>
 const isSkippedPlanParameter = (parameter: GirParameter, index: number, closureIndices: Set<number>): boolean =>
     parameter.isVarargs || closureIndices.has(index);
 
-const isRequiredParameter = (parameter: GirParameter): boolean => !isNullableInput(parameter);
+/**
+ * Whether a call refuses `null` and `undefined` for the parameter: it is not nullable, and its value reaches C as a
+ * pointer.
+ */
+const isRequiredParameter = (context: ModuleContext, parameter: GirParameter): boolean =>
+    !isNullableInput(parameter) &&
+    (!isScalarRef(context.library, parameter.type) ||
+        primitiveCategoryThroughAliases(context.library, parameter.type) === "pointer" ||
+        isPointerValueParameter(context.library, parameter));
 
 const planParameter = (
     context: ModuleContext,
@@ -1013,7 +1026,7 @@ const planInoutParam = (
                 direction: "inout",
                 isCallerAllocated: true,
                 isConsumed: true,
-                isRequired: isRequiredParameter(parameter),
+                isRequired: isRequiredParameter(context, parameter),
                 name: parameterIdentifier(parameter, index),
             }),
             inputExpr: parameterIdentifier(parameter, index),
@@ -1029,7 +1042,7 @@ const planInoutParam = (
         paramLiteral: paramDescriptorLiteral(descriptor, {
             direction: "inout",
             isConsumed,
-            isRequired: !isCount && isRequiredParameter(parameter),
+            isRequired: !isCount && isRequiredParameter(context, parameter),
             ...inputConversionOptions(context, parameter),
             ...(isCount ? {} : { name: parameterIdentifier(parameter, index) }),
         }),
@@ -1069,7 +1082,7 @@ const planInParam = (
 
     return {
         paramLiteral: paramDescriptorLiteral(descriptor, {
-            isRequired: isRequiredParameter(parameter),
+            isRequired: isRequiredParameter(context, parameter),
             isReleased: parameter.isReleased,
             ...inputConversionOptions(context, parameter),
             name: parameterIdentifier(parameter, index),
@@ -1133,6 +1146,7 @@ const parameterCallExpression = (context: ModuleContext, parameter: GirParameter
 
 export {
     isCallbackParameter,
+    isNullableInput,
     isRequiredParameter,
     memberName,
     methodExportName,

@@ -464,13 +464,7 @@ function setBoxedValue(value: ExternalObject<Handle>, boxed: JsValue | object): 
 }
 
 function setWrappedBoxedValue(value: ExternalObject<Handle>, type: bigint, boxed: JsValue | object): void {
-    if (boxed !== null && typeof boxed !== "object") {
-        throw new ValueMarshalError(
-            `Cannot marshal ${describeValueKind(boxed)} into a '${getBoxedTypeName(type)}' value`,
-        );
-    }
-
-    setBoxedBind(getBoxedTypeName(type))(value, boxed === null ? null : getHandle(boxed));
+    setBoxedBind(getBoxedTypeName(type))(value, boxed === null ? null : getHandle(boxed as object));
 }
 
 const stringHashTableDescriptor = hashTableT(stringT("borrowed"), stringT("borrowed"), "borrowed");

@@ -65,8 +65,6 @@ type SignalConnections = {
     byId: Map<SignalHandlerId, TrackedSignalConnection>;
 };
 
-const isSignalHandler = (value: unknown): value is SignalHandler => typeof value === "function";
-
 /** Shape every emission entry has, intersected into lookups so they stay indexable on a generic receiver. */
 type SignalEmission = { args: unknown[]; result: unknown };
 /**
@@ -699,9 +697,9 @@ const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read
  * Emits a signal on an instance with the given arguments and returns its result
  * combined with any output-argument values. A boxed argument whose parameter type carries
  * `G_SIGNAL_TYPE_STATIC_SCOPE` goes to the handlers by reference, so their changes reach the caller's
- * record; other boxed arguments go as copies, as `g_signal_emit` passes them. A required argument that is
- * `undefined`, or `null` where it reaches C as a pointer, throws a `TypeError`, as it does in a function call, and
- * the error for an argument the emission rejects names the signal and the argument.
+ * record; other boxed arguments go as copies, as `g_signal_emit` passes them. A required argument that is `null` or
+ * `undefined` throws a `TypeError`, as it does in a function call, and the error for an argument the emission rejects
+ * names the signal and the argument.
  * @param instance Emitter to emit the signal on.
  * @param signal Signal name, optionally including a `::detail` suffix.
  * @param args Arguments to pass, including output and inout arguments.
@@ -855,11 +853,7 @@ const signalConnect: <T extends object, K extends SignalName<NoInfer<T>>>(
 ) => SignalHandlerId = connectSignalByName;
 
 function connectSignalByName(instance: object, signal: string, handler: unknown, isAfter?: boolean): SignalHandlerId {
-    if (!isSignalHandler(handler)) {
-        throw new TypeError("connectSignal: handler must be a function");
-    }
-
-    return connectDispatcherFor(instance, signal)(instance, signal, handler, isAfter);
+    return connectDispatcherFor(instance, signal)(instance, signal, handler as SignalHandler, isAfter);
 }
 
 function emitSignalByName(instance: object, signal: string, args: unknown[]): unknown {

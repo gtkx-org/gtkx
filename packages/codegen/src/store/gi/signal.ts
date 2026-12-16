@@ -36,7 +36,7 @@ import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
 import { notifySpec, signalHandlerSpec } from "./doc-spec.js";
-import { isRequiredParameter } from "./method.js";
+import { isNullableInput, isRequiredParameter } from "./method.js";
 
 import { isAllocatableCallerOut, isRecordInout, renderCallerOutInstance } from "./param-marshal.js";
 
@@ -86,7 +86,8 @@ const CONNECT_NOTE =
 const EMIT_NOTE =
     "Emits the signal named `sigName` with `args`, the arguments the signal lists without the emitting " +
     "instance, and returns the signal's return value. For a signal of the generated bindings, leaving out an " +
-    "argument that is not nullable, or passing `undefined` or `null` for it, throws a `TypeError`.";
+    "argument that is not nullable and reaches C as a pointer, such as an object or a string, or passing " +
+    "`undefined` or `null` for it, throws a `TypeError`.";
 
 const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] => {
     if (context.namespace.name !== "GObject" || klass.name !== "Object") {
@@ -420,9 +421,10 @@ const renderCallbackCase = (context: ModuleContext, signal: GirCallable): string
 
 const renderEmitArgLiteral = (options: EmitArgOptions): string => {
     const { context, parameter, descriptor, name, value } = options;
-    const input = isRequiredParameter(parameter)
-        ? `isRequired: true, name: ${sourceStringLiteral(name)}, value: ${value}`
-        : `value: ${value}`;
+    const required = isRequiredParameter(context, parameter) ? "isRequired: true, " : "";
+    const input = isNullableInput(parameter)
+        ? `value: ${value}`
+        : `${required}name: ${sourceStringLiteral(name)}, value: ${value}`;
 
     if (isOutParameter(parameter)) {
         return `{ type: ${descriptor}, direction: "out" }`;

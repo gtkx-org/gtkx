@@ -1,5 +1,4 @@
 import { createFunction, type ExternalObject, type Handle } from "./native.js";
-import { type AnyClass } from "@gtkx/utils";
 import { bind } from "./bind.js";
 import { wrapCallbackValue } from "./callback.js";
 import {
@@ -13,8 +12,8 @@ import {
     voidT,
 } from "./descriptors.js";
 import { LIB, VALUE_SIZE, VALUE_T } from "./library.js";
-import { describeValueKind, getClassType, getHandle, getRecordDescriptor } from "./registry.js";
-import { resolveBoxedType, typeIsA } from "./type.js";
+import { getHandle, getRecordDescriptor } from "./registry.js";
+import { resolveBoxedType } from "./type.js";
 import { fromValue, getLentBoxedValue, getValueType, intoValue } from "./value.js";
 import { compileDescriptor, resultRejection } from "./scalar-plan.js";
 
@@ -69,9 +68,6 @@ const callbackPlans = new Map<string | CallbackDescriptor, ReturnType<typeof com
 const closureReleaseRegistry: FinalizationRegistry<ClosureRelease> = new FinalizationRegistry((release) => {
     release();
 });
-
-const isClosureInstance = (value: object): boolean =>
-    typeIsA(getClassType(value.constructor as AnyClass), resolveBoxedType(CLOSURE_T));
 
 const isLentInPlace = (type: bigint, isStaticScope: boolean): boolean => {
     if (type === resolveBoxedType(VALUE_T)) {
@@ -192,7 +188,6 @@ function newCCallbackClosure(
  * @param value Function to wrap, or an already-built closure.
  * @param callback Signature the closure is invoked with. The function then receives its arguments
  * as a callback of that signature does. Without one, each argument is read from its `GValue`.
- * @throws {ClosureMarshalError} When the value is neither.
  */
 function toClosure(value: unknown, callback?: CallbackDescriptor): ExternalObject<Handle> {
     if (typeof value === "function") {
@@ -201,11 +196,7 @@ function toClosure(value: unknown, callback?: CallbackDescriptor): ExternalObjec
             : newCCallbackClosure(callback, callback, wrapCallbackValue(callback, value));
     }
 
-    if (typeof value === "object" && value !== null && isClosureInstance(value)) {
-        return getHandle(value);
-    }
-
-    throw new ClosureMarshalError(`Cannot marshal ${describeValueKind(value)} into a GObject.Closure`);
+    return getHandle(value as object);
 }
 
 /** Same as {@link toClosure}, but passes a null or undefined value through as no closure at all. */
@@ -213,7 +204,12 @@ function tryToClosure(value: unknown, callback?: CallbackDescriptor): ExternalOb
     return value == null ? undefined : toClosure(value, callback);
 }
 
-/** Thrown when a value passed where a `GObject.Closure` is expected cannot be marshalled into one. */
+/**
+ * Thrown by earlier releases when a value passed where a `GObject.Closure` is expected cannot be marshalled into one.
+ *
+ * @deprecated Since 2.5. Nothing throws it: a value that is neither a function nor a closure throws a `TypeError`
+ * instead. It will be removed in 3.0.
+ */
 class ClosureMarshalError extends TypeError {
     /** Name callers match on when the error is caught as a plain `TypeError`. */
     public override name = "ClosureMarshalError";

@@ -233,21 +233,6 @@ test("a hash table argument that is not a map of the declared entries throws a T
     const calls: [(...inputs: never[]) => unknown, unknown[], string][] = [
         [
             GIMarshallingTests.ghashtableIntNoneIn,
-            [42],
-            'gi_marshalling_tests_ghashtable_int_none_in: argument "hashTable"',
-        ],
-        [
-            GIMarshallingTests.ghashtableIntNoneIn,
-            [{}],
-            'gi_marshalling_tests_ghashtable_int_none_in: argument "hashTable"',
-        ],
-        [
-            GIMarshallingTests.ghashtableIntNoneIn,
-            [[[1]]],
-            'gi_marshalling_tests_ghashtable_int_none_in: argument "hashTable"',
-        ],
-        [
-            GIMarshallingTests.ghashtableIntNoneIn,
             [new Map([["x", 1]])],
             'gi_marshalling_tests_ghashtable_int_none_in: argument "hashTable"',
         ],
@@ -270,32 +255,6 @@ test("a hash table argument that is not a map of the declared entries throws a T
         expect(call).toThrow(TypeError);
         expect(call).toThrow(label);
     }
-});
-
-test("hash table arguments reject non-map containers", () => {
-    expect(() => {
-        // @ts-expect-error a string is not a hash table
-        GIMarshallingTests.ghashtableIntNoneIn("nope");
-    }).toThrow(TypeError);
-});
-
-test("hash table arguments reject values that are not iterable", () => {
-    expect(() => {
-        // @ts-expect-error a plain object is not a hash table
-        GIMarshallingTests.ghashtableIntNoneIn({});
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a plain object is not a hash table
-        GIMarshallingTests.ghashtableIntNoneIn({ 1: 1 });
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a plain object is not a hash table
-        GIMarshallingTests.ghashtableIntNoneIn({ length: 2 });
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a number is not a hash table
-        GIMarshallingTests.ghashtableUtf8NoneIn(7);
-    }).toThrow(TypeError);
 });
 
 test("a non-nullable hash table argument rejects null and undefined", () => {

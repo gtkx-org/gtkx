@@ -449,6 +449,4 @@ test("value setters reject payloads of the wrong type or range", () => {
     ).toThrow();
     // @ts-expect-error an enum payload is not a symbol
     expect(() => enumValue(Symbol("nope"))).toThrow();
-    // @ts-expect-error a boxed payload is not a symbol
-    expect(() => boxedValue(Symbol("nope"))).toThrow();
 });

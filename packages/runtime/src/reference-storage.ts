@@ -13,16 +13,13 @@ type ReferencePlan = {
 
 const MAX_JS_ARRAY_LENGTH = 134_217_728;
 
-const fixedBuffer = (value: unknown, length: number): Uint8Array => {
+const fixedBuffer = (value: Uint8Array | null | undefined, length: number): Uint8Array => {
     if (length === 0) {
         throw new RangeError("A string reference needs room for its terminator");
     }
     const buffer = new Uint8Array(length);
     if (value == null) {
         return buffer;
-    }
-    if (!isUint8Array(value)) {
-        throw new TypeError("Expected a Uint8Array");
     }
     buffer.set(value.subarray(0, length - 1));
 
@@ -66,7 +63,7 @@ const compileReferencePlan = (
             const seed: unknown = Reflect.get(value, "value");
             if (inner.kind === "bytes" && inner.length !== undefined && inner.length !== null) {
                 return {
-                    value: fixedBuffer(seed == null ? seed : convert(seed), inner.length),
+                    value: fixedBuffer(seed == null ? seed : (convert(seed) as Uint8Array), inner.length),
                 };
             }
             if (descriptor.inout === true) {
@@ -78,15 +75,14 @@ const compileReferencePlan = (
             if (seed == null) {
                 return { value: null };
             }
-            if (inner.kind !== "array") {
-                throw new TypeError(`Expected Null for Ref<${inner.kind}>`);
-            }
             const encoded = convert(seed);
-            if (inner.arrayKind === "gbytearray" && isUint8Array(encoded) && encoded.length === 0) {
+            if (
+                inner.kind === "array" &&
+                inner.arrayKind === "gbytearray" &&
+                isUint8Array(encoded) &&
+                encoded.length === 0
+            ) {
                 return { value: null };
-            }
-            if (!Array.isArray(encoded) && !ArrayBuffer.isView(encoded)) {
-                throw new TypeError("Expected Array, Null, or Undefined for Ref<Array>");
             }
             return { value: encoded };
         },

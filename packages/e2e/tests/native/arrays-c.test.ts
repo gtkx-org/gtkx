@@ -238,50 +238,6 @@ test("uninitialized out arrays settle to empty", () => {
     expect(GIMarshallingTests.arrayZeroTerminatedOutUninitialized()).toEqual([false, []]);
 });
 
-test("array arguments reject non-array values", () => {
-    expect(() => {
-        // @ts-expect-error a number is not an array
-        GIMarshallingTests.arrayIn(123);
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a plain object is not an array
-        GIMarshallingTests.arrayIn({});
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a string is not an array
-        GIMarshallingTests.arrayIn("nope");
-    }).toThrow(TypeError);
-    expect(() => {
-        // @ts-expect-error a string is not a byte array
-        GIMarshallingTests.arrayUint8In("abcd");
-    }).toThrow(TypeError);
-});
-
-test("array arguments reject iterables that are not arrays", () => {
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.arrayIn, undefined, [new Set([-1, 0, 1, 2])]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.arrayIn, undefined, [
-            new Map([
-                ["a", -1],
-                ["b", 0],
-                ["c", 1],
-                ["d", 2],
-            ]),
-        ]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.arrayZeroTerminatedIn, undefined, [new Set(["0", "1", "2"])]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(Regress.testArrayGtypeIn, undefined, [new Set([GObject.Object])]);
-    }).toThrow(TypeError);
-    expect(() => {
-        Reflect.apply(GIMarshallingTests.arrayStructIn, undefined, [new Set([new GIMarshallingTests.BoxedStruct()])]);
-    }).toThrow(TypeError);
-});
-
 test("array elements reject mismatched types", () => {
     expect(() => {
         // @ts-expect-error a string is not an int element
@@ -357,11 +313,6 @@ test("a typed array an array parameter cannot take throws a TypeError naming the
             GIMarshallingTests.glistIntNoneIn,
             [new Int32Array([-1, 0, 1, 2])],
             'gi_marshalling_tests_glist_int_none_in: argument "list"',
-        ],
-        [
-            GIMarshallingTests.bytearrayNoneIn,
-            [new Float64Array(4)],
-            'gi_marshalling_tests_bytearray_none_in: argument "v"',
         ],
     ];
 

@@ -4,7 +4,7 @@ import type { CallbackDescriptor, RefDescriptor } from "./descriptors.js";
 import { type ClosureCallback, newClosure } from "./closure.js";
 import { foldedLengthArgIndices, foldedOutputLengthIndices } from "./folded-lengths.js";
 import { fromNative, toNative } from "./native-value.js";
-import { describeValueKind, getHandle } from "./registry.js";
+import { getHandle } from "./registry.js";
 import { signalDefaultReturn } from "./scalar-plan.js";
 import { splitTupleResult } from "./tuple.js";
 import { copyValue, isClosureDescriptor, unpackValueHandle } from "./value.js";
@@ -333,9 +333,6 @@ const wrapCallbackValue = (spec: CallbackDescriptor, callback: unknown): unknown
     if (callback == null) {
         return callback;
     }
-    if (typeof callback !== "function") {
-        throw new CallbackMarshalError(`Cannot marshal ${describeValueKind(callback)} into a callback`);
-    }
 
     return wrapCallback(callback as Callback, spec, "callback");
 };
@@ -356,7 +353,13 @@ const planUnpackedValueIndices = (effectiveTypes: Descriptor[], hasUnpackedValue
           )
         : new Set<number>();
 
-/** Thrown when a value passed where a callback, signal handler or vfunc is expected cannot be called. */
+/**
+ * Thrown by earlier releases when a value passed where a callback, signal handler or vfunc is expected cannot be
+ * called.
+ *
+ * @deprecated Since 2.5. Nothing throws it: a value that is not a function fails when the library calls it. It will
+ * be removed in 3.0.
+ */
 class CallbackMarshalError extends TypeError {
     /** Name callers match on when the error is caught as a plain `TypeError`. */
     public override name = "CallbackMarshalError";

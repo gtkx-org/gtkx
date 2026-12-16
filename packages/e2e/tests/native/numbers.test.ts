@@ -194,10 +194,6 @@ test("booleans round trip and reject non-boolean input", () => {
         // @ts-expect-error a string is not a boolean
         GIMarshallingTests.booleanInTrue("true");
     }).toThrow();
-    // @ts-expect-error the boolean parameter is not nullable
-    expect(() => Regress.testBoolean(null)).toThrow();
-    // @ts-expect-error the boolean parameter is not optional
-    expect(() => Regress.testBoolean()).toThrow();
 });
 
 test("unichar values round trip as single-character strings", () => {
@@ -211,8 +207,6 @@ test("unichar values round trip as single-character strings", () => {
     expect(() => Regress.testUnichar(0x11_00_00)).toThrow();
     expect(() => Regress.testUnichar(-1)).toThrow();
     expect(() => Regress.testUnichar(65.5)).toThrow();
-    // @ts-expect-error a boolean is not a unichar string
-    expect(() => Regress.testUnichar(true)).toThrow();
 });
 
 test("regress scalar echoes return their input", () => {
