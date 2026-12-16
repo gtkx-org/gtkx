@@ -73,6 +73,33 @@ test("call.inout boxed none: C updates the caller's record in place", () => {
     expect(plain.value).toBe(8);
 });
 
+test("call.inout struct none: C updates the caller's record in place", () => {
+    const record = new Shapes.Record({ value: 4 });
+    expect(Shapes.shiftRecord(record)).toBe(5);
+    expect(record.value).toBe(5);
+});
+
+test("call.inout gerror full: C frees the caller's error and hands back another", () => {
+    expect(Shapes.replaceError(Shapes.newError(4))).toMatchObject({ code: 5, message: "replaced refused" });
+});
+
+test("call.inout ghashtable<string,scalar> full: C frees the caller's table and hands back another", () => {
+    expect(
+        Shapes.doubleCounts(
+            new Map([
+                ["1", 1],
+                ["2", 2],
+            ]),
+        ),
+    ).toEqual([
+        3,
+        new Map([
+            ["1", 2],
+            ["2", 4],
+        ]),
+    ]);
+});
+
 test("call.inout boxed-refcounted full: C takes the caller's record, hands back another, and both are released", async () => {
     await expectFixtureReleased(() => {
         const original = Shapes.Counted.new(4);

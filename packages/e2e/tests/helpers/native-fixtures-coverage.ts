@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { collectExecutedCoverage, keyFor } from "./native-fixtures-executed.js";
 import { auditNativeFixtureOmissions } from "./native-fixtures-omissions.js";
+import { getShapeVocabulary, shapeExclusions, shapePositions, withoutElements } from "./native-fixtures-shapes.js";
 
 const tests = join(import.meta.dirname, "../native");
 const directory = join(tests, "../../../../build/native-tests/coverage");
@@ -96,6 +97,39 @@ for (const namespace of ["GIMarshallingTests", "Regress"] as const) {
     );
 }
 
+const exercised = new Set(
+    suites.flatMap((suite) => JSON.parse(readFileSync(join(directory, `${suite}.shapes.json`), "utf8")) as string[]),
+);
+const positionFor = (cell: string) => cell.slice(0, cell.indexOf(" "));
+const reached = new Set([...exercised].map(withoutElements));
+const excluded = shapeExclusions.flatMap((group) => group.cells);
+const documented = [...reached, ...excluded];
+const handed = new Set(
+    documented.flatMap((cell) =>
+        (shapePositions[positionFor(cell)] ?? []).map(
+            (direction) => `${cell.slice(cell.indexOf(" ") + 1)} ${direction}`,
+        ),
+    ),
+);
+const directions = [...new Set(Object.values(shapePositions).flat())];
+const vocabulary = getShapeVocabulary();
+const shapeGaps = {
+    unknownPositions: [...new Set([...exercised].map(positionFor))].filter((position) => !(position in shapePositions)),
+    unexercisedPositions: Object.keys(shapePositions).filter(
+        (position) => !documented.some((cell) => positionFor(cell) === position),
+    ),
+    untestedShapes: [...vocabulary]
+        .flatMap((shape) => directions.map((direction) => `${shape} ${direction}`))
+        .filter((shape) => !handed.has(shape)),
+    coveredExclusions: excluded.filter((cell) => exercised.has(cell) || reached.has(cell)),
+};
+if (Object.values(shapeGaps).some((gap) => gap.length > 0)) {
+    throw new Error(JSON.stringify(shapeGaps, null, 4));
+}
+console.info(
+    `Shapes: ${exercised.size} cells exercised in ${Object.keys(shapePositions).length} positions; ${vocabulary.size} generated kinds and transfers in both directions; ${excluded.length} documented exclusions.`,
+);
+
 const summarize = (namespace: keyof typeof coverage) => ({
     generated: coverage[namespace].generated,
     executed: coverage[namespace].executed,
@@ -129,6 +163,7 @@ const inventory = {
         GIMarshallingTests: summarize("GIMarshallingTests"),
         Regress: summarize("Regress"),
     },
+    shapes: [...exercised].sort(),
 };
 const snapshot = join(tests, "coverage-inventory.json");
 const serialized = `${JSON.stringify(inventory, null, 4)}\n`;
@@ -136,8 +171,18 @@ writeFileSync(join(directory, "inventory.json"), `${JSON.stringify(coverage, nul
 if (process.argv.includes("--write")) {
     writeFileSync(snapshot, serialized);
     execFileSync("pnpm", ["exec", "oxfmt", "--write", snapshot], { cwd: join(tests, "../../../..") });
-} else if (!isDeepStrictEqual(JSON.parse(readFileSync(snapshot, "utf8")), inventory)) {
-    throw new Error(
-        "Native coverage inventory changed. Review it, then run pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write.",
-    );
+} else {
+    const recorded = JSON.parse(readFileSync(snapshot, "utf8")) as typeof inventory;
+    if (!isDeepStrictEqual(recorded, inventory)) {
+        throw new Error(
+            `Native coverage inventory changed. Review it, then run pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write. ${JSON.stringify(
+                {
+                    unexercisedShapes: recorded.shapes.filter((cell) => !exercised.has(cell)),
+                    newShapes: inventory.shapes.filter((cell) => !recorded.shapes.includes(cell)),
+                },
+                null,
+                4,
+            )}`,
+        );
+    }
 }
