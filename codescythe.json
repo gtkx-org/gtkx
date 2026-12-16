@@ -57,6 +57,7 @@
         "scripts/check-unused-code.ts",
         "scripts/smoke-bun-deno.ts",
         "scripts/smoke-bun-deno-glib.ts",
+        "scripts/smoke-bun-arrays.ts",
         "packages/e2e/tests/helpers/native-fixtures.ts",
         "packages/e2e/tests/helpers/native-fixtures-compile.ts",
         "scripts/release/changelog-renderer.ts",
@@ -105,7 +106,13 @@
         "gtkx.config.base.ts",
         "vitest.config*.ts"
     ],
-    "ignore": ["packages/native/index.{js,d.ts}", "packages/**/*.d.ts", "examples/**/*.d.ts", "packages/*/bin/**"],
+    "ignore": [
+        "packages/native/index.{js,d.ts}",
+        "packages/**/*.d.ts",
+        "examples/**/*.d.ts",
+        "scripts/**/*.d.ts",
+        "packages/*/bin/**"
+    ],
     "testFilePatterns": [],
     "aliases": {
         "@gtkx/native": ["./packages/native/main.js"],

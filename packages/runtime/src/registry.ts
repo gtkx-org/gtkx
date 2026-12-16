@@ -237,6 +237,14 @@ const isRecordDescriptor = (layout: VfuncRegistry | RecordDescriptor): layout is
 function registerWrapperClass(cls: AnyClass, type: bigint, layout?: VfuncRegistry | RecordDescriptor): void {
     registerClassType(cls, type);
 
+    if (type === TYPE_OBJECT) {
+        // JavaScriptCore stores every array in slow storage once a Proxy joins the prototype chain of an object that
+        // already serves as a prototype, so the Proxy goes in before any class extends GObject.Object.
+        const link = {};
+        Reflect.setPrototypeOf(link, Reflect.getPrototypeOf(cls.prototype));
+        Reflect.setPrototypeOf(cls.prototype, new Proxy(link, retainOnAssignment));
+    }
+
     if (type !== TYPE_INVALID) {
         wrapperClasses.add(cls);
     }
@@ -894,7 +902,7 @@ const retainOnAssignment: ProxyHandler<object> = {
     set(target, key, value, receiver: object): boolean {
         const handle = handleMap.get(receiver);
 
-        if (handle !== undefined && !callScopedWrappers.has(receiver)) {
+        if (wrapperCollection.isEnabled && handle !== undefined && !callScopedWrappers.has(receiver)) {
             retainWrapper(handle);
         }
 
@@ -908,18 +916,8 @@ const retainOnAssignment: ProxyHandler<object> = {
  * Assigning a property the object's class does not define, connecting a signal handler through it, and `keepWrapper`
  * store state; the instance of a JavaScript class always carries some. The GObject gets a new JavaScript object when
  * it reaches JavaScript again.
- *
- * @throws When `GObject.Object` has no registered wrapper class, because no GObject bindings were imported.
  */
 function collectWrappers(): void {
-    if (wrapperCollection.isEnabled) {
-        return;
-    }
-
-    const root: object = getExactWrapperClass(TYPE_OBJECT).prototype;
-    const link = {};
-    Reflect.setPrototypeOf(link, Reflect.getPrototypeOf(root));
-    Reflect.setPrototypeOf(root, new Proxy(link, retainOnAssignment));
     wrapperCollection.isEnabled = true;
 }
 

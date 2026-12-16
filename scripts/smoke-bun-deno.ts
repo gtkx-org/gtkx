@@ -8,7 +8,8 @@
  * `untouched-environment/asset-check/dist`, must report that GTK finds the application icon and the
  * font it bundles. `src/fork-check.ts`, built into `fork-check/dist`, must exit with status 0 after
  * printing the reply of the child it forks, whose entry the build emitted and which imports GTKX
- * itself. Needs `bun` and `deno` on `PATH`.
+ * itself. On Bun, `smoke-bun-arrays.ts` must find a new array in JavaScriptCore's fast storage once
+ * wrappers can be collected. Needs `bun` and `deno` on `PATH`.
  */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -25,9 +26,11 @@ const GLIB_EVENTS =
     "idle,microtask,chained microtask,next idle,log writer,timeout,late idle,idle behind redraw,redraw on busy turns\n";
 const ASSETS_FOUND = '{"icon":true,"font":true}\n';
 const FORKED_REPLY = '"beach.png"\n';
+const FAST_ARRAY = "CopyOnWriteArrayWithInt32";
 const WINDOW_TIMEOUT_MS = 30_000;
 const EXIT_TIMEOUT_MS = 15_000;
 const glibCheck = join(import.meta.dirname, "smoke-bun-deno-glib.ts");
+const arrayCheck = join(import.meta.dirname, "smoke-bun-arrays.ts");
 const bundle = resolve("dist/bundle.mjs");
 const UNTOUCHED_CONFIG = "gtkx.untouched-environment.config.ts";
 const UNTOUCHED_FLAG = "future.v3UntouchedEnvironment";
@@ -108,6 +111,15 @@ const smoke = async (runtime: Runtime): Promise<void> => {
         throw new Error(`${runtime.name} GLib check dispatched out of order:\n${glib.output()}`);
     }
     process.stdout.write(`${runtime.name}: GLib sources dispatched, the check exited on its own\n`);
+
+    if (runtime.name === "Bun") {
+        const arrays = start(runtime, arrayCheck);
+        await expectExit(arrays, { code: 0, signal: null }, "Bun array check");
+        if (!arrays.output().includes(FAST_ARRAY)) {
+            throw new Error(`Bun stored a new array slowly once wrappers could be collected:\n${arrays.output()}`);
+        }
+        process.stdout.write("Bun: arrays kept their fast storage once wrappers could be collected\n");
+    }
 
     const closed = start(runtime, bundle);
     onWindow(await waitForWindow(closed, `${runtime.name} app`), "kill");
