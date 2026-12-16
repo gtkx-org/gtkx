@@ -24,7 +24,7 @@ import {
     synchronizeCatalogs,
 } from "../i18n/catalogs.js";
 import { extractSourceCatalogTo } from "../i18n/source-messages.js";
-import { prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
+import { isGtkxBuildDirectory, prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
 import { discoverSourceFilesIn } from "../internal/source-imports.js";
 import { uncoveredLibraries, unwrittenMinimums } from "./depends.js";
@@ -645,7 +645,7 @@ const runDeploy = async (options: DeployOptions): Promise<void> => {
     warnUnwrittenMinimums(plan.targets, settings, "rpm");
     const buildOutDir = options.shouldSkipBuild
         ? null
-        : resolveBuildOutDir(settings.paths.root, settings.paths.dist, settings.paths.outDir);
+        : resolveBuildOutDir(settings.paths.root, settings.paths.dist, settings.paths.outDir, isGtkxBuildDirectory);
     using preparedDeployOutput = prepareDeployOutDir(settings.paths.root, settings.paths.outDir);
     const metadata = await buildApplication({ options, plan, settings, buildOutDir });
     const artifacts: DeployArtifact[] = [];

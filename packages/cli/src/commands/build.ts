@@ -1,16 +1,25 @@
+import { LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { info } from "@gtkx/utils";
 import { defineCommand } from "citty";
 import { build as buildApp } from "../builder.js";
-import { prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
-import { configArg, entryArg } from "../internal/entry-arg.js";
-import { prepareProject } from "../internal/prepare-project.js";
+import { ensureGeneratedIn } from "../codegen/run-codegen.js";
+import { resolveCodegenContext } from "../codegen/store-resolver.js";
+import { isGtkxBuildDirectory, prepareBuildOutDir, resolveBuildOutDir } from "../internal/build-output.js";
+import { deployOutDirFor } from "../internal/deploy-out-dir.js";
+import { configArg, entryArg, resolveCwd, resolveEntry } from "../internal/entry-arg.js";
+import { buildLibrary, isLibraryBuildDirectory } from "../internal/library-build.js";
 
 const BUILD_MODE = "production";
+const BUILD_COMMAND = { name: "build", forwardsApplicationArgs: false };
+
+const LIBRARY_ENTRY_MESSAGE =
+    "A component library has no entry file: gtkx build compiles every module under src. Remove the entry " +
+    "argument, or set applicationId in gtkx.config.ts to build an application.";
 
 const build = defineCommand({
     meta: {
         name: "build",
-        description: "Build application for production",
+        description: "Build the application for production, or a component library when there is no applicationId",
     },
     args: {
         ...entryArg,
@@ -21,17 +30,41 @@ const build = defineCommand({
         },
     },
     async run({ args }) {
-        const { cwd, entry, configFile, deployOutDir } = await prepareProject(args, BUILD_MODE, {
-            name: "build",
-            forwardsApplicationArgs: false,
+        const cwd = resolveCwd(args);
+        const context = await resolveCodegenContext(cwd, {
+            mode: BUILD_MODE,
+            configFile: args.config,
+            defaultApplicationId: LIBRARY_APPLICATION_ID,
         });
-        const outDir = resolveBuildOutDir(cwd, args.out, deployOutDir);
+
+        if (!context.isApplication && args.entry !== undefined) {
+            throw new Error(LIBRARY_ENTRY_MESSAGE);
+        }
+
+        const entry = context.isApplication ? resolveEntry(cwd, args.entry, BUILD_COMMAND) : null;
+        await ensureGeneratedIn(context, { shouldAnnounce: true, mode: BUILD_MODE });
+        const outDir = resolveBuildOutDir(
+            cwd,
+            args.out,
+            deployOutDirFor(cwd, context.config.deploy?.outDir),
+            entry === null ? isLibraryBuildDirectory : isGtkxBuildDirectory,
+        );
         using preparedOutput = prepareBuildOutDir(cwd, outDir);
+
+        if (entry === null) {
+            info(`Building the component library in ${cwd}`);
+            await buildLibrary(cwd, preparedOutput.path);
+            preparedOutput.commit();
+            info(`Build complete: ${outDir}`);
+
+            return;
+        }
+
         info(`Building ${entry}`);
 
         const bundlePath = await buildApp({
             entry,
-            configFile,
+            configFile: context.configFile,
             vite: {
                 root: cwd,
                 build: { outDir: preparedOutput.path, emptyOutDir: false },

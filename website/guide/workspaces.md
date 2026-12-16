@@ -84,7 +84,7 @@ export default defineConfig({
 });
 ```
 
-`gtkx codegen`, `gtkx storybook` and the Vitest plugin work in such a package, with or without the file, while `gtkx dev`, `gtkx build` and `gtkx deploy` stop because they need an `applicationId`.
+`gtkx codegen`, `gtkx build`, `gtkx storybook` and the Vitest plugin work in such a package, with or without the file, while `gtkx dev` and `gtkx deploy` stop because they need an `applicationId`.
 
 List `@gtkx/react` and `react` as peer dependencies in the library's `package.json`, with any other GTKX package its components import at runtime, such as `@gtkx/css` or `@gtkx/cairo`, so that it uses the app's copies. Do not make it depend on `@gtkx/gi` or `@gtkx/jsx`: each app generates those for the libraries it declares, so an app that uses the package must list in `libraries` every GIR library the package imports beyond Adwaita and GTK. If you bundle the library, leave `@gtkx/gi` external: a copy of the bindings inside the library would load beside the app's, and GTKX stops with an error naming both. A `.css` file the library imports needs no `@gtkx/css` dependency, and its rules [rank below the app's](/guide/css#import-a-stylesheet).
 
@@ -103,30 +103,16 @@ For building and testing, add the peer packages, `@gtkx/cairo`, `@gtkx/cli`, `@g
     },
     "files": ["dist"],
     "scripts": {
-        "build": "gtkx codegen && tsc -p tsconfig.build.json && rsync -a --exclude='*.ts' --exclude='*.tsx' src/ dist/",
+        "build": "gtkx build",
         "typecheck": "gtkx codegen && tsc",
         "test": "vitest run"
     }
 }
 ```
 
-Build it with `tsc` into JavaScript and declarations. `tsc` copies no other file, so the `rsync` step of the build script copies the stylesheets and other assets the components import to the same place in `dist`, where the app's build finds them. Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@gtkx/jsx` to the generated bindings, and copy its `src/gtkx-env.d.ts`, which types `import.meta.env` and asset imports such as `?icon`. Then add a build configuration that emits only the sources:
+[`gtkx build`](/guide/cli#gtkx-build) builds the library into `dist`: the library's own `tsc` compiles each module under `src`, except tests and stories, into a JavaScript file and a declaration file, and the build copies the stylesheets, images and other files those modules import beside them, with the declaration files their types refer to. Imports stay as written, so the app's build bundles the library's stylesheets, icons and resources as it bundles its own. Keep those files under `src`. Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@gtkx/jsx` to the generated bindings, and copy its `src/gtkx-env.d.ts`, which types `import.meta.env` and asset imports such as `?icon`.
 
-```json [tsconfig.build.json]
-{
-    "extends": "./tsconfig.json",
-    "compilerOptions": {
-        "noEmit": false,
-        "declaration": true,
-        "outDir": "dist",
-        "rootDir": "src"
-    },
-    "include": ["src/**/*"],
-    "exclude": ["src/**/*.stories.tsx"]
-}
-```
-
-`gtkx dev`, `gtkx build` and the Vitest plugin load an installed package that depends on a GTKX package, such as `@gtkx/react` or `@gtkx/runtime`, through Vite, so the app needs no extra configuration, and `gtkx build` bundles the package and lists it in `BUNDLED-NOTICES`. Publish the package with your package manager after building it, for example `npm publish`.
+In an app, `gtkx dev`, `gtkx build` and the Vitest plugin load an installed package that depends on a GTKX package, such as `@gtkx/react` or `@gtkx/runtime`, through Vite, so the app needs no extra configuration, and the app's `gtkx build` bundles the package and lists it in `BUNDLED-NOTICES`. Publish the package with your package manager after building it, for example `npm publish`.
 
 To try a library checkout in an app, install the packed library, such as the file `npm pack` writes, or make both packages of one [monorepo](#monorepos). A checkout with its own `node_modules` that the app links through `npm link`, a `link:` dependency or a relative import resolves its own copy of GTKX, and GTKX stops with an error naming both copies.
 
