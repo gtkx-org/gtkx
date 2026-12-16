@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-`Gio.createDBusProxy()` and the D-Bus constructors and calls now reject with a `TypeError` when GDBus would refuse an argument, such as a `null` bus name on a message bus connection, instead of logging a critical and never settling.
+`Gio.createDBusProxy()` and its proxies' methods now reject with a `TypeError`, instead of never settling, when GDBus would refuse an argument such as a `null` bus name on a message bus; `Gio.exportDBusObject()` throws for an invalid interface name.

@@ -49,7 +49,6 @@ const OVERRIDES: Record<string, Override[]> = {
                 "exportDBusObject",
             ],
         },
-        { module: "dbus-preconditions", exports: [], needsBootstrap: true },
         { module: "list-model", exports: [], needsBootstrap: true, interfaces: { ListModel: "extendListModel" } },
         { module: "settings", exports: ["Settings"], needsBootstrap: true },
     ],

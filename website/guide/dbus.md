@@ -54,7 +54,7 @@ export const exportCounter = (connection: Gio.DBusConnection, objectPath: string
 };
 ```
 
-`exportDBusObject` throws when the XML is malformed or does not declare the interface, and when the implementation lacks one of its methods or properties. GDBus answers calls to members the XML does not declare, and arguments of the wrong type, with the standard D-Bus errors. The export keeps the implementation until it is disposed.
+`exportDBusObject` throws when the XML is malformed or does not declare the interface, when the interface name is invalid, and when the implementation lacks one of its methods or properties. GDBus answers calls to members the XML does not declare, and arguments of the wrong type, with the standard D-Bus errors. The export keeps the implementation until it is disposed.
 
 Export from an effect and dispose the export in the cleanup. [`useApplication()`](/guide/native-state#the-application) returns the application, so render this component inside the [application element](/guide/application-lifecycle#the-application-element):
 
