@@ -981,6 +981,76 @@ describe("gtkx build", () => {
         }
     });
 
+    it("warns once about the item classes a production bundle dropped from a list item factory and useListModelItems", async () => {
+        const buildList = async (itemLabel: string, easingItems: string) => {
+            const project = createProject();
+            linkWorkspaceBindings(project.root);
+            project.write(
+                "src/index.tsx",
+                `import { ListItemFactory } from "@gtkx/components";
+                import * as Adw from "@gtkx/gi/adw";
+                import * as Gtk from "@gtkx/gi/gtk";
+                import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+                import { GtkBox, GtkLabel, GtkListView, GtkNoSelection, GtkStringList } from "@gtkx/jsx/gtk";
+                import { createRoot, useListModelItems } from "@gtkx/react";
+                import { useState } from "react";
+                const Easings = () => {
+                    const [easings] = useState(() => Adw.EnumListModel.new(Adw.Easing.__type__));
+                    return <GtkLabel label={String(${easingItems}.length)} />;
+                };
+                createRoot().render(
+                    <AdwApplication applicationId="org.gtkx.droppeditemclass">
+                        <AdwApplicationWindow>
+                            <GtkBox>
+                                <Easings />
+                                <GtkListView
+                                    model={<GtkNoSelection model={<GtkStringList strings={["One"]} />} />}
+                                    factory={
+                                        <ListItemFactory<Gtk.StringObject>
+                                            renderItem={({ item }) => (
+                                                <GtkLabel
+                                                    label={${itemLabel}}
+                                                    onMap={(self) => {
+                                                        process.stdout.write(self.getLabel());
+                                                        setTimeout(() => process.exit(0), 100);
+                                                    }}
+                                                />
+                                            )}
+                                        />
+                                    }
+                                />
+                            </GtkBox>
+                        </AdwApplicationWindow>
+                    </AdwApplication>
+                );`,
+            );
+            await invoke(["build", "--cwd", project.root]);
+            return project;
+        };
+        using dropped = await buildList(
+            `"getString" in item ? item.getString() : "dropped"`,
+            "useListModelItems<Adw.EnumListItem>(easings)",
+        );
+        using referenced = await buildList(
+            `item instanceof Gtk.StringObject ? item.getString() : "dropped"`,
+            "useListModelItems(easings, Adw.EnumListItem)",
+        );
+        const render = async (root: string) => {
+            const { stdout, stderr } = await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], {
+                timeout: 30_000,
+            });
+            const warnings = (name: string) => stderr.split("\n").filter((line) => line.includes(name)).length;
+            return { label: stdout, items: warnings("Gtk.StringObject"), easings: warnings("Adw.EnumListItem") };
+        };
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+        try {
+            expect(await render(dropped.root)).toEqual({ label: "dropped", items: 1, easings: 1 });
+            expect(await render(referenced.root)).toEqual({ label: "One", items: 0, easings: 0 });
+        } finally {
+            stopDisplay();
+        }
+    });
+
     it("hands the closures of a production bundle the classes their signatures declare", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

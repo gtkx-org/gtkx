@@ -99,7 +99,20 @@ const easingName = Gtk.ClosureExpression.new(
 );
 ```
 
-When a production build receives such an object through a closure and has dropped its class, it prints a warning once for that class, naming the class to reference and the module to import it from:
+The items of a native model that `ListItemFactory`, `useItemFactory` or `useHeaderFactory` renders, or that `useListModelItems` returns without `itemClass`, follow the same rule when only a type argument names their class. Each reads the items as `GObject.Object`, so `ListItemFactory<Gtk.StringObject>` over a `GtkStringList` receives plain objects, and `item.getString()` throws when the first row renders. Pass the class to `useListModelItems` as `itemClass`, and check it in `renderItem`:
+
+```tsx
+<ListItemFactory<Gtk.StringObject>
+    renderItem={({ item }) => {
+        if (!(item instanceof Gtk.StringObject)) {
+            throw new TypeError("Expected a string object");
+        }
+        return <GtkLabel label={item.getString()} />;
+    }}
+/>
+```
+
+When a production build receives such an object through a closure, a list item factory or `useListModelItems` and has dropped its class, it prints a warning once for that class, naming the class to reference and the module to import it from:
 
 ```text
 [gtkx:runtime] warn AdwEnumListItem objects reach JavaScript as GObject

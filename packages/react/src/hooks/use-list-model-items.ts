@@ -1,5 +1,6 @@
 import type * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
+import { reportDroppedInstanceClass } from "@gtkx/runtime/internal";
 import { useMemo } from "react";
 import { useObjectValue } from "./use-object-value.js";
 
@@ -52,10 +53,13 @@ function useListModelItems(
     itemClass: abstract new (...args: never[]) => GObject.Object = GObject.Object,
 ): GObject.Object[] | undefined {
     const items = useObjectValue(model, "items-changed", readItems, isSameItems);
-    const isOfItemClass = useMemo(
-        () => items?.every((item) => item instanceof itemClass) !== false,
-        [items, itemClass],
-    );
+    const isOfItemClass = useMemo(() => {
+        if (itemClass === GObject.Object) {
+            items?.forEach(reportDroppedInstanceClass);
+        }
+
+        return items?.every((item) => item instanceof itemClass) !== false;
+    }, [items, itemClass]);
 
     if (!isOfItemClass) {
         throw new TypeError(`useListModelItems: the model holds an item that is not an instance of ${itemClass.name}`);
