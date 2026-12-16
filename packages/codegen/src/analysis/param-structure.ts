@@ -194,13 +194,17 @@ const handlerParameters = (
 
 /**
  * A parameter's documentation, which for a GVariant type string also says that a call refuses an invalid one, and for
- * an ignored claim of trust says so in its place.
+ * an ignored claim of trust or a function run in a forked child says so in its place.
  */
 const parameterDoc = (parameter: GirParameter): string => {
     const doc = parameter.doc ?? "";
 
     if (parameter.isIgnoredTrust) {
         return "Ignored since 2.5, as the data is always checked. It will be removed in 3.0.";
+    }
+
+    if (parameter.isForkedChildCallback) {
+        return "Must be `null`: the call would run a function in the child process it forks, where JavaScript cannot run.";
     }
 
     if (!parameter.isVariantTypeString) {

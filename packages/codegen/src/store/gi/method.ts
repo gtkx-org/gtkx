@@ -197,6 +197,10 @@ const parameterAnnotation = (
     parameter: GirParameter,
     options: ParameterAnnotationOptions = {},
 ): string => {
+    if (parameter.isForkedChildCallback) {
+        return "null";
+    }
+
     const { isForcedNullable = false, direction = "to-native" } = options;
     const comparator = itemComparatorTsType(context, fn, parameter);
 

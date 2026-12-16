@@ -1,6 +1,7 @@
 import { applyCallableOverrides, type GirFunction } from "./function.js";
 import type { ParseContext } from "./type-id.js";
 import { BORROWED_PARAMETERS } from "./borrowed-parameters.js";
+import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import type { RawNode } from "./parse.js";
 
@@ -8,6 +9,7 @@ type GirCallback = GirCallable;
 
 const callbackFromNode = (node: RawNode, context: ParseContext, owner?: string): GirCallback => {
     const callback = parseCallable(node, context);
+    callback.introspectable &&= !FORKED_CHILD_CALLBACKS.has(owner ?? "");
 
     if (owner !== undefined) {
         applyCallableOverrides(owner, callback, node, context);
