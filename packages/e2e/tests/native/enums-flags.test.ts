@@ -81,7 +81,6 @@ test("registered genums round trip through return, in, out and inout", () => {
 test("registered flags round trip through return, in, out and inout", () => {
     expect(GIMarshallingTests.flagsReturnv()).toBe(GIMarshallingTests.Flags.VALUE2);
     GIMarshallingTests.flagsIn(GIMarshallingTests.Flags.VALUE2);
-    // @ts-expect-error zero is not a declared Flags member
     GIMarshallingTests.flagsInZero(0);
     expect(GIMarshallingTests.flagsOut()).toBe(GIMarshallingTests.Flags.VALUE2);
     expect(GIMarshallingTests.flagsInout(GIMarshallingTests.Flags.VALUE2)).toBe(GIMarshallingTests.Flags.VALUE1);
@@ -90,7 +89,6 @@ test("registered flags round trip through return, in, out and inout", () => {
 test("flags without a gtype round trip through return, in, out and inout", () => {
     expect(GIMarshallingTests.noTypeFlagsReturnv()).toBe(GIMarshallingTests.NoTypeFlags.VALUE2);
     GIMarshallingTests.noTypeFlagsIn(GIMarshallingTests.NoTypeFlags.VALUE2);
-    // @ts-expect-error zero is not a declared NoTypeFlags member
     GIMarshallingTests.noTypeFlagsInZero(0);
     expect(GIMarshallingTests.noTypeFlagsOut()).toBe(GIMarshallingTests.NoTypeFlags.VALUE2);
     expect(GIMarshallingTests.noTypeFlagsInout(GIMarshallingTests.NoTypeFlags.VALUE2)).toBe(

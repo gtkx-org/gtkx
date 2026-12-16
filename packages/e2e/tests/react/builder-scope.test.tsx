@@ -32,8 +32,6 @@ class HandlerScope extends GObject.Object implements Gtk.BuilderScopeImpl {
 
 const Scope = registerClass(HandlerScope, { typeName: uniqueName("GtkxHandlerScope"), implements: [Gtk.BuilderScope] });
 
-const NO_FLAGS = 0 as Gtk.BuilderClosureFlags;
-
 const CLICKED_BUTTON = '<object class="GtkButton" id="button"><signal name="clicked" handler="on_clicked"/></object>';
 
 const build = (scope: InstanceType<typeof Scope>, objects: string): Gtk.Builder => {
@@ -123,7 +121,7 @@ it("releases the handler of a closure createClosure returns once the closure is 
     const handler = (() => {
         const onClicked = (): void => {};
         scope.handlers.set("on_clicked", onClicked);
-        build(scope, "").createClosure("on_clicked", NO_FLAGS, null);
+        build(scope, "").createClosure("on_clicked", 0, null);
         scope.handlers.clear();
 
         return new WeakRef(onClicked);
@@ -143,7 +141,7 @@ it("runs a closure createClosure returns while a signal holds it and releases it
             calls.push(args);
         };
         scope.handlers.set("on_clicked", onClicked);
-        const closure = builder.createClosure("on_clicked", NO_FLAGS, null);
+        const closure = builder.createClosure("on_clicked", 0, null);
         scope.handlers.clear();
 
         if (closure === null) {
