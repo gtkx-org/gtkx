@@ -11,6 +11,8 @@ import {
     DBusPropertyInfoFlags,
     DBusProxy,
     DBusProxyFlags,
+    dbusIsInterfaceName,
+    dbusIsMemberName,
     dbusIsName,
     type UnixFDList,
 } from "../gio.js";
@@ -406,6 +408,18 @@ const replyWithError = (invocation: DBusMethodInvocation, error: unknown): void 
 const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
     typeof value === "object" && value !== null && typeof Reflect.get(value, "then") === "function";
 
+const checkInterfaceName = (interfaceName: string): void => {
+    if (!dbusIsInterfaceName(interfaceName)) {
+        throw new TypeError(`"${interfaceName}" is not a valid D-Bus interface name`);
+    }
+};
+
+const checkTimeout = (timeoutMsec: number): void => {
+    if (timeoutMsec < -1) {
+        throw new TypeError(`${timeoutMsec} is not a valid D-Bus timeout`);
+    }
+};
+
 /**
  * Exports an object implementing one interface of D-Bus introspection XML at a path on a connection, as GJS's
  * `Gio.DBusExportedObject.wrapJSObject` and `export` do. When `xml` is a string literal, the implementation, the
@@ -429,7 +443,7 @@ const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
  * @returns the exported interface, which emits its signals and property changes and unexports when disposed
  * @throws A `GLib.Error` when the XML is malformed or the connection already exports the interface at the path, an
  * `Error` when the XML declares an invalid GVariant type or does not declare the interface, and a `TypeError` when the
- * path is invalid or the implementation lacks a method or property of the interface.
+ * path or the interface name is invalid or the implementation lacks a method or property of the interface.
  * @example
  * const COUNTER_XML = `<node>
  *   <interface name="com.example.Counter">
@@ -463,6 +477,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
     implementation: DBusImplementation<Xml, Name>,
 ): DBusExportedObject<Xml, Name> {
     checkObjectPath(objectPath);
+    checkInterfaceName(interfaceName);
     const iface = introspect(xml, interfaceName);
     checkImplementation(iface, implementation);
 
@@ -580,12 +595,18 @@ const defineMethods = (proxy: DBusProxy, iface: Introspected): void => {
 
         defineMember(proxy, name, {
             value: async (...args: unknown[]): Promise<unknown> => {
-                const { flags, timeoutMsec, fdList, cancellable } = callOptions(args, inArgs.count);
+                const { flags, timeoutMsec = -1, fdList, cancellable } = callOptions(args, inArgs.count);
+
+                if (!dbusIsMemberName(name)) {
+                    throw new TypeError(`"${name}" is not a valid D-Bus method name`);
+                }
+
+                checkTimeout(timeoutMsec);
                 const [reply, replyFdList] = await proxy.callWithUnixFdList(
                     name,
                     new Variant(inSignature, args),
                     flags ?? DBusCallFlags.NONE,
-                    timeoutMsec ?? -1,
+                    timeoutMsec,
                     fdList ?? null,
                     cancellable,
                 );
@@ -606,14 +627,19 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
     }
 
     defineMember(proxy, "setRemoteProperty", {
-        value: async (name: string, value: unknown, options: DBusCallOptions = {}): Promise<void> => {
+        value: async (
+            name: string,
+            value: unknown,
+            { flags, timeoutMsec = -1, cancellable }: DBusCallOptions = {},
+        ): Promise<void> => {
             const { signature } = declared(iface, iface.properties, "property", name);
+            checkTimeout(timeoutMsec);
             await proxy.call(
                 `${PROPERTIES_INTERFACE}.Set`,
                 new Variant("(ssv)", [iface.name, name, new Variant(signature, value)]),
-                options.flags ?? DBusCallFlags.NONE,
-                options.timeoutMsec ?? -1,
-                options.cancellable,
+                flags ?? DBusCallFlags.NONE,
+                timeoutMsec,
+                cancellable,
             );
         },
     });
@@ -629,7 +655,8 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * them: nothing, the one value, or an array of them. When they carry file descriptors (`h`), it resolves with the value
  * and the `Gio.UnixFDList` that holds them. A failed call rejects with a `GLib.Error`, whose D-Bus error name
  * `Gio.DBusError.getRemoteError()` reads, and a reply whose type the XML does not declare rejects with a `GLib.Error`
- * in the `Gio.IOErrorEnum` domain.
+ * in the `Gio.IOErrorEnum` domain. A method whose name D-Bus does not allow, and a call with a timeout below -1, reject
+ * with a `TypeError`.
  *
  * Each readable property reads the proxy's cached value, unpacked, or `null` while the cache holds none, as when the
  * name has no owner; `g-properties-changed` reports changes. `setRemoteProperty` writes a property. Each D-Bus signal
@@ -644,8 +671,8 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * @param options the proxy's flags, and a cancellable or `AbortSignal` that cancels its creation
  * @returns a promise of the proxy, once it has loaded the properties unless its flags say otherwise
  * @throws A `GLib.Error` when the XML is malformed, an `Error` when it declares an invalid GVariant type or does not
- * declare the interface, and a `TypeError` when the bus name or path is invalid or a member of the interface has the
- * name of a member the proxy already has, such as `call`.
+ * declare the interface, and a `TypeError` when the bus name, the path or the interface name is invalid or a member of
+ * the interface has the name of a member the proxy already has, such as `call`.
  * @example
  * const counter = await Gio.createDBusProxy(
  *     connection,
@@ -668,11 +695,16 @@ async function createDBusProxy<Xml extends string, Name extends DBusInterfaceNam
     interfaceName: Name,
     options: DBusProxyOptions = {},
 ): Promise<DBusInterfaceProxy<Xml, Name>> {
+    if (busName === null && connection.getUniqueName() !== null) {
+        throw new TypeError("A message bus connection needs a bus name");
+    }
+
     if (busName !== null && !dbusIsName(busName)) {
         throw new TypeError(`"${busName}" is not a valid D-Bus name`);
     }
 
     checkObjectPath(objectPath);
+    checkInterfaceName(interfaceName);
     const iface = introspect(xml, interfaceName);
     const proxy = await DBusProxy.new(
         connection,

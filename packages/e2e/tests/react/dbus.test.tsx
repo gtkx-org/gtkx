@@ -123,6 +123,18 @@ const connect = async (): Promise<Gio.DBusConnection> => {
     return connection;
 };
 
+const observeGioCriticals = (): string[] => {
+    const criticals: string[] = [];
+    const handlerId = GLib.logSetHandler("GLib-GIO", GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
+        criticals.push(message);
+    });
+    cleanups.push(() => {
+        GLib.logRemoveHandler("GLib-GIO", handlerId);
+    });
+
+    return criticals;
+};
+
 const disposeAfterTest = (disposable: Disposable): void => {
     cleanups.push(() => {
         disposable[Symbol.dispose]();
@@ -150,6 +162,8 @@ const getRemoteError = async (promise: Promise<unknown>): Promise<string | null>
 };
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+const immediately = (promise: Promise<unknown>): Promise<unknown> => Promise.race([promise, settle()]);
 
 const collectUntil = async (isDone: () => boolean): Promise<boolean> => {
     if (globalThis.gc === undefined) {
@@ -679,6 +693,49 @@ describe("exportDBusObject and createDBusProxy", () => {
         await expect(create(xml, "not a name", COUNTER_PATH, COUNTER)).rejects.toThrow(TypeError);
         await expect(create(xml, COUNTER, "relative/path", COUNTER)).rejects.toThrow(TypeError);
         await expect(create(hiding, COUNTER, COUNTER_PATH, COUNTER)).rejects.toThrow(TypeError);
+    });
+
+    it("rejects a bus name or interface name that GDBus would refuse without answering", async () => {
+        const connection = await connect();
+        const invalidXml = `<node><interface name="counter"><method name="Increment"/></interface></node>`;
+        const criticals = observeGioCriticals();
+        const proxies = [
+            Gio.createDBusProxy(connection, null, COUNTER_PATH, COUNTER_XML, COUNTER),
+            Gio.createDBusProxy(connection, connection.getUniqueName(), COUNTER_PATH, invalidXml, "counter"),
+        ];
+
+        await Promise.all(proxies.map((proxy) => expect(immediately(proxy)).rejects.toThrow(TypeError)));
+        expect(criticals).toEqual([]);
+    });
+
+    it("rejects a method name or timeout that GDBus would refuse without answering", async () => {
+        const connection = await connect();
+        const name = connection.getUniqueName();
+        const options = { flags: Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES };
+        const counter = await Gio.createDBusProxy(connection, name, COUNTER_PATH, COUNTER_XML, COUNTER, options);
+        const shapes = await Gio.createDBusProxy(connection, name, SHAPES_PATH, SHAPES_XML, SHAPES, options);
+        const invalidXml = `<node><interface name="${COUNTER}"><method name="not-a-method"/></interface></node>`;
+        const invalid = await Gio.createDBusProxy(connection, name, COUNTER_PATH, invalidXml, COUNTER, options);
+        const criticals = observeGioCriticals();
+        const calls = [
+            counter.Increment(1, { timeoutMsec: -2 }),
+            shapes.setRemoteProperty("Title", "second", { timeoutMsec: -2 }),
+            invalid["not-a-method"](),
+        ];
+
+        await Promise.all(calls.map((call) => expect(immediately(call)).rejects.toThrow(TypeError)));
+        expect(criticals).toEqual([]);
+    });
+
+    it("refuses to export an interface name that GDBus would refuse", async () => {
+        const service = await connect();
+        const invalidXml = `<node><interface name="counter"><method name="Increment"/></interface></node>`;
+        const criticals = observeGioCriticals();
+
+        expect(() => Gio.exportDBusObject(service, COUNTER_PATH, invalidXml, "counter", { Increment() {} })).toThrow(
+            TypeError,
+        );
+        expect(criticals).toEqual([]);
     });
 
     it("serves a client in another process", async () => {
