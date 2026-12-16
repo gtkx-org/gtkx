@@ -17,7 +17,7 @@ Check the generated signature for the libraries your project binds. Not every me
 
 ### Awaiting async operations
 
-Create the file dialog through JSX and keep its instance in a callback ref. The portal gives the non-widget object React ownership without placing it inside the button, and [`useParentWindow`](/reference/@gtkx/react/index/functions/useParentWindow) supplies the window the dialog opens over. An `AbortController` lets the second button cancel the dialog:
+Create the file dialog through JSX and keep its instance in a callback ref. The portal gives the non-widget object React ownership without placing it inside the button, and [`useParentWindow`](/reference/@gtkx/react/index/functions/useParentWindow) supplies the window the dialog opens over. The dialog is not modal, so the window still takes input while it is open, and an `AbortController` lets the second button cancel it:
 
 ```tsx
 import type * as Gio from "@gtkx/gi/gio";
@@ -56,7 +56,7 @@ const OpenButton = ({ onFile, onError }: OpenButtonProps) => {
 
     return (
         <>
-            {createPortal(<GtkFileDialog ref={setDialog} />, rootElement)}
+            {createPortal(<GtkFileDialog modal={false} ref={setDialog} />, rootElement)}
             <GtkButton
                 iconName="document-open-symbolic"
                 sensitive={dialog !== null && opening === null}
