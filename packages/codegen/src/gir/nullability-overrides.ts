@@ -187,6 +187,20 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["xdp_portal_dynamic_launcher_get_icon:out_icon_size", false],
     /* A tag demuxer that asks for more data stores no tags. */
     ["GstTagDemuxClass.parse_tag:tags", true],
+    /* TODO: Type these constructors as nullable, since they return NULL for input they cannot use or a service they
+     * cannot reach, until their libraries annotate the returns as nullable. Remove each once every release of its
+     * library that GTKX supports carries the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/2161
+     */
+    ["atspi_device_a11y_manager_try_new_full:return", true],
+    ["gst_dsd_info_new_from_caps:return", true],
+    ["gst_mpegts_section_new:return", true],
+    ["gst_va_display_drm_new_from_path:return", true],
+    ["gst_va_display_wrapped_new:return", true],
+    ["gst_va_pool_new_with_config:return", true],
+    ["poppler_structure_element_iter_new:return", true],
+    ["up_client_new:return", true],
+    ["webkit_web_view_session_state_new:return", true],
     /* TODO: Type the language as nullable, since HarfBuzz stores NULL for the default language tag, until HarfBuzz
      * annotates the output as nullable. Remove once every HarfBuzz release GTKX supports carries the annotation.
      * https://github.com/gtkx-org/gtkx/issues/2107
