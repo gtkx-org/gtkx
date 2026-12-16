@@ -91,19 +91,19 @@ const startDevToolsFrontend = async () => {
 };
 
 /**
- * An app whose `Legend` component, in `src/legend.tsx`, imports `stylesheets` in order and renders a `legend` box of
- * empty boxes with the `swatches` classes. `widths` measures the swatches; the entry writes them to `readyPath`.
+ * An app whose `Legend` component, in `src/legend.tsx`, runs `header` and renders a `legend` box of empty boxes, each with
+ * the classes of one of the `swatches` expressions. `widths` measures the swatches; the entry writes them to `readyPath`.
  */
 const writeLegendApp = (
     project: ReturnType<typeof createProject>,
     readyPath: string,
-    stylesheets: string[],
+    header: string,
     swatches: string[],
 ) => {
     linkWorkspaceBindings(project.root);
     project.write(
         "src/legend.tsx",
-        `${stylesheets.map((specifier) => `import ${JSON.stringify(specifier)};`).join("\n")}
+        `${header}
         import * as Gtk from "@gtkx/gi/gtk";
         import { GtkBox } from "@gtkx/jsx/gtk";
         export const widths = (legend: Gtk.Widget) => {
@@ -115,7 +115,7 @@ const writeLegendApp = (
         };
         export const Legend = ({ onMap }: { onMap: (legend: Gtk.Box) => void }) => (
             <GtkBox cssClasses={["legend"]} onMap={onMap}>
-                ${swatches.map((swatch) => `<GtkBox cssClasses={[${JSON.stringify(swatch)}]} />`).join("")}
+                ${swatches.map((swatch) => `<GtkBox cssClasses={${swatch}} />`).join("")}
             </GtkBox>
         );`,
     );
@@ -274,10 +274,109 @@ describe("gtkx dev", () => {
         writeLegendApp(
             project,
             readyPath,
-            ["./first.css", "installed-legend", "linked-legend", "./last.css"],
-            ["installed-swatch", "linked-swatch"],
+            'import "./first.css"; import "installed-legend"; import "linked-legend"; import "./last.css";',
+            ['["installed-swatch"]', '["linked-swatch"]'],
         );
         await expectLegendWidths(project.root, readyPath, [30, 40]);
+    });
+
+    it("ranks the css and injectGlobal styles of installed and linked libraries below the app's in development, tests and production", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "widths.json");
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "installed-legend": "1.0.0", "linked-legend": "*" },
+            }),
+        );
+        const library = (directory: string, name: string, entry: string, prefix: string) => {
+            project.write(
+                `${directory}/package.json`,
+                JSON.stringify({
+                    name,
+                    version: "1.0.0",
+                    type: "module",
+                    exports: `./${entry}`,
+                    peerDependencies: { "@gtkx/css": "*", "@gtkx/react": "*" },
+                }),
+            );
+            project.write(
+                `${directory}/${entry}`,
+                `import { css, cx, injectGlobal } from "@gtkx/css";
+                injectGlobal\`.legend .${prefix}-global { min-width: 10px; }\`;
+                export const swatch = css\`min-width: 10px;\`;
+                export const own = (className) => cx(swatch, className);
+                export const wrap = (className) => css\`\${className}\`;`,
+            );
+        };
+        library("node_modules/installed-legend", "installed-legend", "index.js", "installed");
+        library("packages/legend", "linked-legend", "src/index.ts", "linked");
+        symlinkSync("../packages/legend", join(project.root, "node_modules/linked-legend"), "dir");
+        project.write(
+            "src/earlier.css",
+            `.installed-global, .linked-global { min-width: 30px; }
+            .installed-low, .linked-low { min-width: 32px; }
+            .app-low { min-width: 33px; }`,
+        );
+        const swatches = (prefix: string) => [
+            `["${prefix}-global"]`,
+            `[${prefix}.swatch, "${prefix}-low"]`,
+            `["${prefix}-global", "${prefix}-later"]`,
+            `[wide, "${prefix}-global"]`,
+            `cx(wide, ${prefix}.swatch)`,
+            `cx(${prefix}.swatch, wide)`,
+            `${prefix}.own(wide)`,
+            `[composed(${prefix}.swatch)]`,
+            `[${prefix}.wrap(wide)]`,
+        ];
+        const libraryWidths = [30, 32, 34, 31, 31, 31, 31, 10, 31];
+        const expected = [...libraryWidths, ...libraryWidths, 10];
+        writeLegendApp(
+            project,
+            readyPath,
+            `import "./earlier.css";
+            import * as installed from "installed-legend";
+            import * as linked from "linked-legend";
+            import { css, cx, injectGlobal } from "@gtkx/css";
+            injectGlobal\`.installed-later, .linked-later { min-width: 34px; }\`;
+            const wide = css\`min-width: 31px;\`;
+            const same = css\`min-width: 10px;\`;
+            const composed = (className: string) => css\`\${className}\`;`,
+            [...swatches("installed"), ...swatches("linked"), '[same, "app-low"]'],
+        );
+        project.write(
+            "tests/legend.test.tsx",
+            `import { render } from "@gtkx/testing";
+            import { expect, test } from "vitest";
+            import { Legend, widths } from "../src/legend.tsx";
+            test("ranks the library styles below the app's", async () => {
+                const mapped = Promise.withResolvers();
+                await render(<Legend onMap={mapped.resolve} />);
+                const legend = await mapped.promise;
+                await expect.poll(() => widths(legend)).toEqual(${JSON.stringify(expected)});
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
+        );
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+        await expectLegendWidths(project.root, readyPath, expected);
     });
 
     it("applies imported CSS in a project that does not list @gtkx/css in development, tests and production", async () => {
@@ -285,7 +384,7 @@ describe("gtkx dev", () => {
         const readyPath = join(project.root, "widths.json");
         rmSync(join(project.root, "node_modules/@gtkx/css"));
         project.write("src/theme.css", ".legend .unlisted-swatch { min-width: 30px; }");
-        writeLegendApp(project, readyPath, ["./theme.css"], ["unlisted-swatch"]);
+        writeLegendApp(project, readyPath, 'import "./theme.css";', ['["unlisted-swatch"]']);
         project.write(
             "tests/legend.test.tsx",
             `import { render } from "@gtkx/testing";

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import postcss from "postcss";
 import { libraryPackages } from "../internal/linked-packages.js";
+import { moduleRequests, replaceRequests } from "./module-requests.js";
 import { RESOURCE_RESOLVE_OPTION } from "./resource-shared.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
@@ -13,6 +14,8 @@ type CssLoadContext = { addWatchFile: (file: string) => void; warn: (message: st
 
 const CSS_RE = /\.css$/i;
 const STYLESHEET_RUNTIME = "@gtkx/cli/stylesheet-runtime";
+const CSS_PACKAGE = "@gtkx/css";
+const LIBRARY_CSS = "@gtkx/css/library";
 const INJECT_SUFFIX = ".js";
 const VIRTUAL_PREFIX = "\0gtkx-css:";
 const VIRTUAL_ID_RE = new RegExp(`^${VIRTUAL_PREFIX}`);
@@ -154,6 +157,16 @@ const loadInjectedCss = (ctx: CssLoadContext, id: string, libraries: readonly st
     ].join("\n");
 };
 
+const rewriteLibraryCssImports = (code: string, id: string, libraries: readonly string[]) => {
+    if (!libraries.some((library) => isPathWithin(library, id))) {
+        return;
+    }
+
+    const requests = moduleRequests(code, id, CSS_PACKAGE);
+
+    return requests.length === 0 ? undefined : { code: replaceRequests(code, requests, LIBRARY_CSS), map: null };
+};
+
 function gtkxCss(): Plugin {
     const state: { libraries: readonly string[] } = { libraries: [] };
 
@@ -178,6 +191,14 @@ function gtkxCss(): Plugin {
 
             handler(id) {
                 return loadInjectedCss(this, id, state.libraries);
+            },
+        },
+
+        transform: {
+            filter: { code: CSS_PACKAGE },
+
+            handler(code, id) {
+                return rewriteLibraryCssImports(code, id, state.libraries);
             },
         },
     };

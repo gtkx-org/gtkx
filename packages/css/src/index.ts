@@ -33,6 +33,10 @@ const css: Css["css"] = instance.css;
  *
  * const unsaved = cx(chip, warning);
  * ```
+ *
+ * Classes that a component library generates rank below the application's, as its rules do. They merge only with each
+ * other, so where a library class and an application class set the same declaration, the application's wins whatever
+ * the order of the arguments.
  */
 const cx: Css["cx"] = instance.cx;
 /**
