@@ -116,7 +116,7 @@ Replace `createApplication(ApplicationClass, props)` and `ApplicationClass.creat
 
 The `ApplicationInstance`, `ApplicationRegistrationState`, `ApplicationClass`, and `ApplicationConstructor` helper types are removed. Use generated application classes and their constructor props directly. Use `Gio.Application` in place of the removed `CommandLineApplication` interface. Runtime shutdown remains `quit()` from `@gtkx/runtime`.
 
-Replace `runApplication(application, argv)` with `application.runAsync(argv): Promise<number>` and `quitApplication(application)` with `application.quit()`. Pass an array beginning with the program name, or `null` or `[]` for no arguments; omitting the argument is an error. `RunApplicationResult` is removed. [Running without React](/guide/application-lifecycle#running-without-react) describes when a run ends, how holds keep it running, and what `quit()` does.
+Replace `runApplication(application, argv)` with `application.runAsync(argv): Promise<number>` and `quitApplication(application)` with `application.quit()`. Pass an array beginning with the program name, or `null` or `[]` for no arguments. `RunApplicationResult` is removed. [Running without React](/guide/application-lifecycle#running-without-react) describes when a run ends, how holds keep it running, and what `quit()` does.
 
 ### Update Variant values
 

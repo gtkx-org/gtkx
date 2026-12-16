@@ -48,8 +48,8 @@ GeneratedError.prototype.matches = function (this: GeneratedError, domain: Error
     return this.domain === Number(domain) && this.code === code;
 };
 
-const toQuark = (domain: unknown): Quark => {
-    const quark = typeof domain === "number" || typeof domain === "object" ? Number(domain) : Number.NaN;
+const toQuark = (domain: ErrorDomainInput): Quark => {
+    const quark = Number(domain);
 
     if (!Number.isInteger(quark) || quark <= 0) {
         throw new TypeError("GLib.Error requires an error domain, such as Gio.IOErrorEnum, or its quark");
@@ -77,14 +77,8 @@ const Error: ErrorConstructor = /* @__PURE__ */ (() =>
 
             return value;
         },
-        construct(_target, args: unknown[]): Error {
-            const [domain, code, message] = args;
-
-            if (typeof code !== "number" || typeof message !== "string") {
-                throw new TypeError("GLib.Error requires an error domain, a numeric code and a message");
-            }
-
-            return GeneratedError.newLiteral(toQuark(domain), code, message);
+        construct(_target, args: Parameters<typeof newLiteral>): Error {
+            return newLiteral(...args);
         },
     }) as typeof GeneratedError & ErrorConstructor)();
 

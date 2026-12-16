@@ -106,9 +106,6 @@ const bindingGroupBindWithClosures = t.fn(LIBRARY, "g_binding_group_bind_with_cl
     returns: t.void,
 }));
 
-const isTransformResult = (result: unknown): result is [boolean, unknown] =>
-    Array.isArray(result) && typeof result[0] === "boolean";
-
 type BindingClosure = Closure | ((binding: Binding, from: Value, to: Value) => boolean) | null | undefined;
 
 const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): BindingClosure => {
@@ -117,13 +114,7 @@ const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): Binding
     }
 
     return (binding: Binding, from: Value, to: Value): boolean => {
-        const result: unknown = transform(binding, fromValue(getHandle(from)) as TFrom);
-
-        if (!isTransformResult(result)) {
-            throw new TypeError("A binding transform function must return [success, value]");
-        }
-
-        const [succeeded, value] = result;
+        const [succeeded, value] = transform(binding, fromValue(getHandle(from)) as TFrom);
 
         if (succeeded) {
             intoValue(getHandle(to), value);

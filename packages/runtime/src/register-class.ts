@@ -573,10 +573,10 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * @param klass The wrapper subclass to register.
  * @param options Additional GType configuration.
  * @returns The registered class with declared properties and signals in its type.
- * @throws For invalid parents, names, interfaces, vfuncs, properties, signals, or widget options, and with a
- * `TypeError` naming the class that took it first when the GType name is already registered, as when two installed
- * versions of one package both register it. A `classInit` exception propagates after the static type has been
- * registered and cannot be undone.
+ * @throws For invalid parents, names, interfaces, vfuncs, properties or signals, for a `cssName` on a class that is
+ * not a `Gtk.Widget`, and with a `TypeError` naming the class that took it first when the GType name is already
+ * registered, as when two installed versions of one package both register it. A `classInit` exception propagates
+ * after the static type has been registered and cannot be undone.
  */
 function registerClass<
     T extends AnyClass<TypedClass>,

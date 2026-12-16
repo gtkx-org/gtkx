@@ -630,14 +630,8 @@ const Variant: VariantConstructor = /* @__PURE__ */ (() =>
 
             return value;
         },
-        construct(_target, args: unknown[]): Variant {
-            const [typeString, value] = args;
-
-            if (typeof typeString !== "string") {
-                throw new TypeError("A variant constructor requires a GVariant type string");
-            }
-
-            return createVariant(typeString, value);
+        construct(_target, args: Parameters<typeof createVariant>): Variant {
+            return createVariant(...args);
         },
     }) as typeof GeneratedVariant & VariantConstructor)();
 
