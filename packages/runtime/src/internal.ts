@@ -126,6 +126,7 @@ export {
     registerInterface,
     registerWrapperClass,
     registerWrapperClassResolver,
+    reportDroppedInstanceClass,
     resolveWrapperClass,
     setHandle,
     wrapHandle,

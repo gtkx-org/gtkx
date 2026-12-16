@@ -800,6 +800,16 @@ function createWrapper(handle: ExternalObject<Handle>, fallbackClass?: () => Any
     return Object.create(cls.prototype) as object;
 }
 
+/**
+ * Warns once per class, as for an object that reaches JavaScript through a closure, when the production bundle dropped
+ * the generated class of a wrapper's object, for a caller that hands the wrapper on typed only by a type argument, as a
+ * list item factory hands its items.
+ * @param instance Wrapper of the object being handed on.
+ */
+function reportDroppedInstanceClass(instance: object): void {
+    reportDroppedClass(getInstanceType(instance), isRegisteredType);
+}
+
 function wrapperFor(handle: ExternalObject<Handle>, bind: WrapperBinding, fallbackClass?: () => AnyClass): object {
     const existing = existingWrapperFor(handle);
 
@@ -970,6 +980,7 @@ export {
     isDerivedType,
     keepWrapper,
     registerWrapper,
+    reportDroppedInstanceClass,
     resolveWrapperType,
     wrapCallScopedObject,
     wrapObject,

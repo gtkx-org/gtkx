@@ -1,5 +1,6 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalHandlerId } from "@gtkx/runtime";
+import { reportDroppedInstanceClass } from "@gtkx/runtime/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 import { createPortal } from "@gtkx/react";
 import { createLogger, type Logger } from "@gtkx/utils";
@@ -241,6 +242,7 @@ function bindCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>
 
     const row = item instanceof Gtk.TreeListRow ? item : null;
     const object = row?.getItem() ?? item;
+    reportDroppedInstanceClass(object);
     const section = record.host instanceof Gtk.ListHeader ? sectionFor(object) : null;
     const keyedObject = section ?? object;
 
