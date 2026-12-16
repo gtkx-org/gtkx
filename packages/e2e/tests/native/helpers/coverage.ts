@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { Session } from "node:inspector/promises";
 import { dirname, join, relative } from "node:path";
 import { afterAll, beforeAll, expect, inject } from "vitest";
+import { getExercisedShapes } from "../../../../native/tools/asan-shapes.js";
 import type {} from "../context.d.ts";
 
 const { coverageDirectory: directory } = inject("nativeTest");
@@ -34,6 +35,10 @@ if (directory !== undefined) {
             const reportPath = join(directory, `${relative(join(import.meta.dirname, ".."), testPath)}.json`);
             mkdirSync(dirname(reportPath), { recursive: true });
             writeFileSync(reportPath, JSON.stringify(reports));
+            writeFileSync(
+                reportPath.replace(/\.json$/, ".shapes.json"),
+                JSON.stringify([...getExercisedShapes()].sort()),
+            );
         } finally {
             await session.post("Profiler.stopPreciseCoverage");
             await session.post("Debugger.disable");

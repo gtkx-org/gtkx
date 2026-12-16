@@ -731,6 +731,11 @@ typedef struct
   void (*out_records_container) (GtkxShapesProvider *self, GtkxShapesRecord **records, gsize *length);
   void (*fill_plain) (GtkxShapesProvider *self, GtkxShapesPlain *plain);
   void (*fill_record) (GtkxShapesProvider *self, GtkxShapesRecord *record);
+  GtkxShapesToken *(*token_full) (GtkxShapesProvider *self);
+  void (*out_plain_none) (GtkxShapesProvider *self, GtkxShapesPlain **plain);
+  void (*out_plain_full) (GtkxShapesProvider *self, GtkxShapesPlain **plain);
+  void (*out_values_full) (GtkxShapesProvider *self, guint **values, gsize *length);
+  void (*out_list_plain_full) (GtkxShapesProvider *self, GList **list);
 } GtkxShapesProviderInterface;
 
 typedef GtkxShapesPlain *(*GtkxShapesPlainFunc) (gpointer user_data);
@@ -738,6 +743,9 @@ typedef const gchar *(*GtkxShapesLabelFunc) (gpointer user_data);
 typedef GtkxShapesToken *(*GtkxShapesTokenFunc) (gpointer user_data);
 typedef GVariant *(*GtkxShapesVariantFunc) (gpointer user_data);
 typedef gboolean (*GtkxShapesCheckFunc) (GError **error, gpointer user_data);
+typedef void (*GtkxShapesCountedOutFunc) (GtkxShapesCounted **counted, gpointer user_data);
+typedef void (*GtkxShapesValuesOutFunc) (guint **values, gsize *length, gpointer user_data);
+typedef void (*GtkxShapesFillPlainFunc) (GtkxShapesPlain *plain, gpointer user_data);
 
 typedef struct
 {
@@ -754,6 +762,7 @@ enum
   SIGNAL_OUT_VALUE,
   SIGNAL_FILL_PLAIN,
   SIGNAL_MAKE_COUNTED,
+  SIGNAL_MAKE_ITEMS,
   N_SIGNALS,
 };
 
@@ -1305,6 +1314,68 @@ gtkx_shapes_use_fill_record (GtkxShapesProvider *provider)
 }
 
 guint
+gtkx_shapes_use_token_full (GtkxShapesProvider *provider)
+{
+  GtkxShapesToken *token = provider_iface (provider)->token_full (provider);
+  guint value = token->value;
+
+  gtkx_shapes_token_unref (token);
+
+  return value;
+}
+
+guint
+gtkx_shapes_use_out_plain_none (GtkxShapesProvider *provider)
+{
+  GtkxShapesPlain *plain = NULL;
+
+  provider_iface (provider)->out_plain_none (provider, &plain);
+
+  return plain->value;
+}
+
+guint
+gtkx_shapes_use_out_plain_full (GtkxShapesProvider *provider)
+{
+  GtkxShapesPlain *plain = NULL;
+  guint value;
+
+  provider_iface (provider)->out_plain_full (provider, &plain);
+  value = plain->value;
+  free_plain (plain);
+
+  return value;
+}
+
+guint
+gtkx_shapes_use_out_values_full (GtkxShapesProvider *provider)
+{
+  guint *values = NULL;
+  gsize length = 0;
+  guint sum;
+
+  provider_iface (provider)->out_values_full (provider, &values, &length);
+  sum = sum_values (values, length);
+  g_free (values);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_use_out_list_plain_full (GtkxShapesProvider *provider)
+{
+  GList *list = NULL;
+  guint sum = 0;
+
+  provider_iface (provider)->out_list_plain_full (provider, &list);
+  for (GList *link = list; link != NULL; link = link->next)
+    sum += gtkx_shapes_plain_get_value (link->data);
+  g_list_free_full (list, free_plain);
+
+  return sum;
+}
+
+guint
 gtkx_shapes_call_plain_func (GtkxShapesPlainFunc func, gpointer user_data)
 {
   GtkxShapesPlain *plain = func (user_data);
@@ -1364,6 +1435,43 @@ gtkx_shapes_call_check_func (GtkxShapesCheckFunc func, gpointer user_data)
   return code;
 }
 
+guint
+gtkx_shapes_call_counted_out_func (GtkxShapesCountedOutFunc func, gpointer user_data)
+{
+  GtkxShapesCounted *counted = NULL;
+  guint value;
+
+  func (&counted, user_data);
+  value = counted->value;
+  gtkx_shapes_counted_unref (counted);
+
+  return value;
+}
+
+guint
+gtkx_shapes_call_values_out_func (GtkxShapesValuesOutFunc func, gpointer user_data)
+{
+  guint *values = NULL;
+  gsize length = 0;
+  guint sum;
+
+  func (&values, &length, user_data);
+  sum = sum_values (values, length);
+  g_free (values);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_call_fill_plain_func (GtkxShapesFillPlainFunc func, gpointer user_data)
+{
+  GtkxShapesPlain plain = { 0 };
+
+  func (&plain, user_data);
+
+  return plain.value;
+}
+
 G_DEFINE_TYPE (GtkxShapesEmitter, gtkx_shapes_emitter, G_TYPE_OBJECT)
 
 static void
@@ -1378,6 +1486,8 @@ gtkx_shapes_emitter_class_init (GtkxShapesEmitterClass *klass)
                                                      gtkx_shapes_plain_get_type () | G_SIGNAL_TYPE_STATIC_SCOPE);
   emitter_signals[SIGNAL_MAKE_COUNTED] = g_signal_new ("make-counted", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
                                                        gtkx_shapes_counted_get_type (), 1, G_TYPE_UINT);
+  emitter_signals[SIGNAL_MAKE_ITEMS] = g_signal_new ("make-items", type, G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
+                                                     G_TYPE_PTR_ARRAY, 1, G_TYPE_UINT);
 }
 
 static void
@@ -1423,6 +1533,55 @@ gtkx_shapes_emit_make_counted (GtkxShapesEmitter *emitter, guint value)
   gtkx_shapes_counted_unref (counted);
 
   return result;
+}
+
+guint
+gtkx_shapes_emit_make_items (GtkxShapesEmitter *emitter, guint value)
+{
+  GPtrArray *items = NULL;
+  guint sum;
+
+  g_signal_emit (emitter, emitter_signals[SIGNAL_MAKE_ITEMS], 0, value, &items);
+  sum = gtkx_shapes_sum_item_ptr_array (items);
+  g_ptr_array_unref (items);
+
+  return sum;
+}
+
+guint
+gtkx_shapes_shift_record (GtkxShapesRecord *record)
+{
+  return ++record->value;
+}
+
+void
+gtkx_shapes_replace_error (GError **failure)
+{
+  GError *replacement = g_error_new ((*failure)->domain, (*failure)->code + 1, "replaced %s", (*failure)->message);
+
+  g_error_free (*failure);
+  *failure = replacement;
+}
+
+guint
+gtkx_shapes_double_counts (GHashTable **table)
+{
+  GHashTable *doubled = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+  GHashTableIter iter;
+  gpointer key;
+  gpointer value;
+  guint sum = 0;
+
+  g_hash_table_iter_init (&iter, *table);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    {
+      sum += GPOINTER_TO_UINT (value);
+      g_hash_table_insert (doubled, g_strdup (key), GUINT_TO_POINTER (GPOINTER_TO_UINT (value) * 2));
+    }
+  g_hash_table_unref (*table);
+  *table = doubled;
+
+  return sum;
 }
 
 typedef struct

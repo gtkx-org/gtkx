@@ -89,6 +89,8 @@ pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write
 
 The first command reports a stale inventory after the tests pass if its summary needs updating. Detailed API-to-suite execution evidence is written to `build/native-tests/coverage/inventory.json`. Coverage establishes which generated wrappers ran; assertions and sanitizers establish their behavior.
 
+The same run records the shape of every value the suite marshals, such as `vfunc.out glist<boxed> full`, and the inventory lists them under `shapes`. The gate fails when a listed shape is no longer exercised, when a kind and transfer the code generator's descriptor builders can emit is not handed to C or to JavaScript by any case, or when a documented exclusion is exercised. Cover a new shape with a case in the `shape-matrix` suites, or document why no case can reach it in `packages/e2e/tests/helpers/native-fixtures-shapes.ts`.
+
 Most native cases use the upstream GNOME fixtures. Local C fixtures in `packages/e2e/tests/native/fixtures` cover pointer and callback ownership and Cairo path conversion. Their tests compile these fixtures into temporary shared libraries. Observable runtime behavior such as keep-alive, quit and logging belongs in the runtime suite, using TypeScript child processes where process isolation is necessary. Scheduler, keep-alive and foreign-thread cases run on both runloop backends: the Node-API one runs under Node with a preload built from [`hide-libuv.c`](https://github.com/gtkx-org/gtkx/blob/main/packages/native/tools/hide-libuv.c), which hides Node's libuv the way Deno lacks it.
 
 The fixture preparation target downloads and builds the pinned upstream source and generates bindings:

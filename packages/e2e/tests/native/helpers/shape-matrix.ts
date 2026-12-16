@@ -38,10 +38,12 @@ const itemSlot = '<type name="Item" c:type="GtkxShapesItem**"/>';
 const counted = '<type name="Counted" c:type="GtkxShapesCounted*"/>';
 const countedSlot = '<type name="Counted" c:type="GtkxShapesCounted**"/>';
 const plain = '<type name="Plain" c:type="GtkxShapesPlain*"/>';
+const plainSlot = '<type name="Plain" c:type="GtkxShapesPlain**"/>';
 const variant = '<type name="GLib.Variant" c:type="GVariant*"/>';
 const variantSlot = '<type name="GLib.Variant" c:type="GVariant**"/>';
 const itemList = `<type name="GLib.List" c:type="GList*">${item}</type>`;
 const out = ' direction="out" caller-allocates="0"';
+const inout = ' direction="inout" caller-allocates="0"';
 const returns = (transfer: string, type: string) =>
     `<return-value transfer-ownership="${transfer}">${type}</return-value>`;
 const parameter = (name: string, transfer: string, type: string, attributes = "") =>
@@ -167,12 +169,8 @@ const callResults = `
       parameter("counted", "full", countedSlot, out),
   ])}
   ${fn("out_item", returns("none", none), [parameter("value", "none", uint), parameter("item", "none", itemSlot, out)])}
-  ${fn("double_plain", returns("none", none), [
-      parameter("plain", "none", plain, ' direction="inout" caller-allocates="0"'),
-  ])}
-  ${fn("replace_counted", returns("none", none), [
-      parameter("counted", "full", countedSlot, ' direction="inout" caller-allocates="0"'),
-  ])}
+  ${fn("double_plain", returns("none", none), [parameter("plain", "none", plain, inout)])}
+  ${fn("replace_counted", returns("none", none), [parameter("counted", "full", countedSlot, inout)])}
   ${asyncPair("item_list", [], returns("full", itemList))}
   ${asyncPair("variant", [parameter("value", "none", uint)], returns("full", variant))}
   ${asyncPair("counted", [parameter("value", "none", uint)], returns("full", counted))}
@@ -215,6 +213,8 @@ const utf8 = '<type name="utf8"/>';
 const list = (element: string) => `<type name="GLib.List" c:type="GList*">${element}</type>`;
 const slist = (element: string) => `<type name="GLib.SList" c:type="GSList*">${element}</type>`;
 const ptrArray = (element: string) => `<array name="GLib.PtrArray" c:type="GPtrArray*">${element}</array>`;
+const sizedValues = (lengthIndex: number) =>
+    `<array length="${String(lengthIndex)}" zero-terminated="0" c:type="guint**">${uint}</array>`;
 const strv = (cType: string) => `<array c:type="${cType}">${utf8}</array>`;
 const hashTable = (value: string) =>
     `<type name="GLib.HashTable" c:type="GHashTable**"><type name="utf8"/>${value}</type>`;
@@ -333,6 +333,19 @@ const providerSlots = [
         use: "useFillRecord",
         parameters: [parameter("record", "none", record, callerAllocated)],
     },
+    { name: "token_full", use: "useTokenFull", returnValue: returns("full", token) },
+    { name: "out_plain_none", use: "useOutPlainNone", parameters: [parameter("plain", "none", plainSlot, out)] },
+    { name: "out_plain_full", use: "useOutPlainFull", parameters: [parameter("plain", "full", plainSlot, out)] },
+    {
+        name: "out_values_full",
+        use: "useOutValuesFull",
+        parameters: [parameter("values", "full", sizedValues(2), out), length],
+    },
+    {
+        name: "out_list_plain_full",
+        use: "useOutListPlainFull",
+        parameters: [parameter("list", "full", `<type name="GLib.List" c:type="GList**">${plain}</type>`, out)],
+    },
 ] as const;
 const resultFuncs = [
     { name: "PlainFunc", call: "call_plain_func", returnValue: returns("full", plain) },
@@ -348,6 +361,24 @@ const resultFuncs = [
         call: "call_check_func",
         returnValue: returns("none", boolean),
         parameters: [parameter("error", "full", '<type name="GLib.Error" c:type="GError**"/>', out)],
+    },
+    {
+        name: "CountedOutFunc",
+        call: "call_counted_out_func",
+        returnValue: returns("none", none),
+        parameters: [parameter("counted", "full", countedSlot, out)],
+    },
+    {
+        name: "ValuesOutFunc",
+        call: "call_values_out_func",
+        returnValue: returns("none", none),
+        parameters: [parameter("values", "full", sizedValues(1), out), length],
+    },
+    {
+        name: "FillPlainFunc",
+        call: "call_fill_plain_func",
+        returnValue: returns("none", none),
+        parameters: [parameter("plain", "none", plain, callerAllocated)],
     },
 ];
 const pointer = '<type name="gpointer" c:type="gpointer"/>';
@@ -417,6 +448,7 @@ const jsResults = `
     ${signal("out-value", returns("none", none), [parameter("value", "full", '<type name="guint" c:type="gpointer"/>', out)])}
     ${signal("fill-plain", returns("none", none), [parameter("plain", "none", plain, callerAllocated)])}
     ${signal("make-counted", returns("full", counted), [parameter("value", "none", uint)])}
+    ${signal("make-items", returns("full", ptrArray(item)), [parameter("value", "none", uint)])}
   </class>
   <record name="EmitterClass" c:type="GtkxShapesEmitterClass" glib:is-gtype-struct-for="Emitter">
     <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
@@ -426,14 +458,19 @@ const jsResults = `
   ${fn("emit_make_counted", returns("none", uint), [
       parameter("emitter", "none", emitter),
       parameter("value", "none", uint),
-  ])}`;
+  ])}
+  ${fn("emit_make_items", returns("none", uint), [parameter("emitter", "none", emitter), parameter("value", "none", uint)])}
+  ${fn("shift_record", returns("none", uint), [parameter("record", "none", record, inout)])}
+  ${fn("replace_error", returns("none", none), [
+      parameter("failure", "full", '<type name="GLib.Error" c:type="GError**"/>', inout),
+  ])}
+  ${fn("double_counts", returns("none", uint), [parameter("table", "full", hashTable(uint), inout)])}`;
 
 const unowned = '<type name="Unowned" c:type="GtkxShapesUnowned*"/>';
 const receiver = '<type name="Receiver" c:type="GtkxShapesReceiver*"/>';
 const sender = '<type name="Sender" c:type="GtkxShapesSender*"/>';
 const gvalue = '<type name="GObject.Value" c:type="GValue*"/>';
 const gsize = '<type name="gsize" c:type="gsize"/>';
-const inout = ' direction="inout" caller-allocates="0"';
 const floating = parameter("floating", "full", '<type name="gboolean" c:type="gboolean*"/>', out);
 const labelTable = '<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>';
 const gvalueTable = `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/>${gvalue}</type>`;
@@ -753,7 +790,8 @@ type GValue = {
 type Emitter = {
     connect: ((signal: "out-value", handler: () => number) => number) &
         ((signal: "fill-plain", handler: (plain: Field) => void) => number) &
-        ((signal: "make-counted", handler: (value: number) => Value) => number);
+        ((signal: "make-counted", handler: (value: number) => Value) => number) &
+        ((signal: "make-items", handler: (value: number) => Value[]) => number);
 };
 type SenderSignals = {
     gvalue: (value: GValue) => void;
@@ -811,6 +849,13 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     emitOutValue: (emitter: Emitter) => number;
     emitFillPlain: (emitter: Emitter) => number;
     emitMakeCounted: (emitter: Emitter, value: number) => number;
+    emitMakeItems: (emitter: Emitter, value: number) => number;
+    callCountedOutFunc: (func: () => Value) => number;
+    callValuesOutFunc: (func: () => number[]) => number;
+    callFillPlainFunc: (func: (plain: Field) => void) => number;
+    shiftRecord: (record: Field) => number;
+    replaceError: (failure: object) => { code: number; message: string };
+    doubleCounts: (table: Map<string, number>) => [number, Map<string, number>];
     Receiver: Interface<never>;
     Sender: { new: () => Sender };
     handFloatingUnowned: (receiver: object) => [number, boolean];

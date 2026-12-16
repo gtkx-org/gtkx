@@ -154,6 +154,26 @@ const Provider = registerClass(
         vfuncFillRecord() {
             return new Shapes.Record({ value: 26 });
         }
+
+        vfuncTokenFull() {
+            return Shapes.Token.new(29);
+        }
+
+        vfuncOutPlainNone() {
+            return new Shapes.Plain({ value: 30 });
+        }
+
+        vfuncOutPlainFull() {
+            return new Shapes.Plain({ value: 34 });
+        }
+
+        vfuncOutValuesFull() {
+            return [1, 2, 3];
+        }
+
+        vfuncOutListPlainFull() {
+            return plains([1, 2, 3]);
+        }
     },
     { typeName: "GtkxShapesJsProvider", implements: [Shapes.Provider] },
 );
@@ -183,9 +203,14 @@ test.each([
     { cell: "return closure full", use: Shapes.useClosureFull, result: 17 },
     { cell: "return paramspec none", use: Shapes.useParamNone, result: 18 },
     { cell: "return gvalue full", use: Shapes.useValueFull, result: 19 },
+    { cell: "return fundamental full", use: Shapes.useTokenFull, result: 29 },
     { cell: "out string full", use: Shapes.useOutLabelFull, result: 21 },
     { cell: "out string none", use: Shapes.useOutLabelNone, result: 22 },
     { cell: "out boxed-refcounted full", use: Shapes.useOutCountedFull, result: 23 },
+    { cell: "out boxed none", use: Shapes.useOutPlainNone, result: 30 },
+    { cell: "out boxed full", use: Shapes.useOutPlainFull, result: 34 },
+    { cell: "out carray-sized<scalar> full", use: Shapes.useOutValuesFull, result: 6 },
+    { cell: "out glist<boxed> full", use: Shapes.useOutListPlainFull, result: 6 },
     { cell: "out variant full", use: Shapes.useOutVariantFull, result: 24 },
     { cell: "out paramspec full", use: Shapes.useOutParamFull, result: 28 },
     { cell: "out carray-zt<string> full", use: Shapes.useOutStrvFull, result: 6 },
@@ -225,6 +250,27 @@ test("callback.out gerror full: C reads and frees the error a JavaScript callbac
     expect(Shapes.callCheckFunc(() => [false, Shapes.newError(45)])).toBe(45);
 });
 
+test.each([
+    { cell: "boxed-refcounted full", call: () => Shapes.callCountedOutFunc(() => Shapes.Counted.new(46)), result: 46 },
+    { cell: "carray-sized<scalar> full", call: () => Shapes.callValuesOutFunc(() => [1, 2, 3]), result: 6 },
+])(
+    "callback.out $cell: C reads what the JavaScript callback hands over and frees what it owns, and all of it is released",
+    async ({ call, result }) => {
+        await expectFixtureReleased(() => {
+            expect(call()).toBe(result);
+            return [];
+        });
+    },
+);
+
+test("callback.out-caller-allocated boxed none: C reads the record a JavaScript callback fills", () => {
+    expect(
+        Shapes.callFillPlainFunc((plain) => {
+            plain.value = 47;
+        }),
+    ).toBe(47);
+});
+
 test("signal.out scalar: C reads the value a JavaScript handler writes to its out argument", async () => {
     await expectFixtureReleased(() => {
         const emitter = Shapes.Emitter.new();
@@ -241,6 +287,15 @@ test("signal.out-caller-allocated boxed none: C reads the record a JavaScript ha
             plain.value = 32;
         });
         expect(Shapes.emitFillPlain(emitter)).toBe(32);
+        return [emitter];
+    });
+});
+
+test("signal.return gptrarray<object> full: C owns and frees the array and the items a JavaScript handler returns", async () => {
+    await expectFixtureReleased(() => {
+        const emitter = Shapes.Emitter.new();
+        emitter.connect("make-items", (value) => items([value, value + 1]));
+        expect(Shapes.emitMakeItems(emitter, 3)).toBe(7);
         return [emitter];
     });
 });
