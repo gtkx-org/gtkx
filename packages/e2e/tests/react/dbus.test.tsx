@@ -247,6 +247,34 @@ const exportCounter = (service: Gio.DBusConnection) => {
     });
 };
 
+const connectToPeer = async (serve: (connection: Gio.DBusConnection) => void): Promise<Gio.DBusConnection> => {
+    const server = Gio.DBusServer.newSync(
+        `unix:tmpdir=${GLib.getTmpDir()}`,
+        Gio.DBusServerFlags.NONE,
+        Gio.dbusGenerateGuid(),
+        null,
+        null,
+    );
+    server.connect("new-connection", (connection) => {
+        serve(connection);
+        return true;
+    });
+    server.start();
+    cleanups.push(() => {
+        server.stop();
+    });
+    const client = await Gio.DBusConnection.newForAddress(
+        server.getClientAddress(),
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT,
+        null,
+    );
+    cleanups.push(() => {
+        client.closeSync(null);
+    });
+
+    return client;
+};
+
 describe("exportDBusObject and createDBusProxy", () => {
     it("unpacks arguments and packs results of every shape", async () => {
         const { service } = await exportShapes();
@@ -531,36 +559,35 @@ describe("exportDBusObject and createDBusProxy", () => {
     });
 
     it("serves and calls an object over a peer-to-peer connection", async () => {
-        const server = Gio.DBusServer.newSync(
-            `unix:tmpdir=${GLib.getTmpDir()}`,
-            Gio.DBusServerFlags.NONE,
-            Gio.dbusGenerateGuid(),
-            null,
-            null,
-        );
         const peers = new Set<Gio.DBusConnection>();
-        server.connect("new-connection", (connection) => {
+        const client = await connectToPeer((connection) => {
             peers.add(connection);
             disposeAfterTest(exportCounter(connection));
-            return true;
-        });
-        server.start();
-        cleanups.push(() => {
-            server.stop();
-        });
-        const client = await Gio.DBusConnection.newForAddress(
-            server.getClientAddress(),
-            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT,
-            null,
-        );
-        cleanups.push(() => {
-            client.closeSync(null);
         });
 
         const proxy = await Gio.createDBusProxy(client, null, COUNTER_PATH, COUNTER_XML, COUNTER);
 
         expect([proxy.Value, peers.size]).toEqual([0, 1]);
         await expect(proxy.Increment(3)).resolves.toBe(3);
+    });
+
+    it("creates an object manager client over a peer-to-peer connection", async () => {
+        const manager = Gio.DBusObjectManagerServer.new(COUNTER_PATH);
+        cleanups.push(() => {
+            manager.setConnection(null);
+        });
+        const client = await connectToPeer((connection) => {
+            manager.setConnection(connection);
+        });
+
+        const objects = await Gio.DBusObjectManagerClient.new(
+            client,
+            Gio.DBusObjectManagerClientFlags.NONE,
+            null,
+            COUNTER_PATH,
+        );
+
+        expect(objects.getObjects()).toEqual([]);
     });
 
     it("keeps an export alive until it is disposed, then releases the implementation", async () => {
