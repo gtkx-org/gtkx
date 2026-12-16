@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-The runtime's own types now guarantee that a closure compiles a callback signature and that a virtual-function call knows whose vtable it reads, so neither is checked again when it runs.
+The runtime no longer repeats checks on its own descriptors that its types or code already guarantee, such as a closure's callback signature and the owner of a virtual-function call's vtable.

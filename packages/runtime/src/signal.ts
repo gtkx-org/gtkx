@@ -668,22 +668,18 @@ const collectEmitValues = (
     assertStringLengths(args, rejectArgument);
     const lengthIndices = new Set(args.map(sizedInputLength));
     const counts = new Map<number, number>();
-    const arrays = args.map((arg, index) => {
+    const typedArgs = args.map((arg, index) => {
         const type = paramTypes[index];
         if (type === undefined) throw new TypeError("emit: missing native signal argument type");
 
         try {
-            return createEmitArrayValue(arg, type, counts);
+            return { arg, type, array: createEmitArrayValue(arg, type, counts) };
         } catch (error) {
             throw rejectArgument(index, error);
         }
     });
 
-    for (const [index, arg] of args.entries()) {
-        const type = paramTypes[index];
-        if (type === undefined) throw new TypeError("emit: missing native signal argument type");
-        const array = arrays[index];
-
+    for (const [index, { arg, type, array }] of typedArgs.entries()) {
         if (array !== undefined) {
             collected.values.push(array);
         } else if (lengthIndices.has(index)) {

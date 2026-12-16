@@ -49,15 +49,10 @@ const callLayout = (descriptors: Descriptor[], fixedArgCount?: number): CallLayo
         }
     }
 
-    const remaining = sequential.values();
-    const argOrder = Array.from({ length: count }, (_, index) => {
-        const source = reserved.get(index) ?? remaining.next().value;
-        if (source === undefined) {
-            throw new TypeError("Incomplete callback argument layout");
-        }
-
-        return source;
-    });
+    const argOrder = [...sequential];
+    for (const [target, source] of [...reserved].toSorted(([left], [right]) => left - right)) {
+        argOrder.splice(target, 0, source);
+    }
 
     const layout: CallLayout = { argOrder };
     if (fixedArgCount !== undefined) {
