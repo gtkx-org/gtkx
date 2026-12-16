@@ -113,6 +113,8 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "glibtop_get_proclist_l",
     "glibtop_get_proclist_s",
     "gst_audio_resampler_new",
+    "gst_audio_ring_buffer_commit",
+    "gst_audio_ring_buffer_read",
     "gst_bit_reader_init",
     "gst_byte_reader_init",
     "gst_byte_writer_init_with_data",
@@ -128,6 +130,12 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
     "gst_element_class_set_static_metadata",
     "gst_event_new_sink_message",
     "gst_gl_allocation_params_free_data",
+    "gst_gl_shader_set_uniform_2fv",
+    "gst_gl_shader_set_uniform_2iv",
+    "gst_gl_shader_set_uniform_3fv",
+    "gst_gl_shader_set_uniform_3iv",
+    "gst_gl_shader_set_uniform_4fv",
+    "gst_gl_shader_set_uniform_4iv",
     "gst_gl_video_allocation_params_free_data",
     "gst_h265_parser_link_slice_hdr",
     "gst_id_str_set_static_str",
@@ -211,6 +219,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
 
 const HIDDEN_VTABLE_SLOTS: Set<string> = new Set([
     "Gio.DBusInterfaceSkeletonClass.get_vtable",
+    "GstAudio.AudioRingBufferClass.commit",
     "PangoXft.RendererClass.composite_glyphs",
     "PangoXft.RendererClass.composite_trapezoids",
 ]);

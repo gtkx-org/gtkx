@@ -5887,6 +5887,29 @@ describe("generated bindings", () => {
         ).toEqual([]);
     });
 
+    it("omits the GstGL uniform setters for arrays of vectors and the GstAudio ring buffer copies", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({
+            libraries: ["GstGL-1.0", "GstAudio-1.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+        });
+        const consumer = `import * as GstAudio from "@gtkx/gi/gstaudio";
+            import * as GstGL from "@gtkx/gi/gstgl";
+            type Absent<T, K extends string> = [K & keyof T] extends [never] ? true : false;
+            type VectorSetters = \`setUniform\${2 | 3 | 4}\${"f" | "i"}v\`;
+            export const absent: [
+                Absent<GstGL.GLShader, VectorSetters>,
+                Absent<GstAudio.AudioRingBuffer, "commit" | "read">,
+                Absent<GstGL.GLShader, "setUniform1fv">,
+                Absent<GstGL.GLShader, "setUniform4f">,
+            ] = [true, true, false, false];`;
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        const audio = readFileSync(join(gi.storeDir, "gstaudio", "gstaudio.js"), "utf8");
+        expect(audio).not.toContain("vfuncCommit");
+    });
+
     it("gives callbacks of every scope a reference to each GStreamer mini object they receive, so they can keep it", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
