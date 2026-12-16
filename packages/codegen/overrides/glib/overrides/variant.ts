@@ -495,6 +495,10 @@ const dictionaryKey = (node: VariantTypeNode, key: string): unknown => {
     }
 
     if (node.code === "b") {
+        if (key !== "true" && key !== "false") {
+            throw new TypeError("Boolean dictionary keys must be true or false");
+        }
+
         return key === "true";
     }
 
